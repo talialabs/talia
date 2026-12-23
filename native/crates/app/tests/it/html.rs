@@ -72,7 +72,7 @@ fn a_page_is_asked_for_by_name_shown_and_enlarged() {
             "appearance=light"
         };
         assert!(first[0].1.contains("page=scene-0f8fad5b"), "{first:?}");
-        assert!(first[0].1.ends_with(appearance), "{first:?}");
+        assert!(first[0].1.contains(appearance), "{first:?}");
 
         html_scenes::arrive(&mut runtime.state, false, dark, 672);
         settle(&mut runtime);

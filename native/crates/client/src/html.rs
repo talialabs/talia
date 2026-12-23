@@ -145,14 +145,15 @@ fn encode(text: &str) -> String {
 
 /// Where the picture of `page` is, `width` points wide on a window of `scale`.
 #[must_use]
-pub fn picture_path(page: &Page, width: u32, scale: u32, dark: bool) -> String {
+pub fn picture_path(page: &Page, width: u32, scale: u32, dark: bool, background: u32) -> String {
     format!(
-        "/api/talia/page-picture?thread={}&page={}&width={}&scale={}&appearance={}",
+        "/api/talia/page-picture?thread={}&page={}&width={}&scale={}&appearance={}&background={:06x}",
         encode(&page.thread),
         encode(&page.attachment),
         width.clamp(WIDTHS.0, WIDTHS.1),
         scale.clamp(1, 2),
         if dark { "dark" } else { "light" },
+        background & 0x00ff_ffff,
     )
 }
 
@@ -240,8 +241,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            picture_path(&page, 4000, 3, true),
-            "/api/talia/page-picture?thread=thread%3Aa%2Fb&page=a-html&width=1144&scale=2&appearance=dark"
+            picture_path(&page, 4000, 3, true, 0x15_1515),
+            "/api/talia/page-picture?thread=thread%3Aa%2Fb&page=a-html&width=1144&scale=2&appearance=dark&background=151515"
         );
         assert_eq!(
             why("The server answered with 404 Not Found."),

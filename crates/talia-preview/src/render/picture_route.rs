@@ -5,7 +5,10 @@
 //! The caller names a page the server already holds, by its thread and its id, and never gives
 //! HTML, a path or an address. It needs `orchestration:read`, as reading the thread does.
 //!
-//! `?thread=..&page=..&width=..&scale=1|2&appearance=light|dark`
+//! `?thread=..&page=..&width=..&scale=1|2&appearance=light|dark[&background=rrggbb]`
+//!
+//! `background` is the colour the viewer shows the page on, as the web app hands its own to
+//! the frame.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -44,6 +47,7 @@ struct Wanted {
     width: u32,
     scale: u32,
     light: bool,
+    background: Option<String>,
 }
 
 /// `None` for anything that does not name a page of that thread.
@@ -62,7 +66,15 @@ fn wanted(query: &str) -> Option<Wanted> {
         return None;
     }
     let number = |name: &str| value(name)?.parse::<u32>().ok();
+    let background = match value("background") {
+        None => None,
+        Some(hex) if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            Some(hex.to_owned())
+        }
+        Some(_) => return None,
+    };
     Some(Wanted {
+        background,
         file: format!("{page}.html"),
         width: number("width")?.clamp(WIDTHS.0, WIDTHS.1),
         scale: number("scale")?.clamp(1, MOST_SCALE),
@@ -132,7 +144,12 @@ impl Pictures {
             _ => return StatusCode::GONE.into_response(),
         };
         let page = PageToDraw {
-            html,
+            html: match &wanted.background {
+                Some(hex) => {
+                    format!("{html}<style>:root{{--background:#{hex}!important}}</style>")
+                }
+                None => html,
+            },
             fragment: String::new(),
         };
         let drawn = self
@@ -204,6 +221,12 @@ mod tests {
         assert_eq!(sized("width=1&scale=0&appearance=light"), Some((240, 1)));
         assert_eq!(sized("width=x&scale=1&appearance=light"), None);
         assert_eq!(sized("width=500&scale=1&appearance=sepia"), None);
+        // Nothing but a colour gets into the page.
+        let coloured = "width=500&scale=1&appearance=dark&background=";
+        assert!(sized(&format!("{coloured}151515")).is_some());
+        for other in ["red", "15151", "151515%7D", "%3Cs%3E12"] {
+            assert_eq!(sized(&format!("{coloured}{other}")), None, "{other}");
+        }
     }
 
     #[test]

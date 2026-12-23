@@ -27,6 +27,8 @@ pub struct Size {
     pub width: u32,
     pub scale: u32,
     pub dark: bool,
+    /// The colour it stands on, as `0xrrggbb`.
+    pub background: u32,
 }
 
 #[derive(Clone)]
@@ -113,7 +115,7 @@ impl Main {
             if *wanted != size {
                 continue;
             }
-            let path = html::picture_path(page, size.width, size.scale, size.dark);
+            let path = html::picture_path(page, size.width, size.scale, size.dark, size.background);
             self.html.asking += 1;
             self.get_file(Source::Own(path), picture, move |main, file| {
                 main.html.asking -= 1;

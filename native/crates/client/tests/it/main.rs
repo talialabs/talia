@@ -484,7 +484,9 @@ async fn a_shown_page_is_a_row_whose_picture_comes_from_the_server() {
     }
     client.act(Action::Fetch {
         number: 7,
-        source: Source::Own(talia_native_client::html::picture_path(&page, 500, 2, true)),
+        source: Source::Own(talia_native_client::html::picture_path(
+            &page, 500, 2, true, 0x15_1515,
+        )),
         decode: size,
     });
     let fetched = tokio::time::timeout(PATIENCE, async {

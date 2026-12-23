@@ -14,8 +14,9 @@ use crate::look::{COLUMN, Look, SMALL};
 const LARGE: f32 = 1144.0;
 
 /// Tells [`Main`](crate::app::Main) how wide the picture has to be, when the element is laid out.
-fn measured(element: El, page: &Page, large: bool, dark: bool) -> El {
+fn measured(element: El, look: &Look, page: &Page, large: bool, dark: bool) -> El {
     let page = page.clone();
+    let background = rgb(look.panel);
     element.on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
         #[expect(
             clippy::cast_possible_truncation,
@@ -26,6 +27,7 @@ fn measured(element: El, page: &Page, large: bool, dark: bool) -> El {
             width: (rect[2].round().max(0.0) as u32).clamp(html::WIDTHS.0, html::WIDTHS.1),
             scale: (tx.scale().ceil() as u32).clamp(1, 2),
             dark,
+            background,
         };
         if rect[2] >= 1.0
             && let Some(main) = app.main_mut()
@@ -33,6 +35,16 @@ fn measured(element: El, page: &Page, large: bool, dark: bool) -> El {
             main.page_wanted(&page, large, size);
         }
     })
+}
+
+fn rgb(colour: Color) -> u32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped first"
+    )]
+    let byte = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u32;
+    byte(colour.r) << 16 | byte(colour.g) << 8 | byte(colour.b)
 }
 
 /// The picture at the frame's width, as tall as it is.
@@ -98,13 +110,12 @@ pub fn row(look: &Look, page: &Page, state: &State, dark: bool) -> El {
     let frame = col()
         .key(if dark { "page-dark" } else { "page-light" })
         .w_full();
-    let frame = measured(frame, page, false, dark);
+    let frame = measured(frame, look, page, false, dark);
     let frame = match shot.and_then(|shot| shot.drawn.as_ref()) {
         Some(picture) => {
             let large = page.clone();
             let open = el()
                 .key("enlarge")
-                .absolute(8.0, 8.0)
                 .size(28.0, 28.0)
                 .radius(8.0)
                 .center()
@@ -120,9 +131,17 @@ pub fn row(look: &Look, page: &Page, state: &State, dark: bool) -> El {
                     }
                 })
                 .child(icon(&icons::MAXIMIZE, 14.0).color(look.muted));
+            // At the far corner, away from where a page begins.
+            let corner = rune::row()
+                .key("corner")
+                .absolute(0.0, 8.0)
+                .w_full()
+                .px(8.0)
+                .justify_end()
+                .child(open);
             frame
                 .child(drawn(page, &picture.pixels, picture.size))
-                .child(open)
+                .child(corner)
         }
         None => frame.child(line(look, page, shot, false).h(room)),
     };
@@ -140,7 +159,7 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
     let frame = col()
         .key(if dark { "large-dark" } else { "large-light" })
         .w(width);
-    let frame = measured(frame, page, true, dark);
+    let frame = measured(frame, look, page, true, dark);
     let frame = match shot.and_then(|shot| shot.drawn.as_ref()) {
         Some(picture) => frame.child(drawn(page, &picture.pixels, picture.size)),
         None => frame.child(line(look, page, shot, true).h(height.min(400.0))),

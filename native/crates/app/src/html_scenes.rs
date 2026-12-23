@@ -63,6 +63,7 @@ pub fn arrive(app: &mut App, large: bool, dark: bool, width: u32) {
         width,
         scale: 1,
         dark,
+        background: 0,
     };
     if let Some(main) = app.main_mut() {
         main.keep_page_file(&page, large, size, bars(width, 260 * width / 720, dark));
