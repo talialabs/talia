@@ -69,9 +69,13 @@ impl Shared {
     }
 
     /// `unloadThread` with an archive, which unloads the thread at once and
-    /// without `thread/closed`. The next turn takes it out again.
+    /// without `thread/closed`. The next turn takes it out again. What another
+    /// server goes on with is not talia's to archive, and is only unloaded.
     pub(super) async fn archive(self: &Arc<Self>, thread: &ProviderThread) -> Result<(), Failed> {
         let native = required_native_id(thread)?;
+        if self.adapter.host.is_shared(native) {
+            return self.unload(thread, false).await;
+        }
         self.leave(native);
         let (is_archived, is_loaded) = {
             let state = self.lock();

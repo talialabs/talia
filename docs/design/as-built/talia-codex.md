@@ -290,6 +290,7 @@ Every case of upstream's tests, with the test that shows it, is in
 - Codex archives the thread of a delegated task once its result was delivered, and no
   other (`talia-sessions/src/idle.rs` decides, `session/unload.rs` does it). It is asked
   first whether an earlier session did it. When it fails, the thread is only unloaded.
+  So is one that another server on this machine goes on with (imported data).
   A resume, a fork, an undo and a turn take it out. talia's own archive does not touch
   Codex.
 - History of other agents goes in as items (`thread/inject_items`,

@@ -1,11 +1,15 @@
 //! Threads in the archive of Codex.
 
+use std::path::Path;
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 use talia_provider::AdapterError;
 
 use super::threads::{Served, asked, causes, copy, does, fork, record, refused, resumes};
 use super::{ROOT, completes};
 use crate::codex::{from, native};
+use crate::history::Beside;
 use crate::play::{Play, soon};
 
 async fn archives(
@@ -185,4 +189,17 @@ async fn a_thread_a_fork_took_out_is_archived_again() {
         again += asked(&served, "thread/archive").len();
     }
     assert_eq!(again, 1);
+}
+
+/// Upstream has no such threads: another server on this machine goes on with it.
+#[tokio::test]
+async fn a_thread_of_another_server_is_only_unloaded() {
+    let beside = |host: &mut talia_codex::Host| host.imported = Some(Arc::new(Beside));
+    let mut play = Play::with(Path::new("/nowhere"), beside).await;
+    let gone = json!({ "status": "notLoaded" });
+    let (archived, served) = archives(&mut play, |_, _| Ok(gone.clone())).await;
+    archived.unwrap();
+    assert_eq!(asked(&served, "thread/unsubscribe").len(), 1);
+    assert_eq!(served.len(), 1);
+    assert!(!play.runtime.is_thread_archived(&play.thread));
 }
