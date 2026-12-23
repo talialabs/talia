@@ -241,6 +241,15 @@ async fn a_submodule_that_fails_is_told_and_loses_nothing() {
     place.sh("repo", &kept);
 
     std::fs::remove_file(&broken).unwrap();
+    // Somebody goes on there.
+    place.sh("repo", "echo since > sub/mine.txt");
+    let done = checkpoints.restore(UNDO, &scope, &checkpoint, &[]).await;
+    let RestoreFailure::ChangedSince(files) = done.unwrap_err().source else {
+        panic!("it would be lost")
+    };
+    assert_eq!(files, ["sub/mine.txt"]);
+    assert_eq!(read("sub/mine.txt"), "since\n");
+    place.sh("repo", "echo mine > sub/mine.txt");
     checkpoints
         .restore(UNDO, &scope, &checkpoint, &[])
         .await

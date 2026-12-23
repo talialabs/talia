@@ -316,6 +316,18 @@ async fn one_that_was_cut_off_does_not_go_on_over_what_changed_since() {
     }
 }
 
+/// What is in the new checkout is nobody's work.
+#[tokio::test]
+async fn one_that_was_cut_off_goes_on_in_a_folder_that_is_made_anew() {
+    let three = cut_off().await;
+    let two = three.place.root.join("two");
+    let forgotten = { &three.checkpoints }.forget_restore(UNDO, &three.folders[1].0, &two);
+    forgotten.await.unwrap();
+    three.place.sh("two", "git reset -q --hard; git clean -qfd");
+    assert!(three.undo().await.unwrap());
+    three.is_restored();
+}
+
 /// The server can stop between two marks.
 #[tokio::test]
 async fn one_that_is_done_is_not_done_again_with_a_mark_in_one_folder_only() {
