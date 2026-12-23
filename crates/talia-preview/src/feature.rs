@@ -1,6 +1,7 @@
 //! What this crate adds to the server.
 
 use std::ffi::OsString;
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
@@ -46,6 +47,8 @@ pub(crate) struct Services {
     pub settings: Arc<dyn SettingsReader>,
     /// The port this server listens on.
     pub port: u16,
+    /// Where the browser on this machine reaches this server.
+    pub near: String,
     environment_id: OnceCell<String>,
 }
 
@@ -123,9 +126,22 @@ impl Needs {
             state_dir: options.state_dir.clone(),
             settings: Arc::clone(self.settings.get()),
             port: options.port,
+            near: near(options.host.as_deref(), options.port),
             environment_id: OnceCell::new(),
         }
     }
+}
+
+/// The address of a server that listens on `host` for who is on its machine.
+fn near(host: Option<&str>, port: u16) -> String {
+    let host = host.unwrap_or_default();
+    let host = match host.parse::<IpAddr>() {
+        Ok(address) if address.is_unspecified() => "127.0.0.1".to_owned(),
+        Ok(IpAddr::V6(address)) => format!("[{address}]"),
+        Err(_) if host.is_empty() => "127.0.0.1".to_owned(),
+        _ => host.to_owned(),
+    };
+    format!("http://{host}:{port}")
 }
 
 /// `preview.cleanup`: a deleted thread's tabs are closed.

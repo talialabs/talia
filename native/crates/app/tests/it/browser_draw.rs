@@ -1,13 +1,13 @@
 //! Drawing on a page of the preview browser and sending it with the message.
 
 use rune::{Env, Runtime};
-use talia_native::app::{App, Server};
+use talia_native::app::{App, Main, Server};
 use talia_native::{SIZE, host_with};
 use talia_native_client::{Action, Store};
 use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle};
 
 fn sent(runtime: &Runtime<App>) -> Option<talia_native_client::send::Outgoing> {
     let main = runtime.state.main().expect("the main screen");
@@ -40,7 +40,7 @@ fn a_drawing_goes_into_the_message_with_its_picture() {
     assert!(runtime.find("browser-draw-room").is_none());
     assert!(runtime.find("browser-page").is_some());
     let main = runtime.state.main().expect("the main screen");
-    let words = main.draft_words();
+    let words = beside::talk(&runtime, Main::draft_words);
     assert!(
         words
             .contains("[Make this button the blue of the bar](t3-context://v1/preview-annotation/"),
@@ -50,6 +50,8 @@ fn a_drawing_goes_into_the_message_with_its_picture() {
     let name = main.pictures()[0].name.clone();
     assert!(name.starts_with("preview-annotation-annotation-"), "{name}");
 
+    runtime.click("message");
+    settle(&mut runtime);
     runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
     settle(&mut runtime);
     let message = sent(&runtime).expect("a message");
@@ -113,9 +115,9 @@ fn a_drawing_on_a_real_page_is_taken_by_the_server() {
         let main = runtime.state.main();
         main.is_some_and(|main| main.thread().is_some() && main.browser_supported())
     });
-    runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_panel());
-    runtime.frame(FRAME);
-    runtime.click("open:browser:");
+    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
+    runtime.click("open:b");
     until(&mut runtime, "a new tab", |runtime| {
         runtime.find("browser-address").is_some()
     });

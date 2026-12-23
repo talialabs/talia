@@ -7,6 +7,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use rune::KeyEvent;
 use serde_json::{Value, json};
 use talia_native_client::browser::stream::Watch;
 use talia_native_client::client::Call;
@@ -16,7 +17,7 @@ use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, html, secret};
 
-use super::browser::painter;
+use super::browser::{Pressed, page_key, painter};
 use super::html::{Place, Size, Spot};
 use super::live_html::{Live, MOST};
 use super::notices::Notice;
@@ -69,6 +70,8 @@ enum Allowed {
 pub struct Run {
     pub(super) host: Host,
     pub app: Shown,
+    /// The thread its pane showed when it was run: with another one it is closed.
+    thread: Option<String>,
     pub questions: VecDeque<Question>,
     tool: Option<Value>,
     /// A height the app said while a question waited: taken when none does.
@@ -184,6 +187,8 @@ impl Main {
         // What was kept for a pane that is gone.
         views.retain(|(spot, _), _| self.pane_ref(spot.pane).is_some());
         self.mcp_frame.views = views;
+        // A row of the next thread may have the same file: the app of the last one is not its.
+        self.close_left_apps();
         let view = self.mcp_frame.views.entry(key(spot, app)).or_default();
         view.mounted = true;
         if view.size == Some(size) && view.variables == variables {
@@ -272,6 +277,10 @@ impl Main {
         let run = Run {
             host: Host::new(&app.app, env!("CARGO_PKG_VERSION")),
             app: app.clone(),
+            thread: self
+                .pane_ref(spot.pane)
+                .and_then(|pane| pane.thread())
+                .map(str::to_owned),
             questions: VecDeque::new(),
             tool: None,
             wanted: None,
@@ -382,19 +391,25 @@ impl Main {
         shown.flatten()
     }
 
-    /// Closes the apps of a side chat that its pane no longer shows: another side chat's row of
+    /// Closes the apps of a side chat that their pane no longer shows: another side chat's row of
     /// the same file is not theirs, and what they send would go to the one that is gone.
-    pub(crate) fn close_side_apps(&mut self, shown: Option<&str>) {
-        let pane = self.pane();
+    pub(crate) fn close_side_apps(&mut self) {
         let other = |one: &&Live| {
             let of = one.app.as_ref().and_then(|run| run.app.side.as_deref());
-            one.spot.pane == pane && one.spot.place == Place::Side && of.is_some() && of != shown
+            let side = one.spot.place == Place::Side && of.is_some();
+            side && self.side_of(one.spot).as_deref() != of
         };
         let gone = self.html.live.all().iter().filter(other);
         let gone: Vec<u64> = gone.map(|one| one.number).collect();
         for number in gone {
             self.close_live(number);
         }
+    }
+
+    /// Whether the app that fills the window can use a key that is also a shortcut.
+    #[must_use]
+    pub fn full_takes(&self, event: &KeyEvent) -> bool {
+        !matches!(page_key(true, event), Err(Pressed::No))
     }
 
     /// Something in the app's thread waits for the person.
@@ -476,6 +491,10 @@ impl Main {
             return;
         };
         self.html.version += 1;
+        // A press made full screen is not one for the next.
+        if let Some(live) = self.html.live.number(full.number) {
+            live.armed = None;
+        }
         // What waited underneath is seen only from now: its time starts when it is.
         self.mcp_frame.left += 1;
         let apps = self.html.live.all().iter().map(|one| one.number);
@@ -526,8 +545,24 @@ impl Main {
         self.app_context(number);
     }
 
+    /// Closes the apps of a thread that their pane has left. A row that goes does that, but an
+    /// app can outlast its row.
+    fn close_left_apps(&mut self) {
+        let left = |one: &&Live| {
+            let shows = self.pane_ref(one.spot.pane).map(|pane| pane.thread());
+            let ran = one.app.as_ref().map(|run| run.thread.as_deref());
+            ran.is_some_and(|ran| shows != Some(ran))
+        };
+        let gone = self.html.live.all().iter().filter(left);
+        let gone: Vec<u64> = gone.map(|one| one.number).collect();
+        for number in gone {
+            self.close_live(number);
+        }
+    }
+
     /// A question of the thread, a closed app or another thread in the pane ends full screen.
     pub(super) fn sync_full(&mut self) {
+        self.close_left_apps();
         let Some(number) = self.mcp_frame.full.as_ref().map(|full| full.number) else {
             return;
         };

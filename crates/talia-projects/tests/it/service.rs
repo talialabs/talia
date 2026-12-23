@@ -82,6 +82,17 @@ async fn folders_shells_and_changes_follow_the_commands() -> Result<()> {
     assert_eq!((change.sequence, change.project_id.as_str()), (3, "later"));
     assert!(change.project.is_none());
     assert_eq!(folder(&server, "later").await?, None);
+    // For a thread that is left in it, the folder is still known.
+    let kept = |project| {
+        let folders = &server.folders;
+        async move {
+            let id = ProjectId::new(project)?;
+            let found = folders.workspace_root_also_deleted(&id).await;
+            found.map_err(|error| anyhow!("{error}"))
+        }
+    };
+    assert_eq!(kept("later").await?, Some(format!("{root}/b")));
+    assert_eq!(kept("nope").await?, None);
     Ok(())
 }
 

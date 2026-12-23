@@ -17,6 +17,8 @@ JSON as `JSON.parse` and `JSON.stringify` read and write it.
 - `utf16`: lone surrogates are held as U+10F800..=U+10FFFF, with
   `utf16_units`, `string_from_utf16`, `to_well_formed`.
 - `number_to_string` (`String(number)`), `array_index`.
+- `canonical_json` and `canonical_digest`: keys in order, for names derived
+  from a value.
 
 On a 2 KB row (release) writing takes as long as serde_json, and `parse` about
 15% longer than `serde_json::from_str::<Value>`.

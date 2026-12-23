@@ -14,7 +14,7 @@ use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle};
 
 fn actions(runtime: &Runtime<App>) -> &[Action] {
     let main = runtime.state.main().expect("the main screen");
@@ -78,7 +78,7 @@ fn what_is_typed_becomes_an_address_or_a_search() {
 #[test]
 fn the_address_row_and_the_pointer_speak_to_the_page() {
     let mut runtime = scene("browser");
-    assert!(runtime.find("tab:browser:tab-1").is_some());
+    assert!(beside::tab(&runtime, "browser:tab-1").is_some());
 
     runtime.click("browser:Back");
     runtime.click("browser-address");
@@ -130,6 +130,32 @@ fn the_address_row_and_the_pointer_speak_to_the_page() {
     assert_eq!(told(&runtime).last(), Some(&json!({"type": "takeControl"})));
 }
 
+/// The page says again where it is while somebody writes another address.
+#[test]
+fn what_is_typed_in_the_address_stays_until_the_field_is_left() {
+    let mut runtime = scene("browser");
+    let address = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.page.address.text.to_string()
+    };
+    let page = address(&runtime);
+    assert!(!page.is_empty());
+    runtime.click("browser-address");
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Text("lamp".to_owned())));
+    settle(&mut runtime);
+    let hears = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| app.main_mut().expect("the main screen").sync_browser());
+        settle(runtime);
+    };
+    hears(&mut runtime);
+    assert_eq!(address(&runtime), "lamp");
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    hears(&mut runtime);
+    assert_eq!(address(&runtime), page);
+}
+
 #[test]
 fn a_closed_tab_is_closed_on_the_server() {
     let mut runtime = scene("browser");
@@ -140,7 +166,7 @@ fn a_closed_tab_is_closed_on_the_server() {
     settle(&mut runtime);
     let closed = called(&runtime, "preview.close").expect("a call");
     assert_eq!(closed["tabId"], "tab-1");
-    assert!(runtime.find("tab:browser:tab-1").is_none());
+    assert!(beside::tab(&runtime, "browser:tab-1").is_none());
     let unwatched = actions(&runtime)
         .iter()
         .any(|action| matches!(action, Action::Unwatch { .. }));
@@ -213,12 +239,9 @@ fn a_local_page_is_opened_seen_and_pressed() {
         main.is_some_and(|main| main.thread().is_some() && main.browser_supported())
     });
 
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.toggle_panel();
-    });
-    runtime.frame(FRAME);
-    runtime.click("open:browser:");
+    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
+    runtime.click("open:b");
     until(&mut runtime, "a new tab", |runtime| {
         runtime.find("browser-address").is_some()
     });

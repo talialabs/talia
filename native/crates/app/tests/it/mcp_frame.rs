@@ -765,4 +765,61 @@ fn a_question_is_not_lost_when_the_full_apps_row_has_scrolled_away() {
         .iter()
         .any(|action| matches!(action, Action::Unwatch { .. }));
     assert!(!closed, "its question is not thrown away");
+
+    // The person goes to another thread: it ends there.
+    view(&mut runtime, |view, id| {
+        let shell = Arc::make_mut(&mut view.shell);
+        let row = shell.threads.iter().find(|row| row.id == id);
+        let mut other = (**row.expect("the row")).clone();
+        "next".clone_into(&mut other.id);
+        shell.threads.push(Arc::new(other));
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread("next");
+    view(&mut runtime, |_, _| {});
+    asked.take(&mut runtime);
+    let closed = asked
+        .0
+        .iter()
+        .any(|action| matches!(action, Action::Unwatch { number: one } if *one == number));
+    assert!(closed, "an app does not outlast its thread");
+}
+
+#[test]
+fn one_press_fills_the_window_once_and_the_full_app_gets_its_own_keys() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    let app = format!("live-page-{number}");
+    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    // A press in the app while it is full, then the person leaves.
+    press(&mut runtime, &app);
+    press(&mut runtime, "leave-full");
+    assert_eq!(
+        mode(&mut runtime, &mut asked, number, "fullscreen"),
+        "inline"
+    );
+
+    assert_eq!(fill(&mut runtime, &mut asked, number), "fullscreen");
+    press(&mut runtime, &app);
+    asked.take(&mut runtime);
+    asked.0.clear();
+    let mut undo = KeyEvent::from(Key::Command('z'));
+    undo.mods.cmd = true;
+    let mut palette = KeyEvent::from(Key::Command('k'));
+    palette.mods.cmd = true;
+    runtime.key(undo);
+    runtime.key(palette);
+    settle(&mut runtime);
+    assert!(!palette_open(&runtime), "nothing opens behind it");
+    asked.take(&mut runtime);
+    let told = |key: &str| {
+        let key = format!("\"key\":\"{key}\"");
+        let tells = |action: &Action| match action {
+            Action::Tell { message, .. } => message.0.contains(&key),
+            _ => false,
+        };
+        asked.0.iter().any(tells)
+    };
+    assert!(told("z") && told("k"), "the app's keys are its own");
 }

@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
-use rune::{Color, Cycle, El, Icon, Tx, hex, icon, row, text};
+use rune::{Color, Cycle, El, Icon, Tx, el, hex, icon, row, text};
 use talia_native_client::glance::marks::{IssueTone, State};
 use talia_native_client::glance::{Mark, Shown};
+use talia_native_client::settings::Machine;
 use talia_native_client::time::{Millis, working};
 
 use crate::app::glance::Marks;
@@ -164,6 +165,21 @@ pub(crate) fn marks(
         .into_iter()
         .flatten()
         .collect()
+}
+
+/// The sign of the server's machine, before its name on a card (`EnvironmentMachineIcon`).
+pub(crate) fn machine(look: &Look, kind: Machine) -> El {
+    let sign = match kind {
+        Machine::Server => &icons::SERVER,
+        Machine::Cloud => &icons::CLOUD,
+        Machine::Linux => &icons::LINUX,
+        Machine::Desktop => &icons::MONITOR,
+        Machine::Laptop => &icons::LAPTOP,
+        Machine::MacMini => &icons::MAC_MINI,
+        Machine::MacStudio => &icons::MAC_STUDIO,
+    };
+    el().key(format!("machine-{}", kind.wire()))
+        .child(icon(sign, 14.0).color(look.muted))
 }
 
 /// The web app's colour of what was merged or done.

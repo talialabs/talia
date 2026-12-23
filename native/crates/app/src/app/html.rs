@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use rune::Pixels;
 use talia_native_client::Refusal;
 use talia_native_client::attached::{Decoded, File, Source};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::html::{self, Page, Why};
 
 use super::conversation::decode;
@@ -435,7 +436,11 @@ impl Main {
         self.ask_pages();
     }
 
-    fn ask_pages(&mut self) {
+    pub(super) fn ask_pages(&mut self) {
+        // They wait: a page is asked for with the session.
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return;
+        }
         while self.html.asking < AT_ONCE {
             let Some(key) = self.html.queue.pop_front() else {
                 return;

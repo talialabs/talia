@@ -130,3 +130,33 @@ async fn a_client_speaks_for_no_server_tab_and_opens_only_web_addresses() -> any
     }
     server.stop().await
 }
+
+/// The native app asks for the page of a file by the address it reaches the
+/// server at, which the server's own browser may not reach.
+#[tokio::test]
+async fn a_page_held_out_of_sight_is_asked_of_this_server_itself() -> anyhow::Result<()> {
+    let server = Server::start(None).await?;
+    let near = format!(
+        "http://127.0.0.1:{}/api/assets/t/a%20b.html?x=1",
+        server.address.port()
+    );
+    let far = "https://behind.a.forward:9/api/assets/t/a%20b.html?x=1";
+    for (url, reveal, asked) in [
+        (far, Some(false), near.as_str()),
+        (far, None, far),
+        (
+            "https://elsewhere.test/page",
+            Some(false),
+            "https://elsewhere.test/page",
+        ),
+    ] {
+        let mut payload = json!({ "threadId": "t1", "url": url, "runtime": "server" });
+        if let Some(reveal) = reveal {
+            payload["reveal"] = reveal.into();
+        }
+        let opened = server.call("preview.open", payload).await;
+        let opened = opened.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+        assert_eq!(opened["navStatus"]["url"], asked, "{opened}");
+    }
+    server.stop().await
+}

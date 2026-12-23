@@ -8,9 +8,13 @@ use crate::{ask, composer, find_view};
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    crate::mcp_frame_view::holds_key(app, event, tx)
-        || shortcuts::press(app, event, tx, true)
-        || ask::capture(app, event, tx)
+    if app.main().is_some_and(crate::app::Main::asks_about_update) {
+        return false;
+    }
+    if let Some(held) = crate::mcp_frame_view::full_key(app, event, tx) {
+        return held;
+    }
+    shortcuts::press(app, event, tx, true) || ask::capture(app, event, tx)
 }
 
 /// The arrows, Return and Escape in the search field (`handleThreadSearchKeyDown`).

@@ -118,10 +118,15 @@ fn key(app: &mut App, number: u64, down: bool, event: &KeyEvent, tx: &mut Tx) ->
     }
 }
 
+/// The key of a running page's pictures, which also takes the keyboard.
+pub(crate) fn key_of(number: u64) -> String {
+    format!("live-page-{number}")
+}
+
 /// The running page's pictures, as large as the still ones.
 pub(crate) fn running(look: &Look, page: &Page, live: &Live) -> El {
     let number = live.number;
-    let name = format!("live-page-{number}");
+    let name = key_of(number);
     #[expect(clippy::cast_precision_loss, reason = "a page's width and height")]
     let ratio = live.size.width.max(1) as f32 / live.height.max(1) as f32;
     let focus = name.clone();

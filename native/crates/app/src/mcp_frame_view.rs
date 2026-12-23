@@ -342,13 +342,17 @@ pub fn full(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El
     )
 }
 
-/// Whether a key is held back: behind an app that fills the window no shortcut does anything.
-/// Escape goes on, and leaves the full screen.
-pub(crate) fn holds_key(app: &mut App, event: &KeyEvent, tx: &Tx) -> bool {
-    let Some(main) = app.main_mut() else {
-        return false;
-    };
-    main.full_app().is_some() && event.key != Key::Escape && main.shortcut(event, tx).is_some()
+/// What becomes of a shortcut's key behind an app that fills the window: it does nothing there.
+/// With the keyboard in the app it goes on to the app, if the app can use it. `None` where the
+/// key is as ever: Escape, which leaves the full screen, among them.
+pub(crate) fn full_key(app: &mut App, event: &KeyEvent, tx: &Tx) -> Option<bool> {
+    let main = app.main_mut()?;
+    let number = main.full_app()?;
+    if event.key == Key::Escape || main.shortcut(event, tx).is_none() {
+        return None;
+    }
+    let in_app = tx.focused() == Some(live_html_view::key_of(number).as_str());
+    Some(!(in_app && main.full_takes(event)))
 }
 
 fn leave(app: &mut App) {
