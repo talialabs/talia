@@ -10,7 +10,9 @@
 //! ones are not counted, and neither is a socket. A stranger's is closed when it
 //! has taken nothing of an answer for [`STALLED`]; a known one may stop reading,
 //! as a player does that was paused, and so may one that is sent what a signed
-//! address opens, though it counts.
+//! address opens, though it counts. A guest's ([`GuestPass`]) is counted by who
+//! let the guest in: it takes no stranger's place, may not stop reading, and is
+//! closed at once when its pass ends.
 
 use std::convert::Infallible;
 use std::io;
@@ -30,12 +32,13 @@ use hyper::server::conn::http1;
 use hyper::service::{Service as _, service_fn};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
-use talia_app::{BodyDeadline, Refusals, Sender};
+use talia_app::{BodyDeadline, GuestPass, Refusals, Sender};
 use talia_prims::Clock;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 use crate::deadline;
 use crate::private_network::{PrivateOnly, Rule};
@@ -52,7 +55,7 @@ const NEXT_HEAD: Duration = Duration::from_secs(100);
 /// to say soon who it is.
 const HURRIED_HEAD: Duration = Duration::from_secs(3);
 
-/// How long a stranger may take nothing of the answer it is sent.
+/// How long a stranger or a guest may take nothing of the answer it is sent.
 const STALLED: Duration = Duration::from_secs(60);
 
 /// What hyper keeps of one connection, each way; a head that is longer is
@@ -142,6 +145,7 @@ impl Places {
 enum Place {
     Stranger(#[allow(dead_code)] OwnedSemaphorePermit),
     Kept(#[allow(dead_code)] OwnedSemaphorePermit),
+    Guest(GuestPass),
 }
 
 /// Whose a connection is.
@@ -161,7 +165,20 @@ impl Standing {
     /// Before a request, whose sender is a stranger so far. False when there is
     /// no place for one.
     fn enter(&self) -> bool {
-        Self::has_strangers(&mut self.place(), &self.places)
+        let mut place = self.place();
+        // The guest's answer is over, whoever asks now.
+        if matches!(*place, Some(Place::Guest(_))) {
+            *place = None;
+        }
+        Self::has_strangers(&mut place, &self.places)
+    }
+
+    /// What ends a guest's connection.
+    fn guest_ended(&self) -> Option<CancellationToken> {
+        match &*self.place() {
+            Some(Place::Guest(pass)) => Some(pass.ended.clone()),
+            _ => None,
+        }
     }
 
     fn has_strangers(place: &mut Option<Place>, places: &Places) -> bool {
@@ -182,7 +199,7 @@ impl Standing {
         let mut place = self.place();
         self.pauses.store(asked.pauses_allowed(), Ordering::Release);
         if asked.vouched() {
-            *place = None;
+            *place = asked.take_pass().map(Place::Guest);
             return true;
         }
         Self::has_strangers(&mut place, &self.places)
@@ -192,7 +209,7 @@ impl Standing {
 type Alarm = Pin<Box<dyn Future<Output = ()> + Send>>;
 
 /// A connection that fails when its client may not pause and takes nothing for
-/// [`STALLED`]. One with nothing to send may be silent as long as it likes.
+/// [`STALLED`], or is a guest's and their pass has ended. One with nothing to send may be silent as long as it likes.
 struct Watched {
     stream: TcpStream,
     standing: Arc<Standing>,
@@ -206,12 +223,24 @@ impl Watched {
         cx: &mut Context<'_>,
         written: Poll<io::Result<usize>>,
     ) -> Poll<io::Result<usize>> {
+        let guest = self.standing.guest_ended();
+        if guest.as_ref().is_some_and(CancellationToken::is_cancelled) {
+            return Poll::Ready(Err(io::ErrorKind::ConnectionAborted.into()));
+        }
         if written.is_ready() || self.standing.pauses.load(Ordering::Acquire) {
             self.stalled = None;
             return written;
         }
         let clock = &self.clock;
-        let stalled = self.stalled.get_or_insert_with(|| clock.sleep(STALLED));
+        let stalled = self.stalled.get_or_insert_with(|| {
+            let (slept, ended) = (clock.sleep(STALLED), guest.unwrap_or_default());
+            Box::pin(async move {
+                tokio::select! {
+                    () = slept => {}
+                    () = ended.cancelled() => {}
+                }
+            })
+        });
         if stalled.as_mut().poll(cx).is_pending() {
             return Poll::Pending;
         }
@@ -385,6 +414,7 @@ async fn connection(
 #[cfg(test)]
 mod tests {
     use std::net::SocketAddr;
+    use std::sync::atomic::AtomicUsize;
 
     use axum::Extension;
     use axum::body::Bytes;
@@ -394,6 +424,41 @@ mod tests {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
     use super::*;
+
+    /// Whose guests ask, how many of their places are taken, and what ends them.
+    #[derive(Clone, Default)]
+    struct Host {
+        taken: Arc<AtomicUsize>,
+        ended: CancellationToken,
+    }
+
+    struct Taken(Arc<AtomicUsize>);
+
+    impl Drop for Taken {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    impl Host {
+        fn vouch(&self, asked: BodyDeadline) {
+            self.taken.fetch_add(1, Ordering::SeqCst);
+            let mut extensions = axum::http::Extensions::new();
+            extensions.insert(asked);
+            let pass = GuestPass {
+                place: Box::new(Taken(Arc::clone(&self.taken))),
+                ended: self.ended.clone(),
+            };
+            BodyDeadline::vouch_for_guest(&extensions, pass);
+        }
+
+        /// Until so many places are taken.
+        async fn hosts(&self, guests: usize) {
+            while self.taken.load(Ordering::SeqCst) != guests {
+                tokio::task::yield_now().await;
+            }
+        }
+    }
 
     const REQUEST: &[u8] = b"GET / HTTP/1.1\r\nHost: x\r\n\r\n";
 
@@ -407,10 +472,23 @@ mod tests {
     /// With so many places for strangers and kept ones.
     async fn serve_most(
         filter: Option<Rule>,
+        places: (usize, usize),
+        clock: &ManualClock,
+    ) -> SocketAddr {
+        serve_guests(&Host::default(), filter, places, clock).await
+    }
+
+    async fn serve_guests(
+        host: &Host,
+        filter: Option<Rule>,
         (strangers, kept): (usize, usize),
         clock: &ManualClock,
     ) -> SocketAddr {
-        async fn large(crowd: Option<Extension<BodyDeadline>>, uri: Uri) -> Body {
+        async fn large(
+            host: Extension<Host>,
+            crowd: Option<Extension<BodyDeadline>>,
+            uri: Uri,
+        ) -> Body {
             match (crowd, uri.query()) {
                 (Some(Extension(asked)), Some("known")) => asked.vouch(),
                 (Some(Extension(asked)), Some("signed")) => {
@@ -418,6 +496,7 @@ mod tests {
                     extensions.insert(asked);
                     BodyDeadline::allow_pauses_for(&extensions);
                 }
+                (Some(Extension(asked)), Some("guest")) => host.vouch(asked),
                 _ => {}
             }
             let pieces =
@@ -431,10 +510,18 @@ mod tests {
             asked.vouch();
             peer.to_string()
         };
+        let guest = |ConnectInfo(peer): ConnectInfo<SocketAddr>,
+                     host: Extension<Host>,
+                     Extension(asked): Extension<BodyDeadline>| async move {
+            host.vouch(asked);
+            peer.to_string()
+        };
         let app = Router::new()
             .route("/", get(who))
             .route("/known", get(known))
-            .route("/large", get(large));
+            .route("/guest", get(guest))
+            .route("/large", get(large))
+            .layer(Extension(host.clone()));
         let capacity = Capacity {
             strangers,
             kept,
@@ -628,6 +715,57 @@ mod tests {
         next.write_all(REQUEST).await.unwrap();
         assert!(heard(&mut next, "\r\n\r\n").await.contains("503"));
         assert!(drain(&mut client).await >= LARGE);
+    }
+
+    #[tokio::test]
+    async fn a_guest_is_counted_by_their_host_and_let_go_when_they_stop_reading() {
+        let clock = ManualClock::at(0);
+        let host = Host::default();
+        let at = serve_guests(&host, None, (1, 1), &clock).await;
+        let mut guests = Vec::new();
+        for guest in 1..=3 {
+            guests.push(stops_reading(at, "/large?guest").await);
+            host.hosts(guest).await;
+        }
+        // The one place of the strangers is free.
+        let mut stranger = TcpStream::connect(at).await.unwrap();
+        while !ask(&mut stranger).await.contains("200 OK") {}
+        waiting(&clock, 3).await;
+        clock.advance(STALLED).await;
+        host.hosts(0).await;
+        for mut guest in guests {
+            assert!(drain(&mut guest).await < LARGE);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_guest_whose_pass_ends_is_cut_off_though_they_read_nothing() {
+        let clock = ManualClock::at(0);
+        let host = Host::default();
+        let at = serve_guests(&host, None, (1, 1), &clock).await;
+        let mut guest = stops_reading(at, "/large?guest").await;
+        waiting(&clock, 1).await;
+        host.hosts(1).await;
+        // The clock stands still.
+        host.ended.cancel();
+        host.hosts(0).await;
+        assert!(drain(&mut guest).await < LARGE);
+    }
+
+    /// A tunnel uses its connections for everybody.
+    #[tokio::test]
+    async fn a_connection_is_a_guests_until_its_next_request() {
+        let clock = ManualClock::at(0);
+        let host = Host::default();
+        let at = serve_guests(&host, None, (1, 1), &clock).await;
+        let mut client = TcpStream::connect(at).await.unwrap();
+        assert!(ask_for(&mut client, "/guest").await.contains("200 OK"));
+        host.hosts(1).await;
+        host.ended.cancel();
+        for path in ["/known", "/"] {
+            assert!(ask_for(&mut client, path).await.contains("200 OK"));
+            host.hosts(0).await;
+        }
     }
 
     #[tokio::test]

@@ -13,8 +13,8 @@ use talia_app::{Need, PublicHost, ServerOptions, Want};
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::{FakeReads, FakeSink};
 use talia_kernel::{
-    AttachmentTexts, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, SettingsReader,
-    ThreadGuard,
+    AttachmentTexts, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink as _,
+    SettingsReader, ThreadGuard, Write,
 };
 use talia_model::{Command, Thread, ThreadId, ThreadRecords};
 use talia_prims::{ManualClock, SeededRandom, Uuids};
@@ -28,7 +28,8 @@ use tower_service::Service as _;
 use super::*;
 use crate::credentials::Credentials;
 use crate::images::SentReplies;
-use crate::limits::{Limits, STREAMS};
+use crate::limits::{ANSWERS, Kind, Limits, STREAMS, TURNS};
+use crate::service::{GRACE, RECHECK};
 
 const THREAD: &str = "thread:example";
 const SHARE: &str = "share-one";
@@ -70,6 +71,8 @@ impl PublicHost for Lab {
 struct Engine {
     folder: PathBuf,
     takes: AtomicBool,
+    /// The message is dismissed while the text is taken out of its files.
+    dismisses: AtomicBool,
     asked: Mutex<Vec<(&'static str, usize)>>,
 }
 
@@ -112,6 +115,13 @@ impl Dispatcher for Engine {
 impl AttachmentTexts for Engine {
     async fn prepare(&self, _: &[ChatAttachment]) {
         self.note("text");
+        if self.dismisses.load(Ordering::SeqCst) {
+            for file in std::fs::read_dir(&self.folder).unwrap() {
+                let file = file.unwrap().path();
+                std::fs::remove_file(&file).unwrap();
+                std::fs::write(file.with_extension("txt.txt"), "late").unwrap();
+            }
+        }
     }
 }
 
@@ -119,6 +129,10 @@ struct World {
     shares: Arc<Shares>,
     engine: Arc<Engine>,
     lab: Arc<Lab>,
+    clock: ManualClock,
+    sink: Arc<FakeSink>,
+    store: Arc<Store>,
+    thread: Thread,
     session: String,
     invite: String,
     _folder: TempDir,
@@ -187,7 +201,8 @@ async fn world(messages: Vec<Value>) -> World {
     put.await.unwrap();
 
     let random = Arc::new(SeededRandom::from_number(1));
-    let clock: Arc<dyn Clock> = Arc::new(ManualClock::at(0));
+    let manual = ManualClock::at(0);
+    let clock: Arc<dyn Clock> = Arc::new(manual.clone());
     let options = Arc::new(ServerOptions {
         host: None,
         port: 0,
@@ -206,6 +221,7 @@ async fn world(messages: Vec<Value>) -> World {
     let engine = Arc::new(Engine {
         folder: state_dir.join("attachments"),
         takes: AtomicBool::new(true),
+        dismisses: AtomicBool::new(false),
         asked: Mutex::default(),
     });
     let lab = Arc::new(Lab(watch::Sender::new(true)));
@@ -219,11 +235,15 @@ async fn world(messages: Vec<Value>) -> World {
         })),
         settings: Need::ready(lab.clone()),
         public: Need::ready(lab.clone()),
-        reads: Need::ready(Arc::new(FakeReads::with(ThreadRecords::of(thread)))),
+        reads: Need::ready(Arc::new(FakeReads::with(ThreadRecords::of(thread.clone())))),
         store: Need::ready(Arc::clone(&store)),
         sink: Need::ready(sink.clone()),
         dispatcher: Need::ready(engine.clone()),
-        threads: Need::ready(Arc::new(SharedThreads::new(store, sink, hub))),
+        threads: Need::ready(Arc::new(SharedThreads::new(
+            store.clone(),
+            sink.clone(),
+            hub,
+        ))),
         texts: Need::ready(engine.clone()),
         providers: Want::absent(),
         random,
@@ -235,6 +255,10 @@ async fn world(messages: Vec<Value>) -> World {
         shares: Arc::new(shares),
         engine,
         lab,
+        clock: manual,
+        sink,
+        store,
+        thread,
         session,
         invite,
         _folder: folder,
@@ -368,6 +392,16 @@ async fn text_is_taken_out_of_files_once_the_message_is_accepted() {
 }
 
 #[tokio::test]
+async fn text_that_comes_after_its_message_is_gone_does_not_stay() {
+    let world = world(Vec::new()).await;
+    world.engine.dismisses.store(true, Ordering::SeqCst);
+    let (request, _) = world.form(10, true, &BodyDeadline::default());
+    assert_eq!(world.submit(request).await, StatusCode::NO_CONTENT);
+    assert_eq!(world.engine.asked().last(), Some(&("text", 1)));
+    assert_eq!(world.engine.stored(), 0);
+}
+
+#[tokio::test]
 async fn a_share_sends_one_message_at_a_time() {
     let world = world(Vec::new()).await;
     let (piece, pieces) = mpsc::channel::<Result<String, Infallible>>(1);
@@ -471,6 +505,143 @@ async fn a_stream_ends_when_guest_links_are_switched_off() {
     world.lab.0.send_replace(false);
     let rest: Vec<_> = body.collect().await;
     assert!(rest.iter().all(Result::is_ok));
+}
+
+impl World {
+    fn read(&self, route: &str, switch: &BodyDeadline) -> impl Future<Output = Response> + use<> {
+        let request = self
+            .request(&format!("{route}?share={SHARE}"), switch)
+            .body(Body::empty())
+            .unwrap();
+        let mut route = match route {
+            "stream" => reads(&self.shares, stream_thread),
+            _ => reads(&self.shares, joined),
+        };
+        async move { route.call(request).await.unwrap() }
+    }
+
+    fn answers(&self) -> usize {
+        let share = SHARE.to_owned().try_into().unwrap();
+        self.shares.limits.taken(&share, Kind::Answer)
+    }
+}
+
+/// Lets everything run that can.
+async fn rest() {
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn what_a_guest_reads_is_counted_until_it_ends_though_they_hang_up() {
+    let world = world(Vec::new()).await;
+    // Nothing is read from the database until these end.
+    let mut held = Vec::new();
+    let mut readers = Vec::new();
+    for _ in 0..16 {
+        let (free, wait) = std::sync::mpsc::channel::<()>();
+        let store = Arc::clone(&world.store);
+        held.push(free);
+        readers.push(tokio::spawn(async move {
+            let hold = move |_: &talia_store::rusqlite::Connection| {
+                let _ = wait.recv();
+                Ok::<_, talia_store::Error>(())
+            };
+            store.read(hold).await.unwrap();
+        }));
+    }
+    rest().await;
+    for hung_up in 1..=10 {
+        let asked = tokio::spawn(world.read("stream", &BodyDeadline::default()));
+        rest().await;
+        asked.abort();
+        assert!(asked.await.unwrap_err().is_cancelled());
+        rest().await;
+        assert_eq!(world.answers(), TURNS.min(hung_up));
+    }
+    let next = tokio::spawn(world.read("session", &BodyDeadline::default()));
+    rest().await;
+    // Even what needs no database waits for its turn.
+    assert!(!next.is_finished());
+    drop(held);
+    assert_eq!(next.await.unwrap().status(), StatusCode::NO_CONTENT);
+    for reader in readers {
+        reader.await.unwrap();
+    }
+    while world.answers() > 0 {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn a_share_has_so_many_answers_at_once_whatever_is_asked() {
+    let world = world(Vec::new()).await;
+    let share = SHARE.to_owned().try_into().unwrap();
+    let take = || world.shares.limits.take(&share, Kind::Answer).unwrap();
+    let mut taken: Vec<_> = (0..ANSWERS).map(|_| take()).collect();
+    let refused = StatusCode::TOO_MANY_REQUESTS;
+    let switch = BodyDeadline::default();
+    for route in ["session", "stream"] {
+        assert_eq!(world.read(route, &switch).await.status(), refused);
+    }
+    let (message, _) = world.form(10, true, &switch);
+    assert_eq!(world.submit(message).await, refused);
+    let join = json!({ "credential": world.invite, "name": "Eve" }).to_string();
+    let join = world.request("redeem", &switch).body(join.into()).unwrap();
+    let answer = redeem(Arc::clone(&world.shares), join).await;
+    assert_eq!(told(answer).status(), refused);
+    assert!(!switch.vouched());
+
+    taken.pop();
+    let answer = world.read("session", &switch).await;
+    assert_eq!(answer.status(), StatusCode::NO_CONTENT);
+    // A guest is no stranger, and no user who may stop reading either.
+    assert!(switch.vouched() && !switch.pauses_allowed());
+    // The place goes with the connection, not with the answer.
+    assert_eq!(world.answers(), ANSWERS);
+    drop(switch.take_pass());
+    assert_eq!(world.answers(), ANSWERS - 1);
+}
+
+#[tokio::test]
+async fn the_connections_of_a_share_are_cut_soon_after_it_ends() {
+    for end in ["switched off", "archived", "a day later"] {
+        let world = world(Vec::new()).await;
+        let switch = BodyDeadline::default();
+        world.read("session", &switch).await;
+        let pass = switch.take_pass().unwrap();
+        for _ in 0..10 {
+            rest().await;
+            world.clock.advance(RECHECK).await;
+        }
+        rest().await;
+        assert!(!pass.ended.is_cancelled());
+        match end {
+            "switched off" => {
+                world.lab.0.send_replace(false);
+            }
+            "archived" => {
+                let event = json!({
+                    "id": "event:1", "threadId": THREAD, "type": "thread.archived",
+                    "occurredAt": "1970-01-01T00:00:00.000Z", "payload": world.thread,
+                });
+                let write = Write {
+                    events: vec![serde_json::from_value(event).unwrap()],
+                    ..Write::default()
+                };
+                world.sink.write(write).await.unwrap();
+            }
+            // To the moment it ends, and not beyond.
+            _ => world.clock.advance(SHARE_TTL - RECHECK * 10).await,
+        }
+        rest().await;
+        // Whoever reads is told first.
+        assert!(!pass.ended.is_cancelled(), "{end}");
+        world.clock.advance(GRACE).await;
+        rest().await;
+        assert!(pass.ended.is_cancelled(), "{end}");
+    }
 }
 
 #[test]

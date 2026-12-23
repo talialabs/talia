@@ -91,8 +91,12 @@ async fn redeem(shares: Arc<Shares>, request: Request) -> Answer {
     let (parts, body) = request.into_parts();
     // Whoever sends it is a stranger until the invite in it was good.
     let asked = read_redeem(&parts.headers, body).await?;
-    let (share_id, token) = shares.redeem(asked).await?;
-    BodyDeadline::vouch_for(&parts.extensions);
+    let share_id = shares.invited(&asked.credential).await;
+    let share_id = share_id.ok_or(Refusal::Invalid)?;
+    let joining = Arc::clone(&shares);
+    let joining = async move { joining.redeem(asked).await };
+    let ((share_id, token), place) = shares.in_turn(&share_id, joining).await?;
+    BodyDeadline::vouch_for_guest(&parts.extensions, shares.pass(token.clone(), place));
     let cookie = format!(
         "{}={token}; Max-Age={}; Path={PREFIX}; HttpOnly; Secure; SameSite=Strict",
         cookie_name(share_id.as_str()),
@@ -114,8 +118,14 @@ async fn submit(shares: Arc<Shares>, request: Request) -> Answer {
     let (parts, body) = request.into_parts();
     // Before the body is read, so only a guest can make this server take 10 MB.
     let session = session(&parts);
-    let place = shares.admit_message(&session, &parts.headers).await?;
-    BodyDeadline::vouch_for(&parts.extensions);
+    let share_id = shares.share_of(&session).await.ok_or(Refusal::Invalid)?;
+    let admission = {
+        let (shares, session) = (Arc::clone(&shares), session.clone());
+        let headers = parts.headers.clone();
+        async move { shares.admit_message(&session, &headers).await }
+    };
+    let (message, place) = shares.in_turn(&share_id, admission).await?;
+    BodyDeadline::vouch_for_guest(&parts.extensions, shares.pass(session.clone(), place));
     let submission = read_submission(&parts.headers, body).await?;
     if param(&parts, "share").as_deref() != Some(&submission.share_id) {
         return Err(Refusal::BadRequest);
@@ -123,7 +133,7 @@ async fn submit(shares: Arc<Shares>, request: Request) -> Answer {
     // On its own: a guest who hangs up now would leave files behind that no
     // message names.
     let submitted = tokio::spawn(async move {
-        let _place = place;
+        let _message = message;
         shares.submit(&session, submission).await
     });
     submitted.await.map_err(|_| Refusal::Rejected)??;
@@ -299,21 +309,27 @@ async fn media(shares: Arc<Shares>, parts: Parts) -> Answer {
     Ok(send_file(path, &[(header::CONTENT_TYPE, kind)], &parts.method).await)
 }
 
-/// Every route that reads takes the cookie, so an answer vouches for who asked:
-/// a stream, too, is on a connection the server keeps for people it knows.
+/// Every route that reads takes the cookie, so an answer lets in who asked, as
+/// a guest: a stream, too, is on a connection that is no stranger's.
 fn reads<F>(shares: &Arc<Shares>, answer: fn(Arc<Shares>, Parts) -> F) -> MethodRouter
 where
     F: Future<Output = Answer> + Send + 'static,
 {
     let shares = Arc::clone(shares);
     get(move |request: Request| {
+        let shares = Arc::clone(&shares);
         let parts = request.into_parts().0;
-        let extensions = parts.extensions.clone();
-        let answer = answer(Arc::clone(&shares), parts);
         async move {
-            let answer = answer.await?;
-            BodyDeadline::vouch_for(&extensions);
-            Ok::<_, Refusal>(answer)
+            let session = session(&parts);
+            let extensions = parts.extensions.clone();
+            let answer = answer(Arc::clone(&shares), parts);
+            let Some(share_id) = shares.share_of(&session).await else {
+                // Refused by what it asks, before anything is read.
+                return answer.await;
+            };
+            let (answer, place) = shares.in_turn(&share_id, answer).await?;
+            BodyDeadline::vouch_for_guest(&extensions, shares.pass(session, place));
+            Ok(answer)
         }
     })
 }

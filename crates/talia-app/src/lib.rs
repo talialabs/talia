@@ -56,7 +56,7 @@ mod route;
 mod rpc;
 mod server;
 
-pub use body_deadline::BodyDeadline;
+pub use body_deadline::{BodyDeadline, GuestPass};
 pub use lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
 pub use refusals::{Refusals, Sender};
 pub use registry::{

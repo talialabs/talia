@@ -21,8 +21,8 @@ pub(crate) enum Refusal {
     TooLarge,
     UnsupportedFile,
     FilesBusy,
-    /// This share has as many streams open as it may. Not upstream's.
-    TooManyStreams,
+    /// This share has as much open as it may. Not upstream's.
+    TooMuchOpen,
     /// No request this route understands.
     BadRequest,
 }
@@ -50,7 +50,7 @@ impl Refusal {
             Self::Used => (conflict, "used", guest_failure::USED),
             Self::Busy => (conflict, "busy", guest_failure::BUSY),
             Self::FilesBusy => (conflict, "files_busy", guest_failure::FILES_BUSY),
-            Self::TooManyStreams => (
+            Self::TooMuchOpen => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "unavailable",
                 "This guest link is open too many times. Close other tabs that show it.",
