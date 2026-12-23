@@ -31,6 +31,7 @@ import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
 import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
 import { FORGEJO, gtRuns, writeGt } from "../../../talia-issues/tests/upstream/page-forgejo.mjs";
+import { GITCAFE, serveHosted, TANSTACK } from "../../../talia-issues/tests/upstream/page-hosted.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 import { PUBLISH, publishing, writeSignedInGh } from "../../../talia-pull-requests/tests/upstream/page-publish.mjs";
 import { MERGE, mergeRuns, writeMergeGlab } from "../../../talia-pull-requests/tests/upstream/page-merge.mjs";
@@ -4511,6 +4512,73 @@ async function forgejoIssues(walk) {
 }
 
 /**
+ * The issues of a project on GitCafe and then on TanStack Source, whose hosts a
+ * proxy stands for: GitCafe's are read; TanStack Source's are also commented on
+ * and closed. Their logins are what `cafe` and `src` hand out.
+ */
+async function hostedIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const unbind = () => git("remote").includes("origin") && git("remote", "remove", "origin");
+  const hosted = await serveHosted(sandbox.dir, sandbox.bin);
+  writeNoSsh(sandbox.bin);
+  Object.assign(sandbox.env, hosted.env);
+  try {
+    for (const [forge, tracker] of [[GITCAFE, "gitcafe"], [TANSTACK, "tanstack-source"]]) {
+      unbind();
+      git("remote", "add", "origin", forge.remote);
+      // The server reads where the repository is from as it starts.
+      await walk.restart();
+      const before = walk.calls.list.length;
+      await page.goto(`${origin}/issues`);
+      await page.getByText(forge.row, { exact: true }).first().waitFor();
+      await settle();
+      await shoot(`${tracker}-issues`);
+      await page.getByText(forge.row, { exact: true }).first().click();
+      await page.getByText(forge.body, { exact: true }).first().waitFor();
+      await page.getByText(forge.remark, { exact: true }).first().waitFor();
+      await settle();
+      await shoot(`${tracker}-issue`);
+      if (forge === TANSTACK) {
+        await LOOKS[walk.look].openIssueComment(page);
+        await page.getByPlaceholder("Leave a comment").fill(TANSTACK.said);
+        await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+        await page.getByText(TANSTACK.said, { exact: true }).first().waitFor();
+        await page.getByRole("button", { name: /^Issue state, Open/ }).first().click();
+        await page.getByRole("menuitem", { name: "Closed" }).click();
+        await page.getByRole("button", { name: /^Issue state, Closed/ }).first().waitFor();
+        await settle();
+        await shoot("tanstack-source-issue-closed");
+        const sent = hosted.asked.filter((line) => !line.startsWith("GET "));
+        const at = "source.tanstack.com /api/v1/repos/acme/app/issues/9";
+        assert.deepEqual(sent, [`POST ${at}/comments`, `PATCH ${at}`]);
+      }
+      // The page may read again the issue of another host that a step before
+      // left open, which this repository no longer has.
+      const failed = walk.calls.list
+        .slice(before)
+        .filter(({ method, payload }) => method !== "issues.detail" || payload.tracker === tracker)
+        .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+        .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+      assert.deepEqual(failed, [], "every call of the page is answered");
+      await LOOKS[walk.look].closePanel(page);
+      await page.goto(origin);
+    }
+    for (const program of ["cafe ", "src "]) {
+      assert.ok(hosted.runs().some((run) => run.startsWith(program)), `${program}was asked for a token`);
+    }
+    assert.ok(!readFileSync(sandbox.serverLog, "utf8").includes("walk-token"), "the token is in the log");
+  } finally {
+    unbind();
+    for (const name of Object.keys(hosted.env)) delete sandbox.env[name];
+    for (const program of ["cafe", "src"]) rmSync(join(sandbox.bin, program), { force: true });
+    hosted.close();
+    await walk.restart();
+    await page.goto(origin);
+  }
+}
+
+/**
  * Linear: a key is entered in the settings, the project is bound to a team, its
  * issues list on the issues page, and the key is taken away again.
  */
@@ -7075,6 +7143,7 @@ const STEPS = [
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
+  { name: "the issues of GitCafe and TanStack Source", run: hostedIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a stack of pull requests rebased", run: stackRebase, needs: ["add a project"] },

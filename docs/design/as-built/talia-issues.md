@@ -32,11 +32,15 @@ Jira, and the threads that work on them.
   starts with `@` through stdin, as `az` would otherwise read the file it names. Which states are
   closed is kept 10 minutes, and a refresh reads it anew. It creates work items, comments, changes
   title, description, tags and assignee, sets a state and reacts to comments.
-- GitCafe (read-only) and TanStack Source (read and write) over their REST APIs (`hosted/`). Their
-  logins are in `hosted/login.rs`: a token saved in Settings, else `CAFE_TOKEN` or `SRC_TOKEN` (only
-  for the host `CAFE_HOST` or `SRC_HOST` names), else what `cafe` or `src` hands over. A token goes
-  to that host's own names and no other (`hosted/api.rs`), and a redirect is followed only within
-  the same API. A CLI's login is held 5 minutes and forgotten when the host refuses it.
+- GitCafe and TanStack Source (`hosted/`), over their REST APIs with a bearer token. GitCafe's
+  issues are read only (list, detail with every comment); TanStack Source's are also created,
+  commented on, edited, labelled, assigned, closed and reopened. Both are what upstream allows.
+  `login.rs` finds the token as upstream does: one saved in Settings (a secret reference is read
+  through `SecretReader`), else `CAFE_TOKEN` or `SRC_TOKEN` for the host its CLI would send it to,
+  else `cafe auth http credential ... get` or `src auth token`; kept for 5 minutes, dropped when
+  the host refuses it. `api.rs` sends it to the forge's own hosts only, follows a redirect only
+  within the same API, and cuts it out of what the host says. Those two files are all that
+  handle it, besides the header in `http.rs`. The `User-Agent` is `talia`.
 - Announced capabilities: `issues`, `issueLinkedThreads`, `issueTrackerAccounts`.
 
 Proof: `tests/upstream/record.sh` runs upstream's services on invented replies and records what they
@@ -46,7 +50,11 @@ commands; `cargo test` replays all of it. The walk has `the issues page`, `the i
 Forgejo is replayed through a scripted `gt` (`upstream/forgejo.mjs`) and Azure DevOps through a
 scripted `az` (`upstream/azure.mjs`); Azure has no walk step, and upstream's scenario
 `issues-refresh-reads-new-azure-state` drives the Azure list. The walk's `the issues of Forgejo`
-runs a scripted `gt` (`upstream/page-forgejo.mjs`): list, open, comment.
+runs a scripted `gt` (`upstream/page-forgejo.mjs`): list, open, comment. GitCafe and TanStack
+Source are replayed with a made-up network and CLIs (`upstream/hosted.mjs`, also what the agents'
+tools ask); the walk's `the issues of GitCafe and TanStack Source` sends the server through a
+proxy that stands for both hosts (`upstream/page-hosted.mjs`): list and open on both, comment and
+close on TanStack Source. Neither was tried against the real host.
 
 `upstream/hosted.mjs` runs upstream's trackers, API clients and logins for GitCafe and TanStack
 Source over made-up hosts and CLIs; the replay compares the answers, each request with its token,
@@ -59,8 +67,6 @@ where the tracker can (`IssueTracker::link`, GitHub). `tests/upstream/agent.mjs`
 
 ## Missing, against upstream
 
-- A secret reference saved as a GitCafe or TanStack Source token is not read (no secret providers
-  here): it is reported as a credential that could not be read, as upstream does with a locked one.
 - TanStack Source's sign-in with a code in Settings is not used for issues; upstream's issue
   tracker does not use it either.
 - For the agents' tools: resolving a Linear or Jira URL follows `resolveUrl` but is not replayed
