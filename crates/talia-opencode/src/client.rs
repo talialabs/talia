@@ -54,6 +54,11 @@ impl Default for Http {
 }
 
 impl Http {
+    /// One request, its body still to be read. `None` when no answer came.
+    pub(crate) async fn open(&self, request: Request<Full<Bytes>>) -> Option<Response<Incoming>> {
+        self.0.request(request).await.ok()
+    }
+
     /// One request whose status, content type and body are all that matter.
     /// `None` when no answer came.
     pub async fn fetch(&self, request: Request<Full<Bytes>>) -> Option<(u16, String, Bytes)> {
@@ -244,10 +249,7 @@ impl Client {
                 status: Some(status.as_u16()),
             });
         }
-        Ok(Events {
-            body: response.into_body(),
-            buffer: Vec::new(),
-        })
+        Ok(Events::of(response.into_body()))
     }
 }
 
@@ -262,6 +264,14 @@ pub struct Events {
 pub struct Broken;
 
 impl Events {
+    /// The events of an answer that was accepted.
+    pub(crate) fn of(body: Incoming) -> Self {
+        Self {
+            body,
+            buffer: Vec::new(),
+        }
+    }
+
     /// The next event. `None`: the server ended the stream. Cancel safe.
     pub async fn next(&mut self) -> Option<Result<Value, Broken>> {
         loop {
