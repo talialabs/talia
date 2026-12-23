@@ -140,6 +140,10 @@ pub fn talk(app: &mut App, dark: bool) {
 }
 
 pub(crate) fn open(app: &mut App, dark: bool, detail: &Value) {
+    open_with(app, dark, detail, &talk_activity());
+}
+
+pub(crate) fn open_with(app: &mut App, dark: bool, detail: &Value, activity: &Value) {
     page(app, dark);
     let Some(main) = app.main_mut() else { return };
     let groups = main.pulls.groups();
@@ -148,7 +152,7 @@ pub(crate) fn open(app: &mut App, dark: bool, detail: &Value) {
         return;
     };
     main.select_pull(&first);
-    scenes::answer_pull(main, detail, &talk_activity());
+    scenes::answer_pull(main, detail, activity);
 }
 
 /// One whose labels, reviewers, title and description may be changed.

@@ -9,7 +9,7 @@ use talia_native_client::reactions::Reaction;
 use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, quiet, waiting};
+use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::opened::opened_in_pane;
@@ -385,46 +385,28 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
         .children(field)
 }
 
-pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
-    let title = heading(look, "Conversation");
-    // A read that failed leaves what was read before, with why above it.
-    let error = page.said_error.as_ref().map(|error| {
-        quiet(look, error.clone())
-            .color(look.failed)
-            .key("pull-said-error")
-    });
-    let body = match &page.talk {
-        None if error.is_some() => col(),
-        None => col().child(waiting(look, "Loading comments…")),
-        Some(talk) if talk.items.is_empty() => {
-            col().child(quiet(look, "No comments yet.".to_owned()))
-        }
-        Some(talk) => col()
-            .gap(10.0)
-            .children({ talk.items.iter().enumerate() }.map(|(index, item)| {
-                let said = match item {
-                    Item::Comment(one) => {
-                        let key = if one.id.is_empty() {
-                            index.to_string()
-                        } else {
-                            one.id.clone()
-                        };
-                        remark(look, main, detail, one, &key)
-                    }
-                    Item::Thread(one) => thread(look, main, detail, one),
-                };
-                match crate::pull_ask_view::chat(look, main, detail, item) {
-                    Some(chat) => col().gap(4.0).child(said).child(chat),
-                    None => said,
-                }
-            })),
-    };
-    card(look)
-        .key("pull-conversation")
-        .child(title)
-        .children(error)
-        .child(body.key("pull-said"))
+pub(crate) fn conversation(now: i64, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
+    crate::pull_talk_list_view::conversation(now, look, main, page, detail)
         .children(gone(look, main))
+}
+
+/// One conversation of the list, with what hands it to the agent.
+pub(crate) fn item(look: &Look, main: &Main, detail: &Detail, item: &Item, index: usize) -> El {
+    let said = match item {
+        Item::Comment(one) => {
+            let key = if one.id.is_empty() {
+                index.to_string()
+            } else {
+                one.id.clone()
+            };
+            remark(look, main, detail, one, &key)
+        }
+        Item::Thread(one) => thread(look, main, detail, one),
+    };
+    match crate::pull_ask_view::chat(look, main, detail, item) {
+        Some(chat) => col().gap(4.0).child(said).child(chat),
+        None => said,
+    }
 }
 
 fn words(mode: &str) -> &'static str {

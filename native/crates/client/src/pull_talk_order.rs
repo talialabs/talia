@@ -9,8 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::Store;
 use crate::pull_talk::{Item, Remark, Talk, Thread};
 use crate::time::{Millis, millis};
+use crate::unsent::write_private;
 
 /// Conversations shown at first, and how many "Show more" adds.
 pub const PAGE: usize = 10;
@@ -23,6 +25,26 @@ pub const FOLD_PAGE: usize = 20;
 pub struct Filter {
     pub bots: bool,
     pub resolved: bool,
+}
+
+const FILTER: &str = "pull-comment-filter.json";
+
+impl Store {
+    /// The filter as it was last left, for every pull request.
+    #[must_use]
+    pub fn pull_comment_filter(&self) -> Filter {
+        std::fs::read_to_string(self.folder().join(FILTER))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_pull_comment_filter(&self, filter: Filter) -> std::io::Result<()> {
+        let bytes = serde_json::to_vec(&filter).map_err(std::io::Error::other)?;
+        write_private(self.folder(), FILTER, &bytes)
+    }
 }
 
 /// What the order needs that a comment does not show.
@@ -260,7 +282,8 @@ fn standing(talk: &Talk) -> Vec<Pinned> {
 
 /// Unresolved threads on lines, oldest first. A thread on the request as a whole has no path.
 fn open_review_threads(talk: &Talk) -> Vec<usize> {
-    let open = |item: &Item| matches!(item, Item::Thread(one) if !one.resolved && one.path.is_some());
+    let open =
+        |item: &Item| matches!(item, Item::Thread(one) if !one.resolved && one.path.is_some());
     { talk.items.iter().enumerate() }
         .filter_map(|(index, item)| open(item).then_some(index))
         .collect()
@@ -285,7 +308,11 @@ impl Fold {
         if self.authors.len() <= 3 {
             self.authors.join(", ")
         } else {
-            format!("{} +{}", self.authors[..2].join(", "), self.authors.len() - 2)
+            format!(
+                "{} +{}",
+                self.authors[..2].join(", "),
+                self.authors.len() - 2
+            )
         }
     }
 }
@@ -647,7 +674,8 @@ pub fn resolve_anchor(talk: &Talk, anchor: &str) -> String {
         })
         .flatten()
         .filter(|one| {
-            one.url.is_some() && anchor_matches(anchor, talk.facts.reviews.get(&one.id).map(String::as_str))
+            one.url.is_some()
+                && anchor_matches(anchor, talk.facts.reviews.get(&one.id).map(String::as_str))
         })
         .min_by(|one, other| one.at.cmp(&other.at));
     let own = posted

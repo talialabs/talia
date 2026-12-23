@@ -102,6 +102,11 @@ pub(crate) fn follow(app: &mut App, url: &str, tx: &mut Tx) {
         main.answer_pull_reveal(tx);
         return;
     }
+    if let Some(main) = app.main_mut()
+        && main.reveal_pull_comment(url)
+    {
+        return;
+    }
     if !(web(url) && crate::links_view::open_web(app, url, tx))
         && let Some(main) = app.main_mut()
     {
@@ -181,6 +186,8 @@ pub fn view(app: &App, look: &Look, main: &Main) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        // What is being read stays put when a comment arrives above it.
+        .scroll_anchor()
         .child(col().w_full().px(20.0).py(16.0).child(body))
 }
 
@@ -279,7 +286,11 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                 .child(description.key("pull-description")),
         )
         .child(crate::pull_talk_view::conversation(
-            look, main, page, detail,
+            app.time(),
+            look,
+            main,
+            page,
+            detail,
         ))
         .children(crate::pull_talk_view::composer(look, main, detail))
 }
