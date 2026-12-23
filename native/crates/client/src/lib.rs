@@ -40,6 +40,7 @@ pub mod requests;
 pub mod retry;
 pub mod rewind;
 pub mod rpc;
+pub mod schedule_form;
 pub mod scheduled;
 pub mod send;
 pub mod settings;
@@ -62,7 +63,8 @@ pub mod work;
 pub mod workflows;
 
 pub use client::{
-    Action, Call, Client, Event, Follow, NOT_REACHED, News, RunView, Script, View, new_id,
+    Action, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script, View,
+    new_id,
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;

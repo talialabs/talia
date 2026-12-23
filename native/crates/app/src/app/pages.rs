@@ -7,7 +7,9 @@ use super::*;
 
 /// A page that exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Page {}
+pub enum Page {
+    Issues,
+}
 
 #[derive(Default)]
 pub struct State {
@@ -25,6 +27,9 @@ impl Main {
         self.actions_open = false;
         self.threads.menu = None;
         self.pages.open = Some(page);
+        match page {
+            Page::Issues => self.issues_opened(),
+        }
     }
 
     /// Back to the thread.
