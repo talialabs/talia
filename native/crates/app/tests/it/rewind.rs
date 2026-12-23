@@ -616,6 +616,14 @@ fn a_message_on_its_way_holds_a_rewind_back() {
     });
     settle(&mut runtime);
     assert!(!off(&runtime, "again/sent/edit-from-here"));
+
+    // Nor is a run that is only about to start passed over.
+    show(&mut runtime, |thread| {
+        let mut facts = (*thread.rewind).clone();
+        facts.starting = true;
+        thread.rewind = Arc::new(facts);
+    });
+    assert!(off(&runtime, "again/sent/edit-from-here"));
 }
 
 #[test]

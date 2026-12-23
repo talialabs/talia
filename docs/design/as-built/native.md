@@ -132,10 +132,16 @@ it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
 - Attachments are read before `checkpoint.rollback` is sent, so a file that
   cannot be read stops it while nothing is gone.
 - An accepted command is not a done rewind. It is done when the thread shows
-  it, and after 120 s the app says it has not.
+  it, and after 120 s the app says it has not. A try that was given up is kept
+  until it fails or another does its work, so its message still comes back.
+- The server takes a rewind while a message is on its way, so the app does not
+  offer one until the thread shows the message (by the server's sequence).
+- A turn that a notification woke counts when the target is chosen.
 - Missing: "Revert repositories too" for a task folder with repositories, a
   target after a failed run on another provider, a button on the first loaded
   message while older history is not loaded. A message with terminal, review or
-  element context is refused here; the web app restores it.
+  element context is refused here; the web app restores it. A reference to a
+  thread or a machine comes back as its name only; the web app restores the
+  reference.
 - The message is only in memory until the thread shows the rewind: quitting in
   between loses it.
