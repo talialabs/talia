@@ -45,6 +45,8 @@ pub struct Pane {
     pub revision: u64,
     /// Folds and tool calls the user has opened, by the key of the row.
     pub open: HashSet<String>,
+    /// Whether a sent message is tall enough to be folded, by item, once its words were laid out.
+    pub tall: HashMap<String, bool>,
     /// The collapsible parts of an answer that were pressed, a bit each, by item.
     pub details: HashMap<String, u64>,
     pub draft: TextEdit,
@@ -132,6 +134,7 @@ impl Pane {
             // Rows are keyed by this count: two panes, or two servers, must not share one.
             revision: id << 32,
             open: HashSet::new(),
+            tall: HashMap::new(),
             details: HashMap::new(),
             draft: TextEdit::new(""),
             notice: None,

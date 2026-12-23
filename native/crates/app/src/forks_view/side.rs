@@ -443,6 +443,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     main.revision,
                     main.pane(),
                     around.clone(),
+                    main.tall.get(line.key()).copied(),
                 );
                 let deps = (
                     revision,
