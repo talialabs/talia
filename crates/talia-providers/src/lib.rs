@@ -13,14 +13,16 @@ mod maintain;
 mod merge;
 mod registry;
 mod rpc;
+mod secrets;
 pub mod usage;
 
 pub use adapters::{Adapters, Drivers, Settings};
 pub use claude::read as claude_instance;
 pub use host::{Host, Timeouts};
 pub use maintain::UPDATE;
-pub use registry::Providers;
+pub use registry::{Providers, health_interval};
 pub use rpc::{Config, REFRESH, Refresh, Source};
+pub use secrets::Carried;
 
 use std::sync::{Arc, OnceLock};
 
@@ -34,14 +36,14 @@ use talia_app::{
     Want,
 };
 use talia_claude::ClaudeModels;
-use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode};
+use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode, SecretReference};
 use talia_kernel::{
-    AgentDownloads, CheckpointScopes, DriverList, Env, InstanceModes, InstanceUsage,
-    ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions, SettingsReader, UsageReading,
-    WorktreeRestore,
+    AgentDownloads, BackgroundWork, BrokenRuntimes, CheckpointScopes, DriverList, Env,
+    InstanceModes, InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports,
+    SecretReader, Sessions, SettingsReader, UsageReading, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
-use talia_provider::{AdapterCatalog, McpSessions};
+use talia_provider::{AdapterCatalog, McpSessions, Secret};
 use tokio_util::sync::CancellationToken;
 
 /// Epoch milliseconds as `Date.toISOString` writes them.
@@ -118,6 +120,10 @@ impl ProviderSnapshots for Snapshots {
         (self.0)().account_changed(instance.as_str()).await;
     }
 
+    async fn secret_checked(&self, reference: &SecretReference, value: &Secret) {
+        (self.0)().secret_checked(reference, value).await;
+    }
+
     async fn refresh_usage(&self, instance: &ProviderInstanceId) {
         (self.0)()
             .refresh_limits(Some(instance.as_str()), true)
@@ -126,6 +132,11 @@ impl ProviderSnapshots for Snapshots {
 
     fn restate(&self, instance: &ProviderInstanceId) {
         (self.0)().restate(instance.as_str());
+    }
+
+    fn rescan_workspace(&self, cwd: &str) {
+        let (providers, cwd) = ((self.0)(), cwd.to_owned());
+        tokio::spawn(async move { providers.rescan_workspace(&cwd).await });
     }
 
     async fn refresh_folder(
@@ -160,6 +171,15 @@ impl RateLimitReports for Reports {
     }
 }
 
+struct Refusals(Source);
+
+#[async_trait]
+impl BrokenRuntimes for Refusals {
+    async fn refusal(&self, instance: &ProviderInstanceId) -> Option<String> {
+        (self.0)().refusal(instance.as_str()).await
+    }
+}
+
 /// Registers the adapter catalog, the `providers` config part and
 /// `server.refreshProviders`.
 pub struct ProvidersFeature;
@@ -185,15 +205,17 @@ impl Feature for ProvidersFeature {
         let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
         let worktrees = app.wants::<dyn WorktreeRestore>();
+        let policy = app.wants::<dyn BackgroundWork>();
         let settings = settings_of(reader.clone());
-        app.provides::<dyn AdapterCatalog>(Arc::new(Adapters::new(
-            Arc::clone(&settings),
-            Arc::clone(&drivers),
-        )));
+        let secrets = app.wants::<dyn SecretReader>();
+        let carried = Carried::default();
+        let adapters = Adapters::new(Arc::clone(&settings), Arc::clone(&drivers), secrets.clone());
+        app.provides::<dyn AdapterCatalog>(Arc::new(adapters.carrying(carried.clone())));
         let auto_settings = Arc::clone(&settings);
         // The server's clock and folders are only there once every feature has
         // registered.
         let built = OnceLock::new();
+        let released = app.wants::<dyn Sessions>();
         let providers: Source = Arc::new(move || {
             Arc::clone(built.get_or_init(|| {
                 let mut host = Host::current(options.get().state_dir.clone());
@@ -203,14 +225,23 @@ impl Feature for ProvidersFeature {
                 let env = env.clone();
                 let (settings, drivers) = (Arc::clone(&settings), Arc::clone(&drivers));
                 let clock = Arc::clone(&env.get().clock);
-                let providers = Providers::new(host, settings, drivers, move || {
-                    Arc::clone(&env.get().clock)
-                });
+                let providers = Providers::new(
+                    host,
+                    settings,
+                    drivers,
+                    move || Arc::clone(&env.get().clock),
+                    secrets.clone(),
+                );
                 let registry = Arc::new(Https::default());
                 let maintenance = Maintenance::new(registry, clock);
                 maintenance.downloads_from(Arc::new(maintain::Downloaded(downloads.clone())));
                 providers.look_for_releases(Arc::new(maintenance));
+                providers.releases_sessions(released.clone());
+                providers.carries(carried.clone());
                 providers.keep_in(options.get().base_dir.join("caches"));
+                if let Some(policy) = policy.get() {
+                    providers.follow_policy(Arc::clone(policy));
+                }
                 if let Some(worktrees) = worktrees.get() {
                     providers.know_worktrees(Arc::clone(worktrees));
                 }
@@ -262,6 +293,7 @@ fn serve(
     app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
+    app.provides::<dyn BrokenRuntimes>(Arc::new(Refusals(Arc::clone(&providers))));
     let refresh = Refresh {
         providers: Arc::clone(&providers),
         checkpoints: app.wants::<dyn CheckpointScopes>(),

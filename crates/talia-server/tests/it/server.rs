@@ -120,6 +120,56 @@ pub fn path() -> String {
     format!("{}/tests/no-agents:{real}", env!("CARGO_MANIFEST_DIR"))
 }
 
+/// [`command`] with agents in scopes of a systemd that is two scripts. `PATH`
+/// is their folder and nothing else, so that no test gets to the real one.
+#[cfg(target_os = "linux")]
+pub fn command_with_scopes(home: &Home) -> (Command, talia_agent_scope::scripted::Scripted) {
+    let folder = home.path().join("systemd");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let systemd = talia_agent_scope::scripted::Scripted::new(&folder).expect("the scripts");
+    let git = std::env::split_paths(&path())
+        .map(|folder| folder.join("git"))
+        .find(|git| git.is_file())
+        .expect("git");
+    std::os::unix::fs::symlink(git, systemd.bin().join("git")).expect("a link");
+    // The server asks the login shell for more folders; this one has none. It
+    // is named `sh`, so that it is asked in a way that needs no `printenv` on
+    // `PATH`: without an answer the account's real shell would be asked.
+    let shell = "#!/bin/sh\nfor last; do :; done\nexec /bin/sh -c \"$last\"\n";
+    let shell = systemd.program("../sh", shell).expect("a shell");
+    let mut command = command(home);
+    command
+        .env("PATH", systemd.bin())
+        .env("SHELL", shell)
+        .env("XDG_RUNTIME_DIR", home.path())
+        .env("DBUS_SESSION_BUS_ADDRESS", bus(home))
+        .env(talia_agent_scope::SWITCH, "1");
+    (command, systemd)
+}
+
+#[cfg(target_os = "linux")]
+fn bus(home: &Home) -> String {
+    format!("unix:path={}/no-bus", home.path().display())
+}
+
+/// [`Server::spawn`] with what [`command_with_scopes`] gives, once it is sure
+/// that the server, however it got its environment, finds only the scripts.
+#[cfg(target_os = "linux")]
+pub async fn spawn_with_scopes(home: &Home) -> (Server, talia_agent_scope::scripted::Scripted) {
+    let (command, systemd) = command_with_scopes(home);
+    let server = Server::spawn(command).await;
+    let environ = std::fs::read(format!("/proc/{}/environ", server.pid())).expect("the variables");
+    let environ = String::from_utf8_lossy(&environ).into_owned();
+    let value = |name: &str| {
+        let mut all = environ.split('\0').filter_map(|it| it.split_once('='));
+        all.find(|(key, _)| *key == name).map(|(_, value)| value)
+    };
+    assert_eq!(value("PATH"), systemd.bin().to_str());
+    assert_eq!(value("XDG_RUNTIME_DIR"), home.path().to_str());
+    assert_eq!(value("DBUS_SESSION_BUS_ADDRESS"), Some(&*bus(home)));
+    (server, systemd)
+}
+
 pub fn command(home: &Home) -> Command {
     command_on(home, "0")
 }
@@ -148,7 +198,12 @@ pub fn command_on(home: &Home, port: &str) -> Command {
 
 impl Server {
     pub async fn start(home: &Home) -> Self {
-        let mut server = Self::spawn(command(home)).await;
+        Self::start_as(home, command(home)).await
+    }
+
+    /// As [`Server::start`], with a [`command`] that the test has changed.
+    pub async fn start_as(home: &Home, command: Command) -> Self {
+        let mut server = Self::spawn(command).await;
         server.database = Some(home.state_dir().join("statev2.sqlite"));
         server
     }

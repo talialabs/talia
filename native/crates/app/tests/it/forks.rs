@@ -12,6 +12,9 @@ use crate::server::{now, until};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
+mod lineage;
+mod side;
+
 /// The newest request of the app, by its number.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
     let Some(Action::Call { number, call }) = actions(runtime).last() else {
@@ -153,6 +156,7 @@ fn a_thread_is_forked_on_the_real_server() {
         row.is_some_and(|row| row.title == "First thread fork") && runtime.find("forked").is_some()
     });
     assert_eq!(answers(&runtime), ["You said: Is the lamp on?"]);
+    let fork = main_of(&runtime).thread_id().expect("the fork").to_owned();
 
     // It goes on by itself.
     runtime.click("message");
@@ -160,12 +164,37 @@ fn a_thread_is_forked_on_the_real_server() {
     until(&mut runtime, "the fork's own answer", |runtime| {
         answers(runtime).len() == 2
     });
-    runtime.click("forked");
-    until(&mut runtime, "the source again", |runtime| {
+    let open = |runtime: &Runtime<App>, id: &str| {
         let main = runtime.state.main();
-        main.is_some_and(|main| main.thread_id() == Some("one"))
+        main.is_some_and(|main| main.thread_id() == Some(id))
+    };
+    runtime.click("forked");
+    until(&mut runtime, "the source and its fork", |runtime| {
+        open(runtime, "one")
             && answers(runtime) == ["You said: Is the lamp on?"]
+            && runtime.find(&format!("relative-{fork}")).is_some()
     });
+
+    // Back through the card, and what the fork did goes to the source.
+    runtime.click(&format!("relative-{fork}"));
+    until(&mut runtime, "the fork and its button", |runtime| {
+        open(runtime, &fork) && answers(runtime).len() == 2 && runtime.find("merge-back").is_some()
+    });
+    runtime.click("merge-back");
+    until(&mut runtime, "merged back", |runtime| open(runtime, "one"));
+    assert_eq!(main_of(&runtime).notice, None);
+
+    // The source's agent is let go, after which there is nothing to disconnect.
+    until(&mut runtime, "the session", |runtime| {
+        runtime.find("lineage-actions").is_some()
+    });
+    runtime.click("lineage-actions");
+    settle(&mut runtime);
+    runtime.click("disconnect-session");
+    until(&mut runtime, "no session", |runtime| {
+        runtime.find("lineage-actions").is_none()
+    });
+    assert_eq!(main_of(&runtime).notice, None);
     drop(runtime);
     tokio.block_on(server.kill());
 }

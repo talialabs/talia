@@ -22,7 +22,11 @@ agent is `parity/fake-muse`; scenarios 66 to 68.
 - The account's limits and the name of its plan in the provider list
   (`usageLimits.ts`). Only a running Muse tells them, so there are none until a
   turn has run since the server started.
-- What upstream has not, talia has not: no rollback, no fork, no plan mode, no
+- The newest release of its channel and, for Muse's launcher, the one-click
+  update (`talia-maintenance`).
+- What upstream has not, talia has not: no variables of a connected device for
+  the session (`withAgentDeviceEnvironment`: nothing at the pin sets them), no
+  rollback, no fork, no plan mode, no
   review guide.
 
 ## How it is built
@@ -50,8 +54,4 @@ agent is `parity/fake-muse`; scenarios 66 to 68.
 
 ## Missing
 
-- The usage statistics of Muse's own home (`usage.ts`, `MuseUsageHome.ts`).
-- The latest version and the update of `muse` (`maintenance.ts`).
-- The variables of a connected device for the session's `muse`
-  (`withAgentDeviceEnvironment`).
 - A try with a real, signed-in `muse`.

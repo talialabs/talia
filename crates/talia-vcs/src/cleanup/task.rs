@@ -215,7 +215,7 @@ impl Services {
 
     /// A turn, a terminal and a git action each hold the checkouts they use, not
     /// the folder around them. In the order of a turn (`leases.rs`).
-    async fn hold_task(&self, folder: &Folder) -> Vec<FolderLease> {
+    pub(super) async fn hold_task(&self, folder: &Folder) -> Vec<FolderLease> {
         let root = real_location(Path::new(&folder.root)).await;
         let mut inside = vec![real_location(Path::new(&folder.project_path)).await];
         for (_, worktree) in checkouts(folder) {
@@ -257,11 +257,16 @@ impl Services {
             return Err(kept(OUTSIDE));
         }
         let is_deleted = request.threads.is_empty();
-        // A restore does not run the command that made the folder what it was.
+        // A restore runs that command again, but not for everyone, and only while
+        // it is approved as it is written. Then plain checkouts would come back.
         if !is_deleted && self.is_laid_out(&folder) {
             return Err(kept("project lays out its worktree folders by a command"));
         }
-        self.users_of(root, &folder.root, request).await?;
+        self.users_of(root, &folder.root, &request.threads).await?;
+        for (_, worktree) in checkouts(&folder) {
+            let real = real_location(Path::new(&worktree)).await;
+            self.own_refresh_over(&real, &worktree).await;
+        }
         let mut shipped = None;
         let mut shipped_head = None;
         if let Some(rule) = request.only_if {

@@ -1,12 +1,27 @@
 //! The rows of the open thread: from the view, with what the user has opened.
 
 use super::*;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::thread::agent::Agent;
+use talia_native_client::thread::{Item, ThreadView};
+use talia_native_client::timeline::rows_with;
+use talia_native_client::wire::ModelSelection;
 
 impl Main {
     pub(super) fn refold(&mut self) {
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread();
-        let rows = thread.map_or_else(Vec::new, |thread| rows(thread, &self.open, asks));
+        let mut rows = thread.map_or_else(Vec::new, |thread| {
+            rows_with(thread, &self.open, asks, &self.asking_subagents(thread))
+        });
+        // Without a connection nobody knows how long a turn has run, or whether it still does.
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            for row in &mut rows {
+                if let Row::Working { since, paused, .. } = row {
+                    (*since, *paused) = (None, None);
+                }
+            }
+        }
         self.revision += 1;
         let revision = self.revision;
         let mut before = std::mem::take(&mut self.rows);
@@ -36,6 +51,7 @@ impl Main {
             }
         });
         self.rows = entries.collect();
+        self.refold_side();
     }
 
     pub(super) fn aside(&self, row: &Row) -> Aside {
@@ -48,6 +64,7 @@ impl Main {
         };
         let detail = |item: &str| self.view.details.get(item).cloned();
         match &item.kind {
+            Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![detail(&item.id)];
@@ -66,6 +83,42 @@ impl Main {
             _ => {}
         }
         aside
+    }
+
+    /// The threads of this thread's subagents that wait for the user.
+    fn asking_subagents(&self, thread: &ThreadView) -> HashSet<String> {
+        let child = |item: &Arc<Item>| match &item.kind {
+            Kind::Agent(agent) => agent.thread.clone(),
+            _ => None,
+        };
+        let asks = |thread: &String| {
+            self.view.shell.thread(thread).is_some_and(|row| {
+                matches!(
+                    row.shown_state(),
+                    ThreadState::NeedsApproval | ThreadState::NeedsInput
+                )
+            })
+        };
+        let children = thread.items.iter().filter_map(child);
+        children.filter(asks).collect()
+    }
+
+    fn told(&self, agent: &Agent) -> subagent::Told {
+        let child = agent.thread.as_deref();
+        let child = child.and_then(|thread| self.view.shell.thread(thread));
+        let attention = child.and_then(|child| match child.shown_state() {
+            ThreadState::NeedsApproval => Some("Needs approval"),
+            ThreadState::NeedsInput => Some("Needs input"),
+            _ => None,
+        });
+        let selection = ModelSelection {
+            instance_id: agent.instance.clone(),
+            model: agent.model.clone(),
+            options: Vec::new(),
+        };
+        let listed = self.catalog().model(&selection);
+        let model = listed.map_or_else(|| agent.model.clone(), |model| model.short.clone());
+        subagent::Told { attention, model }
     }
 
     /// Opens or closes a fold or a tool call.

@@ -41,6 +41,7 @@ pub fn due(server: &Server, path: &str) -> UnneededWorktree {
         finished_for: None,
         sweep: 0,
         dry_run: false,
+        entry: serde_json::json!({ "path": path }),
         kept_since: Arc::new(|| Box::pin(async { None })),
     }
 }

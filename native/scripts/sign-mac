@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Signs the Mac app of a run of the Release workflow with a Developer ID, has Apple notarize it and
+# packs it again, into signed/talia-mac-app-arm64.zip in the folder it is called in:
+#
+#   native/scripts/sign-mac <run id> <identity> [keychain profile]
+#
+# Run it by hand, in a terminal on the Mac that holds the key: the key stays in its keychain, and
+# nothing of it goes to GitHub or into this repository. It needs `gh`, signed in.
+#
+#   run id            of a Release run on main that passed: the app and its sum are fetched from it
+#   identity          as `security find-identity -v -p codesigning` names it:
+#                     "Developer ID Application: <name> (<team>)", or its hash
+#   keychain profile  for notarytool, default `talia`. Made once with
+#                     `xcrun notarytool store-credentials talia --apple-id <id> --team-id <team>`
+#
+# The hardened runtime without any entitlement: the app is one program of compiled Rust that draws
+# with Metal and talks over the network. It loads no library of its own, compiles no code while it
+# runs, and asks for no camera, microphone or other program.
+set -euo pipefail
+repository=talialabs/talia
+fail() { echo "sign-mac: $*" >&2; exit 1; }
+[ $# = 2 ] || [ $# = 3 ] || { sed -n 2,18p "$0" >&2; exit 2; }
+[ "$(uname)" = Darwin ] || fail "this needs a Mac"
+run=$1
+identity=$2
+profile=${3:-talia}
+[[ $run =~ ^[0-9]+$ ]] || fail "$run is not a run id"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# Only what main's workflow built is signed with this key.
+about=$(gh run view "$run" -R "$repository" --json workflowName,headBranch,conclusion \
+  -q '.workflowName+" "+.headBranch+" "+.conclusion')
+[ "$about" = "Release main success" ] || fail "run $run is not a Release run on main that passed, but: $about"
+gh run download "$run" -R "$repository" -n talia-mac-app-arm64 -D "$work/app"
+gh run download "$run" -R "$repository" -n SHA256SUMS -D "$work/sums"
+# Found, not named: versions of `gh` differ in whether they add a folder of the artifact's name.
+zip=$(find "$work/app" -name talia-mac-app-arm64.zip)
+said=$(awk '$2 == "talia-mac-app-arm64.zip" { print $1 }' "$(find "$work/sums" -name SHA256SUMS)")
+is=$(shasum -a 256 "$zip" | awk '{ print $1 }')
+[ -n "$said" ] && [ "$said" = "$is" ] || fail "the zip is not the one in the run's SHA256SUMS"
+
+ditto -x -k "$zip" "$work/unpacked"
+folder=$work/unpacked/talia-mac-app-arm64
+app=$folder/talia.app
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.talialabs.talia.native ] ||
+  fail "this is not talia.app"
+version=$(sed -n 's/^release //p' "$folder/VERSION")
+commit=$(sed -n 's/^talia //p' "$folder/VERSION")
+[ -n "$version" ] && [ -n "$commit" ] || fail "the download does not say its version"
+
+codesign --force --options runtime --timestamp --sign "$identity" "$app"
+codesign --verify --strict --verbose=2 "$app"
+codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Authority|Identifier|TeamIdentifier|Timestamp|CodeDirectory)'
+
+ditto -c -k --keepParent "$app" "$work/notarize.zip"
+echo "sign-mac: waiting for Apple's notary service (some minutes)"
+# Neither a failed command nor a good one says whether it was accepted: only what it prints does.
+xcrun notarytool submit "$work/notarize.zip" --keychain-profile "$profile" --wait 2>&1 |
+  tee "$work/notary.log" || true
+if ! grep -q 'status: Accepted' "$work/notary.log"; then
+  id=$(sed -n 's/^ *id: //p' "$work/notary.log" | head -1)
+  if [ -n "$id" ]; then
+    echo "sign-mac: why: xcrun notarytool log $id --keychain-profile $profile" >&2
+  else
+    echo "sign-mac: is there a profile '$profile'? xcrun notarytool history --keychain-profile $profile" >&2
+  fi
+  fail "not accepted by the notary service"
+fi
+xcrun stapler staple "$app"
+xcrun stapler validate "$app"
+# What Gatekeeper says on the Mac of whoever downloads it.
+spctl -a -vv -t exec "$app"
+
+mkdir -p signed
+out=$PWD/signed/talia-mac-app-arm64.zip
+rm -f "$out"
+ditto -c -k --keepParent "$folder" "$out"
+shasum -a 256 "$out"
+cat <<NEXT
+sign-mac: done: $out
+
+To publish it as version $version (commit $commit):
+  1. once: gh variable set APPLE_TEAM_ID -R $repository   (the Team ID of your Developer ID)
+  2. attach the file to a draft release v$version:
+     gh release create v$version -R $repository --draft --title "talia $version" --notes "" "$out"
+  3. gh workflow run release.yml -R $repository --ref main -f version=$version -f commit=$commit -f publish=true
+NEXT

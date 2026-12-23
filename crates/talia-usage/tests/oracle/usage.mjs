@@ -554,8 +554,12 @@ write(
   "base/userdata/settings.json",
   JSON.stringify({ enableProviderUpdateChecks: false, providerInstances: fill(accounts), ...settings }),
 );
-// Fetched just now, so the server asks nobody for a newer list.
-write("base/userdata/usage-model-rates.json", JSON.stringify({ fetchedAtMs: Date.now() + 30_000, document: prices }));
+// Fetched just now, so the server asks nobody for a newer list. It is written
+// again for every start: a model the list lacks would have it fetched after a
+// while.
+const savePrices = () =>
+  write("base/userdata/usage-model-rates.json", JSON.stringify({ fetchedAtMs: Date.now() + 30_000, document: prices }));
+savePrices();
 
 const env = { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: path.join(root, "home"), T3CODE_HOST_ID: "this-machine" };
 const bin = path.join(upstream, "apps/server/src/bin.ts");
@@ -637,6 +641,7 @@ const retention = (days) => (days === "unlimited" ? days : Math.round((Date.now(
 
 async function restarted(days, input) {
   write("base/userdata/settings.json", JSON.stringify({ enableProviderUpdateChecks: false, providerInstances: fill(keptAccounts), ...settings, usageHistoryRetentionDays: retention(days) }));
+  savePrices();
   const call = await start();
   const exit = await call("server.getUsageSummary", input);
   if (exit._tag !== "Success") throw new Error(`restart: ${JSON.stringify(exit)}`);
@@ -673,6 +678,118 @@ async function kept() {
     answers[name] = { input, days, exit: settled(blank(exit)) };
   }
   return { files: old, oldDays: OLD, deleted, accounts: keptAccounts, saved, answers };
+}
+
+/**
+ * The scan files of older versions of upstream, made from the ones it saved
+ * above. In every file the first record of each transcript is doctored: the
+ * answer shows it where the saved entry stood, and not where the transcript,
+ * unchanged on disk, was read again.
+ */
+async function older({ saved }) {
+  const userdata = path.join(base, "userdata");
+  const forget = () => {
+    for (const name of fs.readdirSync(userdata)) {
+      if (/^usage-.*-cache/.test(name)) fs.rmSync(path.join(userdata, name));
+    }
+  };
+  const full = fill(saved["usage-scan-cache-v21.json"]);
+  const since = saved["usage-scan-cache-v21.json.changes"];
+  if (since !== undefined && since.baseId === full.baseId) {
+    const changes = fill(since);
+    // Each file has its own lists of names, and a record says places in them.
+    const moved = (list, at) => {
+      if (typeof at !== "number") return at;
+      const name = changes[list][at];
+      const found = full[list].indexOf(name);
+      return found >= 0 ? found : full[list].push(name) - 1;
+    };
+    for (const [file, entry] of Object.entries(changes.files)) {
+      for (const row of [...entry.r, ...entry.t]) {
+        row[1] = moved("models", row[1]);
+        row[2] = moved("sessions", row[2]);
+        if (row.length > 11) row[11] = moved("models", row[11]);
+      }
+      full.files[file] = entry;
+    }
+    full.sources = changes.sources;
+  }
+  delete full.baseId;
+  // Every transcript that is still there, at a time the test can give it too. A
+  // compressed one is left out: the size of its entry is another zstd's.
+  const mtimes = {};
+  for (const [file, entry] of Object.entries(full.files)) {
+    if (file.endsWith(".zst")) delete full.files[file];
+    else if (fs.existsSync(file)) {
+      const at = NOW - 5 * DAY;
+      fs.utimesSync(file, new Date(at), new Date(at));
+      Object.assign(entry, { s: fs.statSync(file).size, m: at });
+      mtimes[path.relative(root, file)] = at;
+    }
+  }
+  const made = (version, add, change = () => {}) => {
+    const document = structuredClone(full);
+    document.version = version;
+    for (const entry of Object.values(document.files)) if (entry.r.length > 0) entry.r[0][6] += add;
+    change(document);
+    return document;
+  };
+  const entries = (document, provider) => Object.entries(document.files).filter(([, entry]) => entry.p === provider);
+  /** A message that never reached the API, which older versions saved. */
+  const synthetic = (document) => {
+    for (const [, entry] of entries(document, "claude")) {
+      if (entry.r.length === 0) continue;
+      const row = structuredClone(entry.r[0]);
+      row[1] = document.models.push("<synthetic>") - 1;
+      row[8] = null;
+      entry.r.push(row);
+    }
+  };
+  const malformed = (document, provider, dated) => {
+    for (const [, entry] of entries(document, provider)) Object.assign(entry, dated ? { mr: 1, mt: [NOW - DAY] } : { mr: 1, mt: undefined });
+  };
+  const gone = (document) => {
+    for (const file of Object.keys(document.files)) if (!fs.existsSync(file)) delete document.files[file];
+  };
+  const [deletedEntry] = Object.keys(full.files).filter((file) => !fs.existsSync(file) && full.files[file].r.length > 0);
+  const changesOf = (baseId) => {
+    const document = made(20, 1000);
+    return { ...document, baseId, files: { [deletedEntry]: document.files[deletedEntry] } };
+  };
+  const cases = {
+    "version 20": {
+      "usage-scan-cache-v20.json": made(20, 10, (document) => {
+        synthetic(document);
+        malformed(document, "claude", false);
+      }),
+      "usage-scan-cache-v19.json": made(19, 500),
+    },
+    "version 18": { "usage-scan-cache-v18.json": made(18, 10, synthetic) },
+    "version 14": { "usage-scan-cache-v14.json": made(14, 10, (document) => malformed(document, "codex", true)) },
+    "version 13": { "usage-scan-cache-v13.json": made(13, 10) },
+    "version 6": { "usage-scan-cache-v6.json": made(6, 10) },
+    "version 4": { "usage-scan-cache.json": made(4, 10) },
+    "version 3": { "usage-scan-cache-v5.json": made(3, 10) },
+    "beside the current one": {
+      "usage-scan-cache-v21.json": made(21, 10, gone),
+      "usage-scan-cache-v20.json": { ...made(20, 100), baseId: "old" },
+      "usage-scan-cache-v20.json.changes": changesOf("old"),
+    },
+    "changes of another full write": {
+      "usage-scan-cache-v20.json": { ...made(20, 10), baseId: "old" },
+      "usage-scan-cache-v20.json.changes": changesOf("other"),
+    },
+  };
+  const input = { ...year, awaitRefresh: true };
+  const answers = {};
+  for (const [name, documents] of Object.entries(cases)) {
+    forget();
+    for (const [file, document] of Object.entries(documents)) fs.writeFileSync(path.join(userdata, file), JSON.stringify(document));
+    const exit = await restarted("unlimited", input);
+    answers[name] = { input, days: "unlimited", documents: blank(documents), exit: settled(blank(exit)) };
+  }
+  forget();
+  return { mtimes, answers };
 }
 
 /**
@@ -734,6 +851,7 @@ async function speeds() {
   for (const [name, text] of Object.entries(rollouts)) write(name, text);
   const accounts = { "codex-own": { driver: "codex", usageAccess: "allowed", config: { homePath: "~/codex-own" } } };
   write("base/userdata/settings.json", JSON.stringify({ enableProviderUpdateChecks: false, providerInstances: fill(accounts), ...settings }));
+  savePrices();
   const call = await start();
   // Written once the server runs: it must not try to project these events.
   const database = new DatabaseSync(path.join(base, "userdata/statev2.sqlite"));
@@ -804,7 +922,8 @@ async function main() {
   }
   await stop();
   const overRestarts = await kept();
-  const recorded = { files, programs, compressed, databases, prices, accounts, settings, answers, kept: overRestarts, speeds: await speeds(), physical: await physical() };
+  const oldFiles = await older(overRestarts);
+  const recorded = { files, programs, compressed, databases, prices, accounts, settings, answers, kept: overRestarts, older: oldFiles, speeds: await speeds(), physical: await physical() };
   fs.writeFileSync(path.join(import.meta.dirname, "../fixtures/usage.json"), `${JSON.stringify(recorded, null, 1)}\n`);
 }
 

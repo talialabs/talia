@@ -5,11 +5,13 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use talia_app::{App, Feature, Phase, Problems, PublicHost, Registry, ServerOptions, StartHook};
+use talia_app::{
+    App, Desktop, DevWeb, Feature, Phase, Problems, PublicHost, Registry, ServerOptions, StartHook,
+};
 use talia_auth::{SessionCheck, StartupPairing};
 use talia_host::Exports;
 use talia_kernel::Env;
-use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
+use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, descriptors, timeout};
 use talia_store::{StateDir, Store};
 use talia_tailscale::serve::Publication;
 use talia_tailscale::{Serving, Tailscale};
@@ -20,12 +22,13 @@ use tokio_util::task::TaskTracker;
 
 use crate::access;
 use crate::core::Core;
+use crate::deadline::Bodies;
 use crate::front::{self, Stage, StageSender};
 use crate::methods::{self, MethodLog};
 use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
 use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
-use crate::serving;
+use crate::serving::{self, Capacity};
 use crate::test_session::TestSession;
 use crate::tracefile::{Recorder, Traces};
 use crate::ws::{self, Socket};
@@ -58,6 +61,8 @@ pub enum Error {
          use this data directory. Stop any other server that uses it, then start this one again."
     )]
     OwnershipLost,
+    #[error("Could not write server-runtime.json, which says that the server is ready: {0}")]
+    Publish(std::io::Error),
     #[error(transparent)]
     Folders(#[from] anyhow::Error),
 }
@@ -186,10 +191,12 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     server.port = listener.port;
     let origin = front::origin(server.host.as_deref(), server.port);
     let private = options.private_network_only;
+    let capacity = Capacity::of(descriptors::limit());
     let http = serving::start(
         listener.socket,
         private.then_some(private_network::accepts as Rule),
-        front::service(stages, Arc::clone(&env.clock)),
+        front::service(stages, Bodies::new(Arc::clone(&env.clock), capacity.bodies)),
+        capacity,
         Arc::clone(&env.clock),
     );
     tracing::info!("listening on {origin}");
@@ -219,6 +226,9 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         service: options.service,
         private_network_only: private,
         publication,
+        log_requests: options.log_requests,
+        dev: options.dev,
+        desktop: options.desktop,
     };
     let result = running
         .serve(options.test_session, &origin, shutdown.as_mut())
@@ -385,6 +395,12 @@ struct Running {
     publication: Option<Publication>,
     /// The log's way into the trace file.
     recorder: Recorder,
+    /// `--log-websocket-events`.
+    log_requests: bool,
+    /// `--dev-url`.
+    dev: Option<Arc<DevWeb>>,
+    /// `--mode desktop`.
+    desktop: Option<Arc<Desktop>>,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -398,6 +414,8 @@ impl Running {
     ) -> Result<(), Error> {
         let core = Core {
             options: Arc::clone(&self.server),
+            dev: self.dev.clone(),
+            desktop: self.desktop.clone(),
             store: self.store.clone(),
             env: self.env.clone(),
         };
@@ -439,7 +457,13 @@ impl Running {
             open: self.sockets.clone(),
             closed: std::mem::take(&mut app.socket_closed),
         };
-        let routes = front::routes(&mut app, ws::route(socket), &sessions, Arc::clone(&public));
+        let mut routes = front::routes(&mut app, ws::route(socket), &sessions, Arc::clone(&public));
+        if let Some(dev) = &self.dev {
+            routes = talia_web::dev_cors(routes, dev);
+        }
+        if self.log_requests {
+            routes = front::logged(routes);
+        }
         self.stage.send_replace(Stage::Starting);
 
         let clock = Arc::clone(&self.env.clock);
@@ -463,13 +487,30 @@ impl Running {
                 .into_iter()
                 .partition(|(phase, ..)| *phase >= Phase::Background);
             self.start(early).await?;
-            self.stage.send_replace(Stage::Ready(Box::new(routes)));
+            // Before anybody can use it: whoever reads the file has to know then
+            // that this version was in use (`talia service update`).
             let started_at = self.env.now().to_string();
             let owner = self.env.uuids.v4();
-            match Published::write(&self.server, self.private_network_only, started_at, owner) {
+            let serve_port = self
+                .publication
+                .as_ref()
+                .map(|publication| publication.serve_port);
+            let private = self.private_network_only;
+            let file = Published::write(
+                &self.server,
+                private,
+                serve_port,
+                is_test,
+                self.dev_url(),
+                started_at,
+                owner,
+            );
+            match file {
                 Ok(file) => published = Some(file),
+                Err(error) if self.service => return Err(Error::Publish(error)),
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }
+            self.stage.send_replace(Stage::Ready(Box::new(routes)));
             tracing::info!("ready on {origin}");
             served = serving
                 .as_ref()
@@ -506,6 +547,10 @@ impl Running {
         result
     }
 
+    fn dev_url(&self) -> Option<&str> {
+        self.dev.as_ref()?.url.as_deref()
+    }
+
     async fn serving(&self) -> Result<Option<Serving>, Error> {
         let Some(publication) = self.publication.clone() else {
             return Ok(None);
@@ -540,7 +585,19 @@ impl Running {
             };
             access::print_details(pairing, reach, self.server.port, served).await
         } else {
-            access::open(pairing, reach, origin, !self.server.no_browser).await
+            // With a development server the app is opened there.
+            let target = self.dev_url().unwrap_or(origin);
+            let browser = !self.server.no_browser;
+            match self.desktop {
+                // Its window signs itself in.
+                Some(_) => {
+                    if browser {
+                        access::browse(target);
+                    }
+                    Ok(())
+                }
+                None => access::open(pairing, reach, target, browser).await,
+            }
         };
         let shown = match (shown, public.configured()) {
             (Ok(()), Some(host)) => access::print_public(pairing, &host).await,
@@ -618,6 +675,8 @@ mod tests {
                 no_browser: true,
                 auto_bootstrap_project_from_cwd: false,
             }),
+            dev: None,
+            desktop: None,
             store: store.clone(),
             env: system_env(),
         };

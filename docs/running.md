@@ -80,7 +80,7 @@ More on the import:
 ## As a service
 
 After the first try, this takes the place of tmux (steps 2, 4 and 6 above): systemd starts talia
-with the machine and again after a crash. It needs Linux with systemd; on a Mac stay with tmux.
+with the machine and again after a crash. On a Mac launchd does it, see [On a Mac](#on-a-mac).
 
 1. **Stop the talia in tmux**: `tmux -L talia attach`, then Ctrl+C. Turns that ran go on in step 2.
 
@@ -90,8 +90,9 @@ with the machine and again after a crash. It needs Linux with systemd; on a Mac 
        ~/.local/share/talia-app/talia service install --port 4773
 
    For the redesigned web app add `--static-dir ~/.local/share/talia-app/web-redesign`. It says what is
-   missing before it changes anything. If it names `sudo loginctl enable-linger`, run that once (it lets
-   your services run while you are not signed in) and then this again. With `--host` or `--lan` it shows
+   missing before it changes anything. It turns lingering on, which lets your services run while you are
+   not signed in; where that needs your password it names `sudo loginctl enable-linger`: run that once and
+   then this again. With `--host` or `--lan` it shows
    the address for other devices and says what plain HTTP means.
 
 3. **Reload the page.** The browser stays signed in. For another one, this prints a link and a QR code
@@ -140,6 +141,23 @@ run `chmod 600 ~/.talia/service.env`, and `service restart`. `service install` n
 shell has and the file has not. An SSH key that only your laptop's agent holds is not there either:
 `git push` over SSH needs a key on this machine.
 
+### On a Mac
+
+The commands are the same, and the file is `~/Library/LaunchAgents/dev.talialabs.talia.service.plist`.
+What is different:
+
+- talia starts when you sign in to the Mac, not when it is switched on, and ends when you sign out.
+  `service install` needs you signed in at its screen: over SSH alone there is no session to put it in.
+- A talia that cannot start is tried again every few seconds for as long as it takes, also when another talia
+  has its data. `service status` says why; `service stop` ends the trying.
+- `service stop` lasts until you sign in again, or until `service restart`.
+- What the server says before its log is open is in `~/.talia/userdata/logs/service.log`.
+- `service.env` is read by talia itself, with the same rules.
+- `launchctl` has nothing like `systemctl --user edit`: lines of your own in the file go with the next
+  `install` or `up`.
+- `service update` and `scripts/install` need `python3`, which comes with Apple's command line tools
+  (`xcode-select --install`).
+
 ## Updating
 
 **As a service**, in a checkout of talia with everything committed; talia goes on running until the
@@ -149,8 +167,13 @@ new version is installed:
     ~/.local/share/talia-app/talia service update target/package
 
 It installs the package as `scripts/install` below does, restarts talia with it, and waits until it is
-ready, with a large database up to half an hour. If the new version does not start, it says why, installs
-the one from before again and starts that. Afterwards it prints the command to go back, which is the same
+ready, with a large database up to half an hour (it says before the restart when that is to be expected). If the new version does not start, it says why, installs
+the one from before again and starts that. If the new version had changed the database by then, the database
+from before is put back too, and the changed one is kept beside it as `statev2.sqlite.failed-update`: talia
+does not use it, and you delete it when you miss nothing. That happens only within this command, never
+later. A package that is older than your data, or a disk without room for the copy of the database, is
+refused before anything stops. `service status` shows the copies that are kept, their size and age.
+Afterwards it prints the command to go back, which is the same
 one with the folder of the version before. Run it in a terminal of your own, not inside talia: the restart
 would end it. talia cannot fetch new versions by itself yet. The first version that has `service update` is
 installed the way that follows.
@@ -176,21 +199,27 @@ stop it first.)
 
 **How to go back:** run the command that `scripts/install` printed, and restart. (A version from before
 `talia service` cannot run as one: `scripts/install` then asks for `service uninstall` first.) The version
-before stays; older ones are removed unless something runs from them.
+before stays. Older ones are removed by the next install, but never one that something runs from, that a
+service, a link or script of yours on the `PATH` or your shell's profile names, or that was installed or
+in use less than an hour ago.
 
 If the newer version changed the database, the older one does not start: "This talia build does
 not support database migration …". Before talia changes the database, it copies it to
-`~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps the newest two. That
-needs one and a half times the database's size free, or it does not start. To go back to the
-copy, with talia stopped:
+`~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps those from before the last two
+updates. That needs one and a half times the database's size free, or it does not start. To go back to
+the copy, with talia stopped:
 
     cd ~/.talia/userdata
     mkdir newer
     mv statev2.sqlite* newer/
     cp newer/statev2.sqlite.before-<number> statev2.sqlite
 
-The higher number is from the last update. What was done since that update is not in the copy;
-it stays in `newer/`. Sessions you revoked since are good again in the copy: revoke them again.
+`service status` names the copies with their folder and age; they are elsewhere if `statev2.sqlite` is a
+link, and then these commands belong into that folder, with the name the file has there. If the last update
+was started several times and did not finish, there can be several from that time: the lowest number of
+these is the one from before it. What was
+done since that update is not in the copy; it stays in `newer/`. Sessions you revoked since are good again
+in the copy: revoke them again.
 
 ## When something goes wrong
 
@@ -215,6 +244,9 @@ is enough to report a problem**; the times in the log are UTC.
   that leads to a program which is not listening just then is replaced, with a warning in the
   log: give talia a port of its own if another app uses that one. (Tried with a scripted
   `tailscale`, not with Tailscale itself.)
+- With talia already running, `talia pair --tailscale` publishes it the same way and prints a
+  link with that address. That route stays when the command and talia have ended, and then leads
+  to whatever takes talia's port: `tailscale serve --https=443 --set-path=/ off` removes it.
 - `--lan` listens on every address and closes every connection that is not from this
   machine, a local network or the tailnet; `--host <address>` listens on one address and
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
@@ -224,6 +256,23 @@ is enough to report a problem**; the times in the log are UTC.
   `https://<host>` to `http://127.0.0.1:4773` and nothing else, put its run token in a file, and run
   `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`
   says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
+
+## Downloads
+
+A release on GitHub holds talia for those who do not build it. A Linux file is unpacked with
+`tar -xzf <file>`; its folder's README says how to start it. With `SHA256SUMS` beside the file,
+`sha256sum -c SHA256SUMS --ignore-missing` checks it (on a Mac: `shasum -a 256 -c` in its place).
+
+## The Mac app
+
+The download `talia-mac-app-arm64.zip` is a window onto a talia server. It is not signed, unless the
+notes of its release say so. To open it the first time, in the folder with the zip:
+
+    ditto -x -k talia-mac-app-arm64.zip .
+    xattr -dr com.apple.quarantine talia-mac-app-arm64/talia.app
+    open talia-mac-app-arm64/talia.app
+
+If Safari has unpacked the zip already, leave out the first line.
 
 ## After an import
 
@@ -261,6 +310,11 @@ in what both work with:
   it is empty or has nothing but `node_modules`. With any file in it the folder is never deleted, also
   when "Keep worktrees with local changes" is set to "Edited tracked files", where T3 Code deletes it
   with its files.
+- If talia is killed while a rule removes a worktree, the next cleanup puts the files back that had
+  moved, or deletes the rest if all had. If you moved the folder meanwhile, or worked in the files, it
+  touches nothing, and "Last run" says where they are. They are in a folder beside it that has
+  `.removing-` in its name. A copy that you make of that folder is only files: git does not know it as a
+  worktree, and `cp <folder>/*` leaves out `.git`, `.env` and all others that begin with a dot.
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
 - Claude's sessions and Codex's conversations: the first message in an imported thread goes on
   in a copy, so both apps can continue the same thread, each its own way.
@@ -285,6 +339,10 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
+- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents a limit on
+  their memory (all but 4 GB, on a small machine three quarters) and ends all they started with them. It is off by
+  default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
+  A container of an agent that reaches a memory limit of its own then ends that whole agent.
 - `talia --help` lists the other options.
 - From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
@@ -292,6 +350,8 @@ in what both work with:
   thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
   `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
   `talia mcp url` prints the address an outside agent on this machine connects to.
+  `talia feedback --kind … --subject … --expected … --actual …` and `talia feedback list` keep
+  and show reports about talia on this machine; nothing is sent.
   `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the
   data folder, and `--fix` does it while talia is stopped. `talia environment link <address>
   --pairing-code <code>` (the code from `talia pair` there), `list` and `unlink <id>` manage the
@@ -334,6 +394,10 @@ installs of the development tools.)
   fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
   it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
   only to what you fetched yourself.
+- **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
+  task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
+  saved nowhere else: a command that begins with an empty folder would delete it. What is gone
+  then comes back as plain checkouts.
 
 ## What does not work yet
 
@@ -380,7 +444,8 @@ installs of the development tools.)
 - **Publishing** a project makes a repository on GitHub or GitLab and pushes to it.
 - **Task folders:** in a project with several repositories, a worktree holds a checkout of each.
 - **The browser preview** is a tab beside the thread with a browser that runs on talia's machine
-  and is downloaded at first use; you and the agent share it. **Claude in Chrome** is on in a
+  and is downloaded at first use; you and the agent share it. On a Linux that blocks Chrome's
+  sandbox or lacks its libraries, `talia browser setup` says what to run as root. **Claude in Chrome** is on in a
   thread with browser tools when a browser of yours on that machine has the extension.
 - **MCP servers that want a sign-in** can be signed in to from the settings or from a thread;
   turn on Settings → Labs → MCP gateway so that agents get them.

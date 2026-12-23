@@ -23,6 +23,9 @@ pub(crate) struct Running {
     version: u8,
     pub pid: i32,
     pub origin: String,
+    /// `--dev-url`: the app is there.
+    #[serde(default)]
+    pub dev_url: Option<String>,
     // What `pair` tells another device. A server writes all three; a command
     // that only needs the origin does without them.
     pub host: Option<String>,
@@ -31,6 +34,12 @@ pub(crate) struct Running {
     /// `--lan`.
     #[serde(default)]
     pub private_network_only: bool,
+    /// `--tailscale-serve`: the https port the server publishes itself on.
+    #[serde(default)]
+    pub tailscale_serve_port: Option<u16>,
+    /// `TALIA_TEST_SESSION`: one secret instead of sign-in.
+    #[serde(default)]
+    pub test_session: bool,
 }
 
 /// Signal 0 only asks whether the process is there; a refusal means it is.

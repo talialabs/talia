@@ -3,6 +3,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Rune's crate with one repair; see its README.md.
+exclude = ["vendor"]
 
 [workspace.package]
 edition = "2024"
@@ -19,23 +21,35 @@ arboard = "3.6"
 png = "0.18"
 # Only the tests make certificates.
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+# Already there for TLS; the names of the offline copy's files are digests.
+ring = "0.17"
 # TLS with ring and the system's certificates, as the server has it: no C toolchain beyond the
 # compiler that links, on macOS and on Linux.
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
+# The Keychain of a Mac. Already compiled there for the certificates.
+security-framework = "3"
+rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 base64 = "0.22.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 getrandom = "0.4.4"
 http-body-util = "0.1.5"
+# What the server's search ranking needs, which the command palette shares with it.
+icu_normalizer = "2.4.0"
+icu_properties = "2.4.0"
+regress = { version = "0.12.0", features = ["utf16"] }
+talia-prims = { path = "../crates/talia-prims" }
 hyper = { version = "1.13.1", features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 jiff = "1.1.0"
 # Rune is a pre-release and changes its interface without notice: all of its crates are pinned to one
-# commit. No default features: they add media players, spelling dictionaries and image formats that
-# this app does not use, and each of them is compiled.
+# commit. No default features: they add video players, spelling dictionaries and image formats that
+# this app does not use, and each of them is compiled. `audio-decode` (which brings Rune's media
+# crates) plays the MP3 the server reads an answer aloud with, `speech` is the system's own voices.
 rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = [
     "accessibility",
     "aat",
+    "audio-decode",
     "autohint",
     "cpu-boot",
     "css-grid",
@@ -50,6 +64,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "partial-damage",
     "png",
     "retained-paint",
+    "speech",
     "svg",
     "text-edit",
     "text-full",
@@ -59,7 +74,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "webp",
     "x11",
 ] }
-rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["markdown", "menu", "syntax"] }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["markdown", "menu", "mermaid", "syntax"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "raw_value"] }
 talia-contracts-rpc = { path = "../crates/talia-contracts-rpc" }
@@ -100,3 +116,7 @@ incremental = true
 [profile.release]
 debug = false
 strip = "symbols"
+
+# A covered window burns a core without it. Delete when Rune has the repair.
+[patch."https://github.com/anomalyco/rune"]
+rune-host = { path = "vendor/rune-host" }
