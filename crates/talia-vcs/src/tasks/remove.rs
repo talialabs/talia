@@ -347,6 +347,12 @@ impl Services {
         {
             return;
         }
+        // Asked whether or not a command ran. A thread that is taken back with
+        // the folder may be in it already.
+        let own = laid_out.and_then(Asker::thread);
+        if !self.no_other_thread_in(&folder.root, own).await {
+            return;
+        }
         let git = match hooks {
             true => self.workflow.git.clone(),
             false => self.workflow.git.without_hooks(),
@@ -404,18 +410,8 @@ impl Services {
         let Some(turn) = self.layout_turn(&folder.project_root, &self.stopping).await else {
             return false;
         };
-        let own = match asker {
-            Asker::Thread { thread, .. } => Some(thread.as_str()),
-            Asker::Request(_) => None,
-        };
-        let alone = async || {
-            let users = threads_in(&self.store, &folder.root).await;
-            let alone = users.is_ok_and(|users| users.iter().all(|it| Some(it.as_str()) == own));
-            if !alone {
-                tracing::warn!(root = folder.root, "another thread uses the task folder");
-            }
-            alone
-        };
+        let own = asker.thread();
+        let alone = || self.no_other_thread_in(&folder.root, own);
         if !alone().await {
             return false;
         }
@@ -457,6 +453,16 @@ impl Services {
         }
         // The command can run for minutes: a thread may have come meanwhile.
         !self.stopping.is_cancelled() && alone().await
+    }
+
+    /// False when a thread besides `own` works in `root`, and in doubt.
+    async fn no_other_thread_in(&self, root: &str, own: Option<&str>) -> bool {
+        let users = threads_in(&self.store, root).await;
+        let alone = users.is_ok_and(|users| users.iter().all(|it| Some(it.as_str()) == own));
+        if !alone {
+            tracing::warn!(root, "another thread uses the task folder");
+        }
+        alone
     }
 
     /// Why this checkout stays, or the bytes that went. git is forced only for
