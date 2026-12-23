@@ -1,17 +1,18 @@
 //! Archived threads: seeing, searching, unarchiving and deleting them: the state, and what changes it.
 //!
-//! The list is asked for when the page opens, and again whenever the server says that a thread
-//! left the sidebar's list, as the web app does. Deleting goes through the same question and
+//! The list is asked for when the page opens, again whenever the server says that a thread left
+//! the sidebar's list, as the web app does, and when a connection comes back. Deleting goes through the same question and
 //! checks as in the sidebar (`threads/delete.rs`).
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use rune::{PointerPress, TextEdit};
-use talia_native_client::Call;
 use talia_native_client::archive::{self, Entry, Group};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::notices::undo::Claim;
 use talia_native_client::threads::actions;
+use talia_native_client::{Call, NOT_REACHED};
 
 use super::Main;
 use super::notices::Notice;
@@ -26,9 +27,9 @@ pub struct State {
     /// The number of the asking that is waited for.
     asking: Option<u64>,
     asked: u64,
-    /// How many threads had left the list when this was last asked for; none while the page is
-    /// not open.
-    seen: Option<u64>,
+    /// How many threads had left the list, and whether there was a connection, when this was
+    /// last looked at; none while the page is not open.
+    seen: Option<(u64, bool)>,
     search: TextEdit,
     /// The threads that are being unarchived.
     unarchiving: HashSet<String>,
@@ -85,12 +86,16 @@ impl Main {
             self.archive.search = TextEdit::default();
             return;
         }
-        let removals = self.view.shell.removals;
-        if self.archive.seen == Some(removals) {
-            return;
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let now = (self.view.shell.removals, connected);
+        // Without a connection the asking fails, and is done again once there is one.
+        let due = match self.archive.seen.replace(now) {
+            None => true,
+            Some(before) => before != now && connected,
+        };
+        if due {
+            self.load_archive();
         }
-        self.archive.seen = Some(removals);
-        self.load_archive();
     }
 
     pub(in crate::app) fn load_archive(&mut self) {
@@ -117,6 +122,8 @@ impl Main {
     pub fn put_archive(&mut self, groups: Vec<Group>) {
         self.archive.groups = Some(groups);
         self.archive.error = None;
+        // What was put there is the answer: nothing else is waited for.
+        self.archive.asking = None;
     }
 
     /// The archived threads that are not in the sidebar's list: one that was unarchived is, at
@@ -176,13 +183,37 @@ impl Main {
             main.archive.unarchiving.remove(&id);
             match answer {
                 Err(refusal) => {
-                    let notice = Notice::error("Failed to unarchive thread").text(refusal.text);
-                    main.notify(notice);
+                    let said = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+                        "It is not known whether the thread was unarchived"
+                    } else {
+                        "Failed to unarchive thread"
+                    };
+                    main.notify(Notice::error(said).text(refusal.text));
                 }
                 Ok(_) if main.settings_page() == Some(Page::Archived) => main.load_archive(),
                 Ok(_) => {}
             }
         });
+    }
+
+    /// The archived threads that are deleted with another, as (child, parent): what the server
+    /// does not name when an archived `thread` is deleted. None for a thread of the sidebar's
+    /// list, as in the web app.
+    pub(super) fn archived_hanging<'a>(
+        &'a self,
+        thread: &str,
+    ) -> impl Iterator<Item = (&'a str, &'a str)> {
+        let archived =
+            self.view.shell.thread(thread).is_none() && self.archive.entry(thread).is_some();
+        let groups = self
+            .archive
+            .groups
+            .iter()
+            .flatten()
+            .filter(move |_| archived);
+        groups
+            .flat_map(|group| &group.threads)
+            .filter_map(|entry| Some((entry.row.id.as_str(), entry.goes_with.as_deref()?)))
     }
 
     /// The question of the sidebar's "Delete…", with all that it checks.

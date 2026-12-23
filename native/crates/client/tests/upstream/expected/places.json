@@ -5732,6 +5732,402 @@
    "primary": "k1"
   }
  ],
+ "addresses": [
+  {
+   "written": "",
+   "opened": null,
+   "refused": "empty"
+  },
+  {
+   "written": "   ",
+   "opened": null,
+   "refused": "empty"
+  },
+  {
+   "written": "localhost:5173",
+   "opened": "http://localhost:5173/",
+   "refused": null
+  },
+  {
+   "written": " http://localhost:5173 ",
+   "opened": "http://localhost:5173/",
+   "refused": null
+  },
+  {
+   "written": "LOCALHOST:3000/a?b#c",
+   "opened": "http://localhost:3000/a?b#c",
+   "refused": null
+  },
+  {
+   "written": "localhost",
+   "opened": "http://localhost/",
+   "refused": null
+  },
+  {
+   "written": "127.0.0.1:8080/x",
+   "opened": "http://127.0.0.1:8080/x",
+   "refused": null
+  },
+  {
+   "written": "0.0.0.0:8000",
+   "opened": "http://0.0.0.0:8000/",
+   "refused": null
+  },
+  {
+   "written": "[::1]:4000",
+   "opened": "http://[::1]:4000/",
+   "refused": null
+  },
+  {
+   "written": "[::]:4000",
+   "opened": "http://[::]:4000/",
+   "refused": null
+  },
+  {
+   "written": "app.localhost:3000",
+   "opened": "http://app.localhost:3000/",
+   "refused": null
+  },
+  {
+   "written": "app.localhost.",
+   "opened": "http://app.localhost./",
+   "refused": null
+  },
+  {
+   "written": "127.1:80",
+   "opened": "http://127.0.0.1/",
+   "refused": null
+  },
+  {
+   "written": "example.com",
+   "opened": "https://example.com/",
+   "refused": null
+  },
+  {
+   "written": "example.com:8443/path",
+   "opened": "https://example.com:8443/path",
+   "refused": null
+  },
+  {
+   "written": "http:example.com",
+   "opened": "http://example.com/",
+   "refused": null
+  },
+  {
+   "written": "https:/example.com",
+   "opened": "https://example.com/",
+   "refused": null
+  },
+  {
+   "written": "http://[fd00::1]:5",
+   "opened": "http://[fd00::1]:5/",
+   "refused": null
+  },
+  {
+   "written": "file:///etc/hosts",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "FILE:/etc/hosts",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "javascript:alert(1)",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "data:text/html,x",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "about:blank",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "mailto:a@b.co",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "ssh://host",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "ws://localhost:1",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "myapp://open",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "std::vector",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "re:invent",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "//localhost:1",
+   "opened": "http://localhost:1/",
+   "refused": null
+  },
+  {
+   "written": "a b",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "http://",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "localhost:99999",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "host:80",
+   "opened": "https://host:80/",
+   "refused": null
+  },
+  {
+   "written": "192.168.1.4:3000",
+   "opened": "https://192.168.1.4:3000/",
+   "refused": null
+  },
+  {
+   "written": "https://user:pw@example.com/a",
+   "opened": "https://user:pw@example.com/a",
+   "refused": null
+  },
+  {
+   "written": "HTTP://EXAMPLE.COM/A",
+   "opened": "http://example.com/A",
+   "refused": null
+  },
+  {
+   "written": "xn--nxasmq6b.example",
+   "opened": "https://xn--nxasmq6b.example/",
+   "refused": null
+  },
+  {
+   "written": "bücher.example:80",
+   "opened": "https://xn--bcher-kva.example:80/",
+   "refused": null
+  },
+  {
+   "written": "localhost.:5",
+   "opened": "http://localhost.:5/",
+   "refused": null
+  },
+  {
+   "written": "::1",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "5173",
+   "opened": "https://0.0.20.53/",
+   "refused": null
+  }
+ ],
+ "hosts": [
+  {
+   "host": "localhost",
+   "private": true
+  },
+  {
+   "host": "LocalHost.",
+   "private": true
+  },
+  {
+   "host": "127.0.0.1",
+   "private": true
+  },
+  {
+   "host": "127.9.9.9",
+   "private": true
+  },
+  {
+   "host": "10.0.0.1",
+   "private": true
+  },
+  {
+   "host": "100.64.0.1",
+   "private": true
+  },
+  {
+   "host": "100.128.0.1",
+   "private": false
+  },
+  {
+   "host": "172.16.0.1",
+   "private": true
+  },
+  {
+   "host": "172.32.0.1",
+   "private": false
+  },
+  {
+   "host": "192.168.0.9",
+   "private": true
+  },
+  {
+   "host": "169.254.1.1",
+   "private": true
+  },
+  {
+   "host": "198.18.0.1",
+   "private": true
+  },
+  {
+   "host": "8.8.8.8",
+   "private": false
+  },
+  {
+   "host": "0.0.0.0",
+   "private": true
+  },
+  {
+   "host": "::",
+   "private": true
+  },
+  {
+   "host": "::1",
+   "private": true
+  },
+  {
+   "host": "[::1]",
+   "private": true
+  },
+  {
+   "host": "fd00::1",
+   "private": true
+  },
+  {
+   "host": "fe80::1",
+   "private": true
+  },
+  {
+   "host": "2001:db8::1",
+   "private": false
+  },
+  {
+   "host": "::ffff:10.0.0.1",
+   "private": true
+  },
+  {
+   "host": "::ffff:8.8.8.8",
+   "private": false
+  },
+  {
+   "host": "box",
+   "private": true
+  },
+  {
+   "host": "box.local",
+   "private": true
+  },
+  {
+   "host": "home.arpa",
+   "private": true
+  },
+  {
+   "host": "nas.home.arpa",
+   "private": true
+  },
+  {
+   "host": "box.tail.ts.net",
+   "private": true
+  },
+  {
+   "host": "example.com",
+   "private": false
+  },
+  {
+   "host": "app.localhost",
+   "private": true
+  }
+ ],
+ "served": [
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "icon": "test",
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "test",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "icon": "build",
+    "previewUrl": "http://localhost:5173",
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "build",
+    "runOnWorktreeCreate": false,
+    "previewUrl": "http://localhost:5173",
+    "autoOpenPreview": false
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "icon": "debug",
+    "previewUrl": "localhost:3000",
+    "autoOpenPreview": true
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "debug",
+    "runOnWorktreeCreate": false,
+    "previewUrl": "localhost:3000",
+    "autoOpenPreview": true
+   }
+  }
+ ],
  "built": [
   {
    "input": {

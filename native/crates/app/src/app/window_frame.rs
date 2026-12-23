@@ -119,7 +119,7 @@ pub fn quit_key(app: &mut App, event: QuitKeyEvent, tx: &mut Tx) -> QuitKeyRespo
 
 fn follow(app: &mut App, did: Did, tx: &mut Tx) {
     // `Tx::quit` asks nobody, so the files with something unsaved are asked about here.
-    if did == Did::Quit && matches!(app.quit_asked(tx), QuitResponse::Quit) {
+    if did == Did::Quit && super::quit_requested(app, tx) == QuitResponse::Quit {
         app.keep_window();
         tx.quit();
     }

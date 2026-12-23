@@ -1,5 +1,6 @@
 //! Messages over the window wherever the user is, and what a screen reader is told: made-up data for its pictures.
 
+use crate::app::alerts::Told;
 use talia_native_client::alerts::{Alert, Kind, Status};
 use talia_native_client::notices::undo::Done;
 
@@ -67,12 +68,17 @@ fn thread(app: &mut App) {
     ];
     for (id, kind, status) in told {
         let title = main.view.shell.thread(id).map(|row| row.title.clone());
-        main.toast(Alert {
+        let of = Told {
+            server: String::new(),
+            thread: id.to_owned(),
+        };
+        let alert = Alert {
             thread: id.to_owned(),
             kind,
             status,
             body: title.unwrap_or_default(),
             visited_at: None,
-        });
+        };
+        main.toast(of, alert);
     }
 }

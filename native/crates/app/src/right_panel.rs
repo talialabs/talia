@@ -326,7 +326,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Some('f') if main.project_folder().is_some() => Surface::Files,
         Some('b') if main.browser_supported() => Surface::Browser(String::new()),
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
-        Some('d') if main.view.changes.is_some() => Surface::Diff,
+        Some('d') if main.own_changes().is_some() => Surface::Diff,
         Some('m') => Surface::Device(None),
         Some('s') if main.side_chats_offered() && main.side_chat_unavailable().is_none() => {
             Surface::Side(String::new())
@@ -344,7 +344,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// "Open a surface": what can be opened here.
 fn launcher(look: &Look, main: &Main) -> El {
-    let repository = main.view.changes.is_some();
+    let repository = main.own_changes().is_some();
     // Its id is chosen when it is opened.
     let terminal = main.terminal_place().map(|_| Opens {
         surface: Surface::Terminal(String::new()),

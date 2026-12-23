@@ -57,6 +57,7 @@ impl Main {
     pub fn open_row_menu(&mut self, thread: &str, at: PointerPress, now: Millis) {
         self.threads.menu = None;
         self.close_menu();
+        self.close_tab_menu();
         self.threads.row_menu = Some(RowMenu {
             thread: thread.to_owned(),
             at,
@@ -90,7 +91,7 @@ impl Main {
         let capabilities = &self.server_config().value()["environment"]["capabilities"];
         Offers {
             titles: capabilities["threadTitleRegeneration"].as_bool() == Some(true),
-            links: self.address.is_some(),
+            links: !self.origin.is_empty(),
         }
     }
 
@@ -99,10 +100,11 @@ impl Main {
         self.threads.row_menu = None;
         let row = self.listed(thread)?;
         let text = match what {
-            Copied::Link => {
-                let (origin, environment) = self.address.as_ref()?;
-                Some(actions::thread_link(origin, environment, thread))
-            }
+            Copied::Link => Some(actions::thread_link(
+                &self.origin,
+                &self.quotes.environment,
+                thread,
+            )),
             Copied::ThreadId => Some(thread.to_owned()),
             Copied::Branch => row.branch.clone(),
             Copied::Path => Some(row.cwd.clone()).filter(|path| !path.is_empty()),
@@ -116,6 +118,7 @@ impl Main {
 
     pub fn close_row_menu(&mut self) {
         self.threads.row_menu = None;
+        self.close_tab_menu();
     }
 
     /// The row whose menu is open, where, and the menu.
@@ -183,14 +186,19 @@ impl Main {
             if let Some(undo) = undo {
                 main.offer_undo(undo);
             }
-            // Unless the user has gone elsewhere since.
-            if !leaves || main.thread_id() != Some(&id) {
+            if !matches!(
+                action,
+                RowAction::Settle | RowAction::Snooze | RowAction::Archive
+            ) {
                 return;
             }
-            match next.as_deref().filter(|_| action != RowAction::Archive) {
-                Some(next) => main.open_thread(next),
+            // Unless the user has gone elsewhere since.
+            let next = next.filter(|_| action != RowAction::Archive);
+            main.close_thread_tab(&id, |main| match next {
+                _ if !leaves => {}
+                Some(next) => main.open_thread(&next),
                 None => main.new_thread_in(&project),
-            }
+            });
         });
     }
 

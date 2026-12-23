@@ -14,6 +14,7 @@ use talia_native_client::store::Store;
 use talia_native_client::unsent::{Message, Shelf, Unsent, over_limit};
 
 use super::Main;
+use super::notices::Notice;
 
 /// Writing waits for a pause as long as this one, as the web app's does.
 const PAUSE: Duration = Duration::from_millis(300);
@@ -188,14 +189,17 @@ impl Main {
         }
         // While a question waits the field holds its answer, and while a queued message is edited
         // that one's words: the thread's own are beside it.
-        if let Some(open) = &self.selected {
-            let text = match (self.own_words_while_editing(), &self.asking) {
+        let fields = self.of_panes(|main| {
+            let text = match (main.own_words_while_editing(), &main.asking) {
                 (Some(own), _) => own.to_owned(),
                 (None, Some(asking)) => asking.kept.clone(),
-                (None, None) => self.draft_words(),
+                (None, None) => main.draft_words(),
             };
+            Some((main.selected.clone()?, text))
+        });
+        for (open, text) in fields.into_iter().flatten() {
             if !text.is_empty() {
-                of(&mut all, open).written.text = text;
+                of(&mut all, &open).written.text = text;
             }
         }
         for (thread, pictures) in &self.field.pictures {
@@ -236,9 +240,7 @@ impl Main {
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
         self.restore_line_comments(&thread, one.comments);
-        if !one.sending.is_empty() {
-            self.say(Some(&thread), format!("Not sent. {CLOSED}"));
-        }
+        let unsent = !one.sending.is_empty();
         // What was on its way when the app ended is taken as not arrived: it goes back into the
         // field, before what was written since.
         let mut texts = Vec::new();
@@ -252,6 +254,12 @@ impl Main {
         }
         if !texts.is_empty() {
             self.put_back(&thread, texts.join("\n\n"));
+        }
+        // What was on its way may have arrived.
+        if unsent {
+            let said = self.doubt_message(&thread, CLOSED);
+            let pane = self.pane_of(&thread).unwrap_or(self.pane());
+            self.in_pane(pane, |main| main.notice = Some(said));
         }
         for picture in &pictures {
             self.make_thumbnail(picture);
@@ -310,13 +318,16 @@ impl Main {
 
     /// Throws away what was written for a thread that is gone.
     pub(super) fn forget_unsent(&mut self, thread: &str) {
-        if self.thread_id() == Some(thread) {
-            self.park();
-            self.end_queued_edit();
-            self.leave_quotes();
-            self.set_draft_words("");
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, |main| {
+                main.park();
+                main.end_queued_edit();
+                main.leave_quotes();
+                main.set_draft_words("");
+            });
         }
         self.drafts.remove(thread);
+        self.doubts.remove(thread);
         self.forget_line_comments(thread);
         self.field.forget(thread);
         self.field.take(thread);
@@ -337,17 +348,16 @@ impl Main {
         };
         let mut said = false;
         if let Some(why) = failure {
-            self.say(None, format!("Drafts could not be saved. {why}"));
+            self.notify(Notice::error("Drafts could not be saved").text(why));
             said = true;
         }
         let now = self.unsent_now();
         if self.unsent.kept.as_ref() != Some(&now) {
             let too_much = over_limit(&now);
             if too_much && !self.unsent.warned {
-                self.say(
-                    None,
-                    "Draft attachment could not be saved locally and may be lost when the app \
-                     quits.",
+                self.notify(
+                    Notice::warning("Draft attachment could not be saved locally")
+                        .text("It may be lost when the app quits."),
                 );
                 said = true;
             }

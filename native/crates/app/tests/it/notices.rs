@@ -324,6 +324,7 @@ fn not_sent(runtime: &mut Runtime<App>, reason: &str) {
             thread: "t1".into(),
             message: Outgoing::default(),
             reason,
+            maybe_arrived: false,
         });
     });
     pass(runtime, 0);

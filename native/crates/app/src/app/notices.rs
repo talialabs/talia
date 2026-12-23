@@ -173,15 +173,17 @@ impl Main {
         self.notices.stack.push(notice, lasting)
     }
 
-    /// What the message field says of `thread`, or of no thread in particular. Another thread's
-    /// line, and one that nobody can see because a page or the settings are in front of the field,
-    /// is a message over the window.
+    /// Says something at the message field, of the thread it is about, and over the window where
+    /// the field cannot be seen.
     pub(crate) fn say(&mut self, thread: Option<&str>, words: impl Into<String>) {
-        let words = words.into();
-        if thread.is_some_and(|thread| self.thread_id() != Some(thread)) {
-            self.notify(Notice::error(words));
-            return;
+        match thread {
+            Some(thread) => self.say_in(Some(thread), words.into()),
+            None => self.say_here(words.into()),
         }
+    }
+
+    /// The same for the field of the pane that is worked for.
+    pub(super) fn say_here(&mut self, words: String) {
         self.notice = Some(words.clone());
         if !self.line_seen() {
             let mut notice = Notice::error(words);
@@ -198,7 +200,7 @@ impl Main {
         }
         match self.page() {
             Some(Page::Issues | Page::Pulls) => true,
-            Some(Page::Usage) => false,
+            Some(Page::Usage | Page::NewTab | Page::Workflows) => false,
             None => {
                 self.new_draft().is_some() || { self.thread_row() }
                     .is_some_and(|row| row.runs_under.is_none())
@@ -207,7 +209,9 @@ impl Main {
     }
 
     fn says_on_screen(&self, notice: &Notice) -> bool {
-        notice.line && self.line_seen() && self.notice.as_deref() == Some(notice.title.as_str())
+        let says =
+            |main: &Self| main.line_seen() && main.notice.as_deref() == Some(notice.title.as_str());
+        notice.line && self.of_panes(says).contains(&true)
     }
 
     /// Another message in the place of the one numbered `id`, with its whole time: "Cloning…"
@@ -227,6 +231,10 @@ impl Main {
                 (notice.kind, notice.title.clone(), notice.text.clone())
             })
             .collect()
+    }
+
+    pub(super) fn has_notice(&mut self, id: u64) -> bool {
+        self.notices.stack.get_mut(id).is_some()
     }
 
     pub fn dismiss_notice(&mut self, id: u64) {
@@ -286,7 +294,7 @@ impl Main {
             && notice.thread.as_deref().is_none_or(|thread| {
                 self.settings_page().is_none()
                     && self.page().is_none()
-                    && self.thread_id() == Some(thread)
+                    && self.pane_of(thread).is_some()
             })
     }
 
@@ -305,10 +313,12 @@ impl Main {
         for id in read {
             self.notices.stack.remove(id);
         }
-        let thread = self.thread_id().map(str::to_owned);
+        let shown: Vec<_> = self.of_panes(|main| main.thread_id().map(str::to_owned));
         let covered = self.settings_page().is_some() || self.page().is_some();
         let gone = self.notices.stack.tick(now, |notice| {
-            { notice.thread.as_deref() }.is_none_or(|of| !covered && thread.as_deref() == Some(of))
+            { notice.thread.as_deref() }.is_none_or(|of| {
+                !covered && shown.iter().any(|thread| thread.as_deref() == Some(of))
+            })
         });
         let said = match &mut self.notices.copied {
             Some((_, until @ None)) => {
