@@ -25,9 +25,17 @@ use crate::list::{Projects, project};
 
 /// The settings' sign-ins, held in memory.
 #[derive(Default)]
-struct Store(Mutex<Map<String, Value>>);
+pub struct Store(Mutex<Map<String, Value>>);
 
 impl Store {
+    /// Signed in to github.com with `token`.
+    pub fn signed_in(token: &str) -> Self {
+        let store = Self::default();
+        let session = json!({ "accessToken": token }).to_string();
+        store.held().insert("github.com".to_owned(), session.into());
+        store
+    }
+
     fn held(&self) -> std::sync::MutexGuard<'_, Map<String, Value>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }

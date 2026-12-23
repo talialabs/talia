@@ -19,7 +19,8 @@ use crate::app::browse::{Instead, Mark, Tree, WAKE};
 use crate::app::right::Surface;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, file_view, icons};
+use crate::palette_view::{hint, keycap};
+use crate::{composer, file_icons, file_view, icons};
 
 /// The filter field of the tree.
 pub const FILTER: &str = "files-filter";
@@ -34,6 +35,8 @@ const SIDE: f32 = 760.0;
 /// How wide the tree beside a file is.
 const BESIDE: f32 = 256.0;
 const PICKER_ROW: f32 = 32.0;
+/// How wide the path after a file's name may be: 45% of a row.
+const PICKER_PATH: f32 = 252.0;
 const HIT_ROW: f32 = 28.0;
 
 fn filter_edit(app: &mut App) -> &mut TextEdit {
@@ -186,7 +189,7 @@ fn mark_of(look: &Look, mark: Mark) -> (&'static str, Color, &'static str) {
 }
 
 struct Rows {
-    lines: Vec<Line>,
+    lines: Rc<[Line]>,
     marks: HashMap<String, Mark>,
     /// The file that is open.
     shown: Option<String>,
@@ -265,7 +268,7 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, one: &Line) -> El {
         })
         // Where a folder has its chevron.
         .child(el().w(12.0))
-        .child(icon(&icons::FILE, 14.0).color(look.muted))
+        .child(file_sign(look, &one.path))
         .child(name)
         .children(mark);
     if open { shown.fill(look.hover) } else { shown }
@@ -358,7 +361,7 @@ fn tree(app: &App, main: &Main, dark: bool) -> El {
         .child(body)
 }
 
-fn list(main: &Main, dark: bool, lines: Vec<Line>, project: &str) -> El {
+fn list(main: &Main, dark: bool, lines: Rc<[Line]>, project: &str) -> El {
     let shown = match main.surface() {
         Some(Surface::File(path)) => Some(path.clone()),
         _ => None,
@@ -669,25 +672,15 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
 
 // The two dialogs.
 
-fn keycap(look: &Look, words: &str) -> El {
-    el().px(5.0)
-        .h(18.0)
-        .min_w(18.0)
-        .center()
-        .radius(4.0)
-        .border(1.0, look.line)
-        .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.muted))
+/// The icon of the file's kind.
+fn file_sign(look: &Look, path: &str) -> El {
+    file_icons::of_path(path, look.kit.dark)
+        .unwrap_or_else(|| icon(&icons::FILE, 14.0).color(look.muted))
 }
 
-fn hint(look: &Look, keys: &str, does: &str) -> El {
-    row()
-        .gap(4.0)
-        .items_center()
-        .child(keycap(look, keys))
-        .child(text(does.to_owned()).font(TINY).color(look.muted))
-}
-
-fn foot(look: &Look, last: Option<String>) -> El {
+/// The keys of "Go to file" and of the search in files. `open` is off while the rows shown answer
+/// what was typed before.
+fn foot(look: &Look, open: bool, last: Option<String>) -> El {
     row()
         .key("foot")
         .px(12.0)
@@ -695,8 +688,9 @@ fn foot(look: &Look, last: Option<String>) -> El {
         .gap(12.0)
         .items_center()
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(hint(look, "Enter", "Open file"))
-        .child(hint(look, "Esc", "Close"))
+        .child(hint(look, &["↑", "↓"], "Navigate"))
+        .children(open.then(|| hint(look, &["Enter"], "Open file")))
+        .child(hint(look, &["Esc"], "Back"))
         .child(el().grow(1.0))
         .children(last.map(|words| {
             el().role("status")
@@ -833,19 +827,27 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
         .autofocus()
         .on_key_preview(picker_keys);
     let mut list = Vec::new();
+    if !one.found.is_empty() {
+        list.push(
+            row().key("picker-group").px(8.0).pt(2.0).pb(4.0).child(
+                text(main.thread_project_name())
+                    .font(TINY_MEDIUM)
+                    .color(look.muted),
+            ),
+        );
+    }
     for (index, entry) in one.found.iter().enumerate() {
         let name = calls::name(&entry.path);
-        let folder = calls::parent(&entry.path);
         let in_name = calls::letters(name, &one.matched);
         let start = entry.path.len() - name.len();
-        let in_folder: Vec<_> = if in_name.is_empty() {
-            let all = calls::letters(&entry.path, &one.matched);
-            all.into_iter()
-                .filter(|range| range.start < folder.len())
-                .map(|range| range.start..range.end.min(start))
-                .collect()
+        // The path marks what the name matched, not the first such letters of the folders.
+        let in_path = if in_name.is_empty() {
+            calls::letters(&entry.path, &one.matched)
         } else {
-            Vec::new()
+            let moved = in_name.iter();
+            moved
+                .map(|range| range.start + start..range.end + start)
+                .collect()
         };
         let lit = index == one.highlighted && !one.pending;
         let line = row()
@@ -868,14 +870,26 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
                     main.picker_point(index);
                 }
             })
-            .child(icon(&icons::FILE, 14.0).color(look.muted))
-            .child(marked(look, name, &in_name).font(SMALL).color(look.text))
             .child(
-                marked(look, folder, &in_folder)
+                el().size(16.0, 16.0)
+                    .center()
+                    .child(file_sign(look, &entry.path)),
+            )
+            .child(
+                row().grow(1.0).min_w(0.0).child(
+                    marked(look, name, &in_name)
+                        .font(SMALL)
+                        .color(look.text)
+                        .truncate()
+                        .min_w(0.0),
+                ),
+            )
+            .child(
+                marked(look, &entry.path, &in_path)
                     .font(TINY)
                     .color(look.faint)
                     .truncate()
-                    .min_w(0.0),
+                    .max_w(PICKER_PATH),
             );
         list.push(if lit { line.fill(look.hover) } else { line });
     }
@@ -928,7 +942,7 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .py(6.0)
                 .children(list),
         )
-        .child(foot(look, waiting));
+        .child(foot(look, waiting.is_none(), waiting));
     Some(backdrop(dark, "file-picker-backdrop", panel))
 }
 
@@ -1173,7 +1187,7 @@ fn content_dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
                         .px(12.0)
                         .gap(8.0)
                         .items_center()
-                        .child(icon(&icons::FILE, 14.0).color(look.muted))
+                        .child(file_sign(look, path))
                         .child(
                             text(calls::name(path).to_owned())
                                 .font(TINY_MEDIUM)
@@ -1230,7 +1244,7 @@ fn content_dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
     )
     .children(status)
     .child(body)
-    .child(foot(look, count));
+    .child(foot(look, true, count));
     Some(backdrop(dark, "content-search-backdrop", panel))
 }
 

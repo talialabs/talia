@@ -254,6 +254,10 @@ fn command_p_finds_a_file_by_its_name_and_return_opens_it() {
             {"path": "tests/the_horn_sounds.rs", "kind": "file"},
         ], "truncated": false}),
     );
+    // As the command palette lays it out: under the project's name, with the keys at the foot.
+    assert!(runtime.find("picker-group").is_some());
+    assert!(shows(&runtime, "Navigate"));
+    assert!(shows(&runtime, "Open file"));
     press(&mut runtime, Key::Down);
     press(&mut runtime, Key::Enter);
     assert!(runtime.find("file-picker").is_none());
@@ -511,7 +515,7 @@ fn a_file_in_the_editor_is_looked_through_as_it_is_typed_and_its_lines_wrap() {
     runtime.update(|app, tx| {
         let now = app.time();
         let main = app.main_mut().expect("the main screen");
-        let edit = main.editor_mut("src/lamp.rs").expect("the editor");
+        let edit = main.file_editor_mut("src/lamp.rs").expect("the editor");
         edit.text.push_str("// lamp");
         main.file_typed("src/lamp.rs", now, tx);
     });
@@ -533,7 +537,7 @@ fn holding_command_q_asks_about_a_file_that_is_not_written() {
     runtime.update(|app, tx| {
         let now = app.time();
         let main = app.main_mut().expect("the main screen");
-        let edit = main.editor_mut("src/lamp.rs").expect("the editor");
+        let edit = main.file_editor_mut("src/lamp.rs").expect("the editor");
         edit.text.push_str("typed");
         main.file_typed("src/lamp.rs", now, tx);
     });

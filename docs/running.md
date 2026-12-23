@@ -77,7 +77,8 @@ More on the import:
   Other damage is found only where it stops a thread at work from being ended: damage in the finished
   part of that thread, or in a thread that was not at work, is copied as it is and not named.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
-  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. A database of 5 GB took 15 to
+  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. From a T3 Code so old that it only
+  has `state.sqlite`, it needs three and a half times that file, and takes longer. A database of 5 GB took 15 to
   18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
 - Ctrl+C stops it, and nothing of T3 Code is changed. The half copy stays until the next
   `talia import`, which removes it; without one, `rm -r ~/.talia/userdata.importing-*` does.
@@ -237,9 +238,15 @@ is enough to report a problem**; the times in the log are UTC.
 
 ## Opening it from elsewhere
 
-- The browser stays signed in for thirty days, over restarts too. To sign in another one,
+- A browser that opened talia's own link stays signed in for thirty days, over restarts too.
+  A phone, the desktop app or another browser (over https) that adds this server as an
+  environment with a link holds a token tied to a key of that device, and stays signed in as
+  long as it comes back within thirty days. To sign in another one,
   run `talia pair` while talia runs: it prints a new link and a QR code. For a phone or a
-  second computer start talia (or install the service) with `--lan`; `talia serve --lan` prints the QR code too.
+  second computer start talia (or install the service) with `--lan`. The link and QR code a
+  starting server prints are for a browser that opens them: a phone or the desktop app that
+  adds the server with them is signed out after an hour, so use `talia pair` for those. The
+  public link of your own tunnel (below) is good for them too.
   `talia auth session list` shows who is signed in, and `talia auth session revoke <id>`
   signs one out.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
@@ -259,10 +266,18 @@ is enough to report a problem**; the times in the log are UTC.
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
   who connects, not where they came from: behind a router, proxy or tunnel that hands the
   connection on, sign-in is what keeps others out.
+- A proxy of your own that speaks https in front of talia has to hand on the `Host` the client
+  used and send `X-Forwarded-Proto: https`, or pairing a device is refused.
 - **A Cloudflare tunnel of your own**, for anywhere: make one at Cloudflare that leads
   `https://<host>` to `http://127.0.0.1:4773` and nothing else, put its run token in a file, and run
   `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`
   says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
+  Or let talia make tunnel and DNS record: `talia tunnel setup --domain example.org --api-token-file
+  <file>` (Account > Cloudflare Tunnel > Edit, Zone > DNS > Edit).
+- **Guest links** show one thread to somebody without an account for 24 hours, over that tunnel:
+  switch them on in Settings > Labs, then "Share with guest" in a thread. What a guest writes waits for you.
+  A guest sees the thread as you do, only not the text of file changes: also what every tool was given
+  and what every command printed, with any password or key in it, and the full paths on this machine.
 
 ## Downloads
 
@@ -338,6 +353,10 @@ in what both work with:
   - Scheduled tasks: Settings → Scheduled tasks.
   - The webhooks of scheduled tasks: edit the task there, enter its secret if it had one, and save. It
     gets a new address, and whoever calls it needs that one.
+
+- Issue trackers (Linear, Jira): their keys are not copied. Enter each again under
+  Settings → Source control → Issue trackers; the import names them. Added accounts and which project
+  reads what are kept, so the projects list their issues as soon as the key is in.
 
 `--from` and `--to` name other folders than `~/.t3` and `~/.talia`.
 
@@ -416,10 +435,29 @@ installs of the development tools.)
   fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
   it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
   only to what you fetched yourself.
+- **An undo that puts files back** takes your edits of files that git tracks back too: that is what it
+  is for. When it had to make the thread's worktree again and other files were in the way, such as
+  an `.env` or new files, it does not delete what may be the only copy. The thread then says where
+  it is: a folder `.replaced-<name>-…` beside the worktree, with your files in `kept`, `changed` or
+  `folder`. Nothing deletes it by itself, so do that when you have looked. In `changed`, git's file is called `.git-was`, so git does not work there.
+  Commits made there without a branch are kept in the repository under `refs/talia/undo/`.
 - **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
   then comes back as plain checkouts.
+- **What the server says of itself** has one thing more: it was installed as `talia`
+  (`capabilities.serverInstallation`), so talia's own apps do not offer `npx t3@…` as its update.
+  Apps of T3 Code do not know that kind and read it as nothing said. One that is newer than the
+  version talia names still offers that command, which would install T3 Code beside talia: do not
+  run it, and update talia as [Updating](#updating) says. The web app that talia serves has the
+  version talia names and offers nothing.
+- **Rebase stack** stops at a pull request whose rebase would lose or undo some of its changes: a
+  commit that brings back what a lower one had taken back, or a change made while merging.
+- **Rebase stack** goes to GitHub itself where your git configuration sends its addresses elsewhere
+  (`insteadOf`), and does nothing when that cannot be switched off.
+- **Rebase stack** refuses a stack with a pull request from the default branch, or from the branch
+  the stack is based on: it would overwrite that branch.
+- **Rebase stack** runs none of your git hooks.
 
 ## What does not work yet
 
@@ -444,11 +482,14 @@ installs of the development tools.)
   Jira and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
-- **Going back to an earlier turn** in a thread with several repositories puts back only the
-  thread's own folder. The other repositories keep their changes, and the app names each that
-  the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
-  folder. While files go back there, a branch switch, pull or commit in one of the other
-  repositories waits; in T3 Code it does not.
+- **Going back to an earlier turn** puts back the repositories of a task folder too, all of
+  them or none. In a plain project with several repositories only the thread's own folder goes
+  back, and the app names each other one that the turns changed ("Some repositories were not
+  rewound"), as in T3 Code. A repository that none of the undone turns changed keeps what you
+  did in it since; T3 Code can take that back too. While files go back, a branch switch, pull
+  or commit in the folder waits. If you save a file in your editor just then, nothing goes back
+  and the app names the file. If talia was stopped in the middle and you changed files since,
+  it does not go on by itself but says which: go back once more if you want to.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version

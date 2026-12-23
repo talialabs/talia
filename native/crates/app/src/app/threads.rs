@@ -28,6 +28,7 @@ use talia_native_client::wire::{ModelSelection, Project};
 use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
+use super::notices::Notice;
 
 #[derive(Default)]
 pub struct State {
@@ -36,7 +37,7 @@ pub struct State {
     pub menu: Option<Menu>,
     /// The window is not the one the user is at.
     pub(super) away: bool,
-    row_menu: Option<menu::RowMenu>,
+    pub(super) row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// "Custom snooze" while it is open.
     snooze_form: Option<snooze_form::Form>,
@@ -565,6 +566,7 @@ impl Main {
             None => {}
         }
         self.forget_started();
+        self.background_launched(id);
     }
 
     /// The message is the field's again.
@@ -584,13 +586,29 @@ impl Main {
             return;
         };
         self.give_launch_back(id, launching);
+        // One started in background has its own words for this.
+        let may_run = self.threads.unconfirmed(id).is_some();
+        let background = self.background_refused(id, reason, may_run);
         // This launch was refused, but an earlier one of this thread may have started it.
         if self.threads.unconfirmed(id).is_some() {
-            self.say_launch_unknown(id, reason);
+            self.say_launch_unknown(id, reason, background);
             self.settle_unanswered();
-        } else {
-            self.say_in(Some(id), format!("Not sent. {reason}"));
+            return;
         }
+        self.say_of(id, format!("Not sent. {reason}"));
+        if !background {
+            self.tell_elsewhere(id, reason);
+        }
+    }
+
+    /// Says over another thread that this one did not start, with the way back to it.
+    fn tell_elsewhere(&mut self, id: &str, why: &str) {
+        if self.pane_of(id).is_some() {
+            return;
+        }
+        let draft = id.to_owned();
+        let notice = Notice::error("Could not start thread").text(why);
+        self.notify(notice.action("Open draft", move |main| main.open_thread(&draft)));
     }
 
     /// The server may have the thread. The words go back, to be sent by a person if at all; the
@@ -601,7 +619,10 @@ impl Main {
             return;
         };
         self.give_launch_back(id, launching.clone());
-        self.say_launch_unknown(id, reason);
+        // Started in background and not open: a toast of its own says so, and the field when the
+        // thread is opened.
+        let background = self.background_refused(id, reason, true);
+        self.say_launch_unknown(id, reason, background);
         // The server takes one launch of a thread: what it has, if anything, is the first.
         if let Some(draft) = self.threads.find_mut(id) {
             draft.unconfirmed.get_or_insert(launching);
@@ -610,10 +631,13 @@ impl Main {
         self.settle_unanswered();
     }
 
-    fn say_launch_unknown(&mut self, id: &str, reason: &str) {
+    /// `told`: a toast has said it already.
+    fn say_launch_unknown(&mut self, id: &str, reason: &str, told: bool) {
         let said = format!("{UNKNOWN_LAUNCH} {reason} Look at the list before you send it again.");
         self.doubts.insert(id.to_owned(), said.clone());
-        self.say_in(Some(id), said);
+        if !told {
+            self.say_in(Some(id), said);
+        }
     }
 
     /// The launches that are under way on a screen this one takes the place of: their answers go

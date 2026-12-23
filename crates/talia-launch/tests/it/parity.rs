@@ -5,12 +5,12 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Need, ServerOptions, Want};
-use talia_kernel::{Cause, Env, ProjectFolders, SettingsReader};
+use talia_kernel::{AttachmentTexts, Cause, Env, ProjectFolders, SettingsReader};
 use talia_launch::{Launcher, Services};
 use talia_model::*;
 use talia_prims::ManualClock;
@@ -55,6 +55,18 @@ struct Scenario {
     ids: Arc<Ids>,
     launcher: Launcher,
     attachments: PathBuf,
+    texts: Arc<Texts>,
+}
+
+/// How many files each call asked the text of.
+#[derive(Default)]
+struct Texts(Mutex<Vec<usize>>);
+
+#[async_trait]
+impl AttachmentTexts for Texts {
+    async fn prepare(&self, attachments: &[ChatAttachment]) {
+        lock(&self.0).push(attachments.len());
+    }
 }
 
 fn listing(directory: &Path) -> Vec<String> {
@@ -160,11 +172,14 @@ async fn run(scenario: &Value) {
     };
     let attachments = root.path().join("state").join("attachments");
     std::fs::create_dir_all(&attachments).unwrap();
+    let texts = Arc::new(Texts::default());
+    let launcher = Launcher::new(services).with_texts(Want::ready(texts.clone()));
     let scenario_state = Scenario {
         replay,
         ids,
-        launcher: Launcher::new(services),
+        launcher,
         attachments,
+        texts,
     };
     let mut launched = HashSet::new();
     for (index, step) in steps.iter().enumerate() {
@@ -188,6 +203,7 @@ async fn check(state: &Scenario, step: &Value, launched: &mut HashSet<String>, a
         ids,
         launcher,
         attachments,
+        texts,
     } = state;
     let launch = &step["launch"];
     let dispatches = step["dispatches"].as_array().unwrap();
@@ -231,6 +247,18 @@ async fn check(state: &Scenario, step: &Value, launched: &mut HashSet<String>, a
             step["answer"]["error"],
             lock(&replay.failures)
         ),
+    }
+    // Upstream's claim of an upload makes the text of a document.
+    let sent = launch["initialMessage"]["attachments"].as_array();
+    let claimed = sent.into_iter().flatten().any(|file| {
+        let id = file["id"].as_str().unwrap();
+        id.starts_with("pending-") && id.len() >= "pending-".len() + 36
+    });
+    let asked = std::mem::take(&mut *lock(&texts.0));
+    if claimed && !step["answer"]["ok"].is_null() {
+        assert_eq!(asked, [sent.map_or(0, Vec::len)], "{at}");
+    } else if !claimed {
+        assert_eq!(asked, [0; 0], "{at}");
     }
     replay.open.send_replace(true);
     launcher.settled().await;

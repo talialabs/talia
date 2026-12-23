@@ -34,7 +34,7 @@ files (`apps/server/src/provider/`), by the line it starts on.
 | 1291 | drops a Claude gateway model | same: oracle |
 | 1334 | stale OpenCode models | same: oracle (was different, with its commands and skills) |
 | 1459 | Pi inventories | same: oracle (was different) |
-| 1476 | rebuilds a driver environment after a late PATH | n/a: the login shell's PATH is taken up before any provider exists |
+| 1476 | rebuilds a driver environment after a late PATH | no rebuild: a folder found later is linked into the PATH every driver already has (talia-server.md) |
 | 1695 | removals stay across failed refreshes and restarts | different: no status cache on disk, so a restart starts empty |
 | 1808 | a check that ended before boot wins over the cache | n/a: no cache |
 | 1916 | models go after sign-out, disable, uninstall, empty refresh | same: oracle |
@@ -43,11 +43,11 @@ files (`apps/server/src/provider/`), by the line it starts on.
 | 2044 | model caches go only for an explicit model refresh | different, repaired: `refreshModels` did nothing for Antigravity. refresh `models_asked_for_anew_are_learnt_before_the_answer` |
 | 2287 | a second request for a folder being scanned gets its result | same: refresh `a_folder_is_scanned_once` |
 | 2395 | rebuilds only instances whose CLI is missing | n/a: as 1476 |
-| 2501 | scans a folder that came back during its fallback scan | missing: no `scanCwd`/`fallbackCwd` for a deleted worktree |
+| 2501 | scans a folder that came back during its fallback scan | different, repaired: who waited for that scan got the project's answer. refresh `a_worktree_that_is_back_during_that_scan_is_scanned_itself` |
 | 2529 | no scan for a provider without workspace models | read |
 | 2545 | rescans a folder that a session asks to have rescanned | same: refresh `a_folder_something_wrote_into_is_read_again`; talia-claude `session_init` sends the report |
 | 2565 | rescans a folder T3 itself changed | same: refresh `a_folder_something_wrote_into_is_read_again` |
-| 2579 | scans `scanCwd` for a missing folder | missing: as 2501 |
+| 2579 | scans `scanCwd` for a missing folder | same: refresh `a_worktree_that_is_gone_is_scanned_as_its_project` |
 | 2690 | one untargeted refresh shared | same: refresh `refreshes_at_the_same_time_share_one_check` |
 | 2822 | the enriched snapshot streams before the manual refresh returns | read |
 | 2949 | OpenCode removals are authoritative | same: oracle |

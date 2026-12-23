@@ -13,6 +13,7 @@ pub enum Page {
     Pulls,
     /// What a new tab shows. It is not opened: it is there while that tab is.
     NewTab,
+    Workflows,
 }
 
 #[derive(Default)]
@@ -39,7 +40,16 @@ impl Main {
             Page::Usage | Page::NewTab => {}
             Page::Issues => self.issues_opened(),
             Page::Pulls => self.pulls_opened(),
+            // Followed by `sync_workflows`, which also stops when it is left.
+            Page::Workflows => {}
         }
+        self.sync_workflows();
+    }
+
+    /// Puts back the page that something else has closed on its way.
+    pub(super) fn show_page_again(&mut self, page: Option<Page>) {
+        self.pages.open = page;
+        self.sync_workflows();
     }
 
     /// Back to the thread.
@@ -50,6 +60,7 @@ impl Main {
             self.disarm_pulls();
         }
         self.pages.open = None;
+        self.sync_workflows();
         if pulls {
             // The thread's own, in case it was chosen while the page was there.
             self.load_shown_pull();

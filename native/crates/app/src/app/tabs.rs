@@ -241,7 +241,7 @@ impl Main {
 
     /// [`Main::arrange`], after which the thread of the tab with the keyboard is shown.
     pub(super) fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
-        self.tabs.menu = None;
+        self.close_tab_menu();
         self.close_page();
         self.arrange(change);
         self.follow_tab();
@@ -473,7 +473,7 @@ impl Main {
             } else if !self.is_deleting(&row.id) {
                 let page = self.pages.open;
                 self.new_thread_in(&row.project_id);
-                self.pages.open = page;
+                self.show_page_again(page);
             }
         }
     }
@@ -482,7 +482,7 @@ impl Main {
     fn rearrange_behind(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         let page = self.pages.open;
         self.rearrange(change);
-        self.pages.open = page;
+        self.show_page_again(page);
     }
 
     /// Of the shown workspace: the layout always has an empty one in reserve.
@@ -559,7 +559,7 @@ impl Main {
 
     /// The tab stays when another thread is opened.
     pub fn keep_tab(&mut self, tab: &str) {
-        self.tabs.menu = None;
+        self.close_tab_menu();
         self.arrange(|layout, _| layout.keep(tab));
     }
 
@@ -592,7 +592,8 @@ impl Main {
     /// Closes the page that covers the tabs, else the tab with the keyboard. False for the last new
     /// tab, which stays.
     pub fn close_shown_tab(&mut self) -> bool {
-        if self.pages.open.take().is_some() {
+        if self.pages.open.is_some() {
+            self.close_page();
             return true;
         }
         if self.close_picked() {
@@ -681,7 +682,10 @@ impl Main {
     }
 
     pub fn close_tab_menu(&mut self) {
-        self.tabs.menu = None;
+        // For a tab with a thread it is the first part of the thread's menu.
+        if self.tabs.menu.take().is_some() {
+            self.threads.row_menu = None;
+        }
     }
 
     /// The tab whose menu is open, and where.

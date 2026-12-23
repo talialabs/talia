@@ -1,12 +1,12 @@
 //! A thread from a pull request: the rows of the list of refs that lead to it, and the dialog
 //! (`PullRequestThreadDialog`).
 
-use rune::{Color, El, Tx, col, icon, row, text};
+use rune::{El, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::commits::Term;
 use talia_native_client::starts::pull::{self, Found};
 
-use super::{dim, line, words};
+use super::{dim, line, over, words};
 use crate::app::starts::pull::Dialog;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -164,7 +164,7 @@ fn field(look: &Look, dialog: &Dialog, label: &str, term: Term) -> El {
         .autofocus()
 }
 
-fn button(
+pub(super) fn button(
     look: &Look,
     key: &str,
     words: &str,
@@ -303,15 +303,5 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .child(text(words).font(TINY).color(look.failed).wrap().min_w(0.0))
         }))
         .child(buttons);
-    let scrim = col()
-        .key("pull-scrim")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .items_center()
-        .justify_center()
-        .px(24.0)
-        .fill(Color::BLACK.alpha(0.35))
-        .hit();
-    layer.push(scrim.child(card));
+    layer.push(over("pull-scrim", card));
 }

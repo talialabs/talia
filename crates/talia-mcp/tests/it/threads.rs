@@ -21,13 +21,15 @@ use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, Cause, Dispatcher, Env,
-    EventSink, LinkedCall, LinkedEnvironment, LinkedEnvironments, PolicyResolver, ProviderSnapshot,
-    ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches, SignalDelivery,
-    WorkflowFilter, WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
+    AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, AttachmentTexts, Cause,
+    Dispatcher, Env, EventSink, LinkedCall, LinkedEnvironment, LinkedEnvironments, PolicyResolver,
+    ProviderSnapshot, ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches,
+    SignalDelivery, WorkflowFilter, WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
-use talia_model::{Event, ModelSelection, ProjectId, ProviderInstanceId, Thread, ThreadId};
+use talia_model::{
+    ChatAttachment, Event, ModelSelection, ProjectId, ProviderInstanceId, Thread, ThreadId,
+};
 use talia_provider::RuntimePolicy;
 use talia_reads::ReadsFeature;
 use talia_shell::{ProjectChange, ProjectShells};
@@ -358,6 +360,21 @@ impl SessionCheck for NoClients {
     }
 }
 
+/// The ids of the files whose text was asked for.
+#[derive(Default)]
+struct Texts(Mutex<Vec<String>>);
+
+#[async_trait]
+impl AttachmentTexts for Texts {
+    async fn prepare(&self, attachments: &[ChatAttachment]) {
+        let ids = attachments.iter().filter_map(|file| match file {
+            ChatAttachment::ChatFileAttachment(file) => Some(file.id.to_string()),
+            _ => None,
+        });
+        self.0.lock().unwrap().extend(ids);
+    }
+}
+
 struct Stack {
     /// What a recording's workflows hold.
     workflows: Value,
@@ -366,6 +383,7 @@ struct Stack {
     launches: Arc<Launches>,
     links: Arc<Links>,
     workspaces: Arc<Workspaces>,
+    texts: Arc<Texts>,
     sink: Mutex<Option<Need<dyn EventSink>>>,
     dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
     /// The server also signs MCP servers in.
@@ -391,6 +409,7 @@ impl Feature for Stack {
         app.provides::<dyn LinkSessions>(self.links.clone());
         app.provides::<dyn ScratchFolders>(Arc::new(Scratch(Arc::clone(&self.launches))));
         app.provides::<dyn WorktreeRestore>(self.workspaces.clone());
+        app.provides::<dyn AttachmentTexts>(self.texts.clone());
         LogFeature.register(app);
         ReadsFeature.register(app);
         Fold.register(app);
@@ -537,6 +556,7 @@ async fn staged_from(
         links: Arc::default(),
         workflows: recorded["workflows"].clone(),
         workspaces: Arc::default(),
+        texts: Arc::default(),
         store: Arc::new(store.await.unwrap()),
         sink: Mutex::default(),
         dispatcher: Mutex::default(),
@@ -1189,4 +1209,26 @@ async fn a_links_launch_follows_t3_json_and_the_fallback_model() {
         launched[0]
     );
     assert_eq!(launched[0]["workspaceStrategy"]["type"], "worktree");
+}
+
+/// Upstream's claim makes the text of a document that has none
+/// (`claimPendingAttachments`), so an agent's message gets it too.
+#[tokio::test]
+async fn the_files_of_an_agents_message_get_their_text() {
+    let stage = stage("wire/attachment-tools.json", json!({})).await;
+    let (session, _lease) = stage.world.sign_in("t-running").await;
+    let calls = stage.recorded["calls"].as_array().unwrap();
+    let call = calls
+        .iter()
+        .find(|call| call["tool"] == "t3_thread_send_attachments")
+        .unwrap();
+    let params = json!({ "name": call["tool"], "arguments": call["arguments"] });
+    let asked = stage.world.ask(&session, "tools/call", params);
+    let answer = stage.passing_time(asked).await;
+    assert_ne!(answer["result"]["isError"], true, "{answer}");
+    let asked = stage.stack.texts.0.lock().unwrap().clone();
+    assert!(
+        matches!(&asked[..], [id] if id.starts_with("t-done-")),
+        "{asked:?}"
+    );
 }

@@ -86,6 +86,7 @@ fn tab_menu(runtime: &mut Runtime<App>, entry: &str) {
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
     settle(runtime);
     choose(runtime, entry);
+    assert!(main_of(runtime).row_menu().is_none(), "the menu goes");
 }
 
 #[test]
@@ -127,7 +128,20 @@ fn the_keyboard_goes_from_pane_to_pane_and_stays_at_the_edge() {
         (Key::Left, left),
         (Key::Left, left),
     ] {
-        key(&mut runtime, direction.clone(), true, false);
+        // ⌥⌘ on a Mac, and Alt and Shift elsewhere (`layout.focusRight` and the others).
+        let mac = cfg!(target_os = "macos");
+        let mods = Mods {
+            cmd: mac,
+            logo: mac,
+            shift: !mac,
+            alt: true,
+            ctrl: false,
+        };
+        runtime.key(KeyEvent {
+            key: direction.clone(),
+            mods,
+        });
+        settle(&mut runtime);
         assert_eq!(main_of(&runtime).pane(), there, "{direction:?}");
         assert!(has_focus(&runtime, there), "{direction:?}");
     }

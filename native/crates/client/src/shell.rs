@@ -2,6 +2,7 @@
 
 pub mod across;
 mod asking;
+pub mod order;
 
 pub use self::asking::Asking;
 
@@ -166,6 +167,8 @@ pub struct ThreadRow {
     pub pinned: bool,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
     pub moved_to: Option<(String, String)>,
+    /// Its move to another machine.
+    pub handoff: Option<Arc<crate::handoff::Handoff>>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
     /// out: then [`crate::background::Work::derive`] says.
     pub background: Option<Arc<[Task]>>,
@@ -191,6 +194,10 @@ pub struct ThreadRow {
     pin_key: Option<String>,
     /// What its section is sorted by, newest first.
     order: Millis,
+    /// Where the user put it among the active ones, as the server has it.
+    active_key: Option<String>,
+    /// What the Active list sorts it by (`order.rs`), smallest first.
+    active_sort: String,
 }
 
 impl ThreadRow {
@@ -232,6 +239,7 @@ impl ThreadRow {
             glance: Glance::default(),
             pull: None,
             pulls: Arc::default(),
+            handoff: None,
             pinned: false,
             moved_to: None,
             background: None,
@@ -246,6 +254,8 @@ impl ThreadRow {
             unadopted: None,
             pin_key: None,
             order: at,
+            active_key: None,
+            active_sort: order::implied(at),
         }
     }
 
@@ -370,7 +380,17 @@ fn before(a: &ThreadRow, b: &ThreadRow) -> Ordering {
         let pin = row.pin_key.as_ref().filter(|_| pinned);
         (row.section, !pinned, pin.is_none(), pin)
     }
-    (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
+    // The Active list goes by its keys, every other by a time.
+    fn key(row: &ThreadRow) -> Option<&str> {
+        (row.section == Section::Active && !row.pinned).then_some(&row.active_sort)
+    }
+    place(a)
+        .cmp(&place(b))
+        .then_with(|| match (key(a), key(b)) {
+            (Some(a), Some(b)) => a.cmp(b),
+            _ => b.order.cmp(&a.order),
+        })
+        .then_with(|| a.id.cmp(&b.id))
 }
 
 fn moved_to(thread: &Thread) -> Option<(String, String)> {
@@ -510,19 +530,29 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .or_else(|| crate::time::millis(&thread.updated_at))
         .or(created)
         .unwrap_or_default();
+    let returned = [
+        created,
+        optional(thread.unsettled_at.as_ref()),
+        requested,
+        completed,
+    ]
+    .into_iter()
+    .flatten()
+    .max()
+    .unwrap_or_default();
+    let active_key = thread
+        .active_order_key
+        .clone()
+        .filter(|key| !key.is_empty());
+    let active_sort = order::sort_key(
+        active_key.as_deref(),
+        optional(thread.active_order_at.as_ref()),
+        returned,
+    );
     // `sortInboxThreadsByReturn`, `sortWorkingThreadsBySend` and `sortSettledThreads`.
     let order = match awake {
         _ if pinned => created.unwrap_or_default(),
-        Section::Active => [
-            created,
-            optional(thread.unsettled_at.as_ref()),
-            requested,
-            completed,
-        ]
-        .into_iter()
-        .flatten()
-        .max()
-        .unwrap_or_default(),
+        Section::Active => returned,
         Section::Working => created
             .max(optional(thread.latest_user_authored_message_at.as_ref()).or(requested))
             .unwrap_or_default(),
@@ -533,8 +563,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let snooze = held.map(|(until, written)| Snooze {
         until,
         written: written.to_owned(),
-        // One that comes back counts as returned at that moment.
-        awake: (awake, if pinned { order } else { order.max(until) }),
+        // One that wakes is where it was: the web app does not move it up.
+        awake: (awake, order),
     });
     let order = snooze.as_ref().map_or(order, |snooze| -snooze.until);
     let links: Vec<_> = thread.pull_requests.iter().map(Into::into).collect();
@@ -566,6 +596,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         limited,
         pull,
         pulls: Arc::new(thread.pull_requests.clone()),
+        handoff: thread.handoff.clone().map(Arc::new),
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
@@ -628,6 +659,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             && !matches!(thread.status.as_str(), "interrupted" | "cancelled"),
         pin_key: thread.pin_order_key.clone().filter(|_| pinned),
         order,
+        active_key,
+        active_sort,
         snooze,
         may_be_snoozed: snooze::may_be_snoozed(thread),
         unadopted: snooze::unadopted(thread),
@@ -1015,14 +1048,14 @@ mod tests {
         assert_eq!(
             listed(&view),
             [
-                one("soon", Section::Active, ThreadState::Woke),
-                one("seen", Section::Active, idle),
                 one("new", Section::Active, idle),
+                one("seen", Section::Active, idle),
+                one("soon", Section::Active, ThreadState::Woke),
                 one("late", snoozed, idle),
             ],
-            "one that woke counts as returned; what was seen says nothing"
+            "one that woke is where it was; what was seen says nothing"
         );
-        assert_eq!(view.threads[0].marks.updated, "2026-12-22T09:00:00.000Z");
+        assert_eq!(view.threads[2].marks.updated, "2026-12-22T09:00:00.000Z");
         assert!(!view.wakes_due(now));
     }
 

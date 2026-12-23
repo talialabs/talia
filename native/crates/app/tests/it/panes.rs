@@ -456,7 +456,7 @@ fn show_right(runtime: &mut Runtime<App>, thread: ThreadView) {
 fn a_thread_goes_back_in_its_pane_and_leaves_the_keyboard_where_it_is() {
     let mut runtime = scene("beside-streaming");
     let (left, right) = with_turns(&mut runtime);
-    press(&mut runtime, right, "again/sent/edit-from-here");
+    press(&mut runtime, right, "again/sent/buttons/edit-from-here");
     runtime.click("rewind-keep");
     settle(&mut runtime);
     let Some(Action::Call { number, call }) = actions(&runtime).last().cloned() else {
@@ -487,7 +487,7 @@ fn the_question_before_going_back_ends_when_another_pane_gets_the_keyboard() {
     let (_, right) = with_turns(&mut runtime);
     main_mut(&mut runtime).focus_pane(right);
     settle(&mut runtime);
-    press(&mut runtime, right, "again/sent/edit-from-here");
+    press(&mut runtime, right, "again/sent/buttons/edit-from-here");
     assert!(main_of(&runtime).rewind_question().is_some());
     main_mut(&mut runtime).open_thread("t1");
     assert!(main_of(&runtime).rewind_question().is_none());

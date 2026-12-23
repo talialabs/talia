@@ -54,7 +54,8 @@ impl Home {
     }
 
     /// Has the agent write the answer to a prompt `stream A | B | C` in pieces (`claude.py`), one
-    /// for each call of [`Home::release`].
+    /// for each call of [`Home::release`], and run a workflow of its own for the prompt
+    /// `workflow of your own`.
     #[must_use]
     pub fn streaming(self) -> Self {
         let gate = self.path().join("gate");
@@ -133,6 +134,12 @@ fn headless_shell() -> Option<(&'static str, PathBuf)> {
     });
     let (_, binary) = found.max()?;
     Some((platform, binary))
+}
+
+/// The server's program, for what starts it itself.
+#[must_use]
+pub fn server_program() -> PathBuf {
+    program("talia")
 }
 
 /// `TALIA_SERVER_PROGRAMS` names another folder than the debug build of this checkout.
