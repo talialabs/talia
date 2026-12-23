@@ -93,6 +93,8 @@ mod tests {
             projects: vec![Arc::new(Project {
                 id: "p".into(),
                 title: "Lantern".into(),
+                has_custom_title: false,
+                updated_at: String::new(),
                 workspace_root: "/srv/lantern".into(),
                 scripts: Vec::new(),
                 repository_identity: None,
@@ -103,6 +105,7 @@ mod tests {
             loaded: true,
             copied: false,
             removals: 0,
+            approving: Default::default(),
             sequence: Some(7),
         }
     }
