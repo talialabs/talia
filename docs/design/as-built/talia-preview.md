@@ -153,6 +153,11 @@ files of the server. The person's files go into the page as bytes, and 50 MB or 
 them back, talia keeps them in memory, so they never reach the server's disk. The offer is looked at
 before the body is read, and two answers to one offer are read at a time.
 
+A frame kept apart has its own session, which is told to intercept pickers and record copies before
+the frame loads (`frame_came`). The offer is answered through that session and closes with the
+frame. Copy and cut are read from the page's own session first, then from each such frame's, which
+has 5 s to answer.
+
 ## HTTP sign-in
 
 A document that asks for a user name and password shows as a dialog of type `auth`
