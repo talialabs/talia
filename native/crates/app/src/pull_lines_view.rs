@@ -229,6 +229,12 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         .on_press(|app: &mut App| act(app, Main::hold_pull_comment))
         .build(&look.kit)
         .key("pull-line-add");
+    let agent = main.pull_key().map(|page| {
+        button("Add to agent", ButtonVariant::Neutral, empty)
+            .on_press(move |app: &mut App| act(app, |main| main.add_lines_to_agent(&page)))
+            .build(&look.kit)
+            .key("pull-line-agent")
+    });
     let cancel = button("Cancel", ButtonVariant::Ghost, false)
         .on_press(|app: &mut App| act(app, Main::cancel_pull_comment))
         .build(&look.kit)
@@ -244,6 +250,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
                 .items_center()
                 .child(el().key("room").grow(1.0))
                 .child(cancel)
+                .children(agent)
                 .child(add),
         )
 }
