@@ -283,3 +283,26 @@ async fn a_worktree_that_is_being_made_is_waited_for() -> Result<()> {
     assert_eq!(asked.await?, None);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_half_worktree_that_lost_its_git_file_is_refused() -> Result<()> {
+    let server = server().await?;
+    killed(&server, "one")?;
+    let thread = thread(&server, "one")?;
+    // As a git leaves it that is killed while it removes the tree.
+    std::fs::remove_file(Path::new(&server.root).join(folder("one")).join(".git"))?;
+    let kept = files(&server, &folder("one"))?;
+
+    let said = refusal(&server, &thread).await?;
+    assert!(said.starts_with(HELD), "{said}");
+    assert!(
+        said.contains("Move that folder away, then `git -C"),
+        "{said}"
+    );
+    assert_eq!(files(&server, &folder("one"))?, kept);
+
+    server.sh(&format!("mv {} moved", folder("one")))?;
+    run_the_command(&server, &said)?;
+    restore(&server, &thread).await?;
+    is_whole(&server, "one")
+}

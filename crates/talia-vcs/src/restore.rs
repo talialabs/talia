@@ -379,11 +379,13 @@ impl Services {
         let there = exists_or(worktree, true).await;
         let leftovers = there && holds_only_leftovers(worktree).await;
         let mut unfinished = None;
+        let mut without_git = false;
         if there && !leftovers {
             let mark = submodules_mark(worktree);
             match mark {
                 Some(mark) if exists_or(&mark, false).await => unfinished = Some(mark),
-                _ => return Ok(false),
+                _ if exists_or(&worktree.join(".git"), true).await => return Ok(false),
+                _ => without_git = true,
             }
         }
         if self.is_task_folder(&path).await || !self.is_managed_worktree(&path).await {
@@ -392,6 +394,13 @@ impl Services {
         let Some(project) = self.project(&thread.project_id).await else {
             return Ok(false);
         };
+        // A git that is killed while it removes an unfinished worktree can have
+        // unlinked `.git` and left the files and its record.
+        if without_git {
+            let cwd = Path::new(&project.workspace_root);
+            let why = self.unfinished_gone(cwd, worktree).await;
+            return why.map_or(Ok(false), |why| Err(RestoreError::Unfinished(why)));
+        }
         let failed = |source: Cause| RestoreError::Failed {
             branch: branch.clone(),
             path: path.clone(),
