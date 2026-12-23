@@ -25,12 +25,11 @@ struct Record {
 }
 
 /// In the folder of the records: the process id and the start of the last server
-/// whose agents were in scopes, and [`PART`] when not all of it was.
+/// with scopes for its agents, its terminals and the browser of the preview.
+/// `talia service protect` wants it: what starts without a scope has the score of
+/// the server. Something that has none is to be named behind them, as an earlier
+/// version did with `part`, and `protect` refuses.
 const ON: &str = "on";
-/// `talia service protect` refuses then: what starts without a scope has the
-/// score of the server. To be taken out once the terminals and the browser of
-/// the preview start through [`crate::AgentScopes::wrap`].
-const PART: &str = " part";
 /// What upstream's server has without `service protect`.
 const USUAL_SCORE: i32 = 100;
 
@@ -125,7 +124,7 @@ impl Owners {
     /// `talia service protect`, which must not protect them with the server.
     pub fn say_on(&self) -> io::Result<()> {
         let me = self.me()?;
-        let text = format!("{} {}{PART}", me.pid, me.start_time);
+        let text = format!("{} {}", me.pid, me.start_time);
         std::fs::write(self.folder.join(ON), text)
     }
 
