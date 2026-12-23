@@ -384,10 +384,9 @@ task).
   `shell::unshelved` gives each row the section and the key it has in that list. It is the
   same drag that adds the thread to a message field (row 50) or opens it beside another (J6),
   so a ghost of the row follows the pointer and the list takes the drop only over one of its
-  cards (not above or below the list). Not built: dragging to or from the shelves
-  (the web app settles, un-settles and wakes by a drop), and a row that scrolls
-  out of the list while dragged keeps the place it had. Missing:
-  thread groups (a Labs switch).
+  cards (not above or below the list). Rows also go to and from the shelves, and into
+  groups ("Thread groups" below). A row that scrolls out of the list while dragged
+  keeps the place it had.
 - A thread that stops working returns to the list as of when the app saw it,
   where the server dates nothing (it stops to ask), and one that merely stops is
   kept on the "Working" shelf for two seconds more (`client/src/shell/returns.rs`,
@@ -1466,9 +1465,7 @@ in the window it is carried to the panes, `drag_view::takes_rows`.)
 - The tab of a thread let go over another pane's message field is added to that message, as is
   a row (`Main::field_under`); of several chosen tabs, each that shows a thread.
 - A file, a diff, a terminal or another surface is a tab like any other here.
-- With groups in the list no row is given another place (a line's number is not a row's); rows
-  still go to the panes and into messages. The web app also drags rows into groups, and groups.
-- Not built: that, what only the web's scrolling workspaces have (the bottom edge, the double
+- Not built: what only the web's scrolling workspaces have (the bottom edge, the double
   click on an edge, hints), pages as tabs, rows of another server.
 
 ## A side chat's field
@@ -2497,8 +2494,9 @@ recorded from the web app (`thread_groups/group_icon` in the client,
 In a list with headings, a thread is dragged within its group, into it and out of
 it, and a heading takes its group along, by the web app's rules
 (`thread_groups/drag.rs`, compared with the web app's own functions on 300 made-up
-lists by `tests/upstream/group_drag.mjs`). As for cards, only with the "Working"
-shelf on. Rows are also dragged to and from Settled and Snoozed, with headings and
+lists by `tests/upstream/group_drag.mjs`). Without the Working section the same holds,
+and what runs is one of the active: the rows are those of `shell::unshelved`, and a run
+moves neither a thread nor its group. Rows are also dragged to and from Settled and Snoozed, with headings and
 without, and where nothing is pinned "Drop to pin" lies over the search field while
 a row is held.
 
