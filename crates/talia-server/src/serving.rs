@@ -215,6 +215,8 @@ struct Watched {
     standing: Arc<Standing>,
     clock: Arc<dyn Clock>,
     stalled: Option<Alarm>,
+    /// A guest's pass has ended while nothing comes and nothing goes.
+    ended: Option<Alarm>,
 }
 
 impl Watched {
@@ -255,7 +257,19 @@ impl AsyncRead for Watched {
         cx: &mut Context<'_>,
         buffer: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.stream).poll_read(cx, buffer)
+        let read = Pin::new(&mut self.stream).poll_read(cx, buffer);
+        let guest = self.standing.guest_ended().filter(|_| read.is_pending());
+        let Some(guest) = guest else {
+            self.ended = None;
+            return read;
+        };
+        let ended = self
+            .ended
+            .get_or_insert_with(|| Box::pin(guest.cancelled_owned()));
+        ended
+            .as_mut()
+            .poll(cx)
+            .map(|()| Err(io::ErrorKind::ConnectionAborted.into()))
     }
 }
 
@@ -395,6 +409,7 @@ async fn connection(
         standing,
         clock,
         stalled: None,
+        ended: None,
     };
     let served = http
         .serve_connection(TokioIo::new(stream), service)
@@ -752,6 +767,19 @@ mod tests {
         assert!(drain(&mut guest).await < LARGE);
     }
 
+    #[tokio::test]
+    async fn an_idle_connection_ends_with_the_pass_of_its_guest() {
+        let clock = ManualClock::at(0);
+        let host = Host::default();
+        let at = serve_guests(&host, None, (1, 1), &clock).await;
+        let mut guest = TcpStream::connect(at).await.unwrap();
+        assert!(ask_for(&mut guest, "/guest").await.contains("200 OK"));
+        host.hosts(1).await;
+        host.ended.cancel();
+        assert_eq!(heard(&mut guest, "never").await, "");
+        host.hosts(0).await;
+    }
+
     /// A tunnel uses its connections for everybody.
     #[tokio::test]
     async fn a_connection_is_a_guests_until_its_next_request() {
@@ -761,11 +789,10 @@ mod tests {
         let mut client = TcpStream::connect(at).await.unwrap();
         assert!(ask_for(&mut client, "/guest").await.contains("200 OK"));
         host.hosts(1).await;
+        assert!(ask_for(&mut client, "/known").await.contains("200 OK"));
+        host.hosts(0).await;
         host.ended.cancel();
-        for path in ["/known", "/"] {
-            assert!(ask_for(&mut client, path).await.contains("200 OK"));
-            host.hosts(0).await;
-        }
+        assert!(ask(&mut client).await.contains("200 OK"));
 
         // Also when there is no place for a stranger.
         let asked = BodyDeadline::default();
