@@ -19,15 +19,10 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
-use tokio_tungstenite::tungstenite::error::Error as SocketError;
 
 use crate::browser::stream::Seen;
-use crate::store::Session;
-use crate::transport::{self, Trust};
+use crate::store::keys::{Keys, Socket, Unopened};
 
-/// Set by the server when it reached the port and nothing listens.
-const PORT_REFUSED: &str = "x-t3-tunnel-port-refused";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 #[cfg(target_os = "macos")]
@@ -112,8 +107,6 @@ pub fn why(why: &Why, port: u16) -> String {
     }
 }
 
-type Socket = tokio_tungstenite::WebSocketStream<Box<dyn transport::Stream>>;
-
 #[derive(Debug)]
 enum Undialled {
     /// The server was reached and nothing listens on that port there.
@@ -122,44 +115,19 @@ enum Undialled {
 }
 
 struct Server {
-    session: Session,
-    trust: Trust,
+    /// The token stays in them: it goes to the server that gave it and to no other.
+    keys: Keys,
 }
 
 impl Server {
     /// A socket to `port` of the server's machine.
     async fn dial(&self, port: u16) -> Result<Socket, Undialled> {
-        let dialling = self.dialling(port);
-        let dialled = tokio::time::timeout(CONNECT_TIMEOUT, dialling).await;
-        dialled.unwrap_or(Err(Undialled::Unreachable))
-    }
-
-    async fn dialling(&self, port: u16) -> Result<Socket, Undialled> {
-        let unreachable = |_| Undialled::Unreachable;
-        // Another server at the same address must not get the token.
-        let environment =
-            crate::http::environment_trusting(&self.session.origin, &self.trust).await;
-        let environment = environment.map_err(|_| Undialled::Unreachable)?;
-        if environment.environment_id != self.session.environment_id {
-            return Err(Undialled::Unreachable);
-        }
-        let address = format!("{}/api/preview/tunnel?port={port}", self.session.origin);
-        let url = url::Url::parse(&address).map_err(|_| Undialled::Unreachable)?;
-        // `http` to `ws`, `https` to `wss`.
-        let request = address.replacen("http", "ws", 1).into_client_request();
-        let mut request = request.map_err(|_| Undialled::Unreachable)?;
-        let bearer = format!("Bearer {}", self.session.token).parse();
-        let bearer = bearer.map_err(|_| Undialled::Unreachable)?;
-        request.headers_mut().insert("authorization", bearer);
-        let stream = transport::open(&url, &self.trust)
-            .await
-            .map_err(unreachable)?;
-        match tokio_tungstenite::client_async(request, stream).await {
-            Ok((socket, _)) => Ok(socket),
-            Err(SocketError::Http(answer)) if answer.headers().contains_key(PORT_REFUSED) => {
-                Err(Undialled::Refused)
-            }
-            Err(_) => Err(Undialled::Unreachable),
+        let path = format!("/api/preview/tunnel?port={port}");
+        let opening = self.keys.socket(&path, true);
+        match tokio::time::timeout(CONNECT_TIMEOUT, opening).await {
+            Ok(Ok(socket)) => Ok(socket),
+            Ok(Err(Unopened::NothingThere)) => Err(Undialled::Refused),
+            Ok(Err(_)) | Err(_) => Err(Undialled::Unreachable),
         }
     }
 
@@ -206,13 +174,12 @@ impl Server {
 
 /// Runs until the sender of `inbox` is dropped, or there is nothing more to say.
 pub(crate) async fn run(
-    session: Session,
-    trust: Trust,
+    keys: Keys,
     forward: Forward,
     mut inbox: mpsc::UnboundedReceiver<String>,
     tell: Arc<dyn Fn(Seen) + Send + Sync>,
 ) {
-    let server = Arc::new(Server { session, trust });
+    let server = Arc::new(Server { keys });
     let port = match forward {
         Forward::Probe => {
             let mut wait = FIRST_WAIT;
