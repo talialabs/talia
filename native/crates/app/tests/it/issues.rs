@@ -460,7 +460,7 @@ pub(crate) struct GitHub {
 pub(crate) type Says = fn(&str, &[(String, Value)]) -> Option<Value>;
 
 impl GitHub {
-    fn start(socket: &Path, says: Says) -> Self {
+    pub(crate) fn start(socket: &Path, says: Says) -> Self {
         let listener = UnixListener::bind(socket).expect("a socket");
         let asked = Arc::new(Mutex::new(Vec::new()));
         let record = Arc::clone(&asked);
