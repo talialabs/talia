@@ -226,9 +226,7 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
         })
         .build(&look.kit)
         .key("theme-import");
-    let words = file
-        .unwrap_or("Drop theme .json files")
-        .to_owned();
+    let words = file.unwrap_or("Drop theme .json files").to_owned();
     row()
         .key("theme-drop")
         .px(12.0)
@@ -237,7 +235,7 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
         .items_center()
         .radius(12.0)
         .border(1.0, look.line)
-        .on_drop_files(|app: &mut App, paths, _: &mut Tx| app.import_theme_files(&paths))
+        .on_drop_files(|app: &mut App, paths, _: &mut Tx| app.import_theme_files(paths))
         .child(
             col()
                 .key("theme-drop-words")
@@ -256,7 +254,7 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
     let look = app.look(dark);
     let cancel = || {
         act(
-            &look,
+            look,
             "theme-cancel".to_owned(),
             "Cancel",
             App::close_add_theme,
@@ -284,7 +282,7 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
             .build(&look.kit)
             .key("theme-pasted")
             .autofocus();
-        body.push(drop_box(&look, adding.file.as_deref()));
+        body.push(drop_box(look, adding.file.as_deref()));
         body.push(
             col()
                 .key("theme-json")
@@ -344,7 +342,7 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
                     Answer::Keep,
                 ))
                 .child(act(
-                    &look,
+                    look,
                     "theme-back".to_owned(),
                     "Back",
                     App::back_from_theme_conflicts,

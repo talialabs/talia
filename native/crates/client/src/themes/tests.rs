@@ -5,15 +5,21 @@ use serde_json::{Value, json};
 
 use super::*;
 
+/// Files chosen together, each its name and text, and the labels of what they become.
+type Batch = (Vec<(String, String)>, Vec<String>);
+
+/// An appearance, a role, its new colour, and what changed with it.
+type Family = (String, String, String, Vec<(String, String)>);
+
 #[derive(Deserialize)]
 struct Expected {
     colors: Vec<(String, Option<String>, Option<String>)>,
     vivid: Vec<(String, String, String, Vec<String>)>,
     base: ShippedStock,
-    family: Vec<(String, String, String, Vec<(String, String)>)>,
+    family: Vec<Family>,
     ids: Vec<(String, String)>,
     files: Vec<(String, Option<String>, Option<String>)>,
-    batches: Vec<(Vec<(String, String)>, Vec<String>)>,
+    batches: Vec<Batch>,
     numbered: Vec<(String, String, String)>,
 }
 
