@@ -1308,8 +1308,14 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 Page Voice also holds "Your dictionary" (this device; other spellings; at most 100 words) and the
 switches translate (only where the server's model translates), silence filtering (off for OpenAI)
 and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
-web app does. Missing: cleanup, the project's dictionary editor, raw audio, the shortcut's mode,
-the model test and the engine rows.
+web app does. Missing: cleanup, raw audio, the shortcut's mode, the model test and the engine rows.
+
+Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
+project picked in the page's head the "Project dictionary": it shows the server's list until the
+project has its own, the first change gives it one, and the arrow beside it gives it up. The list is sent whole, so of two people who
+change it at once the later one wins, as in the web app. "Your dictionary" cannot be changed under a
+project, and the shared one not while the server is out of reach. Missing: the web app's other locks on this page (managed policy, a
+connection without the right to change settings, device switches under a project).
 
 ## Reading aloud
 
@@ -2203,7 +2209,8 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   and the search, `app/src/threads_page.rs` the new-thread rows.
 - A setting of the server is changed there and holds in the web app. A client setting, which the
   web app keeps in the browser, is in `preferences.json` on this device and holds only here.
-- Threads and Browser have the picker of a project (`app::preferences::SCOPED_PAGES`). There is
+- Threads, Browser, Source control and Voice have the picker of a project
+  (`app::preferences::SCOPED_PAGES`). There is
   none of a machine: a window talks to one server. Projects are listed one by one, not grouped by
   repository. A value that a project's `t3.json` gives is not shown as such.
 - A change the server refuses is said under the page's head, and a typed field shows again what

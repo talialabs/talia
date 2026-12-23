@@ -9,7 +9,7 @@ use talia_native_client::{preferences, settings};
 use crate::app::{App, Main};
 
 /// The server's setting of the shared words; a project can have its own.
-const SHARED: &str = "speechProjectCustomWords";
+pub const SHARED: &str = "speechProjectCustomWords";
 
 /// Which dictionary.
 #[derive(Clone, Copy, PartialEq, Eq)]

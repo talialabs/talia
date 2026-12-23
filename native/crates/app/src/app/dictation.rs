@@ -36,7 +36,7 @@ mod words;
 use comment::{Note, Then};
 pub use key_form::KeyForm;
 pub use mic_test::{MicTest, Played, SECONDS as TEST_SECONDS, Taking, TestPhase};
-pub use words::Book;
+pub use words::{Book, SHARED as SHARED_WORDS};
 
 /// Opens the microphone of this id, or the system's. The app is given one; tests give their own,
 /// and nothing else records.

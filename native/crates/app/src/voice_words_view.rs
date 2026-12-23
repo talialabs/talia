@@ -5,9 +5,10 @@ use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Way};
 
-use crate::app::dictation::Book;
+use crate::app::dictation::{Book, SHARED_WORDS};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::preferences_view::{source, way_back};
 use crate::settings_page::{card, setting, switch};
 
 fn button(look: &Look, label: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
@@ -99,13 +100,13 @@ fn word(look: &Look, main: &Main, book: Book, one: &Word, off: bool) -> El {
 }
 
 /// A dictionary as a card: what it is, the field of new words, and a row for each word.
-/// `locked` says why nothing of it can be changed now.
+/// `from` stands beside its title; `locked` says why nothing of it can be changed now.
 fn dictionary(
     look: &Look,
     main: &Main,
     book: Book,
-    title: &str,
-    about: String,
+    (title, about): (&str, String),
+    from: Vec<El>,
     locked: Option<&'static str>,
 ) -> El {
     let words = main.dictionary_words(book);
@@ -131,7 +132,18 @@ fn dictionary(
         .px(16.0)
         .py(14.0)
         .gap(8.0)
-        .child(text(title.to_owned()).font(TITLE).color(look.text))
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(
+                    text(title.to_owned())
+                        .font(TITLE)
+                        .color(look.text)
+                        .grow(1.0),
+                )
+                .children(from),
+        )
         .child(text(about).font(TINY).color(look.muted).wrap())
         .children(locked.map(|why| text(why).font(TINY).color(look.muted).wrap()))
         .child(
@@ -155,7 +167,8 @@ fn own(look: &Look, main: &Main) -> El {
         .settings_scope()
         .map(|_| "Saved on this device. Select All projects to change it.");
     let about = "Names and terms to spell your way, saved on this device.".to_owned();
-    dictionary(look, main, Book::Device, "Your dictionary", about, locked)
+    let heading = ("Your dictionary", about);
+    dictionary(look, main, Book::Device, heading, Vec::new(), locked)
 }
 
 /// The words everyone dictates with on this server, or in the project whose settings these are.
@@ -176,7 +189,19 @@ fn shared(look: &Look, main: &Main) -> El {
     };
     let locked = (!main.can_change_words(Book::Shared))
         .then_some("Reconnect the selected environment to change this setting.");
-    dictionary(look, main, Book::Shared, title, about, locked)
+    // Where a project's list comes from, and the way back from its own.
+    let reset = (SHARED_WORDS, "Reset to inherited value");
+    let back = way_back(
+        look,
+        main,
+        "speech-project-dictionary",
+        reset,
+        false,
+        |_| {},
+    );
+    let from = source(look, main, SHARED_WORDS).into_iter().chain(back);
+    let heading = (title, about);
+    dictionary(look, main, Book::Shared, heading, from.collect(), locked)
 }
 
 fn toggle(

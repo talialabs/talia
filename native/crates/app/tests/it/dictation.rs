@@ -1524,5 +1524,9 @@ fn the_shared_words_are_the_servers_and_a_project_keeps_its_own() {
         entry["speechProjectCustomWords"],
         json!([word("Talia"), word("Nix")])
     );
+    // The way back to the server's list, which the project's was made from.
+    press(&mut runtime, "reset-speech-project-dictionary");
+    let entry = changed(&runtime).1["projectSettingsOverrides"][&project].clone();
+    assert!(entry["speechProjectCustomWords"].is_null(), "{entry}");
     let _ = std::fs::remove_dir_all(folder);
 }
