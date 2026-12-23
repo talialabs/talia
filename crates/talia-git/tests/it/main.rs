@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, reason = "test helpers")]
 
 mod creation;
+mod dropped;
 mod panel_ops;
 mod prepared;
 mod push_hooks;
