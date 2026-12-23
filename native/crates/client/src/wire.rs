@@ -147,6 +147,20 @@ pub struct Thread {
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    // What a row of the list says (`glance.rs`).
+    pub goal: Option<Goal>,
+    pub has_actionable_proposed_plan: bool,
+    pub running_subagent_count: Option<u64>,
+    /// When the work that goes on began; absent from a server that does not say.
+    #[serde(deserialize_with = "said")]
+    pub activity_run_started_at: Option<Option<String>>,
+}
+
+/// The goal a thread's agent works on.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Goal {
+    pub status: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

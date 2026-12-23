@@ -33,6 +33,23 @@
     "subscribeServerConfig",
     "subscribeServerLifecycle"
   ],
+  "addedDefs": {
+    "ContextBreakdownKind": {
+      "type": "string",
+      "enum": ["system_prompt", "system_tools", "mcp_tools", "t3_tools", "memory_files", "skills", "custom_agents", "messages", "other"],
+      "x-talia-source": "providerRuntime.ts"
+    },
+    "ContextBreakdownEntry": {
+      "type": "object",
+      "properties": {
+        "kind": { "$ref": "#/$defs/ContextBreakdownKind" },
+        "tokens": { "$ref": "#/$defs/NonNegativeInt" }
+      },
+      "required": ["kind", "tokens"],
+      "additionalProperties": false,
+      "x-talia-source": "providerRuntime.ts"
+    }
+  },
   "additions": [
     {
       "key": "retryOfRunId",
@@ -52,6 +69,27 @@
       "key": "status",
       "schema": { "type": "string", "x-talia-undefined-or": true },
       "after": { "VcsStatusLocalResultWorkingTreeFilesItem": "deletions" }
+    },
+    {
+      "key": "failedTestCount",
+      "schema": { "$ref": "#/$defs/NonNegativeInt", "x-talia-undefined-or": true },
+      "after": { "OrchestrationV2TurnItemCommandExecution": "completionWake" }
+    },
+    {
+      "key": "lastCommandExitCode",
+      "schema": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+      "after": {
+        "TerminalSummary": "hasRunningSubprocess",
+        "TerminalAttachStreamEventActivity": "hasRunningSubprocess"
+      }
+    },
+    {
+      "key": "breakdown",
+      "schema": { "type": "array", "items": { "$ref": "#/$defs/ContextBreakdownEntry" }, "maxItems": 16, "x-talia-undefined-or": true },
+      "after": {
+        "ThreadTokenUsageSnapshot": "autoCompactThreshold",
+        "OrchestrationV2ProviderTurnTokenUsage": "promptCacheExpiresAt"
+      }
     }
   ]
 }

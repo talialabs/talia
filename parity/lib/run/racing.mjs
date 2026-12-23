@@ -89,3 +89,20 @@ export function withoutAdded(side, adds) {
   const keys = new Set(Object.keys(adds));
   return { ...side, records: side.records.map((record) => ({ ...record, value: stripped(record.value, keys) })) };
 }
+
+// The one sentence that upstream gives every agent and talia does not, on purpose: talia sends feedback to nobody,
+// so agents are not offered `t3_feedback` (docs/running.md). Taken out of both sides, so that upstream can still be
+// compared with itself; that talia does not list the tool is tested in talia-mcp.
+const NOT_OFFERED = /\n?Use `t3_feedback` only when the user asks you to send T3 feedback\./g;
+const unsaid = (value) => {
+  if (typeof value === "string") return value.replace(NOT_OFFERED, "");
+  if (Array.isArray(value)) return value.map(unsaid);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, unsaid(item)]));
+};
+
+/** A side without what talia leaves out of the agents' instructions. */
+export const withoutFeedback = (side) => ({
+  ...side,
+  records: side.records.map((record) => ({ ...record, value: unsaid(record.value) })),
+});
