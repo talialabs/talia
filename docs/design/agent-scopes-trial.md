@@ -7,7 +7,7 @@ home for the trial, not `~/.talia`. Nothing below names a unit of another progra
    limits, or "Agent scopes are off:" and why.
 2. `systemctl --user show app-talia-agents.slice -p MemoryHigh -p MemoryMax`: the limits of the log.
 3. Send a Claude thread a message, then `systemd-cgls --user-unit app-talia.slice`: one `talia-claude-….scope`
-   below `app-talia-agents-….slice`, with `claude` in it. The same with a Codex thread.
+   below `app-talia-agents-….slice`, with `claude` in it. The same with a Codex thread and any other agent you use.
 4. Have the Claude thread run `env -u T3CODE_CLAUDE_CLI setsid sleep 1000 &`, then stop the session: the scope is
    gone, and so is `sleep`. Without the variable, which marks what an agent started, talia cannot find `sleep` by
    itself, so only the scope can have ended it.
