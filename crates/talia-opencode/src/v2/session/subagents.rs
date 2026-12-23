@@ -356,7 +356,9 @@ impl State {
                 return;
             };
             current = thread.child.as_ref().map(|it| it.call.0.clone());
-            if thread.published != Some(self.has_background(&session)) {
+            // Upstream's server may have left some in the database.
+            let listed = !thread.record.pending_background_tasks.is_empty();
+            if listed || thread.published != Some(self.has_background(&session)) {
                 let patch = json!({ "pendingBackgroundTasks": [], "updatedAt": out.now });
                 self.thread(out, &session, patch);
             }

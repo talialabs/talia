@@ -27,7 +27,8 @@ use crate::fetch::{Digest, FetchError, Fetcher, Progress, Remote};
 
 /// The most a package may unpack to.
 const UNPACKED_LIMIT: u64 = 512 << 20;
-/// Written last: a folder without it is not whole.
+/// Written last: a folder without it is not whole. It names the folder, and
+/// then every file in it.
 const COMPLETE: &str = ".talia-complete";
 
 /// What an archive may hold, and where its files go.
@@ -35,6 +36,9 @@ const COMPLETE: &str = ".talia-complete";
 pub(crate) enum Layout {
     /// A package of the registry: one top folder, which is left out.
     Package,
+    /// A package that carries its programs for every machine below `bin`: only
+    /// the ones below this folder are unpacked.
+    Only(&'static str),
     /// The library: folders from the top, and links between files beside each
     /// other.
     Library,
@@ -184,6 +188,76 @@ pub(crate) fn named(name: &str, archives: &[Archive]) -> String {
     named
 }
 
+/// `onnxruntime-common` 1.31.1, MIT.
+const ONNX_COMMON: Package = package!(
+    "onnxruntime-common",
+    "onnxruntime-common-1.31.1",
+    72_322,
+    "F+nnYNiQtmNJ95V6R/isBJqiVpdANCrsMEg1OaF+Bkbl3GAtzWLR7Ng17Ld0QtYtYJyotOHPJzOQn1Y6PLZjpg=="
+);
+/// `onnxruntime-node` 1.31.1, MIT: its programs for every machine.
+const ONNX: Package = package!(
+    "onnxruntime-node",
+    "onnxruntime-node-1.31.1",
+    115_391_311,
+    "ijnSghbDHVWaQ2nDPmVccPlCHI8kH1Mx1aJ4a/qzRP16bBcVs4E3EqZQKZCkhWnbqN1tuQWxagimFtDpbPYYQw=="
+);
+
+/// What runs the model that tidies English dictation, on the machines the
+/// package has programs for: upstream ships it with its server.
+pub(crate) fn onnx(os: &str, arch: &str) -> Option<Vec<Archive>> {
+    let kept = match (os, arch) {
+        ("linux", "x64") => "bin/napi-v6/linux/x64",
+        ("linux", "arm64") => "bin/napi-v6/linux/arm64",
+        ("darwin", "arm64") => "bin/napi-v6/darwin/arm64",
+        _ => return None,
+    };
+    let runtime = Archive {
+        layout: Layout::Only(kept),
+        ..Archive::from(ONNX)
+    };
+    Some(vec![ONNX_COMMON.into(), runtime])
+}
+
+/// What says formulas in words: KaTeX, Speech Rule Engine and what that
+/// loads. Upstream ships them with its server.
+pub(crate) fn math() -> Vec<Archive> {
+    [
+        package!(
+            "katex",
+            "katex-0.18.10",
+            1_499_173,
+            "/B6p9eY9DX7aHBfpkHdpirDTZ5QH9xTwL9y837PWuzuv41O5jFdqNQwVQEQsimY0/iVNkwBY4+4hMfhQ7d4Dbw=="
+        ),
+        package!(
+            "speech-rule-engine",
+            "speech-rule-engine-4.1.5",
+            848_076,
+            "Nx4d44Ca0FQ4ve9WS8Ja6w2zkI9q7JvH1+3nI9zh4aU/vICXTZWzzYR4MyYRkk/5vcF7OMkwjYkX3qrfahfOgg=="
+        ),
+        package!(
+            "commander",
+            "commander-13.1.0",
+            51_398,
+            "/rFeCpNJQbhSZjGVwO9RFV3xPqbnERS8MmIQzCtD/zl6gpJuV/bMLuN92oG3F7d8oDEHHRrujSXNUr8fpjntKw=="
+        ),
+        package!(
+            "@xmldom/xmldom",
+            "xmldom-0.9.12",
+            109_708,
+            "5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A=="
+        ),
+        package!(
+            "wicked-good-xpath",
+            "wicked-good-xpath-1.3.0",
+            12_594,
+            "Gd9+TUn5nXdwj/hFsPVx5cuHHiF5Bwuc30jZ4+ronF1qHK5O7HD0sgmXWSEgwKquT3ClLoKPVbO6qGwVwLzvAw=="
+        ),
+    ]
+    .map(Archive::from)
+    .to_vec()
+}
+
 /// The release of `github.com/pingdotgg/audio.cpp` upstream pins.
 pub(crate) const AUDIO_VERSION: &str = "t3-2026.11.30";
 
@@ -286,7 +360,8 @@ pub(crate) fn library(os: &str, arch: &str) -> Option<Library> {
     })
 }
 
-/// Sees that one engine is installed at a time.
+/// Sees that what goes by it is installed one at a time. An engine goes by the
+/// same one always; others may be installed beside it.
 #[derive(Default)]
 pub(crate) struct Installer(tokio::sync::Mutex<()>);
 
@@ -334,8 +409,16 @@ impl Engine {
         self.directory.join(&self.name)
     }
 
+    /// Whether all of it is there. One file that has gone since has the folder
+    /// built again: `require` would look for a missing package in the folders
+    /// above this one, and run what it finds there.
     pub(crate) fn installed(&self) -> bool {
-        self.root().join(COMPLETE).is_file()
+        let root = self.root();
+        let Ok(mark) = std::fs::read_to_string(root.join(COMPLETE)) else {
+            return false;
+        };
+        let mut files = mark.lines().skip(1).peekable();
+        files.peek().is_some() && files.all(|file| root.join(file).symlink_metadata().is_ok())
     }
 
     /// The bytes of all its archives.
@@ -374,7 +457,7 @@ impl Engine {
         fetcher: &Fetcher,
         progress: &Progress,
     ) -> Result<(), FetchError> {
-        let mut before = 0;
+        let (mut before, mut placed) = (0, 0);
         let start = progress.before.load(Ordering::Relaxed);
         for (index, archive) in self.archives.iter().enumerate() {
             progress.before.store(start + before, Ordering::Relaxed);
@@ -396,15 +479,24 @@ impl Engine {
             });
             let unpacked = unpacked.await.map_err(io::Error::other)?;
             let _ = std::fs::remove_file(&file);
-            unpacked?;
+            placed += unpacked?;
             before += archive.remote.size;
         }
         // The mark says that all is there, so all is on disk before it.
         let folder = staged.folder.clone();
-        let synced = tokio::task::spawn_blocking(move || sync_tree(&folder));
-        synced.await.map_err(io::Error::other)??;
+        let synced = tokio::task::spawn_blocking(move || {
+            let mut files = String::new();
+            sync_tree(&folder, "", &mut files).map(|()| files)
+        });
+        let files = synced.await.map_err(io::Error::other)??;
+        // Without one of them the folder would count as whole for good.
+        if files.lines().count() != placed {
+            return Err(
+                io::Error::other("files of an engine went away while it was unpacked").into(),
+            );
+        }
         let mark = staged.folder.join(COMPLETE);
-        std::fs::write(&mark, &self.name)?;
+        std::fs::write(&mark, format!("{}\n{files}", self.name))?;
         std::fs::File::open(&mark)?.sync_all()?;
         std::fs::File::open(&staged.folder)?.sync_all()?;
         self.remove()?;
@@ -430,10 +522,12 @@ impl Engine {
         }
     }
 
-    /// Removes folders an unpacking or a removal that did not finish left.
-    /// What was downloaded of an archive stays, to go on from.
+    /// Removes folders an unpacking or a removal of this engine that did not
+    /// finish left: another engine may be unpacked at this moment. What was
+    /// downloaded of an archive stays, to go on from.
     fn sweep(&self) {
-        self.remove_others(|name| name.ends_with(".part") && !name.contains(".tgz"));
+        let own = format!("{}.", self.name);
+        self.remove_others(|name| name.starts_with(&own) && name.ends_with(".part"));
     }
 
     /// Removes the engines of earlier versions, and what was downloaded of
@@ -487,16 +581,22 @@ impl Drop for Staged {
     }
 }
 
-/// Writes every file and folder below `folder` to disk.
-fn sync_tree(folder: &Path) -> io::Result<()> {
+/// Writes every file and folder below `folder` to disk, and adds to `files`
+/// a line with the path of each file and link, which is `below` in the engine's.
+fn sync_tree(folder: &Path, below: &str, files: &mut String) -> io::Result<()> {
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
         let kind = entry.file_type()?;
+        let name = entry.file_name().into_string();
+        let name = name.map_err(|_| refused("a name that is not text"))?;
         if kind.is_dir() {
-            sync_tree(&entry.path())?;
-        } else if kind.is_file() {
+            sync_tree(&entry.path(), &format!("{below}{name}/"), files)?;
+            continue;
+        }
+        if kind.is_file() {
             std::fs::File::open(entry.path())?.sync_all()?;
         }
+        let _ = writeln!(files, "{below}{name}");
     }
     std::fs::File::open(folder)?.sync_all()
 }
@@ -513,7 +613,7 @@ fn refused(what: &str) -> io::Error {
 fn place(path: &Path, into: &Path, layout: Layout) -> io::Result<PathBuf> {
     let mut parts = path.components().peekable();
     while parts.next_if_eq(&Component::CurDir).is_some() {}
-    if layout == Layout::Package && !matches!(parts.next(), Some(Component::Normal(_))) {
+    if layout != Layout::Library && !matches!(parts.next(), Some(Component::Normal(_))) {
         return Err(refused("a path that starts elsewhere"));
     }
     let mut placed = into.to_owned();
@@ -526,19 +626,25 @@ fn place(path: &Path, into: &Path, layout: Layout) -> io::Result<PathBuf> {
     Ok(placed)
 }
 
+/// Whether `path` is a folder on the way to `kept`.
+fn kept_above(path: &Path, kept: &str) -> bool {
+    Path::new(kept).starts_with(path)
+}
+
 /// Whether a link to `target` stays in the folder it is in: one plain name.
 fn beside(target: &Path) -> bool {
     let mut parts = target.components();
     matches!(parts.next(), Some(Component::Normal(_))) && parts.next().is_none()
 }
 
-/// Unpacks a `.tar.gz` into `into`, which it makes.
-fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) -> io::Result<()> {
+/// Unpacks a `.tar.gz` into `into`, which it makes, and says how many files
+/// and links that were.
+fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) -> io::Result<usize> {
     let mut archive = tar::Archive::new(GzDecoder::new(std::fs::File::open(archive)?));
     let mut folders = std::fs::DirBuilder::new();
     folders.recursive(true).mode(0o700);
     folders.create(into)?;
-    let mut total = 0_u64;
+    let (mut total, mut placed) = (0_u64, 0);
     for entry in archive.entries()? {
         if given_up.load(Ordering::SeqCst) {
             return Err(io::Error::from(io::ErrorKind::Interrupted));
@@ -546,6 +652,12 @@ fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) ->
         let mut entry = entry?;
         let kind = entry.header().entry_type();
         let path = place(&entry.path()?, into, layout)?;
+        if let Layout::Only(kept) = layout {
+            let within = path.strip_prefix(into).unwrap_or(&path);
+            if within.starts_with("bin") && !within.starts_with(kept) && !kept_above(within, kept) {
+                continue;
+            }
+        }
         if kind.is_dir() {
             folders.create(&path)?;
             continue;
@@ -557,6 +669,7 @@ fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) ->
             let target = entry.link_name()?.filter(|target| beside(target));
             let target = target.ok_or_else(|| refused("a link that leaves its folder"))?;
             std::os::unix::fs::symlink(target, &path)?;
+            placed += 1;
             continue;
         }
         if !kind.is_file() {
@@ -573,8 +686,9 @@ fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) ->
         if total > UNPACKED_LIMIT {
             return Err(refused("more than a package may"));
         }
+        placed += 1;
     }
-    Ok(())
+    Ok(placed)
 }
 
 #[cfg(test)]

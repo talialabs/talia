@@ -2,12 +2,14 @@
 //! hour, by type and by speed.
 
 use rune::{Color, El, ScrollSpec, col, el, icon, row, text};
+use rune_kit::ButtonVariant;
 use talia_native_client::usage::{self, Model, Segment};
 
 use crate::app::usage::{ChartOf, Metric, Picked, Shown};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
+use crate::sign_in_view::button;
 use crate::usage_chart::chart;
 use crate::usage_view::{mark, share_bar};
 
@@ -184,10 +186,29 @@ fn body(look: &Look, main: &Main, shown: &Shown, picked: &Picked, model: &Model)
         } else {
             format!("{count} tokens have no known price")
         };
-        text(words)
-            .key("usage-model-unpriced")
-            .font(SMALL_MEDIUM)
-            .color(look.muted)
+        let name = model.name.clone();
+        let set = button(
+            look,
+            "usage-model-set-price",
+            "Set price",
+            ButtonVariant::Neutral,
+            false,
+            move |main| {
+                main.open_prices(Some(&name));
+            },
+        );
+        row()
+            .key("usage-model-unpriced-row")
+            .gap(12.0)
+            .items_center()
+            .child(
+                text(words)
+                    .key("usage-model-unpriced")
+                    .font(SMALL_MEDIUM)
+                    .color(look.muted),
+            )
+            .child(el().grow(1.0))
+            .child(set)
     });
     col()
         .key("usage-model-content")

@@ -141,11 +141,13 @@ pub struct Listing {
     flights: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The line counts of listed rows, by login and pull request.
     pub(crate) counts: Mutex<HashMap<String, (i64, Value, About)>>,
+    /// How often the held ticks were dropped (`filesViewedEpoch`).
+    pub(crate) tick_epoch: Mutex<u64>,
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
     pub(crate) refused: Refusals,
     /// What reads the projects on GitLab.
-    glab: Option<Glab>,
+    pub(crate) glab: Option<Glab>,
     /// What reads those on Forgejo and Gitea.
     gt: Option<ForgejoCli>,
     /// What reads those on Bitbucket.
@@ -526,6 +528,7 @@ impl Listing {
             clock,
             cache: Mutex::default(),
             counts: Mutex::default(),
+            tick_epoch: Mutex::default(),
             viewers: Mutex::default(),
             coverage: Mutex::default(),
             refused: Refusals::default(),
@@ -559,7 +562,7 @@ impl Listing {
         self
     }
 
-    /// Keeps stacks across a restart.
+    /// Keeps stacks, and the files ticked as viewed, across a restart.
     #[must_use]
     pub fn with_store(mut self, store: talia_store::Store) -> Self {
         self.store = Some(store);
@@ -697,9 +700,8 @@ impl Listing {
         if let Some((_, own)) = own {
             return Some(own.clone());
         }
-        // Another repository of a GitLab or a Bitbucket is read through any
-        // checkout on that host, the selected project's first. Neither's pages
-        // write anything.
+        // Another repository of a GitLab or a Bitbucket is read and acted on
+        // through any checkout on that host, the selected project's first.
         if !matches!(wanted_kind, "gitlab" | "bitbucket") {
             return None;
         }
@@ -936,9 +938,9 @@ impl Listing {
             _ => true,
         });
         let lab = match &self.glab {
-            // A list that carries on has had the whole of these.
-            Some(glab) if cursors.is_none() && !lab.is_empty() => {
-                self.gitlab_list(glab, &lab, raw, input.limit).await
+            Some(glab) if !lab.is_empty() => {
+                self.gitlab_list(glab, &lab, raw, input.limit, cursors.as_ref())
+                    .await
             }
             _ => Listed::default(),
         };
@@ -1107,6 +1109,7 @@ impl Listing {
                 next.insert(repository.key(), cursor.clone());
             }
         }
+        next.extend(lab.next);
         next.extend(forge.next);
         next.extend(bucket.next);
         next.extend(azure.next);
@@ -1165,7 +1168,7 @@ impl Listing {
 
     /// The repositories of the projects the input names, each once, with the
     /// kind of forge it is on.
-    async fn found(&self, input: &Value) -> Result<Vec<(String, Repository)>, Value> {
+    pub(crate) async fn found(&self, input: &Value) -> Result<Vec<(String, Repository)>, Value> {
         let unread = || {
             json!({
                 "_tag": "PullRequestOperationError",

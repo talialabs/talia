@@ -164,6 +164,110 @@ const request = (
   }) as unknown as OrchestrationV2DomainEvent;
 
 const both = { started: 10, completed: 100 };
+
+// --- guests' requests and watched pull requests -----------------------------------------------
+
+const asked = (id: string, status: string, submitted = 50) => ({
+  id,
+  text: "Can you also check the docs?",
+  status,
+  submittedAt: iso(submitted),
+});
+/** `thread` with its guest link holding `messages`; `null` for no link. */
+const shared = (
+  of: OrchestrationV2AppThread,
+  messages: ReadonlyArray<unknown> | null,
+  { share = "share:one", name = "Sam" as string | null, type = "thread.guest-share-updated" } = {},
+  occurred = 800,
+) =>
+  ({
+    ...base(of.id, occurred),
+    type,
+    payload: {
+      ...of,
+      guestShare:
+        messages === null
+          ? null
+          : {
+              id: share,
+              host: "tunnel.example",
+              createdAt: iso(0),
+              expiresAt: iso(100_000),
+              guestName: name,
+              messages,
+            },
+    },
+  }) as unknown as OrchestrationV2DomainEvent;
+
+const stamp = (number: number, watchEnded?: boolean) => ({
+  host: "github.com",
+  repository: "me/app",
+  number,
+  watchStartedAt: iso(0),
+  headSha: "abc",
+  ...(watchEnded === undefined ? {} : { watchEnded }),
+});
+const woke = (
+  of: OrchestrationV2AppThread,
+  id: string,
+  source: unknown,
+  { created = 60, outcome = "completed", summary = "#7: checks passed" } = {},
+  occurred = 900,
+) =>
+  ({
+    ...base(of.id, occurred),
+    type: "message.updated",
+    payload: {
+      id: MessageId.make(id),
+      threadId: of.id,
+      runId: null,
+      nodeId: null,
+      role: "user",
+      text: "Checks finished on #7.",
+      attachments: [],
+      streaming: false,
+      createdAt: at(created),
+      updatedAt: at(created),
+      createdBy: "system",
+      creationSource: "server",
+      ...(source === null ? {} : { notification: { source, outcome, summary } }),
+    },
+  }) as unknown as OrchestrationV2DomainEvent;
+const monitor = (extra: Record<string, unknown>) => ({ kind: "monitor", ...extra });
+
+const guestsAndWatches: ReadonlyArray<OrchestrationV2DomainEvent> = [
+  shared(parent, [asked("guest:one", "pending")]),
+  // The same share again tells nothing more.
+  shared(parent, [asked("guest:one", "pending")]),
+  shared(parent, [asked("guest:one", "sent")]),
+  shared(parent, [asked("guest:one", "sent"), asked("guest:two", "pending")]),
+  // Waiting from before this server was up: no request, but its end is told.
+  shared(parent, [asked("guest:two", "dismissed"), asked("guest:old", "pending", -10)]),
+  shared(parent, [asked("guest:old", "sent", -10), asked("guest:never-waited", "sent")]),
+  shared(fork, [asked("guest:nameless", "pending", 0)], { name: null }),
+  // A new link replaces the old one with a request still waiting.
+  shared(fork, [asked("guest:new-link", "pending")], { share: "share:two" }),
+  shared(fork, null),
+  shared(child, [asked("guest:child-b", "pending"), asked("guest:child-a", "pending")]),
+  shared(child, null, { type: "thread.archived" }),
+  shared(step, [asked("guest:step", "pending")]),
+  shared(step, [asked("guest:step", "pending")], { type: "thread.deleted" }),
+  shared(step, null, { type: "thread.deleted" }),
+  woke(parent, "message:one", monitor({ pullRequest: stamp(7, true) })),
+  woke(parent, "message:one", monitor({ pullRequest: stamp(7, true) })),
+  woke(child, "message:two", monitor({ pullRequest: stamp(7), otherPullRequests: [stamp(8, false)] }), {
+    outcome: "updated",
+    summary: "#7, #8: new comments",
+  }),
+  woke(step, "message:three", monitor({ pullRequest: stamp(7), otherPullRequests: [stamp(9, true)] }), {
+    outcome: "unknown",
+    summary: "#9 closed",
+  }),
+  woke(parent, "message:old", monitor({ pullRequest: stamp(7) }), { created: -1 }),
+  woke(parent, "message:no-pull-request", monitor({})),
+  woke(parent, "message:background", { kind: "background_task" }),
+  woke(parent, "message:plain", null),
+];
 const feed: ReadonlyArray<OrchestrationV2DomainEvent> = [
   run(parent.id, "run:completed", "completed", both),
   // A later update of a settled run is not a second settlement.
@@ -190,6 +294,7 @@ const feed: ReadonlyArray<OrchestrationV2DomainEvent> = [
   // Asked before the server started, answered after.
   request(parent.id, "request:late-answer", "command", "resolved", { created: -50, resolved: 62 }),
   request(parent.id, "request:dynamic", "dynamic_tool_call", "resolved", { created: 50, resolved: 63 }),
+  ...guestsAndWatches,
 ];
 
 const layerFeeder = OrchestrationMilestones.layer.pipe(

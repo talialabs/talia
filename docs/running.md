@@ -481,12 +481,26 @@ installs of the development tools.)
   fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
   it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
   only to what you fetched yourself.
+- **A tracked folder that is a link lying where the agent may write** (in its own folder, in the folder
+  of its task or in another tracked folder) is not granted to it: the agent has to ask before it writes
+  where the link leads, also when you made the link. Upstream grants whatever it leads to. A link of yours
+  to a folder inside another tracked one is not granted under its own name either, so some agents ask
+  there; and a link that an agent of another project made is followed.
 - **An undo that puts files back** takes your edits of files that git tracks back too: that is what it
   is for. When it had to make the thread's worktree again and other files were in the way, such as
   an `.env` or new files, it does not delete what may be the only copy. The thread then says where
   it is: a folder `.replaced-<name>-…` beside the worktree, with your files in `kept`, `changed` or
   `folder`. Nothing deletes it by itself, so do that when you have looked. In `changed`, git's file is called `.git-was`, so git does not work there.
   Commits made there without a branch are kept in the repository under `refs/talia/undo/`.
+  Later ones of the same folder are beside them, with `-2`, `-3` at the end of the name.
+  Close editors and dev servers that still run in the old folder: what one of them writes there
+  after the undo is normally kept too, but an edit can be lost without a word if the computer's
+  clock was set back meanwhile, or if the program writes through a memory-mapped file.
+  If you moved or deleted that folder before talia had saved those commits, no turn starts in the
+  worktree, and the message says how to go on.
+  With a git older than 2.31, if the project folder is a link into a subfolder of its repository,
+  talia cannot make the worktree again while a `.replaced-…` folder with `changed` in it is beside
+  it. Nothing is lost, and a newer git solves it.
 - **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
@@ -561,7 +575,9 @@ installs of the development tools.)
 - **Dictation and reading aloud** work with your own key (dictation: OpenAI, xAI, OpenRouter or
   ElevenLabs; reading: the last three). OpenRouter can be signed in to instead.
 - **Dictation and reading aloud on talia's machine** need no key: install Node.js 22 or newer there
-  (or set `TALIA_NODE` to it) and download a model in the voice settings.
+  (or set `TALIA_NODE` to it) and download a model in the voice settings. Recordings in M4A, as
+  phones make them, need `ffmpeg` there too. Reading aloud there has not been tried with a real
+  model yet.
 - **Webhooks** of scheduled tasks and workflows have the address you opened talia on, so a
   sender elsewhere has to be able to reach it.
 - **Devices:** the panel lists, starts and shows phones and simulators, and agents have tools to

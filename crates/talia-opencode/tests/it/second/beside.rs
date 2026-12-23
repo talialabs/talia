@@ -173,3 +173,33 @@ async fn a_session_that_opens_again_asks_what_still_runs() {
     second.push("shell.exited", json!({"id": "sh_2", "exit": 0}));
     second.until_beside(false).await;
 }
+
+/// What a loaded thread was said to be, to its session and not to a turn:
+/// whether something runs beside its turns.
+fn said_of_the_session(second: &mut Second) -> Vec<Option<bool>> {
+    let mut said = Vec::new();
+    while let Ok(event) = second.events.try_recv() {
+        if let AdapterEvent::ThreadUpdated {
+            pending_background_work,
+            session_scoped: true,
+            ..
+        } = event.unwrap()
+        {
+            said.push(pending_background_work);
+        }
+    }
+    said
+}
+
+/// Such an event is stored before the turn's own, so one more is seen.
+#[tokio::test]
+async fn a_session_that_opens_again_speaks_only_of_what_runs() {
+    let mut second = Second::open().await;
+    second.reopen().await;
+    assert_eq!(said_of_the_session(&mut second), []);
+
+    second.server.world().jobs =
+        vec![json!({"kind": "shell", "id": "job_1", "shellID": "sh_1", "status": "running"})];
+    second.reopen().await;
+    assert_eq!(said_of_the_session(&mut second), [Some(true)]);
+}

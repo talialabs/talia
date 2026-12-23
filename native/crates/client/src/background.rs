@@ -864,6 +864,32 @@ fn subagent_title(title: &str) -> String {
     }
 }
 
+/// The language a command's words are coloured as (`commandHighlightLanguage`): PowerShell when it
+/// names PowerShell or starts as its scripts do, else the shell's. The web app looks for those
+/// signs in the later parts of a command too; this only at its start.
+#[must_use]
+pub fn command_language(command: &str) -> &'static str {
+    let command = command.trim();
+    let called = command.strip_prefix('&').unwrap_or(command).trim_start();
+    let program = match called.strip_prefix(['"', '\'']) {
+        Some(quoted) => quoted.split(['"', '\'']).next(),
+        None => called.split_whitespace().next(),
+    };
+    let program = program.unwrap_or_default();
+    let name = program.rsplit(['/', '\\']).next().unwrap_or_default();
+    let name = name.to_ascii_lowercase();
+    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    let variable = ["$env:", "$global:", "$local:", "$script:"];
+    let powershell = matches!(name, "powershell" | "pwsh")
+        || command.starts_with('&') && !command.starts_with("&>") && !called.is_empty()
+        || variable.iter().any(|one| {
+            command
+                .get(..one.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(one))
+        });
+    if powershell { "powershell" } else { "sh" }
+}
+
 /// A command without the `bash -lc '…'` around it, and with its control characters visible
 /// (`commandDisplayText`, for the usual quoting only).
 #[must_use]
@@ -923,6 +949,24 @@ mod tests {
 
     fn title_of(tasks: Vec<Task>) -> String {
         lines(tasks, &Work::default()).1.unwrap().title
+    }
+
+    #[test]
+    fn a_commands_words_are_coloured_as_the_shell_it_is_of() {
+        for (command, language) in [
+            ("cargo test -p core", "sh"),
+            ("pwsh -NoProfile -Command Get-Date", "powershell"),
+            (
+                "\"C:\\Program Files\\PowerShell\\pwsh.exe\" -c 1",
+                "powershell",
+            ),
+            ("& \"tool.exe\" run", "powershell"),
+            ("$env:RUST_LOG='debug'; cargo run", "powershell"),
+            ("&> out.log make", "sh"),
+            ("echo pwsh", "sh"),
+        ] {
+            assert_eq!(command_language(command), language, "{command}");
+        }
     }
 
     #[test]
