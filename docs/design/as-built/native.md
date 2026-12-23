@@ -845,7 +845,8 @@ runs their logic.
   says it may not be saved.
 - The server cleans up **at once when a rule changes**, so turning a rule on can delete without a
   further question (as in the web app); a line above the rules says so. "Delete now" asks first (the
-  web app does not), and asks again when the rules changed meanwhile.
+  web app does not), and asks again when the rules changed meanwhile. It waits while a change of
+  the rules is not answered: the server may still go by the old ones.
 - A field of days is saved when the focus leaves its **row** (`leave_age_row`), not its input: a
   half-typed "1" must not be saved on the way to the list. The list is outside the row for focus, so
   an open list of that row counts as inside. Other fields save when the input is left; the handler

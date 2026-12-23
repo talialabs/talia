@@ -567,3 +567,60 @@ fn off_takes_back_a_half_typed_age() {
         json!({"patch": {"storageCleanup": {"worktreeAfterDays": null}}})
     );
 }
+
+/// The server takes the change of call `number`: its settings now have `key` of the rules so.
+fn taken(runtime: &mut Runtime<App>, number: u64, key: &'static str, value: Value) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut settings = main.server_config().settings().clone();
+        settings["storageCleanup"][key] = value;
+        let answer = Ok(settings);
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+#[test]
+fn delete_now_waits_for_a_rule_that_is_on_its_way() {
+    let mut runtime = scene("settings-maintenance");
+    // The merged rule is on; the server has not heard yet that it is off.
+    click(&mut runtime, "upkeep-worktreeOnMerge");
+    let number = asked(&runtime)[0].0;
+    assert!(said(&runtime).contains("Saving the rules…"));
+    click(&mut runtime, "delete-now");
+    assert!(runtime.find("delete-now-question").is_none());
+
+    taken(&mut runtime, number, "worktreeOnMerge", json!(false));
+    assert!(!said(&runtime).contains("Saving the rules…"));
+    click(&mut runtime, "delete-now");
+    wait_out_a_double_click(&mut runtime);
+
+    // A change that is sent while the question is up holds it too.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_cleanup_flag(talia_native_client::upkeep::Flag::Merged, true);
+    });
+    settle(&mut runtime);
+    let number = asked(&runtime)[1].0;
+    assert!(said(&runtime).contains("Saving the rules…"));
+    click(&mut runtime, "delete-now-confirm");
+    // Nor is a press that gets past the grey button taken.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.confirm_delete_now(1e9, 0.5);
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime).len(), 2, "{:?}", asked(&runtime));
+    assert!(runtime.find("delete-now-question").is_some());
+
+    taken(&mut runtime, number, "worktreeOnMerge", json!(true));
+    // The rules are not those it was asked about: asked again, then taken.
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "delete-now-confirm");
+    assert!(said(&runtime).contains("The rules changed while you were asked."));
+    assert_eq!(asked(&runtime).len(), 2);
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "delete-now-confirm");
+    let calls = asked(&runtime);
+    assert_eq!(calls.last().map(|one| one.1), Some(RUN), "{calls:?}");
+}
