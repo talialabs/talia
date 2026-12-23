@@ -1,6 +1,8 @@
 //! A thread as rows: what a turn did is folded away once the turn is over, as in upstream's
 //! `MessagesTimeline.logic.ts`.
 
+pub mod turn_fold;
+
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -53,6 +55,8 @@ pub enum Row {
         open: bool,
         /// The lines the turn added and removed.
         diff: Option<(u64, u64)>,
+        /// How it ended, where each turn's work is folded as one ([`turn_fold`]).
+        turn: Option<Box<turn_fold::TurnEnd>>,
     },
     /// The subagents of a turn beyond the first few: how many, and whether they are all shown.
     More {
@@ -352,6 +356,20 @@ pub fn rows_shown(
     asking: &HashSet<String>,
     calls: Calls,
 ) -> Vec<Row> {
+    rows_folded(thread, open, asks, asking, calls, false)
+}
+
+/// [`rows_shown`], and with `by_turn` one fold for each turn's work (`turnWorkFoldEnabled`).
+#[must_use]
+#[expect(clippy::implicit_hasher, reason = "the app has one set")]
+pub fn rows_folded(
+    thread: &ThreadView,
+    open: &HashSet<String>,
+    asks: bool,
+    asking: &HashSet<String>,
+    calls: Calls,
+    by_turn: bool,
+) -> Vec<Row> {
     let shown = shown_items(thread, calls, asking);
     let mut rows = Vec::with_capacity(shown.len() + 2);
     if thread.older != Older::None {
@@ -363,6 +381,10 @@ pub fn rows_shown(
         .rfind(|run| run.status != RunStatus::Held);
     // A segment is what follows one message of the user within one turn.
     let mut items = &shown[..];
+    if by_turn {
+        turn_fold::rows(&mut rows, thread, &shown, open, asking, calls);
+        items = &[];
+    }
     while let Some(first) = items.first() {
         if let Kind::User { retried, .. } = &first.kind {
             // What a retry sends again is above already, under the failed run.
@@ -456,7 +478,9 @@ pub fn rows_shown(
         !matches!(row, Row::Item(item) if running(item))
     });
     mark_answers(&mut rows, thread);
-    limit_agents(&mut rows, open, asking);
+    if !by_turn {
+        limit_agents(&mut rows, open, asking);
+    }
     gather(rows, thread, open)
 }
 
@@ -801,6 +825,7 @@ fn segment_rows(
         label,
         open: is_open,
         diff,
+        turn: None,
     });
     for (index, item) in segment.iter().enumerate().skip(woke) {
         if !after(index) && (is_open || !hides(index)) {

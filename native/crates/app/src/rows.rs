@@ -29,6 +29,7 @@ use crate::app::{App, Aside, Main, PaneId};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::read_aloud_view;
+use crate::turn_fold_view;
 use crate::{
     answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view,
     handoff_card, icons, link_card, links_view, mcp_sign_in_card, navigate_view, plan, printed,
@@ -121,7 +122,15 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             label,
             open,
             diff,
+            turn: None,
         } => fold(look, key, label, *open, *diff),
+        Row::Fold {
+            key,
+            label,
+            open,
+            diff,
+            turn: Some(turn),
+        } => turn_fold_view::view(shown, key, label, *open, *diff, turn),
         Row::More { key, count, open } => subagent::more(look, key, *count, *open),
         Row::Working {
             preview,
@@ -230,7 +239,7 @@ fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)
     )
 }
 
-fn chevron(look: &Look, open: bool) -> El {
+pub(crate) fn chevron(look: &Look, open: bool) -> El {
     let way = if open {
         &icons::CHEVRON_DOWN
     } else {

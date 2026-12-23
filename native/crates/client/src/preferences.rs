@@ -154,6 +154,7 @@ pub const BUILT: &[&str] = &[
     "background-compaction-beta",
     "mcp-gateway-beta",
     "guest-links",
+    "turn-work-fold",
     // Pages others built, found by their name: the page opens, no row is marked.
     "keybindings",
     "providers",
@@ -1019,6 +1020,20 @@ pub const TABLE: &[Setting] = &[
         about: "Share a thread with a guest who watches it live in a browser and sends messages you approve. The server needs its public tunnel for this (`talia tunnel setup`).",
         label: "Guest links",
         reset: "Reset guest links to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "turn-work-fold",
+        page: "labs",
+        section: "Redesign",
+        key: "turnWorkFoldEnabled",
+        held: Held::Device,
+        about: "Gather a running turn's tool calls and notes under one Working line that folds \
+                into its Worked for row when the turn ends, with the tool calls inside shown open.",
+        label: "Fold each turn's work",
+        reset: "Reset fold each turn's work to default",
         control: Control::Switch,
         default: Val::Bool(false),
         with: None,

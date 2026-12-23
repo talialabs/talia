@@ -1,0 +1,772 @@
+//! "Fold each turn's work" (`turnWorkFoldEnabled`): one fold for a whole turn, however often it
+//! was steered or woken, as `deriveTurnFolds` of the web app's `MessagesTimeline.logic.ts` makes
+//! it, with `deriveTurns` of `MessagesTimeline.turns.ts` and the rules of `turnFoldReplies.ts`.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock};
+
+use regex::Regex;
+
+use super::{Calls, Row, edited, shown_state};
+use crate::changes;
+use crate::thread::agent::State;
+use crate::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView, ToolKind};
+use crate::time::{Millis, clock, duration};
+use crate::work;
+
+/// How a turn that is over ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    Worked,
+    Stopped,
+    Failed,
+    /// The provider refused for a usage limit.
+    Limited,
+}
+
+impl Ending {
+    /// Why one went wrong is read without opening anything (`turnFoldStartsOpen`).
+    #[must_use]
+    pub fn starts_open(self) -> bool {
+        matches!(self, Self::Failed | Self::Limited)
+    }
+}
+
+/// What the line of a turn's fold tells beside its words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnEnd {
+    pub ending: Ending,
+    /// There is something to open.
+    pub foldable: bool,
+    /// Why it failed, under the line.
+    pub said: Option<String>,
+    /// When a usage limit ends.
+    pub reset: Option<Millis>,
+    /// What woke the agent for this turn; the note itself is the first row inside.
+    pub woken: Option<String>,
+}
+
+/// Under the line of a turn a usage limit ended: what was said, and when it can be tried again
+/// (`TurnFoldRetryNotice`).
+#[must_use]
+pub fn retry_after(said: Option<&str>, reset: Millis, now: Millis) -> String {
+    let said = said.map_or_else(String::new, |said| format!("{said} "));
+    let zone = jiff::tz::TimeZone::system();
+    let zone = { zone.iana_name() }.map_or_else(String::new, |zone| format!(" ({zone})"));
+    format!("{said}Retry after {}{zone}.", clock(reset, now))
+}
+
+/// Which of `rows` a fold of a turn has the key of.
+#[must_use]
+pub fn key_of(run: &str) -> String {
+    format!("turn-fold:{run}")
+}
+
+#[derive(Default)]
+struct Turn<'a> {
+    /// None for what was imported without turns.
+    run: Option<&'a str>,
+    /// What a runless turn is known by.
+    boundary: usize,
+    prompt: Option<usize>,
+    entries: Vec<usize>,
+    reply: Option<usize>,
+    streaming: bool,
+    started: Option<Millis>,
+    anchor: usize,
+    /// Before which of `entries` a word was sent into the turn.
+    steers: Vec<usize>,
+}
+
+struct Turns<'a> {
+    turns: Vec<Turn<'a>>,
+    latest_boundary: Option<usize>,
+    /// The last reply before a word sent into the turn, which stays in sight.
+    steer_replies: HashSet<usize>,
+}
+
+fn created(item: &Item) -> Option<Millis> {
+    item.started.or(item.completed)
+}
+
+/// Whether an item belongs to a turn (`timelineEntryTurnId`): a message of the agent, a step it
+/// took, or a card of its own.
+fn member(item: &Item) -> bool {
+    !matches!(
+        item.kind,
+        Kind::User { .. }
+            | Kind::Plan { .. }
+            | Kind::Page(_)
+            | Kind::App(_)
+            | Kind::HomeWidget
+            | Kind::McpSignIn(_)
+            | Kind::Wake(_)
+    )
+}
+
+fn turns<'a>(shown: &'a [Arc<Item>]) -> Turns<'a> {
+    let key = |run: Option<&'a str>, boundary: usize| match run {
+        Some(run) => (Some(run), 0),
+        None => (None, boundary),
+    };
+    // The last reply of each turn (`deriveTerminalAssistantMessageIds`).
+    let mut terminal = HashMap::new();
+    let mut responses = 0;
+    for (index, item) in shown.iter().enumerate() {
+        match item.kind {
+            Kind::User { .. } => responses += 1,
+            Kind::Assistant { .. } => {
+                terminal.insert(key(item.run.as_deref(), responses), index);
+            }
+            _ => {}
+        }
+    }
+    let terminal: HashSet<usize> = terminal.into_values().collect();
+
+    let mut turns: Vec<Turn> = Vec::new();
+    let mut by_key: HashMap<(Option<&str>, usize), usize> = HashMap::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut steer_replies = HashSet::new();
+    let mut latest_boundary = None;
+    // The turn under way: its run, and the boundary that began it.
+    let mut response: Option<(Option<&str>, usize)> = None;
+    let mut opened = None;
+    let mut pending: Option<(Option<Millis>, usize)> = None;
+    let mut last_reply = None;
+    for (index, item) in shown.iter().enumerate() {
+        let run = item.run.as_deref();
+        let again = run.is_some_and(|run| !seen.insert(run));
+        let user = matches!(item.kind, Kind::User { .. });
+        let wake = matches!(item.kind, Kind::Wake(_));
+        let next = (index + 1 < shown.len()).then_some(index + 1);
+        // One that arrives while its turn runs begins nothing, nor does a word sent into it.
+        if (user || wake) && !again {
+            pending = next.map(|next| (created(item), next));
+            response = Some((run, index));
+            opened = Some(index);
+            latest_boundary = Some(index);
+            last_reply = None;
+            continue;
+        }
+        if user || wake {
+            if user {
+                steer_replies.extend(last_reply.take());
+            }
+            let turn = run.or(response.and_then(|(run, _)| run));
+            let turn = turn.and_then(|run| by_key.get(&(Some(run), 0)));
+            if let Some(&turn) = turn
+                && user
+            {
+                let at = turns[turn].entries.len();
+                turns[turn].steers.push(at);
+            }
+            if let Some(next) = next {
+                match (turn, &mut pending) {
+                    (Some(&turn), _) => turns[turn].anchor = next,
+                    (None, Some(pending)) => pending.1 = next,
+                    (None, None) => {}
+                }
+            }
+            continue;
+        }
+        if matches!(item.kind, Kind::Assistant { .. }) {
+            last_reply = Some(index);
+        }
+        if !member(item) {
+            continue;
+        }
+        let turn = match (run, response) {
+            (Some(run), _) => (Some(run), 0),
+            (None, Some((None, boundary))) => (None, boundary),
+            _ => continue,
+        };
+        let at = *by_key.entry(turn).or_insert_with(|| {
+            let (started, anchor) = pending.take().unwrap_or((created(item), index));
+            turns.push(Turn {
+                run: turn.0,
+                boundary: turn.1,
+                prompt: opened,
+                started: started.or(created(item)),
+                anchor,
+                ..Turn::default()
+            });
+            turns.len() - 1
+        });
+        let turn = &mut turns[at];
+        turn.entries.push(index);
+        if let Kind::Assistant { streaming, .. } = item.kind {
+            turn.streaming |= streaming;
+            if terminal.contains(&index) {
+                turn.reply = Some(index);
+            }
+        }
+    }
+    Turns {
+        turns,
+        latest_boundary,
+        steer_replies,
+    }
+}
+
+/// One entry of a turn, as far as which replies stay in sight depends on it
+/// (`TurnFoldReplyEntry`).
+enum Said<'a> {
+    Reply(usize, &'a str),
+    Steer,
+    Answer,
+    Pause,
+    Reasoning,
+    Work(Option<&'a str>),
+}
+
+/// The tool a call is of, for a tool this app has no line of its own for.
+fn tool_name(item: &Item) -> Option<&str> {
+    match &item.kind {
+        Kind::Tool(tool) if tool.kind == ToolKind::Other => Some(&tool.title),
+        _ => None,
+    }
+}
+
+fn said(index: usize, item: &Item) -> Said<'_> {
+    match &item.kind {
+        Kind::Assistant { text, .. } => Said::Reply(index, text),
+        Kind::Reasoning { .. } => Said::Reasoning,
+        Kind::Question(asked) if !asked.given.is_empty() => Said::Answer,
+        Kind::Question(_)
+        | Kind::Approval(_)
+        | Kind::Secret(_)
+        | Kind::Link(_)
+        | Kind::Handoff(_) => Said::Pause,
+        _ => Said::Work(tool_name(item)),
+    }
+}
+
+fn pattern(pattern: &str) -> Option<Regex> {
+    Regex::new(pattern).ok()
+}
+
+static RICH: LazyLock<Option<Regex>> =
+    LazyLock::new(|| pattern(r"(?m)(^#{1,6}\s+\S|^```|^\|.+\|\s*$)"));
+static LIST: LazyLock<Option<Regex>> =
+    LazyLock::new(|| pattern(r"(?m)^\s*(?:[-*+]|[0-9]+\.)\s+\S"));
+static QUESTION_TOOL: LazyLock<Option<Regex>> =
+    LazyLock::new(|| pattern(r"(?i)(?:^|[\s._:/-])(?:askuserquestion|ask_question)$"));
+static PAUSE_TOOL: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    pattern(r"(?i)(?:^|[\s._:/-])(?:askuserquestion|ask_question|request_secret)$")
+});
+static HOUSEKEEPING_TOOL: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    pattern(
+        r"(?i)(?:^|[._:/-])(?:watch_pull_request|unwatch_pull_request|link_pull_requests?|link_issue|t3_background_wait|taskstop|manage_task|t3_preview_close|preview_close|device_close|t3_thread_organize)$",
+    )
+});
+static NARRATION: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    pattern(
+        r"(?i)^(?:now )?(?:let me|i(?:['’]ll| will| am|['’]m) (?:now |going to )?(?:check|read|look|inspect|run|search|edit|update|fix|test|verify|start|open|create|write|build|investigate|fetch|pull|push|commit|wait|watch|review|compare|trace|find|grep|scan|query|continue|proceed|try|clean|kill|stop)|i(?:['’]m| am) (?:now |still |currently )?(?:checking|reading|looking|inspecting|running|searching|editing|updating|fixing|testing|verifying|starting|opening|creating|writing|building|investigating|fetching|pulling|pushing|committing|waiting|watching|reviewing|comparing|tracing|finding|grepping|scanning|querying|continuing|proceeding|trying|cleaning|killing|stopping))\b",
+    )
+});
+static ANSWER_OPENER: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    pattern(
+        r"(?i)^(?:now )?let me\s+(?:just |briefly )?(?:take a (?:moment|second) to )?(?:know|be (?:clear|honest|direct|upfront|explicit)|summari[sz]e|explain|clarify|recap|answer|restate|reiterate)\b",
+    )
+});
+
+fn matches(pattern: &LazyLock<Option<Regex>>, text: &str) -> bool {
+    pattern
+        .as_ref()
+        .is_some_and(|pattern| pattern.is_match(text))
+}
+
+/// As the web app counts the length of a text.
+fn length(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+fn is_interim(text: &str) -> bool {
+    length(text) < 320
+        && !text.contains("\n\n")
+        && !matches(&RICH, text)
+        && !matches(&LIST, text)
+        && matches(&NARRATION, text.trim())
+        && !matches(&ANSWER_OPENER, text.trim())
+}
+
+/// A short sign-off with no headings, code, tables or real list.
+fn is_thin(text: &str) -> bool {
+    let listed = LIST.as_ref().map_or(0, |list| list.find_iter(text).count());
+    length(text) <= 260 && !matches(&RICH, text) && listed < 2
+}
+
+/// The reply reached by walking back from `end`, past thoughts and what `skip` accepts.
+fn reply_before<'a>(
+    entries: &[Said<'a>],
+    end: usize,
+    mut skip: impl FnMut(&Said) -> bool,
+) -> Option<(usize, &'a str)> {
+    for entry in entries[..end].iter().rev() {
+        if matches!(entry, Said::Reasoning) || skip(entry) {
+            continue;
+        }
+        return match *entry {
+            Said::Reply(index, text) => Some((index, text)),
+            _ => None,
+        };
+    }
+    None
+}
+
+/// The replies a closed turn shows besides its last one (`selectRetainedTurnFoldAssistantIds`):
+/// the one before an answered question, the one a word sent in answered, and an answer that a
+/// short sign-off followed.
+fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
+    let asks = |entry: &Said, of: &LazyLock<Option<Regex>>| matches!(entry, Said::Work(Some(name)) if matches(of, name));
+    for (at, entry) in entries.iter().enumerate() {
+        match entry {
+            Said::Answer => {
+                let reply = reply_before(entries, at, |skipped| asks(skipped, &QUESTION_TOOL));
+                kept.extend(reply.map(|(index, _)| index));
+            }
+            Said::Steer => {
+                let mut paused = false;
+                let reply = reply_before(entries, at, |skipped| {
+                    let pause =
+                        matches!(skipped, Said::Pause | Said::Answer) || asks(skipped, &PAUSE_TOOL);
+                    paused |= pause;
+                    pause
+                });
+                if let Some((index, text)) = reply {
+                    let text = text.trim();
+                    if paused || (length(text) >= 120 && !is_interim(text)) {
+                        kept.insert(index);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let last = entries
+        .iter()
+        .rposition(|entry| matches!(entry, Said::Reply(..)));
+    let Some(last) = last else { return };
+    let Said::Reply(_, sign_off) = entries[last] else {
+        return;
+    };
+    let sign_off = sign_off.trim();
+    if !is_thin(sign_off) {
+        return;
+    }
+    let (mut housekeeping, mut steps) = (0, 0);
+    let reply = reply_before(entries, last, |skipped| match skipped {
+        Said::Reply(_, text) => length(text.trim()) < 180,
+        skipped if asks(skipped, &HOUSEKEEPING_TOOL) => {
+            housekeeping += 1;
+            housekeeping <= 4
+        }
+        Said::Work(_) => {
+            steps += 1;
+            steps <= 1
+        }
+        _ => false,
+    });
+    let Some((index, text)) = reply else { return };
+    let text = text.trim();
+    if steps > 0 && length(text) < 400 {
+        return;
+    }
+    if length(text) * 2 >= length(sign_off) * 3 && !is_interim(text) {
+        kept.insert(index);
+    }
+}
+
+/// The small batches of subagents, and any other batch, that still have one at work or one that
+/// asks (`liveSubagentCardEntryIds` without a limit).
+fn live_agents(shown: &[Arc<Item>], asking: &HashSet<String>) -> HashSet<usize> {
+    let agent = |item: &Item| match &item.kind {
+        Kind::Agent(agent) => Some((item.run.clone(), agent.turn.clone())),
+        _ => None,
+    };
+    let mut seen = HashSet::new();
+    let mut at = 0;
+    for batch in shown.chunk_by(|one, next| agent(one).is_some() && agent(one) == agent(next)) {
+        let live = batch.iter().any(|item| match &item.kind {
+            Kind::Agent(agent) => {
+                let state = shown_state(agent, asking);
+                state.is_live() || state == State::Waiting
+            }
+            _ => false,
+        });
+        if live {
+            seen.extend(at..at + batch.len());
+        }
+        at += batch.len();
+    }
+    seen
+}
+
+/// `turnFoldLabel`, with the time as `formatWorkingDuration` writes it.
+fn label(ending: Ending, took: Option<Millis>) -> String {
+    let took = took.map(|took| {
+        let seconds = took.max(0) / 1_000;
+        match (seconds / 3_600, seconds / 60 % 60, seconds % 60) {
+            (0, 0, seconds) => format!("{seconds}s"),
+            (hours, 0, seconds @ 1..) if hours > 0 => format!("{hours}h {seconds}s"),
+            _ => duration(seconds * 1_000),
+        }
+    });
+    let (long, short) = match ending {
+        Ending::Stopped => ("Stopped at", "Stopped"),
+        Ending::Failed => ("Failed after", "Failed"),
+        Ending::Limited => ("Limited at", "Limited"),
+        Ending::Worked => ("Worked for", "Worked"),
+    };
+    took.map_or_else(|| short.to_owned(), |took| format!("{long} {took}"))
+}
+
+struct Fold {
+    hidden: HashSet<usize>,
+    /// Out of sight also when open: the line says them.
+    closing: HashSet<usize>,
+    anchor: usize,
+    key: String,
+    label: String,
+    open: bool,
+    diff: Option<(u64, u64)>,
+    end: TurnEnd,
+}
+
+/// Why a turn's run ended, from its own items and, for the latest one, the run.
+fn ending_of(shown: &[Arc<Item>], turn: &Turn, run: Option<&RunTimes>, latest: bool) -> Ending {
+    let of_run =
+        || { shown.iter() }.filter(|item| turn.run.is_some() && item.run.as_deref() == turn.run);
+    let errors = || {
+        turn.entries.iter().filter_map(|&at| match &shown[at].kind {
+            Kind::Error(error) if error.failed => Some(error),
+            _ => None,
+        })
+    };
+    let status = run.filter(|_| latest).map(|run| run.status);
+    if status == Some(RunStatus::Failed) || errors().next().is_some() {
+        return if errors().any(|error| error.limit) {
+            Ending::Limited
+        } else {
+            Ending::Failed
+        };
+    }
+    let stopped = of_run().any(|item| matches!(item.kind, Kind::Stopped(_)));
+    if stopped || status == Some(RunStatus::Interrupted) {
+        Ending::Stopped
+    } else {
+        Ending::Worked
+    }
+}
+
+#[expect(clippy::too_many_lines, reason = "one rule after the other")]
+fn fold_of(
+    thread: &ThreadView,
+    shown: &[Arc<Item>],
+    turns: &Turns,
+    turn: &Turn,
+    (kept, live): (&HashSet<usize>, &HashSet<usize>),
+    open: &HashSet<String>,
+    calls: Calls,
+) -> Option<Fold> {
+    let run = turn.run;
+    let times = run.and_then(|id| thread.runs.iter().rfind(|times| times.id == id));
+    let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
+    let is_latest = run.is_some() && run == latest.map(|times| times.id.as_str());
+    let ending = ending_of(shown, turn, times, is_latest);
+    let failed = matches!(ending, Ending::Failed | Ending::Limited);
+    let compaction = |at: usize| matches!(shown[at].kind, Kind::Compaction { .. });
+    let last_compaction = turn
+        .entries
+        .iter()
+        .rev()
+        .copied()
+        .find(|&at| compaction(at));
+    let reply_at = turn
+        .reply
+        .and_then(|reply| turn.entries.iter().position(|&at| at == reply));
+    // Its workspace can be prepared again: the row with that button stays.
+    let again = times.is_some_and(|times| times.retry_preparation);
+
+    let mut hidden = HashSet::new();
+    let mut closing = HashSet::new();
+    let (mut failure, mut notice, mut reset) = (None, None, None);
+    for (position, &at) in turn.entries.iter().enumerate() {
+        let item = &shown[at];
+        if Some(at) == turn.reply || turns.steer_replies.contains(&at) {
+            continue;
+        }
+        if failed {
+            match &item.kind {
+                Kind::Error(error) if error.failed && !again => {
+                    failure = Some(error.detail.clone()).filter(|words| !words.is_empty());
+                    reset = error.reset_at.filter(|_| error.limit);
+                    hidden.insert(at);
+                    closing.insert(at);
+                    continue;
+                }
+                Kind::Notice {
+                    words,
+                    sign_in: false,
+                    ..
+                } => {
+                    notice = Some(words.clone());
+                    hidden.insert(at);
+                    closing.insert(at);
+                    continue;
+                }
+                _ => {}
+            }
+            // Other things that went wrong stay; the rest folds away.
+            if matches!(item.kind, Kind::Error(_)) {
+                continue;
+            }
+        }
+        let interrupt = matches!(item.kind, Kind::Stopped(_));
+        let step = matches!(
+            item.kind,
+            Kind::Tool(_)
+                | Kind::Reasoning { .. }
+                | Kind::Approval(_)
+                | Kind::Question(_)
+                | Kind::Todo(_)
+                | Kind::Error(_)
+                | Kind::Notice { .. }
+                | Kind::Compaction { .. }
+                | Kind::Unshown
+        );
+        let trailing = interrupt || (step && item.status != Status::Running && !work::failed(item));
+        let after = reply_at.is_some_and(|reply| position > reply);
+        if !compaction(at) && after && !trailing {
+            continue;
+        }
+        let stays = Some(at) == last_compaction
+            || matches!(
+                item.kind,
+                Kind::Fork { .. }
+                    | Kind::Created { .. }
+                    | Kind::Secret(_)
+                    | Kind::Handoff(_)
+                    | Kind::Link(_)
+            )
+            || live.contains(&at)
+            || kept.contains(&at)
+            || matches!(&item.kind, Kind::Error(error) if error.failed)
+            || matches!(&item.kind, Kind::Question(asked) if !asked.given.is_empty())
+            // What is waited for cannot be folded away.
+            || matches!(&item.kind, Kind::Approval(approval) if approval.waiting.pending)
+            || matches!(&item.kind, Kind::Question(asked) if asked.waiting.pending)
+            || (item.status == Status::Running && matches!(item.kind, Kind::Unshown));
+        if stays {
+            continue;
+        }
+        hidden.insert(at);
+        if interrupt && !failed {
+            closing.insert(at);
+        }
+    }
+    let hides_work = hidden.iter().any(|&at| !compaction(at));
+    // A reply still has its line when there was no work to open.
+    if !hides_work && (turn.reply.is_none() || calls == Calls::HideAll) {
+        return None;
+    }
+    let &last = turn.entries.last()?;
+
+    // A card of a subagent that came after the answer adds no time.
+    let late = |position: usize, at: usize| {
+        reply_at.is_some_and(|reply| position > reply) && matches!(shown[at].kind, Kind::Agent(_))
+    };
+    let last_in_time = turn
+        .entries
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|&(position, &at)| !late(position, at))
+        .map_or(last, |(_, &at)| at);
+    let end_of = |item: &Item| match (&item.kind, item.status) {
+        (Kind::Assistant { .. }, _) => item.completed.max(item.started),
+        (_, Status::Cancelled) => item.completed.max(item.started),
+        _ => created(item),
+    };
+    let stopped_at = { turn.entries.iter() }
+        .filter(|&&at| matches!(shown[at].kind, Kind::Stopped(_)))
+        .filter_map(|&at| created(&shown[at]))
+        .max();
+    let reply_end = turn.reply.and_then(|at| end_of(&shown[at]));
+    let ran = times
+        .filter(|_| is_latest)
+        .and_then(|times| Some(times.completed? - times.started?));
+    let took = ran.or_else(|| {
+        let end = [end_of(&shown[last_in_time]), reply_end, stopped_at];
+        Some(end.into_iter().flatten().max()? - turn.started?)
+    });
+
+    let diff =
+        run.and_then(|run| changes::lines(&thread.turns, run).or_else(|| edited(thread, run)));
+
+    // What started the turn goes inside, when nothing stands between it and the fold.
+    let waits = turn.entries.iter().any(|&at| match &shown[at].kind {
+        Kind::Approval(approval) => approval.waiting.pending,
+        Kind::Question(asked) => asked.waiting.pending,
+        _ => false,
+    });
+    let woken = turn.prompt.filter(|&at| {
+        !failed && !waits && at + 1 == turn.anchor && matches!(shown[at].kind, Kind::Wake(_))
+    });
+    let foldable = hidden.iter().any(|at| !closing.contains(at)) || woken.is_some();
+    let woken = woken.map(|at| {
+        hidden.insert(at);
+        match &shown[at].kind {
+            Kind::Wake(wake) => wake.words.clone(),
+            _ => String::new(),
+        }
+    });
+    let key = match run {
+        Some(run) => key_of(run),
+        None => key_of(&shown[turn.boundary].id),
+    };
+    let is_open = open.contains(&key) != ending.starts_open();
+    Some(Fold {
+        hidden,
+        closing,
+        anchor: turn.anchor,
+        label: label(ending, took),
+        key,
+        open: is_open,
+        diff,
+        end: TurnEnd {
+            ending,
+            foldable,
+            said: failure.or(notice),
+            reset,
+            woken,
+        },
+    })
+}
+
+/// The rows of the conversation, without the line of a running turn.
+pub(super) fn rows(
+    rows: &mut Vec<Row>,
+    thread: &ThreadView,
+    shown: &[Arc<Item>],
+    open: &HashSet<String>,
+    asking: &HashSet<String>,
+    calls: Calls,
+) {
+    let found = turns(shown);
+    let mut folds: Vec<Fold> = Vec::new();
+    // "Zen" has nothing to fold.
+    if calls != Calls::Zen {
+        let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
+        // The turn under way, and what has woken it, is not folded.
+        let running = latest.filter(|times| times.status == RunStatus::Running);
+        let mut unfolded: HashSet<&str> = HashSet::new();
+        if let Some(running) = running {
+            unfolded.insert(&running.id);
+            let from = found.latest_boundary.map_or(0, |at| at + 1);
+            unfolded.extend(shown[from..].iter().filter_map(|item| item.run.as_deref()));
+        }
+        // Replies before a word sent in, and before a sign-off; hidden calls count as work.
+        let index: HashMap<&str, usize> = { shown.iter().enumerate() }
+            .map(|(at, item)| (item.id.as_str(), at))
+            .collect();
+        let mut kept = HashSet::new();
+        for turn in &found.turns {
+            let mut entries = Vec::with_capacity(turn.entries.len());
+            let mut steers = turn.steers.iter().peekable();
+            for (position, &at) in turn.entries.iter().enumerate() {
+                while steers.next_if(|&&steer| steer <= position).is_some() {
+                    entries.push(Said::Steer);
+                }
+                entries.push(said(at, &shown[at]));
+            }
+            entries.extend(steers.map(|_| Said::Steer));
+            retained(&entries, &mut kept);
+        }
+        if shown.len() != thread.items.len() {
+            let all = turns(&thread.items);
+            for turn in &all.turns {
+                let mut entries = Vec::with_capacity(turn.entries.len());
+                let mut steers = turn.steers.iter().peekable();
+                for (position, &at) in turn.entries.iter().enumerate() {
+                    while steers.next_if(|&&steer| steer <= position).is_some() {
+                        entries.push(Said::Steer);
+                    }
+                    let item = &thread.items[at];
+                    let known = index.get(item.id.as_str()).copied();
+                    entries.push(said(known.unwrap_or(usize::MAX), item));
+                }
+                entries.extend(steers.map(|_| Said::Steer));
+                retained(&entries, &mut kept);
+            }
+        }
+        let live = live_agents(shown, asking);
+        for turn in &found.turns {
+            let at_work = turn.run.is_some_and(|run| unfolded.contains(run));
+            if at_work || turn.streaming {
+                continue;
+            }
+            folds.extend(fold_of(
+                thread,
+                shown,
+                &found,
+                turn,
+                (&kept, &live),
+                open,
+                calls,
+            ));
+        }
+    }
+
+    // An open turn's work from before its line moves under it (`gatherOpenFoldWork`).
+    let mut moved: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut lines: HashMap<usize, &Fold> = HashMap::new();
+    let mut collapsed: HashSet<usize> = HashSet::new();
+    for fold in &folds {
+        let mut before: Vec<usize> = Vec::new();
+        if fold.open {
+            before = { fold.hidden.iter() }
+                .copied()
+                .filter(|at| *at < fold.anchor)
+                .collect();
+            before.sort_unstable();
+        }
+        lines.insert(before.first().copied().unwrap_or(fold.anchor), fold);
+        collapsed.extend(if fold.open {
+            &fold.closing
+        } else {
+            &fold.hidden
+        });
+        if !before.is_empty() {
+            moved.insert(fold.anchor, before);
+        }
+    }
+    let gathered: HashSet<usize> = moved.values().flatten().copied().collect();
+    let mut order = Vec::with_capacity(shown.len());
+    for at in 0..shown.len() {
+        if gathered.contains(&at) {
+            continue;
+        }
+        order.extend(moved.remove(&at).into_iter().flatten());
+        order.push(at);
+    }
+    for at in order {
+        if let Some(fold) = lines.get(&at) {
+            rows.push(Row::Fold {
+                key: fold.key.clone(),
+                label: fold.label.clone(),
+                open: fold.open,
+                diff: fold.diff,
+                turn: Some(Box::new(fold.end.clone())),
+            });
+        }
+        if collapsed.contains(&at) {
+            continue;
+        }
+        // What a retry sends again is above already, under the failed run.
+        if matches!(shown[at].kind, Kind::User { retried: true, .. }) {
+            continue;
+        }
+        rows.push(Row::Item(Arc::clone(&shown[at])));
+    }
+}
