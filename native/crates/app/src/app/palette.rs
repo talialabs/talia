@@ -498,7 +498,11 @@ impl Main {
     }
 
     /// The lists that open from the first page: the name of each and what it holds.
-    fn lists(&self, now: Millis, appearance: Appearance) -> Vec<(Page, &'static str, Vec<Offer>)> {
+    fn page_lists(
+        &self,
+        now: Millis,
+        appearance: Appearance,
+    ) -> Vec<(Page, &'static str, Vec<Offer>)> {
         let projects = match self.project_here() {
             Some(_) => self.project_offers(Command::NewThread),
             None => Vec::new(),
@@ -886,7 +890,7 @@ impl Main {
     ) -> Listed {
         let actions = self.action_offers(palette.opened);
         let mut nested = Vec::new();
-        for (page, name, offers) in self.lists(palette.opened, appearance) {
+        for (page, name, offers) in self.page_lists(palette.opened, appearance) {
             let stem = name.trim_end_matches("...").trim_end_matches('\u{2026}');
             // "New thread in X", "Layout X"; a list that has no dots names itself: "Snooze: X".
             let prefix = match page {
