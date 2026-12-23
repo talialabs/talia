@@ -7,11 +7,12 @@ use talia_contracts::{
     OrchestrationV2ContextHandoffDeliveryStatus, OrchestrationV2ContextHandoffStrategy,
     OrchestrationV2ProviderThreadStatus as Status, OrchestrationV2ThreadHistoryOrigin,
 };
-use talia_kernel::cause;
+use talia_kernel::{RecordFilter, cause};
 use talia_model::*;
 use talia_provider::*;
 
 use crate::delivery::{Parcel, Prompt};
+use crate::failure;
 use crate::fork::Forked;
 use crate::handoff::{Earlier, delivery};
 use crate::records;
@@ -73,7 +74,14 @@ impl Start {
             let earlier = self.earlier(&loaded, handoffs, false, prompt).await?;
             return Ok(Loaded::same(loaded, earlier));
         }
-        let error = match self.resume(session, policy).await {
+        // The agent loads such a session and then refuses every turn in it.
+        let rejected = self.rejected_history(session).await?;
+        if rejected && session.has_background_work(Some(stored)).await {
+            let error = KnownFailure(BACKGROUND_WORK.into());
+            let error = self.turn_start_error(session, cause(error));
+            return Err(self.load_failed(error).await);
+        }
+        let error = match self.resume(session, policy, rejected).await {
             Ok((loaded, true)) => return self.summarised(loaded, prompt).await,
             Ok((loaded, false)) => {
                 let handoffs = self.carried.clone();
@@ -179,6 +187,7 @@ impl Start {
         &self,
         session: &Arc<dyn SessionRuntime>,
         policy: &RuntimePolicy,
+        rejected: bool,
     ) -> Result<(ProviderThread, bool), AdapterError> {
         let (records, run, stored) = (self.records(), self.run(), &self.provider_thread);
         let native = records::native_id(stored);
@@ -204,6 +213,8 @@ impl Start {
             Some("Uncertain native history injection")
         } else if emptied && prompted {
             Some("Native session holds none of the kept conversation")
+        } else if rejected {
+            Some("Rejected native history")
         } else {
             None
         };
@@ -236,6 +247,64 @@ impl Start {
             restart_continuation_run: continues.map(|_| run.id.clone()),
         });
         Ok((resumed.await?, emptied))
+    }
+
+    /// Whether the last turn in the stored native session failed over what that
+    /// session holds (`readRejectedHistory`).
+    async fn rejected_history(&self, session: &Arc<dyn SessionRuntime>) -> Result<bool, Halt> {
+        if session.driver().as_str() != "codex" {
+            return Ok(false);
+        }
+        let (records, run, stored) = (self.records(), self.run(), &self.provider_thread);
+        let native = records::native_id(stored);
+        let delivered = records::delivered_attempts(&records.provider_turns);
+        let previous = records.runs.iter().rev().find(|source| {
+            source.provider_thread_id.as_ref() == Some(&stored.id)
+                && source.ordinal < run.ordinal
+                && source
+                    .active_attempt_id
+                    .as_ref()
+                    .is_some_and(|attempt| delivered.contains(attempt))
+        });
+        let Some(previous) = previous.filter(|previous| {
+            matches!(
+                previous.status,
+                RunStatus::Failed | RunStatus::Interrupted | RunStatus::Cancelled
+            )
+        }) else {
+            return Ok(false);
+        };
+        let mut attempts = records.attempts.iter();
+        let attempt =
+            attempts.find(|attempt| Some(&attempt.id) == previous.active_attempt_id.as_ref());
+        let same_session = match attempt.map(|attempt| &attempt.native_thread_id) {
+            None => false,
+            Some(Some(id)) => id.as_deref() == native,
+            // An old record does not name its session: it was another one if a
+            // summary since then went to this one.
+            Some(None) => !records.context_handoffs.iter().any(|handoff| {
+                handoff.to_provider_thread_id == stored.id
+                    && handoff.strategy == OrchestrationV2ContextHandoffStrategy::FullThreadSummary
+                    && handoff.covered_run_ordinals.to >= previous.ordinal
+                    && delivery(handoff)
+                        .is_some_and(|delivery| Some(delivery.native_thread_id.as_str()) == native)
+            }),
+        };
+        if !same_session {
+            return Ok(false);
+        }
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["error"]),
+            turn_item_run_ids: Some(vec![Some(previous.id.clone())]),
+            ..RecordFilter::default()
+        };
+        let items = self.read(&[RecordField::TurnItems], filter).await?;
+        Ok(items.turn_items.iter().any(|item| match item {
+            TurnItem::Error(item) => {
+                item.node_id == previous.root_node_id && failure::rejects_history(&item.failure)
+            }
+            _ => false,
+        }))
     }
 
     pub fn without_native_thread(&self) -> ProviderThread {
