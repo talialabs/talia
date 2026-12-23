@@ -1929,7 +1929,7 @@ impl Main {
 
     #[must_use]
     pub fn is_running(&self) -> bool {
-        let listed = self.thread_row().is_some_and(|row| row.state.is_running());
+        let listed = self.thread_row().is_some_and(|row| row.is_running());
         let working = |entry: &Entry| matches!(entry.row, Row::Working { .. });
         listed || self.rows.iter().rev().any(working)
     }

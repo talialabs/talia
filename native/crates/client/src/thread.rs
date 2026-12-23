@@ -26,6 +26,7 @@ use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
 use crate::secret;
 use crate::time::{Millis, optional};
+use crate::timeline::Stamp;
 use crate::tool_sentences;
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
@@ -71,6 +72,8 @@ pub struct ThreadView {
     pub tasks: Option<Arc<[tasks::Step]>>,
     /// What deciding whether to offer a compaction looks at.
     pub resume: resume::Facts,
+    /// When each item was made and ended, for how long its turn took.
+    pub stamps: Arc<crate::timeline::Stamps>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -630,6 +633,8 @@ struct Entry {
     /// The thread such a row is of.
     source: Option<String>,
     wire: Wire,
+    /// Its id and times, for [`ThreadView::stamps`].
+    stamp: (Arc<str>, Stamp),
     item: Option<Arc<Item>>,
     /// The app the call shows, as an item of its own.
     app: Option<Arc<Item>>,
@@ -753,6 +758,7 @@ impl Entry {
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
+        let stamp = (Arc::from(item.id.as_str()), Stamp::of(&item));
         let kind = kind(&mut item, local);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
@@ -792,6 +798,7 @@ impl Entry {
         });
         Self {
             app,
+            stamp,
             ordinal: item.ordinal,
             local,
             source: None,
@@ -1616,6 +1623,12 @@ impl ThreadFold {
             stop: self.run_stop(),
             tasks: self.tasks(),
             resume: self.resume(),
+            stamps: Arc::new(
+                self.entries
+                    .iter()
+                    .map(|entry| entry.stamp.clone())
+                    .collect(),
+            ),
         }
     }
 

@@ -992,7 +992,9 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   says when more may exist. A remark goes without its HTML comments; those in
   indented code blocks are taken for comments too, and a long review is cut
   between letters, not graphemes.
-- Not built: the web's "Add to agent" of lines chosen in the diff.
+- "Add to agent" beside "Add to review" in the Code tab: what was written and
+  the chosen lines into the thread beside, else a new one. Not built: the same
+  where the person may not comment on lines, which has no "+" here.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
