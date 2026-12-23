@@ -453,9 +453,11 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
         }),
         (None, Some(remote)) => {
             let title = one.title.clone();
-            words.focusable(true).on_press(move |app: &mut App, tx: &mut Tx| {
-                subagent::open_on(app, tx, &remote, &title);
-            })
+            words
+                .focusable(true)
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    subagent::open_on(app, tx, &remote, &title);
+                })
         }
         (None, None) => words.aria_disabled(true),
     };

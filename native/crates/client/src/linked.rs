@@ -238,7 +238,10 @@ mod tests {
     #[test]
     fn each_reason_has_the_web_apps_words() {
         let said = |reason| failure(&refusal(reason, "Said by the server."), "Desk", "?");
-        assert_eq!(said("unknown_link").title, "Desk is no longer linked to Attic");
+        assert_eq!(
+            said("unknown_link").title,
+            "Desk is no longer linked to Attic"
+        );
         assert_eq!(said("expired").title, "The link from Desk to Attic expired");
         assert_eq!(said("rejected").detail, "Said by the server.");
         assert_eq!(said("thread_not_found"), gone("Attic"));

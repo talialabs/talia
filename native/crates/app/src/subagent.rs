@@ -229,8 +229,8 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
 /// (`useLinkedThreadOpener`).
 pub(crate) fn open_on(app: &mut App, tx: &mut Tx, remote: &Remote, title: &str) {
     let there = app.server_screen(&remote.environment_id);
-    let connected = there
-        .is_some_and(|there| matches!(there.view.connection, Connection::Connected { .. }));
+    let connected =
+        there.is_some_and(|there| matches!(there.view.connection, Connection::Connected { .. }));
     let thread = remote.thread_id.clone();
     if connected {
         app.open_there(&remote.environment_id, tx, |main| main.open_thread(&thread));
@@ -244,16 +244,15 @@ pub(crate) fn open_on(app: &mut App, tx: &mut Tx, remote: &Remote, title: &str) 
     let (machine, label) = (remote.environment_id.clone(), remote.label.clone());
     let title = title.to_owned();
     if !paired {
-        main.open_linked(&machine, &thread, &label, Some(&title));
+        main.open_linked_thread(&machine, &thread, &label, Some(&title));
         return;
     }
     // A machine of this app that is away is read here only while this server links to it.
     main.call(handoff::linked_names(), move |main, answer| {
-        let linked = answer.is_ok_and(|answer| {
-            (handoff::names(&answer).iter()).any(|(one, _)| *one == machine)
-        });
+        let linked = answer
+            .is_ok_and(|answer| (handoff::names(&answer).iter()).any(|(one, _)| *one == machine));
         if linked {
-            main.open_linked(&machine, &thread, &label, Some(&title));
+            main.open_linked_thread(&machine, &thread, &label, Some(&title));
         } else {
             main.say(None, format!("Could not open: {label} is not connected."));
         }

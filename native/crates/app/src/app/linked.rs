@@ -121,7 +121,13 @@ impl Read {
 
 impl Main {
     /// Opens the thread `thread` of the linked machine `machine` beside the shown one.
-    pub fn open_linked(&mut self, machine: &str, thread: &str, label: &str, title: Option<&str>) {
+    pub fn open_linked_thread(
+        &mut self,
+        machine: &str,
+        thread: &str,
+        label: &str,
+        title: Option<&str>,
+    ) {
         let title = title.map(str::to_owned).filter(|title| !title.is_empty());
         self.open_surface(Surface::Linked {
             machine: machine.to_owned(),
@@ -133,7 +139,9 @@ impl Main {
 
     #[must_use]
     pub fn linked(&self, machine: &str, thread: &str) -> Option<&Read> {
-        self.linked_threads.read.get(&linked::prefix(machine, thread))
+        self.linked_threads
+            .read
+            .get(&linked::prefix(machine, thread))
     }
 
     #[must_use]
@@ -167,7 +175,13 @@ impl Main {
                 thread,
                 label,
                 title,
-            }) => Some((main.pane(), machine.clone(), thread.clone(), label.clone(), title.clone())),
+            }) => Some((
+                main.pane(),
+                machine.clone(),
+                thread.clone(),
+                label.clone(),
+                title.clone(),
+            )),
             _ => None,
         });
         let shown: Vec<(PaneId, String, String, String, Option<String>)> =
@@ -190,8 +204,8 @@ impl Main {
         for (pane, machine, thread, label, title) in shown {
             let prefix = linked::prefix(&machine, &thread);
             let read = self.linked_threads.read.entry(prefix.clone());
-            let read = read
-                .or_insert_with(|| Read::new(&machine, &thread, &label, title.as_deref()));
+            let read =
+                read.or_insert_with(|| Read::new(&machine, &thread, &label, title.as_deref()));
             if matches!(read.stream, Stream::No) {
                 self.follow_linked(&prefix);
             }
@@ -425,9 +439,9 @@ impl Main {
             if let Some((_, detail)) = read.steps.get_mut(&item) {
                 *detail = Arc::new(match answer {
                     Ok(answer) => Detail::answered(answer),
-                    Err(refusal) => Detail::failed(
-                        linked::failure(&refusal, "this server", &read.label).title,
-                    ),
+                    Err(refusal) => {
+                        Detail::failed(linked::failure(&refusal, "this server", &read.label).title)
+                    }
                 });
                 main.refold_linked();
             }
@@ -443,8 +457,8 @@ impl Main {
             && self.open.contains(&item.id)
         {
             aside.details = vec![read.steps.get(&item.id).map(|(_, one)| Arc::clone(one))];
-            aside.whole = { self.open.iter() }
-                .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
+            aside.whole =
+                { self.open.iter() }.any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
         }
         aside
     }

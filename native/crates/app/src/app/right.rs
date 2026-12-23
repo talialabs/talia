@@ -100,9 +100,7 @@ impl Surface {
             })),
             Self::Issue { key, .. } => Some(json!({ "key": key })),
             Self::Attachment { name, .. } => Some(json!({ "name": name })),
-            Self::Linked { label, title, .. } => {
-                Some(json!({ "label": label, "title": title }))
-            }
+            Self::Linked { label, title, .. } => Some(json!({ "label": label, "title": title })),
             Self::Device(Some(tab)) => Some(json!({
                 "host": tab.target.host, "device": tab.target.device,
                 "platform": tab.platform.wire(), "name": tab.name,

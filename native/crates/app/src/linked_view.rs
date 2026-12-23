@@ -106,13 +106,7 @@ fn waiting(look: &Look, read: &Read, machine: &str, thread: &str) -> El {
     col().key("linked-waiting").grow(1.0).min_h(0.0).child(said)
 }
 
-fn alert(
-    look: &Look,
-    failure: &Failure,
-    ink: rune::Color,
-    machine: &str,
-    thread: &str,
-) -> El {
+fn alert(look: &Look, failure: &Failure, ink: rune::Color, machine: &str, thread: &str) -> El {
     let (machine, thread) = (machine.to_owned(), thread.to_owned());
     let again = failure.retryable.then(|| {
         row().justify_end().child(
@@ -135,8 +129,12 @@ fn alert(
                 }),
         )
     });
-    let detail = (!failure.detail.is_empty())
-        .then(|| text(failure.detail.as_str()).font(SMALL).color(look.text).wrap());
+    let detail = (!failure.detail.is_empty()).then(|| {
+        text(failure.detail.as_str())
+            .font(SMALL)
+            .color(look.text)
+            .wrap()
+    });
     let card = col()
         .role("alert")
         .label(failure.title.clone())
@@ -180,7 +178,12 @@ fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
                 .truncate(),
         )
         .children(working.then(|| text("Working").font(SMALL).color(look.muted)));
-    col().key("linked-foot").px(COLUMN_PAD).pb(12.0).pt(4.0).child(bar)
+    col()
+        .key("linked-foot")
+        .px(COLUMN_PAD)
+        .pb(12.0)
+        .pt(4.0)
+        .child(bar)
 }
 
 fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: u64) -> El {
@@ -201,7 +204,9 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
             count,
             80.0,
             move |app: &App, index| {
-                let read = app.main().and_then(|main| main.linked(&of_key.0, &of_key.1));
+                let read = app
+                    .main()
+                    .and_then(|main| main.linked(&of_key.0, &of_key.1));
                 let row = read.and_then(|read| read.rows.get(index));
                 row.map_or("", Row::key).into()
             },

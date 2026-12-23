@@ -13,10 +13,10 @@ use talia_native_client::{attached, linked};
 
 use crate::app::linked::Read;
 use crate::app::notices::Notice;
-use crate::app::{Aside, App, Main};
+use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{approval, ask, code_blocks_view, icons, subagent};
+use crate::{approval, ask, code_blocks_view, icons};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn view(
@@ -60,7 +60,9 @@ pub(super) fn view(
         // Its pictures are on the other machine.
         Row::Viewed { .. } => col(),
         Row::Item(item) => match own(&shown, read, item) {
-            Some(drawn) if rows::is_step(item) => col().pb(if tight { 0.0 } else { 8.0 }).child(drawn),
+            Some(drawn) if rows::is_step(item) => {
+                col().pb(if tight { 0.0 } else { 8.0 }).child(drawn)
+            }
             Some(drawn) => drawn,
             None => rows::view(line, &shown),
         },
@@ -127,9 +129,13 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
                 .hover_fill(look.hover)
                 .expanded(shown.open)
                 .on_press(move |app: &mut App, tx: &mut Tx| rows::toggle(app, tx, &id));
-            let history = shown
-                .open
-                .then(|| col().pl(24.0).pt(6.0).pb(14.0).child(ask::history(look, asked)));
+            let history = shown.open.then(|| {
+                col()
+                    .pl(24.0)
+                    .pt(6.0)
+                    .pb(14.0)
+                    .child(ask::history(look, asked))
+            });
             col().child(head).children(history)
         }
         Kind::Secret(asked) => plain(look, &icons::QUESTION, format!("Asked for {}", asked.label)),
@@ -157,10 +163,13 @@ fn own(shown: &Shown, read: &Read, item: &Item) -> Option<El> {
         }
         // A file or visual lives on the linked machine, which this client has no way to ask.
         Kind::Page(_) | Kind::App(_) => row().py(6.0).child(
-            text(format!("Open this thread on {} to see this visual.", read.label()))
-                .font(SMALL)
-                .color(look.muted)
-                .wrap(),
+            text(format!(
+                "Open this thread on {} to see this visual.",
+                read.label()
+            ))
+            .font(SMALL)
+            .color(look.muted)
+            .wrap(),
         ),
         _ => return None,
     };
