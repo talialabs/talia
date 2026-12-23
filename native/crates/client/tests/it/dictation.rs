@@ -831,3 +831,71 @@ fn tempfile_folder(name: &str) -> std::path::PathBuf {
     let _ = std::fs::remove_dir_all(&folder);
     folder
 }
+
+#[test]
+fn the_model_browser_lists_and_recommends_as_the_web_app_does() {
+    use talia_native_client::dictation::Model;
+    use talia_native_client::dictation::browser::{self, Query, Role, Sort, Tier};
+
+    let text = include_str!("../upstream/expected/speech_browser.json");
+    let expected: Value = serde_json::from_str(text).expect("JSON");
+    let models: Vec<Model> = serde_json::from_value(expected["models"].clone()).expect("models");
+    let strings =
+        |value: &Value| -> Vec<String> { serde_json::from_value(value.clone()).expect("strings") };
+    let tier = |value: &Value| match value.as_str() {
+        Some("cpu") => Some(Tier::Cpu),
+        Some("accelerated") => Some(Tier::Accelerated),
+        _ => None,
+    };
+    let mut wrong = Vec::new();
+    for case in expected["recommended"].as_array().expect("cases") {
+        let roles = browser::recommend(&models, &strings(&case["languages"]), tier(&case["tier"]));
+        let roles: Vec<(String, &str)> = { roles.into_iter() }
+            .map(|(id, role)| match role {
+                Role::Recommended => (id, "recommended"),
+                Role::Faster => (id, "faster"),
+                Role::Accurate => (id, "accurate"),
+            })
+            .collect();
+        if json!(roles) != case["roles"] {
+            wrong.push(format!("{case}: {roles:?}"));
+        }
+    }
+    for case in expected["filters"].as_array().expect("cases") {
+        let languages = strings(&case["languages"]);
+        let sort = match case["sort"].as_str() {
+            Some("size") => Sort::Size,
+            Some("accuracy") => Sort::Accuracy,
+            Some("speed") => Sort::Speed,
+            _ => Sort::Recommended,
+        };
+        let query = Query {
+            search: case["search"].as_str().expect("a search"),
+            languages: &languages,
+            downloaded_only: case["downloadedOnly"] == true,
+            sort,
+            tier: tier(&case["tier"]),
+        };
+        let ids: Vec<&str> = { browser::filtered(&models, &query).into_iter() }
+            .map(|model| model.id.as_str())
+            .collect();
+        if json!(ids) != case["ids"] {
+            wrong.push(format!("{case}\n  here: {ids:?}"));
+        }
+    }
+    for case in expected["orders"].as_array().expect("cases") {
+        let preferred = strings(&case["preferred"]);
+        let ordered = browser::order_languages(&strings(&case["languages"]), &preferred);
+        if json!(ordered) != case["ordered"] {
+            wrong.push(format!("order {preferred:?}: {ordered:?}"));
+        }
+    }
+    for case in expected["decimals"].as_array().expect("cases") {
+        let written = browser::decimal(case[0].as_f64().expect("a number"));
+        if json!(written) != case[1] {
+            wrong.push(format!("{case}: {written}"));
+        }
+    }
+    assert!(models.len() > 50);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

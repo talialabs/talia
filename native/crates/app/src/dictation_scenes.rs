@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use serde_json::{Value, json};
+use talia_native_client::dictation::browser::Benchmark;
 use talia_native_client::dictation::{
     Ask, Chosen, ChosenMicrophone, Engine, EngineStatus, Failure, Gpu, Heard, Model, Models, Offer,
     Provider, VoiceDevice, Way, order::Entry,
@@ -259,7 +260,27 @@ pub fn engine() -> EngineStatus {
         model_load_state: Some("loaded".to_owned()),
         supports_streaming: true,
         supports_model_linking: true,
+        benchmark_tier: "cpu".to_owned(),
     }
+}
+
+/// What the catalog says a listed model can, and how it was measured.
+fn measured(name: &str) -> (Vec<String>, Option<Benchmark>) {
+    let (languages, error, seconds) = match name {
+        "Small" => (&["en", "ru"][..], 8.25, 3.0),
+        "Parakeet" => (&["en"][..], 6.0, 1.5),
+        _ => (&["en", "de", "ru"][..], 4.0, 12.0),
+    };
+    let score = |code: &&str| {
+        let grade = json!({"grade": "B", "errorPercent": error});
+        ((*code).to_owned(), grade)
+    };
+    let data = json!({
+        "accuracy": languages.iter().map(score).collect::<serde_json::Map<_, _>>(),
+        "secondsPer30Seconds": {"cpu": seconds, "accelerated": seconds / 4.0},
+    });
+    let codes = languages.iter().map(|code| (*code).to_owned()).collect();
+    (codes, Some(Benchmark::from(data)))
 }
 
 /// The answer to the last question for the server's models.
@@ -278,6 +299,9 @@ pub fn listed(main: &mut Main, models: &[(&str, &str, u64, bool)]) {
             state: state.to_owned(),
             downloaded: (downloaded > 0).then_some(downloaded * 1024 * 1024),
             active,
+            languages: measured(name).0,
+            benchmark: measured(name).1,
+            supports_streaming: name == "Small",
             ..Model::default()
         })
         .collect();
@@ -324,6 +348,7 @@ pub fn models(app: &mut App, dark: bool) {
     main.open_settings(Page::Voice);
     main.may_write(Some(true));
     main.may_read(Some(true));
+    main.set_preferred_languages(vec!["en".to_owned()]);
     offered(main, false, vec![Provider::Openai]);
     listed(
         main,

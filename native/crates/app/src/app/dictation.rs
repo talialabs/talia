@@ -36,7 +36,7 @@ mod mic_test;
 mod words;
 
 use comment::{Note, Then};
-pub use engines::{ModelTest, TryPhase};
+pub use engines::{Browser, ModelTest, TryPhase};
 pub use key_form::KeyForm;
 pub use mic_test::{MicTest, Played, SECONDS as TEST_SECONDS, Taking, TestPhase};
 pub use words::{Book, SHARED as SHARED_WORDS};
@@ -56,6 +56,10 @@ pub enum Pick {
     Hardware,
     /// When an idle model leaves the server's memory.
     Unload,
+    /// The languages the list of models is filtered by.
+    Languages,
+    /// The order of that list.
+    Sort,
 }
 
 const LEFT: &str = "Not sent: you left the thread. The words are in its message field.";
