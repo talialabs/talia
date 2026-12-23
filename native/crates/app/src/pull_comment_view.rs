@@ -11,7 +11,7 @@ use talia_native_client::time::{Millis, age, millis};
 
 use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::git_actions::pull::quiet;
 use crate::issues_view::avatar;
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -25,16 +25,6 @@ const RULE: f32 = 2.0;
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         change(main);
-    }
-}
-
-fn reply_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_reply_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
     }
 }
 
@@ -514,6 +504,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
             ),
         );
     }
+    let pane = main.pane();
     let field = replying.then(|| {
         let field = TextArea::new(main.pull_reply())
             .label("Reply")
@@ -523,7 +514,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
             // Return is a new line; with the command key it sends, as in the web app.
             .return_inserts_newline(true)
             .disabled(busy)
-            .on_edit(reply_field);
+            .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_reply_mut(pane)));
         let send = {
             let (page, thread) = (page.clone(), id.clone());
             move |app: &mut App| act(app, |main| send_reply(main, &page, &thread))

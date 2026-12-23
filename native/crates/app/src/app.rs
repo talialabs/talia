@@ -35,6 +35,7 @@ pub mod codex_setup;
 pub mod comment_help;
 pub mod commits;
 pub mod companions;
+pub mod continuation;
 pub mod conversation;
 pub mod deliveries;
 pub mod details_card;
@@ -1854,6 +1855,7 @@ impl Main {
             self.access_extras_lost();
             self.forget_runs();
         } else if !was {
+            self.ask_refused_again();
             self.trackers_reconnected();
             self.forget_credit_question();
             self.pages_reconnected();

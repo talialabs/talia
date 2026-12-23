@@ -12,7 +12,7 @@ use talia_native::app::{App, Server, poll};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::browser::stream::{SET_UP_THE_HOST, Seen};
 use talia_native_client::browser_settings::address_for;
-use talia_native_client::{Action, Event, News, Store};
+use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, Server as Talia, ask};
 
 use crate::server::{now, until};
@@ -61,6 +61,86 @@ fn say(runtime: &mut Runtime<App>, seen: Seen) {
         main.heard(Event::Seen { number, seen });
     });
     settle(runtime);
+}
+
+/// Finding 284's shape: a list of tabs that was refused was asked for again with every change of
+/// the view. It waits for the next connection.
+#[test]
+fn a_list_of_tabs_that_was_refused_is_not_asked_for_with_every_change() {
+    let mut runtime = scene("browser");
+    let events = { actions(&runtime).iter() }
+        .find_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == "subscribePreviewEvents" => {
+                Some(*number)
+            }
+            _ => None,
+        })
+        .expect("the tabs are followed");
+    let lists = |runtime: &Runtime<App>| -> Vec<u64> {
+        { actions(runtime).iter() }
+            .filter_map(|action| match action {
+                Action::Call { number, call } if call.method == "preview.list" => Some(*number),
+                _ => None,
+            })
+            .collect()
+    };
+    let changes = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let view = main.view.clone();
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    let again = |runtime: &mut Runtime<App>| {
+        runtime.update(move |app, _| {
+            app.main_mut()
+                .expect("the main screen")
+                .heard(Event::Streamed {
+                    number: events,
+                    news: News::Again,
+                });
+        });
+        settle(runtime);
+    };
+
+    let before = lists(&runtime).len();
+    again(&mut runtime);
+    let asked = lists(&runtime);
+    assert_eq!(asked.len(), before + 1, "a new connection asks");
+    let number = asked[before];
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Err(Refusal {
+                tag: "EnvironmentAuthorizationError".to_owned(),
+                text: "No.".to_owned(),
+            }),
+        });
+    });
+    for _ in 0..3 {
+        changes(&mut runtime);
+    }
+    assert_eq!(lists(&runtime).len(), before + 1);
+    again(&mut runtime);
+    let asked = lists(&runtime);
+    assert_eq!(asked.len(), before + 2);
+
+    // One that never reached the server was not turned down: the next change asks again.
+    let number = asked[before + 1];
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Err(Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: NOT_CONNECTED.to_owned(),
+            }),
+        });
+    });
+    changes(&mut runtime);
+    assert_eq!(lists(&runtime).len(), before + 3);
 }
 
 #[test]

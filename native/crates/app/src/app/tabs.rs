@@ -252,6 +252,12 @@ impl Main {
         self.is_filled() || self.tabs.narrow.get() && self.focused_tab().is_some()
     }
 
+    /// The window is narrow, and the tab with the keyboard has it whole.
+    #[must_use]
+    pub(super) fn is_narrow(&self) -> bool {
+        self.tabs.narrow.get()
+    }
+
     /// Before anything is drawn in a window this wide.
     pub(crate) fn drawn_in(&self, window: f32) {
         self.tabs.narrow.set(window < NARROW);
@@ -307,7 +313,7 @@ impl Main {
     }
 
     /// The tab with the keyboard, whichever pane is worked for, if there are other panes.
-    fn focused_tab(&self) -> Option<&Tab> {
+    pub(super) fn focused_tab(&self) -> Option<&Tab> {
         let layout = self.tabs.layout.as_ref().filter(|_| !self.tabs.kept)?;
         layout
             .tab()
@@ -850,6 +856,12 @@ impl Main {
     fn is_only_tab(&self, tab: &str) -> bool {
         let layout = self.tabs.layout.as_ref();
         layout.is_some_and(|layout| layout.workspace().tabs().all(|one| one.id == tab))
+    }
+
+    /// This server has no tab but that of the thread.
+    pub(super) fn is_only_tab_of(&self, thread: &str) -> bool {
+        self.tab_of(thread)
+            .is_some_and(|tab| self.is_only_tab(&tab.id))
     }
 
     /// The tab gives way to the next thread that is opened, and looks like it.
