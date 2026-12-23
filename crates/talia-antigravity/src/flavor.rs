@@ -3,13 +3,14 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
 use talia_acp::flavor::{
-    Card, ChildrenAtWork, ChildrenQuery, Flavor, Form, Outliving, Rewrite, Start, SteerBoundary,
-    SubagentReport,
+    BackgroundActivity, Card, ChildrenAtWork, ChildrenQuery, Flavor, Form, OutcomeCheck, Outliving,
+    Rewrite, Start, SteerBoundary, SubagentReport, SubagentTranscript, TranscriptQuery,
 };
 use talia_acp::js::{Object, object, text, trimmed};
 use talia_acp::mcp::own_tool;
@@ -18,19 +19,25 @@ use talia_acp::permission;
 use talia_acp::policy::{Disposition, Policy};
 use talia_acp::prompt::linking_instructions;
 use talia_acp::regex;
-use talia_acp::runtime::{Runtime, choices, offers};
+use talia_acp::runtime::{Runtime, Startup, choices, offers};
+use talia_claude_cli::Command;
 use talia_contracts::ChatAttachment;
 use talia_model::*;
 use talia_prims::{Random, uuid};
 use talia_provider::{MCP_SERVER, OpenSession, RuntimePolicy};
 
+use crate::beside;
 use crate::catalog::{Catalog, DEFAULT_MODEL};
 use crate::launch::Instance;
 use crate::links::SIGN_IN;
 use crate::normalize::{self, Reports};
+use crate::outcome::{self, Watch};
 use crate::steer::ReplyBoundary;
+use crate::storage;
 use crate::subagents;
-use crate::{at_work, files, probe, profile_mcp, prompt, questions, session_files, version};
+use crate::{
+    at_work, files, probe, profile_mcp, prompt, questions, session_files, transcript, version,
+};
 
 pub const DRIVER: &str = "antigravity";
 
@@ -118,8 +125,34 @@ fn is_own_request(request: &Object) -> bool {
         .is_some_and(|found| is_own_tool(&found[1], input))
 }
 
+/// `agy` 1.5.29 dropped `oauth-business`; its Google sign-in offers Gemini
+/// Enterprise itself (`antigravityAuthMethodId`).
+#[must_use]
+pub fn sign_in_method(configured: &str, initialized: &Value) -> String {
+    let offered = initialized["authMethods"].as_array();
+    let gone = configured == "oauth-business"
+        && offered.is_some_and(|all| !all.iter().any(|method| method["id"] == configured));
+    let method = if gone { "oauth-personal" } else { configured };
+    method.to_owned()
+}
+
+/// What the client says it can do for `agy`. Only the session of a `thread`
+/// reads files for it and shows its forms; a process that writes a title does
+/// neither.
+pub(crate) fn client_capabilities(thread: bool) -> Value {
+    let mut capabilities = json!({
+        "fs": {"readTextFile": thread, "writeTextFile": false},
+        "terminal": false,
+        "session": {"notices": {}, "compaction": {}},
+    });
+    if thread {
+        capabilities["elicitation"] = json!({"form": {}});
+    }
+    capabilities
+}
+
 /// The listed model an id of an older release belongs to.
-fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
+pub(crate) fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
     let of = |family: &&&str| {
         model
             .strip_prefix(**family)
@@ -130,6 +163,36 @@ fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
         .filter(of)
         .max_by_key(|family| family.len())
         .copied()
+}
+
+/// A child transcript can still name the thinking level in its model id
+/// (`subagentModelSelection`).
+fn child_selection(
+    instance: &ProviderInstanceId,
+    models: &[Value],
+    model: &str,
+) -> Option<ModelSelection> {
+    let listed: Vec<&str> = models.iter().filter_map(|it| it["slug"].as_str()).collect();
+    if listed.contains(&model) {
+        return None;
+    }
+    let family = family(&listed, model)?;
+    let level = model.get(family.len() + 1..)?;
+    let offers = |option: &&Value| {
+        let choices = option["options"].as_array();
+        option["type"] == "select"
+            && option["role"] == "reasoning"
+            && choices.is_some_and(|all| all.iter().any(|it| it["id"] == level))
+    };
+    let described = models.iter().find(|it| it["slug"] == family)?;
+    let options = described["capabilities"]["optionDescriptors"].as_array()?;
+    let thinking = options.iter().find(offers)?["id"].clone();
+    serde_json::from_value(json!({
+        "instanceId": instance,
+        "model": family,
+        "options": [{"id": thinking, "value": level}],
+    }))
+    .ok()
 }
 
 #[async_trait]
@@ -161,6 +224,10 @@ impl Flavor for Antigravity {
         Some(IDLE_MS)
     }
 
+    fn sign_in_method(&self, configured: &str, initialized: &Value) -> String {
+        sign_in_method(configured, initialized)
+    }
+
     async fn start(&self, session: &OpenSession, cwd: &str) -> Result<Start, AcpError> {
         let environment = &session.runtime_policy.environment;
         let mut extra: Vec<(String, String)> = environment
@@ -187,12 +254,7 @@ impl Flavor for Antigravity {
             auth_method: Some(self.instance.auth_method.clone()),
             authenticate_eagerly: true,
             client_info: client_info(),
-            client_capabilities: json!({
-                "fs": {"readTextFile": true, "writeTextFile": false},
-                "terminal": false,
-                "session": {"notices": {}, "compaction": {}},
-                "elicitation": {"form": {}},
-            }),
+            client_capabilities: client_capabilities(true),
         })
     }
 
@@ -235,6 +297,34 @@ impl Flavor for Antigravity {
             own.insert("eagerMcpServers".to_owned(), json!([MCP_SERVER]));
         }
         (!own.is_empty()).then(|| json!({"antigravity": own}))
+    }
+
+    /// A release before 1.5.1 only serves allowlisted editors. One that does
+    /// not say what it is, is used.
+    fn refusal(&self, initialized: &Value, command: &Command) -> Option<String> {
+        let old = version::of_agent(initialized)?;
+        if old >= version::OPEN_MODEL_ACCESS {
+            return None;
+        }
+        let version = initialized["agentInfo"]["version"].as_str()?;
+        let program = &command.program;
+        let action = if self.instance.is_download(Path::new(program)) {
+            "Update it in Antigravity setup".to_owned()
+        } else {
+            format!("Update the Antigravity executable at {program}")
+        };
+        Some(format!(
+            "Antigravity {version} only serves allowlisted editors, not T3 Code. {action} to 1.5.1 or newer, then retry."
+        ))
+    }
+
+    fn startup(&self, command: &Command) -> Option<Arc<dyn Startup>> {
+        let mut args = command.args.iter();
+        args.find(|arg| *arg == "--log-file")?;
+        Some(Arc::new(profile_mcp::ProfileServers {
+            profile: self.instance.profile.clone(),
+            log: PathBuf::from(args.next()?),
+        }))
     }
 
     fn opened(&self, runtime: &Runtime) {
@@ -417,6 +507,69 @@ impl Flavor for Antigravity {
         normalize::call(call)
     }
 
+    fn failure_code(&self, error: &AcpError) -> Option<(&'static str, bool)> {
+        storage::storage_full(error).then_some((storage::CODE, false))
+    }
+
+    fn inactivity_timeout(&self) -> Option<Duration> {
+        // Antigravity can leave a prompt open without updates.
+        Some(Duration::from_secs(15 * 60))
+    }
+
+    fn reply_verify_grace(&self) -> Option<Duration> {
+        Some(Duration::from_secs(10))
+    }
+
+    async fn watch_prompt(
+        &self,
+        native: &str,
+        turn: Option<&dyn OutcomeCheck>,
+    ) -> Option<Arc<dyn OutcomeCheck>> {
+        let profile = self.instance.profile.clone();
+        let native = native.to_owned();
+        let turn = turn.and_then(|turn| turn.as_any().downcast_ref::<Watch>());
+        let turn = turn.map(|turn| Arc::clone(&turn.log));
+        let read = move || outcome::watch(&profile, &native, turn.as_deref());
+        let log = tokio::task::spawn_blocking(read).await.ok()?;
+        Some(Arc::new(Watch { log: Arc::new(log) }))
+    }
+
+    async fn background_activity(&self, native: &str, since: i64) -> Option<BackgroundActivity> {
+        let profile = self.instance.profile.clone();
+        let native = native.to_owned();
+        let read = move || beside::background_activity(&profile, &native, since);
+        // A failed read reports none, so a silent prompt is still given up.
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
+    }
+
+    async fn executed_model(&self, native: &str) -> Option<String> {
+        let profile = self.instance.profile.clone();
+        let native = native.to_owned();
+        let read = move || beside::executed_model(&profile, &native);
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
+    }
+
+    fn awaits_background_tasks(&self) -> bool {
+        true
+    }
+
+    fn follows_subagents(&self) -> bool {
+        true
+    }
+
+    async fn subagent_transcript(&self, query: TranscriptQuery) -> SubagentTranscript {
+        let profile = self.instance.profile.clone();
+        let models = self.catalog.known().models;
+        let read = move || {
+            let mut found = transcript::subagent_transcript(&profile, &query);
+            let model = found.model.as_deref();
+            found.model_selection =
+                model.and_then(|model| child_selection(&query.instance, &models, model));
+            found
+        };
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
+    }
+
     fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
         subagents::report(call)
     }
@@ -439,6 +592,9 @@ impl Flavor for Antigravity {
         if self.requires_sign_in(error) {
             self.catalog.lost_login();
             return Some(SIGN_IN.to_owned());
+        }
+        if storage::storage_full(error) {
+            return Some(storage::MESSAGE.to_owned());
         }
         match error {
             AcpError::Spawn { detail, .. } => Some(detail.clone()),

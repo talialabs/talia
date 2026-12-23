@@ -5,11 +5,41 @@ use crate::app::notices::Notice;
 use std::sync::Arc;
 
 use rune::{PointerPress, TextEdit};
+use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::shell::{Section, ThreadRow};
-use talia_native_client::threads::actions::{self, RowAction};
+use talia_native_client::threads::actions::{self, Offers, RowAction};
+use talia_native_client::threads::snooze::{self, Preset};
+use talia_native_client::time::Millis;
 
 use crate::app::Main;
+
+/// The menu of a row while it is open.
+pub struct RowMenu {
+    thread: String,
+    at: PointerPress,
+    /// The times "Snooze" offers, as of when the menu opened.
+    pub presets: Vec<Preset>,
+    /// The entry whose list is open beside the menu.
+    pub open: Option<Submenu>,
+    /// The times alone, as the clock button of a row opens them.
+    pub only_times: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Submenu {
+    Snooze,
+    Copy,
+}
+
+/// What of a thread is put on the clipboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Copied {
+    Link,
+    ThreadId,
+    Branch,
+    Path,
+}
 
 /// The title of a thread while it is being written over in the list.
 pub struct Rename {
@@ -23,21 +53,75 @@ impl Main {
         self.view.shell.threads.iter().find(|row| row.id == id)
     }
 
-    pub fn open_row_menu(&mut self, thread: &str, at: PointerPress) {
+    pub fn open_row_menu(&mut self, thread: &str, at: PointerPress, now: Millis) {
         self.threads.menu = None;
         self.close_menu();
-        self.threads.row_menu = Some((thread.to_owned(), at));
+        self.threads.row_menu = Some(RowMenu {
+            thread: thread.to_owned(),
+            at,
+            presets: snooze::presets(self.server_config().value(), now),
+            open: None,
+            only_times: false,
+        });
+    }
+
+    pub fn open_snooze_menu(&mut self, thread: &str, at: (f32, f32), now: Millis) {
+        let at = PointerPress { x: at.0, y: at.1 };
+        self.open_row_menu(thread, at, now);
+        if let Some(menu) = &mut self.threads.row_menu {
+            menu.only_times = true;
+        }
+    }
+
+    pub fn show_submenu(&mut self, which: Submenu, open: bool) {
+        if let Some(menu) = &mut self.threads.row_menu {
+            if open {
+                menu.open = Some(which);
+            } else if menu.open == Some(which) {
+                menu.open = None;
+            }
+        }
+    }
+
+    /// What the menu of a row can offer here.
+    #[must_use]
+    pub fn offers(&self) -> Offers {
+        let capabilities = &self.server_config().value()["environment"]["capabilities"];
+        Offers {
+            titles: capabilities["threadTitleRegeneration"].as_bool() == Some(true),
+            links: self.address.is_some(),
+        }
+    }
+
+    /// What an entry that copies puts on the clipboard.
+    pub fn copied(&mut self, thread: &str, what: Copied) -> Option<String> {
+        self.threads.row_menu = None;
+        let row = self.listed(thread)?;
+        let text = match what {
+            Copied::Link => {
+                let (origin, environment) = self.address.as_ref()?;
+                Some(actions::thread_link(origin, environment, thread))
+            }
+            Copied::ThreadId => Some(thread.to_owned()),
+            Copied::Branch => row.branch.clone(),
+            Copied::Path => Some(row.cwd.clone()).filter(|path| !path.is_empty()),
+        };
+        if text.is_none() && what == Copied::Path {
+            let notice = Notice::error("Path unavailable");
+            self.notify(notice.text("This thread does not have a workspace path to copy."));
+        }
+        text
     }
 
     pub fn close_row_menu(&mut self) {
         self.threads.row_menu = None;
     }
 
-    /// The row whose menu is open, and where.
+    /// The row whose menu is open, where, and the menu.
     #[must_use]
-    pub fn row_menu(&self) -> Option<(&ThreadRow, PointerPress)> {
-        let (id, at) = self.threads.row_menu.as_ref()?;
-        Some((self.listed(id)?, *at))
+    pub fn row_menu(&self) -> Option<(&ThreadRow, PointerPress, &RowMenu)> {
+        let menu = self.threads.row_menu.as_ref()?;
+        Some((self.listed(&menu.thread)?, menu.at, menu))
     }
 
     /// An entry of the menu, or its key.
@@ -58,11 +142,33 @@ impl Main {
         let Some(payload) = action.command(&command, thread) else {
             return;
         };
+        self.send_row_action(&row, action, payload);
+    }
+
+    /// A time of the "Snooze" entry.
+    pub fn snooze(&mut self, thread: &str, preset: &Preset, now: Millis) {
+        self.threads.row_menu = None;
+        let Some(row) = self.listed(thread).map(Arc::clone) else {
+            return;
+        };
+        let Some(until) = preset.until(now) else {
+            let notice = Notice::error("Could not snooze thread");
+            self.notify(notice.text("That snooze time has passed. Choose another time."));
+            return;
+        };
+        let command = self.new_id("command");
+        let payload = actions::snooze(&command, thread, &until);
+        self.send_row_action(&row, RowAction::Snooze, payload);
+    }
+
+    fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {
         // Where the user goes if the open thread leaves the list (`settleAndAdvance`).
-        let leaves = matches!(action, RowAction::Settle | RowAction::Archive)
-            && self.thread_id() == Some(thread);
-        let next = leaves.then(|| self.after(thread)).flatten();
-        let id = thread.to_owned();
+        let leaves = matches!(
+            action,
+            RowAction::Settle | RowAction::Snooze | RowAction::Archive
+        ) && self.thread_id() == Some(row.id.as_str());
+        let next = leaves.then(|| self.after(&row.id)).flatten();
+        let (id, project) = (row.id.clone(), row.project_id.clone());
         self.call(Call::command(payload), move |main, answer| {
             if let Err(refusal) = answer {
                 main.notify(Notice::error(action.failed()).text(refusal.text));
@@ -72,9 +178,9 @@ impl Main {
             if !leaves || main.thread_id() != Some(&id) {
                 return;
             }
-            match next.as_deref().filter(|_| action == RowAction::Settle) {
+            match next.as_deref().filter(|_| action != RowAction::Archive) {
                 Some(next) => main.open_thread(next),
-                None => main.new_thread_in(&row.project_id),
+                None => main.new_thread_in(&project),
             }
         });
     }

@@ -42,6 +42,18 @@ pub struct State {
     added: Option<String>,
 }
 
+impl State {
+    /// The attached files of a screen this one takes the place of. What was still on its way to
+    /// the server is not any more.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.attached = old.attached;
+        let files = self.attached.files.values_mut().flatten();
+        for file in files.filter(|file| file.upload == Upload::UnderWay) {
+            file.upload = Upload::Failed("Upload failed.".to_owned());
+        }
+    }
+}
+
 /// The files and thumbnails of the messages being written.
 #[derive(Default)]
 struct Attaching {

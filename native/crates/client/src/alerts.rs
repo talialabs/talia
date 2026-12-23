@@ -141,6 +141,13 @@ impl Facts {
             })
     }
 
+    /// Whether the thread itself has asked for the user, or failed, since it was snoozed: what
+    /// ends a snooze early, whatever its time says. A subagent or a side chat that asks ends it
+    /// too, which the lists see to.
+    pub(crate) fn raised_hand(&self) -> bool {
+        raised_hand(self, None)
+    }
+
     /// Shown in thread lists, not inside a parent's view (`isListedThreadLineage`).
     fn listed(&self) -> bool {
         !self.subagent && !self.side_chat && !self.workflow_step

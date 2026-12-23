@@ -413,10 +413,8 @@ fn a_save_refused_after_the_dialog_closed_is_a_notice() {
         text: "The disk is full.".to_owned(),
     });
     heard(&mut runtime, Event::Answered { number, answer });
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some(format!("\"{title}\": Could not save scheduled task: The disk is full.").as_str())
-    );
+    let words = format!("\"{title}\": Could not save scheduled task: The disk is full.");
+    assert_eq!(toasted(&runtime), toast(&words, ""));
     assert!(!said(&runtime).contains("The disk is full."));
 }
 

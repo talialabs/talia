@@ -10,6 +10,7 @@ mod encode;
 mod imported;
 mod launch;
 mod manifest;
+mod ratings;
 mod routes;
 mod scope;
 mod selections;
