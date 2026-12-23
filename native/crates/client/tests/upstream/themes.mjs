@@ -77,6 +77,12 @@ export function msg(first: any, ...values: Array<Record<string, unknown>>): any 
     "oklch(0.982446 0.010114 325.653)", "oklch(0.5 0.1 200 / none)", "oklch(none none none)", "oklch(1.2 0 0)",
     "  oklch(0.5 0.1 200)  ", "OKLCH(0.5 0.1 200)", "oklch(0.5, 0.1, 200)", "red blue", "", "url(x)", "var(--x)",
     "color-mix(in oklab, red, blue)", "#12345", "rgb(1 2)", "hsl(10 10 10)", "oklch(0.5 0.1)", "#ff0000ff", "rgb(.5 1e2 +3)",
+    "lab(50 40 59.5)", "lab(50% 40% -30% / 0.4)", "lab(100 0 0)", "lab(0 0 0)", "lab(120 -200 200)", "lab(none none none)", "lab(50 0 0 / none)", "lab(50deg 0 0)", "lab(50 1deg 0)", "lab(62.5% 12 -40)",
+    "lch(52.2 72.2 50)", "lch(52.2% 50% 1.5turn / 25%)", "lch(50 0 123)", "lch(50 -3 10)", "lch(70 60 none)", "lch(50 20deg 10)", "lch(50 20 10%)", "lch(10deg 20 10)", "LAB(50 1 1)",
+    "color(srgb 1 0 0)", "color(srgb 0.5 0.5 0.5)", "color(srgb 50% 25% 10% / 0.5)", "color(srgb 1.2 -0.1 0.3)", "color(srgb none 0.5 none)",
+    "color(srgb-linear 0.5 0.25 0.1)", "color(display-p3 1 0 0)", "color(display-p3 0.2 0.4 0.6 / 40%)", "color(a98-rgb 0.6 0.5 0.4)",
+    "color(prophoto-rgb 0.6 0.5 0.01)", "color(rec2020 0.6 0.5 0.05)", "color(xyz 0.3 0.4 0.5)", "color(xyz-d65 0.3 0.4 0.5)", "color(xyz-d50 0.3 0.4 0.5)",
+    "color( display-p3 0 1 0 )", "color(display-p3 0 1 0", "color(display-p3 0 1)", "color(display-p3 0 1 0 1)", "color(display-p3 0deg 1 0)", "color(oklab 0.5 0 0)", "color(Display-P3 1 0 0)", "COLOR(srgb 1 0 0)", "color(srgb, 1, 0, 0)", "color(srgb 1 0 0 / none)",
   ];
   out.colors = inputs.map((input) => [input, colors.toCanonicalThemeColor(input), colors.themeColorToHex(input)]);
 
@@ -197,6 +203,64 @@ export function msg(first: any, ...values: Array<Record<string, unknown>>): any 
   });
   const numbered = ["Mine", "a".repeat(48), "東京の夜".repeat(12), `${"é".repeat(47)}x`, `${"a".repeat(45)}👩‍👩‍👧`, "Tokyo 東京 Night"];
   out.numbered = numbered.flatMap((label) => [" (1)", " 12"].map((suffix) => [label, suffix, imports.numberedThemeName(label, suffix)]));
+
+  // VS Code theme files, read as the dialog reads them.
+  const vs = (more) => JSON.stringify({ name: "Night", type: "dark", colors: { "editor.background": "#101418" }, ...more });
+  const rich = {
+    "editor.background": "#1e1e2e", "editor.foreground": "#cdd6f4", "foreground": "#cdd6f4", "descriptionForeground": "#a6adc8",
+    "focusBorder": "#cba6f7", "button.background": "#cba6f7", "button.foreground": "#11111b", "sideBar.background": "#181825",
+    "sideBar.foreground": "#cdd6f4", "sideBar.border": "#00000000", "terminal.background": "#1e1e2e", "terminal.foreground": "#cdd6f4",
+    "terminalCursor.foreground": "#f5e0dc", "editor.selectionBackground": "#9399b240", "input.background": "#313244",
+    "editorError.foreground": "#f38ba8", "editorWarning.foreground": "#fab387", "editorWidget.background": "#181825",
+    "menu.background": "#1e1e2e", "panel.border": "#585b70", "list.activeSelectionBackground": "#313244",
+    "list.hoverBackground": "#31324480", "textCodeBlock.background": "#181825", "editor.findMatchBackground": "#5e3f53",
+    "editor.findMatchHighlightBackground": "#3e5767", "input.placeholderForeground": "#cdd6f473", "scrollbarSlider.background": "#585b7080",
+  };
+  const tokens = [
+    { settings: { foreground: "#ffffff" } },
+    { scope: "comment", settings: { foreground: "#6c7086", fontStyle: "italic" } },
+    { scope: ["string", "constant.character.escape"], settings: { foreground: "#a6e3a1" } },
+    { scope: "keyword, storage.type, meta.x > y", settings: { foreground: "#cba6f7", fontStyle: "bold italic" } },
+    { scope: "keyword.control", settings: { fontStyle: "" } },
+    { scope: "constant", settings: { foreground: "#fab38780" } },
+    { scope: "constant.numeric", settings: { foreground: "color(display-p3 0.9 0.4 0.2 / 80%)" } },
+    { scope: "entity.name.function", settings: { foreground: "color(srgb 0.5 0.6 0.9)" } },
+    { scope: "markup.bold", settings: { fontStyle: "bold" } },
+    { scope: "variable", settings: { foreground: "#f00" } },
+    { scope: "variable.parameter", settings: { foreground: "nope" } },
+    7, { scope: "tag" },
+  ];
+  const sources = [
+    vs({}),
+    vs({ type: undefined }),
+    vs({ type: "light", colors: { "editor.background": "#ffffff" } }),
+    vs({ type: "hcLight", colors: { "editor.background": "#fdf6e3", "editor.foreground": "#586e75", "focusBorder": "#b58900" } }),
+    vs({ colors: rich, tokenColors: tokens }),
+    vs({ name: undefined, displayName: "catppuccin-mocha", colors: rich }),
+    vs({ name: "Dark", colors: rich }),
+    vs({ colors: { "editor.background": "#000000", "button.background": "#000000", "focusBorder": "#010101", "editorError.foreground": "#000000" } }),
+    vs({ colors: { "editorPane.background": "#777777", "foreground": "#787878", "editorWidget.background": "#346bf1" } }),
+    vs({ colors: { "editor.background": "color(display-p3 0.1 0.1 0.12)", "focusBorder": "#ff880020" } }),
+    vs({ colors: { "editor.foreground": "#ffffff" } }),
+    vs({ colors: { "editor.background": "red" } }),
+    vs({ include: "./base.json", colors: {} }),
+    vs({ include: "../../../../etc/passwd" }),
+    JSON.stringify({ tokenColors: [] }),
+    JSON.stringify({ tokenColors: [], colors: { "editor.background": "#202020" } }),
+    '// a comment\n{\n  /* another */ "name": "Loose // not one", "type": "dark",\n  "colors": { "editor.background": "#101010", },\n}\n',
+    '{"colors": {"editor.background": "#101010"}} x',
+    '{"colors": {"editor.background": "#101010",,}}',
+    '{"colors": {"editor.background": "#101010"} /* open',
+    '// only\n{"version": 1, "name": "Mine", "appearance": "dark", "colors": {"canvas": "#101010"}}',
+    '{"version": 1, "name": "Mine", "appearance": "dark", "colors": {"canvas": "#101010"},}',
+  ];
+  out.vscode = sources.map((source) => {
+    try {
+      return [source, written(imports.parseThemeImport(source)), null];
+    } catch (error) {
+      return [source, null, error instanceof SyntaxError ? "That theme file is not valid JSON." : error.message];
+    }
+  });
 
   const target = new URL("../../src/themes/", import.meta.url).pathname;
   mkdirSync(target, { recursive: true });
