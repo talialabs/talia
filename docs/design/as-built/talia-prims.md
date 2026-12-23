@@ -22,6 +22,9 @@ in stored data, and the injected sources of time and chance.
 - `js`: `trim*`, `utf16_len`, `slice`, case, `encodeURI(Component)`,
   `decodeURIComponent`. `collate`: `localeCompare` plain, `numeric`, and
   `sensitivity: "base"`.
+- `descriptors`: how many files the process may open. `raise` lifts the soft
+  limit, `give_back` returns the old one to a program that was just started
+  (Linux; elsewhere it keeps the larger one).
 
 ## What is missing
 

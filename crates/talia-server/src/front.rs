@@ -8,16 +8,17 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::handler::Handler;
 use axum::http::{HeaderValue, StatusCode, Version, header};
+use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any_service};
 use serde::Serialize;
-use talia_app::{App, PublicHost};
+use talia_app::{App, BodyDeadline, PublicHost};
 use talia_auth::SessionCheck;
-use talia_prims::Clock;
 use talia_store::MigrationProgress;
 use tokio::sync::watch;
 
-use crate::{deadline, tunnel};
+use crate::deadline::{self, Bodies};
+use crate::tunnel;
 
 #[derive(Clone)]
 pub enum Stage {
@@ -58,12 +59,11 @@ struct StartupStatus {
 #[derive(Clone)]
 struct Front {
     stage: watch::Receiver<Stage>,
-    /// Times the bodies of requests.
-    clock: Arc<dyn Clock>,
+    bodies: Bodies,
 }
 
-pub fn service(stage: watch::Receiver<Stage>, clock: Arc<dyn Clock>) -> Router {
-    let front = Front { stage, clock };
+pub(crate) fn service(stage: watch::Receiver<Stage>, bodies: Bodies) -> Router {
+    let front = Front { stage, bodies };
     Router::new().fallback(answer).with_state(front)
 }
 
@@ -87,14 +87,14 @@ async fn answer(State(front): State<Front>, request: Request) -> Response {
 }
 
 async fn answer_now(front: Front, request: Request) -> Response {
-    let Front { mut stage, clock } = front;
+    let Front { mut stage, bodies } = front;
     loop {
         let now = stage.borrow_and_update().clone();
         match now {
             Stage::Opening(migration) => return unavailable(&request, migration),
             Stage::Stopping => return unavailable(&request, None),
             Stage::Ready(app) => {
-                return deadline::within(&*clock, request, |request| app.call(request, ())).await;
+                return deadline::within(&bodies, request, |request| app.call(request, ())).await;
             }
             Stage::Starting => {
                 if stage.changed().await.is_err() {
@@ -178,7 +178,26 @@ pub fn routes(
     if let Some(fallback) = app.fallback.take() {
         router = router.fallback_service(fallback);
     }
+    let router = router.layer(from_fn_with_state(Arc::clone(sessions), who_asks));
     any_service(tunnel::told_apart(router, public))
+}
+
+/// While strangers hold all their connections, only somebody who is known is
+/// answered on one more. The web app's own files ask nobody who they are, so
+/// that is asked here: a page that is signed in still loads.
+async fn who_asks(
+    State(sessions): State<Arc<dyn SessionCheck>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let asked = request.extensions().get::<BodyDeadline>();
+    if !asked.is_some_and(BodyDeadline::crowded) {
+        return next.run(request).await;
+    }
+    let (parts, body) = request.into_parts();
+    // It vouches for a good one. The route says what it has to say to another.
+    let _ = sessions.authenticate(&parts).await;
+    next.run(Request::from_parts(parts, body)).await
 }
 
 /// The address a client on this machine uses, for a listener on `host`.
@@ -222,7 +241,7 @@ mod tests {
             .unwrap();
         let front = Front {
             stage: stage.clone(),
-            clock: Arc::new(talia_prims::ManualClock::at(0)),
+            bodies: Bodies::new(Arc::new(ManualClock::at(0)), 1),
         };
         let mut response = answer(State(front), request).await;
         let body = std::mem::take(response.body_mut());
@@ -297,7 +316,7 @@ mod tests {
         let (_stages, stage) = watch::channel(ready);
         let front = Front {
             stage,
-            clock: Arc::new(clock.clone()),
+            bodies: Bodies::new(Arc::new(clock.clone()), 1),
         };
 
         const CHUNK: usize = 9 * 1024 * 1024;

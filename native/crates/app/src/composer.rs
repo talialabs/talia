@@ -10,6 +10,7 @@ use talia_native_client::ways::{self, Files};
 
 use talia_native_client::requests::Reply;
 
+use crate::app::threads::Stage;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
@@ -76,6 +77,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(crate::clone_banner::view(look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
+        .children(crate::banners_view::lines(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))
         .children(queue_view::view(look, main))
         .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
@@ -268,7 +270,11 @@ fn action(look: &Look, main: &Main) -> El {
     // pressed all the same, and goes when they are up.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
     let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
-    let can = has_text && connected && !failed && held.is_none() && !main.sending_is_held();
+    // Nor before it is known whether the thread was started.
+    let asked = main.new_draft().map(|draft| &draft.stage);
+    let asked = matches!(asked, Some(Stage::Asked(_)));
+    let can = has_text && connected && !failed && held.is_none() && !asked;
+    let can = can && !main.sending_is_held();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {

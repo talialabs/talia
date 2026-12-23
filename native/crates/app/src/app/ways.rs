@@ -168,9 +168,11 @@ impl Main {
         };
         let text = self.drafts.remove(thread).unwrap_or_default();
         let (model, access) = self.take_changes(Some(&row));
+        let text = text.trim().to_owned();
         let message = Outgoing {
+            context: self.review_context(thread, &text),
             leave_plan: row.plan_mode,
-            text: text.trim().to_owned(),
+            text,
             queue,
             pictures: self.field.take(thread),
             files: self.take_files(thread),
@@ -323,7 +325,10 @@ impl Main {
             self.notify(Notice::error("Stash is full").text(why));
             return true;
         }
+        // The comments on a diff that the words link to go along, to whichever thread takes them.
+        let comments = self.linked_line_comments(&thread, &[&text]);
         let entry = Unsent {
+            comments,
             thread: self.new_id("stash"),
             written: Message {
                 text,
@@ -379,6 +384,8 @@ impl Main {
             };
             self.set_draft_words(&words);
         }
+        self.restore_line_comments(&thread, entry.comments);
+        self.mark_line_comments();
         for picture in &pictures {
             self.make_thumbnail(picture);
         }

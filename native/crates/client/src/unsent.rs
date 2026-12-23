@@ -13,9 +13,11 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::places::files::{File, Upload};
+use crate::review::Record;
 use crate::send::Picture;
 use crate::store::Store;
 use crate::threads::Ref;
@@ -40,6 +42,8 @@ pub struct Unsent {
     pub asked: Option<Message>,
     /// Messages on their way, which the server has not taken yet.
     pub sending: Vec<Message>,
+    /// The comments on a diff that the words of these messages link to.
+    pub comments: Vec<Record>,
     /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
     pub stashed: Option<Millis>,
 }
@@ -330,6 +334,10 @@ impl Shelf {
             }
             value.insert("sending".into(), sending.into());
         }
+        if !draft.comments.is_empty() {
+            let comments = serde_json::to_value(&draft.comments)?;
+            value.insert("comments".into(), comments);
+        }
         if let Some(at) = draft.stashed {
             value.insert("stashed".into(), at.into());
         }
@@ -401,6 +409,9 @@ impl Shelf {
             },
             asked,
             sending: sending.map(|one| self.read_message(one)).collect(),
+            comments: { value["comments"].as_array().into_iter().flatten() }
+                .filter_map(|one| Record::deserialize(one).ok())
+                .collect(),
             stashed: value["stashed"].as_i64(),
         })
     }
@@ -556,6 +567,12 @@ mod tests {
         one.written.files.push(file);
         one.model = Some(json!({"instanceId": "claude", "model": "opus"}));
         one.access = Some("full-access".into());
+        one.comments.push(Record {
+            context_id: "review-comment_c1".into(),
+            text: "Why here?".into(),
+            start_index: 3,
+            ..Record::default()
+        });
         let two = Unsent {
             thread: "two".into(),
             new: Some(New {
