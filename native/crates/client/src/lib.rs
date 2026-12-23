@@ -33,6 +33,7 @@ pub mod code_path;
 pub mod codex_setup;
 pub mod command_link;
 pub mod commands;
+pub mod comment_help;
 pub mod commits;
 pub mod connection;
 #[cfg(test)]
