@@ -360,6 +360,14 @@ fn a_subagents_row_has_a_card_under_a_resting_pointer_and_under_the_keys() {
         );
     }
     assert!(said.iter().any(|one| one.contains("5.5")), "{said:?}");
+    // How hard it thinks, and the sign that it was asked to answer fast.
+    assert!(said.iter().any(|one| one == "High"), "{said:?}");
+    let fast = |runtime: &Runtime<App>| {
+        (runtime.elements().iter()).any(|one| {
+            one.path.contains("agent-about") && one.label.as_deref() == Some("Fast mode on")
+        })
+    };
+    assert!(fast(&runtime));
     // The project of the thread above is not named.
     assert!(
         !said.iter().any(|one| one.starts_with("Project")),

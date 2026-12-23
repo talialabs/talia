@@ -5,6 +5,7 @@ use rune::{Color, El, Icon, Shadow, Tx, col, el, icon, row, text};
 use rune_kit::{HoverCard, Placement, Spinner};
 use talia_native_client::forks::lineage::Relation;
 use talia_native_client::thread::agent::{State as Doing, elapsed_compact};
+use talia_native_client::thread::agent_model::Speed;
 use talia_native_client::thread::panel::Target;
 use talia_native_client::time::Millis;
 
@@ -319,6 +320,13 @@ fn about(look: &Look, one: &Agent, card: Card, now: Millis) -> El {
         .child(icon(sign, 12.0).color(color))
         .child(text(card.word).font(TINY).color(color).grow(1.0))
         .children(took.map(|took| text(took).font(TINY).color(look.muted)));
+    let speed = card.speed.map(|speed| {
+        let (sign, words) = match speed {
+            Speed::Fast => (&icons::ZAP_ON, "Fast mode on"),
+            Speed::Ultrafast => (&icons::ULTRAFAST, "Ultrafast mode on"),
+        };
+        icon(sign, 12.0).color(look.muted).label(words)
+    });
     let model = row()
         .gap(8.0)
         .items_center()
@@ -327,10 +335,14 @@ fn about(look: &Look, one: &Agent, card: Card, now: Millis) -> El {
             text(card.model)
                 .font(TINY)
                 .color(look.muted)
-                .grow(1.0)
                 .min_w(0.0)
                 .truncate(),
-        );
+        )
+        .children(speed)
+        .children(card.effort.map(|effort| {
+            let effort = text(effort).font(TINY).color(look.muted);
+            effort.key("agent-effort")
+        }));
     let places = card.places.into_iter().map(|place| {
         let branch = place.starts_with("Branch: ");
         let sign = if branch {

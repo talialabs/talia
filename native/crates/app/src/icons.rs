@@ -22,6 +22,8 @@ icons! {
     ERASER r#"<path d="M9.25 2.75l4 4-6.5 6.5h-2l-2-2a1.4 1.4 0 0 1 0-2zM6 6l4 4M6.75 13.25h6.5"/>"#
     MONITOR_UP r#"<rect x="2" y="2.75" width="12" height="8.5" rx="1.5"/><path d="M8 9V5M6 6.75L8 4.75l2 2M5.75 13.75h4.5M8 11.25v2.5"/>"#
     ZAP r#"<path d="M9 1.75L3.25 9h4L7 14.25 12.75 7h-4z"/>"#
+    ZAP_ON r#"<path fill="currentColor" d="M9 1.75L3.25 9h4L7 14.25 12.75 7h-4z"/>"#
+    ULTRAFAST r#"<path fill="currentColor" opacity="0.4" d="M11.33 1.33L4.67 9.33h4.66l-.66 5.34 6.66-8h-4.66z"/><path fill="currentColor" d="M7.33 1.33L.67 9.33h4.66l-.66 5.34 6.66-8H6.67z"/>"#
     MIC r#"<rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.25"/>"#
     ARCHIVE_RESTORE r#"<rect x="2" y="2.750" width="12" height="3" rx=".75"/><path d="M3 5.750v6.250A1.25 1.25 0 0 0 4.250 13.250h1M13 5.750v6.250a1.25 1.25 0 0 1-1.25 1.250h-1M8 13.5V8.5M6 10.5l2-2 2 2"/>"#
     TRASH r#"<path d="M2.750 4.250h10.500M6 4.250v-1.5h4v1.5M4 4.250l.5 8.750a1 1 0 0 0 1 .95h5a1 1 0 0 0 1-.95l.5-8.750M6.5 7v4.25M9.5 7v4.25"/>"#

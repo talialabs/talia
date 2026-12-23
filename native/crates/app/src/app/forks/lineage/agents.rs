@@ -50,6 +50,9 @@ pub struct Agent {
 /// What the hover card of a row says beside its title and time (`SubagentTooltipContent`).
 pub struct Card {
     pub model: String,
+    /// The sign and the word of what it was asked to run with.
+    pub speed: Option<agent_model::Speed>,
+    pub effort: Option<String>,
     pub state: Doing,
     pub word: &'static str,
     /// Where it works, if that is not where this thread does.
@@ -322,17 +325,20 @@ impl Main {
         row: Option<&ThreadRow>,
         archived: Option<&Archived>,
     ) -> Card {
-        // What a thread of this app's was started with is that thread's, unless the record says.
-        let selection = record.model_selection.as_ref().or_else(|| {
-            let ours = row.filter(|row| row.runs_under.is_none());
-            ours.map(|row| &row.selection)
-                .or_else(|| archived.map(|one| &one.selection))
-        });
-        let instance = selection.map_or_else(
-            || record.provider_instance_id.as_deref().unwrap_or_default(),
-            |selection| selection.instance_id.as_str(),
-        );
-        let model = agent_model::hover_model(
+        // What the app's own subagent is set to is its thread's; a provider's says only what its
+        // record does (`LineageSubagentTooltip`).
+        let own = (record.origin == "app_owned")
+            .then(|| {
+                row.map(|row| &row.selection)
+                    .or_else(|| archived.map(|one| &one.selection))
+            })
+            .flatten();
+        let selection = own.or(record.model_selection.as_ref());
+        let instance = (own.map(|own| own.instance_id.as_str()))
+            .or(record.provider_instance_id.as_deref())
+            .or_else(|| selection.map(|selection| selection.instance_id.as_str()))
+            .unwrap_or_default();
+        let said = agent_model::hover(
             self.view.catalog.provider(instance),
             instance,
             record.model.as_deref().unwrap_or_default(),
@@ -358,7 +364,9 @@ impl Main {
             agent_model::elsewhere(place(own), there)
         });
         Card {
-            model,
+            model: said.model,
+            speed: said.speed,
+            effort: said.effort,
             state,
             word: agent_model::hover_state(state, record.status == "interrupted"),
             places,
