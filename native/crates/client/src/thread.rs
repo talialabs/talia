@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod agent_model;
+mod latest;
 mod limit;
 pub mod panel;
 pub mod task_line;
