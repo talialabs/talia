@@ -857,16 +857,20 @@ impl Shared {
         let reason = answer["stopReason"].as_str().unwrap_or("end_turn");
         let works = self.adapter.flavor.works_after_prompt();
         // Before anything is waited for: the watchdog is done with this prompt.
-        let ends_badly = {
+        let (ends_badly, stopped) = {
             let mut state = self.lock();
             let turn = state.turn.as_mut().filter(|turn| &turn.id == id);
-            turn.is_some_and(|turn| {
+            turn.map_or((false, false), |turn| {
                 turn.held.watched.answered(sequence);
                 let failed = reason == "error" || unfinished(reason).is_some();
-                turn.prompts == sequence && (turn.interrupted || failed)
+                let badly = turn.prompts == sequence && (turn.interrupted || failed);
+                (badly, turn.interrupted)
             })
         };
-        self.note_model(id).await;
+        // Stop has read the model already, and gives the turn little time to end.
+        if !stopped {
+            self.note_model(id).await;
+        }
         let fault = self.outcome(id, sequence, reason).await;
         if ends_badly {
             self.close_transcripts(id).await;
