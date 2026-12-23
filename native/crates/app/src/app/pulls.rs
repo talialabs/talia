@@ -486,6 +486,7 @@ impl Main {
     }
 
     pub(super) fn pulls_opened(&mut self) {
+        self.check_pull_session();
         self.pulls.menu = None;
         self.pulls.sub = None;
         // What was read is read again when the page is come back to.

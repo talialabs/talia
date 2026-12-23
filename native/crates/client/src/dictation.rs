@@ -8,6 +8,7 @@
 
 mod desk;
 mod insert;
+mod models;
 mod pcm;
 mod upload;
 
@@ -16,6 +17,7 @@ use std::sync::Arc;
 
 pub(crate) use desk::{Desk, Wires};
 pub use insert::{Change, Draft, change, commit};
+pub use models::{Change as ModelChange, Model, Models, NO_ANSWER};
 pub use pcm::{Capture, Heard as Captured, RATE, Resampler};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -96,6 +98,8 @@ pub struct Offer {
     pub engine: Option<Engine>,
     /// The providers it has a key for.
     pub keys: Vec<Provider>,
+    /// The server could write speech down, and has no model for it yet.
+    pub no_model: bool,
 }
 
 impl Offer {
@@ -148,6 +152,16 @@ pub enum Ask {
     },
     /// What the microphone heard next, one channel at [`RATE`].
     Audio { number: u64, samples: Arc<[f32]> },
+    /// The server's speech models; said again while one is on its way.
+    Models { number: u64 },
+    /// Changes one of them. Answered by [`Heard::Changed`]; how far a download is, is told as
+    /// [`Heard::Models`] with `watched`.
+    Model {
+        number: u64,
+        watched: u64,
+        change: ModelChange,
+        id: String,
+    },
     /// The recording is over: its words are wanted.
     Finish { number: u64 },
     /// The recording that could not be written down, once more.
@@ -159,6 +173,8 @@ pub enum Ask {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Heard {
     Offer(Result<Offer, String>),
+    Models(Result<Models, String>),
+    Changed(Result<(), String>),
     /// What a live transcription has so far.
     Partial {
         committed: String,

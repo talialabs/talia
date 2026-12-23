@@ -73,7 +73,7 @@ impl Main {
     }
 
     /// What is known of a step, for its row.
-    pub(super) fn side_step(&self, thread: &str, item: &str) -> Option<Arc<Detail>> {
+    pub(crate) fn side_step(&self, thread: &str, item: &str) -> Option<Arc<Detail>> {
         let chat = self.side_chat(thread)?;
         chat.steps.get(item).map(|(_, detail)| Arc::clone(detail))
     }

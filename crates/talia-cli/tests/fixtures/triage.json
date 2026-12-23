@@ -1,0 +1,403 @@
+{
+ "runs": [
+  {
+   "name": "none",
+   "agents": {},
+   "code": 0,
+   "stdout": "No supported agent CLI (claude, codex, agy) was found on this machine.\n\nThe triage prompt and machine context were written to:\n  <TOP>/base/userdata/triage/<session>/triage-playbook.md\n  <TOP>/base/userdata/triage/<session>/context.md\n\nPaste the prompt file into any coding agent to run triage by hand.\n",
+   "stderr": "",
+   "started": null
+  },
+  {
+   "name": "none with flags",
+   "agents": {},
+   "args": [
+    "--model",
+    "x"
+   ],
+   "code": 0,
+   "stdout": "No supported agent CLI (claude, codex, agy) was found on this machine.\n\nThe triage prompt and machine context were written to:\n  <TOP>/base/userdata/triage/<session>/triage-playbook.md\n  <TOP>/base/userdata/triage/<session>/context.md\n\nPaste the prompt file into any coding agent to run triage by hand.\n",
+   "stderr": "",
+   "started": null
+  },
+  {
+   "name": "not installed",
+   "agents": {
+    "claude": {}
+   },
+   "args": [
+    "--agent",
+    "antigravity"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "`agy` is not installed or was not found on PATH.\n",
+   "started": null
+  },
+  {
+   "name": "nothing installed",
+   "agents": {},
+   "args": [
+    "--agent",
+    "codex"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "`codex` is not installed or was not found on PATH.\n",
+   "started": null
+  },
+  {
+   "name": "claude",
+   "agents": {
+    "claude": {}
+   },
+   "code": 0,
+   "stdout": "Starting Claude Code. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\nclaude\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "codex with a model",
+   "agents": {
+    "codex": {}
+   },
+   "args": [
+    "--model",
+    "gpt 5"
+   ],
+   "code": 0,
+   "stdout": "Starting Codex. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\ncodex\n--model\ngpt 5\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "antigravity",
+   "agents": {
+    "agy": {}
+   },
+   "args": [
+    "--model",
+    "g"
+   ],
+   "code": 0,
+   "stdout": "Starting Antigravity. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\nagy\n--model\ng\n--prompt-interactive\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "a dash for a model",
+   "agents": {
+    "codex": {}
+   },
+   "args": [
+    "--model",
+    "-"
+   ],
+   "code": 0,
+   "stdout": "Starting Codex. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\ncodex\n--model\n-\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "a number below zero for a model",
+   "agents": {
+    "codex": {}
+   },
+   "args": [
+    "--model",
+    "-1.5"
+   ],
+   "code": 0,
+   "stdout": "Starting Codex. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\ncodex\n--model\n-1.5\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "a dashed model after =",
+   "agents": {
+    "claude": {}
+   },
+   "args": [
+    "--model=--yolo"
+   ],
+   "code": 0,
+   "stdout": "Starting Claude Code. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\nclaude\n--model\n--yolo\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "chosen of three",
+   "agents": {
+    "claude": {},
+    "codex": {},
+    "agy": {}
+   },
+   "args": [
+    "--agent",
+    "codex"
+   ],
+   "code": 0,
+   "stdout": "Starting Codex. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\ncodex\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "three and no terminal",
+   "agents": {
+    "claude": {},
+    "codex": {},
+    "agy": {}
+   },
+   "code": 1,
+   "stdout": "",
+   "stderr": "Multiple supported agent CLIs are installed and there is no terminal to ask which to use. Re-run with --agent claude, --agent codex, or --agent antigravity.\n",
+   "started": null
+  },
+  {
+   "name": "not executable",
+   "agents": {
+    "claude": {
+     "mode": 420
+    },
+    "codex": {}
+   },
+   "code": 0,
+   "stdout": "Starting Codex. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\ncodex\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "claude fails",
+   "agents": {
+    "claude": {
+     "code": 3
+    }
+   },
+   "code": 3,
+   "stdout": "Starting Claude Code. It will ask what went wrong.\n\n\nClaude Code exited with code 3.\n\nClaude Code keeps its state in <TOP>/home/.claude.\nIf that drive is out of space, free some up or set CLAUDE_CONFIG_DIR to a folder on another drive.\n\nThe triage prompt and machine context were written to:\n  <TOP>/base/userdata/triage/<session>/triage-playbook.md\n  <TOP>/base/userdata/triage/<session>/context.md\n\nTo retry, start `claude` yourself with any flags it suggested, or use any coding agent, and give it this prompt:\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\nclaude\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "codex fails with a folder of its own",
+   "agents": {
+    "codex": {
+     "code": 7
+    }
+   },
+   "env": {
+    "CODEX_HOME": "  /elsewhere/codex  "
+   },
+   "code": 7,
+   "stdout": "Starting Codex. It will ask what went wrong.\n\n\nCodex exited with code 7.\n\nCodex keeps its state in /elsewhere/codex.\nIf that drive is out of space, free some up or set CODEX_HOME to a folder on another drive.\n\nThe triage prompt and machine context were written to:\n  <TOP>/base/userdata/triage/<session>/triage-playbook.md\n  <TOP>/base/userdata/triage/<session>/context.md\n\nTo retry, start `codex` yourself with any flags it suggested, or use any coding agent, and give it this prompt:\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\ncodex\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "antigravity fails, blank folder",
+   "agents": {
+    "agy": {
+     "code": 1
+    }
+   },
+   "env": {
+    "GEMINI_HOME": " "
+   },
+   "code": 1,
+   "stdout": "Starting Antigravity. It will ask what went wrong.\n\n\nAntigravity exited with code 1.\n\nAntigravity keeps its state in <TOP>/home/.gemini.\nIf that drive is out of space, free some up or set GEMINI_HOME to a folder on another drive.\n\nThe triage prompt and machine context were written to:\n  <TOP>/base/userdata/triage/<session>/triage-playbook.md\n  <TOP>/base/userdata/triage/<session>/context.md\n\nTo retry, start `agy` yourself with any flags it suggested, or use any coding agent, and give it this prompt:\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\nagy\n--prompt-interactive\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "killed",
+   "agents": {
+    "claude": {
+     "signal": "KILL"
+    }
+   },
+   "code": 1,
+   "stdout": "Starting Claude Code. It will ask what went wrong.\n\n\nClaude Code exited with code 1.\n\nClaude Code keeps its state in <TOP>/home/.claude.\nIf that drive is out of space, free some up or set CLAUDE_CONFIG_DIR to a folder on another drive.\n\nThe triage prompt and machine context were written to:\n  <TOP>/base/userdata/triage/<session>/triage-playbook.md\n  <TOP>/base/userdata/triage/<session>/context.md\n\nTo retry, start `claude` yourself with any flags it suggested, or use any coding agent, and give it this prompt:\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\nclaude\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  }
+ ],
+ "refused": [
+  {
+   "args": [
+    "--model",
+    "-x"
+   ],
+   "code": 1,
+   "error": "Missing value for flag --model. Expected: string"
+  },
+  {
+   "args": [
+    "--model",
+    "--agent",
+    "claude"
+   ],
+   "code": 1,
+   "error": "Missing value for flag --model. Expected: string"
+  },
+  {
+   "args": [
+    "--model",
+    "-5x"
+   ],
+   "code": 1,
+   "error": "Missing value for flag --model. Expected: string"
+  },
+  {
+   "args": [
+    "--model"
+   ],
+   "code": 1,
+   "error": "Missing value for flag --model. Expected: string"
+  },
+  {
+   "args": [
+    "--agent",
+    "-x"
+   ],
+   "code": 1,
+   "error": "Missing value for flag --agent. Expected: claude | codex | antigravity"
+  }
+ ],
+ "servers": [
+  {
+   "file": null,
+   "line": "- Server process: not running (no server-runtime.json; the server may never have started here)"
+  },
+  {
+   "file": "",
+   "line": "- Server process: not running (no server-runtime.json; the server may never have started here)"
+  },
+  {
+   "file": "not JSON",
+   "line": "- Server process: not running (no server-runtime.json; the server may never have started here)"
+  },
+  {
+   "file": "{\"version\":1,\"pid\":1,\"port\":3773,\"origin\":\"http://127.0.0.1:3773\",\"startedAt\":\"t\"}",
+   "line": "- Server process: running (pid 1, http://127.0.0.1:3773, version not recorded)"
+  },
+  {
+   "file": "  {\"version\":1,\"pid\":1,\"port\":3773,\"origin\":\"http://127.0.0.1:3773\",\"startedAt\":\"t\",\"serverVersion\":\"1.2.3\",\"extra\":true}\n",
+   "line": "- Server process: running (pid 1, http://127.0.0.1:3773, version 1.2.3)"
+  },
+  {
+   "file": "{\"version\":1,\"pid\":2147483646,\"port\":3773,\"origin\":\"http://127.0.0.1:3773\",\"startedAt\":\"t\",\"serverVersion\":\"1.2.3\"}",
+   "line": "- Server process: not running (state file is stale: pid 2147483646 is dead; last origin http://127.0.0.1:3773, version 1.2.3)"
+  },
+  {
+   "file": "{\"version\":1,\"pid\":0,\"port\":3773,\"origin\":\"http://127.0.0.1:3773\",\"startedAt\":\"t\"}",
+   "line": "- Server process: not running (state file is stale: pid 0 is dead; last origin http://127.0.0.1:3773, version not recorded)"
+  },
+  {
+   "file": "{\"version\":2,\"pid\":1,\"port\":3773,\"origin\":\"http://127.0.0.1:3773\",\"startedAt\":\"t\"}",
+   "line": "- Server process: not running (no server-runtime.json; the server may never have started here)"
+  },
+  {
+   "file": "{\"version\":1,\"pid\":1,\"origin\":\"http://127.0.0.1:3773\",\"startedAt\":\"t\"}",
+   "line": "- Server process: not running (no server-runtime.json; the server may never have started here)"
+  },
+  {
+   "file": "{\"version\":1,\"pid\":1,\"port\":3773,\"origin\":\"http://127.0.0.1:3773\"}",
+   "line": "- Server process: not running (no server-runtime.json; the server may never have started here)"
+  }
+ ],
+ "menus": [
+  {
+   "answers": [
+    "1"
+   ],
+   "picked": "claude",
+   "said": "Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> "
+  },
+  {
+   "answers": [
+    " 2 "
+   ],
+   "picked": "codex",
+   "said": "Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> "
+  },
+  {
+   "answers": [
+    "3"
+   ],
+   "picked": "antigravity",
+   "said": "Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> "
+  },
+  {
+   "answers": [
+    "CLAUDE"
+   ],
+   "picked": "claude",
+   "said": "Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> "
+  },
+  {
+   "answers": [
+    "  Antigravity\t"
+   ],
+   "picked": "antigravity",
+   "said": "Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> "
+  },
+  {
+   "answers": [
+    "",
+    "4",
+    "0",
+    "01",
+    "claude code",
+    "codex"
+   ],
+   "picked": "codex",
+   "said": "Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> "
+  },
+  {
+   "answers": [
+    "9"
+   ],
+   "picked": null,
+   "said": "Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> \r\n"
+  },
+  {
+   "answers": [],
+   "picked": null,
+   "said": "Run triage with:\n  [1] Claude Code\n  [2] Codex\n  [3] Antigravity\n> \r\n"
+  }
+ ],
+ "help": [
+  {
+   "words": [
+    "triage"
+   ],
+   "text": "DESCRIPTION\n  Investigate a T3 Code problem on this machine with Claude Code, Codex, or Antigravity, and help file a good issue.\n\nUSAGE\n  t3 triage [flags]\n\nFLAGS\n  --base-dir string    Explicit T3 Code data directory; runtime state is stored under userdata (equivalent to T3CODE_HOME).\n  --agent choice       Agent CLI to use. Default: ask when multiple are installed. (choices: claude, codex, antigravity)\n  --model string       Model passed through to the agent CLI. Default: the agent's default.\n\nGLOBAL FLAGS\n  --help, -h                                                          Show help information\n  --version, -v                                                       Show version information\n  --wizard                                                            Start wizard mode for a command\n  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)\n  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)\n"
+  },
+  {
+   "words": [
+    "app"
+   ],
+   "text": "DESCRIPTION\n  Open a project in the running T3 Code desktop app.\n\nUSAGE\n  t3 app [flags] [<path>]\n\nARGUMENTS\n  path string    Project directory. Default: current directory. (optional)\n\nFLAGS\n  --base-dir string    Explicit T3 Code data directory; runtime state is stored under userdata (equivalent to T3CODE_HOME).\n\nGLOBAL FLAGS\n  --help, -h                                                          Show help information\n  --version, -v                                                       Show version information\n  --wizard                                                            Start wizard mode for a command\n  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)\n  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)\n"
+  },
+  {
+   "words": [
+    "feedback"
+   ],
+   "text": "DESCRIPTION\n  Send feedback about T3 Code to the T3 team. Set Agent feedback to Automatic in Settings > Maintenance to send from the CLI. To review a report first, ask your agent in a thread.\n\nUSAGE\n  t3 feedback <subcommand> [flags]\n\nFLAGS\n  --base-dir string      Explicit T3 Code data directory; runtime state is stored under userdata (equivalent to T3CODE_HOME).\n  --kind choice          What went wrong. (choices: bug, confusing, missing_capability, wrong_docs, other)\n  --subject string       The T3 tool name, t3 command such as `t3 thread send`, or `general`.\n  --expected string      What you expected.\n  --actual string        What happened instead.\n  --workaround string    What you did instead.\n\nGLOBAL FLAGS\n  --help, -h                                                          Show help information\n  --version, -v                                                       Show version information\n  --wizard                                                            Start wizard mode for a command\n  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)\n  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)\n\nSUBCOMMANDS\n  list    List recent feedback reports saved on this machine, newest first.\n"
+  },
+  {
+   "words": [
+    "workflow",
+    "list"
+   ],
+   "text": "DESCRIPTION\n  List workflow runs, newest first.\n\nUSAGE\n  t3 workflow list [flags]\n\nFLAGS\n  --base-dir string    Explicit T3 Code data directory; runtime state is stored under userdata (equivalent to T3CODE_HOME).\n  --status choice      Only runs in this state. A skipped run is listed only with `skipped`, unless another run invoked it. (choices: running, waiting, paused, completed, stopped, skipped, cancelled)\n  --tag string         Only runs their workflow tagged with this.\n  --subject string     Only runs about this: the web address of their subject, or a thread id.\n  --limit integer      List at most this many runs, 1 to 500. Says on stderr when more follow.\n  --before string      Only runs listed after this run id: pass the last run of a page.\n  --json               Print JSON instead of text.\n\nGLOBAL FLAGS\n  --help, -h                                                          Show help information\n  --version, -v                                                       Show version information\n  --wizard                                                            Start wizard mode for a command\n  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)\n  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)\n"
+  },
+  {
+   "words": [
+    "environment",
+    "link"
+   ],
+   "text": "DESCRIPTION\n  Link another T3 Code environment, so agents here can work there. It shows up there under Authorized clients in Settings → Sharing & access, where it can be revoked.\n\nUSAGE\n  t3 environment link [flags] [<url>]\n\nARGUMENTS\n  url string    Where the other environment answers: its T3 Connect, Tailscale, LAN or loopback address. (optional)\n\nFLAGS\n  --base-dir string        Explicit T3 Code data directory; runtime state is stored under userdata (equivalent to T3CODE_HOME).\n  --dev-url string         Dev web URL to proxy/redirect to (equivalent to VITE_DEV_SERVER_URL).\n  --url string             Another address for the same environment, tried after the first.\n  --pairing-code string    A pairing code from the other environment (`t3 pair` there).\n  --from string            Link several environments: a file with one `<url> <pairing-code>` per line, or - for stdin. Environments already linked are left as they are.\n  --access choice          What this environment's agents may do there: read-only, or the broadest runtime mode. (choices: read-only, approval-required, auto-accept-edits, auto, full-access)\n\nGLOBAL FLAGS\n  --help, -h                                                          Show help information\n  --version, -v                                                       Show version information\n  --wizard                                                            Start wizard mode for a command\n  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)\n  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)\n"
+  }
+ ]
+}

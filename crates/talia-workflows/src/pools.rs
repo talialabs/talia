@@ -324,9 +324,14 @@ impl Engine {
                 continue;
             }
             let at = self.now().format_iso();
-            runs::write(&self.store, &self.changes, &place.run_id, at, |run| {
-                run.resumed()
-            })
+            runs::write(
+                &self.store,
+                &self.changes,
+                self.hub.clone(),
+                &place.run_id,
+                at,
+                |run| run.resumed(),
+            )
             .await?;
             self.resume_later(place.run_id);
         }

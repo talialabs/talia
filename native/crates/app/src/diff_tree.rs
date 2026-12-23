@@ -12,6 +12,8 @@ use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 
 const NARROWEST: f32 = 160.0;
 const WIDEST: f32 = 560.0;
+/// The web app's key of the width that was dragged.
+pub(crate) const TREE_WIDTH: &str = "t3code:diff-file-tree-width";
 /// What it takes of the tab before it is dragged.
 const USUAL: f32 = 256.0;
 /// What is left of the tab for the diff, where there is room for both.
@@ -45,7 +47,11 @@ fn handle(look: &Look, at: f32) -> El {
                 return;
             }
             if let Some(main) = app.main_mut() {
-                main.changes.tree_width = Some((drag.data - drag.dx).clamp(NARROWEST, WIDEST));
+                let width = (drag.data - drag.dx).clamp(NARROWEST, WIDEST);
+                main.changes.tree_width = Some(width);
+                if drag.phase == Phase::Up {
+                    main.keep_preference(TREE_WIDTH, f64::from(width).into());
+                }
             }
         })
 }

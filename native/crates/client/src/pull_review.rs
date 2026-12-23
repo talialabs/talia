@@ -1,8 +1,12 @@
 //! What the pull requests page offers to do with one, and what it says of it: the web app's
 //! `pullRequestList.logic`, `canPerformPullRequestAction` and `usePullRequestActions`.
 
+use serde_json::Value;
+
 use crate::commits::pulls::Detail;
+use crate::commits::refusal_words;
 use crate::pull_list::Provider;
+use crate::{NOT_REACHED, Refusal};
 
 /// The actions a row may offer, by its state and what its forge can do
 /// (`pullRequestQuickActions`).
@@ -312,8 +316,66 @@ fn is_noise(detail: &str) -> bool {
     })
 }
 
+/// Whether a refusal leaves open if it was done: nothing came back, or what a server or a host
+/// says after the write may have reached it.
+#[must_use]
+pub fn unsure(refusal: &Refusal) -> bool {
+    if refusal.never_sent() {
+        return false;
+    }
+    let words = refusal_words(refusal);
+    // "HTTP 502", "HTTP 408".
+    let server_side = words.split("HTTP ").skip(1).any(|rest| {
+        let status: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        status
+            .parse()
+            .is_ok_and(|status: u16| status == 408 || (500..600).contains(&status))
+    });
+    refusal.tag == NOT_REACHED
+        || server_side
+        || words.starts_with("Could not reach")
+        || words.contains("timed out")
+        || words.contains("interrupted the request")
+}
+
+/// Whether this session may change anything on a forge: it needs `source-control:write`
+/// (`sessionGrantsScope`).
+#[must_use]
+pub fn may_write(session: &Value) -> bool {
+    const SCOPE: &str = "source-control:write";
+    let holds = |key: &str, scope: &str| {
+        let list = session[key].as_array();
+        list.is_some_and(|list| list.iter().any(|one| one == scope))
+    };
+    if session["authenticated"] != true {
+        return false;
+    }
+    if session["permissions"].is_array() {
+        return holds("permissions", SCOPE);
+    }
+    // A server without `permissions` gave it with the right to operate.
+    holds("scopes", SCOPE) || holds("scopes", "orchestration:operate")
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_may_have_been_done_is_told_from_what_was_not() {
+        let said = |tag: &str, text: &str| {
+            unsure(&Refusal {
+                tag: tag.to_owned(),
+                text: text.to_owned(),
+            })
+        };
+        assert!(said("X", "GitHub returned HTTP 502."));
+        assert!(said("X", "GitHub returned HTTP 408."));
+        assert!(said("", "The server interrupted the request."));
+        assert!(said("X", "Could not reach GitHub at github.com."));
+        assert!(said("X", "Forgejo API request timed out."));
+        assert!(!said("X", "GitHub returned HTTP 422."));
+        assert!(!said("X", "The head branch was modified."));
+    }
+
     use serde_json::Value;
 
     use super::*;

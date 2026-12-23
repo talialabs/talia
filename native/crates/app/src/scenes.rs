@@ -54,6 +54,7 @@ use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
 use crate::quotes_scenes;
+use crate::read_aloud_scenes;
 use crate::release_scenes;
 use crate::rest_scenes;
 use crate::rewind_scenes;
@@ -85,6 +86,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::glance_scenes::ALL,
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
+    crate::thread_groups_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
     crate::appearance_scenes::ALL,
@@ -102,6 +104,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
+    crate::codex_setup_scenes::ALL,
     crate::model_picker_scenes::ALL,
     crate::many_scenes::ALL,
     crate::project_setup_scenes::ALL,
@@ -263,6 +266,14 @@ const FIRST: &[(&str, Scene)] = &[
         dictation_scenes::settings(app, true)
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
+    ("speech-models", |app| dictation_scenes::models(app, false)),
+    ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
+    ("read-aloud-dark", |app| {
+        read_aloud_scenes::reading(app, true)
+    }),
+    ("read-aloud-settings", |app| {
+        read_aloud_scenes::settings(app, false)
+    }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -377,6 +388,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
     ("pull-watch", |app| pullwork_scenes::watch(app, false)),
     ("pull-preview", |app| pullwork_scenes::preview(app, false)),
+    ("publish-menu", |app| {
+        crate::publish_scenes::menu(app, false)
+    }),
+    ("publish", |app| crate::publish_scenes::form(app, false)),
+    ("publish-dark", |app| crate::publish_scenes::form(app, true)),
+    ("publish-done", |app| {
+        crate::publish_scenes::done(app, false)
+    }),
     ("pull-issues", |app| pullwork_scenes::issues(app, false)),
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
@@ -461,6 +480,14 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events", |app| events_scenes::happened(app, false)),
     ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-files", |app| events_scenes::files(app, false)),
+    ("events-files-dark", |app| events_scenes::files(app, true)),
+    ("events-file-open", |app| {
+        events_scenes::file_open(app, false)
+    }),
+    ("events-file-open-dark", |app| {
+        events_scenes::file_open(app, true)
+    }),
     ("events-running", |app| events_scenes::running(app, false)),
     ("events-running-dark", |app| {
         events_scenes::running(app, true)
@@ -687,6 +714,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),
     ("files-dark", |app| mentions(app, true, "Look at @sig")),
+    ("at", |app| mentions(app, false, "Look at @")),
+    ("at-dark", |app| mentions(app, true, "Look at @")),
+    ("references", |app| references(app, false)),
+    ("references-dark", |app| references(app, true)),
     ("commands", |app| mentions(app, false, "/")),
     ("skills", |app| mentions(app, false, "$")),
     ("attached", |app| attached(app, false)),
@@ -830,7 +861,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
 }
 
 /// A thread whose checkout has two changed files.
-fn git(app: &mut App, dark: bool) {
+pub(crate) fn git(app: &mut App, dark: bool) {
     let items = vec![answer("answer", "r1", "The signal now starts at once.")];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
     let file = |path: &str, insertions: u64, deletions: u64| serde_json::json!({"path": path, "insertions": insertions, "deletions": deletions});
@@ -1263,6 +1294,42 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
         ]}));
         main.heard(Event::Answered { number, answer });
     }
+}
+
+/// `#` in the message field: the project's pull requests, then the threads.
+fn references(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut shell = (*main.view.shell).clone();
+    for project in &mut shell.projects {
+        if project.id == "p1" {
+            let identity = crate::app::links::identity("github", "github.com/harbour/lighthouse");
+            Arc::make_mut(project).repository_identity = Some(identity);
+        }
+    }
+    main.view.shell = Arc::new(shell);
+    main.draft = TextEdit::new("Follow on from #");
+    main.draft.focused = true;
+    main.typed(NOW);
+    let pull = |number: u32, title: &str, state: &str, draft: bool| {
+        serde_json::json!({
+            "projectId": "p1", "host": "github.com", "repository": "harbour/lighthouse",
+            "number": number, "title": title, "state": state, "isDraft": draft,
+            "url": format!("https://github.com/harbour/lighthouse/pull/{number}"),
+            "headBranch": "feat/lamp", "baseBranch": "main",
+            "updatedAt": format!("2026-03-{:02}T10:00:00.000Z", number % 28),
+        })
+    };
+    let entries = [
+        pull(44, "Keep the lamp's state on disk", "open", false),
+        pull(41, "Count the fog signal in seconds", "open", true),
+        pull(38, "Start the signal on time", "merged", false),
+        pull(35, "A second lamp", "closed", false),
+    ];
+    let listing = serde_json::json!({"entries": entries, "providers": []});
+    answer_call(main, "pullRequests.list", listing);
 }
 
 /// The dialog that adds a project: where from, or a folder being browsed.

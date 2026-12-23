@@ -49,8 +49,9 @@ pub(crate) fn project_file(project_root: &Path) -> Option<talia_git::ProjectRepo
     talia_git::project_repositories(&text)
 }
 
-/// The repositories inside the project folder now.
-fn discovered(root: &Path) -> Vec<(PathBuf, String)> {
+/// The repositories inside the project folder now, and the first place that
+/// could not be looked at.
+fn discovered(root: &Path) -> (Vec<(PathBuf, String)>, Option<PathBuf>) {
     let ignored: Vec<PathBuf> = project_file(root)
         .map(|file| file.ignored)
         .unwrap_or_default()
@@ -60,13 +61,15 @@ fn discovered(root: &Path) -> Vec<(PathBuf, String)> {
     let is_ignored = |folder: &Path| ignored.iter().any(|it| folder.starts_with(it));
     // Everything the scan could find would be dropped.
     if is_ignored(root) {
-        return Vec::new();
+        return (Vec::new(), None);
     }
-    let Ok(found) = scan::scan(root) else {
-        return Vec::new();
+    let mut unread = scan::Unread::default();
+    // Uncapped: what is dropped below must not use up the room.
+    let Ok(found) = scan::scan_all(root, &mut unread) else {
+        return (Vec::new(), Some(root.to_owned()));
     };
     let real_root = scan::real(root);
-    found
+    let inside = found
         .folders
         .into_iter()
         .filter(|folder| folder.is_repository && !is_ignored(&folder.path))
@@ -77,10 +80,11 @@ fn discovered(root: &Path) -> Vec<(PathBuf, String)> {
             let git = std::fs::metadata(folder.path.join(".git"));
             real != real_root
                 && real.starts_with(&real_root)
-                && git.is_ok_and(|git| scan::owns_history(&folder.path, &git))
+                && git.is_ok_and(|git| scan::owns_history(&folder.path, &git, &mut unread))
         })
         .map(|folder| (folder.path, folder.name))
-        .collect()
+        .collect();
+    (inside, unread.0.into_iter().find(|it| !is_ignored(it)))
 }
 
 fn tracked(path: String, name: String, found: bool) -> Option<ProjectTrackedFolder> {
@@ -96,9 +100,8 @@ fn tracked(path: String, name: String, found: bool) -> Option<ProjectTrackedFold
 pub async fn discover_folders(project_root: &str) -> Vec<ProjectTrackedFolder> {
     let root = PathBuf::from(project_root);
     let found = tokio::task::spawn_blocking(move || discovered(&root));
+    let (found, _) = found.await.unwrap_or_default();
     found
-        .await
-        .unwrap_or_default()
         .into_iter()
         .filter_map(|(path, name)| tracked(path.to_string_lossy().into_owned(), name, true))
         .collect()
@@ -127,6 +130,37 @@ pub async fn project_folders(
     stored: Vec<ProjectTrackedFolder>,
 ) -> Vec<ProjectTrackedFolder> {
     merge_project_folders(discover_folders(project_root).await, stored)
+}
+
+/// A project's folder could not be looked through; it names where.
+#[derive(Debug, thiserror::Error)]
+#[error("Could not look for repositories in {}.", .0.display())]
+pub struct Unscanned(pub PathBuf);
+
+/// As [`project_folders`], the path and name of every one: none is left out
+/// for the number of them, and a place that cannot be looked at is an error.
+/// For what must not miss a repository, such as moving a thread away.
+pub async fn every_project_folder(
+    project_root: &str,
+    stored: Vec<ProjectTrackedFolder>,
+) -> Result<Vec<(PathBuf, String)>, Unscanned> {
+    let root = PathBuf::from(project_root);
+    let found = tokio::task::spawn_blocking({
+        let root = root.clone();
+        move || discovered(&root)
+    });
+    let (mut folders, unread) = found.await.map_err(|_| Unscanned(root))?;
+    if let Some(unread) = unread {
+        return Err(Unscanned(unread));
+    }
+    let known: HashSet<PathBuf> = folders.iter().map(|(path, _)| path.clone()).collect();
+    let added = stored
+        .into_iter()
+        .filter(|folder| folder.discovered != Some(Some(true)))
+        .map(|folder| (PathBuf::from(folder.path.as_str()), folder.name.to_string()))
+        .filter(|(path, _)| !known.contains(path));
+    folders.extend(added);
+    Ok(folders)
 }
 
 impl Services {

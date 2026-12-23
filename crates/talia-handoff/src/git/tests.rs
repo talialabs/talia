@@ -14,6 +14,8 @@ use talia_kernel::testing::CountingUuids;
 use talia_model::Thread;
 use tokio_util::sync::CancellationToken;
 
+mod filters;
+mod further;
 mod submodules;
 
 use super::apply::{ApplyRequest, apply_in};

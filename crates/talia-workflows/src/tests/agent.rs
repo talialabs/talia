@@ -28,7 +28,7 @@ use crate::store;
 use crate::turns::Agents;
 
 /// An agent asked for a result, whose failure the body takes or not.
-const REVIEW: &str = r#"import { appendFileSync } from "node:fs";
+pub(super) const REVIEW: &str = r#"import { appendFileSync } from "node:fs";
 const { workflow, agent } = T3;
 export default workflow(
   "t",
@@ -45,13 +45,13 @@ export default workflow(
 );
 "#;
 
-struct Fake {
+pub(super) struct Fake {
     threads: Mutex<FakeReads>,
     /// Every launch asked for: the command and the thread it was asked under.
-    launches: Mutex<Vec<(String, String)>>,
+    pub(super) launches: Mutex<Vec<(String, String)>>,
     commands: Mutex<Vec<Value>>,
     /// A launch is answered once this is `true`.
-    answering: watch::Sender<bool>,
+    pub(super) answering: watch::Sender<bool>,
     /// The next launch is never answered: the server it was asked of dies
     /// first.
     dies: AtomicBool,
@@ -80,7 +80,7 @@ fn run_json(thread: &str, ordinal: u64, message: &str, status: &str) -> Value {
 }
 
 impl Fake {
-    fn new() -> Arc<Self> {
+    pub(super) fn new() -> Arc<Self> {
         Arc::new(Self {
             threads: Mutex::new(FakeReads {
                 threads: HashMap::new(),
@@ -136,7 +136,7 @@ impl Fake {
     }
 
     /// Ends the run `ordinal` of the thread as `status`, with `output` submitted.
-    fn end(&self, thread: &str, ordinal: u64, status: &str, output: Option<Value>) {
+    pub(super) fn end(&self, thread: &str, ordinal: u64, status: &str, output: Option<Value>) {
         let mut reads = self.threads.lock().unwrap();
         let records = reads
             .threads
@@ -166,7 +166,7 @@ impl Fake {
     }
 
     /// The thread the step made.
-    fn made(&self) -> String {
+    pub(super) fn made(&self) -> String {
         self.launches.lock().unwrap()[0].1.clone()
     }
 
@@ -320,7 +320,7 @@ impl SettingsReader for On {
 }
 
 /// A world whose agent steps act on `fake`.
-async fn with_agents(source: &str, fake: &Arc<Fake>) -> Option<World> {
+pub(super) async fn with_agents(source: &str, fake: &Arc<Fake>) -> Option<World> {
     let mut world = world_of(source).await?;
     world.outside.settings = Some(Arc::new(On));
     world.outside.agents = Some(fake.agents());

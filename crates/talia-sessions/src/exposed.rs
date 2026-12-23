@@ -225,6 +225,9 @@ impl SessionRuntime for Exposed {
     async fn viewed_idle_invalidated(&self) {
         self.runtime().viewed_idle_invalidated().await;
     }
+    fn is_usage_login_current(&self, retry: Option<(&str, &str)>) -> Option<bool> {
+        self.runtime().is_usage_login_current(retry)
+    }
     fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
         self.runtime().model_context_window(selection)
     }
