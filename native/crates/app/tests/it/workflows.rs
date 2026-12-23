@@ -12,6 +12,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store, sett
 use talia_native_testing::{Home, Server, call};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
+use crate::one_list::{pair_both, started};
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, scene_timed, settle};
@@ -561,6 +562,51 @@ fn a_real_servers_run_is_followed_to_where_it_pauses() {
     });
     assert!(!home.path().join("base/workflows/tides.ts").exists());
     drop(server);
+}
+
+#[test]
+fn another_servers_runs_are_picked_on_the_page() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let serve = |home: &Home, thread: &str, title: &str| {
+        tokio.block_on(async {
+            let server = Server::start(home, 0).await;
+            let session = server.pair().await;
+            server.create_project(home, &session).await;
+            server.create_thread(&session, thread, title).await;
+            let on = settings::patch("workflowsEnabled", true.into());
+            call(&session, settings::UPDATE, &on).await;
+            let link = server.new_pairing_url(&session).await;
+            (server, link)
+        })
+    };
+    let (a, link_a) = serve(&first, "one", "First thread");
+    let (b, link_b) = serve(&second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "the button of workflows", |runtime| {
+        runtime.find("open-workflows").is_some()
+    });
+    runtime.click("open-workflows");
+    until(&mut runtime, "the picker of servers", |runtime| {
+        runtime.find("workflows-server").is_some()
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
+    click(&mut runtime, "workflows-server");
+    let other = (runtime.elements().into_iter())
+        .find(|one| one.role == "option" && one.path.contains(&id_a))
+        .expect("the other server");
+    click(&mut runtime, &other.path);
+    until(&mut runtime, "its page", |runtime| {
+        runtime.state.machines.current.as_ref() == Some(&id_a)
+            && main_of(runtime).workflows().is_some()
+    });
+    assert_eq!(main_of(&runtime).page(), Some(Page::Workflows));
+    // The server that was left no longer follows its list.
+    let left = runtime.state.machines.parked(&id_b).expect("kept");
+    assert_eq!(left.page(), None);
+    drop((a, b));
 }
 
 #[test]

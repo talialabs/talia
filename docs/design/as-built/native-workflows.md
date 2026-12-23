@@ -42,9 +42,17 @@ Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure ru
 - The question before quitting or closing names each unsaved file and its server, and brings the
   window back first (not tried on a hidden window: headless has none).
 
+## Other servers
+
+The header of the runs has an "Environment" picker once another connected server has workflows on.
+Choosing one brings that server to the front with its workflows page (the app shows one server at a
+time), so a run's threads open where they live. The page that is left stops following its list.
+
 ## What is missing
 
-- Runs of linked environments, and opening their threads.
+- "All servers" in the definitions view, and picking a server there.
+- The way to the page is offered only when the server in front has workflows on (the web app offers
+  it when any connected one has).
 
 ## Tests
 

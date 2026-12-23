@@ -1261,6 +1261,6 @@ Missing:
 A run's linked issue, pull request or thread opens beside it on the page, the
 problems of a definition are marked at their lines, a workflow's own thread
 opens with "Workflow started" and its plan in place of the script, and a kind
-filter that hides every question says so. Details are in
-[native-workflows.md](native-workflows.md); runs of linked environments are not
-shown yet.
+filter that hides every question says so. The runs of another connected server
+are picked in the page's header. Details are in
+[native-workflows.md](native-workflows.md).

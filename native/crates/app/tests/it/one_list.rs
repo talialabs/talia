@@ -16,7 +16,7 @@ use crate::server::{now, until};
 use crate::threads::{choose, git, right_click, wait_out_a_double_click};
 use crate::{FRAME, enter, settle};
 
-fn started(store: &Store) -> Runtime<App> {
+pub(crate) fn started(store: &Store) -> Runtime<App> {
     let host = host_with(store.clone(), now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
@@ -41,7 +41,7 @@ fn serve(
 }
 
 /// Pairs the app with both, the second one last, and returns their environments.
-fn pair_both(store: &Store, link_a: &str, link_b: &str) -> (String, String) {
+pub(crate) fn pair_both(store: &Store, link_a: &str, link_b: &str) -> (String, String) {
     let mut runtime = started(store);
     runtime.click("link");
     enter(&mut runtime, link_a);
