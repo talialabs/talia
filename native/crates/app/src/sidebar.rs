@@ -311,7 +311,13 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
                         thread.section as u8,
                         thread.pinned,
-                        (thread.settled, thread.retitling, snoozable, held),
+                        (
+                            thread.settled,
+                            thread.retitling,
+                            snoozable,
+                            held,
+                            glance::woke(thread),
+                        ),
                         it.server.as_ref(),
                         one_line,
                         chosen,
@@ -695,9 +701,15 @@ fn card(
 fn actions(look: &Look, server: &Arc<str>, thread: &ThreadRow, snoozable: bool) -> El {
     let (id, of) = (thread.id.clone(), Arc::clone(server));
     let snooze = snoozable.then(|| {
-        small(look, "row-snooze", "Snooze thread")
+        // While it says that it woke, the clock is the alarm, and its menu puts that away.
+        let (words, sign, color) = if glance::woke(thread) {
+            ("Woke from snooze", &icons::ALARM, look.working)
+        } else {
+            ("Snooze thread", &icons::CLOCK, look.muted)
+        };
+        small(look, "row-snooze", words)
             .w(20.0)
-            .child(icon(&icons::CLOCK, 12.0).color(look.muted))
+            .child(icon(sign, 12.0).color(color))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 // From the keyboard there is no point to open at: beside the list's head.
                 let at = tx

@@ -657,6 +657,23 @@ fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
     assert!(runtime.find("Snoozed").is_none());
     assert_eq!(row(&runtime).map(|row| row.state), Some(ThreadState::Woke));
     assert!(said(&runtime, "Woke"));
+
+    // The clock of its row says so too, and puts the word away.
+    press_on_row(&mut runtime, "t1", "Woke from snooze");
+    choose(&mut runtime, "Dismiss Woke notification");
+    let visit = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.payload["type"] == "thread.visit" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        });
+    let visit = visit.expect("the thread is told as seen");
+    assert_eq!(visit["threadId"], "t1");
+    let at = visit["visitedAt"].as_str().and_then(millis);
+    assert!(at >= Some(scenes::NOW), "{visit}");
 }
 
 /// Presses the button of `thread`'s row that is called `words`.
