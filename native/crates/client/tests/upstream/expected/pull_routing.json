@@ -1,0 +1,4856 @@
+[
+ {
+  "name": "one machine: nothing is routed",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.detail",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.detail",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "projectId": "project-desk",
+       "projectTitle": "at desk",
+       "workspaceRoot": "/w/desk",
+       "state": "open",
+       "isDraft": false,
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "project-desk",
+      "projectTitle": "at desk",
+      "workspaceRoot": "/w/desk",
+      "state": "open",
+      "isDraft": false,
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right."
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "sharing off: every call goes where it went",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "off",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "off",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.detail",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.detail",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "projectId": "project-desk",
+       "projectTitle": "at desk",
+       "workspaceRoot": "/w/desk",
+       "state": "open",
+       "isDraft": false,
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "project-desk",
+      "projectTitle": "at desk",
+      "workspaceRoot": "/w/desk",
+      "state": "open",
+      "isDraft": false,
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right."
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a read goes to the other machine and comes back as the origin's",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.detail",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.detail",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "projectId": "project-reef",
+       "projectTitle": "at reef",
+       "workspaceRoot": "/w/reef",
+       "state": "open",
+       "isDraft": false,
+       "from": "reef"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.reportState",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       },
+       "state": "open",
+       "isDraft": false
+      },
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "p1",
+      "projectTitle": "Widgets",
+      "workspaceRoot": "/w/desk",
+      "state": "open",
+      "isDraft": false,
+      "from": "reef"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "reef"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "reef"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.summary",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.summary",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "projectId": "project-reef",
+       "state": "merged",
+       "from": "reef"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.reportState",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       },
+       "state": "merged"
+      },
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "p1",
+      "state": "merged",
+      "from": "reef"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "reading needs both sides to allow it",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "off",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.detail",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.detail",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "projectId": "project-desk",
+       "projectTitle": "at desk",
+       "workspaceRoot": "/w/desk",
+       "state": "open",
+       "isDraft": false,
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "project-desk",
+      "projectTitle": "at desk",
+      "workspaceRoot": "/w/desk",
+      "state": "open",
+      "isDraft": false,
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a machine on this computer is asked first, then the others, then the origin",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "peak",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "peak",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "peak",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "activity",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "activity",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "an origin on this computer answers its own read",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "http://127.0.0.1:3773",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "activity",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "reef"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "reef"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "writing needs read and act on the origin",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right."
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "writing needs read and act on the other machine",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right."
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a write of a distant origin goes to it before another distant machine",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a write goes to the machine on this computer first",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://[::1]:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "reef"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "reef"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.runAction",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "action": "close"
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.runAction",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "action": "close",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "projectId": "project-reef",
+       "state": "closed",
+       "from": "reef"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.reportState",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       },
+       "state": "closed"
+      },
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "p1",
+      "state": "closed",
+      "from": "reef"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a write of an origin on this computer goes to it first",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "http://127.0.0.1:3773",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "another account on the other machine: not used",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-2",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-2",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-2",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "another provider on the other machine: not used",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "gitlab",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "another host on the other machine: not used",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "ghe.example.net",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "an origin that cannot say its account keeps the call as it was",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "routing",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right."
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "routing",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "an origin whose account does not come in time keeps the call as it was",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "hang": true
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right."
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "another machine that cannot say its account is passed over",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "peak",
+    "url": "https://peak.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "routingIdentity",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "peak",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "peak",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "peak"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "peak"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.filesViewed",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "hang": true
+     },
+     {
+      "machine": "peak",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "peak",
+      "method": "pullRequests.filesViewed",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "projectId": "project-peak",
+       "from": "peak"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "p1",
+      "from": "peak"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a write refused before it was sent goes to the next",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "routeIdentity",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "fail": {
+       "_tag": "EnvironmentRpcUnavailableError"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a write that failed otherwise is not sent again",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "comment",
+       "detail": "It said no."
+      }
+     }
+    ],
+    "result": {
+     "fail": {
+      "_tag": "PullRequestOperationError",
+      "operation": "comment",
+      "detail": "It said no."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a write whose last machine refused it says so",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "routeIdentity",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "routeIdentity",
+       "detail": "It said no."
+      }
+     }
+    ],
+    "result": {
+     "fail": {
+      "_tag": "PullRequestOperationError",
+      "operation": "routeIdentity",
+      "detail": "It said no."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a read that does not come in time goes to the next",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "hang": true
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "turned off: the very next call no longer goes there",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "reef"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "reef"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "set": {
+     "reef": "off"
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right."
+      },
+      "ok": {
+       "from": "desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "set": {
+     "reef": "read-write"
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "reef"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "reef"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "turned off while the accounts are asked",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "then": {
+       "permission": {
+        "reef": "off"
+       }
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "github.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "github.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "turned off while the other machine says its account",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "then": {
+       "permission": {
+        "desk": "off"
+       }
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "desk"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a machine whose address changed is no longer trusted",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true,
+    "movedFrom": "https://old.example.net"
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right."
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a machine that is not connected is left out",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": false,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right."
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a provider that cannot be shared is asked once",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "fail": {
+       "_tag": "PullRequestUnavailableError",
+       "reason": "provider-unsupported"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right."
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "checks go only to a machine that says it has them",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": false
+   },
+   {
+    "id": "peak",
+    "url": "https://peak.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.checks",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "peak",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "peak",
+      "method": "pullRequests.checks",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "projectId": "project-peak",
+       "from": "peak"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "p1",
+      "from": "peak"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "review guides and lists are not shared",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.reviewGuide",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.reviewGuide",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "projectId": "project-desk",
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "project-desk",
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.list",
+    "input": {
+     "state": "open"
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.list",
+      "input": {
+       "state": "open"
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.diff",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.diff",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "from": "desk"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "after a write, the machines that read it forget it",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "peak",
+    "url": "https://peak.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "reef"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "reef"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.comment",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "body": "Looks right."
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.comment",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "body": "Looks right.",
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "reef"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "reef"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.setLabels",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "labels": [
+      "bug"
+     ]
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.setLabels",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "labels": [
+        "bug"
+       ],
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "projectId": "project-reef",
+       "from": "reef"
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "p1",
+      "from": "reef"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "after files are marked seen, they are forgotten even when it failed",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "http://localhost:4100",
+    "permission": "read-write",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.filesViewed",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.filesViewed",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "projectId": "project-reef",
+       "from": "reef"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "projectId": "p1",
+      "from": "reef"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.setFilesViewed",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "paths": [
+      "a.ts"
+     ],
+     "viewed": true
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.setFilesViewed",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "paths": [
+        "a.ts"
+       ],
+       "viewed": true,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       },
+       "filesViewedOnly": true
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       },
+       "filesViewedOnly": true
+      },
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       },
+       "filesViewedOnly": true
+      },
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": null
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.setFilesViewed",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "paths": [
+      "a.ts"
+     ],
+     "viewed": false
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.setFilesViewed",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "paths": [
+        "a.ts"
+       ],
+       "viewed": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "setFilesViewed",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       },
+       "filesViewedOnly": true
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       },
+       "filesViewedOnly": true
+      },
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       },
+       "filesViewedOnly": true
+      },
+      "ok": null
+     }
+    ],
+    "result": {
+     "fail": {
+      "_tag": "PullRequestOperationError",
+      "operation": "setFilesViewed",
+      "detail": "It said no."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a refresh of the person reaches the machines that answered",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "reef"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "reef"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.invalidate",
+    "input": {
+     "reference": {
+      "projectId": "p1",
+      "repository": "Acme/Widgets",
+      "number": 7
+     }
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": null
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.invalidate",
+    "input": {},
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.invalidate",
+      "input": {},
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": null
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.invalidate",
+    "input": {
+     "reference": {
+      "projectId": "p1",
+      "repository": "Acme/Widgets",
+      "number": 9
+     }
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 9
+       }
+      },
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "a refresh after sharing is turned off stays with the origin",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.activity",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.activity",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "ok": {
+       "from": "reef"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "reef"
+     }
+    }
+   },
+   {
+    "origin": "desk",
+    "method": "pullRequests.invalidate",
+    "input": {
+     "reference": {
+      "projectId": "p1",
+      "repository": "Acme/Widgets",
+      "number": 7
+     }
+    },
+    "set": {
+     "reef": "off"
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.invalidate",
+      "input": {
+       "reference": {
+        "projectId": "p1",
+        "host": "GitHub.com",
+        "allowStale": false,
+        "repository": "Acme/Widgets",
+        "number": 7
+       }
+      },
+      "ok": null
+     }
+    ],
+    "result": {
+     "ok": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "when nobody answers afresh, the origin's own answer is shown",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.detail",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.detail",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "detail",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.detail",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "detail",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.detail",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "from": "desk-old"
+      }
+     }
+    ],
+    "result": {
+     "ok": {
+      "from": "desk-old"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a read that must be new fails instead",
+  "machines": [
+   {
+    "id": "desk",
+    "url": "https://desk.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   },
+   {
+    "id": "reef",
+    "url": "https://reef.example.net",
+    "permission": "read",
+    "connected": true,
+    "account": "acct-1",
+    "checks": true
+   }
+  ],
+  "steps": [
+   {
+    "origin": "desk",
+    "method": "pullRequests.summary",
+    "input": {
+     "projectId": "p1",
+     "repository": "Acme/Widgets",
+     "number": 7,
+     "allowStale": false
+    },
+    "calls": [
+     {
+      "machine": "desk",
+      "method": "pullRequests.routing",
+      "input": {
+       "projectId": "p1",
+       "allowStale": false,
+       "repository": "Acme/Widgets",
+       "number": 7
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "GitHub.com",
+       "provider": "github",
+       "viewer": "me",
+       "projectTitle": "Widgets",
+       "workspaceRoot": "/w/desk"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.routingIdentity",
+      "input": {
+       "host": "GitHub.com",
+       "repository": "Acme/Widgets"
+      },
+      "ok": {
+       "accountId": "acct-1",
+       "host": "github.com",
+       "provider": "github",
+       "viewer": "me"
+      }
+     },
+     {
+      "machine": "reef",
+      "method": "pullRequests.summary",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false,
+       "host": "GitHub.com",
+       "expectedAccountId": "acct-1"
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "summary",
+       "detail": "It said no."
+      }
+     },
+     {
+      "machine": "desk",
+      "method": "pullRequests.summary",
+      "input": {
+       "projectId": "p1",
+       "repository": "Acme/Widgets",
+       "number": 7,
+       "allowStale": false
+      },
+      "fail": {
+       "_tag": "PullRequestOperationError",
+       "operation": "summary",
+       "detail": "It said no."
+      }
+     }
+    ],
+    "result": {
+     "fail": {
+      "_tag": "PullRequestOperationError",
+      "operation": "summary",
+      "detail": "It said no."
+     }
+    }
+   }
+  ]
+ }
+]

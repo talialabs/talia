@@ -16,6 +16,10 @@ user's rules. It deletes only this server's own things, and all rules are off un
   `talia-vcs` behind the kernel's `WorktreeCleanup`; it asks here once more (`kept_since`) right before.
 - `files.rs`: files straight in `userdata/browser-artifacts`, and `*.log.N` and `*.ndjson.N` below `userdata/logs`,
   which includes the older parts of `talia.log`.
+- `logs.rs`: the current provider log of a deleted thread (`logs/provider/events.<thread>.log`) goes under the rule for
+  logs, once it is as old as the rule says. Only a thread's row that says it is deleted makes it go, never a row that is
+  missing; a file name that a live thread has too stays; and it is looked at again with the locks of its threads held,
+  parents first. A dry run counts the same files.
 - `snapshots.rs`: the undo snapshots of deleted threads, git refs and their rows, in every sweep and under no rule, as
   upstream. What keeps one is listed at its top with upstream's lines. It is not in the report, only in the log.
 - `TALIA_CLEANUP_DRY_RUN=1`: nothing of all this is deleted; the log and the report ("Would be removed: ...")
@@ -115,8 +119,9 @@ enough, in a folder that is no link and really inside the home, and the setting 
   or named, and in `scratch`. Nothing removes them. What the server moved out of the way has texts
   of its own, also beside a worktree that lies deeper: `.removing-*` (a removal) and `.replaced-*` (an undo, `talia-checkpoints.md`) can
   have files that are nowhere else. Upstream reports its own (`.t3-replaced-*`) as any other folder.
-- Not built: correcting a thread's stored branch, and removing the provider logs of deleted threads
-  (`talia-provider-logs` writes them, and they go after its own 14 days).
+- Not built: correcting a thread's stored branch.
+- `events._global.log` never goes with a thread, also when a deleted thread's id can name no file of its own and upstream
+  gives it that one.
 
 ## Proof
 
@@ -127,7 +132,8 @@ squash, pull requests, subagents) with a remote, without one and with one that d
 submodules and 26 folders of tasks under each of the three rules about local files; `tests/it/folders.rs`
 compares each reason and what is left, and names where talia keeps more. `tests/it/recorded.rs` cleans up a copy of a database and repository that upstream's server wrote (turns of
 parity's scripted `claude`, a fork, three deletions): the dry run counts what goes, the real run removes just that, and what
-is left is what upstream's own "Delete now" left. `tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in
+is left is what upstream's own "Delete now" left. `tests/upstream/logs.mjs` runs upstream's cleanup on made-up threads and their logs, and `tests/it/logs.rs` compares which
+files are left. `tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in
 both looks and on upstream's server (`--upstream`), so the page and the report's words are the same for it. There is
 no recording of upstream's sweep of worktrees: every other rule is compared with its code by reading only.
 

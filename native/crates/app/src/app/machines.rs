@@ -253,6 +253,8 @@ impl App {
             main.stop_reading();
             // A setting that was typed is for this server, not for the next one.
             main.commit_typed();
+            // A question about a profile's data is of this server: not asked over the next one.
+            main.leave_profile_question();
             main.keep_unsent();
             main.keep_pull_talk();
             main.drop_link_forms();
@@ -634,6 +636,8 @@ impl App {
     pub fn remove_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.removing = None;
         self.machines.said = None;
+        // Trust goes with the press, whatever comes of the removal: paired again meanwhile or not.
+        self.drop_pull_sharing(environment_id);
         let id = environment_id.to_owned();
         let removed = id.clone();
         let made = self.machines.times_paired(&id);
@@ -700,6 +704,8 @@ impl App {
             self.say(format!("Its drafts could not be removed: {error}"));
         }
         self.read_machines();
+        // Paired again it starts untrusted.
+        self.drop_pull_sharing(environment_id);
         self.removed_here(environment_id);
         self.start_here();
         self.sync_forwards();
@@ -809,6 +815,7 @@ impl Main {
         self.rewind.take_over(old.rewind);
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
         self.pull_edit.take_over(old.pull_edit);
+        self.pull_code.take_over(old.pull_code);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
         self.usage.take_over(old.usage);

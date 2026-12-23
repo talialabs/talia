@@ -40,6 +40,11 @@ export default {
   priority: 2,
   codex: true,
   covers: [],
+  // The adapter says the resume is over as it says anything else, and the server writes
+  // that from its own loop (ProviderSessionManager.ts `persistProviderSessionUpdate`)
+  // while the turn's start stores its batch (ProviderTurnStartService.ts). Upstream has
+  // written it before that batch and after it.
+  racing: { "provider-session.updated": "written by the session that opens again while the run's start stores its own events" },
   async run(t) {
     await t.connect();
     const until = async (read, what) => {
@@ -82,9 +87,11 @@ export default {
 
     // The command a held turn waits in: a turn that is only just running has not said
     // everything yet, and what a stop finds saved would be how fast the server is.
+    // Preparing the workspace is a running command too, before the turn: by its title
+    // alone, a stop that came then found upstream without a turn and talia with one.
     const holds = (runId) =>
       t.database(
-        "SELECT 1 FROM orchestration_v2_projection_turn_items i JOIN workflow_steps s ON s.thread_id = i.thread_id WHERE s.run_id = ? AND i.type = 'command_execution' AND i.status = 'running'",
+        "SELECT 1 FROM orchestration_v2_projection_turn_items i JOIN workflow_steps s ON s.thread_id = i.thread_id WHERE s.run_id = ? AND i.type = 'command_execution' AND i.status = 'running' AND i.payload_json LIKE '%sleep 600%'",
         runId,
       ).length > 0;
     const hold = async (key) => {

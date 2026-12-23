@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Makes the disk image that a person first installs the Mac app from: talia.app beside a link to
+# Applications, to be dragged there, as upstream's has it. Runs on a Mac.
+#
+#   mac-dmg <folder> <out.dmg>
+#   mac-dmg --check <folder> <image.dmg>
+#
+# <folder> is what `assemble mac-app` made: talia.app, VERSION, README.md and the licences, which go
+# into a folder of their own. The updates of the app come from the .zip and not from this.
+# --check opens an image and refuses it when anything in it is not what stands in <folder>, or when
+# it holds a path of somebody's machine or a secret. A new image is checked in the same way.
+set -euo pipefail
+tools=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+fail() { echo "mac-dmg: $*" >&2; exit 1; }
+make=true
+[ "${1:-}" != --check ] || { make=false; shift; }
+[ $# = 2 ] || { sed -n 2,11p "$0" >&2; exit 2; }
+folder=$1 out=$2
+papers="README and licences"
+version=$(sed -n 's/^release //p' "$folder/VERSION")
+[ -d "$folder/talia.app" ] && [ -n "$version" ] || fail "no talia.app of a release in $folder"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/image" "$work/image/$papers"
+find "$folder" -mindepth 1 -maxdepth 1 -type f -exec cp {} "$work/image/$papers/" \;
+
+if [ "$make" = true ]; then
+  ditto "$folder/talia.app" "$work/image/talia.app"
+  ln -s /Applications "$work/image/Applications"
+  rm -f "$out"
+  # hdiutil says "Resource busy" now and then, when the system looks at the new disk by itself.
+  for try in 1 2 3; do
+    hdiutil create -quiet -volname "talia $version" -srcfolder "$work/image" -fs HFS+ -format UDZO "$out" && break
+    rm -f "$out"
+    [ "$try" != 3 ] || fail "hdiutil made no image"
+    sleep 5
+  done
+fi
+hdiutil verify -quiet "$out"
+
+# What is in it is the app that was given, byte for byte and with its signature, its papers, and
+# nothing else, whether Finder shows it or not.
+disk=$work/disk
+mkdir "$disk"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$disk" "$out"
+trap 'hdiutil detach -quiet -force "$disk" || true; rm -rf "$work"' EXIT
+# macOS may leave its own list of changed names, .fseventsd, on any disk it had open for writing.
+there=$(cd "$disk" && find . -mindepth 1 -maxdepth 1 ! -name .fseventsd | LC_ALL=C sort)
+[ "$there" = "$(printf './%s\n' Applications "$papers" talia.app)" ] ||
+  fail "the image holds something else than Applications, $papers and talia.app:"$'\n'"$there"
+[ "$(readlink "$disk/Applications")" = /Applications ] || fail "Applications in the image leads elsewhere"
+diff -r "$folder/talia.app" "$disk/talia.app" || fail "the app in the image is not the one in $folder"
+codesign --verify --strict "$disk/talia.app"
+# `diff` looks through links.
+[ -d "$disk/$papers" ] && [ ! -L "$disk/$papers" ] && [ -z "$(find "$disk/$papers" -mindepth 1 ! -type f)" ] ||
+  fail "$papers in the image holds more than files"
+diff -r "$work/image/$papers" "$disk/$papers" || fail "$papers in the image are not those in $folder"
+"$tools/check-private" "$disk"

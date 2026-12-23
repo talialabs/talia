@@ -46,6 +46,8 @@ const SETTLE: Duration = Duration::from_millis(150);
 const RETRY: Duration = Duration::from_secs(1);
 /// serve-sim's messages to the viewer.
 const SCREEN_CONFIG: u64 = 0x82;
+/// serve-sim's answer to a command of the hinge.
+const CONTROL_REPLY: u64 = 0x90;
 const INPUT_ADMITTED: u64 = 0x83;
 
 /// Draws a picture (JPEG or PNG), turned clockwise by so many degrees, where the window shows it,
@@ -776,6 +778,14 @@ impl Heard {
             }
             Seen::Said(message) if self.framing == Framing::Tagged => {
                 let tag = message["tag"].as_u64();
+                if tag == Some(CONTROL_REPLY) {
+                    let mut value = message["value"].clone();
+                    if value.is_object() {
+                        value["type"] = "duo".into();
+                        said(&self.tell, value);
+                    }
+                    return;
+                }
                 if tag == Some(INPUT_ADMITTED) {
                     self.admitted.store(true, Ordering::Relaxed);
                 } else if tag == Some(SCREEN_CONFIG) {

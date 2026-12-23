@@ -407,7 +407,15 @@ pub fn rows_shown(
             diff,
         );
     }
-    if let Some(run) = latest.filter(|run| run.status == RunStatus::Running) {
+    // One the server makes before the cache runs out has a line of its own while it runs.
+    let ahead = |run: &str| {
+        { thread.items.iter() }.any(|item| {
+            item.run.as_deref() == Some(run)
+                && matches!(item.kind, Kind::Compaction { ahead: true, .. })
+        })
+    };
+    let worked = latest.filter(|run| run.status == RunStatus::Running && !ahead(&run.id));
+    if let Some(run) = worked {
         let warnings = take_warnings(&mut rows, &run.id);
         // It heads the turn: under the message that began it, above the work, as in the web app.
         let of_turn = |row: &Row| match row {
@@ -434,7 +442,16 @@ pub fn rows_shown(
     }
     // The working line speaks for a compaction until it is over.
     rows.retain(|row| {
-        let running = |item: &Item| matches!(item.kind, Kind::Compaction { running: true, .. });
+        let running = |item: &Item| {
+            matches!(
+                item.kind,
+                Kind::Compaction {
+                    running: true,
+                    ahead: false,
+                    ..
+                }
+            )
+        };
         !matches!(row, Row::Item(item) if running(item))
     });
     mark_answers(&mut rows, thread);
@@ -888,6 +905,7 @@ mod tests {
             origins: Arc::default(),
             stop: None,
             tasks: None,
+            resume: Default::default(),
             id: "t".into(),
             items: items.into(),
             runs: runs
@@ -1166,6 +1184,7 @@ mod tests {
         let compaction = |running: bool| {
             let kind = Kind::Compaction {
                 words: "Context compacted".into(),
+                ahead: false,
                 failure: None,
                 running,
             };

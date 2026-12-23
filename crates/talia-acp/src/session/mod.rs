@@ -7,8 +7,10 @@
 
 mod background;
 mod carried;
+mod client_terminals;
 mod emit;
 mod history;
+mod native;
 mod noticed;
 mod open;
 mod recovery;
@@ -16,6 +18,7 @@ mod requests;
 mod roster;
 mod selection;
 mod subagents;
+mod terminals;
 mod text;
 mod transcripts;
 mod turn;
@@ -23,6 +26,7 @@ mod turns;
 mod updates;
 mod watch;
 mod words;
+mod work;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -174,6 +178,8 @@ struct State {
     /// Whether the agent last said of the open session that it works
     /// (`rootForegroundWork`).
     foreground: Option<bool>,
+    /// What an agent that says its own work has said of it.
+    work: work::Work,
     turn: Option<Turn>,
     /// What the agent does beside and between the turns.
     background: background::Background,
@@ -194,7 +200,13 @@ struct State {
     /// The MCP servers each native session was last said to do without.
     skipped_servers: HashMap<String, String>,
     requests: IndexMap<RuntimeRequestId, requests::Request>,
+    /// What a steer or a Stop that waits on the agent hears from it.
+    waited: native::Waited,
     grants: requests::Grants,
+    /// The agent that runs was told that its commands are run for it.
+    offered_terminals: bool,
+    /// The threads of the native sessions that were opened for one.
+    owners: HashMap<String, ThreadId>,
     elicitations: u64,
 }
 
@@ -224,6 +236,9 @@ struct Shared {
     /// One reading of the subagents' records at a time: an older one never
     /// overwrites what a newer one wrote.
     draining: tokio::sync::Mutex<()>,
+    /// The commands the agent has run for it, if it can have that. Of the
+    /// session: they outlive a process of the agent only to be ended.
+    terminals: std::sync::OnceLock<Arc<crate::terminals::Terminals>>,
     /// Never locked while `state` is.
     rewrite: Mutex<Option<Box<dyn Rewrite>>>,
     /// The timer has to look again.
@@ -277,6 +292,7 @@ impl Listener for Ear {
 
     fn update(&self, runtime: &Arc<Runtime>, mut params: Object) -> Option<Later> {
         let shared = self.0.upgrade()?;
+        shared.resolve_terminals(&mut params);
         let kept = shared
             .rewritten(|rewrite| rewrite.update(&mut params))
             .unwrap_or(true);
@@ -348,6 +364,10 @@ impl Listener for Ear {
 impl Shared {
     /// The process of `runtime` is no more.
     fn gone(self: &Arc<Self>, runtime: &Arc<Runtime>) {
+        let live = self.runtime();
+        if live.is_some_and(|live| Arc::ptr_eq(&live, runtime)) {
+            tokio::spawn(self.end_terminals(false));
+        }
         self.update(|state, out, now| {
             if state
                 .runtime
@@ -483,6 +503,7 @@ impl Shared {
         });
         let shared = Arc::clone(self);
         match follow? {
+            Follow::Settle => Some(Box::pin(shared.settle_on_idle())),
             Follow::Look => Some(Box::pin(async move { shared.reconcile(true).await })),
             Follow::ReplyEnded { session, updates } => {
                 Some(Box::pin(shared.reply_ended(session, updates)))
