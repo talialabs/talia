@@ -136,6 +136,16 @@ impl Start {
         };
         let items = self.read(&[RecordField::TurnItems], filter).await?;
         let mut rows: Vec<Row> = items.turn_items.into_iter().filter_map(Row::of).collect();
+        // `historyWithPromptReference`
+        if let Some((message, reference)) = self.reference.get() {
+            for row in &mut rows {
+                if let TurnItem::UserMessage(item) = &mut row.item
+                    && item.message_id == *message
+                {
+                    item.text.clone_from(reference);
+                }
+            }
+        }
         rows.sort_by(|a, b| (a.ordinal, a.id.as_str()).cmp(&(b.ordinal, b.id.as_str())));
         Ok(rows)
     }
@@ -244,7 +254,9 @@ impl Start {
             handoffs.push(handoff);
         }
 
-        let budget = if handoffs.is_empty() || prompt.slash_command {
+        // A command carries none, but the agent's history can take it before.
+        let is_carried = self.injects_history() || !prompt.slash_command;
+        let budget = if handoffs.is_empty() || !is_carried {
             0
         } else {
             self.budget(loaded, &told, &covered, prompt).await?

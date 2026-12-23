@@ -52,7 +52,6 @@ Left out:
 | `ignoredFileListing`, `ignoredFileSearch` | built, but only used by "Add project to another machine", which needs a second linked server |
 | `textGeneratorUpdates`, `agentMcpServerUpdates`, `worktreesDirectory`, `projectWorktreeCleanup`, `settledWorktreeCleanup` | the setting is stored, nothing here acts on it (or not proven) |
 | `threadGroups` | a beta that is off; not tried |
-| `accessTokenRenewal`, `sessionKeyPairing` | for native clients; not tried |
 | `inlineMessageContext`, `serverResolvedCommandContext`, `runScopedThreadWait` | read only by old or native clients; not checked |
 | `fastWorktreeCheckout`, `windowsDrivePaths`, `desktopApp…` | other systems |
 
