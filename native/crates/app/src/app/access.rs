@@ -8,6 +8,10 @@
 //! A link's time counts from when this app heard of it, for as long as the server says it holds:
 //! the two clocks are not compared. The web app compares them.
 
+mod mcp_apps;
+
+pub use mcp_apps::{Choice, Gate, Step, Wizard};
+
 use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
@@ -68,6 +72,8 @@ enum Pending {
     RevokeLink(String),
     RevokeDevice(String),
     RevokeOthers,
+    /// The number of the dialog that asked.
+    Code(u64),
 }
 
 #[derive(Default)]
@@ -100,6 +106,7 @@ pub struct State {
     /// The address the links name, if the person chose one.
     address: Option<String>,
     dialog: Option<Dialog>,
+    wizard: Option<Wizard>,
     confirm: Option<Confirm>,
     revoking: HashSet<String>,
     revoking_others: bool,
@@ -125,7 +132,9 @@ impl App {
         } else {
             let title = match what {
                 "address" | "tailscale" => "Could not copy address",
-                "mcp" => "Could not copy the URL",
+                "mcp" | "mcp-url" => "Could not copy the URL",
+                "mcp-code" => "Could not copy the code",
+                _ if what.starts_with("mcp-") => "Could not copy",
                 _ if what.starts_with("code-") => "Could not copy pairing code",
                 _ => "Could not copy pairing URL",
             };
@@ -260,6 +269,13 @@ impl Main {
                 label,
                 scopes,
             } => self.link_answered(dialog, label, scopes, answer),
+            Pending::Code(asked) => {
+                let code = match answer {
+                    Ok(Reply::Code(code)) => Some(code),
+                    _ => None,
+                };
+                self.code_answered(asked, code);
+            }
             Pending::RevokeLink(id) => {
                 self.access.revoking.remove(&id);
                 match answer {
@@ -728,6 +744,7 @@ impl Main {
         let mut changed = false;
         if refused {
             changed = access.dialog.take().is_some() | access.confirm.take().is_some();
+            changed |= access.wizard.take().is_some();
             access.codes.clear();
             access.shared.clear();
             access.made.clear();
@@ -744,7 +761,8 @@ impl Main {
         if done {
             access.copied = None;
         }
-        changed || done || had != access.codes.len()
+        let had = had != access.codes.len();
+        self.code_tick(now) || changed || done || had
     }
 
     /// When the page changes by itself: a link's time runs down, a device was seen longer ago.
@@ -762,7 +780,9 @@ impl Main {
             })
             .min();
         let copied = self.access.copied.as_ref().map(|(_, until)| *until);
+        let code = self.code_runs().then_some(second);
         { links.map(|_| second).into_iter() }
+            .chain(code)
             .chain(seen)
             .chain(copied)
             .min()

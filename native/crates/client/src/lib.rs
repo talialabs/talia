@@ -49,6 +49,7 @@ mod js;
 pub mod keyboard;
 pub mod limits;
 pub mod machines;
+pub mod mcp_apps;
 pub mod model_names;
 pub mod network;
 pub mod notices;

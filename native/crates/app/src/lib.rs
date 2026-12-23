@@ -83,6 +83,7 @@ pub mod keys;
 pub mod kit;
 pub mod limits;
 pub mod look;
+mod mcp_apps_view;
 mod media;
 pub mod mentions;
 pub mod menu;

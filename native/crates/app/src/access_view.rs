@@ -51,14 +51,25 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) ->
     let (read, write) = (main.may(access::READ), main.may(access::WRITE));
     if read == Some(true) || write == Some(true) {
         let create = (write == Some(true)).then(|| {
-            button(
-                look,
-                "create-link",
-                "Create pairing link",
-                ButtonVariant::Contrast,
-                away,
-                Main::new_pairing_link,
-            )
+            row()
+                .key("pairing-actions")
+                .gap(8.0)
+                .child(button(
+                    look,
+                    "use-in-another-app",
+                    "Use in another app (MCP)",
+                    ButtonVariant::Neutral,
+                    false,
+                    Main::open_mcp_wizard,
+                ))
+                .child(button(
+                    look,
+                    "create-link",
+                    "Create pairing link",
+                    ButtonVariant::Contrast,
+                    away,
+                    Main::new_pairing_link,
+                ))
         });
         let others = (write == Some(true)).then(|| {
             // Only when the list says there is nobody else is there nothing to do.
@@ -610,6 +621,9 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
 // The dialogs, over the settings.
 
 pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+    if let Some(dialog) = crate::mcp_apps_view::dialog(look, main, window) {
+        return Some(dialog);
+    }
     if let Some(dialog) = main.pairing_dialog() {
         return Some(create(look, main, dialog, window));
     }
