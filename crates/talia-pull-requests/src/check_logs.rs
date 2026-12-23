@@ -117,9 +117,7 @@ impl Listing {
     /// The logs of the checks `input` asks about, from their ends.
     pub async fn check_logs(&self, input: &Value, checks: &[Value]) -> Result<Value, Value> {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
-            return self
-                .gitlab_check_logs(glab, &repository, input, checks)
-                .await;
+            return self.gitlab_check_logs(glab, &repository, input).await;
         }
         let repository = self.addressed(input).await?;
         let target = Target::new("checkLogs", repository, input).map_err(|no| no.0)?;
@@ -340,9 +338,7 @@ impl Listing {
     /// does.
     pub async fn rerun_checks(&self, input: &Value, checks: &[Value]) -> Result<Value, Value> {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
-            return self
-                .gitlab_rerun_checks(glab, &repository, input, checks)
-                .await;
+            return self.gitlab_rerun_checks(glab, &repository, input).await;
         }
         let repository = self.addressed(input).await?;
         let target = Target::new("rerunChecks", repository, input).map_err(|no| no.0)?;

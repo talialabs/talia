@@ -4,7 +4,7 @@
 
 import { Effect } from "./harness.mjs";
 import { writeExpected } from "./lib.mjs";
-import { answer, author, OPEN, PATH, request, serve } from "./gitlab_fake.mjs";
+import { answer, author, PATH, reference, request, serve } from "./gitlab.mjs";
 
 const head = "b".repeat(40);
 const base = "a".repeat(40);
@@ -70,7 +70,6 @@ const standIn = (over = () => undefined) => (args, stdin) => {
   return { id: 1 };
 };
 
-const reference = { provider: "gitlab", host: "gitlab.com", projectId: "app", repository: "acme/group/app", number: 4 };
 const on = (method, extra, over) => ({ method, input: { ...reference, ...extra }, over });
 const merged = (path, verb) => (verb === "GET" && path?.startsWith(`${PATH}/merge_requests/4`) && !/\/4\//.test(path) ? request(4, { state: "merged", merged_at: "2026-01-03T00:00:00.000Z", merge_commit_sha: "c".repeat(40), changes_count: "1" }) : undefined);
 const draft = (path, verb) => (verb === "GET" && path === `${PATH}/merge_requests/4` ? request(4, { draft: true, title: "Draft: Change 4", changes_count: "1" }) : undefined);
@@ -173,17 +172,18 @@ CASES.push(...JOBS.map((each) => ({ ...each, checked: true, input: { ...referenc
 
 const recorded = [];
 for (const test of CASES) {
-  const upstream = serve({ answering: standIn(test.over) });
+  const upstream = serve(standIn(test.over));
   let checks;
+  let before = [];
   if (test.checked) {
     const detail = await upstream.call((pullRequests) => pullRequests.detail(reference));
     checks = detail.ok.checks;
-    upstream.taken();
+    before = upstream.taken();
   }
   const said = await upstream.call((pullRequests) => pullRequests[test.method](test.input));
   const asked = upstream.taken();
   await upstream.dispose();
-  recorded.push({ name: test.name, method: test.method, input: test.input, ...(checks && { checks }), answer: said, asked, writes: writes(asked).map(({ args, stdin }) => ({ args, ...(stdin === undefined ? {} : { stdin }) })) });
+  recorded.push({ name: test.name, method: test.method, input: test.input, ...(checks && { checks }), answer: said, asked: [...before, ...asked], writes: writes(asked).map(({ args, stdin }) => ({ args, ...(stdin === undefined ? {} : { stdin }) })) });
   const failed = asked.filter((each) => each.reply.fail).map((each) => each.args.join(" "));
   console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 200) : JSON.stringify(said.ok).slice(0, 80), failed.length ? `FAILED ${failed}` : "", writes(asked).length);
 }
@@ -198,7 +198,7 @@ const paged = (path) => {
   return MANY.slice(from, from + size);
 };
 {
-  const upstream = serve({ answering: standIn(paged) });
+  const upstream = serve(standIn(paged));
   const pages = [];
   let input = { state: "open", limit: 2 };
   while (input) {
@@ -237,7 +237,7 @@ const paged = (path) => {
     set({ path: "a.ts", viewed: false }),
     read,
   ];
-  const upstream = serve({ answering: standIn(), viewed });
+  const upstream = serve(standIn(), { viewed });
   const steps = [];
   for (const step of STEPS) {
     const said = await upstream.call((pullRequests) => pullRequests[step.method](step.input));

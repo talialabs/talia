@@ -28,6 +28,7 @@ mod forgejo_page;
 pub mod github;
 mod gitlab;
 mod gitlab_act;
+mod gitlab_checks;
 mod gitlab_jobs;
 mod gitlab_page;
 mod gitlab_talk;

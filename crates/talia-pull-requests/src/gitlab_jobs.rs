@@ -1,5 +1,7 @@
 //! A pipeline job's log and running it again, for the agents' tools
-//! (`readCheckLogs` and `rerunChecks` of `GitLabPullRequestCli`).
+//! (`readCheckLogs` and `rerunChecks` of `GitLabPullRequestCli`). Only a build
+//! GitLab itself names has either: another system's status may link to a page
+//! that looks like one.
 
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
@@ -8,10 +10,14 @@ use crate::act::Refused;
 use crate::check_logs::{
     CHECK_LOG_MAX_BYTES, DEFAULT_CHECK_LOGS, DEFAULT_TAIL_LINES, selected, tail,
 };
+use crate::detail::ref_key;
 use crate::gitlab::{Glab, GlabError, encoded};
 use crate::gitlab_act::failed;
+use crate::gitlab_checks::check_rows;
 use crate::list::{Listing, Repository};
 
+/// How long the jobs a detail read named are taken for the page's.
+const JOBS_TTL_MS: i64 = 15_000;
 const NOT_A_JOB: &str = "This check does not identify a native GitLab job.";
 
 fn number(text: &str) -> Option<&str> {
@@ -19,28 +25,13 @@ fn number(text: &str) -> Option<&str> {
     (digits && !text.starts_with('0')).then_some(text)
 }
 
-/// The job a check is, as the API names it: from its `nativeId`
-/// (`<project>/<job>`), or from the page of the job on the repository's host.
-fn job_path(check: &Value, host: &str) -> Option<String> {
-    if let Some((project, job)) = check["nativeId"].as_str().and_then(|id| id.split_once('/')) {
-        return Some(format!(
-            "projects/{}/jobs/{}",
-            number(project)?,
-            number(job)?
-        ));
-    }
-    let url = url::Url::parse(check["url"].as_str()?).ok()?;
-    let on = match url.port() {
-        Some(port) => format!("{}:{port}", url.host_str()?),
-        None => url.host_str()?.to_owned(),
-    };
-    if !on.eq_ignore_ascii_case(host) {
-        return None;
-    }
-    let (project, job) = url.path().strip_prefix('/')?.split_once("/-/jobs/")?;
+/// The job a check is, as the API names it, from its `nativeId`
+/// (`<project>/<job>`).
+fn job_path(check: &Value) -> Option<String> {
+    let (project, job) = check["nativeId"].as_str()?.split_once('/')?;
     Some(format!(
         "projects/{}/jobs/{}",
-        encoded(project),
+        number(project)?,
         number(job)?
     ))
 }
@@ -54,16 +45,42 @@ fn of_the_job(error: GlabError, operation: &str) -> Result<String, Refused> {
 }
 
 impl Listing {
+    /// The merge request's checks with the job each build is, which a client
+    /// is not told: those the detail read just named, or read now.
+    async fn jobs_of(
+        &self,
+        glab: &Glab,
+        repository: &Repository,
+        input: &Value,
+        operation: &str,
+    ) -> Result<Vec<Value>, Value> {
+        let number = input["number"].as_u64().unwrap_or_default();
+        let key = ref_key("job checks", repository, number);
+        if let Some(Value::Array(held)) = self.held(&key, JOBS_TTL_MS, JOBS_TTL_MS) {
+            return Ok(held);
+        }
+        let unread = |error| failed(error, operation).0;
+        let path = format!(
+            "projects/{}/merge_requests/{number}?include_diverged_commits_count=true",
+            encoded(&repository.name)
+        );
+        let raw = glab.api(&repository.root, &repository.host, &path).await;
+        let raw = raw.map_err(unread)?;
+        check_rows(glab, repository, number, &raw)
+            .await
+            .map_err(unread)
+    }
+
     /// The logs of the jobs `input` asks about, from their ends.
     pub(crate) async fn gitlab_check_logs(
         &self,
         glab: &Glab,
         repository: &Repository,
         input: &Value,
-        checks: &[Value],
     ) -> Result<Value, Value> {
+        let checks = self.jobs_of(glab, repository, input, "checkLogs").await?;
         let named = input["check"].as_str();
-        let chosen = selected(checks, named, "checkLogs").map_err(|no| no.0)?;
+        let chosen = selected(&checks, named, "checkLogs").map_err(|no| no.0)?;
         let shown = match named {
             Some(_) => chosen.len(),
             None => chosen.len().min(DEFAULT_CHECK_LOGS),
@@ -97,13 +114,14 @@ impl Listing {
         glab: &Glab,
         repository: &Repository,
         input: &Value,
-        checks: &[Value],
     ) -> Result<Value, Value> {
-        let chosen = selected(checks, input["check"].as_str(), "rerunChecks").map_err(|no| no.0)?;
+        let checks = self.jobs_of(glab, repository, input, "rerunChecks").await?;
+        let named = input["check"].as_str();
+        let chosen = selected(&checks, named, "rerunChecks").map_err(|no| no.0)?;
         let mut done: Vec<(String, Option<String>)> = Vec::new();
         let mut answers = Vec::new();
         for check in chosen {
-            let path = job_path(check, &repository.host);
+            let path = job_path(check);
             let detail = match path {
                 None => Some(NOT_A_JOB.to_owned()),
                 Some(path) => match done.iter().find(|(known, _)| *known == path) {
@@ -148,7 +166,7 @@ async fn job_log(
             "detail": detail,
         })
     };
-    let Some(path) = job_path(check, &repository.host) else {
+    let Some(path) = job_path(check) else {
         return Ok(answer(None, false, Some(NOT_A_JOB)));
     };
     let trace = format!("{path}/trace");
@@ -177,20 +195,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_job_is_named_by_its_page_on_the_repositorys_host_alone() {
-        let page = |url: &str| job_path(&json!({ "url": url }), "gitlab.com");
+    fn a_job_is_one_gitlab_names_not_one_a_link_looks_like() {
+        let named = |check: Value| job_path(&check);
         assert_eq!(
-            page("https://gitlab.com/acme/group/app/-/jobs/12").as_deref(),
-            Some("projects/acme%2Fgroup%2Fapp/jobs/12")
-        );
-        assert_eq!(page("https://evil.example/acme/app/-/jobs/12"), None);
-        assert_eq!(page("https://gitlab.com/acme/app/-/pipelines/12"), None);
-        assert_eq!(page("https://gitlab.com/acme/app/-/jobs/12/../../.."), None);
-        let native = json!({ "nativeId": "7/12", "url": null });
-        assert_eq!(
-            job_path(&native, "gitlab.com").as_deref(),
+            named(json!({ "nativeId": "7/12" })).as_deref(),
             Some("projects/7/jobs/12")
         );
-        assert_eq!(job_path(&json!({ "nativeId": "7/.." }), "gitlab.com"), None);
+        assert_eq!(named(json!({ "nativeId": "7/.." })), None);
+        assert_eq!(named(json!({ "nativeId": "7/12/retry" })), None);
+        let page = "https://gitlab.com/acme/group/app/-/jobs/12";
+        assert_eq!(named(json!({ "url": page })), None);
     }
 }

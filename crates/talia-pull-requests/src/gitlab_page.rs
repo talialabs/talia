@@ -13,6 +13,7 @@ use crate::detail::ref_key;
 use crate::diff::quoted;
 use crate::gitlab::{Glab, GlabError, encoded};
 use crate::gitlab_act::{ACTIONS, Call, LABELS_QUERY, capabilities, failed};
+use crate::gitlab_checks::{check_rows, checks_state, shown};
 use crate::list::{Cursor, Listing, Repository, author_filter, cursor_at, parse_cursor};
 use crate::summary::{ReadFailure, Reason};
 
@@ -149,15 +150,7 @@ fn standing(
     node: &Value,
     enterprise: Option<bool>,
 ) -> (Option<&'static str>, Option<Option<&'static str>>) {
-    let status = trimmed(&node["headPipeline"]["status"]).map(str::to_lowercase);
-    let checks = match status.as_deref() {
-        Some("success") => Some("passing"),
-        Some("failure" | "failed" | "cancelled" | "canceled") => Some("failing"),
-        Some("pending" | "created" | "waiting_for_resource" | "preparing" | "scheduled") => {
-            Some("pending")
-        }
-        _ => None,
-    };
+    let checks = checks_state(node["headPipeline"]["status"].as_str());
     let reviewers = node["reviewers"]["nodes"].as_array();
     let asked_for_changes = reviewers
         .into_iter()
@@ -845,7 +838,12 @@ impl Listing {
         put("closedAt", json!(trimmed(&raw["closed_at"])));
         put("reviewers", json!(reviewers));
         put("labels", json!(colored));
-        put("checks", json!([]));
+        let checks = check_rows(glab, repository, number, &raw).await;
+        let checks = checks.map_err(|error| unavailable(error, "detail"))?;
+        // With the job each build is, which the page is not told.
+        let jobs = ref_key("job checks", repository, number);
+        self.hold_about(jobs, About::of(repository, number), json!(checks));
+        put("checks", json!(shown(checks)));
         put("mergeCapabilities", settings);
         put("viewerPermissions", rights.permissions());
         let armed = ["merge_when_pipeline_succeeds", "auto_merge_enabled"];
@@ -877,6 +875,7 @@ impl Listing {
         }
         let detail = Value::Object(fields);
         self.hold_about(key, About::of(repository, number), detail.clone());
+        self.seed_checks(repository, number, &detail);
         Ok(detail)
     }
 

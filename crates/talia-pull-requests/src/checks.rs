@@ -53,6 +53,11 @@ fn wire_checks(observed: Observed, at: i64) -> Value {
 impl Listing {
     /// Upstream's `pullRequests.checks`, or its error.
     pub async fn checks(&self, input: &Value) -> Result<Value, Value> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            let checks = self.gitlab_checks(glab, &repository, number).await;
+            return checks.map_err(failed("checks"));
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let key = ref_key("checks", &repository, number);

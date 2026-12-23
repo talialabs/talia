@@ -66,9 +66,17 @@ async fn without_systemd_agents_start_as_asked() {
         let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
         let mut host = world.systemd.host(clock, uuids);
         change(&world, &mut host.env);
+        // As `talia service protect` has it for the server.
+        let own = host.proc.join(host.pid.to_string());
+        std::fs::write(own.join("oom_score_adj"), "-900\n").unwrap();
         let scopes = AgentScopes::on(move || host.clone());
         assert_eq!(start(&scopes, &world).await, as_asked(), "{name}");
         assert_eq!(world.ends(), Vec::<Vec<String>>::new(), "{name}");
+        // The agent would have had it too.
+        let score = std::fs::read_to_string(own.join("oom_score_adj")).unwrap();
+        assert_eq!(score, "100", "{name}");
+        let on = world.systemd.state_dir().join("agent-scopes/on");
+        assert!(!on.exists(), "{name}");
     }
 }
 
@@ -80,6 +88,18 @@ async fn an_agent_starts_also_when_systemd_has_gone_meanwhile() {
     let first = world.agent("a").await.unit.unwrap();
     world.systemd.fail("run").unwrap();
     assert_eq!(start(&world.scopes, &world).await, as_asked());
+    // Protected, it would have the server's score.
+    let own = world.systemd.proc().join("4242/oom_score_adj");
+    std::fs::write(own, "-900\n").unwrap();
+    let raised = start(&world.scopes, &world).await;
+    let tells = "#!/bin/sh\nread -r score </proc/self/oom_score_adj\necho \"$score $*\"\n";
+    world.systemd.program("agent", tells).unwrap();
+    let ran = tokio::process::Command::new(&raised.command)
+        .args(&raised.args)
+        .output();
+    let said = String::from_utf8(ran.await.unwrap().stdout).unwrap();
+    assert_eq!(said, format!("300 {}\n", as_asked().args.join(" ")));
+    assert_eq!(raised.unit, None);
     // The thread's agent is no longer the one in the scope.
     assert!(!world.scopes.kill("a").await);
     world.systemd.works("run").unwrap();

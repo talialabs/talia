@@ -3160,8 +3160,12 @@ async function voiceSettings(walk) {
   await page.getByRole("combobox", { name: "Transcribe with", exact: true }).click();
   // Off comes first; this machine is the only environment.
   await page.getByRole("option").nth(1).click();
-  await page.getByText("can’t transcribe audio locally. Choose another destination.").waitFor();
-  assert.equal(await page.getByText("697 MB").count(), 0, "no model is offered that nothing can run");
+  // This machine has a Node.js to run a model with: the models are offered, and
+  // none is here yet. Nothing is downloaded for showing them.
+  await page.getByRole("button", { name: "Advanced" }).click();
+  const models = page.getByRole("group", { name: "Models", exact: true });
+  await models.getByRole("button", { name: "Download" }).first().waitFor();
+  assert.equal(await page.getByText("can’t transcribe audio").count(), 0);
   await settle();
   await shoot("voice-settings");
 }

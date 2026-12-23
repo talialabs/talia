@@ -2,6 +2,7 @@
 //! `GitLabPullRequestCli` and the checks `PullRequestService` makes before
 //! them. Every write is sent once, and says it worked only when GitLab did.
 
+use ring::digest;
 use serde_json::{Map, Value, json};
 
 use crate::act::{Refused, access_refusal, is_head_sha, moved};
@@ -1226,9 +1227,14 @@ fn line_range(patch: &str, comment: &Value) -> Option<Value> {
     if start.is_null() {
         return None;
     }
-    use sha1::Digest as _;
-    let digest = sha1::Sha1::digest(text(comment, "path").as_bytes());
-    let file: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    // GitLab names a line by the SHA-1 of its file's path.
+    let path = text(comment, "path").as_bytes();
+    let digest = digest::digest(&digest::SHA1_FOR_LEGACY_USE_ONLY, path);
+    let file: String = digest
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     let header = header_of(comment);
     let end = |position: &Value| {
         let named = lines(position);

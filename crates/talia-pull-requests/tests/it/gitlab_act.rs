@@ -193,17 +193,9 @@ async fn what_is_done_on_a_gitlab_asks_and_answers_as_upstream_does() -> Result<
         stand_in(&home, case["asked"].as_array().unwrap())?;
         let listing = listing(&fake, &home, None)?;
         let method = case["method"].as_str().unwrap();
-        // The service's answer drops the job a check is; its provider, and
-        // this server's detail, still know it.
-        let mut checks = case["checks"].as_array().cloned().unwrap_or_default();
-        for check in &mut checks {
-            let url = check["url"].as_str().unwrap_or_default();
-            let own = url.strip_prefix("https://gitlab.com/acme/group/app/-/jobs/");
-            if let Some(job) = own.map(str::to_owned) {
-                check["nativeId"] = json!(format!("7/{job}"));
-            }
-        }
-        let answer = said(&listing, method, &case["input"], &checks).await;
+        // As the page has them: the job each is, talia reads itself.
+        let checks = case["checks"].as_array().map_or(&[][..], Vec::as_slice);
+        let answer = said(&listing, method, &case["input"], checks).await;
         let (answer, expected) = (plain(answer), plain(case["answer"].clone()));
         let name = &case["name"];
         if answer != expected {
@@ -331,7 +323,7 @@ async fn the_token_of_gitlab_com_is_not_sent_with_a_write_to_another_host() -> R
         "body": "Looks good.\nShip it.",
     });
     listing.act("comment", &input).await.expect("posted");
-    let checks = [json!({ "name": "one", "status": "failure", "nativeId": "7/11", "url": null })];
+    let checks = [json!({ "name": "one", "status": "failure", "url": null })];
     listing.check_logs(&input, &checks).await.expect("answered");
     let sent = std::fs::read_to_string(home.join("tokens"))?;
     assert!(!sent.is_empty());

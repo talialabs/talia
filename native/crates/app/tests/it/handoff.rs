@@ -4,9 +4,10 @@
 use std::process::Command;
 use std::sync::Arc;
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
 use talia_native_client::client::Event;
@@ -340,6 +341,198 @@ fn the_linked_machines_are_listed_with_their_state() {
     assert!(says(&runtime, "Buoy (Read only): Not answering right now."));
 }
 
+fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    runtime.click(key);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+fn code_in_the_field(runtime: &Runtime<App>) -> String {
+    let main = runtime.state.main().expect("the main screen");
+    let form = main.handoff.link.form.as_ref();
+    form.map_or_else(String::new, |form| form.code.text.to_string())
+}
+
+#[test]
+fn a_code_is_for_one_address_and_leaves_the_field_when_sent() {
+    let mut runtime = scene("linked-machines");
+    press(&mut runtime, "link-add");
+    typed(&mut runtime, "link-address", "https://anchor.example.test");
+    typed(&mut runtime, "link-code", "FIRST-CODE");
+    typed(&mut runtime, "link-address", "x");
+    assert_eq!(code_in_the_field(&runtime), "", "the address changed");
+    typed(&mut runtime, "link-code", "SECOND-CODE");
+    press(&mut runtime, "link-access:full-access");
+    press(&mut runtime, "link-send");
+    assert_eq!(code_in_the_field(&runtime), "");
+    let sent = calls(&runtime, "peerLinks.link");
+    let [(number, payload, again)] = sent.as_slice() else {
+        panic!("{} requests", sent.len());
+    };
+    assert_eq!(payload["pairingCode"], "SECOND-CODE");
+    assert_eq!(payload["access"], "full-access");
+    assert!(!again, "a code is used once");
+    let written = format!("{:?}", actions(&runtime));
+    assert!(!written.contains("SECOND-CODE"), "a code was written out");
+    answer(&mut runtime, *number, refused(NOT_REACHED, "Broke."));
+    let said = notices(&runtime);
+    assert!(
+        said.iter().any(|one| one.contains("it may have been done")),
+        "{said:?}"
+    );
+    // The dialog stays for another try, without the used code.
+    assert!(runtime.find("link-dialog").is_some());
+}
+
+#[test]
+fn a_machine_is_forgotten_only_after_the_question_was_read() {
+    let mut runtime = scene("forget-machine-dark");
+    runtime.click("link-forget-yes:env-tower");
+    settle(&mut runtime);
+    assert!(calls(&runtime, "peerLinks.unlink").is_empty(), "too soon");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.forget("env-buoy", 1e9, 0.0);
+        assert!(main.handoff.link.question.is_some(), "another machine");
+        main.forget("env-tower", 1e9, 0.0);
+    });
+    settle(&mut runtime);
+    let sent = calls(&runtime, "peerLinks.unlink");
+    let [(number, payload, again)] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(*payload, json!({"environmentId": "env-tower"}));
+    assert!(!again);
+    answer(
+        &mut runtime,
+        *number,
+        Ok(json!({"removed": true, "endedThere": false})),
+    );
+    let said = notices(&runtime);
+    assert!(
+        said.iter().any(|one| one.contains("Tower did not answer")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_code_does_not_follow_an_address_that_was_shortened_ahead_of_the_caret() {
+    let mut runtime = scene("linked-machines");
+    press(&mut runtime, "link-add");
+    typed(&mut runtime, "link-address", "https://xbox.example.test");
+    typed(&mut runtime, "link-code", "XBOX-CODE");
+    runtime.click("link-address");
+    runtime.key(KeyEvent::from(Key::Home));
+    for _ in 0.."https://".len() {
+        runtime.key(KeyEvent::from(Key::Right));
+    }
+    assert_eq!(
+        code_in_the_field(&runtime),
+        "XBOX-CODE",
+        "only the caret moved"
+    );
+    runtime.key(KeyEvent::from(Key::Delete));
+    settle(&mut runtime);
+    assert_eq!(code_in_the_field(&runtime), "");
+    press(&mut runtime, "link-send");
+    assert!(calls(&runtime, "peerLinks.link").is_empty());
+    // However the address became another, the code is not sent there.
+    typed(&mut runtime, "link-code", "BOX-CODE");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        let form = main.handoff.link.form.as_mut().expect("the form");
+        form.address.replace_text("https://elsewhere.example.test");
+        main.send_link();
+    });
+    settle(&mut runtime);
+    assert!(calls(&runtime, "peerLinks.link").is_empty());
+    assert_eq!(code_in_the_field(&runtime), "");
+}
+
+#[test]
+fn a_link_under_way_takes_no_typing_and_leaving_drops_the_code() {
+    let mut runtime = scene("link-machine");
+    press(&mut runtime, "link-send");
+    typed(&mut runtime, "link-address", "x");
+    typed(&mut runtime, "link-code", "x");
+    let form = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the screen");
+        let form = main.handoff.link.form.as_ref();
+        form.map(|form| (form.address.text.to_string(), form.code.text.to_string()))
+    };
+    assert_eq!(
+        form(&runtime),
+        Some(("https://anchor.example.test".into(), String::new()))
+    );
+    runtime.update(|app, _| app.main_mut().expect("the screen").close_settings());
+    settle(&mut runtime);
+    assert_eq!(form(&runtime), None);
+}
+
+#[test]
+fn links_are_touched_only_by_a_session_known_to_be_allowed() {
+    let mut runtime = scene("linked-machines");
+    assert!(runtime.find("link-add").is_some());
+    runtime.update(|app, _| {
+        app.main_mut().expect("the screen").handoff.may_link = None;
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("link-add").is_none());
+    assert!(runtime.find("link-forget:env-tower").is_none());
+    let mut runtime = scene("handoff");
+    let thread = open_thread(&runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.handoff.may_link = None;
+        main.close_move_question();
+        main.ask_move(&thread);
+    });
+    settle(&mut runtime);
+    let number = newest(&runtime, "threadHandoff.options");
+    answer(&mut runtime, number, Ok(json!({"options": []})));
+    assert!(runtime.find("handoff-none").is_some());
+    assert!(runtime.find("handoff-link").is_none());
+}
+
+#[test]
+fn a_forget_with_no_answer_says_access_may_be_alive_until_put_away() {
+    let mut runtime = scene("forget-machine-dark");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the screen")
+            .forget("env-tower", 1e9, 0.0);
+    });
+    settle(&mut runtime);
+    let number = newest(&runtime, "peerLinks.unlink");
+    answer(&mut runtime, number, refused(NOT_REACHED, "Broke."));
+    for _ in 0..600 {
+        runtime.frame(FRAME);
+    }
+    settle(&mut runtime);
+    let said = notices(&runtime);
+    assert!(
+        said.iter().any(|one| one.contains("may still be alive")
+            && one.contains("“T3 Code · Desk” in Tower's Sharing & access")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_new_connection_asks_for_the_links_again() {
+    let mut runtime = scene("linked-machines");
+    let before = calls(&runtime, "peerLinks.list").len();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        let mut config = json!({"environment": {"capabilities": {"peerLinks": true}}});
+        config["providers"] = Value::Null;
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "peerLinks.list").len(), before + 1);
+}
+
 /// A repository with one commit whose `origin` names the same project on both machines.
 fn repository(home: &Home) {
     let folder = home.path().join("project");
@@ -382,6 +575,64 @@ fn paired(runtime: &mut Runtime<App>, link: &str) {
     runtime.click("link");
     enter(runtime, link);
     until(runtime, "pairing", |runtime| runtime.state.main().is_some());
+}
+
+#[test]
+fn a_server_is_linked_and_forgotten_from_the_settings() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (here, there) = (Home::new(), Home::new());
+    named(&here, "Desk");
+    named(&there, "Tower");
+    let (desk, code, to) = tokio.block_on(async {
+        let from = Server::start(&here, 0).await;
+        let to = Server::start(&there, 0).await;
+        let mine = from.pair().await;
+        let theirs = to.pair().await;
+        let code = to.new_pairing_url(&theirs).await;
+        let desk = from.new_pairing_url(&mine).await;
+        ((from, desk), code, to)
+    });
+    let (_from, desk) = desk;
+    let (_, code) = code.split_once("#token=").expect("a code");
+    let store = Store::in_home(&here.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    paired(&mut runtime, &desk);
+    until(&mut runtime, "the server's settings", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.links_offered())
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.open_settings(Page::Links);
+    });
+    until(&mut runtime, "the list", |runtime| {
+        runtime.find("link-add").is_some()
+    });
+    press(&mut runtime, "link-add");
+    typed(&mut runtime, "link-address", &to.origin);
+    typed(&mut runtime, "link-code", code);
+    press(&mut runtime, "link-send");
+    until(&mut runtime, "the link", |runtime| {
+        says(runtime, "Tower (Supervised): Reachable")
+    });
+    assert!(runtime.find("link-dialog").is_none());
+    let main = runtime.state.main().expect("the screen");
+    let Some(Ok(listed)) = &main.handoff.links else {
+        panic!("no list");
+    };
+    let id = listed[0].environment_id.clone();
+    press(&mut runtime, &format!("link-forget:{id}"));
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.forget(&id, 1e12, 0.0);
+    });
+    until(&mut runtime, "the link gone", |runtime| {
+        runtime.find("link-none").is_some()
+    });
 }
 
 fn on_the_open_thread(runtime: &Runtime<App>) -> Option<&Handoff> {

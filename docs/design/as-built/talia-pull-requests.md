@@ -21,7 +21,8 @@ nothing is written.
 - `dyn RepositoryCloner` for the projects' tracked clones (`clone.rs`): the lookup, git's
   progress lines read as upstream reads them (`tests/upstream/progress.mjs`), LFS downloads
   watched, the other protocol when one is turned away (`clone_url.rs`, upstream's
-  `cloneUrlForProtocol`, held against `record.sh clone_url`), and cancel.
+  `cloneUrlForProtocol`, held against `record.sh clone_url`; SSH after HTTPS for every host that
+  is GitHub's), and cancel. What git echoes is redacted as upstream does (`record.sh redact`).
 - `lookupRepository` on GitHub, GitLab (`glab`), Forgejo and Gitea (`fj`/`gt`), Bitbucket (the
   token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
   `forgejo/repository.rs`), held against `record.sh lookup`. As upstream, a missing program or
@@ -64,8 +65,9 @@ nothing is written.
   rewrite, review with line comments, merge and the other actions, labels and reviewers. Every
   write reads the permissions afresh, sends its body over standard input and is sent once. An
   id that goes into a path, and a repository `glab --repo` could read as an address, are
-  refused. A job's log and running it again are `gitlab_jobs.rs`: the job is the check's
-  `nativeId`, or its page's address on the project's own host.
+  refused. A job's log and running it again are `gitlab_jobs.rs`: the job is the
+  `nativeId` of `gitlab_checks`, which a client is not sent, so a detail read keeps the checks
+  with it beside its answer. A status of another system has neither.
 - Files ticked as viewed on GitLab and Forgejo (`viewed_kept.rs`): upstream's table
   `pull_request_files_viewed`, under the host's login; a file is `dismissed` when the head's
   blob (GitLab's GraphQL, Forgejo's `.diff`) is not the one that was ticked. Upstream holds
@@ -247,9 +249,8 @@ next rebase begins, an hour after it was last used. Not seen against GitHub itse
   is fed by both), so it asks GitHub once more.
 - GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
-- GitLab pages read neither a file GitLab withholds nor instances too old for `/diffs`, and
-  a merge request has no checks here (they are being built apart), so no log is offered yet.
-  None of it has run against a GitLab: a script plays `glab`.
+- GitLab pages read neither a file GitLab withholds nor instances too old for `/diffs`.
+  Nothing done on one has run against a GitLab: a script plays `glab`.
 - Forgejo pages change nothing but labels. There is no hover preview or line counts, and `gt`
   is asked who is signed in before each read. A branch's pull request is looked for in ten pages
   of fifty; publishing to Forgejo is not built, nor is its pull request template read.
@@ -309,13 +310,17 @@ Known limits, all of them as upstream has them:
   chosen login, Copilot itself runs as that account, with that account's
   subscription.
 
+## GitLab's pipelines (`gitlab_checks.rs`)
+
+The head pipeline is one check a job, named `stage / job` (GraphQL); where the stages cannot be read whole it is one `Pipeline` check plus the pipelines its trigger jobs started (REST `bridges`, on the pipeline's project, a fork's own). `pullRequests.checks`, the page's `checks`, the list's `checksState` and the watch read these; the watch also has upstream's fingerprint (`covers_detail` spares the detail read while checks run). `check_rows` gives each build a `nativeId` (`<project>/<job>`) for reading its log and running it again, which `shown` removes before a client sees it. `tests/upstream/gitlab_checks.mjs` records upstream's answers and what it asked; `it::gitlab_checks` compares them byte for byte on the queries and runs a watch over the real reads. Not seen against a GitLab.
+
 ## Watching (`watch/`)
 
-`watch/rules.rs` and `message.rs` are upstream's `pullRequestWatch.ts`: what is news and what the woken thread reads. `commands.rs` decides `thread.pull-request.watch`, `.watch.sync` and `.watch.checks-reopen`; `watcher.rs` is `PullRequestWatchReactor.ts`: every two minutes, at once for a new watch, and when a merge or close command of the thread's own ends. Between sweeps, running checks are read every 30 s on Forgejo, and under the app's sign-in on github.com each watched pull request's change stream is followed (`github/events.rs`, upstream's `gitHubPullRequestEvents.ts`). A conversation longer than ten pages is read on by cursor, pass after pass. Watches are stored on the thread's links, so they survive a restart. `tests/upstream/watch_rules.mjs` records upstream's answers to its own rule tests and `watch::tests` compares them; `it::watch` runs the watcher with the real decisions.
+`watch/rules.rs` and `message.rs` are upstream's `pullRequestWatch.ts`: what is news and what the woken thread reads. `commands.rs` decides `thread.pull-request.watch`, `.watch.sync` and `.watch.checks-reopen`; `watcher.rs` is `PullRequestWatchReactor.ts`: every two minutes, at once for a new watch, and when a merge or close command of the thread's own ends. Between sweeps, running checks are looked at every 30 s on Forgejo and GitLab (on GitLab the fingerprint first, the checks alone only where it says nothing), and under the app's sign-in on github.com each watched pull request's change stream is followed (`github/events.rs`, upstream's `gitHubPullRequestEvents.ts`). A conversation longer than ten pages is read on by cursor, pass after pass. Watches are stored on the thread's links, so they survive a restart. `tests/upstream/watch_rules.mjs` records upstream's answers to its own rule tests and `watch::tests` compares them; `it::watch` runs the watcher with the real decisions.
 
 Not as upstream:
 
-- GitLab merge requests carry no checks here, so a watch tells of none and reads none between sweeps; upstream reads their pipelines, with a cheap fingerprint of them.
+- `glab`'s rate limit is not told from another failure, so it pauses nothing; upstream stops a GitLab's reads until it lifts.
 - With a `gh` or saved token GitHub's news is up to two minutes late, as upstream's is: only the app's sign-in has the change stream. No real stream was followed; the tests play GitHub's part.
 - A read that is in flight when the watch is stopped is refused when it is recorded, not ordered against the stop.
 - The life of a watch is not logged.

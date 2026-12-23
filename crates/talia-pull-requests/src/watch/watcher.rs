@@ -53,6 +53,9 @@ const FINGERPRINT_REREAD_MS: i64 = 30 * 60_000;
 pub struct Fingerprint {
     pub status: String,
     pub remarks: String,
+    /// `status` changes with anything a detail read would, so one that did
+    /// not spares that read while checks run.
+    pub covers_detail: bool,
 }
 
 /// The host as the watch reads it. `reference` is a `PullRequestRef`.
@@ -343,7 +346,7 @@ fn plan(
     let detail = activity
         || checks_due
         || last.status.as_ref() != Some(&fingerprint.status)
-        || last.in_flight;
+        || (last.in_flight && !fingerprint.covers_detail);
     (detail, activity)
 }
 
@@ -748,6 +751,20 @@ impl Watcher {
         let pending = |t: &Target| set(&t.watch.checks_pending) == Some(&true);
         if !group.targets.iter().any(pending) {
             return;
+        }
+        // GitLab's fingerprint sees a pipeline move before its checks' answer
+        // grows old.
+        let status = memory
+            .last
+            .get(&group.key)
+            .and_then(|last| last.status.clone());
+        if let Some(status) = status {
+            match self.fingerprint(group.reference(), false).await {
+                Err(error) if matches!(error.reason, Reason::RateLimited(_)) => return,
+                Ok(Some(print)) if print.status == status => return,
+                Ok(Some(print)) => return self.read_group(memory, group, Some(print)).await,
+                Ok(None) | Err(_) => {}
+            }
         }
         let reference = group.reference();
         // A failed read is the next sweep's to tell of.
@@ -1315,10 +1332,10 @@ impl Watcher {
                 false => complete_before,
             },
             watches: targets.iter().map(Target::watch_key).collect(),
-            // Of talia's hosts Forgejo and Bitbucket send no change events and
-            // have checks: GitLab's merge requests carry none here.
-            pending_checks: (running && matches!(&*detail.provider, "forgejo" | "bitbucket"))
-                .then(|| checks_fingerprint(&detail.checks)),
+            // Of talia's hosts these send no change events.
+            pending_checks: (running
+                && matches!(&*detail.provider, "gitlab" | "forgejo" | "bitbucket"))
+            .then(|| checks_fingerprint(&detail.checks)),
             status: fingerprint.as_ref().map(|f| f.status.clone()),
             remarks: fingerprint.map(|f| f.remarks),
         };
