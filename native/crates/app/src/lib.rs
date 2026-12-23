@@ -29,6 +29,7 @@ pub mod approval;
 pub mod archive_scenes;
 mod archive_view;
 pub mod ask;
+pub mod attached_view;
 pub mod attachments;
 pub mod background_scenes;
 pub mod background_view;

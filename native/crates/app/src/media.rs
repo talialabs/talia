@@ -4,10 +4,11 @@
 use std::collections::HashMap;
 
 use rune::{Color, El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
-use talia_native_client::attached::{Attached, bytes};
+use talia_native_client::attached::Attached;
 
 use crate::app::App;
 use crate::app::conversation::{Loaded, Picture};
+use crate::app::notices::Notice;
 use crate::icons;
 use crate::look::{BODY, Look, TINY};
 
@@ -17,17 +18,60 @@ const LONE_HEIGHT: f32 = 192.0;
 const LONE_SIDE: f32 = 24.0;
 const RADIUS: f32 = 16.0;
 
-/// The pictures, then the cards of the files.
-pub fn above(look: &Look, attached: &[Attached], loaded: &HashMap<String, Loaded>) -> Vec<El> {
+/// Past this many files, a message shows one fewer and folds the rest (`USER_FILE_CARDS_FOLD_AT`).
+const FOLD_AT: usize = 4;
+
+/// What opens the rest of a message's files.
+pub(crate) fn files_key(item: &str) -> String {
+    format!("files:{item}")
+}
+
+/// The pictures, then the cards of the files. `all`: the folded ones too.
+pub fn above(
+    look: &Look,
+    attached: &[Attached],
+    loaded: &HashMap<String, Loaded>,
+    item: &str,
+    all: bool,
+) -> Vec<El> {
     let (pictures, files): (Vec<_>, Vec<_>) = attached.iter().partition(|one| one.picture);
     let shown = match pictures.as_slice() {
         [] => None,
         [one] => Some(lone(look, one, loaded.get(&one.id))),
         many => Some(shared(look, many, loaded)),
     };
+    let folds = files.len() > FOLD_AT;
+    let first = if folds && !all {
+        FOLD_AT - 1
+    } else {
+        files.len()
+    };
+    let hidden = files.len() - first;
+    let toggle = folds.then(|| {
+        let words = if all {
+            "Show less".to_owned()
+        } else {
+            format!("Show {hidden} more")
+        };
+        let key = files_key(item);
+        row()
+            .key("more-files")
+            .role("button")
+            .focusable(true)
+            .label(words.as_str())
+            .expanded(all)
+            .h(24.0)
+            .px(8.0)
+            .radius(6.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(text(words).font(TINY).color(look.muted))
+            .on_press(move |app: &mut App, tx: &mut Tx| crate::rows::toggle(app, tx, &key))
+    });
     shown
         .into_iter()
-        .chain(files.iter().map(|file| card(look, file)))
+        .chain(files.iter().take(first).map(|file| card(look, file)))
+        .chain(toggle)
         .collect()
 }
 
@@ -133,15 +177,25 @@ fn pressed(one: &Attached, box_: El) -> El {
         })
 }
 
+/// A press previews it; the button beside saves it.
 fn card(look: &Look, file: &Attached) -> El {
-    row()
-        .w(WIDTH)
-        .max_w_full()
-        .padding(8.0)
+    let label = file.label();
+    let (id, name) = (file.id.clone(), file.name.clone());
+    let face = row()
+        .key("preview")
+        .role("button")
+        .focusable(true)
+        .label(format!("Preview {label}"))
+        .grow(1.0)
+        .min_w(0.0)
         .gap(12.0)
         .items_center()
-        .radius(RADIUS)
-        .fill(look.bubble)
+        .radius(10.0)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_attachment(&id, &name);
+            }
+        })
         .child(
             el().size(36.0, 36.0)
                 .radius(8.0)
@@ -153,14 +207,42 @@ fn card(look: &Look, file: &Attached) -> El {
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(
-                    text(file.name.as_str())
-                        .font(BODY)
-                        .color(look.text)
-                        .truncate(),
-                )
-                .child(text(bytes(file.size)).font(TINY).color(look.muted)),
-        )
+                .child(text(label).font(BODY).color(look.text).truncate())
+                .child(text(file.facts()).font(TINY).color(look.muted)),
+        );
+    let (id, name, shown) = (file.id.clone(), file.name.clone(), label.to_owned());
+    let save = el()
+        .key("download")
+        .role("button")
+        .focusable(true)
+        .label(format!("Download {label}"))
+        .size(26.0, 26.0)
+        .radius(6.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            let folder = app.downloads.clone();
+            let Some(main) = app.main_mut() else { return };
+            match folder {
+                Some(folder) => main.download_attachment(folder, &id, &name),
+                None => main.notify(
+                    Notice::error(format!("Could not download {shown}"))
+                        .text("There is no folder for downloads."),
+                ),
+            }
+        })
+        .child(icon(&icons::DOWNLOAD, 14.0).color(look.muted));
+    row()
+        .key(format!("file-card:{}", file.id))
+        .w(WIDTH)
+        .max_w_full()
+        .padding(8.0)
+        .gap(4.0)
+        .items_center()
+        .radius(RADIUS)
+        .fill(look.bubble)
+        .child(face)
+        .child(save)
 }
 
 /// The opened picture, over everything. A press or Escape puts it away.

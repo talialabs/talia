@@ -8,6 +8,7 @@ pub mod alerts;
 pub mod appearance;
 pub mod archive;
 mod asked;
+pub mod attached_file;
 pub mod background;
 pub mod banners;
 pub mod browse;

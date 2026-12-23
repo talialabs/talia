@@ -110,3 +110,27 @@ fn a_line_of_a_scheduled_task_names_it_and_opens_it() {
     press(&mut runtime, "open-automation");
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Scheduled));
 }
+
+#[test]
+fn a_messages_files_fold_and_each_is_previewed_in_the_panel() {
+    let mut runtime = scene("events-files");
+    assert!(runtime.find("file-card:f3").is_some());
+    assert!(runtime.find("file-card:f4").is_none());
+    press(&mut runtime, "more-files");
+    assert!(runtime.find("file-card:f5").is_some());
+    press(&mut runtime, "file-card:f1/preview");
+    let asked = actions(&runtime).iter().any(|action| {
+        matches!(action, Action::Call { call, .. }
+            if call.payload["resource"]["attachmentId"] == "f1")
+    });
+    assert!(asked);
+    assert!(runtime.find("attachment-head").is_some());
+}
+
+#[test]
+fn an_opened_markdown_file_is_drawn_and_shows_its_source() {
+    let mut runtime = scene("events-file-open");
+    assert!(runtime.find("attachment-markdown").is_some());
+    press(&mut runtime, "attachment-source");
+    assert!(runtime.find("attachment-lines").is_some());
+}

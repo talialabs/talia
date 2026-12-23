@@ -157,7 +157,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Side(_) => &icons::MESSAGES,
         Surface::Diff => &icons::DIFF,
         Surface::Terminal(_) => &icons::TERMINAL,
-        Surface::File(_) => &icons::FILE,
+        Surface::File(_) | Surface::Attachment { .. } => &icons::FILE,
         Surface::Files => &icons::FOLDER_TREE,
         Surface::PullRequest { .. } => &icons::PULL_REQUEST,
         Surface::Issue { .. } => &icons::CIRCLE_DOT,
@@ -249,6 +249,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::browse_view::file_tab(app, main, dark, path, wide),
         Surface::Files => crate::browse_view::panel(app, main, dark),
+        Surface::Attachment { id, name } => crate::attached_view::view(app, main, dark, id, name),
         Surface::Browser(tab) => {
             crate::browser_view::view(look, main, tab, app.downloads.is_some())
         }

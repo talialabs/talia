@@ -62,7 +62,7 @@ struct Preview {
 }
 
 impl Picture {
-    fn of(file: Arc<[u8]>, decoded: Decoded) -> Self {
+    pub(super) fn of(file: Arc<[u8]>, decoded: Decoded) -> Self {
         let (width, height) = decoded.natural;
         #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
         let natural = (width.max(1) as f32, height.max(1) as f32);
@@ -80,7 +80,7 @@ fn small(file: &[u8]) -> Option<Decoded> {
     decode(file, SMALL.0, SMALL.1)
 }
 
-fn large(file: &[u8]) -> Option<Decoded> {
+pub(super) fn large(file: &[u8]) -> Option<Decoded> {
     decode(file, LARGE, LARGE)
 }
 
@@ -121,6 +121,8 @@ pub struct State {
     lines: HashMap<String, u32>,
     /// The line to scroll to, once it is there.
     jump: Option<u32>,
+    /// Files of messages that have a tab in the panel, by attachment.
+    pub(super) opened: HashMap<String, super::attached_file::Opened>,
 }
 
 /// The strip over the message field that says why the last run failed.
@@ -448,6 +450,10 @@ impl Main {
     pub(super) fn load_shown_file(&mut self) {
         if !self.is_front() || self.follow_file_tools() {
             return;
+        }
+        if let Some(Surface::Attachment { id, name }) = self.surface() {
+            let (id, name) = (id.clone(), name.clone());
+            return self.load_attachment(id, name);
         }
         let Some(Surface::File(path)) = self.surface() else {
             return;
