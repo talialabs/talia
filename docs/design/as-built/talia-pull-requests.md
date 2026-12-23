@@ -145,7 +145,37 @@ Read at once: a link that was never read, an unmerged link when a merge or close
 
 GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`).
 
-Proof: `tests/upstream/sync.mjs` runs upstream's reactor over a scripted host, clock and threads; `it::sync` compares every read and command in 24 cases. `summary.mjs` records the batched requests. The GitLab and Forgejo summaries are read off upstream's code, not recorded.
+Proof: `tests/upstream/sync.mjs` runs upstream's reactor over a scripted host, clock and threads; `it::sync` compares every read and command in 23 cases. `summary.mjs` records the batched requests, `gitlab.mjs` and `forgejo.mjs` their summaries. Scenario 69 merges and closes a linked merge request on both servers: the thread settles, and one taken back stays.
+
+## The agent's GitHub login (`agent_env.rs`)
+
+`AgentLogins` is the `ForgeEnvironment` of the kernel
+(`gitHubAgentEnvironment.ts`): a session in a GitHub checkout gets `GH_TOKEN`
+for the login that Settings choose for its repository or owner. Which
+repository that is follows `GH_REPO`, else the remotes and `gh-resolved`, as
+`gh` ranks them. Nothing is handed unless the credential comes from `gh` and is
+the chosen login: not a saved token, not one of the environment, not the app's
+sign-in, and only on github.com and GHE.com, because `gh` reads `GH_TOKEN`
+nowhere else. `tests/upstream/agent_env.mjs` records upstream's answers.
+
+The GitHub entry of the settings is read as upstream's decoder reads it
+(`decoded_settings`): hosts, owners and repositories are trimmed and without
+regard to case, the last of two that collide counts, and an empty login or name
+drops everything saved for GitHub. When a login is chosen and not handed out,
+the server's log says for which host and repository, and why.
+
+Known limits, all of them as upstream has them:
+
+- An agent other than Claude that is already loaded keeps the account it was
+  started with. A new choice in Settings, or a new remote of the folder, counts
+  for it only once its process has been let go. Claude starts a new process for
+  its next turn.
+- A Codex thread that was let go and is loaded again by going back to an
+  earlier message, or by a sign-in to a tool server, has no `GH_TOKEN`: its
+  commands then act as the login `gh` itself uses.
+- GitHub Copilot takes `GH_TOKEN` as its own sign-in too. In a checkout with a
+  chosen login, Copilot itself runs as that account, with that account's
+  subscription.
 
 ## Watching (`watch/`)
 

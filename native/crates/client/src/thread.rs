@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use self::agent::Agent;
+use crate::background::{self, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
 use crate::forks;
 use crate::forks::lineage;
@@ -39,6 +40,8 @@ pub struct ThreadView {
     pub context: Option<ContextUsage>,
     /// What the turns changed.
     pub turns: Arc<[changes::Turn]>,
+    /// What can still run after its turn. [`Work::derive`] makes the list of it.
+    pub work: Arc<Work>,
     /// What a fork from an answer needs to know beside it. See [`crate::forks::point`].
     pub origins: Arc<forks::Origins>,
 }
@@ -133,6 +136,7 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    Wake(Wake),
     /// The context was compacted, or could not be.
     Compaction {
         /// What stands on its line.
@@ -402,6 +406,12 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 running: compact::is_active(&item.status),
             })
         }
+        "notification" => Some(Kind::Wake(Wake::of(
+            item.source.as_ref().map_or("", |source| &source.work),
+            item.outcome.as_str().unwrap_or_default(),
+            item.summary.as_deref().unwrap_or_default(),
+            item.detail.as_str(),
+        ))),
         "approval_request" => Some(Kind::Approval(Approval {
             request: text(&mut item.request_id),
             what: text(&mut item.request_kind),
@@ -436,6 +446,8 @@ struct Entry {
     source: Option<String>,
     wire: Wire,
     item: Option<Arc<Item>>,
+    /// Of an item that can go on after its turn.
+    piece: Option<Arc<Piece>>,
 }
 
 /// What upstream's rules of visibility look at.
@@ -505,6 +517,7 @@ fn files(item: &TurnItem) -> Vec<File> {
 impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
+        let piece = Piece::of(&item).map(Arc::new);
         let kind = kind(&mut item);
         let message = item.message_id.take();
         let wire = Wire {
@@ -534,6 +547,7 @@ impl Entry {
                 })
             }),
             wire,
+            piece,
         }
     }
 }
@@ -559,6 +573,7 @@ pub struct ThreadFold {
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
     agents: Vec<ProviderThread>,
+    active_agent: Option<String>,
     sessions: Vec<forks::Session>,
     transfers: Vec<lineage::Transfer>,
     turns: Vec<ProviderTurn>,
@@ -583,6 +598,7 @@ impl ThreadFold {
             said: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
+            active_agent: None,
             sessions: Vec::new(),
             transfers: Vec::new(),
             turns: Vec::new(),
@@ -681,6 +697,7 @@ impl ThreadFold {
         }
         self.attempts = projection.attempts;
         self.agents = projection.provider_threads;
+        self.active_agent = projection.thread.active_provider_thread_id;
         self.sessions = projection.provider_sessions;
         self.transfers = projection.context_transfers;
         self.turns = projection.provider_turns;
@@ -913,7 +930,17 @@ impl ThreadFold {
                 }
                 Ok(true)
             }
-            _ => Ok(false),
+            _ => {
+                // An event of the thread itself can move it to another agent.
+                let agent = payload.get("activeProviderThreadId");
+                match agent.filter(|_| kind.starts_with("thread.")) {
+                    Some(agent) => {
+                        self.active_agent = agent.as_str().map(str::to_owned);
+                        Ok(true)
+                    }
+                    None => Ok(false),
+                }
+            }
         }
     }
 
@@ -1154,7 +1181,30 @@ impl ThreadFold {
             problem: self.problem.clone(),
             context: self.context(),
             turns: changes::turns(&self.checkpoints).into(),
+            work: Arc::new(self.work()),
             origins: Arc::new(self.origins()),
+        }
+    }
+
+    fn work(&self) -> Work {
+        let agents = self.agents.iter().filter_map(|agent| {
+            let tasks = background::roster(&agent.pending_background_tasks);
+            (!tasks.is_empty()).then(|| (agent.id.clone(), tasks))
+        });
+        Work {
+            pieces: { self.entries.iter() }
+                .filter(|entry| entry.local)
+                .filter_map(|entry| entry.piece.clone())
+                .collect(),
+            agents: agents.collect(),
+            active_agent: self.active_agent.clone(),
+            runs: { self.runs.iter() }
+                .map(|run| RunState {
+                    id: run.id.clone(),
+                    ordinal: run.ordinal,
+                    status: run.status.clone(),
+                })
+                .collect(),
         }
     }
 
