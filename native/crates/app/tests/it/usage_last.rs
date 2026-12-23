@@ -118,3 +118,34 @@ fn a_new_price_offers_the_model_names_of_every_machine() {
     let editor = main.prices_editor().expect("the dialog");
     assert!(editor.rows().iter().any(|row| row.model() == "gpt-6-terra"));
 }
+
+#[test]
+fn a_machine_is_pinned_above_the_others_once_the_list_is_opened_again() {
+    let mut runtime = scene("usage-many");
+    let order = |runtime: &Runtime<App>| {
+        (runtime.state.usage_together().machines.into_iter())
+            .map(|row| (row.1, row.4))
+            .collect::<Vec<_>>()
+    };
+    let before = order(&runtime);
+    assert!(before.iter().all(|one| !one.1), "{before:?}");
+    runtime.click("usage-machines-trigger");
+    settle(&mut runtime);
+    let chosen = sessions(&runtime);
+    runtime.click("usage-pin-env-cellar");
+    settle(&mut runtime);
+    // The row stays where it is while the list is open, and stays chosen.
+    let held = order(&runtime);
+    let names = |rows: &[(String, bool)]| rows.iter().map(|one| one.0.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&held), names(&before));
+    assert!(held.iter().any(|one| one.0 == "Cellar" && one.1));
+    assert_eq!(sessions(&runtime), chosen);
+    runtime.click("usage-machines-trigger");
+    settle(&mut runtime);
+    runtime.click("usage-machines-trigger");
+    settle(&mut runtime);
+    assert_eq!(order(&runtime)[0], ("Cellar".to_owned(), true));
+    runtime.click("usage-pin-env-cellar");
+    settle(&mut runtime);
+    assert!(order(&runtime).iter().all(|one| !one.1));
+}
