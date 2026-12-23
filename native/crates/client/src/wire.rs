@@ -311,7 +311,9 @@ pub struct Lines {
 #[serde(rename_all = "camelCase")]
 pub struct Projection {
     #[serde(default)]
-    pub thread: AppThread,
+    pub thread: crate::rewind::ThreadRecord,
+    #[serde(default)]
+    pub checkpoint_scopes: Vec<crate::rewind::Scope>,
     pub runs: Vec<Run>,
     #[serde(default)]
     pub messages: Vec<Sent>,
@@ -335,13 +337,6 @@ pub struct Projection {
     pub subagents: Vec<crate::thread::agent::Record>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct AppThread {
-    /// The agent whose background work is the thread's.
-    pub active_provider_thread_id: Option<String>,
-}
-
 /// A message of the conversation, as far as the queue needs it.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -360,15 +355,21 @@ pub struct Sent {
 }
 
 /// One turn of that agent, of which only what it says about the context is read.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderTurn {
     pub id: String,
     #[serde(default)]
+    pub provider_thread_id: Option<String>,
+    #[serde(default)]
+    pub run_attempt_id: Option<String>,
+    #[serde(default)]
+    pub ordinal: i64,
+    #[serde(default)]
     pub token_usage: Option<TokenUsage>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenUsage {
     pub updated_at: String,
@@ -377,7 +378,7 @@ pub struct TokenUsage {
 }
 
 /// The agent's own thread behind a thread, of which only its filled context is read.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderThread {
     pub id: String,
@@ -391,10 +392,22 @@ pub struct ProviderThread {
     #[serde(default)]
     pub context_usage: Option<ContextUsage>,
     #[serde(default)]
+    pub provider_instance_id: Option<String>,
+    #[serde(default)]
+    pub first_run_ordinal: Option<u32>,
+    #[serde(default)]
+    pub last_run_ordinal: Option<u32>,
+    #[serde(default)]
+    pub owner_node_id: Option<String>,
+    #[serde(default)]
+    pub native_thread_ref: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
     pub pending_background_tasks: Vec<BackgroundTask>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextUsage {
     pub used_tokens: u64,
@@ -486,6 +499,7 @@ pub struct Run {
     pub ordinal: i64,
     pub provider_thread_id: Option<String>,
     pub status: String,
+    pub active_attempt_id: Option<String>,
     pub user_message_id: Option<String>,
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
@@ -500,6 +514,7 @@ pub struct Run {
 #[serde(rename_all = "camelCase", default)]
 pub struct Attempt {
     pub id: String,
+    pub provider_turn_id: Option<String>,
     pub run_id: String,
     pub root_node_id: String,
     pub status: String,
