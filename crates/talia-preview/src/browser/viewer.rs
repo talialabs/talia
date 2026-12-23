@@ -73,6 +73,8 @@ struct State {
     select_menu: Option<SelectMenu>,
 }
 
+mod annotate;
+
 struct SelectMenu {
     id: String,
     object: String,
@@ -721,6 +723,8 @@ impl Viewer {
                 }
                 tab.broadcast_control();
             }
+            // Ending one's own picking puts the page back, whoever holds the tab by then.
+            "pick" if message["on"] == false => self.pick(tab, false).await,
             "dialog" => {
                 if tab.control.viewer().as_deref() == Some(&self.id)
                     && let Some(accept) = message["accept"].as_bool()
@@ -767,10 +771,10 @@ impl Viewer {
             "mouse" => {
                 self.mouse(tab, message).await?;
                 if message["action"] == "up" {
-                    self.take_pick(tab).await;
+                    self.tell_selection(tab).await;
                 }
             }
-            "pick" => self.pick(tab, message["on"] == true).await,
+            "pick" => self.pick_message(tab, message).await,
             "wheel" => {
                 let now = tab.clock.monotonic();
                 self.lock().motion.scrolled(now);
@@ -864,63 +868,6 @@ impl Viewer {
             _ => {}
         }
         Ok(())
-    }
-
-    /// Starts or ends picking an element. A page where it cannot start says so at once.
-    async fn pick(&self, tab: &Tab, on: bool) {
-        let before = self.lock().picking.take();
-        if let Some(context) = before {
-            let _ = self.run_pick(tab, context, "stop").await;
-        }
-        if !on {
-            return;
-        }
-        let started = self.start_pick(tab).await;
-        self.lock().picking = started;
-        // Only the viewer that asked hears of it, so one that never asks (the web app) never does.
-        self.push(Output::Message(match started {
-            Some(_) => json!({ "type": "picking" }),
-            None => json!({ "type": "picked", "element": null }),
-        }));
-    }
-
-    async fn start_pick(&self, tab: &Tab) -> Option<i64> {
-        let tree = self.call(tab, "Page.getFrameTree", json!({})).await.ok()?;
-        let world = json!({
-            "frameId": tree["frameTree"]["frame"]["id"],
-            "worldName": PICK_WORLD,
-        });
-        let world = self
-            .call(tab, "Page.createIsolatedWorld", world)
-            .await
-            .ok()?;
-        let context = world["executionContextId"].as_i64()?;
-        self.run_pick(tab, context, "start").await.map(|_| context)
-    }
-
-    async fn run_pick(&self, tab: &Tab, context: i64, op: &str) -> Option<Value> {
-        let expression = format!("({PICK_ELEMENT})({})", Value::from(op));
-        let params =
-            json!({ "contextId": context, "expression": expression, "returnByValue": true });
-        let answer = self.call(tab, "Runtime.evaluate", params).await.ok()?;
-        answer["exceptionDetails"]
-            .is_null()
-            .then(|| answer["result"]["value"].clone())
-    }
-
-    /// Sends what a press picked, if it picked anything. A page that went on has nothing to pick.
-    async fn take_pick(&self, tab: &Tab) {
-        let Some(context) = self.lock().picking else {
-            return;
-        };
-        let element = self.run_pick(tab, context, "take").await;
-        if element.as_ref().is_some_and(Value::is_null) {
-            return;
-        }
-        self.lock().picking = None;
-        self.push(Output::Message(
-            json!({ "type": "picked", "element": element }),
-        ));
     }
 
     async fn mouse(&self, tab: &Tab, message: &Value) -> Result<(), CdpError> {
@@ -1055,8 +1002,6 @@ impl Viewer {
 const EDITABLE_AT_POINT: &str = include_str!("../../data/editable_at_point.js");
 /// Upstream's `guardSelectAtPoint.raw.js`, `offerSelectMenu.raw.js` and
 /// `chooseSelectOption.raw.js`.
-const PICK_WORLD: &str = "talia-pick";
-pub(crate) const PICK_ELEMENT: &str = include_str!("../../data/pick_element.js");
 pub(crate) const GUARD_SELECT: &str = include_str!("../../data/guard_select.js");
 pub(crate) const OFFER_SELECT_MENU: &str = include_str!("../../data/offer_select_menu.js");
 pub(crate) const CHOOSE_SELECT_OPTION: &str = include_str!("../../data/choose_select_option.js");

@@ -408,11 +408,17 @@ pub enum Said {
     SelectClosed,
     /// The page asks for files, which this app cannot give it yet.
     Files(bool),
-    /// The server has begun picking, as asked.
-    Picking,
-    /// An element was picked, as the page tells of it; none where picking cannot go on. talia's
-    /// own, not upstream's.
+    /// The server has begun picking, as asked; false for a server that picks one element only,
+    /// which this app does not speak to. These are talia's own, not upstream's.
+    Picking(bool),
+    /// What is selected now, as the page tells of it.
+    Selection(Value),
+    /// All of the selection, to go with a message; none where picking cannot go on.
     Picked(Option<Value>),
+    /// What a dragged box selected, or that it found no element.
+    Boxed(Value),
+    /// Whether a press of the eraser took an element away.
+    Erased(Value),
     /// The server's browser cannot start, and why.
     Unavailable(String),
 }
@@ -463,8 +469,11 @@ pub fn said(message: &Value) -> Option<Said> {
                 number("height")?,
             ],
         }),
-        "picking" => Said::Picking,
-        "picked" => Said::Picked(Some(message["element"].clone()).filter(Value::is_object)),
+        "picking" => Said::Picking(message["many"] == true),
+        "selection" => Said::Selection(message.clone()),
+        "picked" => Said::Picked(message["elements"].is_array().then(|| message.clone())),
+        "boxed" => Said::Boxed(message.clone()),
+        "erased" => Said::Erased(message.clone()),
         "selectMenuClosed" => Said::SelectClosed,
         "fileChooser" => Said::Files(true),
         "fileChooserClosed" => Said::Files(false),

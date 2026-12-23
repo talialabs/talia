@@ -313,6 +313,7 @@ impl Main {
                     self.place_browser_tabs(&thread);
                 }
                 self.sync_browser();
+                self.marked_page_moved();
             }
             News::Ended(_) => self.browser.following = false,
         }
@@ -820,6 +821,7 @@ impl Main {
                     self.page.waiting = None;
                     self.tell_browser(&Input::Navigate(url));
                 }
+                self.marking_needs_control();
             }
             Said::Pointer { x, y, click, .. } => live.pointer = Some((x, y, click)),
             Said::Popup(tab) => {
@@ -841,8 +843,10 @@ impl Main {
             Said::SelectClosed => live.select = None,
             // Choosing files from here is not built.
             Said::Files(_) => {}
-            Said::Picking => self.element_picking(),
-            Said::Picked(element) => self.element_picked(element.as_ref()),
+            Said::Picking(many) => self.element_picking(many),
+            Said::Selection(message) => self.element_selection(&message),
+            Said::Picked(message) => self.element_picked(message.as_ref()),
+            Said::Boxed(_) | Said::Erased(_) => {}
             Said::Unavailable(why) => live.unavailable = Some(why),
         }
     }
@@ -980,9 +984,7 @@ impl Main {
     /// A key went down or up on the page.
     pub fn browser_key(&mut self, down: bool, event: &KeyEvent) -> Pressed {
         // Escape ends picking, and the page does not hear it.
-        let picking = self.picking_element() || self.asked_to_pick();
-        if down && event.key == Key::Escape && picking {
-            self.end_element_pick();
+        if self.marking_key(down, &event.key) {
             return Pressed::Done;
         }
         let (input, (key, code, key_code)) = match page_key(down, event) {
