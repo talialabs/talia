@@ -282,6 +282,7 @@ const waitClaimed = (run, kind, name, options) => {
       schema: jsonSchemaOf(options.returns),
       request: options.request,
       channel: options.channel,
+      pool: options.pool,
       timeoutMs:
         timeout === undefined || !Duration.isFinite(timeout)
           ? undefined
@@ -858,6 +859,68 @@ const skip = (reason) => Effect.fail(new WorkflowStop(reason, true));
 
 // ---- what a workflow file is handed (`api.ts`)
 
+/** The pools the code running here holds a place in, and what took each. */
+const PoolsHeld = Context.Reference("t3/workflows/workflow/PoolsHeld", {
+  defaultValue: () => new Map(),
+});
+
+/**
+ * Holds a place in `pool` while `body` runs, waiting first in line for one when it is full. With
+ * `untilRunEnds` the place is kept past `body`, through `onEnd`, until the run ends or pauses.
+ */
+const holding = (name, pool, limit, body, untilRunEnds = false) =>
+  Effect.gen(function* () {
+    // Waiting for a place in a pool while holding one in it is a run that can wait for itself.
+    const around = yield* PoolsHeld;
+    if (around.has(pool)) {
+      const outer = around.get(pool) === "concurrency";
+      const workflowName = (yield* RunContext).workflow;
+      return yield* Effect.die(
+        new Error(
+          `within("${pool}") in workflow ${workflowName} is called inside ${
+            outer ? `its concurrency, which is the pool "${pool}"` : `within("${pool}")`
+          }. A run cannot wait for a place in a pool it already holds one in: it could wait for itself. Take the inner one out, or name it another pool.`,
+        ),
+      );
+    }
+    const run = yield* claim(name, true);
+    yield* Effect.orDie(
+      waitClaimed(run, "queue", name, { returns: Schema.Null, pool: { name: pool, size: limit } }),
+    );
+    const inside = Effect.provideService(
+      body,
+      PoolsHeld,
+      new Map(around).set(pool, untilRunEnds ? "concurrency" : "within"),
+    );
+    if (untilRunEnds) return yield* inside;
+    // A run that pauses or ends inside gives its place back there; this is the body finishing,
+    // or failing in a way its caller may catch and carry on from.
+    const leave = Effect.orDie(ask(run, "place.left", { name }));
+    const value = yield* inside.pipe(
+      Effect.tapError((error) => (error?._tag === "StepFailed" ? Effect.void : leave)),
+    );
+    yield* leave;
+    return value;
+  });
+
+/** A place of `limit` in the pool, shared by every run on the server, held while `body` runs. */
+const within = (pool, options, body) => {
+  if (typeof pool !== "string" || pool.trim() === "") {
+    throw new Error(
+      'within takes the pool\'s name first, as in within("builders", { limit: 4 }, …).',
+    );
+  }
+  V.checkOptions(`within("${pool}")`, options, ["limit"]);
+  checkLimit(`within("${pool}")`, options?.limit);
+  return Effect.flatMap(RunContext, (current) => {
+    // Numbered by how many came before in the body, which a replay walks the same way.
+    let n = 1;
+    const named = (index) => `${PLACE_PREFIX}${pool}${index === 1 ? "" : `#${index}`}`;
+    while (current.names.has(named(n))) n++;
+    return holding(named(n), pool, options.limit, body);
+  });
+};
+
 const notYet = (name) => () => {
   throw new Error(`T3.${name} is not built on this server yet.`);
 };
@@ -947,7 +1010,7 @@ const t3 = {
   sleep,
   wait,
   invoke,
-  within: notYet("within"),
+  within,
   stop,
   skip,
   title,
@@ -1202,10 +1265,18 @@ const bodyOf = (definition, runId, input) =>
     const payload = yield* Effect.orDie(
       Schema.decodeEffect(Schema.toCodecJson(definition.payload))(input),
     );
-    if (definition.concurrency !== undefined) {
-      return yield* Effect.die(new Error("concurrency is not built on this server yet."));
-    }
-    return yield* Effect.suspend(() => definition.body(payload, { id: runId })).pipe(
+    const body = Effect.suspend(() => definition.body(payload, { id: runId }));
+    return yield* (
+      definition.concurrency === undefined
+        ? body
+        : holding(
+            `${PLACE_PREFIX}${definition.name}`,
+            definition.name,
+            definition.concurrency,
+            body,
+            true,
+          )
+    ).pipe(
       Effect.flatMap((value) =>
         definition.returns === ANY_JSON
           ? untypedResult(value)

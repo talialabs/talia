@@ -208,6 +208,7 @@ impl Turn {
     }
 
     async fn take(&mut self, event: AdapterEvent) -> Result<(), Cause> {
+        let event = self.job.with_picture_sizes(event).await;
         let routed = self.routing.route(&event);
         if routed.moved_away
             && let AdapterEvent::SubagentUpdated { subagent, .. } = &event
@@ -268,6 +269,8 @@ impl Turn {
             _ => {}
         }
         if let Some(terminal) = terminal {
+            let completed = matches!(terminal.status, TerminalStatus::Completed { .. });
+            self.job.launch_over(completed).await;
             self.finalize(&terminal, None).await?;
         }
         let delivered = delivered.is_some();
@@ -299,7 +302,9 @@ impl Turn {
         };
         let ingestor = &self.job.services.ingestor;
         let stored = ingestor.ingest(&origin.source(), event, condition).await;
-        let stored = !stored.map_err(cause)?.is_empty();
+        let stored = stored.map_err(cause)?;
+        self.job.report_limits(event, &stored).await;
+        let stored = !stored.is_empty();
         self.owner_lost |= condition == While::OwnsThread && !stored;
         Ok(stored)
     }
@@ -521,6 +526,7 @@ impl Turn {
     pub async fn end_after(&mut self, error: Cause) {
         let job = Arc::clone(&self.job);
         let run = &job.origin.run;
+        job.launch_over(false).await;
         let at = job.now();
         let (detached, lost) = match error.downcast_ref() {
             Some(AdapterError::EventStream {

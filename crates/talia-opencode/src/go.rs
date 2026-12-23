@@ -194,11 +194,7 @@ fn keys(env: &Env, home: &Path) -> Option<Vec<String>> {
     let given = set(env, "OPENCODE_AUTH_CONTENT");
     let contents = match given {
         Some(given) => given.to_string_lossy().into_owned(),
-        None => match std::fs::read(data.join("auth.json")) {
-            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-            Err(error) if error.kind() == ErrorKind::NotFound => "{}".to_owned(),
-            Err(_) => return None,
-        },
+        None => auth_file(&data.join("auth.json"))?,
     };
     let auth: Value = serde_json::from_str(&contents).ok()?;
     let go = auth.as_object()?.get("opencode-go");
@@ -232,9 +228,27 @@ fn keys(env: &Env, home: &Path) -> Option<Vec<String>> {
     Some(keys)
 }
 
+/// The text of `auth.json`, `{}` where there is none. Only a plain file is read:
+/// a named pipe would hold a thread at every check.
+fn auth_file(file: &Path) -> Option<String> {
+    match std::fs::metadata(file) {
+        Ok(found) if found.is_file() => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => return Some("{}".to_owned()),
+        _ => return None,
+    }
+    let bytes = std::fs::read(file).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    // Upstream's decoder takes a byte order mark off.
+    Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
+}
+
 /// The key OpenCode's credential table has for `integration`, unless it is one
 /// for another server than OpenCode's own. A table that does not read has none.
 fn stored(database: &Path, integration: &str) -> Option<String> {
+    // Opening a named pipe would wait for its other end.
+    if !database.is_file() {
+        return None;
+    }
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let connection = Connection::open_with_flags(database, flags).ok()?;
     connection.busy_timeout(BUSY).ok()?;
@@ -391,6 +405,22 @@ mod tests {
             );
             assert_eq!(json!(*asked.lock().unwrap()), case["asked"], "{name}");
         }
+    }
+
+    #[test]
+    fn a_named_pipe_is_not_read() {
+        let home = tempfile::tempdir().unwrap();
+        let data = home.path().join(".local/share/opencode");
+        std::fs::create_dir_all(&data).unwrap();
+        for name in ["auth.json", "opencode.db"] {
+            let pipe = data.join(name);
+            let made = std::process::Command::new("mkfifo").arg(pipe).status();
+            assert!(made.unwrap().success());
+        }
+        // Reading either would wait for a writer that never comes.
+        assert_eq!(keys(&Env::new(), home.path()), None);
+        std::fs::remove_file(data.join("auth.json")).unwrap();
+        assert_eq!(keys(&Env::new(), home.path()), Some(Vec::new()));
     }
 
     #[tokio::test]

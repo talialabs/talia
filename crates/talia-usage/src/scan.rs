@@ -1,20 +1,24 @@
 //! Reading the transcripts (`usage/usageTranscriptReader.ts`). A file is read
 //! again only when it has changed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
+use crate::antigravity;
 use crate::opencode;
-use crate::records::{Format, Names, Provider, Record};
+use crate::records::{Format, Names, Provider, Record, Speed};
+use crate::speeds::Turn;
+use crate::store::Known;
 
-struct Saved {
-    size: u64,
-    modified: i64,
-    read: Arc<Transcript>,
+pub(crate) struct Saved {
+    pub size: u64,
+    pub modified: i64,
+    pub read: Arc<Transcript>,
 }
 
 /// What one transcript held.
@@ -24,12 +28,24 @@ pub(crate) struct Transcript {
     pub malformed: Vec<i64>,
 }
 
-/// The transcripts read since the server started.
+/// What was read of the transcripts, also in earlier runs.
 #[derive(Default)]
 pub(crate) struct Library {
-    files: HashMap<(Provider, PathBuf), Saved>,
-    databases: opencode::Databases,
-    names: Names,
+    pub files: HashMap<(Provider, PathBuf), Saved>,
+    /// Where the folders were found, by the path they are asked for with.
+    pub sources: BTreeMap<(Provider, PathBuf), Known>,
+    /// The start of the earliest window that all of a source was read for.
+    pub covered: BTreeMap<String, i64>,
+    pub databases: opencode::Databases,
+    pub conversations: antigravity::Databases,
+    pub names: Names,
+    /// Whether the earlier runs' files were read.
+    pub loaded: bool,
+    /// Whether there is something to save.
+    pub changed: bool,
+    /// Counts the changes: an answer made before the last one is not given
+    /// again. Read without the library held.
+    pub generation: Arc<AtomicU64>,
 }
 
 /// What one folder of transcripts holds.
@@ -44,6 +60,13 @@ pub(crate) struct Folder {
     pub unread: usize,
     /// What a reader of a database says of what it could not read.
     pub note: Option<&'static str>,
+}
+
+/// The name a compressed transcript had before it was compressed.
+fn original(path: &Path) -> Option<PathBuf> {
+    let text = path.as_os_str().as_encoded_bytes();
+    text.ends_with(b".jsonl.zst")
+        .then(|| path.with_extension(""))
 }
 
 pub(crate) fn modified(metadata: &fs::Metadata) -> i64 {
@@ -156,13 +179,126 @@ fn merged_within(records: Vec<Record>) -> Vec<Record> {
     kept
 }
 
+/// Keeps the speeds looked up for what a changed transcript still holds: the
+/// history that told them may be gone by now. Equal requests in order.
+fn keep_speeds(before: &Transcript, read: &mut Transcript) {
+    if read
+        .records
+        .iter()
+        .all(|record| record.unresolved.is_none())
+    {
+        return;
+    }
+    let same = |record: &Record| {
+        let totals = &record.totals;
+        format!(
+            "{}\0{}\0{}\0{}:{}:{}:{}:{}\0{}",
+            record.at,
+            record.model,
+            record.session,
+            totals.input,
+            totals.cached,
+            totals.created,
+            totals.output,
+            totals.reasoning,
+            record.key.as_deref().unwrap_or_default(),
+        )
+    };
+    let mut told: HashMap<String, VecDeque<Option<Speed>>> = HashMap::new();
+    for record in &before.records {
+        let speed = record.unresolved.is_none().then_some(record.speed);
+        told.entry(same(record)).or_default().push_back(speed);
+    }
+    for record in &mut read.records {
+        let speed = told.get_mut(&same(record)).and_then(VecDeque::pop_front);
+        if let (Some(_), Some(Some(speed))) = (&record.unresolved, speed) {
+            record.speed = speed;
+            record.unresolved = None;
+        }
+    }
+}
+
 impl Library {
-    /// The records of the transcripts below `folder` written to since `since`.
-    /// Blocks.
+    /// What was read is not what it was.
+    pub(crate) fn touch(&mut self) {
+        self.changed = true;
+        self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Gives Codex's requests the speeds their turns were found to have, and
+    /// says which transcripts took the place of which.
+    pub(crate) fn resolve(
+        &mut self,
+        speeds: &HashMap<Turn, Speed>,
+    ) -> Vec<(Arc<Transcript>, Arc<Transcript>)> {
+        let mut replaced = Vec::new();
+        let told = |record: &Record| Turn::of(record).and_then(|turn| speeds.get(&turn).copied());
+        let files = self.files.iter_mut();
+        for (_, saved) in files.filter(|((provider, _), _)| *provider == Provider::Codex) {
+            if !saved
+                .read
+                .records
+                .iter()
+                .any(|record| told(record).is_some())
+            {
+                continue;
+            }
+            let mut records = saved.read.records.clone();
+            for record in &mut records {
+                if let Some(speed) = told(record) {
+                    record.speed = speed;
+                    record.unresolved = None;
+                }
+            }
+            let read = Arc::new(Transcript {
+                records,
+                malformed: saved.read.malformed.clone(),
+            });
+            replaced.push((std::mem::replace(&mut saved.read, Arc::clone(&read)), read));
+        }
+        if !replaced.is_empty() {
+            self.touch();
+        }
+        replaced
+    }
+
+    /// Antigravity's conversation folders, read together. Blocks.
+    pub(crate) fn conversations(
+        &mut self,
+        roots: &[PathBuf],
+        since: i64,
+        keep_since: i64,
+    ) -> Vec<Folder> {
+        antigravity::read(
+            roots,
+            since,
+            keep_since,
+            &mut self.conversations,
+            &mut self.names,
+        )
+    }
+
+    /// What was read before of those folders, where it says anything.
+    pub(crate) fn remembered_conversations(
+        &mut self,
+        roots: &[PathBuf],
+        since: i64,
+    ) -> Option<Vec<Folder>> {
+        antigravity::remembered(roots, since, &self.conversations, &mut self.names)
+    }
+
+    /// The records of the transcripts below `folder` written to since `since`,
+    /// and of those that are gone, since `kept`. Blocks.
     ///
     /// `roots` are the folders one account keeps transcripts in; it has none
     /// only when all are missing.
-    pub(crate) fn folder(&mut self, provider: Provider, roots: &[PathBuf], since: i64) -> Folder {
+    pub(crate) fn folder(
+        &mut self,
+        provider: Provider,
+        roots: &[PathBuf],
+        since: i64,
+        kept: i64,
+    ) -> Folder {
         if provider == Provider::OpenCode
             && let Some(root) = roots.first()
         {
@@ -176,11 +312,14 @@ impl Library {
         };
         let mut there = HashSet::new();
         let mut walked = Vec::new();
+        // The transcripts read from an archive, by the name they had before.
+        let mut archived = Vec::new();
         for root in roots.iter().filter(exists) {
             let walk = Walk::of(root, provider.file_name());
             found.unread += walk.failed;
             walked.extend(walk.files);
         }
+        let listed: HashSet<PathBuf> = walked.iter().cloned().collect();
         for path in walked {
             let metadata = match fs::metadata(&path) {
                 Ok(metadata) => metadata,
@@ -202,10 +341,14 @@ impl Library {
                 .filter(|saved| saved.size == size && saved.modified == modified);
             if let Some(saved) = known {
                 found.files.push(Arc::clone(&saved.read));
+                archived.extend(original(&key.1));
                 continue;
             }
             match read(&key.1, provider, &mut self.names) {
-                Ok(transcript) => {
+                Ok(mut transcript) => {
+                    if let Some(saved) = self.files.get(&key) {
+                        keep_speeds(&saved.read, &mut transcript);
+                    }
                     let transcript = Arc::new(transcript);
                     found.files.push(Arc::clone(&transcript));
                     let saved = Saved {
@@ -213,15 +356,72 @@ impl Library {
                         modified,
                         read: transcript,
                     };
+                    archived.extend(original(&key.1));
                     self.files.insert(key, saved);
+                    self.touch();
                 }
-                Err(_) => found.unread += 1,
+                // What was read of it before was used all the same.
+                Err(_) => {
+                    found.unread += 1;
+                    let saved = self.files.get(&key);
+                    found
+                        .files
+                        .extend(saved.map(|saved| Arc::clone(&saved.read)));
+                }
+            }
+        }
+        // An archive that was read replaces what was saved of the original,
+        // which would else count a second time as a deleted transcript.
+        for path in archived {
+            if !listed.contains(&path) && self.files.remove(&(provider, path)).is_some() {
+                self.touch();
             }
         }
         for root in roots {
-            found.files.extend(self.gone(provider, root, since, &there));
+            found
+                .files
+                .extend(self.gone(provider, root, since.max(kept), &there));
         }
         found
+    }
+
+    /// What was read before of the transcripts below `roots`, without looking
+    /// for what has changed.
+    pub(crate) fn remembered(&self, provider: Provider, roots: &[PathBuf], since: i64) -> Folder {
+        let exists = |root: &PathBuf| root.try_exists().unwrap_or(true);
+        let none = HashSet::new();
+        let files = roots
+            .iter()
+            .flat_map(|root| self.gone(provider, root, since, &none));
+        Folder {
+            missing: !roots.iter().any(exists),
+            files: files.collect(),
+            ..Folder::default()
+        }
+    }
+
+    /// Whether anything that still counts is held of transcripts below `roots`.
+    pub(crate) fn holds(&self, provider: Provider, roots: &[PathBuf], since: i64) -> bool {
+        self.files.iter().any(|((of, path), saved)| {
+            *of == provider
+                && saved.modified >= since
+                && !(saved.read.records.is_empty() && saved.read.malformed.is_empty())
+                && roots.iter().any(|root| path.starts_with(root))
+        })
+    }
+
+    /// Forgets the transcripts written to last before `cutoff`: the user
+    /// keeps no history from before it.
+    pub(crate) fn forget(&mut self, cutoff: i64) {
+        let before = self.files.len();
+        self.files.retain(|_, saved| saved.modified >= cutoff);
+        if self.files.len() == before {
+            return;
+        }
+        self.touch();
+        for since in self.covered.values_mut() {
+            *since = (*since).max(cutoff);
+        }
     }
 
     /// Transcripts that were there before: Claude deletes old ones, and what
@@ -247,5 +447,52 @@ impl Library {
         gone.into_iter()
             .map(|(_, saved)| Arc::clone(&saved.read))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A line without the ids that would have copies counted once.
+    const LINE: &str = concat!(
+        r#"{"type":"assistant","timestamp":"2026-12-10T09:00:01.000Z","#,
+        r#""message":{"model":"a-model","usage":{"input_tokens":1,"output_tokens":1}}}"#,
+        "\n",
+    );
+
+    fn records(folder: &Folder) -> usize {
+        folder.files.iter().map(|file| file.records.len()).sum()
+    }
+
+    fn scan(library: &mut Library, root: &Path) -> Folder {
+        library.folder(Provider::Claude, &[root.to_owned()], 0, 0)
+    }
+
+    #[test]
+    fn a_compressed_transcript_replaces_what_was_saved_of_the_original() {
+        let root = tempfile::tempdir().expect("a folder");
+        let plain = root.path().join("a.jsonl");
+        fs::write(&plain, LINE).expect("written");
+        let mut library = Library::default();
+        assert_eq!(records(&scan(&mut library, root.path())), 1);
+        let packed = zstd::encode_all(LINE.as_bytes(), 0).expect("compressed");
+        fs::write(root.path().join("a.jsonl.zst"), packed).expect("written");
+        fs::remove_file(&plain).expect("removed");
+        assert_eq!(records(&scan(&mut library, root.path())), 1);
+        assert_eq!(records(&scan(&mut library, root.path())), 1);
+    }
+
+    #[test]
+    fn a_transcript_that_can_no_longer_be_read_counts_as_it_was_read() {
+        let root = tempfile::tempdir().expect("a folder");
+        let file = root.path().join("a.jsonl.zst");
+        let packed = zstd::encode_all(LINE.as_bytes(), 0).expect("compressed");
+        fs::write(&file, packed).expect("written");
+        let mut library = Library::default();
+        assert_eq!(records(&scan(&mut library, root.path())), 1);
+        fs::write(&file, "no longer an archive").expect("written");
+        let folder = scan(&mut library, root.path());
+        assert_eq!((records(&folder), folder.unread), (1, 1));
     }
 }

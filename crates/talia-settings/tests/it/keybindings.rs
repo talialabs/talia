@@ -178,3 +178,30 @@ async fn keeps_the_keybindings_as_upstream_does() {
         run(&recorded, case).await;
     }
 }
+
+/// `KeybindingsConfigError`: a file that cannot be read gives no config, not the
+/// defaults.
+#[tokio::test]
+async fn a_file_that_cannot_be_read_refuses_the_config() {
+    let state = tempfile::tempdir().unwrap();
+    let config = state.path().join("keybindings.json");
+    fs::create_dir(&config).unwrap();
+    let started = Started::new(state.path()).await;
+    let (part, _) = part(&started);
+    let session = RpcRequest::local("", Value::Null).session;
+    let Some(RpcError::Fail(error)) = part.refusal(&session, &json!({})) else {
+        panic!("the config is given")
+    };
+    assert_eq!(error["_tag"], "KeybindingsConfigParseError");
+    assert_eq!(error["detail"], "failed to read keybindings config");
+    assert_eq!(error["configPath"], config.to_str().unwrap());
+    assert!(
+        part.refusal(&session, &json!({ "omitKeybindings": true }))
+            .is_none()
+    );
+
+    // Read again once it is a file.
+    fs::remove_dir(&config).unwrap();
+    fs::write(&config, "[]").unwrap();
+    assert!(part.refusal(&session, &json!({})).is_none());
+}

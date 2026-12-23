@@ -2,11 +2,13 @@
 //! `--remote-debugging-pipe`: JSON messages, each ended by a NUL byte. Whoever
 //! holds the pipes controls the browser, and only this process holds them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::Value;
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
@@ -31,8 +33,69 @@ pub struct Event {
 
 type Reply = Result<Value, CdpError>;
 
+/// Bytes in base64, which a message can hold as they are. Cloning shares them.
+#[derive(Clone)]
+pub struct Encoded(Arc<str>);
+
+impl Encoded {
+    #[must_use]
+    pub fn of(bytes: &[u8]) -> Self {
+        Self(STANDARD.encode(bytes).into())
+    }
+}
+
+/// What waits to be written to the browser.
+enum Outgoing {
+    Whole(Vec<u8>),
+    /// A message around a long string, which every message with it shares.
+    Around {
+        head: Vec<u8>,
+        body: Encoded,
+        tail: &'static [u8],
+    },
+}
+
+/// How many frames are remembered; a page may make them without end.
+const MOST_FRAMES: usize = 4096;
+
+/// Which session each frame was seen in, for sessions that ask to be followed.
+#[derive(Default)]
+struct Frames {
+    followed: HashSet<String>,
+    sessions: HashMap<String, String>,
+    /// The oldest first.
+    order: VecDeque<String>,
+}
+
+impl Frames {
+    fn see(&mut self, frame: &str, session: &str) {
+        if !self.followed.contains(session) {
+            return;
+        }
+        if self
+            .sessions
+            .insert(frame.to_owned(), session.to_owned())
+            .is_none()
+        {
+            self.order.push_back(frame.to_owned());
+        }
+        while self.order.len() > MOST_FRAMES {
+            if let Some(oldest) = self.order.pop_front() {
+                self.sessions.remove(&oldest);
+            }
+        }
+    }
+
+    fn forget(&mut self, session: &str) {
+        self.followed.remove(session);
+        self.sessions.retain(|_, seen| seen != session);
+        self.order.retain(|frame| self.sessions.contains_key(frame));
+    }
+}
+
 #[derive(Default)]
 struct State {
+    frames: Frames,
     next_id: u64,
     pending: HashMap<u64, (String, oneshot::Sender<Reply>)>,
     listeners: HashMap<String, mpsc::UnboundedSender<Event>>,
@@ -41,7 +104,7 @@ struct State {
 
 struct Shared {
     state: Mutex<State>,
-    outbox: mpsc::UnboundedSender<Vec<u8>>,
+    outbox: mpsc::UnboundedSender<Outgoing>,
     closed: CancellationToken,
 }
 
@@ -65,7 +128,7 @@ impl Shared {
     }
 
     fn receive(&self, message: &[u8]) {
-        let Ok(message) = serde_json::from_slice::<Value>(message) else {
+        let Ok(mut message) = serde_json::from_slice::<Value>(message) else {
             tracing::warn!("the browser sent a message that is no JSON");
             return;
         };
@@ -78,21 +141,25 @@ impl Shared {
                     method,
                     message: error["message"].as_str().unwrap_or("failed").to_owned(),
                 }),
-                None => Ok(message["result"].clone()),
+                None => Ok(message["result"].take()),
             };
             let _ = reply.send(outcome);
             return;
         }
-        let Some(method) = message["method"].as_str() else {
+        let Some(method) = message["method"].as_str().map(str::to_owned) else {
             return;
         };
+        let params = message["params"].take();
         let session = message["sessionId"].as_str().unwrap_or(BROWSER);
-        let state = self.lock();
+        let mut state = self.lock();
+        // Noted here, so that it is known to whoever reads what follows.
+        if method == "Page.frameAttached"
+            && let Some(frame) = params["frameId"].as_str()
+        {
+            state.frames.see(frame, session);
+        }
         if let Some(listener) = state.listeners.get(session) {
-            let _ = listener.send(Event {
-                method: method.to_owned(),
-                params: message["params"].clone(),
-            });
+            let _ = listener.send(Event { method, params });
         }
     }
 }
@@ -106,9 +173,19 @@ impl Connection {
     /// end or [`Connection::close`] is called.
     pub fn start(
         reader: impl AsyncRead + Send + Unpin + 'static,
-        mut writer: impl AsyncWrite + Send + Unpin + 'static,
+        writer: impl AsyncWrite + Send + Unpin + 'static,
     ) -> Self {
-        let (outbox, mut messages) = mpsc::unbounded_channel::<Vec<u8>>();
+        Self::start_limited(reader, writer, u64::MAX)
+    }
+
+    /// The same, giving the browser up when one of its messages is longer than
+    /// `longest` bytes: what a page says reaches this process in one message.
+    pub fn start_limited(
+        reader: impl AsyncRead + Send + Unpin + 'static,
+        mut writer: impl AsyncWrite + Send + Unpin + 'static,
+        longest: u64,
+    ) -> Self {
+        let (outbox, mut messages) = mpsc::unbounded_channel::<Outgoing>();
         let shared = Arc::new(Shared {
             state: Mutex::default(),
             outbox,
@@ -120,8 +197,9 @@ impl Connection {
             let mut message = Vec::new();
             loop {
                 message.clear();
+                let mut limited = (&mut reader).take(longest);
                 let read = tokio::select! {
-                    read = reader.read_until(0, &mut message) => read,
+                    read = limited.read_until(0, &mut message) => read,
                     () = reading.closed.cancelled() => break,
                 };
                 if !matches!(read, Ok(n) if n > 0) || message.pop() != Some(0) {
@@ -139,7 +217,17 @@ impl Connection {
                     () = writing.closed.cancelled() => None,
                 };
                 let Some(message) = message else { break };
-                if writer.write_all(&message).await.is_err() {
+                let written = async {
+                    match &message {
+                        Outgoing::Whole(bytes) => writer.write_all(bytes).await,
+                        Outgoing::Around { head, body, tail } => {
+                            writer.write_all(head).await?;
+                            writer.write_all(body.0.as_bytes()).await?;
+                            writer.write_all(tail).await
+                        }
+                    }
+                };
+                if written.await.is_err() {
                     break;
                 }
             }
@@ -172,31 +260,57 @@ impl Connection {
         method: &str,
         params: Value,
     ) -> impl Future<Output = Reply> + Send + use<> {
+        reply(self.queue(method, |id| {
+            let mut bytes = envelope(id, session, method, params).into_bytes();
+            bytes.push(0);
+            Outgoing::Whole(bytes)
+        }))
+    }
+
+    /// [`Connection::send`] with one more parameter, `key`, which holds `body`.
+    /// The body is not copied for the message, however many of them wait.
+    pub fn send_sharing(
+        &self,
+        session: &str,
+        method: &str,
+        params: Value,
+        key: &str,
+        body: &Encoded,
+    ) -> impl Future<Output = Reply> + Send + use<> {
+        reply(self.queue(method, |id| {
+            // The message with `params` as its last member, open again.
+            let mut head = envelope(id, session, method, params);
+            head.truncate(head.len() - 2);
+            if !head.ends_with('{') {
+                head.push(',');
+            }
+            head.push_str(&Value::from(key).to_string());
+            head.push_str(":\"");
+            Outgoing::Around {
+                head: head.into_bytes(),
+                body: body.clone(),
+                tail: b"\"}}\0",
+            }
+        }))
+    }
+
+    /// Puts a call on its way. `None` when the browser is gone.
+    fn queue(
+        &self,
+        method: &str,
+        message: impl FnOnce(u64) -> Outgoing,
+    ) -> Option<oneshot::Receiver<Reply>> {
         let (reply, answer) = oneshot::channel();
-        let sent = {
-            let mut state = self.0.lock();
-            if state.closed {
-                false
-            } else {
-                state.next_id += 1;
-                let id = state.next_id;
-                let mut message = json!({ "id": id, "method": method, "params": params });
-                if !session.is_empty() {
-                    message["sessionId"] = session.into();
-                }
-                state.pending.insert(id, (method.to_owned(), reply));
-                let mut bytes = message.to_string().into_bytes();
-                bytes.push(0);
-                // Under the lock, so messages leave in the order of their ids.
-                self.0.outbox.send(bytes).is_ok()
-            }
-        };
-        async move {
-            if !sent {
-                return Err(CdpError::Closed);
-            }
-            answer.await.unwrap_or(Err(CdpError::Closed))
+        let mut state = self.0.lock();
+        if state.closed {
+            return None;
         }
+        state.next_id += 1;
+        let id = state.next_id;
+        state.pending.insert(id, (method.to_owned(), reply));
+        // Under the lock, so messages leave in the order of their ids.
+        self.0.outbox.send(message(id)).ok()?;
+        Some(answer)
     }
 
     /// Everything the browser tells a session from now on. A second call for
@@ -213,6 +327,101 @@ impl Connection {
 
     /// Ends the events of a session.
     pub fn forget(&self, session: &str) {
-        self.0.lock().listeners.remove(session);
+        let mut state = self.0.lock();
+        state.listeners.remove(session);
+        state.frames.forget(session);
+    }
+
+    /// Has the frames of a session remembered, which `session_of` then tells.
+    pub(crate) fn follow_frames(&self, session: &str) {
+        self.0.lock().frames.followed.insert(session.to_owned());
+    }
+
+    /// A frame that was there before the session was told of new ones.
+    pub(crate) fn saw_frame(&self, frame: &str, session: &str) {
+        self.0.lock().frames.see(frame, session);
+    }
+
+    /// The followed session a frame was seen in, also once it has gone: a
+    /// download it began goes on.
+    pub(crate) fn session_of(&self, frame: &str) -> Option<String> {
+        self.0.lock().frames.sessions.get(frame).cloned()
+    }
+}
+
+/// The answer to a call that is on its way.
+async fn reply(answer: Option<oneshot::Receiver<Reply>>) -> Reply {
+    match answer {
+        Some(answer) => answer.await.unwrap_or(Err(CdpError::Closed)),
+        None => Err(CdpError::Closed),
+    }
+}
+
+/// The message of a call. `params`, an object, is written last, so that
+/// [`Connection::send_sharing`] can add to it.
+fn envelope(id: u64, session: &str, method: &str, params: Value) -> String {
+    let session = match session {
+        BROWSER => String::new(),
+        session => format!(",\"sessionId\":{}", Value::from(session)),
+    };
+    let method = Value::from(method);
+    format!("{{\"id\":{id},\"method\":{method}{session},\"params\":{params}}}")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_shared_body_reads_as_a_parameter_like_any_other() -> std::io::Result<()> {
+        let (ours, mut theirs) = tokio::io::duplex(4096);
+        let (reader, writer) = tokio::io::split(ours);
+        let connection = Connection::start(reader, writer);
+        let body = Encoded::of(b"<p>page</p>");
+        drop(connection.send_sharing("s", "M", json!({ "a": [1] }), "body", &body));
+        drop(connection.send_sharing(BROWSER, "N", json!({}), "body", &body));
+        let mut read = Vec::new();
+        while read.iter().filter(|byte| **byte == 0).count() < 2 {
+            let mut some = [0; 512];
+            let count = theirs.read(&mut some).await?;
+            read.extend_from_slice(&some[..count]);
+        }
+        let messages: Vec<Value> = read
+            .split(|byte| *byte == 0)
+            .filter(|part| !part.is_empty())
+            .map(serde_json::from_slice)
+            .collect::<Result<_, _>>()?;
+        let body = STANDARD.encode("<p>page</p>");
+        assert_eq!(
+            messages,
+            [
+                json!({ "id": 1, "sessionId": "s", "method": "M",
+                        "params": { "a": [1], "body": body } }),
+                json!({ "id": 2, "method": "N", "params": { "body": body } }),
+            ]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_message_over_the_limit_ends_the_connection() -> std::io::Result<()> {
+        let (ours, mut theirs) = tokio::io::duplex(4096);
+        let (reader, writer) = tokio::io::split(ours);
+        let connection = Connection::start_limited(reader, writer, 100);
+        let mut events = connection.events("s");
+        let short = json!({ "method": "M", "sessionId": "s" }).to_string();
+        theirs.write_all(short.as_bytes()).await?;
+        theirs.write_all(&[0]).await?;
+        assert_eq!(
+            events.recv().await.map(|event| event.method),
+            Some("M".to_owned())
+        );
+        // No end of it in sight.
+        theirs.write_all(&[b'x'; 200]).await?;
+        connection.closed().cancelled().await;
+        assert!(events.recv().await.is_none());
+        Ok(())
     }
 }
