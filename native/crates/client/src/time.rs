@@ -6,8 +6,12 @@ pub type Millis = i64;
 /// Reads a time as the server writes it.
 #[must_use]
 pub fn millis(text: &str) -> Option<Millis> {
-    let time: jiff::Timestamp = text.parse().ok()?;
-    Some(time.as_millisecond())
+    match text.parse::<jiff::Timestamp>() {
+        Ok(time) => Some(time.as_millisecond()),
+        // "Indefinitely" is written as the last day of the year 9999, which is later than the
+        // latest time that can be counted here.
+        Err(_) => (text.starts_with("9999-12-31T")).then(|| jiff::Timestamp::MAX.as_millisecond()),
+    }
 }
 
 pub(crate) fn optional(text: Option<&String>) -> Option<Millis> {
