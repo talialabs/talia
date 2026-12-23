@@ -4991,7 +4991,7 @@ async function moveThread(main) {
   await page.getByRole("menuitem", { name: /^Continue on another machine/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "Continue on another machine" });
   await dialog.getByRole("button", { name: "Move to second machine" }).click();
-  await page.getByText("Tracked repository x has uncommitted changes that a move would leave behind.").waitFor();
+  await page.getByText("Tracked repository x has uncommitted changes that a move would leave behind.").first().waitFor();
   await settle(1_000, 5_000);
   await shoot("move-refused");
   assert.equal(readFileSync(further.file, "utf8"), "not committed\n");

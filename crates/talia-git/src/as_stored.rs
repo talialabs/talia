@@ -130,8 +130,10 @@ impl GitDriver {
         };
         let fields: Vec<&[u8]> = list.split(|byte| *byte == 0).collect();
         let listed = fields
-            .chunks_exact(2)
-            .filter_map(|it| AsStored::read(it[0], it[1]));
+            .as_chunks()
+            .0
+            .iter()
+            .filter_map(|[record, filter]| AsStored::read(record, filter));
         let there = listed.filter(|file| {
             let found = fs::symlink_metadata(top.join(&file.path));
             found.is_ok_and(|found| found.is_file())

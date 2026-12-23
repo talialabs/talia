@@ -100,15 +100,15 @@ async fn filtered(repo: &Repo, top: &Path, entries: &Entries) -> Result<Vec<AsSt
     let answers = repo.bytes(top, &args, Some(&input)).await?;
     let answers: Vec<&[u8]> = answers.split(|byte| *byte == 0).collect();
     let mut found = Vec::new();
-    for answer in answers.chunks_exact(3) {
+    for [path, _, filter] in answers.as_chunks().0 {
         // LFS has its own way (`lfs.rs`).
-        if matches!(answer[2], b"unspecified" | b"unset" | b"set" | b"lfs") {
+        if matches!(*filter, b"unspecified" | b"unset" | b"set" | b"lfs") {
             continue;
         }
-        if let Some((mode, id)) = entries.get(answer[0]) {
+        if let Some((mode, id)) = entries.get(*path) {
             found.push(AsStored {
-                path: PathBuf::from(OsStr::from_bytes(answer[0])),
-                filter: String::from_utf8_lossy(answer[2]).into_owned(),
+                path: PathBuf::from(OsStr::from_bytes(path)),
+                filter: String::from_utf8_lossy(filter).into_owned(),
                 mode: mode.clone(),
                 id: id.clone(),
                 bytes_id: String::new(),
