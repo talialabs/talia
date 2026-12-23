@@ -50,6 +50,8 @@ pub struct Page {
     pub answer: Option<Answer>,
     /// The last read failed.
     pub error: Option<String>,
+    /// The last read got no connection to the server: [`Main::lost_on`].
+    lost: Option<u64>,
     /// The read under way.
     reading: Option<u64>,
     /// The press under way.
@@ -140,6 +142,15 @@ impl Main {
         self.read_guide(shown.key, shown.payload);
     }
 
+    /// Reads it once more where it was lost with the connection and is in front.
+    pub(super) fn guide_reconnected(&mut self) {
+        let shown = self.shown_pull();
+        let page = shown.and_then(|shown| self.pull_guide.pages.get(&shown.key));
+        if page.is_some_and(|page| self.reached_since(page.lost)) {
+            self.load_pull_guide();
+        }
+    }
+
     /// The lines of the diff an excerpt shows; none where the diff as read has none of them.
     #[must_use]
     pub fn guide_excerpt(&self, stop: &Stop, excerpt: &Excerpt) -> Option<Vec<Quoted>> {
@@ -195,9 +206,11 @@ impl Main {
             return;
         }
         page.reading = Some(number);
+        page.lost = None;
         self.call(
             Call::read(pull_guide::READ, payload),
             move |main, answer| {
+                let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
                 let Some(page) = main.pull_guide.pages.get_mut(&key) else {
                     return;
                 };
@@ -205,6 +218,7 @@ impl Main {
                     return;
                 }
                 page.reading = None;
+                page.lost = lost;
                 let read = answer
                     .map_err(|refusal| refusal_words(&refusal))
                     .and_then(|value| {
