@@ -506,3 +506,87 @@ async fn a_goal_does_not_wait_for_a_task_that_is_done() {
         Some(&(GoalStatus::Active, false))
     );
 }
+
+/// The thread is loaded for a run a restart cut off, and Codex says nothing of a
+/// goal by itself.
+async fn loads_quietly(play: &mut Play, run: &str) {
+    let mut input = crate::codex::resume(&play.thread);
+    input.thread_id = Some(from(json!("thread")));
+    input.restart_continuation_run = Some(from(json!(run)));
+    let runtime = Arc::clone(&play.runtime);
+    let resumed = tokio::spawn(async move { runtime.resume_thread(input).await });
+    soon(play.codex.takes("thread/resume", crate::codex::native())).await;
+    soon(resumed).await.unwrap().unwrap();
+}
+
+/// 7341: a goal that Codex cannot tell, does not know or does not pause.
+#[tokio::test]
+async fn a_continuation_waits_until_codex_can_say_what_the_goal_is() {
+    let mut play = Play::new().await;
+    loads_quietly(&mut play, "run first").await;
+    let mut turn = continuation(&play);
+    turn.run_id = from(json!("run first"));
+    let sent = sends(&play, turn);
+    {
+        play.codex
+            .refuses_with("thread/goal/get", -32600, "Internal error")
+    }
+    .await;
+    soon(sent).await.unwrap().unwrap_err();
+    let (first, retry) = (from(json!("run first")), from(json!("run retry")));
+    { &play.runtime }.retry_restart_load(&play.thread, &first, &retry);
+    let mut turn = continuation(&play);
+    turn.run_id = retry;
+    let sent = sends(&play, turn);
+    let answer = json!({ "goal": goal("active") });
+    soon(play.codex.takes("thread/goal/get", answer)).await;
+    play.begins("turn-0").await;
+    soon(sent).await.unwrap().unwrap();
+    completes(&mut play, "turn-0").await;
+    goes_on(&mut play, "turn-1").await;
+    is_now(&mut play, "complete").await;
+    completes(&mut play, "turn-1").await;
+    assert_eq!(play.ended().await.len(), 1);
+    let last = shown(&mut play).await.pop();
+    assert_eq!(last, Some((GoalStatus::Complete, false)));
+}
+
+#[tokio::test]
+async fn a_continuation_goes_on_where_codex_knows_no_goals() {
+    let mut play = Play::new().await;
+    loads_quietly(&mut play, "run first").await;
+    let mut turn = continuation(&play);
+    turn.run_id = from(json!("run first"));
+    let sent = sends(&play, turn);
+    let refusal = "goals feature is disabled";
+    { play.codex.refuses_with("thread/goal/get", -32600, refusal) }.await;
+    play.begins("turn-0").await;
+    soon(sent).await.unwrap().unwrap();
+    completes(&mut play, "turn-0").await;
+    assert_eq!(play.ended().await.len(), 1);
+    assert_eq!(shown(&mut play).await, []);
+}
+
+#[tokio::test]
+async fn a_goal_that_did_not_pause_does_so_before_the_next_turn() {
+    let mut play = Play::new().await;
+    loads(&mut play, "run first").await;
+    play.ends("native", "nobody's", "interrupted", Value::Null)
+        .await;
+    let (runtime, thread) = (Arc::clone(&play.runtime), play.thread.clone());
+    let run = from(json!("run first"));
+    let ended = tokio::spawn(async move { runtime.end_restart_load(&thread, &run).await });
+    {
+        play.codex
+            .refuses_with("thread/goal/set", -32600, "Internal error")
+    }
+    .await;
+    soon(ended).await.unwrap();
+    let sent = sends(&play, play.input("What is the status?"));
+    assert_eq!(sets(&mut play, "paused").await["status"], "paused");
+    play.begins("turn-0").await;
+    soon(sent).await.unwrap().unwrap();
+    completes(&mut play, "turn-0").await;
+    let last = shown(&mut play).await.pop();
+    assert_eq!(last, Some((GoalStatus::Paused, false)));
+}

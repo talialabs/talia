@@ -4,6 +4,7 @@
 //! input is taken only from a session that may operate the preview.
 
 mod files;
+mod setup;
 pub mod window;
 
 pub(crate) use files::{download, upload};
@@ -38,6 +39,8 @@ const TAB_GONE: u16 = 4404;
 /// `Service Restart`: the web app connects again.
 const RECONNECT: u16 = 1012;
 const UNAVAILABLE: u16 = 4500;
+/// A close reason holds no more than 123 bytes.
+const LONGEST_REASON: usize = 123;
 const MOST_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 const MOST_WIDTH: u32 = 7680;
 const MOST_HEIGHT: u32 = 4320;
@@ -100,6 +103,7 @@ fn query(parts: &Parts) -> HashMap<String, String> {
 
 enum Attached {
     Gone,
+    HostSetup { need: &'static str, command: String },
     Unavailable(String),
     Watching(Attachment, mpsc::UnboundedReceiver<Output>),
 }
@@ -114,6 +118,18 @@ async fn attach(
         Ok(tab) => tab,
         Err(TabError::NotFound { .. }) => return Ok(Attached::Gone),
         Err(TabError::Browser(BrowserError::Failed(error))) => return Err(error),
+        Err(TabError::Browser(BrowserError::Sandbox { command })) => {
+            return Ok(Attached::HostSetup {
+                need: "sandbox",
+                command,
+            });
+        }
+        Err(TabError::Browser(BrowserError::Libraries { command, .. })) => {
+            return Ok(Attached::HostSetup {
+                need: "libraries",
+                command,
+            });
+        }
         // The reason says what to do about it.
         Err(TabError::Browser(error)) => return Ok(Attached::Unavailable(error.to_string())),
     };
@@ -401,10 +417,15 @@ impl Watch {
                 writer.close(&*clock, TAB_GONE, "tab closed").await;
                 drain(&*clock, incoming).await;
             }
+            Attached::HostSetup { need, command } => {
+                writer.text(&setup::message(need, &command));
+                let reason = setup::reason(need, &command);
+                writer.close(&*clock, setup::CLOSE_CODE, &reason).await;
+                drain(&*clock, incoming).await;
+            }
             Attached::Unavailable(message) => {
                 writer.text(&json!({ "type": "unavailable", "message": message }));
-                // A close reason holds no more than 123 bytes.
-                let reason = if message.len() <= 123 {
+                let reason = if message.len() <= LONGEST_REASON {
                     message.as_str()
                 } else {
                     "T3's headless browser is not available."
