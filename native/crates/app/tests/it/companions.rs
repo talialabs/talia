@@ -372,3 +372,32 @@ fn what_is_said_in_a_pane_without_a_field_is_said_at_the_message() {
     let there = beside::talk(&runtime, said);
     assert_eq!(there.as_deref(), Some("It did not work"));
 }
+
+/// A file of a message is a surface as any other.
+#[test]
+fn a_file_of_a_message_opens_beside_it_and_comes_back() {
+    let mut runtime = scene("tools");
+    let attachment = Surface::Attachment {
+        id: "f1".to_owned(),
+        name: "tide-notes.md".to_owned(),
+    };
+    assert_eq!(
+        Surface::read(&attachment.id(), attachment.more().as_ref()),
+        Some(attachment)
+    );
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_attachment("f1", "tide-notes.md");
+    });
+    settle(&mut runtime);
+    assert_eq!(beside::shown(&runtime), ["attachment:f1"]);
+    let main = main_of(&runtime);
+    assert!(main.opened_attachment("f1").is_some(), "it is asked for");
+    beside::toggle(&mut runtime);
+    beside::toggle(&mut runtime);
+    assert_eq!(beside::shown(&runtime), ["attachment:f1"]);
+    runtime.click(&beside::cross(&runtime, "attachment:f1"));
+    settle(&mut runtime);
+    assert!(beside::tabs(&runtime).is_empty());
+    assert!(main_of(&runtime).opened_attachment("f1").is_none());
+}

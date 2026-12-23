@@ -736,6 +736,11 @@ impl Main {
         let Some(path) = self.absolute(path) else {
             return;
         };
+        self.open_full(path, editor, reveal, failed);
+    }
+
+    /// [`Main::open_outside`] for a path that is already one of the host's.
+    pub(super) fn open_full(&mut self, path: String, editor: &str, reveal: bool, failed: String) {
         let mut payload = editors::open_payload(&path, editor);
         if reveal {
             payload["reveal"] = json!(true);

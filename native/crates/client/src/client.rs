@@ -38,11 +38,13 @@ use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
+use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
 use crate::dictation;
 use crate::http::{self, HttpError, PROTOCOL};
 use crate::offline::Keeper;
 use crate::output::Detail;
+use crate::read_aloud;
 use crate::requests::Decision;
 use crate::rpc::{Conversation, Message, Received, Refusal, RequestId, socket_url};
 use crate::send::{Outgoing, Sending};
@@ -209,6 +211,8 @@ pub enum Action {
     },
     /// Dictation. What it hears are [`Event::Voice`].
     Voice(dictation::Ask),
+    /// Reading aloud. What it hears are [`Event::ReadAloud`].
+    ReadAloud(read_aloud::Ask),
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
     Watch {
         number: u64,
@@ -237,6 +241,12 @@ pub enum Action {
     Screen {
         number: u64,
         screen: Screen,
+    },
+    /// A port of the server's machine on this one. It is told and given up as a tab of the
+    /// browser is.
+    Forward {
+        number: u64,
+        forward: Forward,
     },
 }
 
@@ -292,6 +302,11 @@ pub enum Event {
     Voice {
         number: u64,
         heard: dictation::Heard,
+    },
+    /// Of an [`Action::ReadAloud`].
+    ReadAloud {
+        number: u64,
+        heard: read_aloud::Heard,
     },
 }
 
@@ -397,6 +412,7 @@ impl Client {
             state: State::START,
             shell: ShellFold::default(),
             dictation: dictation::Desk::default(),
+            reading: read_aloud::Desk::default(),
             front: None,
             watched: Vec::new(),
             threads: Vec::new(),
@@ -535,6 +551,7 @@ struct Worker {
     state: State,
     shell: ShellFold,
     dictation: dictation::Desk,
+    reading: read_aloud::Desk,
     /// The open thread.
     front: Option<String>,
     /// The threads that stay followed when another one is opened.
@@ -698,6 +715,7 @@ impl Worker {
                         bytes,
                     } => self.put(number, path, mime, bytes),
                     Action::Voice(ask) => self.voice(ask),
+                    Action::ReadAloud(ask) => self.read_aloud(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -708,6 +726,7 @@ impl Worker {
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
+                    | Action::Forward { .. }
                     | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
@@ -782,6 +801,7 @@ impl Worker {
                         bytes,
                     } => self.put(number, path, mime, bytes),
                     Action::Voice(ask) => self.voice(ask),
+                    Action::ReadAloud(ask) => self.read_aloud(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -792,6 +812,7 @@ impl Worker {
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
+                    | Action::Forward { .. }
                     | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
@@ -994,6 +1015,17 @@ impl Worker {
         self.dictation.take(ask, wires);
     }
 
+    /// Reading aloud, beside the socket.
+    fn read_aloud(&mut self, ask: read_aloud::Ask) {
+        let wires = dictation::Wires {
+            session: self.session.clone(),
+            trust: self.trust.clone(),
+            events: self.events.clone(),
+            wake: Arc::clone(&self.wake),
+        };
+        self.reading.take(ask, wires);
+    }
+
     /// Sends a file beside the socket.
     fn put(&self, number: u64, path: String, mime: &'static str, bytes: Arc<[u8]>) {
         let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
@@ -1043,6 +1075,13 @@ impl Worker {
                 self.watches.add(number, outbox);
                 let (session, trust) = (self.session.clone(), self.trust.clone());
                 tokio::spawn(screen::run(session, trust, screen, inbox, tell));
+            }
+            Action::Forward { number, forward } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(forward::run(session, trust, forward, inbox, tell));
             }
             Action::DeviceHub { number, follow } => {
                 let tell = Arc::new(self.seen(number));

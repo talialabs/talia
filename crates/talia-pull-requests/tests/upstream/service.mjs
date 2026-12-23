@@ -110,7 +110,22 @@ export const serve = (answer, projects, { media = false, login, settings, readCa
     runtime,
     call,
     /** Each distinct request once, with what it was answered. */
-    exchanges: () => [...new Map(exchanges.map((each) => [JSON.stringify(each.request), each])).values()],
+    // A request is recorded once, unless GitHub answered it differently the
+    // times it was asked: then every time, in order.
+    exchanges: () => {
+      const replies = new Map();
+      for (const { request, reply } of exchanges) {
+        const key = JSON.stringify(request);
+        replies.set(key, (replies.get(key) ?? new Set()).add(JSON.stringify(reply)));
+      }
+      const kept = new Set();
+      return exchanges.filter(({ request }) => {
+        const key = JSON.stringify(request);
+        const again = kept.has(key) && replies.get(key).size === 1;
+        kept.add(key);
+        return !again;
+      });
+    },
     dispose: () => runtime.dispose(),
   };
 };

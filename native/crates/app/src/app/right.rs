@@ -18,6 +18,8 @@ pub enum Surface {
     Terminal(String),
     /// A file, by its path in the thread's folder.
     File(String),
+    /// A file that came with a message, by its attachment.
+    Attachment { id: String, name: String },
     /// The tree of the thread's folder.
     Files,
     /// A pull request of the thread's project.
@@ -48,6 +50,7 @@ impl Surface {
             Self::Diff => "diff".to_owned(),
             Self::Terminal(terminal) => format!("terminal:{terminal}"),
             Self::File(path) => format!("file:{path}"),
+            Self::Attachment { id, .. } => format!("attachment:{id}"),
             Self::Files => "files".to_owned(),
             Self::PullRequest {
                 project: _,
@@ -82,6 +85,7 @@ impl Surface {
                 "project": project, "host": host, "repository": repository, "number": number,
             })),
             Self::Issue { key, .. } => Some(json!({ "key": key })),
+            Self::Attachment { name, .. } => Some(json!({ "name": name })),
             Self::Device(Some(tab)) => Some(json!({
                 "host": tab.target.host, "device": tab.target.device,
                 "platform": tab.platform.wire(), "name": tab.name,
@@ -107,6 +111,10 @@ impl Surface {
                 "terminal" => Self::Terminal(rest.to_owned()),
                 "file" => Self::File(rest.to_owned()),
                 "browser" => Self::Browser(rest.to_owned()),
+                "attachment" => Self::Attachment {
+                    id: rest.to_owned(),
+                    name: words("name")?,
+                },
                 "issue" => Self::Issue {
                     id: rest.to_owned(),
                     key: words("key")?,
@@ -143,6 +151,7 @@ impl Surface {
             Self::Diff => "Diff".to_owned(),
             Self::Terminal(_) => "Terminal".to_owned(),
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
+            Self::Attachment { name, .. } => name.clone(),
             Self::Files => "Files".to_owned(),
             Self::PullRequest { number, .. } => format!("#{number}"),
             Self::Browser(_) => "Browser".to_owned(),
@@ -287,6 +296,7 @@ impl Main {
         match surface {
             Surface::Diff => self.forget_diff(thread),
             Surface::File(path) => self.forget_file_of(thread, path),
+            Surface::Attachment { id, .. } => self.forget_attachment(id),
             Surface::Side(side) => self.delete_unused_side(thread, side),
             Surface::Browser(tab) => self.closed_browser(thread, tab),
             _ => {}

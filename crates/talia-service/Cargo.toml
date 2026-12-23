@@ -11,14 +11,22 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+flate2.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
 rustix.workspace = true
 serde.workspace = true
+sha2.workspace = true
 talia-json = { path = "../talia-json" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-store = { path = "../talia-store" }
+talia-tls = { path = "../talia-tls" }
+tar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

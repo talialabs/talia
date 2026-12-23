@@ -92,7 +92,15 @@ fn a_side_chat_is_read_and_written_beside_its_thread_on_the_real_server() {
     settle(&mut runtime);
     assert!(side_answers(&runtime).is_empty());
     runtime.click(&field);
-    enter(&mut runtime, "And the horn?");
+    for letter in "And the horn?".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    // A held Return sends nothing.
+    runtime.repeat_key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let chat = main_of(&runtime).side_chat(ASIDE).expect("the side chat");
+    assert_eq!(&*chat.field.text, "And the horn?");
+    runtime.key(KeyEvent::from(Key::Enter));
     until(&mut runtime, "its own answer", |runtime| {
         (side_answers(runtime).last()).is_some_and(|said| said.ends_with("And the horn?"))
     });

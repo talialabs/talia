@@ -1,285 +1,50 @@
 # Scenarios known to fail on talia: scenario<TAB>cause. A failure that is not here makes the run
 # exit 1, so that a scenario which passed once and fails later stands out. Remove a line when its
 # scenario passes.
-acp-question-requires-enough-choices	an agent's session (mcp-client) is refused: t3 thread and /mcp
-acp-short-answer-stays-visible	an agent's session (mcp-client) is refused: t3 thread and /mcp
-cancelled-worktree-setup-removes-its-worktree	an agent's session (mcp-client) is refused: t3 thread and /mcp
 closed-workflow-tab-reopens	an agent's session (mcp-client) is refused: t3 thread and /mcp
-delete-keeps-worktree-of-archived-thread	an agent's session (mcp-client) is refused: t3 thread and /mcp
-delete-worktree-of-bare-project	an agent's session (mcp-client) is refused: t3 thread and /mcp
-live-thought-keeps-literal-double-asterisks	an agent's session (mcp-client) is refused: t3 thread and /mcp
-pending-read-image-shows-loading-frame	an agent's session (mcp-client) is refused: t3 thread and /mcp
-proposed-plan-omits-underlined-summary	an agent's session (mcp-client) is refused: t3 thread and /mcp
-proposed-plan-title-ignores-fenced-heading	an agent's session (mcp-client) is refused: t3 thread and /mcp
-proposed-plan-title-once-after-code	an agent's session (mcp-client) is refused: t3 thread and /mcp
-proposed-plan-title-once-after-comment	an agent's session (mcp-client) is refused: t3 thread and /mcp
-read-unencoded-delegated-thread	an agent's session (mcp-client) is refused: t3 thread and /mcp
 stopped-question-keeps-preparing-image	an agent's session (mcp-client) is refused: t3 thread and /mcp
-stopped-worktree-turn-sends-in-checkout	an agent's session (mcp-client) is refused: t3 thread and /mcp
-workflow-run-title-keeps-whole-characters	an agent's session (mcp-client) is refused: t3 thread and /mcp
-workflow-step-time-follows-app-language	an agent's session (mcp-client) is refused: t3 thread and /mcp
-workflow-summary-keeps-nested-link-label	an agent's session (mcp-client) is refused: t3 thread and /mcp
-restored-theme-directory-stays-live	custom themes folder not created
-symlinked-themes-follow-grandparent-restore	custom themes folder not created
-auto-machine-keeps-new-base	environment name: T3CODE_ENVIRONMENT_LABEL is not read
-auto-machine-uses-destination-workspace	environment name: T3CODE_ENVIRONMENT_LABEL is not read
-branch-picker-keeps-offline-refs	environment name: T3CODE_ENVIRONMENT_LABEL is not read
-dismissed-machine-clone-keeps-new-dialog	environment name: T3CODE_ENVIRONMENT_LABEL is not read
-machine-switch-keeps-selected-models	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-machine-switch-reads-workspace-default	environment name: T3CODE_ENVIRONMENT_LABEL is not read
-removing-environment-clears-permission-notice	environment name: T3CODE_ENVIRONMENT_LABEL is not read
-issue-and-pull-request-panel-shortcuts-respect-tab-menus	issues not built
-issue-link-picker-explains-older-remote-thread	issues not built
-issues-comment-error-drops-operation-prefix	issues not built
-issues-failed-refresh-keeps-loaded-comments	issues not built
-issues-refresh-discards-pending-older-comments	issues not built
 issues-refresh-ignores-stale-load-more	issues not built
-issues-retry-keeps-pending-environment	issues not built
-issues-shortcut-toggles-right-panel	issues not built
-issues-shows-failed-refresh	issues not built
-linear-settings-name-another-team	issues not built
-action-shortcut-error-retries-same-id	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 adding-folder-keeps-current-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-agent-browser-devtools-port-not-a-server	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-annotated-image-download-uses-new-format	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-appearance-contrast-strengthens-pressed-toggle	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-arabic-lines-in-markdown-fence-read-right-to-left	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-archive-lists-thread-archived-elsewhere	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-attachment-paste-survives-thread-switch	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-back-keeps-repository-lookup-dismissed	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 browser-dialog-keeps-whole-emoji	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 browser-history-keeps-visits-from-both-tabs	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 browser-paste-keeps-whole-flag	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 browser-tab-follows-page-title	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-cancelled-thread-drop-stays-cancelled	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-caret-onto-trigger-leaves-keys-with-text	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 changes-breakdown-follows-file-kind	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-changes-follows-in-place-branch-checkout	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-changes-respects-scrolling-while-restoring	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-changes-restores-the-end-of-the-diff	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-chat-file-links-distinguish-normalized-names	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-chat-link-modifiers	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-checkout-failure-details-on-open	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-citation-finds-file-in-overlapping-projects	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-citation-skips-ambiguous-project-files	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-citation-skips-other-project-after-ambiguous-local-search	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-cited-file-tooltip-keeps-size-after-search	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-cli-theme-publish-keeps-existing-directory	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-clone-failure-after-dismissing-progress	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-closed-linked-thread-stays-closed-during-pairing	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-closed-settings-stays-closed-on-forward	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-closing-editor-retries-latest-autosave	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-command-output-keeps-literal-json	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-composer-bom-fenced-thread-link	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-composer-indented-closing-fence-stays-one-block	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-composer-paste-to-code-block	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-composer-recalls-paginated-prompts	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-composer-rich-paste-keeps-link	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-composer-thread-link-after-cr-paragraph	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-confirmed-push-keeps-its-branch	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-confirmed-push-uses-its-branch-divergence	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-copied-email-link-keeps-its-address	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-copied-items-within-numbered-list-keep-numbers	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-copied-list-tail-keeps-its-numbers	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-copied-literal-markdown-sends-as-shown	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-copied-multiline-heading-stays-one-heading	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-create-mr-keeps-starting-branch	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-delete-keeps-new-worktree-owner	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-diagonal-hover-keeps-popups	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-diff-comment-escape-from-button-keeps-sheet	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-diff-context-menu-preserves-leading-space	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 discarded-thread-draft-stays-discarded	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 dismissed-palette-clone-keeps-reopened-palette	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 dismissed-project-create-keeps-reopened-palette	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-distinct-same-size-pasted-images-both-attach	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-edit-from-here-dialog-buttons-fit-in-portuguese	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-edit-from-here-keeps-thread-mention	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 enter-during-image-compression-sends-after	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-epub-narration-reports-playback-error	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-expanding-visible-diffs-keeps-hidden-tests-folded	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-failed-background-worktree-setup-after-follow-up	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 failed-commit-keeps-excluded-files	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-failed-commit-message-stays-in-its-repository	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 failed-new-branch-commit-keeps-excluded-files	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-feature-commit-keeps-its-starting-base	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-feature-commit-respects-running-checkout	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-file-link-ignores-escaped-paragraph-break	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 file-picker-keeps-newer-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-find-reveals-clipped-table-cell	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-finished-disconnect-keeps-current-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-finished-pr-checkout-keeps-new-dialog	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-finished-workspace-move-keeps-new-dialog	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-first-send-keeps-sidebar-scroll	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-folder-project-pull-request-link-shows-hover-card	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-fork-title-follows-language	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 fork-title-regenerates-from-inherited-history	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-held-scheduled-occurrence	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-history-reveals-thread-after-pull-requests	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-history-reveals-thread-after-unsent-draft	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-home-link-keeps-open-draft-in-history	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 home-path-tool-rows-show-as-written	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-html-report-in-dot-folder	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-ident-diff-expands-unchanged-lines	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-idle-terminal-label-follows-language	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-ignored-bracket-path-keeps-file-tree-status	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-ime-typing-keeps-the-current-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-indented-code-keeps-file-link-label-short	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-inside-repository-diff-opens-workspace-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-issue-link-picker-finds-accented-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 large-csv-keeps-position-at-wrapped-end	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-large-log-keeps-reading-position-after-line-link	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-late-file-pick-keeps-focus-in-current-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-late-model-start-failure-keeps-new-image-sendable	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-late-model-start-failure-keeps-new-prompt-sendable	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-late-queued-edit-keeps-focus	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-linked-items-unlink-keeps-scroll	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 linked-pull-request-tab-shows-merged-state	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-markdown-file-link-after-bare-anchor	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-markdown-first-multiline-definition	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-markdown-footnote-finds-quoted-definition	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-markdown-footnote-in-numbered-item	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-markdown-footnote-in-tab-indented-list-paragraph	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-markdown-inline-tag-before-fence	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-markdown-reference-after-closed-fence-in-numbered-item	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-markdown-reference-after-indented-heading	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-markdown-reference-after-two-space-fence	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-markdown-reference-definition-in-blockquote	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-mention-finds-older-linked-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-missing-nested-worktree-restore-details	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-navigation-shortcuts-work-from-composer	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-notebook-redraw-keeps-leading-combining-mark	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-notebook-shows-saved-output-in-tall-preview	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-notebook-shows-visible-saved-output	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-ods-time-cell-shows-its-value	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-odt-preview-expands-repeated-table-cells	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-odt-preview-keeps-roman-list-markers	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-odt-preview-list-start	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-offline-settle-keeps-newer-pin-order	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 overlapping-image-pastes-keep-order	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-overlapping-project-action-imports-both-persist	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-oversized-markdown-block-has-no-footnote-backlink	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-padded-website-link-keeps-thread-url-label	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-panel-conditioned-enter-still-sends	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-partial-commit-clears-message-after-index-error	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 partial-commit-keeps-excluded-staging	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-pasted-thread-link-with-nested-brackets	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-pending-terminal-input-follows-language-change	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-preview-copy-all	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-project-action-draft-survives-failed-import	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-queued-diff-comment-follows-quoted-line	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-queued-edit-keeps-thread-mention	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-queued-edit-left-with-only-its-reply-stays-open	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-queued-edit-uses-selected-model	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-queued-message-shows-file-mention-by-name	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-queued-message-starts-after-checkpoint-write-fails	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-quoted-thread-search-excludes-longer-accented-message-word	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-quoted-thread-search-excludes-longer-accented-title	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-quoted-thread-search-excludes-longer-hindi-title	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-quoted-thread-search-finds-accents-inside-message-words	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-quoted-thread-search-finds-decomposed-accent-inside-title-word	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-quoted-thread-search-finds-decomposed-accents	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-quoted-thread-search-finds-decomposed-acronym-title	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-reconnect-survives-config-stream-failing-while-interrupted	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-relative-citation-opens-punctuated-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-reload-before-side-chat-retry	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-removed-environment-closes-its-toasts	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-removed-image-failure-keeps-send	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-renamed-fork-keeps-its-name	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-rendered-markdown-keeps-reading-position	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-reopen-closed-tab-finds-older-settled-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-replay-turn-streams	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 repository-lookup-keeps-corrected-name	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-restored-worktree-keeps-push-remote-commits	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-restored-worktree-retries-failed-setup	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-restored-worktree-retries-interrupted-checkout-hook	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-restored-worktree-retries-interrupted-submodules	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-restored-worktree-setup-after-failed-hook	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-returning-to-diff-keeps-commit-repository	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 review-comment-preserves-lines-across-hunks	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-rtf-page-break-before-persists	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-rtf-preview-decodes-gb18030	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-rtf-preview-keeps-named-text-characters	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-sandbox-file-link-opens-preview	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-saved-file-shows-external-edit	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 scratch-folder-follows-language	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-scroll-to-end-stays-with-its-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-semicolon-csv-after-blank-line	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-semicolon-csv-keeps-names-in-one-column	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-sent-file-mention-punctuated-name-opens-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-sent-message-keeps-leading-spaces	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 server-preview-app-link-stops-loading	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-short-window-file-suggestions-reach-last-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-shrunk-window-file-suggestions-reach-first-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-sidebar-drag-escape-keeps-pull-requests-open	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 side-chat-lost-send-confirmation	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-side-chat-retry-does-not-leave-empty-fork	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-side-panel-preserves-reading-position	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-side-panel-scroll-arrows-hide-when-tabs-fit	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-side-panel-tab-drag-stays-with-its-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-successful-autosave-clears-outdated-save-error	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-answers-query-after-output-backlog	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-bare-filename-opens-its-location	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-closed-behind-file-tab	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-closed-elsewhere-leaves-drawer	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-closed-while-loading-leaves-panel	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-ctrl-c-interrupts-split-startup-paste	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-drags-tmux-pane-divider	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-excerpt-title-follows-language	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-file-uri-opens-its-exact-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-hostname-file-link-opens-its-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-keeps-enter-after-startup-paste	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-keeps-long-paste-after-startup-answer	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-large-paste-reaches-program	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 terminal-numlock-off-keypad-navigates	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 terminal-paste-keeps-input-from-other-client-out	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 terminal-program-background-repaints-screen	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 terminal-query-after-viewer-closes	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 terminal-reports-focus-while-enabled	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-terminal-restored-worktree-runs-setup	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 terminal-shows-startup-failure	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-details-expanded-links-persist	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 thread-find-large-row	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-find-matches-dotted-capital-i	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-find-matches-file-line-range	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-find-paint-bound	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-link-paste-after-list-code	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-opens-by-link	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-search-finds-accented-message	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-search-finds-curly-apostrophe	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-search-keeps-joined-emoji	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-title-keeps-devanagari-conjunct	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-title-keeps-emoji-together	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-title-keeps-khmer-conjunct	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-thread-title-keeps-old-hangul-syllable	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 title-failure-keeps-whole-characters	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-unborn-commit-dialog-shows-net-counts	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-undo-unpin-keeps-legacy-pin-position	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-utf16-merge-conflict-blocks-commit	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 voice-setup-keeps-connected-microphone	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-workspace-default-keeps-unsubmitted-text	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-xlsx-clicked-merge-keeps-arrow-navigation-visible	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 xlsx-rapid-arrow-keys-advance-both-sheets	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 codex-login-after-missing-home	not looked into
 custom-model-edits-saved-before-echo-both-persist	not looked into
 first-stroke-blocks-gallery-navigation	not looked into
-ignored-file-search-reaches-large-inventory	not looked into
 labs-boring-sidebar-read-only-in-project	not looked into
 long-pr-description-keeps-video-preview	not looked into
 pr-video-url-inside-inline-code	not looked into
 returning-to-draft-finds-new-tracked-repository	upstream's server fails it here too, on the same screen: the workspace chip it waits for is not shown once the folders are read
 volta-script-shim-offers-volta-update	not looked into
-failed-pr-checkout-keeps-unsent-prompt	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-pr-checkout-keeps-moved-draft-branch	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-slower-pull-request-reference-keeps-newer-selection	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-cleanup-skips-dangling-log-symlink	storage cleanup and log retention not built
-orphan-worktree-cleanup-refreshes-size	storage cleanup and log retention not built
-restored-settings-directory-stays-live	storage cleanup and log retention not built
-corrected-telemetry-url-can-be-tested	telemetry and resource diagnostics not built
-usage-provider-share-follows-app-language	usage page counts nothing from the seeded session folders
 voice-download-equal-size-still-in-progress	voice input not built
 voice-language-filter-search-takes-keyboard-open	voice input not built
-webhook-log-keeps-whole-emoji	webhooks not built
-late-workflow-delete-keeps-current-file	workflow editor not built
-workflow-definition-follows-disk-after-undo	workflow editor not built
-workflow-mixed-line-endings-undo-clears-unsaved-changes	workflow editor not built
-workspace-import-skips-unreadable-workspace	workspace import not built

@@ -22,6 +22,7 @@ use talia_native_client::time::{Millis, age, millis};
 use talia_native_client::wire::Project;
 
 use super::find::{Empty, Searcher};
+use super::forwards::PortAct;
 use super::one_list::Names;
 use super::palette_rest::LAYOUT;
 use super::preferences::page_of;
@@ -72,6 +73,9 @@ pub struct Palette {
     search: Searcher,
     /// The row Return runs, counted through the groups.
     highlighted: usize,
+    /// The lit row of the list of ports, kept by what it does: the list changes under the keys,
+    /// and Return must not act on another port.
+    held: Option<PortAct>,
     pub page: Page,
     /// Ranking is relative to this, so that rows do not move as time passes.
     opened: Millis,
@@ -87,6 +91,9 @@ pub enum Page {
     Layout,
     Snooze,
     CopyOther,
+    /// "Forwarded ports", and one forward of it, by its port of this machine.
+    Forwards,
+    Forwarded(u16),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,6 +143,8 @@ pub enum Command {
     Thread(String, Option<String>),
     /// The newest thread of a project, or a new one.
     Project(String),
+    /// A row of "Forwarded ports".
+    Ports(PortAct),
     /// On the screen of another server, which is shown for it.
     There(String, Box<Command>),
 }
@@ -328,9 +337,15 @@ impl Main {
             input: TextEdit::default(),
             search: Searcher::default(),
             highlighted: 0,
+            held: None,
             page: Page::Root,
             opened: now,
         });
+        // For "Forwarded ports".
+        self.check_again();
+        self.ask_what_is_allowed();
+        // Its list of ports names the servers, whether the card shows them or not.
+        self.sync_browser();
     }
 
     pub fn close_palette(&mut self) {
@@ -341,6 +356,7 @@ impl Main {
     pub fn palette_changed(&mut self, now: Millis) -> Option<Millis> {
         let palette = self.palette.open.as_mut()?;
         palette.highlighted = 0;
+        palette.held = None;
         let query = find::normalize(&palette.input.text);
         let actions_only = query.starts_with('>');
         let query = if actions_only { String::new() } else { query };
@@ -390,8 +406,16 @@ impl Main {
 
     /// Goes into a list of choices, or back to the first page.
     pub fn palette_enter(&mut self, page: Page) {
+        // The first row of a list of ports is lit from the start.
+        let held = match page {
+            Page::Forwards => self.port_rows(None, ""),
+            Page::Forwarded(of) => self.port_rows(Some(of), ""),
+            _ => Vec::new(),
+        };
+        let held = held.first().map(|row| row.act);
         if let Some(palette) = &mut self.palette.open {
             palette.page = page;
+            palette.held = held;
             palette.highlighted = 0;
             palette.input.replace_text(String::new());
             palette.search.changed(String::new(), 0);
@@ -402,7 +426,11 @@ impl Main {
     pub fn palette_back(&mut self) -> bool {
         let deeper = self.palette().is_some_and(|one| one.page != Page::Root);
         if deeper {
-            self.palette_enter(Page::Root);
+            let one = self.palette().map(|one| one.page);
+            self.palette_enter(match one {
+                Some(Page::Forwarded(_)) => Page::Forwards,
+                _ => Page::Root,
+            });
         }
         deeper
     }
@@ -411,7 +439,32 @@ impl Main {
     pub fn palette_point(&mut self, row: usize) {
         if let Some(palette) = &mut self.palette.open {
             palette.highlighted = row;
+            palette.held = None;
         }
+    }
+
+    /// Keeps `command`'s row lit, however the rows around it change.
+    pub fn palette_hold(&mut self, command: &Command) {
+        if let Some(palette) = &mut self.palette.open {
+            palette.held = match command {
+                Command::Ports(act) => Some(*act),
+                _ => None,
+            };
+        }
+    }
+
+    /// The row that is lit in `commands`, which are the rows as they are now.
+    #[must_use]
+    pub fn palette_lit<'a>(
+        &self,
+        mut commands: impl ExactSizeIterator<Item = &'a Command>,
+    ) -> usize {
+        let count = commands.len();
+        let held = self.palette().and_then(|one| one.held);
+        let at = held.and_then(|held| {
+            commands.position(|command| matches!(command, Command::Ports(act) if *act == held))
+        });
+        at.unwrap_or_else(|| self.palette_highlighted(count))
     }
 
     /// The row Return runs, of `count`.
@@ -585,6 +638,11 @@ impl Main {
                 self.beside_offers(),
             ),
             (Page::Layout, "Layout\u{2026}", self.layout_offers()),
+            (
+                Page::Forwards,
+                "Forwarded ports",
+                self.port_offers(None, ""),
+            ),
         ]
     }
 
@@ -621,6 +679,16 @@ impl Main {
         let command = Command::PinProject(project.id.clone(), !pinned);
         let terms = ["pin", "unpin", "project", "favorite"];
         Some(action(command, words, &terms).under(title))
+    }
+
+    /// The rows of "Forwarded ports" ([`super::forwards`]).
+    fn port_offers(&self, of: Option<u16>, typed: &str) -> Vec<Offer> {
+        let offer = |row: super::forwards::PortRow| {
+            let terms: Vec<&str> = row.terms.iter().map(String::as_str).collect();
+            let offer = action(Command::Ports(row.act), &row.title, &terms).under(&row.under);
+            if row.more { offer.more() } else { offer }
+        };
+        self.port_rows(of, typed).into_iter().map(offer).collect()
     }
 
     /// The commands of the first page.
@@ -673,6 +741,17 @@ impl Main {
         offers.extend(self.open_thread_offers());
         offers.extend(self.thread_offers(now));
         offers.extend(self.file_offers());
+        if self.has_port_list() {
+            let terms = [
+                "forward port",
+                "port forwarding",
+                "forwarded ports",
+                "ports",
+                "tunnel",
+            ];
+            let list = Command::Ports(PortAct::List);
+            offers.push(action(list, "Forwarded ports", &terms).more());
+        }
         if !self.beside_offers().is_empty() {
             let terms = [
                 "open beside",
@@ -807,8 +886,10 @@ impl Main {
             let terms = ["link", "pull request", "pr", "attach", "stack"];
             let title = "Link pull request to thread";
             offers.push(action(Command::LinkPull, title, &terms));
-            // Only where the tab has something to show.
-            if thread_pulls::visible(&self.linked_pulls()).next().is_some() {
+            // Only where the tab has something to show: pull requests or issues.
+            if thread_pulls::visible(&self.linked_pulls()).next().is_some()
+                || !self.linked_issues().is_empty()
+            {
                 let terms = ["pull requests", "issues", "linked", "stack", "prs"];
                 offers.push(action(Command::LinkedItems, "Show linked items", &terms));
             }
@@ -1186,6 +1267,11 @@ impl Main {
                 Page::CopyOther => ("Copy other", self.copy_offers()),
                 Page::OpenBeside => ("Open beside", self.beside_offers()),
                 Page::Layout => ("Layout", self.layout_offers()),
+                Page::Forwards => (
+                    "Forwarded ports",
+                    self.port_offers(None, &palette.input.text),
+                ),
+                Page::Forwarded(local) => ("Forwarded ports", self.port_offers(Some(local), "")),
                 Page::NewThreadIn | Page::Root => ("Projects", self.project_offers(over, false)),
             };
             if offers.is_empty() && palette.page == Page::NewThreadIn {

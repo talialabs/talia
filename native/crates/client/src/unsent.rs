@@ -381,7 +381,8 @@ impl Shelf {
                 Upload::UnderWay | Upload::Failed(_) => None,
             };
             if blob.is_some() || id.is_some() {
-                files.push(json!({"name": file.name, "blob": blob, "id": id}));
+                let stored = file.stored;
+                files.push(json!({"name": file.name, "blob": blob, "id": id, "stored": stored}));
             }
         }
         if !files.is_empty() {
@@ -478,6 +479,7 @@ impl Shelf {
                 Some(id) => Upload::Done(id.to_owned()),
                 None => Upload::UnderWay,
             };
+            read.stored = file["stored"].as_i64();
             files.push(read);
         }
         Message {
@@ -496,7 +498,7 @@ fn remove(file: &Path) -> io::Result<()> {
 }
 
 /// Written whole beside the file, then renamed over it; its owner alone can read it.
-fn write_private(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -577,6 +579,7 @@ mod tests {
 
         let mut file = File::new(0, "tides.txt", b"high at seven".to_vec());
         file.upload = Upload::Done("file-1".into());
+        file.stored = Some(1_700_000_000_000);
         let mut one = draft("one", "about the lamp", vec![picture("a.png", 1)]);
         one.written.files.push(file);
         one.model = Some(json!({"instanceId": "claude", "model": "opus"}));

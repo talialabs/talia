@@ -1087,3 +1087,23 @@ fn clear_sends_the_shells_own_key() {
     key(&mut runtime, Key::Command('k'), command);
     assert_eq!(typed(&runtime), "\x0c\x0c");
 }
+
+#[test]
+fn a_terminal_closes_at_once_when_no_question_is_wanted() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_settings(talia_native::app::settings::Page::General);
+    });
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.scroll_center("set-terminal-close-confirmation".to_owned()));
+    settle(&mut runtime);
+    runtime.click("set-terminal-close-confirmation");
+    settle(&mut runtime);
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    close(&mut runtime, "term-1");
+    assert!(runtime.find("close-confirm").is_none());
+    assert_eq!(calls(&runtime, "terminal.close").len(), 1);
+}

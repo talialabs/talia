@@ -593,6 +593,74 @@
       }
     },
     {
+      "op": "publish",
+      "event": {
+        "id": "thread.guest_request:guest:one",
+        "occurredAt": "2026-01-01T00:00:00.013Z",
+        "projectId": "project:one",
+        "threadId": "thread:parent",
+        "parentThreadId": null,
+        "actor": {
+          "type": "guest",
+          "id": "share:one",
+          "label": "Sam"
+        },
+        "isSubagentChild": false,
+        "type": "thread.guest_request",
+        "shareId": "share:one",
+        "guestMessageId": "guest:one"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "thread.guest_request_resolved:guest:one",
+        "occurredAt": "2026-01-01T00:00:00.014Z",
+        "projectId": "project:one",
+        "threadId": "thread:parent",
+        "parentThreadId": null,
+        "actor": {
+          "type": "user"
+        },
+        "isSubagentChild": false,
+        "type": "thread.guest_request_resolved",
+        "shareId": "share:one",
+        "guestMessageId": "guest:one",
+        "resolution": "dismissed"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "pr.watch_wake:message:one",
+        "occurredAt": "2026-01-01T00:00:00.015Z",
+        "projectId": "project:two",
+        "threadId": "thread:fork",
+        "parentThreadId": null,
+        "actor": {
+          "type": "system",
+          "label": "pull request watch"
+        },
+        "isSubagentChild": false,
+        "type": "pr.watch_wake",
+        "pullRequests": [
+          {
+            "host": "github.com",
+            "repository": "me/app",
+            "number": 7
+          },
+          {
+            "host": "github.com",
+            "repository": "me/app",
+            "number": 8
+          }
+        ],
+        "outcome": "updated",
+        "summary": "#7, #8: new comments",
+        "watchEnded": false
+      }
+    },
+    {
       "op": "call",
       "label": "events/poll thread.run_settled",
       "caller": "outside-client",
@@ -678,7 +746,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -795,7 +863,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -869,7 +937,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -946,7 +1014,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1020,7 +1088,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1097,7 +1165,488 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll thread.guest_request",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.guest_request"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 14,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.guest_request",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 14,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_fQaWB4QHqGl4NyjJeNN9dm",
+                "name": "thread.guest_request",
+                "timestamp": "2026-01-01T00:00:00.013Z",
+                "data": {
+                  "id": "thread.guest_request:guest:one",
+                  "occurredAt": "2026-01-01T00:00:00.013Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "guest",
+                    "id": "share:one",
+                    "label": "Sam"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.guest_request",
+                  "shareId": "share:one",
+                  "guestMessageId": "guest:one"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.15",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll thread.guest_request with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.guest_request"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 15,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.guest_request",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 15,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_fQaWB4QHqGl4NyjJeNN9dm",
+                "name": "thread.guest_request",
+                "timestamp": "2026-01-01T00:00:00.013Z",
+                "data": {
+                  "id": "thread.guest_request:guest:one",
+                  "occurredAt": "2026-01-01T00:00:00.013Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "guest",
+                    "id": "share:one",
+                    "label": "Sam"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.guest_request",
+                  "shareId": "share:one",
+                  "guestMessageId": "guest:one"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.15",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll thread.guest_request_resolved",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.guest_request_resolved"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 16,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.guest_request_resolved",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 16,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_F3vOUBk8eE0IAJTQ_vqzUU",
+                "name": "thread.guest_request_resolved",
+                "timestamp": "2026-01-01T00:00:00.014Z",
+                "data": {
+                  "id": "thread.guest_request_resolved:guest:one",
+                  "occurredAt": "2026-01-01T00:00:00.014Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "user"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.guest_request_resolved",
+                  "shareId": "share:one",
+                  "guestMessageId": "guest:one",
+                  "resolution": "dismissed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.15",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll thread.guest_request_resolved with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.guest_request_resolved"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 17,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.guest_request_resolved",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 17,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_F3vOUBk8eE0IAJTQ_vqzUU",
+                "name": "thread.guest_request_resolved",
+                "timestamp": "2026-01-01T00:00:00.014Z",
+                "data": {
+                  "id": "thread.guest_request_resolved:guest:one",
+                  "occurredAt": "2026-01-01T00:00:00.014Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "user"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.guest_request_resolved",
+                  "shareId": "share:one",
+                  "guestMessageId": "guest:one",
+                  "resolution": "dismissed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.15",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll pr.watch_wake",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "pr.watch_wake"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 18,
+          "method": "events/poll",
+          "params": {
+            "name": "pr.watch_wake",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 18,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_fVIrGNNQP6leGPaVoE--0n",
+                "name": "pr.watch_wake",
+                "timestamp": "2026-01-01T00:00:00.015Z",
+                "data": {
+                  "id": "pr.watch_wake:message:one",
+                  "occurredAt": "2026-01-01T00:00:00.015Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system",
+                    "label": "pull request watch"
+                  },
+                  "isSubagentChild": false,
+                  "type": "pr.watch_wake",
+                  "pullRequests": [
+                    {
+                      "host": "github.com",
+                      "repository": "me/app",
+                      "number": 7
+                    },
+                    {
+                      "host": "github.com",
+                      "repository": "me/app",
+                      "number": 8
+                    }
+                  ],
+                  "outcome": "updated",
+                  "summary": "#7, #8: new comments",
+                  "watchEnded": false
+                }
+              }
+            ],
+            "cursor": "mjuohs00.15",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll pr.watch_wake with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "pr.watch_wake"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 19,
+          "method": "events/poll",
+          "params": {
+            "name": "pr.watch_wake",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 19,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_fVIrGNNQP6leGPaVoE--0n",
+                "name": "pr.watch_wake",
+                "timestamp": "2026-01-01T00:00:00.015Z",
+                "data": {
+                  "id": "pr.watch_wake:message:one",
+                  "occurredAt": "2026-01-01T00:00:00.015Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system",
+                    "label": "pull request watch"
+                  },
+                  "isSubagentChild": false,
+                  "type": "pr.watch_wake",
+                  "pullRequests": [
+                    {
+                      "host": "github.com",
+                      "repository": "me/app",
+                      "number": 7
+                    },
+                    {
+                      "host": "github.com",
+                      "repository": "me/app",
+                      "number": 8
+                    }
+                  ],
+                  "outcome": "updated",
+                  "summary": "#7, #8: new comments",
+                  "watchEnded": false
+                }
+              }
+            ],
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1119,7 +1668,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 14,
+          "id": 20,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_started",
@@ -1140,7 +1689,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 14,
+          "id": 20,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1172,7 +1721,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1194,7 +1743,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 15,
+          "id": 21,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_started",
@@ -1218,7 +1767,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 15,
+          "id": 21,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1271,7 +1820,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1293,7 +1842,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 16,
+          "id": 22,
           "method": "events/poll",
           "params": {
             "name": "workflow.needs_input",
@@ -1314,7 +1863,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 16,
+          "id": 22,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1348,7 +1897,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1370,7 +1919,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 17,
+          "id": 23,
           "method": "events/poll",
           "params": {
             "name": "workflow.needs_input",
@@ -1394,7 +1943,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 17,
+          "id": 23,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1428,7 +1977,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1450,7 +1999,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 18,
+          "id": 24,
           "method": "events/poll",
           "params": {
             "name": "workflow.input_resolved",
@@ -1471,7 +2020,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 18,
+          "id": 24,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1505,7 +2054,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1527,7 +2076,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 19,
+          "id": 25,
           "method": "events/poll",
           "params": {
             "name": "workflow.input_resolved",
@@ -1551,7 +2100,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 19,
+          "id": 25,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1585,7 +2134,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1607,7 +2156,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 20,
+          "id": 26,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_paused",
@@ -1628,7 +2177,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 20,
+          "id": 26,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1661,7 +2210,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1683,7 +2232,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 21,
+          "id": 27,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_paused",
@@ -1707,7 +2256,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 21,
+          "id": 27,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1740,7 +2289,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1762,7 +2311,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 22,
+          "id": 28,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_resumed",
@@ -1783,7 +2332,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 22,
+          "id": 28,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1815,7 +2364,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1837,7 +2386,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 23,
+          "id": 29,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_resumed",
@@ -1861,7 +2410,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 23,
+          "id": 29,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1893,7 +2442,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1915,7 +2464,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 24,
+          "id": 30,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_ended",
@@ -1936,7 +2485,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 24,
+          "id": 30,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -1970,7 +2519,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -1992,7 +2541,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 25,
+          "id": 31,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_ended",
@@ -2016,7 +2565,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 25,
+          "id": 31,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2050,7 +2599,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2072,7 +2621,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 26,
+          "id": 32,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2093,7 +2642,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 26,
+          "id": 32,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2103,7 +2652,7 @@
             },
             "resultType": "complete",
             "events": [],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2125,7 +2674,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 27,
+          "id": 33,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2145,7 +2694,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 27,
+          "id": 33,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2155,7 +2704,7 @@
             },
             "resultType": "complete",
             "events": [],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2177,7 +2726,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 28,
+          "id": 34,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2198,7 +2747,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 28,
+          "id": 34,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2249,7 +2798,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": true,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2271,7 +2820,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 29,
+          "id": 35,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2293,7 +2842,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 29,
+          "id": 35,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2346,7 +2895,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 30,
+          "id": 36,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2368,7 +2917,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 30,
+          "id": 36,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2399,7 +2948,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2421,7 +2970,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 31,
+          "id": 37,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2443,7 +2992,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 31,
+          "id": 37,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2494,7 +3043,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2520,7 +3069,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 32,
+          "id": 38,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2542,7 +3091,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 32,
+          "id": 38,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2573,7 +3122,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": true,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2595,7 +3144,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 33,
+          "id": 39,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2617,7 +3166,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 33,
+          "id": 39,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2627,7 +3176,7 @@
             },
             "resultType": "complete",
             "events": [],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": true,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2649,7 +3198,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 34,
+          "id": 40,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2675,7 +3224,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 34,
+          "id": 40,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2706,7 +3255,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2728,7 +3277,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 35,
+          "id": 41,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2754,7 +3303,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 35,
+          "id": 41,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2785,7 +3334,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2807,7 +3356,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 36,
+          "id": 42,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2831,7 +3380,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 36,
+          "id": 42,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2841,7 +3390,7 @@
             },
             "resultType": "complete",
             "events": [],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2863,7 +3412,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 37,
+          "id": 43,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2889,7 +3438,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 37,
+          "id": 43,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2899,7 +3448,7 @@
             },
             "resultType": "complete",
             "events": [],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -2921,7 +3470,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 38,
+          "id": 44,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -2947,7 +3496,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 38,
+          "id": 44,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -2978,7 +3527,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -3000,7 +3549,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 39,
+          "id": 45,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_started",
@@ -3029,7 +3578,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 39,
+          "id": 45,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -3061,7 +3610,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -3083,7 +3632,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 40,
+          "id": 46,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_started",
@@ -3110,7 +3659,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 40,
+          "id": 46,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -3142,7 +3691,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -3164,7 +3713,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 41,
+          "id": 47,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3188,7 +3737,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 41,
+          "id": 47,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -3239,7 +3788,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -3261,7 +3810,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 42,
+          "id": 48,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3287,7 +3836,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 42,
+          "id": 48,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -3338,7 +3887,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -3360,7 +3909,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 43,
+          "id": 49,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3382,7 +3931,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 43,
+          "id": 49,
           "error": {
             "code": -32602,
             "message": "Invalid method parameters"
@@ -3404,7 +3953,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 44,
+          "id": 50,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3428,7 +3977,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 44,
+          "id": 50,
           "error": {
             "code": -32602,
             "message": "Expected array | null\n  at [\"projectIds\"]"
@@ -3450,7 +3999,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 45,
+          "id": 51,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3476,7 +4025,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 45,
+          "id": 51,
           "error": {
             "code": -32602,
             "message": "Expected a non-blank string\n  at [\"projectIds\"][0]"
@@ -3498,7 +4047,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 46,
+          "id": 52,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3524,7 +4073,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 46,
+          "id": 52,
           "error": {
             "code": -32602,
             "message": "Expected a non-blank string\n  at [\"projectIds\"][0]"
@@ -3546,7 +4095,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 47,
+          "id": 53,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3572,7 +4121,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 47,
+          "id": 53,
           "error": {
             "code": -32602,
             "message": "Expected string\n  at [\"threadIds\"][0]"
@@ -3594,7 +4143,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 48,
+          "id": 54,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3618,7 +4167,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 48,
+          "id": 54,
           "result": {
             "_meta": {
               "io.modelcontextprotocol/serverInfo": {
@@ -3669,7 +4218,7 @@
                 }
               }
             ],
-            "cursor": "mjuohs00.12",
+            "cursor": "mjuohs00.15",
             "truncated": false,
             "hasMore": false,
             "nextPollMs": 30000
@@ -3691,7 +4240,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 49,
+          "id": 55,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3715,7 +4264,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 49,
+          "id": 55,
           "error": {
             "code": -32602,
             "message": "Expected boolean | null\n  at [\"includeSubagentChildren\"]"
@@ -3737,7 +4286,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 50,
+          "id": 56,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3761,7 +4310,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 50,
+          "id": 56,
           "error": {
             "code": -32602,
             "message": "Expected array | null\n  at [\"workflowRunIds\"]"
@@ -3783,7 +4332,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 51,
+          "id": 57,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3808,7 +4357,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 51,
+          "id": 57,
           "error": {
             "code": -32602,
             "message": "Expected array | null\n  at [\"projectIds\"]"
@@ -3830,7 +4379,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 52,
+          "id": 58,
           "method": "events/poll",
           "params": {
             "name": "workflow.run_started",
@@ -3855,7 +4404,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 52,
+          "id": 58,
           "error": {
             "code": -32602,
             "message": "Expected a non-blank string\n  at [\"workflows\"][0]"
@@ -3877,7 +4426,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 53,
+          "id": 59,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3898,7 +4447,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 53,
+          "id": 59,
           "error": {
             "code": -32602,
             "message": "Invalid method parameters"
@@ -3920,7 +4469,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 54,
+          "id": 60,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3941,7 +4490,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 54,
+          "id": 60,
           "error": {
             "code": -32602,
             "message": "Invalid method parameters"
@@ -3963,7 +4512,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 55,
+          "id": 61,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -3984,7 +4533,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 55,
+          "id": 61,
           "error": {
             "code": -32602,
             "message": "Invalid method parameters"
@@ -4006,7 +4555,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 56,
+          "id": 62,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -4027,7 +4576,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 56,
+          "id": 62,
           "error": {
             "code": -32602,
             "message": "Invalid method parameters"
@@ -4049,7 +4598,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 57,
+          "id": 63,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -4070,7 +4619,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 57,
+          "id": 63,
           "error": {
             "code": -32602,
             "message": "Invalid method parameters"
@@ -4092,7 +4641,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 58,
+          "id": 64,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -4113,7 +4662,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 58,
+          "id": 64,
           "error": {
             "code": -32602,
             "message": "Invalid method parameters"
@@ -4135,7 +4684,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 59,
+          "id": 65,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -4156,7 +4705,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 59,
+          "id": 65,
           "error": {
             "code": -32602,
             "message": "Invalid method parameters"
@@ -4178,7 +4727,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 60,
+          "id": 66,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -4199,7 +4748,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 60,
+          "id": 66,
           "error": {
             "code": -32602,
             "message": "Invalid method parameters"
@@ -4221,7 +4770,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 61,
+          "id": 67,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -4242,7 +4791,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 61,
+          "id": 67,
           "error": {
             "code": -32602,
             "message": "Invalid method parameters"
@@ -4263,7 +4812,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 62,
+          "id": 68,
           "method": "events/poll",
           "params": {
             "_meta": {
@@ -4282,7 +4831,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 62,
+          "id": 68,
           "error": {
             "code": -32020,
             "message": "Mcp-Name header does not match request parameters"
@@ -4304,7 +4853,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 63,
+          "id": 69,
           "method": "events/poll",
           "params": {
             "name": "thread.nothing",
@@ -4324,7 +4873,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 63,
+          "id": 69,
           "error": {
             "code": -32023,
             "message": "Event 'thread.nothing' not found",
@@ -4349,7 +4898,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 64,
+          "id": 70,
           "method": "events/poll",
           "params": {
             "name": "thread.run_settled",
@@ -4370,7 +4919,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 64,
+          "id": 70,
           "error": {
             "code": -32023,
             "message": "Event 'thread.run_settled' not found",
@@ -4395,7 +4944,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 65,
+          "id": 71,
           "method": "events/subscribe",
           "params": {
             "name": "thread.run_settled",
@@ -4418,7 +4967,7 @@
         "contentType": "application/json",
         "body": {
           "jsonrpc": "2.0",
-          "id": 65,
+          "id": 71,
           "error": {
             "code": -32023,
             "message": "Event 'thread.run_settled' not found",
@@ -4443,7 +4992,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 66,
+          "id": 72,
           "method": "events/stream",
           "params": {
             "name": "thread.run_settled",
@@ -4468,7 +5017,7 @@
       "op": "took",
       "label": "from now",
       "blocks": [
-        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":66},\"cursor\":\"mjuohs00.12\",\"truncated\":false,\"heartbeatMs\":30000}}"
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":72},\"cursor\":\"mjuohs00.15\",\"truncated\":false,\"heartbeatMs\":30000}}"
       ]
     },
     {
@@ -4493,7 +5042,7 @@
       "op": "took",
       "label": "from now",
       "blocks": [
-        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/event\",\"params\":{\"eventId\":\"evt_0aEyN2F1dN8JBu4gGgHmIT\",\"name\":\"thread.run_settled\",\"timestamp\":\"2026-01-01T00:00:00.020Z\",\"data\":{\"id\":\"thread.run_settled:run:20\",\"occurredAt\":\"2026-01-01T00:00:00.020Z\",\"projectId\":\"project:one\",\"threadId\":\"thread:parent\",\"parentThreadId\":null,\"actor\":{\"type\":\"agent\",\"id\":\"codex\"},\"isSubagentChild\":false,\"type\":\"thread.run_settled\",\"runId\":\"run:20\",\"outcome\":\"completed\"},\"cursor\":\"mjuohs00.13\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":66}}}"
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/event\",\"params\":{\"eventId\":\"evt_0aEyN2F1dN8JBu4gGgHmIT\",\"name\":\"thread.run_settled\",\"timestamp\":\"2026-01-01T00:00:00.020Z\",\"data\":{\"id\":\"thread.run_settled:run:20\",\"occurredAt\":\"2026-01-01T00:00:00.020Z\",\"projectId\":\"project:one\",\"threadId\":\"thread:parent\",\"parentThreadId\":null,\"actor\":{\"type\":\"agent\",\"id\":\"codex\"},\"isSubagentChild\":false,\"type\":\"thread.run_settled\",\"runId\":\"run:20\",\"outcome\":\"completed\"},\"cursor\":\"mjuohs00.16\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":72}}}"
       ]
     },
     {
@@ -4524,7 +5073,7 @@
       "label": "from now",
       "blocks": [
         ": keepalive",
-        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/heartbeat\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":66},\"cursor\":\"mjuohs00.14\"}}",
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/heartbeat\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":72},\"cursor\":\"mjuohs00.17\"}}",
         ": keepalive"
       ]
     },
@@ -4542,7 +5091,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 67,
+          "id": 73,
           "method": "events/stream",
           "params": {
             "name": "thread.run_settled",
@@ -4574,8 +5123,8 @@
       "op": "took",
       "label": "replay",
       "blocks": [
-        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":67},\"cursor\":\"mjuohs00.12\",\"truncated\":false,\"heartbeatMs\":1000}}",
-        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/event\",\"params\":{\"eventId\":\"evt_0aEyN2F1dN8JBu4gGgHmIT\",\"name\":\"thread.run_settled\",\"timestamp\":\"2026-01-01T00:00:00.020Z\",\"data\":{\"id\":\"thread.run_settled:run:20\",\"occurredAt\":\"2026-01-01T00:00:00.020Z\",\"projectId\":\"project:one\",\"threadId\":\"thread:parent\",\"parentThreadId\":null,\"actor\":{\"type\":\"agent\",\"id\":\"codex\"},\"isSubagentChild\":false,\"type\":\"thread.run_settled\",\"runId\":\"run:20\",\"outcome\":\"completed\"},\"cursor\":\"mjuohs00.13\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":67}}}"
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":73},\"cursor\":\"mjuohs00.15\",\"truncated\":false,\"heartbeatMs\":1000}}",
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/event\",\"params\":{\"eventId\":\"evt_0aEyN2F1dN8JBu4gGgHmIT\",\"name\":\"thread.run_settled\",\"timestamp\":\"2026-01-01T00:00:00.020Z\",\"data\":{\"id\":\"thread.run_settled:run:20\",\"occurredAt\":\"2026-01-01T00:00:00.020Z\",\"projectId\":\"project:one\",\"threadId\":\"thread:parent\",\"parentThreadId\":null,\"actor\":{\"type\":\"agent\",\"id\":\"codex\"},\"isSubagentChild\":false,\"type\":\"thread.run_settled\",\"runId\":\"run:20\",\"outcome\":\"completed\"},\"cursor\":\"mjuohs00.16\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":73}}}"
       ]
     },
     {
@@ -4592,7 +5141,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 68,
+          "id": 74,
           "method": "events/stream",
           "params": {
             "name": "thread.needs_input",
@@ -4619,8 +5168,8 @@
       "op": "took",
       "label": "a cursor of another server",
       "blocks": [
-        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":68},\"cursor\":\"mjuohs00.3\",\"truncated\":true,\"heartbeatMs\":300000}}",
-        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/event\",\"params\":{\"eventId\":\"evt_dpBVgvyODwHknHdGiqjqj9\",\"name\":\"thread.needs_input\",\"timestamp\":\"2026-01-01T00:00:00.004Z\",\"data\":{\"id\":\"thread.needs_input:request:1\",\"occurredAt\":\"2026-01-01T00:00:00.004Z\",\"projectId\":\"project:one\",\"threadId\":\"thread:parent\",\"parentThreadId\":null,\"actor\":{\"type\":\"agent\"},\"isSubagentChild\":false,\"workflowRunId\":\"workflow-run:a\",\"type\":\"thread.needs_input\",\"requestId\":\"request:1\",\"kind\":\"approval\"},\"cursor\":\"mjuohs00.4\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":68}}}"
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":74},\"cursor\":\"mjuohs00.3\",\"truncated\":true,\"heartbeatMs\":300000}}",
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/event\",\"params\":{\"eventId\":\"evt_dpBVgvyODwHknHdGiqjqj9\",\"name\":\"thread.needs_input\",\"timestamp\":\"2026-01-01T00:00:00.004Z\",\"data\":{\"id\":\"thread.needs_input:request:1\",\"occurredAt\":\"2026-01-01T00:00:00.004Z\",\"projectId\":\"project:one\",\"threadId\":\"thread:parent\",\"parentThreadId\":null,\"actor\":{\"type\":\"agent\"},\"isSubagentChild\":false,\"workflowRunId\":\"workflow-run:a\",\"type\":\"thread.needs_input\",\"requestId\":\"request:1\",\"kind\":\"approval\"},\"cursor\":\"mjuohs00.4\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":74}}}"
       ]
     },
     {
@@ -4637,7 +5186,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 69,
+          "id": 75,
           "method": "events/stream",
           "params": {
             "name": "thread.nothing",
@@ -4662,7 +5211,7 @@
       "op": "ended",
       "label": "an unknown event",
       "blocks": [
-        "data: {\"jsonrpc\":\"2.0\",\"id\":69,\"error\":{\"code\":-32023,\"message\":\"Event 'thread.nothing' not found\",\"data\":{\"kind\":\"event\"}}}"
+        "data: {\"jsonrpc\":\"2.0\",\"id\":75,\"error\":{\"code\":-32023,\"message\":\"Event 'thread.nothing' not found\",\"data\":{\"kind\":\"event\"}}}"
       ],
       "done": true
     },
@@ -4680,7 +5229,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 70,
+          "id": 76,
           "method": "events/stream",
           "params": {
             "name": "thread.run_settled",
@@ -4708,7 +5257,7 @@
       "op": "ended",
       "label": "wrong arguments",
       "blocks": [
-        "data: {\"jsonrpc\":\"2.0\",\"id\":70,\"error\":{\"code\":-32602,\"message\":\"Expected array | null\\n  at [\\\"projectIds\\\"]\"}}"
+        "data: {\"jsonrpc\":\"2.0\",\"id\":76,\"error\":{\"code\":-32602,\"message\":\"Expected array | null\\n  at [\\\"projectIds\\\"]\"}}"
       ],
       "done": true
     },
@@ -4726,7 +5275,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 71,
+          "id": 77,
           "method": "events/stream",
           "params": {
             "name": "thread.run_settled",
@@ -4752,7 +5301,7 @@
       "op": "ended",
       "label": "heartbeatMs is text",
       "blocks": [
-        "data: {\"jsonrpc\":\"2.0\",\"id\":71,\"error\":{\"code\":-32602,\"message\":\"Invalid method parameters\"}}"
+        "data: {\"jsonrpc\":\"2.0\",\"id\":77,\"error\":{\"code\":-32602,\"message\":\"Invalid method parameters\"}}"
       ],
       "done": true
     },
@@ -4770,7 +5319,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 72,
+          "id": 78,
           "method": "events/stream",
           "params": {
             "name": "thread.run_settled",
@@ -4795,7 +5344,7 @@
       "op": "ended",
       "label": "an agent of a thread",
       "blocks": [
-        "data: {\"jsonrpc\":\"2.0\",\"id\":72,\"error\":{\"code\":-32023,\"message\":\"Event 'thread.run_settled' not found\",\"data\":{\"kind\":\"event\"}}}"
+        "data: {\"jsonrpc\":\"2.0\",\"id\":78,\"error\":{\"code\":-32023,\"message\":\"Event 'thread.run_settled' not found\",\"data\":{\"kind\":\"event\"}}}"
       ],
       "done": true
     },
@@ -4813,7 +5362,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 73,
+          "id": 79,
           "method": "events/stream",
           "params": {
             "name": "thread.run_settled",
@@ -4838,7 +5387,7 @@
       "op": "took",
       "label": "revoked",
       "blocks": [
-        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":73},\"cursor\":\"mjuohs00.14\",\"truncated\":false,\"heartbeatMs\":30000}}"
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":79},\"cursor\":\"mjuohs00.17\",\"truncated\":false,\"heartbeatMs\":30000}}"
       ]
     },
     {
@@ -4848,8 +5397,8 @@
       "op": "ended",
       "label": "revoked",
       "blocks": [
-        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/terminated\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":73},\"error\":{\"code\":-32024,\"message\":\"Access revoked\",\"data\":{\"reason\":\"Access revoked\"}}}}",
-        "data: {\"jsonrpc\":\"2.0\",\"id\":73,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"},\"io.modelcontextprotocol/subscriptionId\":73},\"resultType\":\"complete\"}}"
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/terminated\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":79},\"error\":{\"code\":-32024,\"message\":\"Access revoked\",\"data\":{\"reason\":\"Access revoked\"}}}}",
+        "data: {\"jsonrpc\":\"2.0\",\"id\":79,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"},\"io.modelcontextprotocol/subscriptionId\":79},\"resultType\":\"complete\"}}"
       ],
       "done": true
     },
@@ -4857,7 +5406,7 @@
       "op": "sessions",
       "initialize": {
         "jsonrpc": "2.0",
-        "id": 74,
+        "id": 80,
         "result": {
           "protocolVersion": "2025-06-18",
           "capabilities": {
@@ -4875,7 +5424,7 @@
       },
       "list": {
         "jsonrpc": "2.0",
-        "id": 75,
+        "id": 81,
         "error": {
           "code": -32601,
           "message": "Method not found: events/list"

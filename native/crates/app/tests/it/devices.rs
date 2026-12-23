@@ -220,6 +220,22 @@ fn the_screen_and_the_buttons_speak_to_the_device() {
         assert!((at - 0.5).abs() < 0.01, "{side} {at}");
     }
 
+    // The screen has the keyboard now. A named key goes also with Control held.
+    settle(&mut runtime);
+    let before = told(&runtime).len();
+    let mut left = KeyEvent::from(Key::Left);
+    (left.mods.ctrl, left.mods.cmd) = (true, true);
+    runtime.key(left);
+    runtime.key(KeyEvent::from(Key::Text("a".into())));
+    settle(&mut runtime);
+    assert_eq!(
+        told(&runtime)[before..],
+        [
+            r#"{"type":"key","keycode":21}"#,
+            r#"{"type":"text","text":"a"}"#
+        ]
+    );
+
     // A swipe upwards.
     let (x, y) = runtime.find("device-screen").expect("the screen");
     settle(&mut runtime);

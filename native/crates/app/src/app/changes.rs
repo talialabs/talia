@@ -208,6 +208,8 @@ pub struct Open {
     pub menu: Option<Menu>,
     /// The file that was last picked in the list.
     pub picked: Option<String>,
+    /// A file to bring into view once the diff it is in has been read.
+    jump: Option<String>,
     shown: Option<Shown>,
     /// What the view draws the files from.
     pub view: DiffState,
@@ -692,6 +694,35 @@ impl Main {
             self.toggle_file(index);
         }
         self.diff_mut().view.scroll_to_file(index, tx);
+    }
+
+    /// Brings the file at `path` into view, as soon as the diff that was asked for is read.
+    pub(super) fn show_in_diff(&mut self, path: String, tx: &mut Tx) {
+        self.diff_mut().jump = Some(path);
+        self.every_pane(|main| main.take_diff_jump(tx));
+    }
+
+    /// Goes to it, in the pane with that diff.
+    pub(crate) fn take_diff_jump(&mut self, tx: &mut Tx) {
+        if self.surface() != Some(&Surface::Diff) || self.diff().jump.is_none() {
+            return;
+        }
+        let failed = match self.diff().shown.as_ref().map(|shown| &shown.phase) {
+            Some(Phase::Loading) => return,
+            Some(Phase::Ready) => false,
+            _ => true,
+        };
+        let path = self.diff_mut().jump.take();
+        if failed {
+            return;
+        }
+        let files = self.diff_files().iter();
+        let index = { files.enumerate() }
+            .find(|(_, file)| Some(&file.entry.path) == path.as_ref())
+            .map(|(index, _)| index);
+        if let Some(index) = index {
+            self.pick_file(index, tx);
+        }
     }
 
     /// The panel's button is the setting "Diff layout".

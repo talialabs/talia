@@ -1,5 +1,6 @@
 // Writes expected/aside.json: the link and the record that the redesigned web app's own code makes
-// of a thread, for "Add to chat" of a side chat.
+// of a thread, for "Add to chat" of a side chat, and in expected/aside-machines.json of a machine
+// that `@` names.
 // Needs `. scripts/upstream-env.sh`, then `node aside.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -44,6 +45,7 @@ const module = [
   piece("export function sanitizeComposerContextLabel("),
   piece("export function formatComposerContextReference("),
   piece("export function threadContextRecord("),
+  piece("export function environmentContextRecord("),
 ].join("\n");
 
 const long = "A title that goes on ".repeat(12);
@@ -76,6 +78,20 @@ try {
   writeFileSync(
     new URL("expected/aside.json", import.meta.url),
     `${JSON.stringify(made, null, 1)}\n`,
+  );
+  const machines = [
+    ["environment-1", "Build box"],
+    ["550e8400-e29b-41d4-a716-446655440000", "The [big] one\\here"],
+    ["env.with.dots", "Two   blanks\nand a line"],
+    ["b".repeat(130), "   "],
+    ["ünï", "x".repeat(260)],
+  ].map(([environment, name]) => {
+    const record = web.environmentContextRecord(environment, name);
+    return { environment, name, link: web.formatComposerContextReference(record), record };
+  });
+  writeFileSync(
+    new URL("expected/aside-machines.json", import.meta.url),
+    `${JSON.stringify(machines, null, 1)}\n`,
   );
 } finally {
   rmSync(dir, { recursive: true, force: true });

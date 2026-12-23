@@ -1,13 +1,14 @@
 //! `talia service`: what `talia-service` has to know of this process.
 
-use std::io::{BufRead as _, IsTerminal as _};
+use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
 use talia_prims::SystemClock;
-use talia_service::{Answer, Around, Command};
+use talia_service::{Answer, Around, Command, Interrupted, Terminal};
+use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{access, version};
 
@@ -35,7 +36,40 @@ fn ask(question: &str, usual: bool) -> Answer {
     }
 }
 
-pub fn run(command: Command) -> ExitCode {
+/// The terminal of the errors, if somebody can watch it.
+fn terminal() -> Option<Terminal> {
+    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    let errors = std::io::stderr();
+    if !errors.is_terminal() || set("TERM").is_some_and(|term| term == "dumb") {
+        return None;
+    }
+    let size = rustix::termios::tcgetwinsize(&errors);
+    Some(Terminal {
+        columns: size.map_or(0, |size| size.ws_col.into()),
+        color: set("NO_COLOR").is_none(),
+    })
+}
+
+/// Ends at Ctrl+C, a lost connection or a request to end. From the call on the
+/// process no longer ends by itself at these.
+fn interrupted() -> Interrupted {
+    let signals = [
+        SignalKind::interrupt(),
+        SignalKind::terminate(),
+        SignalKind::hangup(),
+    ];
+    let mut signals: Vec<_> = signals.into_iter().flat_map(signal).collect();
+    Box::pin(std::future::poll_fn(move |context| {
+        let mut any = signals.iter_mut().map(|one| one.poll_recv(context));
+        match any.any(|one| one.is_ready()) {
+            true => std::task::Poll::Ready(()),
+            false => std::task::Poll::Pending,
+        }
+    }))
+}
+
+/// `program` is this one's file, links resolved.
+pub fn run(command: Command, program: Option<PathBuf>) -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
@@ -85,6 +119,18 @@ pub fn run(command: Command) -> ExitCode {
         exposure: access::exposure,
         progress: |what| eprintln!("{what}"),
         ask,
+        machine: (std::env::consts::OS, std::env::consts::ARCH),
+        own: version::of(program.as_deref()),
+        program_file: program,
+        write: |text| {
+            let mut errors = std::io::stderr().lock();
+            let _ = errors
+                .write_all(text.as_bytes())
+                .and_then(|()| errors.flush());
+        },
+        terminal: terminal(),
+        interrupted,
+        stand_in: None,
     };
     match runtime.block_on(talia_service::run(command, &around)) {
         Ok(said) => {

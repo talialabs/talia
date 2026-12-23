@@ -18,6 +18,8 @@ use crate::app::Notice;
 
 /// Twice the points a picture takes in the conversation at most.
 const SMALL: (u32, u32) = (1200, 768);
+/// A picture opened in the panel.
+const LARGE: u32 = 2400;
 /// A picture of a sent message.
 #[derive(Clone)]
 pub enum Loaded {
@@ -51,7 +53,7 @@ pub struct Picture {
 }
 
 impl Picture {
-    fn of(file: Arc<[u8]>, decoded: Decoded) -> Self {
+    pub(super) fn of(file: Arc<[u8]>, decoded: Decoded) -> Self {
         let (width, height) = decoded.natural;
         #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
         let natural = (width.max(1) as f32, height.max(1) as f32);
@@ -67,6 +69,10 @@ impl Picture {
 
 fn small(file: &[u8]) -> Option<Decoded> {
     decode(file, SMALL.0, SMALL.1)
+}
+
+pub(super) fn large(file: &[u8]) -> Option<Decoded> {
+    decode(file, LARGE, LARGE)
 }
 
 pub(crate) fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
@@ -399,6 +405,10 @@ impl Main {
     pub(super) fn load_shown_file(&mut self) {
         if self.follow_file_tools() {
             return;
+        }
+        if let Some(Surface::Attachment { id, name }) = self.surface() {
+            let (id, name) = (id.clone(), name.clone());
+            return self.load_attachment(id, name);
         }
         let Some(Surface::File(path)) = self.surface() else {
             return;

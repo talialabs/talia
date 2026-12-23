@@ -29,8 +29,6 @@ const SCROLL: &str = "file-editor";
 pub const SCROLL_PATH: &str = "panel/file-preview/edited/file-editor";
 /// The letters of a line of a difference that are drawn.
 const DRAWN: usize = 2_000;
-/// The height of a line of it.
-pub const LINE: f32 = 18.0;
 
 /// What stands behind the path in the head of the File tab: the choice between the rendered form
 /// and the source.
@@ -238,7 +236,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .key("editor")
         .label(path)
         .language(language)
-        .style(SMALL.mono().lh(LINE))
+        .style(look.code_font)
         .plain()
         .internal_scroll(false)
         .wrap_anywhere(wrapped)

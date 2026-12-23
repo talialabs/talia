@@ -83,6 +83,7 @@ fn tool(look: &Look, sheet: &Sheet, tab: &str, words: &'static str, this: Tool) 
     el().key(words)
         .role("button")
         .label(words)
+        .checked(on)
         .focusable(true)
         .h(24.0)
         .px(10.0)
@@ -134,6 +135,15 @@ fn tools(look: &Look, sheet: &Sheet, tab: &str) -> El {
         ))
 }
 
+/// What is drawn is only paint, so its name says how much there is.
+fn page_label(marks: usize) -> String {
+    match marks {
+        0 => "The page to draw on".to_owned(),
+        1 => "The page to draw on, 1 mark".to_owned(),
+        _ => format!("The page to draw on, {marks} marks"),
+    }
+}
+
 fn page(sheet: &Sheet, tab: &str) -> El {
     let marks = sheet.marks.clone();
     let (wide, high) = (sheet.size.0 as f32, sheet.size.1 as f32);
@@ -157,7 +167,7 @@ fn page(sheet: &Sheet, tab: &str) -> El {
     let (down, laid, keys) = (tab.to_owned(), tab.to_owned(), tab.to_owned());
     el().key(ROOM)
         .role("img")
-        .label("The page to draw on")
+        .label(page_label(sheet.marks.len()))
         .focusable(true)
         .w_full()
         .grow(1.0)

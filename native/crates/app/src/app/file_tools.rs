@@ -62,6 +62,8 @@ pub struct State {
     decoding: HashSet<String>,
     /// Decodes them, and wakes the window when one is ready.
     cache: Option<ImageCache>,
+    /// Files of messages that have a tab, by attachment.
+    pub(super) attachments: HashMap<String, super::attached_file::Opened>,
     /// Files in the editor.
     pub(super) editing: HashMap<Key, Editing>,
     /// When the window last looked at them.

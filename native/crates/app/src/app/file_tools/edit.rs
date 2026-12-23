@@ -15,7 +15,7 @@ use talia_native_client::file_tools::{self, FILE_CHANGED, Form, markdown, text};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
 
-use crate::file_tools_view::{LINE, SCROLL_PATH as SCROLL};
+use crate::file_tools_view::SCROLL_PATH as SCROLL;
 
 use super::super::notices::Notice;
 use super::{Key, Main};
@@ -299,10 +299,11 @@ impl Main {
         let Some(editing) = self.file_tools.editing.get(&key) else {
             return;
         };
+        let high = crate::look::code_line(self.device());
         let place = editing.layout.position_for_byte(at);
         let [x, y] = place.unwrap_or_else(|| {
             let before = editing.edit.text.get(..at).unwrap_or_default();
-            [0.0, before.matches('\n').count() as f32 * LINE]
+            [0.0, before.matches('\n').count() as f32 * high]
         });
         // Something of what stands before it and above it stays in sight.
         let x = if x > SIDEWAYS {
@@ -311,7 +312,7 @@ impl Main {
             0.0
         };
         let editor = format!("{}/{SCROLL}", self.pane_key());
-        tx.scroll_to(editor, x, (y - 3.0 * LINE).max(0.0));
+        tx.scroll_to(editor, x, (y - 3.0 * high).max(0.0));
     }
 
     /// The file is shown: its writes go on.

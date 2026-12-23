@@ -195,7 +195,7 @@ fn escape_puts_the_launcher_away() {
 }
 
 fn pick(runtime: &mut Runtime<App>, title: &str) {
-    let items = menu::items(true, shortcuts::defaults());
+    let items = menu::items(true, false, shortcuts::defaults());
     let item = items.iter().find(|item| item.title() == title);
     let item = item.unwrap_or_else(|| panic!("no entry {title}"));
     runtime.update(|app, tx| assert!(item.invoke(app, tx), "{title} is off"));
@@ -204,7 +204,7 @@ fn pick(runtime: &mut Runtime<App>, title: &str) {
 
 #[test]
 fn every_entry_of_the_menu_bar_does_something() {
-    for item in menu::items(true, shortcuts::defaults()) {
+    for item in menu::items(true, false, shortcuts::defaults()) {
         assert!(item.key_equivalent_shortcut().is_some(), "{}", item.title());
     }
     let mut runtime = scene("tools");
@@ -238,7 +238,7 @@ fn every_entry_of_the_menu_bar_does_something() {
 
 /// The keys an entry of the menu bar shows under these rules.
 fn shown(rules: &[Rule], title: &str) -> Option<String> {
-    let items = menu::items(true, rules);
+    let items = menu::items(true, false, rules);
     let item = items.iter().find(|item| item.title() == title);
     let keys = item.expect("an entry").key_equivalent_shortcut();
     keys.map(|keys| keys.to_string())
@@ -279,7 +279,7 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
     runtime.state.menu_bar = Some(Box::new(move |paired, _| hears.borrow_mut().push(paired)));
     // Only what is the window's own works then.
     let window = ["Actual Size", "Zoom In", "Zoom Out", "Toggle Full Screen"];
-    for item in menu::items(false, shortcuts::defaults()) {
+    for item in menu::items(false, false, shortcuts::defaults()) {
         let title = item.title();
         assert_eq!(item.is_enabled(), window.contains(&title), "{title}");
     }

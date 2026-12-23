@@ -305,20 +305,16 @@ esac
     Ok(())
 }
 
-/// What differs from one run to the next, or because these pages only read.
+/// What differs from one run to the next.
 fn comparable(method: &str, mut answer: Value) -> Value {
     let ok = &mut answer["ok"];
     match method {
         "list" => {
-            ok["providers"][0]["actions"] = json!([]);
             for entry in ok["entries"].as_array_mut().into_iter().flatten() {
                 entry["observedAt"] = json!(0);
             }
         }
         "detail" => {
-            for key in ["capabilities", "mergeCapabilities", "viewerPermissions"] {
-                ok[key] = Value::Null;
-            }
             ok["observedAt"] = json!(0);
             ok["workspaceRoot"] = Value::Null;
         }
@@ -467,9 +463,6 @@ async fn the_pages_of_a_gitlab_project_answer_as_upstream_does() -> anyhow::Resu
             // What a link keeps of it, which is all that is read.
             crate::sync::same_summary(&said, &case["answer"]);
             continue;
-        }
-        if method == "detail" {
-            assert_eq!(said["ok"]["capabilities"]["actions"], json!([]));
         }
         assert_eq!(
             comparable(method, said),

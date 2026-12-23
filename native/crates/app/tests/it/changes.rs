@@ -253,6 +253,8 @@ fn a_turn_is_read_as_one_patch() {
             ready: true,
             totals: Totals::default(),
             completed: None,
+            files: Vec::new(),
+            cut: false,
         };
         thread.turns = vec![turn(1), turn(2)].into();
         main.show_at_once(view);
