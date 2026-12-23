@@ -6,7 +6,9 @@ use serde_json::{Map, Value, json};
 use talia_claude::skills::with_dollar_signs;
 use talia_model::*;
 use talia_provider::{AdapterError, StartTurn, SteerTurn, TurnMessage};
+use talia_rules::parse_goal_command;
 
+use super::goals::with_goal;
 use super::{DEADLINE, Failed, Shared, required_native_id};
 use crate::adapter::{driver, protocol};
 use crate::events::{PendingSteer, Permit};
@@ -14,7 +16,7 @@ use crate::params::{turn_params, turn_trigger};
 
 impl Shared {
     /// `toCodexInput`.
-    async fn input(&self, message: &TurnMessage) -> Result<Vec<Value>, Failed> {
+    pub(super) async fn input(&self, message: &TurnMessage) -> Result<Vec<Value>, Failed> {
         let text = with_dollar_signs(&message.text);
         let attachments = message.attachments.clone();
         let dir = self.adapter.host.attachments_dir.clone();
@@ -45,18 +47,43 @@ impl Shared {
 
     /// `startTurn`.
     pub(super) async fn start(self: &Arc<Self>, turn: StartTurn) -> Result<(), Failed> {
+        let goes_on = turn.restart_continuation_of.is_some() || turn.resume;
+        let message = &turn.message;
+        let command = parse_goal_command(&message.text, &message.attachments);
+        if let Some(command) = command.filter(|_| !goes_on) {
+            return self.run_goal_command(turn, command).await;
+        }
         self.check_retired()?;
         let native = required_native_id(&turn.provider_thread)?.to_owned();
-        self.retitle(&native, turn.app_thread.title.as_str()).await;
-        let input = if turn.resume {
-            Vec::new()
+        let has_goal = self.continues_load(&turn, &native).await?;
+        if !goes_on && self.wakes_goal(&turn, &native).await? {
+            let input = self.input(&turn.message).await?;
+            self.activate_goal(turn, &native, input).await?;
         } else {
-            self.input(&turn.message).await?
-        };
+            self.retitle(&native, turn.app_thread.title.as_str()).await;
+            let input = if turn.resume {
+                Vec::new()
+            } else {
+                self.input(&turn.message).await?
+            };
+            self.send_new(&native, turn, input, has_goal).await?;
+        }
+        // Until here Codex could still report the turn it started on the load.
+        self.lock().events.goal_load_over(&native);
+        Ok(())
+    }
+
+    pub(super) async fn send_new(
+        self: &Arc<Self>,
+        native: &str,
+        turn: StartTurn,
+        input: Vec<Value>,
+        has_goal: bool,
+    ) -> Result<(), Failed> {
         let turn = Arc::new(turn);
-        let started = self.send(&native, &turn, input, None).await;
+        let started = self.send(native, &turn, input, None, has_goal).await;
         if started.is_err() {
-            self.lock().events.turn_refused(&native, &turn);
+            self.lock().events.turn_refused(native, &turn);
         }
         started
     }
@@ -68,8 +95,8 @@ impl Shared {
         let turn = Arc::new(turn);
         {
             let mut state = self.lock();
-            state.events.prepare_turn(&native, &turn, false);
-            state.events.turn_sent(&native);
+            state.events.prepare_turn(&native, &turn);
+            state.events.turn_sent(&native, false);
         }
         let params = json!({ "threadId": native });
         let started = self.request("thread/compact/start", params).await;
@@ -80,13 +107,15 @@ impl Shared {
         Ok(())
     }
 
-    /// `startNativeTurn`. A second try has a `permit`.
+    /// `startNativeTurn`. A second try has a `permit`. `has_goal`: the turn goes
+    /// on with the goal of a run that a restart cut off, if that is still active.
     pub(super) async fn send(
         self: &Arc<Self>,
         native: &str,
         turn: &Arc<StartTurn>,
-        input: Vec<Value>,
+        mut input: Vec<Value>,
         permit: Option<&Permit>,
+        has_goal: bool,
     ) -> Result<(), Failed> {
         self.adopt(native, &turn.thread_id);
         let config = self.config(turn.runtime_policy.cwd.as_deref(), true);
@@ -102,7 +131,6 @@ impl Shared {
             config.as_ref(),
             shares,
         );
-        let has_prompt = !input.is_empty();
         {
             let mut state = self.lock();
             let mode = turn.runtime_policy.runtime_mode;
@@ -114,10 +142,41 @@ impl Shared {
                 Some(context) => state.context.insert(native.to_owned(), context.clone()),
                 None => state.context.remove(native),
             };
-            state.events.prepare_turn(native, turn, has_prompt);
+            state.events.prepare_turn(native, turn);
         }
-        params.insert("input".into(), Value::Array(input));
-        if has_prompt {
+        // A turn can start, and the goal can end or change, at any time before
+        // this one is sent.
+        let mut told: Option<String> = None;
+        let without = input.clone();
+        loop {
+            // The prompt would join a turn that has not ended.
+            let orphan = self.until(DEADLINE, |state| !state.events.has_orphan(native));
+            if !self.permitted(permit, orphan).await? {
+                return Err(protocol(
+                    "Codex did not report the end of the previous turn within 2 minutes; the new turn was not started.",
+                )
+                .into());
+            }
+            let objective = {
+                let mut state = self.lock();
+                if state.events.has_orphan(native) {
+                    continue;
+                }
+                let active = state.events.active_goal(native).filter(|_| has_goal);
+                let objective = active.map(|goal| goal.objective.as_str().to_owned());
+                if objective == told {
+                    state.events.turn_sent(native, !input.is_empty());
+                    break;
+                }
+                objective
+            };
+            input = match &objective {
+                None => without.clone(),
+                Some(objective) => self.input(&with_goal(&turn.message, objective)).await?,
+            };
+            told = objective;
+        }
+        if !input.is_empty() {
             if let Some(trigger) = turn_trigger(turn) {
                 params.insert("turnTrigger".into(), json!(trigger));
             }
@@ -126,15 +185,7 @@ impl Shared {
                 params.insert("clientUserMessageId".into(), id);
             }
         }
-        // The prompt would join a turn that has not ended.
-        let orphan = self.until(DEADLINE, |state| !state.events.has_orphan(native));
-        if !self.permitted(permit, orphan).await? {
-            return Err(protocol(
-                "Codex did not report the end of the previous turn within 2 minutes; the new turn was not started.",
-            )
-            .into());
-        }
-        self.lock().events.turn_sent(native);
+        params.insert("input".into(), Value::Array(input));
         let answer = self.request("turn/start", Value::Object(params));
         let answer = self.answered(permit, answer).await?;
         let started = &answer["turn"];
@@ -189,6 +240,7 @@ impl Shared {
             thread: input.thread_id.clone(),
             run: input.run_id.clone(),
             message: message.clone(),
+            words: Arc::new(input.message.clone()),
         };
         self.update(|state, _| state.events.steer_sent(&turn, message.as_str(), steer));
         let answer = self.client.request("turn/steer", Some(params)).await;

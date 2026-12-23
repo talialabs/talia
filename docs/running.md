@@ -112,6 +112,14 @@ The other commands, each after `~/.local/share/talia-app/talia`:
   belong into `systemctl --user edit talia.service`, which install and uninstall leave alone.
 - `service uninstall` stops talia and removes the service; your data stays.
 
+**For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
+local network and tailnet may connect, sets the service up for it (and installs it if there is none), and
+leaves its other options as they are. `up --lan` and `up --no-lan` do it without the question. Like
+`install` it writes the unit file anew, and says before the restart which lines of yours go. If another
+version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
+restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
+also one that you started by hand, with `--json` for scripts.
+
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.
 
@@ -267,7 +275,9 @@ in what both work with:
   `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
   `talia mcp url` prints the address an outside agent on this machine connects to.
   `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the
-  data folder, and `--fix` does it while talia is stopped.
+  data folder, and `--fix` does it while talia is stopped. `talia environment link <address>
+  --pairing-code <code>` (the code from `talia pair` there), `list` and `unlink <id>` manage the
+  machines agents here may work in; `--from <file>` links several.
 
 ## What agents get
 
