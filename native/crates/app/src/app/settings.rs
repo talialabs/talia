@@ -25,6 +25,7 @@ pub enum Page {
     Diffs,
     Keybindings,
     Tools,
+    Browser,
     Projects,
     SourceControl,
     Worktrees,
@@ -57,6 +58,7 @@ impl Page {
             Self::Diffs => "diffs",
             Self::Keybindings => "keybindings",
             Self::Tools => "tools",
+            Self::Browser => "browser",
             Self::Projects => "projects",
             Self::SourceControl => "source-control",
             Self::Worktrees => "worktrees",
@@ -84,6 +86,7 @@ impl Page {
             Self::Diffs => "Diffs & pull requests",
             Self::Keybindings => "Keybindings",
             Self::Tools => "Tools",
+            Self::Browser => "Browser",
             Self::Projects => "Projects",
             Self::SourceControl => "Source control & issues",
             Self::Worktrees => "Worktrees",
@@ -324,6 +327,7 @@ impl Main {
                 self.publish_settle();
             }
             self.sync_secrets_page();
+            self.trackers_follow_settings();
             self.follow_action_form();
         }
     }
@@ -405,6 +409,7 @@ impl Main {
             self.usage_settings_arrived();
             self.sync_tools();
             self.sync_secrets_page();
+            self.trackers_follow_settings();
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 self.check_publish_session();

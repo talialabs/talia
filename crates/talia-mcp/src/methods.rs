@@ -310,7 +310,6 @@ impl Methods<'_> {
         }
     }
 
-    /// The first members of every complete stateless result.
     /// The members every 2026-07-28 result starts with.
     pub(crate) fn complete(&self) -> String {
         let info = talia_json::stringify(&server_info(self.server_version));
