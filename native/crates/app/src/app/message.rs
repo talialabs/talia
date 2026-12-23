@@ -153,6 +153,11 @@ impl Main {
         }
         // A message waits until the server has its files.
         self.renew_files();
+        // As for one that is still going up: a thread that is being read for it.
+        if self.files_coming(&thread) > 0 {
+            self.hold(&thread, queue, then);
+            return true;
+        }
         match ways::files(self.files()) {
             Files::Failed(_) => return true,
             Files::Going => {

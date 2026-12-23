@@ -127,6 +127,7 @@ mod term;
 pub mod terminal;
 pub mod text_generators;
 pub mod thread;
+pub mod thread_file;
 pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;

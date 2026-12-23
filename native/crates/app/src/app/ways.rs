@@ -158,6 +158,10 @@ impl Main {
             self.notify(Notice::error("Message not sent").text(why));
             return true;
         }
+        if self.files_coming(&thread) > 0 {
+            self.ways.held.push(held);
+            return false;
+        }
         let attached = self.attached_files().get(&thread);
         match ways::files(attached.map_or(&[], Vec::as_slice)) {
             Files::Going => {

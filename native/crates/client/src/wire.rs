@@ -87,6 +87,8 @@ pub struct Project {
     pub updated_at: String,
     #[serde(default)]
     pub workspace_root: String,
+    #[serde(default)]
+    pub archived_at: Option<String>,
     /// Its actions, as the server has them: what is not read here goes back unchanged.
     #[serde(default)]
     pub scripts: Vec<serde_json::Value>,

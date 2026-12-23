@@ -101,7 +101,7 @@ impl State {
     }
 
     /// The same, to look at only.
-    pub(super) fn every_parked_by_id(&self) -> impl Iterator<Item = (&str, &Main)> {
+    pub(crate) fn every_parked_by_id(&self) -> impl Iterator<Item = (&str, &Main)> {
         self.parked.iter().map(|(id, main)| (id.as_str(), &**main))
     }
 

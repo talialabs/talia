@@ -104,6 +104,7 @@ pub mod starts;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+mod thread_drop;
 pub(crate) mod thread_group_actions;
 pub mod thread_groups;
 pub mod thread_menu;
@@ -358,6 +359,7 @@ pub struct Main {
     pub handoff: handoff::State,
     /// Moves that link a machine first.
     pub handoff_link: handoff_link::State,
+    pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
@@ -1007,6 +1009,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();
@@ -1227,6 +1230,7 @@ impl Main {
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             handoff_link: handoff_link::State::default(),
+            thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),

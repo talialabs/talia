@@ -205,8 +205,12 @@ fn typed(app: &mut App, _: &mut Tx) {
     let paired: Vec<(String, String)> = (app.machines.known.iter())
         .map(|one| (one.environment_id.clone(), one.label.clone()))
         .collect();
+    let elsewhere = (app.machines.every_parked_by_id())
+        .map(|(id, other)| (id.to_owned(), other.view.shell.threads.clone()))
+        .collect();
     if let Some(main) = app.main_mut() {
         main.places.mentions.paired = paired;
+        main.places.mentions.elsewhere = elsewhere;
         main.chips_for_links();
         main.typed(now);
     }

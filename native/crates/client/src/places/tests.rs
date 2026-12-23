@@ -122,6 +122,7 @@ fn offer<'a>(abilities: &'a Abilities, found: &'a [Found], at_start: bool) -> Of
         hide_clear: true,
         secret: false,
         fork: false,
+        models: &[],
         projects: &[],
         found,
         threads: &[],
