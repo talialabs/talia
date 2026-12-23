@@ -1,6 +1,8 @@
 //! The subagents an agent starts: the records beside the turn that started them
 //! (`emitSubagent`, and what `finalizeTurn` does with them).
 
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 use talia_model::*;
 
@@ -366,20 +368,54 @@ impl Turn {
         true
     }
 
-    /// Takes a subagent that slept up again in this turn.
+    /// Takes a subagent of an earlier turn, or one that was over, up in this
+    /// one.
     pub fn resume_subagent(&mut self, emit: &mut Emit<'_>, mut subagent: Subagent) {
         subagent.ordinal = self.ordinal(&subagent.report.task);
-        subagent.epoch += 1;
         subagent.parked = false;
+        // One that still works goes on as it was; only its turn is another.
+        if is_over(subagent.report.status) {
+            subagent.epoch += 1;
+            subagent.report.result = None;
+            // A new execution replaces its result.
+            subagent.answered = false;
+            subagent.own.restart();
+            subagent.said = None;
+            // A settled thread is unsettled only by work that began after it
+            // settled.
+            subagent.started = emit.now;
+        }
         subagent.report.status = SubagentStatus::Running;
-        subagent.report.result = None;
-        // A new execution replaces its result.
-        subagent.answered = false;
-        subagent.own.restart();
-        subagent.said = None;
-        // A settled thread is unsettled only by work that began after it settled.
-        subagent.started = emit.now;
         self.keep_subagent(emit, subagent);
+    }
+
+    /// Writes what the subagent of `task` has open once more.
+    pub(super) fn show_subagent_calls(&mut self, emit: &mut Emit<'_>, task: &str) {
+        if let Some(subagent) = self.subagents.get_mut(task) {
+            let (own, place) = subagent.words();
+            own.show_open_calls(emit, &place);
+        }
+    }
+
+    /// The subagent of `task` begins anew: what it said is no longer of what
+    /// it does now.
+    pub(super) fn restart_subagent(&mut self, emit: &mut Emit<'_>, task: &str) {
+        if let Some(subagent) = self.subagents.get_mut(task) {
+            subagent.flush(emit);
+            subagent.report.result = None;
+            subagent.answered = false;
+            subagent.said = None;
+            subagent.own.forget_words();
+        }
+    }
+
+    /// Ends what the subagent of `task` has open (`terminalizeSubagentTools`).
+    pub(super) fn end_subagent_calls(&mut self, emit: &mut Emit<'_>, task: &str) {
+        if let Some(subagent) = self.subagents.get_mut(task) {
+            // Its held words are written with the card's end, after them.
+            let (own, place) = subagent.words();
+            own.end_calls(emit, &place);
+        }
     }
 
     pub fn knows_subagent(&self, task: &str, session: &str) -> bool {
@@ -767,7 +803,7 @@ impl Turn {
 
     /// Nothing is left to say that a subagent is working once the turn that
     /// started it is over (`subagentsIdleOnTurnCompletion`).
-    pub fn settle_subagents(&mut self, emit: &mut Emit<'_>, ending: Ending) {
+    pub fn settle_subagents(&mut self, emit: &mut Emit<'_>, ending: Ending, but: &HashSet<String>) {
         let status = match ending {
             Ending::Completed => SubagentStatus::Idle,
             Ending::Interrupted => SubagentStatus::Interrupted,
@@ -775,7 +811,9 @@ impl Turn {
             Ending::Failed => SubagentStatus::Failed,
         };
         let working = [SubagentStatus::Pending, SubagentStatus::Running];
-        self.restate(emit, status, |_, known| working.contains(&known));
+        self.restate(emit, status, |task, known| {
+            working.contains(&known) && !but.contains(task)
+        });
     }
 
     /// Gives the subagents that `which` picks a state of its own word.

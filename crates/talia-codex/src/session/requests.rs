@@ -92,7 +92,10 @@ impl Shared {
             }
             "item/permissions/requestApproval" => {
                 self.known(turn, "permissions approval").await?;
-                let wanted = &params["permissions"];
+                let wanted = approvals::known_permissions(&params["permissions"]);
+                let wanted = &wanted.ok_or_else(|| {
+                    refuse("The permissions that are asked for are not known here.")
+                })?;
                 let kind = approvals::permissions_kind(wanted);
                 let prompt = approvals::permissions_prompt(wanted);
                 let decision = self

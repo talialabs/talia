@@ -18,7 +18,7 @@ use crate::{FRAME, beside, enter, scene, settle};
 use super::{answered, asked};
 
 /// A thread of a server that has side chats.
-pub(super) fn offered() -> Runtime<App> {
+pub(crate) fn offered() -> Runtime<App> {
     let mut runtime = scene("tools");
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
@@ -55,7 +55,7 @@ fn sent(runtime: &Runtime<App>) -> Vec<(String, String)> {
 }
 
 /// The list has the side chat that was asked for.
-pub(super) fn list(runtime: &mut Runtime<App>, child: &str) {
+pub(crate) fn list(runtime: &mut Runtime<App>, child: &str) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let parent = main.thread_id().expect("a thread").to_owned();
@@ -112,7 +112,7 @@ fn a_side_command_that_starts_nothing_keeps_its_words() {
     for (refusal, said) in [
         (
             Refusal {
-                tag: "OrchestrationDispatchCommandError".into(),
+                tag: "OrchestrationV2DispatchCommandError".into(),
                 text: "Thread t1 was deleted.".into(),
             },
             "Could not start a side chat. Thread t1 was deleted.",

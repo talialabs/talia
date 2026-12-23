@@ -691,16 +691,16 @@ fn answer_all(runtime: &mut Runtime<App>) {
     let Shown::Scripted(actions) = &main.server else {
         panic!("a scripted server");
     };
-    let numbers: Vec<u64> = { actions.iter() }
+    let numbers: Vec<_> = { actions.iter() }
         .filter_map(|action| match action {
-            Action::Call { number, .. } => Some(*number),
+            Action::Call { number, call } => Some((*number, crate::terminal::nothing(call.method))),
             _ => None,
         })
         .collect();
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
-        for number in numbers {
-            let answer = Ok(serde_json::Value::Null);
+        for (number, value) in numbers {
+            let answer = Ok(value);
             main.heard(Event::Answered { number, answer });
         }
     });

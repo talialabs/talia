@@ -36,6 +36,12 @@ Every process of the same user whose folder is not told (one with a folder that
 was deleted under it may be such a one). Programs of other users, `sudo` too,
 are not counted, as on Linux.
 
+## What only a Mac has
+
+"Fast worktree checkout" (Labs, off by default): new worktrees are cloned
+copy-on-write from a cached checkout (`talia-git.md`). Its tests ran on GitHub's
+Macs, on a case-insensitive APFS volume; no other volume was tried.
+
 ## Known to differ, cause not proven
 
 From the full run of Dec 23 2026 (GitHub's ARM Mac: 5024 of 5035 tests

@@ -329,7 +329,7 @@ pub fn automations(app: &mut App, dark: bool) {
 }
 
 /// Answers what the session may do, if that was asked.
-fn allow(main: &mut Main, permissions: &[&str]) {
+pub(crate) fn allow(main: &mut Main, permissions: &[&str]) {
     let asked = last(main, |action| match action {
         Action::Fetch {
             number,
@@ -367,7 +367,7 @@ pub fn load(app: &mut App, dark: bool) {
             "cpuUtilization": 0.421, "cpuCount": 8,
             "availableMemoryBytes": gib(46), "totalMemoryBytes": gib(64),
             "diskFreeBytes": gib(100), "diskTotalBytes": gib(400),
-            "disks": [{"mount": "/", "label": null, "freeBytes": gib(100),
+            "disks": [{"mount": "/", "label": "/", "freeBytes": gib(100),
                 "totalBytes": gib(400), "isT3Storage": true, "isWslDrive": false}],
         }));
         main.heard(Event::Answered { number, answer });

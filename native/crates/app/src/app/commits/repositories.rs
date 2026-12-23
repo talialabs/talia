@@ -192,7 +192,7 @@ impl Main {
         }
         let row = self.thread_row().filter(|row| row.worktree);
         // Whatever the card shows of it: what may be done with Git there depends on the answer.
-        let wanted = row.filter(|_| !self.details_hidden);
+        let wanted = row.filter(|_| !self.card_hidden());
         let Some(cwd) = wanted.map(|row| row.cwd.clone()) else {
             return;
         };
@@ -303,10 +303,10 @@ impl Main {
             self.commits.dialog.take_if(|one| other(&one.cwd));
             self.commits.question.take_if(|one| other(&one.cwd));
         }
-        if self.details_hidden || !self.offers_repositories() {
+        if self.card_hidden() || !self.offers_repositories() {
             self.commits.picker = None;
         }
-        let wanted: BTreeSet<String> = if self.details_hidden {
+        let wanted: BTreeSet<String> = if self.card_hidden() {
             BTreeSet::new()
         } else {
             let shown = self.repositories_shown().into_iter();

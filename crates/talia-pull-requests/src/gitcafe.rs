@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use futures_util::future::join_all;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
+use talia_prims::uuid::UuidSource;
 use url::form_urlencoded::Serializer;
 
 use crate::gitcafe_json::{detailable_paths, with_details};
@@ -61,13 +62,15 @@ pub(crate) struct Changes {
 }
 
 pub(crate) struct GitCafe {
-    api: Arc<Api>,
+    pub(crate) api: Arc<Api>,
     /// Line totals by the two commits compared.
     totals: Mutex<IndexMap<String, (u64, u64)>>,
     /// Stats by the pull request's tips, which need no listing to look up.
     tips: Mutex<IndexMap<String, Stats>>,
     /// The actors of GitHub authors seen in listings, by host and login.
     authors: Mutex<IndexMap<String, String>>,
+    /// None where nothing is written that the host is to know again.
+    ids: Option<Arc<dyn UuidSource>>,
 }
 
 fn remember<V>(cache: &Mutex<IndexMap<String, V>>, key: String, value: V, most: usize) {
@@ -141,6 +144,7 @@ impl GitCafe {
     pub(crate) fn new(api: Arc<Api>) -> Self {
         Self {
             api,
+            ids: None,
             totals: Mutex::default(),
             tips: Mutex::default(),
             authors: Mutex::default(),
@@ -167,6 +171,34 @@ impl GitCafe {
             unclear: method != "GET",
             ..unreadable()
         })
+    }
+
+    /// With the ids of the requests that acting on a pull request sends.
+    pub(crate) fn with_ids(mut self, ids: Arc<dyn UuidSource>) -> Self {
+        self.ids = Some(ids);
+        self
+    }
+
+    /// A write whose answer is not read.
+    pub(crate) async fn done(
+        &self,
+        host: &str,
+        method: &'static str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(), ApiError> {
+        let sent = self.api.request(Forge::GitCafe, host, method, path, body);
+        sent.await.map(drop)
+    }
+
+    /// The host's own words, as they may be shown.
+    pub(crate) async fn quoted(&self, host: &str, text: &str) -> Option<String> {
+        self.api.quoted(Forge::GitCafe, host, text).await
+    }
+
+    /// The id by which the host knows a request it is sent twice.
+    pub(crate) fn request_id(&self) -> Option<String> {
+        self.ids.as_ref().map(|ids| ids.v4())
     }
 
     pub(crate) async fn get(&self, host: &str, path: &str) -> Result<Value, ApiError> {

@@ -19,9 +19,8 @@ use tokio::sync::OnceCell;
 use crate::answers::About;
 use crate::github::{CredentialError, GitHub, GitHubError};
 use crate::kept::Kept;
-use crate::list::lock;
+use crate::list::{Listing, lock};
 use crate::readings::Readings;
-use crate::remote;
 use crate::repository::{self, Locator};
 
 /// How long an answer stands in for asking again (`PullRequestReadCache`).
@@ -62,6 +61,24 @@ impl ReadFailure {
 
     fn unsupported() -> Self {
         Self::new(Reason::Unsupported, "")
+    }
+
+    /// Why it failed, for a log line: what was said, else the message upstream's error
+    /// of this kind has.
+    pub fn why(&self) -> String {
+        if !self.detail.is_empty() {
+            return self.detail.clone();
+        }
+        let wire = self.wire();
+        match self.reason {
+            Reason::Unsupported => {
+                "Change requests cannot be browsed for this project's host yet.".to_owned()
+            }
+            _ => match wire["requirement"].as_str() {
+                Some(requirement) => requirement.to_owned(),
+                None => format!("Pull request operation {} failed.", self.operation),
+            },
+        }
     }
 
     /// What a wire error says of why, as far as it keeps it.
@@ -163,6 +180,9 @@ pub struct Summaries {
     git: GitDriver,
     github: GitHub,
     projects: Want<dyn ProjectFolders>,
+    /// What knows the checkouts of every project, for a reference that names a
+    /// host.
+    listing: Option<Arc<Listing>>,
     clock: Arc<dyn Clock>,
     held: Mutex<IndexMap<Key, Slot>>,
     /// The repository of each checkout, for the reads of one sweep.
@@ -185,12 +205,20 @@ impl Summaries {
             git,
             github,
             projects,
+            listing: None,
             clock,
             held: Mutex::default(),
             checkouts: Mutex::default(),
             kept: None,
             readings: Arc::default(),
         }
+    }
+
+    /// Without it only a project's own repository is read.
+    #[must_use]
+    pub fn with_listing(mut self, listing: Arc<Listing>) -> Self {
+        self.listing = Some(listing);
+        self
     }
 
     /// Keeps summaries across a restart.
@@ -339,6 +367,7 @@ impl Summaries {
         sweep: bool,
     ) -> Result<Value, ReadFailure> {
         let (github, number) = (&self.github, reference.number);
+        let observed = self.clock.now_millis();
         let found = match sweep {
             true => github.batched_summary(repository, number).await?,
             false => {
@@ -346,7 +375,6 @@ impl Summaries {
                 read.await?
             }
         };
-        let observed = self.clock.now_millis();
         Ok(wire_summary(reference, &found, observed))
     }
 
@@ -396,18 +424,25 @@ impl Summaries {
                 },
             });
         };
-        // Another repository on a host this server reads.
-        let readable = host == "github.com"
-            || remote::is_github_name(&host)
-            || own.as_ref().is_some_and(|own| own.host == host);
-        let mut parts = wanted.split('/');
-        match (readable, parts.next(), parts.next(), parts.next()) {
-            (true, Some(owner), Some(name), None) => Ok(Locator {
-                host,
+        // Another repository, or a project this machine does not have: the
+        // checkouts decide, as for every other call (`Listing::unread`).
+        let Some(listing) = &self.listing else {
+            return Err(ReadFailure::unsupported());
+        };
+        let input = json!({
+            "projectId": reference.project_id,
+            "repository": wanted,
+            "host": host,
+        });
+        let found = listing.unread(&input).await;
+        let found = found.map_err(|error| ReadFailure::of_wire(&error))?;
+        match found.name.split_once('/') {
+            Some((owner, name)) => Ok(Locator {
+                host: found.host,
                 owner: owner.to_owned(),
                 name: name.to_owned(),
             }),
-            _ => Err(ReadFailure::unsupported()),
+            None => Err(ReadFailure::unsupported()),
         }
     }
 
