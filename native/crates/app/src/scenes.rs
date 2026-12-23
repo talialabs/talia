@@ -326,6 +326,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-pull", |app| links_scenes::pull(app, false)),
+    ("links-comment", |app| links_scenes::comment(app, false)),
+    ("links-commit", |app| links_scenes::commit(app, true)),
     ("links-issue", |app| links_scenes::issue(app, false)),
     ("links-thread", |app| links_scenes::thread(app, true)),
     ("links-details", |app| links_scenes::folded(app, false)),

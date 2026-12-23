@@ -129,6 +129,40 @@ fn open(app: &mut App, dark: bool, url: &str, rect: [f32; 4]) {
 
 pub(crate) fn pull(app: &mut App, dark: bool) {
     open(app, dark, PULL, [632.0, 146.0, 305.0, 18.0]);
+    previewed(app);
+}
+
+/// The card of a link to a comment of the pull request.
+pub(crate) fn comment(app: &mut App, dark: bool) {
+    let url = format!("{PULL}#issuecomment-7");
+    open(app, dark, &url, [632.0, 146.0, 305.0, 18.0]);
+    previewed(app);
+    let Some(main) = app.main_mut() else { return };
+    let activity = json!({"comments": [{
+        "id": "c7", "url": url, "author": {"login": "mira"},
+        "createdAt": "2026-12-22T09:00:00.000Z",
+        "body": "The state is written **before** the switch is confirmed. If the relay fails, the \
+                 lamp stays dark and the file says it is lit.\n\n```rs\nsave();\n```\n",
+    }]});
+    issues_scenes::answer(main, "pullRequests.activity", Ok(activity));
+}
+
+/// The card of a link to a commit of the pull request.
+pub(crate) fn commit(app: &mut App, dark: bool) {
+    let oid = "4f0c2a9d81b3e5f6a7c8d9e0f1a2b3c4d5e6f708";
+    let url = format!("{PULL}/commits/{oid}");
+    open(app, dark, &url, [632.0, 146.0, 305.0, 18.0]);
+    previewed(app);
+    let Some(main) = app.main_mut() else { return };
+    let activity = json!({"commits": [{
+        "oid": oid, "messageHeadline": "Write the lamp's state after the relay answers",
+        "committedDate": "2026-12-22T11:00:00.000Z", "authors": [{"login": "oskar"}],
+    }]});
+    issues_scenes::answer(main, "pullRequests.activity", Ok(activity));
+}
+
+/// The server's word on the pull request of the card.
+fn previewed(app: &mut App) {
     let Some(main) = app.main_mut() else { return };
     let preview = json!({
         "projectId": "p1", "repository": "harbour/lighthouse", "number": 44,

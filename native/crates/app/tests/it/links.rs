@@ -346,3 +346,21 @@ fn an_entry_of_the_menu_does_what_it_says() {
     assert_eq!(main_of(&runtime).surface().cloned(), Some(Surface::Diff));
     assert_eq!(asked(&runtime, "orchestration.getTurnDiff").len(), 1);
 }
+
+#[test]
+fn a_link_to_a_comment_or_a_commit_shows_it_on_the_card() {
+    let runtime = scene("links-comment");
+    assert!(says(&runtime, "mira") && says(&runtime, "commented"));
+    assert!(says(
+        &runtime,
+        "The state is written before the switch is confirmed. If the relay fails, the lamp \
+         stays dark and the file says it is lit."
+    ));
+    assert!(!says(&runtime, "Keep the lamp's state on disk"));
+    let runtime = scene("links-commit");
+    assert!(says(
+        &runtime,
+        "Write the lamp's state after the relay answers"
+    ));
+    assert!(says(&runtime, "4f0c2a9") && says(&runtime, "oskar"));
+}

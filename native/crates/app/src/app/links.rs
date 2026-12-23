@@ -8,6 +8,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::WakeKey;
 use talia_native_client::issues::{self, Detail, Reference};
+use talia_native_client::link_subject::{self, Subject};
 use talia_native_client::links::{self, Preview, Project, Pull, ThreadLink};
 use talia_native_client::quotes::{self, Part, Selector};
 use talia_native_client::thread::Kind;
@@ -61,6 +62,8 @@ pub struct State {
     pub(super) menu: Option<super::link_menu::Open>,
     pointed: Option<Pointed>,
     pulls: HashMap<String, Read<Preview>>,
+    /// The comment or commit of each link that names one.
+    subjects: HashMap<String, Read<Option<Subject>>>,
     issues: HashMap<String, Read<Detail>>,
     /// Threads the list does not hold, by id.
     threads: HashMap<String, Read<Metadata>>,
@@ -477,6 +480,12 @@ impl Main {
         self.links.pulls.get(&pull_key(pull))
     }
 
+    /// The comment or commit the link names, for the card of its pull request.
+    #[must_use]
+    pub fn link_subject(&self, url: &str) -> Option<&Read<Option<Subject>>> {
+        self.links.subjects.get(url)
+    }
+
     #[must_use]
     pub fn issue_preview(&self, reference: &Reference) -> Option<&Read<Detail>> {
         self.links.issues.get(&format!("{reference:?}"))
@@ -488,10 +497,38 @@ impl Main {
         self.linked_thread(link)
     }
 
+    /// Reads the pull request's talk for a link to a comment or a commit of it.
+    fn read_link_subject(&mut self, url: &str, pull: &Pull) {
+        if link_subject::names(url).is_none()
+            || matches!(
+                self.links.subjects.get(url),
+                Some(Read::Asking | Read::Ready(Some(_)))
+            )
+        {
+            return;
+        }
+        self.links.subjects.insert(url.to_owned(), Read::Asking);
+        let call = Call::read(
+            "pullRequests.activity",
+            serde_json::json!({
+                "projectId": pull.project, "host": pull.host,
+                "repository": pull.repository, "number": pull.number,
+            }),
+        );
+        let url = url.to_owned();
+        self.call(call, move |main, answer| {
+            let read = answer.map_or(Read::Failed, |value| {
+                Read::Ready(link_subject::subject(&url, &value))
+            });
+            main.links.subjects.insert(url, read);
+        });
+    }
+
     /// Asks the server what the card shows, unless it is here or on its way.
     fn read_link_card(&mut self, url: &str) {
         match self.link_names(url) {
             Some(Named::Pull(pull)) => {
+                self.read_link_subject(url, &pull);
                 let key = pull_key(&pull);
                 if matches!(
                     self.links.pulls.get(&key),
