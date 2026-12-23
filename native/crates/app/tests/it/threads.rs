@@ -1301,7 +1301,14 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
     });
     settle(&mut runtime);
     assert_eq!(aside(&runtime), Some(Section::Unlisted));
-    assert!(!said(&runtime, "An aside"), "it is in no list");
+    assert!(
+        runtime.find("thread-aside/card").is_none(),
+        "it has no row of its own"
+    );
+    assert!(
+        runtime.find("side-thread-aside").is_some(),
+        "the card lists it"
+    );
 
     // It waits for an approval: the thread it was made from says so and leads to it.
     let message = json!({
