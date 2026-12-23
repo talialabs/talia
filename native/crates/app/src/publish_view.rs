@@ -106,6 +106,11 @@ fn tiles(look: &Look, main: &Main) -> El {
                 look.text
             }));
         match why {
+            Some(why) if main.publish_sets_up() => tile
+                .focusable(true)
+                .hover_fill(look.hover)
+                .help(why)
+                .on_press(|app: &mut App| act(app, Main::publish_set_up)),
             Some(why) => tile.aria_disabled(true).help(why),
             None => tile
                 .focusable(true)

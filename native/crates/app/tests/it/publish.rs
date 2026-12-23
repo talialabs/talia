@@ -3,6 +3,7 @@
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
+use talia_native::app::settings::Page;
 use talia_native::app::{App, Main};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::client::{Event, NOT_CONNECTED};
@@ -382,4 +383,14 @@ fn an_answer_with_the_keyboard_in_the_other_pane_is_said() {
     change(&mut runtime, |main| main.open_thread("t3"));
     answer(&mut runtime, number, Ok(published()));
     assert!(says(&runtime, "Repository published"));
+}
+
+#[test]
+fn a_host_that_is_not_ready_opens_where_it_is_set_up() {
+    let mut runtime = scene("publish");
+    press(&mut runtime, "publish-host:gitlab");
+    assert!(runtime.find("publish-dialog").is_none());
+    let page = main_of(&runtime).settings_page();
+    assert_eq!(page, Some(Page::SourceControl));
+    assert!(sent(&runtime, PUBLISH).is_empty());
 }

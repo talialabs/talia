@@ -14,6 +14,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::notices::Notice;
+use super::settings::Page;
 
 /// Making a repository and pushing a branch to it can take long.
 pub(super) const PUBLISHES_WITHIN: Duration = Duration::from_secs(600);
@@ -275,6 +276,22 @@ impl Main {
             None => Some("Asking the server which hosts are ready...".to_owned()),
             Some(Err(why)) => Some(why.clone()),
             Some(Ok(_)) => publish::not_ready(self.found_host(kind)),
+        }
+    }
+
+    /// Whether a press on a host that is not ready leads to where it is set up: once the server
+    /// has said what it has, and while nothing is on its way.
+    #[must_use]
+    pub fn publish_sets_up(&self) -> bool {
+        let answered = { self.publish.dialog.as_ref() }.is_some_and(|one| one.hosts.is_some());
+        answered && self.publishing().is_none()
+    }
+
+    /// The tile of a host that needs setup.
+    pub fn publish_set_up(&mut self) {
+        if self.publish_sets_up() {
+            self.close_publish_dialog();
+            self.open_settings(Page::SourceControl);
         }
     }
 

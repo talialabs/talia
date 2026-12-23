@@ -758,9 +758,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   remote, from a detached head, or for an owner or name the server would read
   as another place (GitHub is sent with its host in front).
   Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).
-  A host that is not ready is not chosen; its reason is its tooltip (the web's
-  tile opens a settings page, which is empty here). Only tried with scripted
-  answers.
+  A host that is not ready is not chosen; its reason is its tooltip and its
+  tile opens the source control settings. Only tried with scripted answers.
 - The list's order is kept on the device under the web app's key. It orders by
   what the rows say.
 
