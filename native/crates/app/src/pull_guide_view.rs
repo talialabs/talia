@@ -190,9 +190,17 @@ fn none(look: &Look, main: &Main, page: &Page) -> El {
     } else {
         "Try again"
     };
+    // In the middle, as in the web app.
     body()
+        .items_center()
+        .justify_center()
         .child(heading(look, title).key("pull-guide-title"))
-        .child(said(words, look.muted).key("pull-guide-said"))
+        .child(
+            col()
+                .key("pull-guide-said")
+                .max_w(448.0)
+                .child(said(words, look.muted)),
+        )
         .children(write(look, main, running, asked))
         .children(
             failure
@@ -281,7 +289,21 @@ fn stops(look: &Look, main: &Main, guide: &Guide, at: usize) -> Vec<El> {
             .radius(7.0)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, index))
-            .child(col().w(16.0).items_center().child(number))
+            .child(
+                col()
+                    .size(20.0, 20.0)
+                    .radius(10.0)
+                    .center()
+                    .border(
+                        1.0,
+                        if seen {
+                            look.done.alpha(0.4)
+                        } else {
+                            look.line
+                        },
+                    )
+                    .child(number),
+            )
             .child(words);
         if on { line.fill(look.hover) } else { line }
     });
@@ -422,12 +444,8 @@ pub(crate) fn letter(look: &Look, marker: &str) -> El {
         .size(18.0, 18.0)
         .radius(9.0)
         .center()
-        .fill(look.waiting.alpha(0.16))
-        .child(
-            text(marker.to_owned())
-                .font(TINY_MEDIUM)
-                .color(look.waiting),
-        )
+        .fill(look.link.alpha(0.16))
+        .child(text(marker.to_owned()).font(TINY_MEDIUM).color(look.link))
 }
 
 /// "Notes on this stop", each under its letter (`GuideNotes`).
@@ -700,22 +718,29 @@ fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
         Some(after) => Some(
             Button::new(format!("Next: {}", after.title))
                 .variant(ButtonVariant::Contrast)
+                .trailing_with(|ink| icon(&icons::ARROW_RIGHT, 14.0).color(ink))
                 .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, next))
                 .build(&look.kit)
                 .key("pull-stop-on"),
         ),
         None => may_review(main, detail).then(|| {
-            button(
-                look,
-                "pull-stop-finish",
-                "Finish review",
-                ButtonVariant::Contrast,
-                false,
-                Main::finish_pull_guide,
-            )
+            Button::new("Finish review")
+                .variant(ButtonVariant::Contrast)
+                .leading_with(|ink| icon(&icons::MESSAGE_SQUARE, 14.0).color(ink))
+                .on_press(|app: &mut App| act(app, Main::finish_pull_guide))
+                .build(&look.kit)
+                .key("pull-stop-finish")
         }),
     };
-    let view = view.children(foot.map(|foot| row().key("pull-stop-foot").child(foot)));
+    // Under a line, at the right.
+    let view = view.child(
+        row()
+            .key("pull-stop-foot")
+            .pt(12.0)
+            .justify_end()
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(foot),
+    );
     let noted = beside.then(|| {
         col()
             .key("pull-notes-beside")
