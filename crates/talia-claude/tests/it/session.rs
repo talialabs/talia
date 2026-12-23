@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use talia_agent_scope::AgentScopes;
 use talia_claude::settings::Places;
 use talia_claude::{ClaudeFactory, ClaudeModels, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
-use talia_kernel::{DriverFactory, ImportedWork, Reads, SettingsReader};
+use talia_kernel::{DriverFactory, ImportedWork, ProviderSnapshots, Reads, SettingsReader};
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_provider::*;
@@ -58,8 +59,15 @@ impl Spawner for Scripts {
         // What commands print is there from the start.
         let cwd = command.cwd.as_ref().map(|cwd| cwd.display().to_string());
         let root = talia_claude::tail::root(&command.env, cwd.as_deref(), false);
+        let home = command.env.get(std::ffi::OsStr::new("HOME"));
         script.steps.retain(|step| {
             let Step::Send(line) = step else { return true };
+            // `/compact` writes the summary to the transcript of the copy.
+            if let Some(rows) = line["rows"].as_array() {
+                let home = Path::new(home.unwrap());
+                add_rows(home, cwd.as_deref().unwrap(), &session, rows);
+                return false;
+            }
             let Some(output) = line["output"].as_str() else {
                 return true;
             };
@@ -83,6 +91,23 @@ impl Spawner for Scripts {
     }
 }
 
+/// Where Claude Code keeps the transcripts of `cwd`.
+fn project(home: &Path, cwd: &str) -> PathBuf {
+    let name = cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+    home.join(".claude/projects").join(name)
+}
+
+fn add_rows(home: &Path, cwd: &str, session: &str, rows: &[Value]) {
+    use std::io::Write;
+    let file = project(home, cwd).join(format!("{session}.jsonl"));
+    let mut file = std::fs::File::options().append(true).open(file).unwrap();
+    for row in rows {
+        let mut row = row.clone();
+        row["sessionId"] = json!(session);
+        writeln!(file, "{row}").unwrap();
+    }
+}
+
 /// What a test wants of its session; the defaults are the web app's.
 pub struct Setup {
     pub config: Value,
@@ -95,10 +120,15 @@ pub struct Setup {
     pub imported: Option<Arc<dyn ImportedWork>>,
     /// The server's `promptSuggestionsEnabled`.
     pub suggestions: bool,
+    /// The server's `backgroundCompactionEnabled`.
+    pub background_compaction: bool,
     /// The server's models; `None` for those of the build.
     pub models: Option<Arc<ClaudeModels>>,
+    pub scopes: AgentScopes,
     /// What the server stores, for what the session looks up there.
     pub reads: Option<Arc<dyn Reads>>,
+    /// The provider list.
+    pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
 }
 
 struct Settings(Arc<ServerSettings>);
@@ -109,8 +139,11 @@ impl SettingsReader for Settings {
     }
 }
 
-fn settings(suggestions: bool) -> Arc<dyn SettingsReader> {
-    let value = json!({ "promptSuggestionsEnabled": suggestions });
+fn settings(suggestions: bool, background_compaction: bool) -> Arc<dyn SettingsReader> {
+    let value = json!({
+        "promptSuggestionsEnabled": suggestions,
+        "backgroundCompactionEnabled": background_compaction,
+    });
     Arc::new(Settings(Arc::new(serde_json::from_value(value).unwrap())))
 }
 
@@ -125,8 +158,11 @@ impl Default for Setup {
             mcp: None,
             imported: None,
             suggestions: false,
+            background_compaction: false,
             models: None,
+            scopes: AgentScopes::default(),
             reads: None,
+            snapshots: None,
         }
     }
 }
@@ -154,7 +190,8 @@ fn mcp_session(config: &Value) -> McpSession {
             .collect(),
         subagent: false,
         project: None,
-        missing_tools: Default::default(),
+        // As a server says without the `home_widgets` flag, which the recordings are of.
+        missing_tools: ["t3_widget_set"].into(),
         tools: McpTools {
             servers: tools["servers"]
                 .as_array()
@@ -201,7 +238,12 @@ fn policy(dir: &Path, base: &Value, part: &Value) -> RuntimePolicy {
     RuntimePolicy {
         runtime_mode: read(field("runtimeMode")),
         interaction_mode: read(field("interactionMode")),
-        cwd: Some(dir.join("work").display().to_string()),
+        // `cwd` names another folder than `work`, or none.
+        cwd: match part.get("cwd").or_else(|| base.get("cwd")) {
+            Some(Value::Null) => None,
+            named => Some(dir.join(named.and_then(Value::as_str).unwrap_or("work"))),
+        }
+        .map(|cwd| cwd.display().to_string()),
         approval_policy: Some(field("approvalPolicy")).filter(|it| !it.is_null()),
         sandbox_policy: Some(field("sandboxPolicy")).filter(|it| !it.is_null()),
         max_runtime_mode: None,
@@ -272,7 +314,9 @@ impl Session {
             continuations,
             imported: setup.imported.clone(),
             rate_limits: None,
-            settings: Some(settings(setup.suggestions)),
+            snapshots: setup.snapshots.clone(),
+            settings: Some(settings(setup.suggestions, setup.background_compaction)),
+            scopes: setup.scopes.clone(),
             reads: setup.reads.clone(),
             models: (setup.models.clone()).unwrap_or_else(|| Arc::new(ClaudeModels::bundled())),
             spawners: spawners.unwrap_or_else(|| {
@@ -346,10 +390,9 @@ impl Session {
         Ok(next)
     }
 
-    fn transcripts(&self) -> std::path::PathBuf {
+    pub fn transcripts(&self) -> PathBuf {
         let work = self.dir.join("work").display().to_string();
-        let project = work.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-        self.dir.join("home/.claude/projects").join(project)
+        project(&self.dir.join("home"), &work)
     }
 
     /// Saves the conversation as Claude Code does.

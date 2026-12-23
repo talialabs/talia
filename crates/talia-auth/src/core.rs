@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::Connection;
 use serde::Serialize;
+use talia_app::Refusals;
 use talia_contracts::{
     AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access, RuntimeMode,
     ServerAuthSessionMethod as Method,
@@ -19,7 +20,9 @@ use talia_store::WriteTx;
 
 use crate::changes::{Change, Changes};
 use crate::check::TicketUse;
+use crate::desktop;
 use crate::error::{AuthError, Ended, Result};
+use crate::feature::Setup;
 use crate::request::CookieNames;
 use crate::rows::{self, Client, Link, Session};
 use crate::scopes;
@@ -57,12 +60,19 @@ pub(crate) const AGENT_SUBJECT: &str = "mcp-client";
 /// Sessions of upstream's development token, which talia does not have.
 const DEVELOPMENT_SESSION: &str = "dev-auth-";
 
+/// What a spent credential grants.
+struct Grant {
+    subject: String,
+    scopes: Vec<Scope>,
+    label: Option<String>,
+}
+
 /// Which ways in this server offers (`ServerAuthDescriptor`).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Descriptor {
     pub policy: &'static str,
-    pub bootstrap_methods: [&'static str; 1],
+    pub bootstrap_methods: &'static [&'static str],
     pub session_methods: [&'static str; 3],
     pub session_cookie_name: String,
     pub server_update_scope: &'static str,
@@ -72,11 +82,18 @@ pub(crate) struct Core {
     pub env: Env,
     pub random: Arc<dyn Random>,
     pub signer: Signer,
+    pub setup: Setup,
+    /// When this server started, in milliseconds.
+    pub started: i64,
     pub cookies: CookieNames,
     pub descriptor: Descriptor,
     pub changes: Changes,
     /// How often "revoke all others" ran: a sign-in approved before it fails.
     pub revocations: AtomicU64,
+    /// Bad credentials, for the log.
+    pub refused: Refusals,
+    /// Pairing codes that let nobody in, for the log.
+    pub unpaired: Refusals,
 }
 
 /// A session a request showed a good token for.
@@ -399,21 +416,40 @@ impl Core {
         Ok(issued)
     }
 
-    /// Spends a pairing code. `requested` must share a scope with it; a request
-    /// that is refused leaves the code as it was.
+    /// Spends a pairing code, or takes the desktop app's credential. `requested`
+    /// must share a scope with it; a request that is refused leaves the code as
+    /// it was.
     fn consume(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
         credential: &str,
         requested: Option<&[Scope]>,
-    ) -> Result<Link> {
-        let credential = code_as_issued(credential);
-        if let Some(link) = rows::consume_link(tx, &credential, requested, self.now())? {
-            self.announce(tx, vec![Change::LinkRemoved(link.id.clone())]);
-            return Ok(link);
+    ) -> Result<Grant> {
+        let now = self.now();
+        // Before the database: it is not in it, and is not written as a code is.
+        if let Some(app) = &self.setup.desktop
+            && desktop::admits(app, credential, self.started, now.millis())
+        {
+            return Ok(Grant {
+                subject: desktop::SUBJECT.to_owned(),
+                scopes: scopes::administrative(),
+                label: None,
+            });
         }
-        self.why_not(tx, &credential, |link| {
-            requested.is_none_or(|wanted| wanted.iter().any(|one| link.scopes.contains(one)))
+        let credential = code_as_issued(credential);
+        let link = match rows::consume_link(tx, &credential, requested, now)? {
+            Some(link) => {
+                self.announce(tx, vec![Change::LinkRemoved(link.id.clone())]);
+                link
+            }
+            None => self.why_not(tx, &credential, |link| {
+                requested.is_none_or(|wanted| wanted.iter().any(|one| link.scopes.contains(one)))
+            })?,
+        };
+        Ok(Grant {
+            subject: link.subject,
+            scopes: link.scopes,
+            label: link.label,
         })
     }
 
@@ -524,6 +560,12 @@ impl Core {
             client.label = link.label;
         }
         let method = Method::BearerAccessToken;
+        // The desktop app signs in again and again: the session it had ends.
+        if link.subject == desktop::SUBJECT {
+            let ended = rows::replace_subject(tx, &link.subject, method, self.now())?;
+            let ended = ended.into_iter().map(Change::SessionRemoved).collect();
+            self.announce(tx, ended);
+        }
         self.issue(tx, method, link.subject, scopes, client, None)
     }
 
@@ -619,7 +661,9 @@ impl Core {
 
     /// The code in the address a starting server prints.
     pub(crate) fn create_startup_code(self: &Arc<Self>, tx: &mut WriteTx<'_>) -> Result<Code> {
-        self.create_code(tx, STARTUP_SUBJECT, scopes::administrative(), None, None)
+        // A development server restarts often, and its address is kept open.
+        let ttl = self.setup.development().then_some(DAY);
+        self.create_code(tx, STARTUP_SUBJECT, scopes::administrative(), None, ttl)
     }
 
     pub(crate) fn revoke_code(self: &Arc<Self>, tx: &mut WriteTx<'_>, id: &str) -> Result<bool> {

@@ -7,10 +7,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
+use talia_agent_scope::{AgentScopes, Launch};
+use talia_claude_cli::command::is_script;
 use talia_claude_cli::{Env, Error, HookMatcher, Messages, Options, PermissionMode, Query};
 use talia_claude_events::{OpenedProcess, ProcessId, Turn, TurnError, can_suggest_prompt};
 use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relation;
 use talia_kernel::{Cause, cause};
+use talia_model::ThreadId;
 use talia_prims::js;
 use talia_provider::failure::UserFacing;
 use talia_provider::{AdapterError, RuntimePolicy, StartTurn, find_cause};
@@ -18,7 +21,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::permissions::Handler;
-use super::{Live, Shared, TEN_SECONDS, history, required_native_id};
+use super::{Live, Shared, TEN_SECONDS, compaction, history, required_native_id};
 use crate::adapter::{Adapter, driver};
 use crate::catalog::{Catalog, Selection};
 use crate::chrome;
@@ -108,9 +111,9 @@ struct Ready {
     launch_settings: Option<Map<String, Value>>,
 }
 
-struct Launched {
-    query: Query,
-    messages: Messages,
+pub(super) struct Launched {
+    pub(super) query: Query,
+    pub(super) messages: Messages,
     /// It ended before it was ready.
     ended: bool,
     /// The user's MCP servers it was started without.
@@ -158,10 +161,39 @@ impl Shared {
         })
     }
 
+    /// Stops a turn of an earlier run that is still open here. The runs of a
+    /// thread follow each other, so nobody waits for that turn any more: a Stop
+    /// can end a run before the server has read that its turn began. Upstream
+    /// refuses the new turn then; here the thread goes on.
+    async fn end_orphan(self: &Arc<Self>, input: &StartTurn) {
+        if is_continuation(input) {
+            return;
+        }
+        let process = {
+            let mut state = self.lock();
+            let orphan = state.events.active_turn().filter(|(_, turn)| {
+                turn.input.thread_id == input.thread_id && turn.input.attempt_id != input.attempt_id
+            });
+            let Some(id) = orphan.map(|(id, _)| id.clone()) else {
+                return;
+            };
+            tracing::warn!(turn = %id, "Claude still had the turn of an earlier run; it is stopped");
+            // It is active, so this cannot fail.
+            let _ = state.events.interrupt(&id);
+            state.live.as_ref().map(|live| live.process)
+        };
+        if let Some(process) = process
+            && !matches!(self.stop(process).await, Ok(true))
+        {
+            self.close_live().await;
+        }
+    }
+
     /// `prepared` is set once a failure shows the thread.
     async fn start(self: &Arc<Self>, input: &StartTurn, prepared: &mut bool) -> Result<(), Cause> {
         let known = required_native_id(&input.provider_thread).map_err(cause)?;
         let cwd = input.runtime_policy.cwd.clone();
+        self.end_orphan(input).await;
         let native = {
             let state = self.lock();
             if let Some((active, _)) = state.events.active_turn() {
@@ -225,6 +257,7 @@ impl Shared {
 
         let wanted = permission_mode(&input.runtime_policy);
         let bypass = PermissionMode::BypassPermissions;
+        let may_copy = self.claim_compaction(ready.process, &ready.query).await;
         let turn = Turn {
             input: input.clone(),
             prompt_uuid: prompt_uuid.clone(),
@@ -251,6 +284,7 @@ impl Shared {
             };
             live.thread = input.thread_id.clone();
             let step = state.events.start_turn(turn, now).map_err(turn_error)?;
+            Self::copy_turn(state, &input.attempt_id, may_copy);
             state.turn_models = state
                 .events
                 .active_turn()
@@ -521,13 +555,22 @@ impl Shared {
             _ => false,
         };
         let reads = Reads { chrome, ..reads };
+        let resumes = || {
+            head.is_some()
+                || self.lock().opened.contains(native)
+                || input
+                    .native_thread_has_turns
+                    .unwrap_or(input.provider_turn_ordinal > 1)
+        };
+        if input.resume && resumes() {
+            // Upstream does not wait for the old CLI of a resumed turn, so its
+            // end does not show as a launch.
+            self.update(|state, now| state.events.startup_phase(Some("resume"), now));
+        }
         let replaced = self.replace_old(native).await;
+        // Asked again: what the old CLI still said can have named the session.
+        let resume = resumes();
 
-        let resume = head.is_some()
-            || self.lock().opened.contains(native)
-            || input
-                .native_thread_has_turns
-                .unwrap_or(input.provider_turn_ordinal > 1);
         let title = input.app_thread.title.as_str().to_owned();
         let mut options = self.options(
             input,
@@ -558,11 +601,18 @@ impl Shared {
         }
         let phase = if resume { "resume" } else { "launch" };
         self.update(|state, now| state.events.startup_phase(Some(phase), now));
+        // The CLI of a copy is opened like this one, without what only a turn
+        // that continues a cut-off one gets: with that it could go on by itself.
+        let copied = options.clone();
         let options = self.for_resume_turn(input, native, options).await;
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
         let program = self.program().await;
-        let launched = self.launch(options, mcp.as_ref(), phase).await;
+        let servers = mcp.as_ref().map_or(&[][..], |mcp| &mcp.servers);
+        let thread = Some(&input.thread_id);
+        let launched = self
+            .launch(thread, options, servers, Some(phase), &mut None)
+            .await;
         if launched.is_err() && replaced {
             self.update(|state, now| state.events.abandon_background(native, now));
         }
@@ -611,6 +661,7 @@ impl Shared {
                 emitted: HashSet::new(),
                 results: watch::Sender::new(0),
                 closed: closed.clone(),
+                copies: compaction::Source::new(copied, servers.to_vec()),
             });
             Ok::<_, Infallible>((step, live.ready()))
         });
@@ -774,22 +825,33 @@ impl Shared {
     /// Starts a CLI and registers the MCP servers with it, before it gets a
     /// prompt. One that does not come that far in time is replaced: once with
     /// everything, and once more without the user's servers if registering was
-    /// what took too long (`ClaudeAgentSdkQueryRunner.open`).
-    async fn launch(
+    /// what took too long (`ClaudeAgentSdkQueryRunner.open`). `phase` is what
+    /// the thread shows again once they are registered, `None` for a CLI nobody
+    /// looks at. `started` is the CLI under way, for a caller that may be
+    /// dropped meanwhile. `thread` is the thread whose agent this CLI is, `None`
+    /// for one beside it: a thread has one scope, and a second CLI under its
+    /// name would take the agent's place there.
+    pub(super) async fn launch(
         self: &Arc<Self>,
+        thread: Option<&ThreadId>,
         options: Options,
-        mcp: Option<&Mcp>,
-        phase: &str,
+        mut servers: &[(String, Value)],
+        phase: Option<&str>,
+        started: &mut Option<Query>,
     ) -> Result<Launched, Cause> {
         let host = &self.adapter.host;
-        let mut servers = mcp.map_or(&[][..], |mcp| &mcp.servers);
         let mut attempt = options.clone();
         let mut tries = 0;
         let mut left_out = Vec::new();
         loop {
+            let unit = scoped(&host.scopes, thread, &mut attempt).await;
             let spawner = (host.spawners)(host.env.uuids.v4());
             let (query, messages) =
                 Query::start(attempt, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
+            *started = Some(query.clone());
+            if let Some(unit) = unit {
+                host.scopes.stop_after(unit, query.gone());
+            }
             let launched = |query, ended, left_out| Launched {
                 query,
                 messages,
@@ -835,15 +897,18 @@ impl Shared {
         self: &Arc<Self>,
         query: &Query,
         servers: &[(String, Value)],
-        phase: &str,
+        phase: Option<&str>,
     ) -> Result<bool, RegistrationTimeout> {
         let clock = &*self.adapter.host.env.clock;
-        let show =
-            |phase: &str| self.update(|state, now| state.events.startup_phase(Some(phase), now));
+        let show = |shown: Option<&str>| {
+            if let Some(shown) = shown {
+                self.update(|state, now| state.events.startup_phase(Some(shown), now));
+            }
+        };
         // A CLI that ends here shows why once its lines are read.
         let booted = talia_prims::clock::timeout(clock, BOOT, query.initialization_result());
         booted.await.ok_or(RegistrationTimeout::Initialize)?.ok();
-        show("mcp");
+        show(phase.map(|_| "mcp"));
         let request = query.set_mcp_servers(servers.to_vec(), Vec::new());
         let answer = talia_prims::clock::timeout(clock, REGISTRATION, request).await;
         show(phase);
@@ -983,6 +1048,40 @@ fn read(instance: &Instance, cwd: Option<&str>, subagent: bool) -> Result<Reads,
         subagent_cache_ttl: subagent.then(|| instance.subagent_cache_ttl(cwd)).flatten(),
         launch_settings,
     })
+}
+
+/// Has the CLI start in a scope of its own, if there are scopes. A script goes
+/// through `node`, which has no place for it (`ClaudeAgentSdkQueryRunner.open`).
+async fn scoped(
+    scopes: &AgentScopes,
+    thread: Option<&ThreadId>,
+    options: &mut Options,
+) -> Option<String> {
+    if is_script(&options.executable) {
+        return None;
+    }
+    let everything;
+    let env = match &options.env {
+        Some(env) => env,
+        None => {
+            everything = talia_claude_cli::process_env();
+            &everything
+        }
+    };
+    let launched = scopes.wrap(Launch {
+        command: &options.executable,
+        args: &[],
+        name: "claude",
+        thread: thread.map(ThreadId::as_str),
+        env,
+        survives_restart: false,
+        shared: false,
+    });
+    let launched = launched.await;
+    let unit = launched.unit?;
+    options.executable = launched.command;
+    options.executable_args.splice(0..0, launched.args);
+    Some(unit)
 }
 
 fn set_default(env: &mut Env, name: &str, value: &str) {

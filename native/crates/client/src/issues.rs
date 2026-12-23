@@ -4,11 +4,15 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use serde::Deserialize;
+use crate::find::fold;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::Call;
+use crate::reactions::Reaction;
 use crate::rpc::Refusal;
+use crate::saved_views::ViewFilter;
+use crate::store::Store;
 use crate::time::{Millis, age, millis};
 
 /// Rows of one repository in a page of the list.
@@ -16,7 +20,8 @@ const PAGE: u32 = 50;
 /// The longest search the server takes.
 const QUERY: usize = 200;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Status {
     #[default]
     Open,
@@ -46,9 +51,11 @@ impl Status {
 }
 
 /// Whose issues.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Who {
     #[default]
+    #[serde(rename = "all")]
     Everyone,
     Assigned,
     Authored,
@@ -83,7 +90,8 @@ impl Who {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Order {
     #[default]
     Updated,
@@ -102,17 +110,26 @@ impl Order {
     }
 }
 
-/// What the list is narrowed to.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// What the list is narrowed to. It is also what the page remembers between visits and what a
+/// saved view holds, under the web app's names (`IssueListPreferences`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Filter {
     pub status: Status,
     pub who: Who,
     pub order: Order,
+    #[serde(rename = "q")]
     pub query: String,
     /// One tracker's host; none reads them all.
     pub host: Option<String>,
     /// Ids of the projects left out.
+    #[serde(rename = "hideProjects")]
     pub hidden: BTreeSet<String>,
+    /// Label names an issue must carry, every one of them.
+    #[serde(rename = "label")]
+    pub labels: Vec<String>,
+    /// The login of one assignee.
+    pub assignee: Option<String>,
 }
 
 /// Where each repository's list goes on, by `"<host> <scope>"`.
@@ -134,6 +151,12 @@ fn payload(filter: &Filter) -> Value {
     }
     if !filter.hidden.is_empty() {
         payload["excludeProjectIds"] = json!(filter.hidden);
+    }
+    if !filter.labels.is_empty() {
+        payload["labels"] = json!(filter.labels);
+    }
+    if let Some(assignee) = &filter.assignee {
+        payload["assignee"] = json!(assignee);
     }
     payload
 }
@@ -292,6 +315,7 @@ pub struct Capabilities {
     pub search: bool,
     pub labels: bool,
     pub assignees: bool,
+    pub reactions: bool,
 }
 
 /// One tracker account that projects are on, and whether it can be read now.
@@ -334,7 +358,9 @@ pub struct ProjectError {
 #[serde(rename_all = "camelCase", default)]
 pub struct Scope {
     pub project_id: String,
+    pub tracker: String,
     pub host: Option<String>,
+    pub scope: String,
 }
 
 /// A listing as it stands on the screen: the first page, with the later ones laid over it.
@@ -473,6 +499,8 @@ pub fn groups<'a>(listing: &'a Listing, filter: &Filter) -> Vec<Group<'a>> {
 pub struct Permissions {
     pub set_state: bool,
     pub comment: bool,
+    pub labels: bool,
+    pub assignees: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -483,6 +511,8 @@ pub struct Comment {
     pub body: String,
     pub created_at: String,
     pub internal: bool,
+    /// Absent from a tracker with no reactions.
+    pub reactions: Option<Vec<Reaction>>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -567,6 +597,8 @@ pub struct Detail {
     /// Every state it can be in, the current one included.
     pub states: Vec<IssueState>,
     pub body: String,
+    /// Those on the text itself.
+    pub reactions: Option<Vec<Reaction>>,
     pub comments: Vec<Comment>,
     /// A new comment is an internal note unless its audience is public.
     pub comment_audiences: bool,
@@ -648,6 +680,18 @@ pub fn comment(issue: &Reference, body: &str, audience: Option<bool>) -> Call {
         payload["audience"] = json!(if public { "public" } else { "internal" });
     }
     Call::change("issues.comment", payload)
+}
+
+/// Puts the viewer's reaction on the issue's text, or on the comment `subject`; or takes it off.
+#[must_use]
+pub fn react(issue: &Reference, subject: Option<&str>, content: &str, reacted: bool) -> Call {
+    let mut payload = issue.payload();
+    if let Some(subject) = subject {
+        payload["subjectId"] = json!(subject);
+    }
+    payload["content"] = json!(content);
+    payload["reacted"] = json!(reacted);
+    Call::change("issues.react", payload)
 }
 
 /// Moves it to the state of this name.
@@ -796,6 +840,345 @@ pub fn ago(then: &str, now: Millis) -> String {
     }
 }
 
+/// The most labels the list can be narrowed to.
+pub const MOST_LABELS: usize = 20;
+/// The longest name or address a tracker is asked to search people for.
+const PERSON_QUERY: usize = 320;
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LabelChoice {
+    pub name: String,
+    pub color: Option<String>,
+    pub description: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Person {
+    /// How the tracker addresses this person in a write; not always the login.
+    pub id: String,
+    pub login: String,
+    pub name: Option<String>,
+}
+
+/// The labels and people a repository or team offers (`IssueCandidates`).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Candidates {
+    pub labels: Vec<LabelChoice>,
+    pub assignees: Vec<Person>,
+    /// `assignees` is not all of them: the tracker searches the rest.
+    pub assignee_search: bool,
+    pub truncated: bool,
+}
+
+impl Scope {
+    /// What it is known by: the same scope through two projects is one.
+    #[must_use]
+    pub fn id(&self) -> String {
+        let host = self.host.as_deref().unwrap_or_default();
+        format!("{} {host} {}", self.tracker, self.scope).to_lowercase()
+    }
+
+    #[must_use]
+    pub fn of(issue: &Reference) -> Self {
+        Self {
+            project_id: issue.project_id.clone(),
+            tracker: issue.tracker.clone(),
+            host: Some(issue.host.clone()),
+            scope: issue.scope.clone(),
+        }
+    }
+}
+
+/// The scopes whose labels and people the list's filters offer, each once.
+#[must_use]
+pub fn filter_scopes(listing: &Listing) -> Vec<Scope> {
+    let mut scopes: Vec<Scope> = Vec::new();
+    for scope in &listing.scopes {
+        let offers = listing.trackers.iter().any(|tracker| {
+            let can = &tracker.capabilities;
+            tracker.configured
+                && tracker.tracker == scope.tracker
+                && scope
+                    .host
+                    .as_deref()
+                    .is_some_and(|host| host.eq_ignore_ascii_case(&tracker.host))
+                && can.as_ref().is_some_and(|can| can.labels || can.assignees)
+        });
+        if offers && !scope.scope.is_empty() && !scopes.iter().any(|one| one.id() == scope.id()) {
+            scopes.push(scope.clone());
+        }
+    }
+    scopes
+}
+
+#[must_use]
+pub fn candidates(scope: &Scope, query: Option<&str>) -> Call {
+    let mut payload = json!({
+        "projectId": scope.project_id, "tracker": scope.tracker, "scope": scope.scope,
+    });
+    if let Some(host) = &scope.host {
+        payload["host"] = json!(host);
+    }
+    if let Some(query) = query {
+        let query: String = query.trim().chars().take(PERSON_QUERY).collect();
+        payload["query"] = json!(query);
+    }
+    Call::read("issues.candidates", payload)
+}
+
+impl Candidates {
+    /// Several scopes' answers as one: each label and person once, in alphabetical order.
+    #[must_use]
+    pub fn merged<'a>(all: impl IntoIterator<Item = &'a Self>) -> Self {
+        let mut merged = Self::default();
+        for one in all {
+            merged.truncated |= one.truncated;
+            merged.assignee_search |= one.assignee_search;
+            for label in &one.labels {
+                if !merged.labels.iter().any(|held| held.name == label.name) {
+                    merged.labels.push(label.clone());
+                }
+            }
+            for person in &one.assignees {
+                if !merged
+                    .assignees
+                    .iter()
+                    .any(|held| held.login == person.login)
+                {
+                    merged.assignees.push(person.clone());
+                }
+            }
+        }
+        merged.labels.sort_by_key(|label| label.name.to_lowercase());
+        merged
+            .assignees
+            .sort_by_key(|person| person.login.to_lowercase());
+        merged
+    }
+}
+
+fn matches(needle: &str, fields: &[Option<&str>]) -> bool {
+    needle.is_empty() || { fields.iter().flatten() }.any(|field| fold(field).contains(needle))
+}
+
+/// The labels the list's filter offers: what is picked but not offered leads, so that it can
+/// still be seen and taken off.
+#[must_use]
+pub fn label_choices(known: &[LabelChoice], picked: &[String], query: &str) -> Vec<LabelChoice> {
+    let needle = fold(query);
+    let unoffered = { picked.iter() }
+        .filter(|name| !known.iter().any(|label| label.name == **name))
+        .map(|name| LabelChoice {
+            name: name.clone(),
+            ..LabelChoice::default()
+        });
+    unoffered
+        .chain(known.iter().cloned())
+        .filter(|label| matches(&needle, &[Some(&label.name), label.description.as_deref()]))
+        .collect()
+}
+
+/// The people the list's filter offers. Those the tracker's own search found (`searched`) match
+/// whatever the query reads, such as an address.
+#[must_use]
+pub fn person_choices(
+    known: &[Person],
+    picked: Option<&str>,
+    query: &str,
+    searched: &[Person],
+) -> Vec<Person> {
+    let needle = fold(query);
+    let listed = |login: &str| known.iter().any(|one| one.login == login);
+    let found = |login: &str| searched.iter().any(|one| one.login == login);
+    let unoffered = picked
+        .filter(|login| !listed(login) && !found(login))
+        .map(|login| Person {
+            id: login.to_owned(),
+            login: login.to_owned(),
+            name: None,
+        });
+    { unoffered.into_iter() }
+        .chain(known.iter().cloned())
+        .chain(searched.iter().filter(|one| !listed(&one.login)).cloned())
+        .filter(|one| {
+            found(&one.login) || matches(&needle, &[Some(&one.login), one.name.as_deref()])
+        })
+        .collect()
+}
+
+/// The people one issue's picker offers: the loaded ones the query or the tracker's search
+/// matches, then those only the search found.
+#[must_use]
+pub fn assignable(known: &[Person], query: &str, searched: &[Person]) -> Vec<Person> {
+    let needle = fold(query);
+    let listed = |id: &str| known.iter().any(|one| one.id == id);
+    let found = |id: &str| searched.iter().any(|one| one.id == id);
+    known
+        .iter()
+        .filter(|one| {
+            let words = format!("{} {}", one.login, one.name.as_deref().unwrap_or_default());
+            found(&one.id) || fold(&words).contains(&needle)
+        })
+        .chain(searched.iter().filter(|one| !listed(&one.id)))
+        .cloned()
+        .collect()
+}
+
+/// The labels one issue's picker offers, in the tracker's order.
+#[must_use]
+pub fn matching_labels(known: &[LabelChoice], query: &str) -> Vec<LabelChoice> {
+    let needle = fold(query);
+    { known.iter() }
+        .filter(|label| {
+            let description = label.description.as_deref().unwrap_or_default();
+            needle.is_empty() || fold(&format!("{} {description}", label.name)).contains(&needle)
+        })
+        .cloned()
+        .collect()
+}
+
+/// One choice of an open picker that differs from what the issue has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pick {
+    /// What a write names it by when it is new: a label's name, a person's id.
+    pub write: String,
+    /// What the issue names it by: a label's name, a person's login.
+    pub held: String,
+    pub selected: bool,
+}
+
+/// The picks of one issue's labels or assignees. Nothing is sent until the picker closes, and a
+/// write replaces the whole set (`issueSelection.ts`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Picks {
+    pub draft: Vec<Pick>,
+    /// What was last sent, until the issue is read again.
+    pub written: Option<Vec<String>>,
+}
+
+/// Logins and label names, whose case a tracker does not tell apart.
+fn has(held: &[String], name: &str) -> bool {
+    held.iter().any(|one| one.eq_ignore_ascii_case(name))
+}
+
+impl Picks {
+    /// Whether it shows as picked, where `held` is what the issue has.
+    #[must_use]
+    pub fn selected(&self, write: &str, name: &str, held: &[String]) -> bool {
+        let drafted = self.draft.iter().find(|pick| pick.write == write);
+        drafted.map_or_else(|| has(held, name), |pick| pick.selected)
+    }
+
+    pub fn toggle(&mut self, write: &str, name: &str, held: &[String]) {
+        let selected = !self.selected(write, name, held);
+        self.draft.retain(|pick| pick.write != write);
+        if selected != has(held, name) {
+            self.draft.push(Pick {
+                write: write.to_owned(),
+                held: name.to_owned(),
+                selected,
+            });
+        }
+    }
+
+    /// The set a closing picker writes: none when the tracker has it or was already sent it.
+    #[must_use]
+    pub fn write(&self, held: &[String]) -> Option<Vec<String>> {
+        let removed: Vec<String> = { self.draft.iter() }
+            .filter(|pick| !pick.selected)
+            .map(|pick| pick.held.clone())
+            .collect();
+        let added = { self.draft.iter() }
+            .filter(|pick| pick.selected && !has(held, &pick.held))
+            .map(|pick| pick.write.clone());
+        let target: Vec<String> = { held.iter() }
+            .filter(|name| !has(&removed, name))
+            .cloned()
+            .chain(added)
+            .collect();
+        let sent = self.written.as_deref().unwrap_or(held);
+        let same = target.len() == sent.len() && target.iter().all(|one| sent.contains(one));
+        (!same).then_some(target)
+    }
+}
+
+/// Replaces the labels or the assignees of an issue.
+#[must_use]
+pub fn update(issue: &Reference, part: Part, names: &[String]) -> Call {
+    let mut payload = issue.payload();
+    payload[part.field()] = json!(names);
+    Call::change("issues.update", payload)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Labels,
+    Assignees,
+}
+
+impl Part {
+    fn field(self) -> &'static str {
+        match self {
+            Self::Labels => "labels",
+            Self::Assignees => "assignees",
+        }
+    }
+}
+
+/// The longest text a remembered filter keeps.
+const KEPT_TEXT: usize = 200;
+const FILTER_FILE: &str = "issue-filter.json";
+
+impl Filter {
+    /// Within the web app's bounds on what is remembered.
+    fn bounded(mut self) -> Self {
+        let cut = |text: &mut String| {
+            if let Some((end, _)) = text.char_indices().nth(KEPT_TEXT) {
+                text.truncate(end);
+            }
+        };
+        cut(&mut self.query);
+        self.host.iter_mut().for_each(cut);
+        self.assignee.iter_mut().for_each(cut);
+        self.labels.truncate(MOST_LABELS);
+        self.labels.iter_mut().for_each(cut);
+        self
+    }
+}
+
+impl ViewFilter for Filter {
+    fn same_view(&self, other: &Self) -> bool {
+        let level = |filter: &Self| {
+            let mut filter = filter.clone();
+            filter.query = filter.query.trim().to_owned();
+            filter.labels.sort();
+            filter
+        };
+        level(self) == level(other)
+    }
+}
+
+impl Store {
+    /// The filter of the last visit.
+    #[must_use]
+    pub fn issue_filter(&self) -> Filter {
+        let kept = std::fs::read_to_string(self.folder().join(FILTER_FILE));
+        let read = kept
+            .ok()
+            .and_then(|kept| serde_json::from_str::<Filter>(&kept).ok());
+        read.unwrap_or_default().bounded()
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_issue_filter(&self, filter: &Filter) -> std::io::Result<()> {
+        self.keep_json(FILTER_FILE, &filter.clone().bounded())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -826,12 +1209,14 @@ mod tests {
             query: "  crash  ".to_owned(),
             host: Some("github.com".to_owned()),
             hidden: BTreeSet::from(["b".to_owned(), "a".to_owned()]),
+            labels: vec!["bug".to_owned()],
+            assignee: Some("mira".to_owned()),
         };
         assert_eq!(
             list(&filter, true).payload,
             json!({"state": "all", "involvement": "assigned", "limit": 50, "query": "crash",
                 "host": "github.com", "sort": "created", "excludeProjectIds": ["a", "b"],
-                "refresh": true})
+                "labels": ["bug"], "assignee": "mira", "refresh": true})
         );
     }
 
@@ -951,5 +1336,78 @@ mod tests {
             said(&refusal("NotReached", "Not connected.")),
             "Not connected."
         );
+    }
+    #[test]
+    fn picks_become_one_write_of_the_whole_set_as_the_web_app_makes_it() {
+        let held = vec!["bug".to_owned(), "lamp".to_owned()];
+        let mut picks = Picks::default();
+        assert_eq!(picks.write(&held), None);
+        picks.toggle("bug", "bug", &held);
+        picks.toggle("harbour", "harbour", &held);
+        assert!(!picks.selected("bug", "bug", &held));
+        assert!(picks.selected("harbour", "harbour", &held));
+        assert_eq!(
+            picks.write(&held),
+            Some(vec!["lamp".to_owned(), "harbour".to_owned()])
+        );
+        // What was sent is not sent again, and taking the picks back before the read writes
+        // the old set.
+        picks.written = picks.write(&held);
+        assert_eq!(picks.write(&held), None);
+        picks.toggle("bug", "bug", &held);
+        picks.toggle("harbour", "harbour", &held);
+        assert!(picks.draft.is_empty());
+        assert_eq!(picks.write(&held), Some(held.clone()));
+    }
+
+    #[test]
+    fn a_person_is_newly_written_by_id_and_kept_by_login() {
+        let held = vec!["Juno".to_owned()];
+        let mut picks = Picks::default();
+        picks.toggle("U_7", "mira", &held);
+        assert_eq!(
+            picks.write(&held),
+            Some(vec!["Juno".to_owned(), "U_7".to_owned()])
+        );
+        picks.toggle("U_1", "juno", &held);
+        assert_eq!(picks.write(&held), Some(vec!["U_7".to_owned()]));
+    }
+
+    #[test]
+    fn what_is_picked_and_not_offered_can_still_be_taken_off() {
+        let known = vec![LabelChoice {
+            name: "bug".to_owned(),
+            ..LabelChoice::default()
+        }];
+        let picked = vec!["old".to_owned()];
+        let names: Vec<String> = { label_choices(&known, &picked, "") }
+            .into_iter()
+            .map(|label| label.name)
+            .collect();
+        assert_eq!(names, ["old", "bug"]);
+        assert_eq!(label_choices(&known, &picked, "BU").len(), 1);
+        assert_eq!(person_choices(&[], Some("mira"), "", &[]).len(), 1);
+    }
+    #[test]
+    fn a_view_is_kept_under_the_web_apps_names_and_matched_whatever_the_order_of_labels() {
+        let filter = Filter {
+            who: Who::Everyone,
+            status: Status::Closed,
+            order: Order::Created,
+            query: "lamp".to_owned(),
+            labels: vec!["b".to_owned(), "a".to_owned()],
+            ..Filter::default()
+        };
+        let kept = serde_json::to_value(&filter).unwrap();
+        assert_eq!(kept["who"], "all");
+        assert_eq!(kept["status"], "closed");
+        assert_eq!(kept["order"], "created");
+        assert_eq!(kept["q"], "lamp");
+        assert_eq!(serde_json::from_value::<Filter>(kept).unwrap(), filter);
+        let mut other = filter.clone();
+        other.labels.reverse();
+        assert!(filter.same_view(&other));
+        other.assignee = Some("mira".to_owned());
+        assert!(!filter.same_view(&other));
     }
 }

@@ -272,7 +272,8 @@ async fn old_server() -> String {
         let (mut socket, _) = listener.accept().await.expect("a caller");
         let mut request = [0; 1024];
         assert!(socket.read(&mut request).await.expect("a request") > 0);
-        let body = r#"{"label":"old","serverVersion":"0.0.1","orchestrationProtocolVersion":1}"#;
+        let body = r#"{"environmentId":"old","label":"old","serverVersion":"0.0.1",
+            "orchestrationProtocolVersion":1}"#;
         let answer = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
              Connection: close\r\n\r\n{body}",

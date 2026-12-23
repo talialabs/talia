@@ -55,7 +55,7 @@
       "deletions": 1,
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-02T00:00:04.000Z",
-      "observedAt": 1797959996670,
+      "observedAt": 1797987646278,
       "viewerReviewRequested": true,
       "labels": [
        {
@@ -94,7 +94,7 @@
       "deletions": 1,
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-02T00:00:03.000Z",
-      "observedAt": 1797959996670,
+      "observedAt": 1797987646278,
       "viewerReviewRequested": false,
       "labels": []
      }
@@ -321,7 +321,7 @@
       "deletions": 1,
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-02T00:00:02.000Z",
-      "observedAt": 1797959996698,
+      "observedAt": 1797987646304,
       "viewerReviewRequested": false,
       "labels": []
      }
@@ -541,7 +541,7 @@
       "deletions": 1,
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-02T00:00:04.000Z",
-      "observedAt": 1797959996705,
+      "observedAt": 1797987646309,
       "viewerReviewRequested": true,
       "labels": [
        {
@@ -886,7 +886,7 @@
       "deletions": 1,
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-02T00:00:04.000Z",
-      "observedAt": 1797959996718,
+      "observedAt": 1797987646326,
       "viewerReviewRequested": true,
       "labels": [
        {
@@ -1072,7 +1072,7 @@
       "deletions": 1,
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-02T00:00:03.000Z",
-      "observedAt": 1797959996724,
+      "observedAt": 1797987646332,
       "viewerReviewRequested": false,
       "labels": []
      }
@@ -1502,7 +1502,7 @@
     "baseBranch": "main",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "updatedAt": "2026-01-02T00:00:04.000Z",
-    "observedAt": 1797959996737,
+    "observedAt": 1797987646342,
     "mergedAt": null,
     "closedAt": null,
     "reviewers": [
@@ -1857,7 +1857,7 @@
     "baseBranch": "main",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "updatedAt": "2026-01-02T00:00:03.000Z",
-    "observedAt": 1797959996748,
+    "observedAt": 1797987646359,
     "mergedAt": null,
     "closedAt": null,
     "reviewers": [],
@@ -2487,6 +2487,289 @@
     "path": "repos/acme/app/pulls/4.diff",
     "reply": {
      "text": "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-one\n+two\n"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the summary of 4",
+  "method": "summary",
+  "input": {
+   "provider": "forgejo",
+   "host": "forgejo.example.test",
+   "projectId": "app",
+   "repository": "acme/app",
+   "number": 4
+  },
+  "options": {
+   "bypassCache": true
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "projectId": "app",
+    "repository": "acme/app",
+    "number": 4,
+    "title": "Change 4",
+    "url": "https://forgejo.example.test/acme/app/pulls/4",
+    "state": "open",
+    "headBranch": "feature/4",
+    "baseBranch": "main",
+    "closedAt": null,
+    "mergedAt": null,
+    "updatedAt": "2026-01-02T00:00:04.000Z",
+    "observedAt": 1797987646388,
+    "isDraft": false,
+    "author": {
+     "login": "author-one",
+     "name": "Author One",
+     "avatarUrl": "https://example.test/a.png"
+    },
+    "additions": 3,
+    "deletions": 1,
+    "mergeability": "mergeable"
+   }
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/4",
+    "reply": {
+     "body": {
+      "number": 4,
+      "title": "Change 4",
+      "body": "What change 4 does.",
+      "html_url": "https://forgejo.example.test/acme/app/pulls/4",
+      "user": {
+       "login": "author-one",
+       "full_name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "state": "open",
+      "merged": false,
+      "mergeable": true,
+      "is_locked": false,
+      "head": {
+       "ref": "feature/4",
+       "label": "feature/4",
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "repo": {
+        "full_name": "acme/app",
+        "permissions": {
+         "push": true,
+         "admin": false
+        },
+        "allow_merge_commits": true,
+        "allow_squash_merge": false,
+        "allow_rebase": true,
+        "allow_rebase_update": false
+       }
+      },
+      "base": {
+       "ref": "main",
+       "label": "main",
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "repo": {
+        "full_name": "acme/app",
+        "permissions": {
+         "push": true,
+         "admin": false
+        },
+        "allow_merge_commits": true,
+        "allow_squash_merge": false,
+        "allow_rebase": true,
+        "allow_rebase_update": false
+       }
+      },
+      "merge_base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "created_at": "2026-01-01T01:00:00+01:00",
+      "updated_at": "2026-01-02T00:00:04Z",
+      "closed_at": null,
+      "merged_at": null,
+      "merge_commit_sha": null,
+      "merged_by": null,
+      "additions": 3,
+      "deletions": 1,
+      "changed_files": 2,
+      "labels": [
+       {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a",
+        "description": ""
+       },
+       {
+        "id": 9,
+        "name": "team/alpha",
+        "color": "ededed",
+        "description": "Whose it is"
+       }
+      ],
+      "requested_reviewers": [
+       {
+        "login": "octo",
+        "full_name": "",
+        "avatar_url": ""
+       },
+       null
+      ]
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the summary of 3",
+  "method": "summary",
+  "input": {
+   "provider": "forgejo",
+   "host": "forgejo.example.test",
+   "projectId": "app",
+   "repository": "acme/app",
+   "number": 3
+  },
+  "options": {
+   "bypassCache": true
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "projectId": "app",
+    "repository": "acme/app",
+    "number": 3,
+    "title": "WIP: Change 3",
+    "url": "https://forgejo.example.test/acme/app/pulls/3",
+    "state": "open",
+    "headBranch": "gone",
+    "baseBranch": "main",
+    "closedAt": null,
+    "mergedAt": null,
+    "updatedAt": "2026-01-02T00:00:03.000Z",
+    "observedAt": 1797987646394,
+    "isDraft": true,
+    "author": {
+     "login": "octo",
+     "name": null,
+     "avatarUrl": null
+    },
+    "additions": 3,
+    "deletions": 1,
+    "mergeability": "unknown"
+   }
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/3",
+    "reply": {
+     "body": {
+      "number": 3,
+      "title": "WIP: Change 3",
+      "body": "What change 3 does.",
+      "html_url": "https://forgejo.example.test/acme/app/pulls/3",
+      "user": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      },
+      "state": "open",
+      "merged": false,
+      "mergeable": false,
+      "is_locked": false,
+      "head": {
+       "ref": "refs/pull/3/head",
+       "label": "gone",
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "repo": {
+        "full_name": "acme/app",
+        "permissions": {
+         "push": true,
+         "admin": false
+        },
+        "allow_merge_commits": true,
+        "allow_squash_merge": false,
+        "allow_rebase": true,
+        "allow_rebase_update": false
+       }
+      },
+      "base": {
+       "ref": "main",
+       "label": "main",
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "repo": {
+        "full_name": "acme/app",
+        "permissions": {
+         "push": true,
+         "admin": false
+        },
+        "allow_merge_commits": true,
+        "allow_squash_merge": false,
+        "allow_rebase": true,
+        "allow_rebase_update": false
+       }
+      },
+      "merge_base": "cccccccccccccccccccccccccccccccccccccccc",
+      "created_at": "2026-01-01T01:00:00+01:00",
+      "updated_at": "2026-01-02T00:00:03Z",
+      "closed_at": null,
+      "merged_at": null,
+      "merge_commit_sha": null,
+      "merged_by": null,
+      "additions": 3,
+      "deletions": 1,
+      "changed_files": 2,
+      "labels": [],
+      "requested_reviewers": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the summary of 77",
+  "method": "summary",
+  "input": {
+   "provider": "forgejo",
+   "host": "forgejo.example.test",
+   "projectId": "app",
+   "repository": "acme/app",
+   "number": 77
+  },
+  "options": {
+   "bypassCache": true
+  },
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "summary",
+    "detail": "Forgejo repository or pull request was not found.",
+    "reason": "not-found",
+    "cause": {
+     "_tag": "PullRequestProviderError",
+     "provider": "forgejo",
+     "operation": "repos/acme/app/pulls/77",
+     "reason": "not-found",
+     "detail": "Forgejo repository or pull request was not found.",
+     "cause": {
+      "_tag": "ForgejoCliError",
+      "command": "gt",
+      "cwd": "/work/app",
+      "detail": "Forgejo repository or pull request was not found.",
+      "reason": "not-found",
+      "httpStatus": 404
+     }
+    }
+   }
+  },
+  "asked": [
+   {
+    "method": "GET",
+    "path": "repos/acme/app/pulls/77",
+    "reply": {
+     "status": 404,
+     "body": {
+      "message": "not found"
+     }
     }
    }
   ]

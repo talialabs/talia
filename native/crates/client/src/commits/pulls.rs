@@ -10,6 +10,7 @@ pub const DETAIL: &str = "pullRequests.detail";
 pub const ACTIVITY: &str = "pullRequests.activity";
 pub const RUN_ACTION: &str = "pullRequests.runAction";
 pub const INVALIDATE: &str = "pullRequests.invalidate";
+pub const STACK: &str = "pullRequests.stack";
 
 /// `linkedPullRequest` and `branchPullRequest` of a thread's row.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -176,6 +177,9 @@ impl Check {
 pub struct Abilities {
     pub actions: Vec<String>,
     pub merge_methods: Vec<String>,
+    /// The host has stacks of pull requests, and merges them.
+    pub stacks: bool,
+    pub stack_actions: bool,
 }
 
 /// Where the host's merge queue has it.
@@ -282,6 +286,36 @@ impl Detail {
         Some(words.to_owned())
     }
 
+    /// Whether a stack it is in would be what gets merged, which only the host can say.
+    #[must_use]
+    pub fn may_be_stacked(&self) -> bool {
+        self.capabilities.stacks && self.capabilities.stack_actions
+    }
+
+    /// What the second press answers, which names checks that have not passed.
+    #[must_use]
+    pub fn merge_question(&self) -> String {
+        let unpassed = self
+            .checks
+            .iter()
+            .any(|check| matches!(check.status.as_str(), "failure" | "cancelled" | "pending"));
+        if !unpassed {
+            return "Confirm merge?".to_owned();
+        }
+        let failed = self
+            .checks
+            .iter()
+            .filter(|check| matches!(check.status.as_str(), "failure" | "cancelled"))
+            .count();
+        let (count, what) = if failed > 0 {
+            (failed, "failing")
+        } else {
+            let running = self.checks.iter().filter(|c| c.status == "pending").count();
+            (running, "running")
+        };
+        format!("Merge with {count} of {} {what}?", self.checks.len())
+    }
+
     /// `Draft`, `Open`, `Merged` or `Closed`.
     #[must_use]
     pub fn state_words(&self) -> &'static str {
@@ -313,6 +347,26 @@ pub fn method_words(method: &str) -> &'static str {
         "rebase" => "Rebase and merge",
         "fast-forward" => "Fast-forward merge",
         _ => "Merge",
+    }
+}
+
+/// The way merging is preselected (`resolvePullRequestMergeMethod`): the one chosen on this
+/// page, else the project's default, else the one chosen last, else the first allowed.
+#[must_use]
+pub fn preselected<'a>(allowed: &[&'a str], wanted: [Option<&str>; 3]) -> Option<&'a str> {
+    { wanted.into_iter().flatten() }
+        .find_map(|wanted| allowed.iter().find(|allowed| **allowed == wanted))
+        .or_else(|| allowed.first())
+        .copied()
+}
+
+/// The project's `pullRequestMergeMethod` in the answer of `server.getConfig`.
+#[must_use]
+pub fn default_method<'a>(config: &'a Value, project: &str) -> Option<&'a str> {
+    let server = &config["settings"];
+    match &server["projectSettingsOverrides"][project]["pullRequestMergeMethod"] {
+        Value::Null => server["pullRequestMergeMethod"].as_str(),
+        own => own.as_str(),
     }
 }
 
@@ -605,5 +659,48 @@ mod tests {
             armed.waiting_words().as_deref(),
             Some("Auto-merge (squash and merge)")
         );
+    }
+
+    #[test]
+    fn the_question_names_the_checks_that_have_not_passed() {
+        let checks = |statuses: &[&str]| {
+            let checks: Vec<Value> = statuses
+                .iter()
+                .map(|status| json!({"name": "c", "status": status}))
+                .collect();
+            mergeable(json!({ "checks": checks })).merge_question()
+        };
+        assert_eq!(checks(&["success", "skipped"]), "Confirm merge?");
+        assert_eq!(
+            checks(&["success", "pending"]),
+            "Merge with 1 of 2 running?"
+        );
+        assert_eq!(
+            checks(&["failure", "pending", "cancelled"]),
+            "Merge with 2 of 3 failing?"
+        );
+    }
+
+    #[test]
+    fn the_projects_method_comes_before_the_one_chosen_last() {
+        let allowed = ["merge", "squash", "rebase"];
+        let found = |wanted| preselected(&allowed, wanted);
+        assert_eq!(found([None, None, None]), Some("merge"));
+        assert_eq!(
+            found([None, Some("squash"), Some("rebase")]),
+            Some("squash")
+        );
+        assert_eq!(
+            found([Some("rebase"), Some("squash"), None]),
+            Some("rebase")
+        );
+        assert_eq!(
+            found([None, Some("fast-forward"), Some("rebase")]),
+            Some("rebase")
+        );
+        let config = json!({"settings": {"pullRequestMergeMethod": "squash",
+            "projectSettingsOverrides": {"p": {"pullRequestMergeMethod": "rebase"}}}});
+        assert_eq!(default_method(&config, "p"), Some("rebase"));
+        assert_eq!(default_method(&config, "q"), Some("squash"));
     }
 }
