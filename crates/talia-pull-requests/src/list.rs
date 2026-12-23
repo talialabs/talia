@@ -27,6 +27,7 @@ use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, HostSettings, 
 use crate::gitlab::Glab;
 use crate::gitlab_page::Listed;
 use crate::kept::Kept;
+use crate::readings::Readings;
 use crate::routing::Identity;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Reason};
@@ -130,6 +131,8 @@ pub struct Listing {
     /// The last detail read of each pull request, served at once while a new
     /// one is read behind it (`lastGoodDetail`).
     pub(crate) seen: Mutex<IndexMap<String, (About, Value)>>,
+    /// Shared with the summaries of GitHub, which note theirs too.
+    pub(crate) readings: Arc<Readings>,
     pub(crate) marks: Mutex<Marks>,
     /// The reads behind an answer given at once.
     pub(crate) behind: TaskTracker,
@@ -544,8 +547,14 @@ impl Listing {
             identities: Mutex::default(),
             flights: Mutex::default(),
             seen: Mutex::default(),
+            readings: Arc::default(),
             notices: Arc::default(),
         }
+    }
+
+    /// Where the summaries note what they read, for the diffs.
+    pub fn readings(&self) -> Arc<Readings> {
+        Arc::clone(&self.readings)
     }
 
     /// Tells the sync of linked pull requests of new states.
@@ -722,6 +731,7 @@ impl Listing {
     pub fn invalidate(&self) {
         lock(&self.marks).forgot_all();
         lock(&self.seen).clear();
+        self.readings.forget(|_| true);
         lock(&self.cache).clear();
         lock(&self.counts).clear();
         lock(&self.coverage).clear();
@@ -736,6 +746,7 @@ impl Listing {
         lock(&self.marks).forgot(about);
         let other = |held: &About| !held.same_pull(about);
         lock(&self.seen).retain(|_, (held, _)| other(held));
+        self.readings.forget(|held| held.same_pull(about));
         lock(&self.cache).retain(|_, held| held.about.as_ref().is_none_or(other));
         lock(&self.counts).retain(|_, (_, _, held)| other(held));
         if let Some(kept) = &self.kept {
