@@ -1874,3 +1874,36 @@ fn a_cleanup_can_be_skipped_from_another_thread() {
         Some("Start voice input")
     );
 }
+
+#[test]
+fn a_model_of_its_own_for_cleanup_is_a_setting_of_the_server() {
+    let key = "speechPostProcessingModelSelection";
+    let switch = "own-speech-post-processing-model";
+    // A connection that may not change settings shows the switch and takes no press.
+    for may in [false, true] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let (mut runtime, _) = ready_in(Store::new(folder.path().to_owned()));
+        runtime.update(|app, _| {
+            app.choose_voice_device(VoiceDevice::switch_cleanup);
+            let main = app.main_mut().expect("the main screen");
+            main.open_settings(Page::Voice);
+        });
+        settle(&mut runtime);
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let scopes: &[&str] = if may { &["settings:write"] } else { &[] };
+            talia_native::usage_scenes::session_with(main, scopes);
+        });
+        settle(&mut runtime);
+        runtime.update(|_, tx| tx.scroll_center(switch.to_owned()));
+        settle(&mut runtime);
+        let before = actions(&runtime).len();
+        click(&mut runtime, switch);
+        if may {
+            let patch = changed(&runtime).1;
+            assert!(patch[key]["model"].is_string(), "{patch}");
+        } else {
+            assert_eq!(actions(&runtime).len(), before);
+        }
+    }
+}

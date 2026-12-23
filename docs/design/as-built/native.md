@@ -1467,8 +1467,9 @@ web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there
 characters of the draft around the cursor, the dictionaries, the instructions (built in, or one's
 own) and the correction cue to the server's `post-process` route; "Skip cleanup" adds the words as
 heard. The draft is the one of when the recording began, as are the consent, instructions and
-cue. A dictated comment on a quote is cleaned the same way. No control for the cleanup model (a server
-setting).
+cue. A dictated comment on a quote is cleaned the same way. "Use a separate cleanup model" and
+its model and effort are a setting of the server, shown locked to a connection that may not change
+settings.
 Missing: raw audio, the model test and the engine rows.
 
 Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a

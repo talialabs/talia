@@ -135,6 +135,8 @@ pub enum Choice {
     WriterEffort,
     GuideModel,
     GuideEffort,
+    CleanupModel,
+    CleanupEffort,
     /// For which project the page is.
     Scope,
     /// A select of the settings' table, by the setting's id.
