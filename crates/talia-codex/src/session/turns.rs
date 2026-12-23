@@ -150,6 +150,8 @@ impl Shared {
         has_goal: bool,
     ) -> Result<(), Failed> {
         self.adopt(native, &turn.thread_id);
+        // The turn writes what an archive did not find.
+        self.lock().archived.remove(native);
         let config = self.config(turn.runtime_policy.cwd.as_deref(), true);
         let config = self.permitted(permit, config).await??;
         if let Some(config) = &config {
