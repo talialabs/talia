@@ -185,8 +185,9 @@ fn an_answer_is_quoted_to_the_real_server() {
     });
     runtime.click("message");
     enter(&mut runtime, "Is the lamp on?");
+    // Once the turn is over the answer is at rest, and with it what is selected of it.
     until(&mut runtime, "the answer", |runtime| {
-        answered(runtime).is_some()
+        answered(runtime).is_some() && runtime.find("fork-answer").is_some()
     });
     let answer = answered(&runtime).expect("an answer");
     select(&mut runtime, &format!("text:{answer}"));
