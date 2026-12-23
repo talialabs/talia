@@ -839,7 +839,7 @@ impl Main {
             Said::Clipboard(text) => self.browser.copied = Some(text),
             Said::Select(menu) => live.select = Some(menu),
             Said::SelectClosed => live.select = None,
-            // Choosing files from here is not built.
+            // The page's file picker is `browser_extras`'s, which hears the same messages.
             Said::Files(_) => {}
             Said::Picking => self.element_picking(),
             Said::Picked(element) => self.element_picked(element.as_ref()),
