@@ -14,7 +14,7 @@ mod run;
 mod wake;
 
 use calls::Followed;
-pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News};
+pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News, STALLED};
 pub use opened::Beside;
 use opened::Opened;
 use run::Run;
@@ -905,6 +905,9 @@ impl Worker {
             let silence = link.answer_by.unwrap_or(link.heard + PING_AFTER);
             let write = self.kept.as_ref().and_then(Keeper::due);
             let settling = self.settling();
+            // Streams that failed.
+            let again = [self.threads_again_at(), self.follows_again_at()];
+            let again = again.into_iter().flatten().min();
             let step = tokio::select! {
                 frame = link.socket.next() => {
                     link.heard = Instant::now();
@@ -941,6 +944,10 @@ impl Worker {
                     self.expire();
                     Ok(())
                 }
+                () = at(again) => match self.ask_threads_again(link).await {
+                    Ok(()) => self.ask_follows_again(link).await,
+                    ended => ended,
+                },
                 () = at(write) => {
                     if let Some(kept) = &mut self.kept {
                         kept.write_due();

@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 use talia_native_client::attached::{Decoder, File, Source};
 use talia_native_client::browser_files::Job;
-use talia_native_client::{Action, Call, Follow, News, Refusal};
+use talia_native_client::{Action, Call, Follow, News, Refusal, STALLED};
 
 use super::pane::Asker;
 use super::{Main, PaneId, Server};
@@ -169,7 +169,8 @@ impl Main {
         let (pane, Some(mut hear)) = (*pane, hear.take()) else {
             return;
         };
-        let ended = matches!(news, News::Ended(_));
+        // One that is asked again stays heard.
+        let ended = matches!(&news, News::Ended(why) if why.as_ref().is_none_or(|why| why.tag != STALLED));
         self.hear_in(pane, |main| hear(main, news));
         if ended {
             self.waiting.streams.remove(&number);
