@@ -291,7 +291,8 @@ fn host_says(name: &str, _: &[(String, serde_json::Value)]) -> Option<serde_json
         json!({"data": {"rateLimit": {"cost": 1}, "repository": {"pullRequest": {
             "number": 42, "title": "Trim the wick before dusk",
             "url": "https://github.com/Acme/App/pull/42",
-            "baseRefName": "main", "headRefName": "wick-trim", "headRefOid": null,
+            "baseRefName": "main", "headRefName": "wick-trim",
+            "headRefOid": "0123456789abcdef0123456789abcdef01234567",
             "state": "OPEN", "isDraft": false, "mergedAt": null, "closedAt": null,
             "updatedAt": "2026-12-20T09:00:00Z", "isCrossRepository": false,
             "headRepository": {"name": "App", "nameWithOwner": "Acme/App"},
