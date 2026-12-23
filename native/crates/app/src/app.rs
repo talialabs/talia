@@ -9,6 +9,7 @@ pub mod appearance;
 pub mod archive;
 mod asked;
 pub mod background;
+pub mod banners;
 pub mod browse;
 pub mod browser;
 mod calls;
@@ -528,9 +529,11 @@ impl App {
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
         let background = main.background_due(self.now);
+        let banners = main.banners_due(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
             .chain(background)
+            .chain(banners)
             .chain(main.offline_changes_at(self.now))
             .chain(main.browser_due())
             .min()

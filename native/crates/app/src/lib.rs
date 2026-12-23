@@ -29,6 +29,7 @@ pub mod ask;
 pub mod attachments;
 pub mod background_scenes;
 pub mod background_view;
+mod banners_view;
 mod browse_scenes;
 mod browse_view;
 pub mod browser_scenes;
