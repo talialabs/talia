@@ -13,7 +13,6 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Locked, Machine, Session, Store};
 
 use super::{App, Main, Pairing, Phase, Screen, Server};
-use crate::thread::SCROLL;
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
 /// question.
@@ -45,6 +44,8 @@ pub struct State {
     paired: HashMap<String, u64>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
+    /// The server and the thread last looked at for whether another server's filter hides them.
+    pub(super) revealed: Option<(String, String)>,
 }
 
 struct Unkept {
@@ -126,7 +127,7 @@ impl State {
     }
 
     /// Takes the screen of a server that is not shown: it was removed, or has another session now.
-    fn take(&mut self, environment_id: &str) -> Option<Box<Main>> {
+    pub(super) fn take(&mut self, environment_id: &str) -> Option<Box<Main>> {
         let at = self
             .parked
             .iter()
@@ -183,7 +184,8 @@ impl App {
                     Some(Ok(session))
                         if !app.has_screen(&id) && app.machines.times_paired(&id) == made =>
                     {
-                        if let Ok(main) = app.connected(session, true) {
+                        if let Ok(mut main) = app.connected(session, true) {
+                            main.aside = true;
                             app.machines.parked.push((id, main));
                         }
                     }
@@ -215,17 +217,23 @@ impl App {
     }
 
     /// Puts the shown server aside.
-    fn park(&mut self) {
+    pub(super) fn park(&mut self) {
         let Some(id) = self.machines.current.take() else {
             return;
         };
         if let Some(main) = self.main_mut() {
+            // A server put aside is not polled: its microphone would stay open, unseen.
+            main.dictation_leaves();
             main.keep_unsent();
+            main.drop_link_forms();
             main.write_all_files();
+            main.close_row_menu();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
                 main.forget_runs();
+                main.aside = true;
+                main.drop_tracker_form();
                 self.machines.parked.push((id, main));
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
@@ -236,6 +244,7 @@ impl App {
     pub(super) fn show_machine(&mut self, session: Session, tx: Option<&mut Tx>) {
         if !self.show_parked(&session.environment_id, tx) {
             self.enter(session, true);
+            self.tell_trouble();
         }
     }
 
@@ -245,6 +254,7 @@ impl App {
         let Some(mut main) = self.machines.take(environment_id) else {
             return false;
         };
+        main.aside = false;
         // The window may have been left or come back to while it was put aside.
         main.window_is(!self.away, self.time());
         // One that waits to try again does so now.
@@ -262,11 +272,14 @@ impl App {
         self.tell_menu_bar();
         self.machines.current = Some(environment_id.to_owned());
         // What came in meanwhile is at the end.
-        if let Some(tx) = tx {
+        if let Some(tx) = tx
+            && let Some(main) = self.main()
+        {
             tx.settle();
-            tx.scroll_to_bottom_instant(SCROLL);
-            crate::composer::focus(tx);
+            tx.scroll_to_bottom_instant(main.scroll_key());
+            crate::composer::focus(main, tx);
         }
+        self.tell_trouble();
         true
     }
 
@@ -285,6 +298,7 @@ impl App {
             return;
         }
         if self.machines.parked(environment_id).is_some() {
+            self.carry_view(environment_id);
             self.park();
             self.show_parked(environment_id, Some(&mut *tx));
             // Which one is shown is remembered for the next start.
@@ -407,11 +421,38 @@ impl App {
             }
             (_, None) => {}
         }
+        self.tell_trouble();
+        self.save(session);
+    }
+
+    /// [`App::take_session`] of a server that is not shown: its screen, where it has one, goes
+    /// over to a new one that is put aside as it was. What is shown stays.
+    pub(super) fn take_session_aside(&mut self, session: Session) {
+        let id = session.environment_id.clone();
+        *self.machines.paired.entry(id.clone()).or_default() += 1;
+        if let Some(mut old) = self.machines.take(&id) {
+            old.stop_keeping();
+            let screen = std::mem::replace(&mut self.screen, Screen::Pairing(Box::default()));
+            let shown = self.machines.current.clone();
+            self.enter(session.clone(), false);
+            match std::mem::replace(&mut self.screen, screen) {
+                Screen::Main(mut main) => {
+                    main.take_over(*old);
+                    self.machines.parked.push((id, main));
+                }
+                Screen::Pairing(_) => {
+                    old.keep_unsent_of(&self.store, &id, false);
+                    self.machines.parked.push((id, old));
+                }
+            }
+            self.machines.current = shown;
+            self.tell_menu_bar();
+        }
         self.save(session);
     }
 
     /// Keeps a session. One that is not taken is held, to be saved again.
-    fn save(&mut self, session: Session) {
+    pub(super) fn save(&mut self, session: Session) {
         let id = session.environment_id.clone();
         if { self.machines.unkept.as_ref() }.is_some_and(|held| held.session.environment_id == id) {
             self.let_go_unkept();
@@ -576,6 +617,8 @@ impl App {
             self.say(format!("Its drafts could not be removed: {error}"));
         }
         self.read_machines();
+        self.removed_here(environment_id);
+        self.start_here();
     }
 
     /// Where something went wrong: a message over the server's screen, or words on the pairing
@@ -631,13 +674,13 @@ impl Main {
             }
         });
         self.take_over_files(&mut old);
+        self.take_over_records(&mut old);
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
         self.doubts = old.doubts;
         // What the chips of those drafts point at.
         self.review = old.review;
-        self.context = old.context;
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
@@ -649,6 +692,7 @@ impl Main {
         if let Some(open) = open {
             self.switch(&open);
         }
+        self.trackers_taken_over(&old.trackers);
         self.return_launches();
         self.asks = old.asks;
         for ask in self.asks.values_mut() {

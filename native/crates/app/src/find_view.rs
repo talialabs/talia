@@ -1,13 +1,15 @@
 //! The sidebar while its field is searched: the rows found, with the words that were found in them.
 //! After `SidebarSearchResultRow` and `ThreadSearchMatchExcerpt`.
 
+use std::sync::Arc;
+
 use rune::{El, Key, KeyEvent, ScrollSpec, Span, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::find::{self, Match};
 use talia_native_client::time::age;
 use talia_native_client::wire::Project;
 
-use crate::app::find::Found;
+use crate::app::find::FoundAt;
 use crate::app::{App, Main, Screen};
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::{icons, sidebar};
@@ -38,8 +40,8 @@ pub(crate) fn row_key(thread: &str) -> String {
 }
 
 /// The button beside the search that filters the list by project (`SidebarProjectScopeMenu`).
-pub fn scope_button(look: &Look, main: &Main) -> El {
-    let scoped = main.scoped_projects();
+pub fn scope_button(app: &App, look: &Look, main: &Main) -> El {
+    let scoped = app.scoped(main);
     let name = if scoped.is_empty() {
         "Projects".to_owned()
     } else {
@@ -119,30 +121,45 @@ fn choice(look: &Look, key: String, label: &str, sign: El, on: Option<bool>) -> 
 }
 
 /// Picks one project, or with Shift adds it to the ones picked or takes it out.
-fn pick(app: &mut App, tx: &mut Tx, id: &str) {
+fn pick(app: &mut App, tx: &mut Tx, server: &str, id: &str) {
     let now = app.time();
     let toggle = tx.mods().shift;
     if !toggle {
         close(app);
     }
-    let Some(main) = app.main_mut() else { return };
     let due = if toggle {
-        main.toggle_scope(id, now)
+        let main = app.server_mut(server);
+        main.and_then(|main| main.toggle_scope(id, now))
     } else {
-        main.set_scope(vec![id.to_owned()], now)
+        app.set_scope_everywhere(Some((server, id)))
     };
     if let Some(due) = due {
         tx.wake_at_unix_key(crate::app::find::WAKE, due);
     }
 }
 
-fn project_line(look: &Look, main: &Main, project: &Project) -> El {
+/// A server whose projects are listed: `name` once there is more than one.
+struct Of<'a> {
+    server: &'a str,
+    screen: &'a Main,
+    shown: bool,
+    name: Option<&'a str>,
+}
+
+fn project_line(look: &Look, of: &Of, project: &Project) -> El {
     let id = project.id.clone();
-    let on = main.scoped_projects().iter().any(|one| one.id == id);
+    let on = of.screen.scoped_projects().iter().any(|one| one.id == id);
     let sign = sidebar::badge(look, &project.title);
+    let server: Arc<str> = Arc::from(of.server);
+    // The keys of the shown server's lines are the plain ones.
+    let line = if of.shown {
+        id.clone()
+    } else {
+        format!("{server}:{id}")
+    };
     let settings = {
-        let id = id.clone();
-        el().key(format!("manage:{id}"))
+        let (id, server) = (id.clone(), Arc::clone(&server));
+        el().key(format!("manage:{line}"))
             .size(22.0, 22.0)
             .radius(5.0)
             .center()
@@ -150,15 +167,32 @@ fn project_line(look: &Look, main: &Main, project: &Project) -> El {
             .label(format!("Project settings for {}", project.title))
             .hover_fill(look.hover)
             .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.edit_project(&id);
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if server.as_ref() != app.shown_server() {
+                    close(app);
                 }
+                app.open_there(&server, tx, |main| main.edit_project(&id));
             })
     };
-    choice(look, format!("scope:{id}"), &project.title, sign, Some(on))
+    let mut choice = choice(
+        look,
+        format!("scope:{line}"),
+        &project.title,
+        sign,
+        Some(on),
+    );
+    if let Some(name) = of.name {
+        choice = choice.label(format!("{} on {name}", project.title)).child(
+            text(name.to_owned())
+                .font(TINY)
+                .color(look.faint)
+                .max_w(96.0)
+                .truncate(),
+        );
+    }
+    choice
         .child(settings)
-        .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &id))
+        .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &server, &id))
 }
 
 /// The list of the projects, under the button (`SidebarProjectScopeMenu`).
@@ -201,23 +235,35 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
                 },
             ),
         );
-        let all = main.scoped_projects().is_empty();
+        let all = !app.narrowed(main);
         let folder = icon(&icons::FOLDER, 16.0).color(look.muted);
         lines.push(
             choice(look, "scope-all".into(), "All projects", folder, Some(all)).on_press(
                 |app: &mut App, tx: &mut Tx| {
                     close(app);
-                    let now = app.time();
-                    if let Some(due) = app.main_mut().and_then(|main| main.set_scope(vec![], now)) {
+                    if let Some(due) = app.set_scope_everywhere(None) {
                         tx.wake_at_unix_key(crate::app::find::WAKE, due);
                     }
                 },
             ),
         );
     }
-    let found: Vec<El> = { main.view.shell.projects.iter() }
-        .filter(|project| find::fold(&project.title).contains(&query))
-        .map(|project| project_line(look, main, project))
+    let several = app.every_screen(main).nth(1).is_some();
+    let found: Vec<El> = app
+        .every_screen(main)
+        .enumerate()
+        .flat_map(|(at, (server, screen))| {
+            let of = Of {
+                server,
+                screen,
+                shown: at == 0,
+                name: several.then_some(screen.environment.as_str()),
+            };
+            { screen.view.shell.projects.iter() }
+                .filter(|project| find::fold(&project.title).contains(&query))
+                .map(|project| project_line(look, &of, project))
+                .collect::<Vec<_>>()
+        })
         .collect();
     if found.is_empty() && !query.is_empty() {
         lines.push(
@@ -260,13 +306,19 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
 }
 
 /// What stands where the filter or the server leaves no thread to list (`showEmptyState`).
-pub fn no_threads(look: &Look, main: &Main) -> El {
-    let scoped = main.scoped_projects();
-    let settled = main.view.shell.threads.iter().any(|thread| {
-        thread.section == talia_native_client::shell::Section::Settled
-            && main.in_scope(&thread.project_id)
+pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
+    let scoped = app.scoped(main);
+    let narrowed = !scoped.is_empty();
+    let settled = app.every_screen(main).any(|(_, screen)| {
+        screen.view.shell.threads.iter().any(|thread| {
+            thread.section == talia_native_client::shell::Section::Settled
+                && screen.lists(&thread.project_id, narrowed)
+        })
     });
-    let words = if main.view.shell.projects.is_empty() {
+    let none = app
+        .every_screen(main)
+        .all(|(_, screen)| screen.view.shell.projects.is_empty());
+    let words = if none {
         "No projects yet".to_owned()
     } else {
         match scoped[..] {
@@ -282,7 +334,7 @@ pub fn no_threads(look: &Look, main: &Main) -> El {
         .padding(8.0)
         .gap(4.0)
         .child(text(words).font(SMALL).color(look.muted).wrap())
-        .children(main.view.shell.projects.is_empty().then(|| {
+        .children(none.then(|| {
             text("Add one to see its threads here.")
                 .font(SMALL)
                 .color(look.faint)
@@ -304,26 +356,25 @@ pub fn mark(look: &Look, row: El) -> El {
 /// The list in place of the threads.
 pub fn results(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
-    let results = main.search_results();
-    if results.rows.is_empty() {
+    let (found, empty) = app.search_results(main);
+    if found.is_empty() {
         return col()
             .key("search-empty")
             .role("status")
             .pt(24.0)
             .px(8.0)
             .center()
-            .child(
-                text(results.empty.words())
-                    .font(SMALL)
-                    .color(look.muted)
-                    .wrap(),
-            );
+            .child(text(empty.words()).font(SMALL).color(look.muted).wrap());
     }
-    let highlighted = main.found_thread();
-    let rows = results.rows.iter().map(|found| {
-        let chosen = main.thread_id() == Some(&found.thread.id);
-        let next = highlighted.as_deref() == Some(&found.thread.id);
-        result(look, app, found, &results.hit_query, next || chosen, next)
+    let highlighted = app.found_result(main);
+    // With more than one server a row says whose it is.
+    let several = app.every_screen(main).nth(1).is_some();
+    let rows = found.iter().map(|row| {
+        let chosen = !row.there && main.thread_id() == Some(&row.found.thread.id);
+        let next = highlighted.as_ref() == Some(&row.key);
+        let server = several.then(|| app.server_screen(&row.server));
+        let server = server.flatten().map(|screen| screen.environment.as_str());
+        result(look, app, row, server, next || chosen, next)
     });
     col()
         .key("search-results")
@@ -333,9 +384,20 @@ pub fn results(app: &App, main: &Main, dark: bool) -> El {
         .children(rows)
 }
 
-fn result(look: &Look, app: &App, found: &Found, query: &str, lit: bool, next: bool) -> El {
+fn result(
+    look: &Look,
+    app: &App,
+    row_of: &FoundAt,
+    server: Option<&str>,
+    lit: bool,
+    next: bool,
+) -> El {
+    let FoundAt {
+        found, hit_query, ..
+    } = row_of;
     let thread = &found.thread;
     let id = thread.id.clone();
+    let at = Arc::clone(&row_of.server);
     let title = row()
         .gap(10.0)
         .items_center()
@@ -352,9 +414,15 @@ fn result(look: &Look, app: &App, found: &Found, query: &str, lit: bool, next: b
         .grow(1.0)
         .min_w(0.0)
         .child(title)
-        .children(found.hit.as_ref().map(|hit| excerpt(look, hit, query)));
+        .children(server.map(|label| {
+            text(label.to_owned())
+                .font(TINY)
+                .color(look.faint)
+                .truncate()
+        }))
+        .children(found.hit.as_ref().map(|hit| excerpt(look, hit, hit_query)));
     let line = row()
-        .key(row_key(&id))
+        .key(row_key(&row_of.key))
         .role("option")
         .checked(next)
         .label(format!("{}, {}", thread.title, thread.project))
@@ -367,9 +435,9 @@ fn result(look: &Look, app: &App, found: &Found, query: &str, lit: bool, next: b
         .child(sidebar::badge(look, &thread.project))
         .child(words)
         .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.open_there(&at, tx, |main| main.open_result(&id));
+            // The field keeps the keyboard, as in the web app.
             if let Some(main) = app.main_mut() {
-                main.open_result(&id);
-                // The field keeps the keyboard, as in the web app.
                 show(main, tx);
             }
         });

@@ -238,7 +238,7 @@ fn cut(text: &str, max: usize) -> &str {
 }
 
 /// `clampReviewCommentText`.
-pub(crate) fn clamped(text: &str, max: usize) -> String {
+fn clamped(text: &str, max: usize) -> String {
     if text.encode_utf16().count() <= max {
         return text.to_owned();
     }
@@ -247,7 +247,7 @@ pub(crate) fn clamped(text: &str, max: usize) -> String {
 }
 
 /// `sanitizeComposerContextLabel`: one line, without what would end a Markdown link's words.
-pub(crate) fn one_line(label: &str, otherwise: &str) -> String {
+fn one_line(label: &str, otherwise: &str) -> String {
     let plain: String = label
         .chars()
         .map(|c| {
@@ -317,7 +317,11 @@ pub struct Record {
     pub range_label: String,
     pub text: String,
     pub diff: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub fence_language: String,
+    /// The pull request a hand-off's chip is about (`PullRequestContextMetadata`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pull_request: Option<serde_json::Value>,
 }
 
 /// Which changes are shown: `branch`, `unstaged`, `commit:<sha>` or `turn:<run>`, and the words
@@ -346,6 +350,7 @@ impl Record {
             text: clamped(text.trim(), TEXT_MAX),
             diff: clamped(&excerpt.diff, DIFF_MAX),
             fence_language: "diff".to_owned(),
+            pull_request: None,
         }
     }
 

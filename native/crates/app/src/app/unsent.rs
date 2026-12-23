@@ -249,7 +249,7 @@ impl Main {
                 .map(|message| message.text.as_str())
                 .collect();
             one.comments = self.linked_line_comments(thread, &texts);
-            one.added = self.linked_context(&texts);
+            one.records = self.context_records(&texts.join("\n"));
         }
         for one in self.unsent.waiting.iter().chain(&self.unsent.stash) {
             all.insert(one.thread.clone(), one.clone());
@@ -260,8 +260,8 @@ impl Main {
     /// Puts into the window what was read for a thread.
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
+        self.keep_records(one.records);
         self.restore_line_comments(&thread, one.comments);
-        self.restore_context(one.added);
         let unsent = !one.sending.is_empty();
         // What was on its way when the app ended is taken as not arrived: it goes back into the
         // field, before what was written since.
@@ -481,5 +481,25 @@ mod tests {
         assert_eq!(context["records"][0]["text"], "Why here?");
         again.forget_unsent("t");
         assert_eq!(again.review_context("t", &words), None);
+    }
+
+    #[test]
+    fn a_terminal_record_stays_with_a_stashed_prompt_and_a_screen_taken_over() {
+        let record = serde_json::json!({"contextId": "terminal_1", "text": "seen"});
+        let link = "[Terminal 1 line 1](t3-context://v1/terminal/terminal_1)";
+        let words = format!("see {link}");
+        let (mut main, id) = editing();
+        main.end_queued_edit();
+        main.draft.replace_text(&words);
+        main.keep_records(vec![record.clone()]);
+        assert!(main.stash_key());
+        assert_eq!(main.draft_words(), "");
+        let kept = main.unsent_now();
+        assert_eq!(kept.len(), 1, "{id}");
+        assert_eq!(kept[0].records, std::slice::from_ref(&record));
+
+        let mut again = Main::new(Server::Scripted(Vec::new()));
+        again.take_over_records(&mut main);
+        assert_eq!(again.context_records(&words), [record]);
     }
 }

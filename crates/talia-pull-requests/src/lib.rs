@@ -7,6 +7,8 @@ mod activity;
 mod agent_env;
 mod answers;
 mod around;
+mod bitbucket;
+mod bitbucket_page;
 mod branch;
 mod breakdown;
 mod check_logs;

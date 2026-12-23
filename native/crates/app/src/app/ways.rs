@@ -449,10 +449,10 @@ impl Main {
         }
         // The comments on a diff that the words link to go along, to whichever thread takes them.
         let comments = self.linked_line_comments(&thread, &[&text]);
-        let added = self.linked_context(&[&text]);
+        let records = self.context_records(&text);
         let entry = Unsent {
             comments,
-            added,
+            records,
             thread: self.new_id("stash"),
             written: Message {
                 text,
@@ -510,7 +510,7 @@ impl Main {
         }
         self.restore_line_comments(&thread, entry.comments);
         self.mark_line_comments();
-        self.restore_context(entry.added);
+        self.keep_records(entry.records);
         for picture in &pictures {
             self.make_thumbnail(picture);
         }

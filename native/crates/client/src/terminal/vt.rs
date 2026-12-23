@@ -11,6 +11,13 @@ use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color as Ansi, CursorShape, NamedColor, Processor, Rgb};
 
+mod links;
+
+pub use links::Reading;
+
+use super::context;
+use super::search::occurrences;
+
 /// Lines kept above the screen, as the web app's terminal keeps them.
 const HISTORY: usize = 5_000;
 
@@ -124,6 +131,13 @@ pub struct Cursor {
     pub col: u16,
     pub row: u16,
     pub shape: Shape,
+}
+
+/// A match of a search: its row, counted from the oldest line kept, and which of the row's it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Match {
+    pub row: usize,
+    pub index: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -372,49 +386,122 @@ impl Vt {
         (!text.is_empty()).then_some(text)
     }
 
-    /// The numbers of the first and last row of the selection that hold text, from 1 at the
-    /// oldest line that is kept ([`crate::context::line_range`]).
-    #[must_use]
-    pub fn selected_lines(&self) -> Option<(u64, u64)> {
-        let range = self.term.selection.as_ref()?.to_range(&self.term)?;
-        let (start, end) = (range.start, range.end);
-        let columns = usize::from(self.size.cols);
-        let rows: Vec<String> = (start.line.0..=end.line.0)
-            .map(|line| {
-                let line = Line(line);
-                let from = if line == start.line {
-                    start.column
-                } else {
-                    Column(0)
-                };
-                let to = if line == end.line {
-                    end.column
-                } else {
-                    Column(columns - 1)
-                };
-                let text = self
-                    .term
-                    .bounds_to_string(Point::new(line, from), Point::new(line, to));
-                text.trim_end_matches('\n').trim_end().to_owned()
-            })
-            .collect();
-        let above = i64::try_from(self.term.grid().history_size()).unwrap_or_default();
-        let first = u64::try_from(above + i64::from(start.line.0)).unwrap_or_default();
-        let rows = rows.iter().map(String::as_str);
-        Some(crate::context::line_range(first, rows))
+    /// How many lines there are, kept and on the screen.
+    fn lines(&self) -> usize {
+        self.term.grid().history_size() + usize::from(self.size.rows)
     }
 
-    /// Selects all that is kept.
+    /// The line of the grid that is `row` lines after the oldest.
+    fn line_of(&self, row: usize) -> Line {
+        let history = i32::try_from(self.term.grid().history_size()).unwrap_or_default();
+        Line(i32::try_from(row).unwrap_or_default() - history)
+    }
+
+    /// The letters of a line from one column to before another, and the column of each.
+    fn letters(&self, line: Line, from: usize, to: usize) -> (String, Vec<u16>) {
+        let mut text = String::new();
+        let mut columns = Vec::new();
+        for column in from..to.min(usize::from(self.size.cols)) {
+            let cell = &self.term.grid()[line][Column(column)];
+            if cell
+                .flags
+                .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+            {
+                continue;
+            }
+            let hidden = cell.flags.contains(Flags::HIDDEN) || cell.c == '\t';
+            let letter = if hidden { ' ' } else { cell.c };
+            for letter in
+                std::iter::once(letter).chain(cell.zerowidth().into_iter().flatten().copied())
+            {
+                text.push(letter);
+                columns.push(u16::try_from(column).unwrap_or_default());
+            }
+        }
+        (text, columns)
+    }
+
+    /// Where `query` stands, in all the lines kept, oldest first. A match does not go over a wrap.
+    #[must_use]
+    pub fn find(&self, query: &str) -> Vec<Match> {
+        let mut found = Vec::new();
+        for row in 0..self.lines() {
+            let (text, _) = self.letters(self.line_of(row), 0, usize::from(self.size.cols));
+            let count = occurrences(&text, query).len();
+            found.extend((0..count).map(|index| Match { row, index }));
+        }
+        found
+    }
+
+    /// Brings a match into sight and selects it.
+    pub fn reveal(&mut self, found: Match, query: &str) {
+        if found.row >= self.lines() {
+            return;
+        }
+        let history = self.term.grid().history_size();
+        let offset = self.term.grid().display_offset();
+        let top = history - offset;
+        let rows = usize::from(self.size.rows);
+        if found.row < top || found.row >= top + rows {
+            // In the middle.
+            let wanted = history.saturating_sub(found.row.saturating_sub(rows / 2));
+            let wanted = i32::try_from(wanted).unwrap_or_default();
+            let offset = i32::try_from(offset).unwrap_or_default();
+            self.scroll(wanted - offset);
+        }
+        let line = self.line_of(found.row);
+        let (text, columns) = self.letters(line, 0, usize::from(self.size.cols));
+        let matches = occurrences(&text, query);
+        let Some(&(from, to)) = matches.get(found.index).or(matches.last()) else {
+            return;
+        };
+        let (Some(&start), Some(&end)) = (columns.get(from), columns.get(to - 1)) else {
+            return;
+        };
+        let mut selection = Selection::new(
+            SelectionType::Simple,
+            Point::new(line, Column(usize::from(start))),
+            Side::Left,
+        );
+        selection.update(Point::new(line, Column(usize::from(end))), Side::Right);
+        self.term.selection = Some(selection);
+    }
+
+    /// Selects every line kept.
     pub fn select_all(&mut self) {
-        let above = i32::try_from(self.term.grid().history_size()).unwrap_or_default();
-        let top = Point::new(Line(-above), Column(0));
-        let end = Point::new(
-            Line(i32::from(self.size.rows) - 1),
+        let first = Point::new(self.line_of(0), Column(0));
+        let last = Point::new(
+            self.line_of(self.lines() - 1),
             Column(usize::from(self.size.cols) - 1),
         );
-        let mut selection = Selection::new(SelectionType::Simple, top, Side::Left);
-        selection.update(end, Side::Right);
+        let mut selection = Selection::new(SelectionType::Simple, first, Side::Left);
+        selection.update(last, Side::Right);
         self.term.selection = Some(selection);
+    }
+
+    /// The selection as "Add to chat" takes it.
+    #[must_use]
+    pub fn selection(&self) -> Option<context::Selection> {
+        let text = self.selected()?;
+        let range = self.term.selection.as_ref()?.to_range(&self.term)?;
+        let history = i32::try_from(self.term.grid().history_size()).unwrap_or_default();
+        let row = usize::try_from(range.start.line.0 + history).unwrap_or_default();
+        let width = usize::from(self.size.cols);
+        let rows: Vec<String> = (range.start.line.0..=range.end.line.0)
+            .map(|line| {
+                let first = range.is_block || line == range.start.line.0;
+                let last = range.is_block || line == range.end.line.0;
+                let from = if first { range.start.column.0 } else { 0 };
+                let to = if last { range.end.column.0 + 1 } else { width };
+                let (text, _) = self.letters(Line(line), from, to);
+                text.trim_end().to_owned()
+            })
+            .collect();
+        Some(context::Selection {
+            text,
+            row,
+            rows: rows.join("\n"),
+        })
     }
 
     #[must_use]
@@ -705,24 +792,6 @@ mod tests {
     }
 
     #[test]
-    fn a_selection_knows_which_rows_of_all_that_is_kept_it_covers() {
-        let mut vt = vt("1\r\n2\r\n3\r\n4\r\n5\r\n\r\n7");
-        assert_eq!(vt.selected_lines(), None);
-        // Four rows are in sight, the third to the sixth line are above them.
-        vt.select(0, 1, false, Select::Letters);
-        vt.select_to(19, 3, true);
-        assert_eq!(vt.selected().as_deref(), Some("5\n\n7"));
-        assert_eq!(vt.selected_lines(), Some((5, 7)));
-        // Blank rows at either end count for nothing.
-        vt.select(0, 2, false, Select::Letters);
-        vt.select_to(19, 3, true);
-        assert_eq!(vt.selected_lines(), Some((7, 7)));
-        vt.select_all();
-        assert_eq!(vt.selected().as_deref(), Some("1\n2\n3\n4\n5\n\n7"));
-        assert_eq!(vt.selected_lines(), Some((1, 7)));
-    }
-
-    #[test]
     fn a_wide_letter_has_a_run_of_its_own() {
         let screen = vt("a世b").screen();
         let runs: Vec<_> = { screen.rows[0].runs.iter() }
@@ -775,6 +844,37 @@ mod tests {
         assert_eq!(vt.selected().as_deref(), Some("three"));
         vt.scroll_to_end();
         assert_eq!(vt.screen().above, 0);
+    }
+
+    #[test]
+    fn a_search_reaches_what_scrolled_away_and_selects_it() {
+        let mut vt = vt("Lamp one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nthe 世 lamp lamp");
+        let found = vt.find("LAMP");
+        let at: Vec<_> = found.iter().map(|one| (one.row, one.index)).collect();
+        assert_eq!(at, [(0, 0), (5, 0), (5, 1)]);
+        vt.reveal(found[0], "LAMP");
+        assert_eq!(vt.selected().as_deref(), Some("Lamp"));
+        assert_eq!(vt.screen().above, 2);
+        vt.reveal(found[2], "LAMP");
+        assert_eq!(vt.screen().above, 0);
+        assert_eq!(vt.screen().rows[3].selected, Some((12, 16)));
+        let taken = vt.selection().expect("a selection");
+        assert_eq!((taken.row, taken.rows.as_str()), (5, "lamp"));
+    }
+
+    #[test]
+    fn a_selection_has_one_line_for_each_row() {
+        let mut vt = vt("");
+        let _ = vt.feed("a line that is longer than the screen\r\n\r\nend");
+        vt.select_all();
+        let taken = vt.selection().expect("a selection");
+        assert_eq!(taken.row, 0);
+        assert_eq!(taken.rows, "a line that is longe\nr than the screen\n\nend");
+        assert!(
+            taken
+                .text
+                .starts_with("a line that is longer than the screen\n\nend")
+        );
     }
 
     #[test]

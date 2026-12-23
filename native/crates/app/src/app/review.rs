@@ -172,7 +172,7 @@ impl Main {
             &writing.excerpt,
             &writing.text.text,
         );
-        self.insert_reference(record.link(), &record.label);
+        self.insert_chip(&record);
         let added = self.review.added.entry(writing.thread.clone()).or_default();
         added.push(record.context_id.clone());
         let records = self.review.records.entry(writing.thread).or_default();
@@ -206,20 +206,27 @@ impl Main {
         }
     }
 
+    /// Keeps a comment whose chip is put into the message, in the place of an earlier one.
+    pub(super) fn keep_line_comment(&mut self, thread: &str, record: Record) {
+        let records = self.review.records.entry(thread.to_owned()).or_default();
+        records.retain(|one| one.context_id != record.context_id);
+        records.push(record);
+    }
+
     /// Those of a thread that is gone.
     pub(super) fn forget_line_comments(&mut self, thread: &str) {
         self.review.records.remove(thread);
     }
 
-    /// A link to what goes with the words, as a chip behind the selection.
-    pub(super) fn insert_reference(&mut self, link: String, label: &str) {
+    fn insert_chip(&mut self, record: &Record) {
         let (_, end) = self.draft.range();
         self.draft.set_selection(end, end);
         let before = &self.draft.text[..end];
         if !before.is_empty() && !before.ends_with(char::is_whitespace) {
             self.draft.insert(" ");
         }
-        self.draft.insert_pill(link, &quotes::chip(label));
+        self.draft
+            .insert_pill(record.link(), &quotes::chip(&record.label));
         self.draft.insert(" ");
     }
 

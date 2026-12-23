@@ -16,7 +16,6 @@ use std::sync::Arc;
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
-use crate::context;
 use crate::places::files::{File, Upload};
 use crate::review::Record;
 use crate::send::Picture;
@@ -43,10 +42,10 @@ pub struct Unsent {
     pub asked: Option<Message>,
     /// Messages on their way, which the server has not taken yet.
     pub sending: Vec<Message>,
+    /// The records of what any of these words have a link to.
+    pub records: Vec<Value>,
     /// The comments on a diff that the words of these messages link to.
     pub comments: Vec<Record>,
-    /// What else they link to (`context.rs`).
-    pub added: Vec<context::Record>,
     /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
     pub stashed: Option<Millis>,
 }
@@ -340,12 +339,12 @@ impl Shelf {
             }
             value.insert("sending".into(), sending.into());
         }
+        if !draft.records.is_empty() {
+            value.insert("records".into(), draft.records.clone().into());
+        }
         if !draft.comments.is_empty() {
             let comments = serde_json::to_value(&draft.comments)?;
             value.insert("comments".into(), comments);
-        }
-        if !draft.added.is_empty() {
-            value.insert("added".into(), serde_json::to_value(&draft.added)?);
         }
         if let Some(at) = draft.stashed {
             value.insert("stashed".into(), at.into());
@@ -419,11 +418,9 @@ impl Shelf {
             },
             asked,
             sending: sending.map(|one| self.read_message(one)).collect(),
+            records: value["records"].as_array().cloned().unwrap_or_default(),
             comments: { value["comments"].as_array().into_iter().flatten() }
                 .filter_map(|one| Record::deserialize(one).ok())
-                .collect(),
-            added: { value["added"].as_array().into_iter().flatten() }
-                .filter_map(|one| context::Record::deserialize(one).ok())
                 .collect(),
             stashed: value["stashed"].as_i64(),
         })
@@ -586,13 +583,6 @@ mod tests {
             start_index: 3,
             ..Record::default()
         });
-        one.added.extend(context::terminal(
-            "a",
-            "term-1",
-            "Terminal 1",
-            (1, 2),
-            "tide",
-        ));
         let two = Unsent {
             thread: "two".into(),
             new: Some(New {
@@ -611,6 +601,7 @@ mod tests {
             }),
             asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],
+            records: vec![serde_json::json!({"contextId": "terminal_a", "text": "seen"})],
             ..Unsent::default()
         };
         // Put aside, in no thread.
