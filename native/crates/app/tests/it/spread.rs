@@ -626,3 +626,94 @@ fn a_new_thread_is_not_moved_while_something_is_being_said_for_it() {
         said(&runtime)
     );
 }
+
+/// Both servers say that they take one message to several models, and `gone` is a model that
+/// the other one does not have.
+fn servers_of_several_models(runtime: &mut Runtime<App>, gone: Option<&str>) {
+    let gone = gone.map(str::to_owned);
+    runtime.update(move |app, _| {
+        for machine in ["env-desk", "env-tower"] {
+            let main = main_of(app, machine);
+            let mut config = main.server_config().value().clone();
+            config["environment"]["capabilities"]["requiredWorktreeBootstrap"] = json!(true);
+            if machine == "env-tower"
+                && let Some(gone) = &gone
+            {
+                for provider in config["providers"].as_array_mut().expect("providers") {
+                    let models = provider["models"].as_array_mut().expect("models");
+                    models.retain(|model| model["slug"] != json!(gone));
+                }
+            }
+            main.set_config(&config);
+        }
+    });
+    settle(runtime);
+}
+
+fn model(runtime: &Runtime<App>) -> String {
+    let main = runtime.state.main().expect("the main screen");
+    main.selection().expect("a model").model.clone()
+}
+
+fn several(runtime: &Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main().expect("the main screen");
+    let several = main.several_models().unwrap_or_default();
+    several.iter().map(|one| one.model.clone()).collect()
+}
+
+fn run_on_tower(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| app.choose_machine("env-tower", tx));
+    settle(runtime);
+    poll(runtime);
+    assert_eq!(shown(runtime), "Tower");
+}
+
+/// As the web app, which keeps a model that was chosen (`seedDraftModelSelection.ts`).
+#[test]
+fn a_chosen_model_goes_along_to_a_machine_chosen_by_hand() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.choose_model("claudeAgent", "claude-sonnet-5-5");
+    });
+    run_on_tower(&mut runtime);
+    assert_eq!(model(&runtime), "claude-sonnet-5-5");
+    assert!(!said(&runtime).iter().any(|one| one.contains("model")));
+}
+
+#[test]
+fn several_chosen_models_go_along_to_the_other_machine() {
+    let mut runtime = scene("spread");
+    servers_of_several_models(&mut runtime, None);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.toggle_model("claudeAgent", "claude-sonnet-5-5");
+    });
+    let chosen = several(&runtime);
+    assert_eq!(chosen.len(), 2);
+    run_on_tower(&mut runtime);
+    assert_eq!(several(&runtime), chosen);
+}
+
+#[test]
+fn a_model_that_the_other_machine_does_not_have_is_named() {
+    for of_several in [false, true] {
+        let mut runtime = scene("spread");
+        servers_of_several_models(&mut runtime, Some("claude-sonnet-5-5"));
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("main");
+            if of_several {
+                main.toggle_model("claudeAgent", "claude-sonnet-5-5");
+            } else {
+                main.choose_model("claudeAgent", "claude-sonnet-5-5");
+            }
+        });
+        run_on_tower(&mut runtime);
+        assert_ne!(model(&runtime), "claude-sonnet-5-5");
+        assert!(several(&runtime).is_empty(), "{:?}", several(&runtime));
+        let said = said(&runtime);
+        let named = |one: &String| one.contains("does not have claude-sonnet-5-5");
+        assert!(said.iter().any(named), "of several {of_several}: {said:?}");
+    }
+}
