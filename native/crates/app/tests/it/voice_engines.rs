@@ -8,11 +8,13 @@ use talia_native::app::App;
 use talia_native::app::dictation::Microphone;
 use talia_native::dictation_scenes::{self, asked, engine, listed};
 use talia_native::microphone::{Opened, Recording};
+use talia_native::{SIZE, scenes};
 use talia_native_client::Event;
 use talia_native_client::dictation::{Ask, Heard, ModelChange, Way};
+use talia_native_testing::Home;
 
 use crate::window::{main_of, toast, toasted};
-use crate::{scene, settle};
+use crate::{scene_with, settle};
 
 const RESTING: [(&str, &str, u64, bool); 2] = [
     ("Small", "installed", 0, true),
@@ -27,11 +29,14 @@ fn click(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
-/// The settings of a server whose engine has a model, with nothing on its way.
-fn resting() -> Runtime<App> {
-    let mut runtime = scene("speech-models");
+/// The settings of a server whose engine has a model, with nothing on its way. Each test keeps
+/// what it chooses in a folder of its own.
+fn resting() -> (Home, Runtime<App>) {
+    let home = Home::new();
+    let folder = home.path().to_owned();
+    let mut runtime = scene_with(folder, "speech-models", SIZE, || scenes::NOW);
     answer_list(&mut runtime);
-    runtime
+    (home, runtime)
 }
 
 fn answer_list(runtime: &mut Runtime<App>) {
@@ -81,7 +86,7 @@ fn disabled(runtime: &Runtime<App>, key: &str) -> bool {
 
 #[test]
 fn the_hardware_the_unloading_and_the_streaming_are_chosen() {
-    let mut runtime = resting();
+    let (_home, mut runtime) = resting();
     assert!(main_of(&runtime).voice_device().streaming);
     click(&mut runtime, "speech-streaming");
     assert!(!main_of(&runtime).voice_device().streaming);
@@ -114,7 +119,7 @@ fn the_hardware_the_unloading_and_the_streaming_are_chosen() {
 
 #[test]
 fn a_file_on_the_server_is_used_and_a_refused_path_is_kept() {
-    let mut runtime = resting();
+    let (_home, mut runtime) = resting();
     assert!(disabled(&runtime, "speech-model-link"));
     click(&mut runtime, "speech-model-path");
     for letter in "/srv/models".chars() {
@@ -138,7 +143,7 @@ fn a_file_on_the_server_is_used_and_a_refused_path_is_kept() {
 
 #[test]
 fn without_the_right_nothing_of_the_engine_is_changed() {
-    let mut runtime = resting();
+    let (_home, mut runtime) = resting();
     let main = runtime.state.main_mut().expect("the main screen");
     main.may_write(Some(false));
     settle(&mut runtime);
@@ -183,14 +188,14 @@ impl Mic {
 }
 
 /// [`resting`] with a microphone that counts how often it is open.
-fn trying() -> (Runtime<App>, Mic) {
-    let mut runtime = resting();
+fn trying() -> (Home, Runtime<App>, Mic) {
+    let (home, mut runtime) = resting();
     let mic = Mic::default();
     let main = runtime.state.main_mut().expect("the main screen");
     let chosen = main.voice_choice();
     main.dictation.set_up(Some(mic.microphone()), false, chosen);
     settle(&mut runtime);
-    (runtime, mic)
+    (home, runtime, mic)
 }
 
 /// The number of the newest recording, and how it was to be written down.
@@ -216,7 +221,7 @@ fn words(runtime: &Runtime<App>) -> Option<String> {
 
 #[test]
 fn the_chosen_model_is_tried_and_the_microphone_is_closed_again() {
-    let (mut runtime, mic) = trying();
+    let (_home, mut runtime, mic) = trying();
     click(&mut runtime, "speech-streaming");
     click(&mut runtime, "model-test");
     assert_eq!(mic.0.get(), 1);
@@ -248,7 +253,7 @@ fn the_chosen_model_is_tried_and_the_microphone_is_closed_again() {
 
 #[test]
 fn a_test_ends_when_the_page_is_left_or_another_model_is_chosen() {
-    let (mut runtime, mic) = trying();
+    let (_home, mut runtime, mic) = trying();
     click(&mut runtime, "model-test");
     let (number, ..) = started(&runtime);
     let main = runtime.state.main_mut().expect("the main screen");
@@ -265,7 +270,7 @@ fn a_test_ends_when_the_page_is_left_or_another_model_is_chosen() {
     hear(&mut runtime, number, Heard::Transcript("late".to_owned()));
     assert_eq!(main_of(&runtime).draft_words(), "");
 
-    let (mut runtime, mic) = trying();
+    let (_home, mut runtime, mic) = trying();
     click(&mut runtime, "model-test");
     let main = runtime.state.main_mut().expect("the main screen");
     listed(main, &[("Small", "installed", 0, false)]);
