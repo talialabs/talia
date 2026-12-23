@@ -120,6 +120,7 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
         .children(crate::workflows_view::in_thread::section(look, main, now))
         .children(limits::section(look, main, now))
         .children(context.map(|context| filled(look, main, context)))
+        .children(crate::details_card_view::servers(look, main))
         .children(crate::forks_view::lineage(look, main))
         .children(crate::forks_view::side_chats(look, main))
         .on_key(choose::key)

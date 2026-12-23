@@ -165,7 +165,8 @@ impl Worker {
             action @ (Action::Watch { .. }
             | Action::Tell { .. }
             | Action::Unwatch { .. }
-            | Action::Screen { .. }) => {
+            | Action::Screen { .. }
+            | Action::Forward { .. }) => {
                 self.watching(action);
                 Ok(())
             }

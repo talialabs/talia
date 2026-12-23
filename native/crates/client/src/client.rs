@@ -34,6 +34,7 @@ use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
 use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
+use crate::details_card::forward::{self, Forward};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
@@ -186,6 +187,12 @@ pub enum Action {
     Screen {
         number: u64,
         screen: Screen,
+    },
+    /// A port of the server's machine on this one. It is told and given up as a tab of the
+    /// browser is.
+    Forward {
+        number: u64,
+        forward: Forward,
     },
 }
 
@@ -636,7 +643,8 @@ impl Worker {
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
-                    | Action::Screen { .. }) => self.watching(action),
+                    | Action::Screen { .. }
+                    | Action::Forward { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -714,7 +722,8 @@ impl Worker {
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
-                    | Action::Screen { .. }) => self.watching(action),
+                    | Action::Screen { .. }
+                    | Action::Forward { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -925,6 +934,13 @@ impl Worker {
                 self.watches.add(number, outbox);
                 let (session, trust) = (self.session.clone(), self.trust.clone());
                 tokio::spawn(screen::run(session, trust, screen, inbox, tell));
+            }
+            Action::Forward { number, forward } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(forward::run(session, trust, forward, inbox, tell));
             }
             Action::Tell { number, message } => self.watches.send(number, message),
             Action::Unwatch { number } => self.watches.stop(number),

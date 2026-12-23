@@ -1014,6 +1014,11 @@ impl Main {
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
         }
+        if let Some(url) = self.take_forwarded_url()
+            && tx.open_url(&url).is_err()
+        {
+            self.notify(Notice::error("Unable to open in browser").text(url));
+        }
         // Once a thread is open: opening the first one clears what was said.
         let back = self.selected.is_some() && self.hear_closing();
         if let Some(line) = self.take_jump() {
@@ -1111,6 +1116,7 @@ impl Main {
         self.sync_archive();
         self.watch_workspace();
         self.sync_browser();
+        self.sync_details_card();
         self.sync_devices();
         self.follow_action_form();
         self.settle_moves();
@@ -1153,6 +1159,9 @@ impl Main {
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
+            Event::Seen { number, seen } if number >= details_card::WATCHES => {
+                self.forward_seen(number, &seen);
+            }
             // What watches is found by its number, so that every pane can look for its own.
             Event::Seen { number, seen } if number >= devices::WATCHES => {
                 self.each_pane(|main| main.device_seen(number, &seen));
