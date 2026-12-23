@@ -178,8 +178,23 @@ pub fn change_request_key(url: &str) -> Option<PullRequestKey> {
     })
 }
 
+/// The forges a change request URL can belong to, as far as anyone asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangeRequestForge {
+    GitHub,
+    GitLab,
+    TanStack,
+    Other,
+}
+
+/// The forge that claims a change request URL, or `None` as above.
+pub fn change_request_forge(url: &str) -> Option<ChangeRequestForge> {
+    parse(url).map(|parsed| parsed.forge)
+}
+
 /// What a change request URL names.
 struct Parsed {
+    forge: ChangeRequestForge,
     host: String,
     /// The host with its port, for forges whose identity includes it.
     authority: Option<String>,
@@ -190,6 +205,7 @@ struct Parsed {
 /// `parseChangeRequestUrl`: each forge's route, in the order the registry lets
 /// them claim a URL (`packages/source-control-definitions/src/registry.ts`).
 fn parse(url: &str) -> Option<Parsed> {
+    use ChangeRequestForge::{GitHub, GitLab, Other, TanStack};
     let url = Url::parse(url).ok()?;
     if !matches!(url.scheme(), "http" | "https") {
         return None;
@@ -200,6 +216,7 @@ fn parse(url: &str) -> Option<Parsed> {
 
     let found = |repository: String, number: u64, authority: Option<String>| {
         Some(Parsed {
+            forge: Other,
             host: host.clone(),
             authority,
             repository,
@@ -217,11 +234,12 @@ fn parse(url: &str) -> Option<Parsed> {
         let owner = without_owner_mark(owner);
         if !owner.is_empty() && !owner.contains(['@', '%']) && !name.is_empty() {
             let repository = canonical_path(&format!("{owner}/{name}"));
-            return found(
-                without_private(&repository).to_owned(),
-                positive(number)?,
-                None,
-            );
+            let repository = without_private(&repository).to_owned();
+            let found = found(repository, positive(number)?, None)?;
+            return Some(Parsed {
+                forge: TanStack,
+                ..found
+            });
         }
     }
     if matches!(host.as_str(), "cursor.com" | "www.cursor.com")
@@ -229,6 +247,7 @@ fn parse(url: &str) -> Option<Parsed> {
         && let Some((repository, number)) = two_segments(&segments[1..], &["pull"])
     {
         return Some(Parsed {
+            forge: Other,
             host: CURSOR_ORIGIN_HOST.to_owned(),
             authority: None,
             repository: repository.to_lowercase(),
@@ -264,10 +283,18 @@ fn parse(url: &str) -> Option<Parsed> {
     if !url.path().starts_with("/groups/")
         && let Some((repository, number)) = nested(&["-", "merge_requests"])
     {
-        return found(repository, number, None);
+        let found = found(repository, number, None)?;
+        return Some(Parsed {
+            forge: GitLab,
+            ..found
+        });
     }
     if let Some((repository, number)) = two_segments(&segments, &["pull"]) {
-        return found(canonical_path(&repository), number, None);
+        let found = found(canonical_path(&repository), number, None)?;
+        return Some(Parsed {
+            forge: GitHub,
+            ..found
+        });
     }
     if let Some((repository, number)) = nested(&["pulls"]) {
         let authority = with_port.unwrap_or_else(|| host.clone());

@@ -1,0 +1,504 @@
+//! Browsing a project: its tree, going to a file, searching in all files.
+
+use std::cell::Cell;
+
+use rune::clipboard;
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::conversation::Opened;
+use talia_native::app::right::Surface;
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::{Action, Event, Store};
+use talia_native_testing::{Home, Server};
+
+use crate::server::{now, until};
+use crate::window::{actions, main_of};
+use crate::{FRAME, enter, settle};
+
+thread_local! {
+    /// How long after the scene's noon it is.
+    static LATER: Cell<i64> = const { Cell::new(0) };
+}
+
+/// [`crate::scene`] with a clock that [`wait`] moves.
+fn timed(name: &str) -> Runtime<App> {
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == name)
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    runtime
+}
+
+/// What was typed has rested long enough.
+fn wait(runtime: &mut Runtime<App>) {
+    LATER.set(LATER.get() + 600);
+    runtime.update(|_, _| ());
+    settle(runtime);
+}
+
+fn press(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+/// ⌘ and a letter, with Shift where `shift`.
+fn command(runtime: &mut Runtime<App>, letter: char, shift: bool) {
+    let mods = Mods {
+        cmd: true,
+        logo: cfg!(target_os = "macos"),
+        shift,
+        ..Mods::default()
+    };
+    let mut event = KeyEvent::from(Key::Command(letter));
+    event.mods = mods;
+    runtime.key(event);
+    settle(runtime);
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    let all: Vec<String> = runtime
+        .elements()
+        .iter()
+        .map(|one| one.path.clone())
+        .collect();
+    assert!(runtime.find(key).is_some(), "no {key} DEBUG {all:#?}");
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// The requests of `method`, oldest first.
+fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+/// The server answers the newest request of `method`.
+fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
+    let number = asked(runtime, method).last().expect("a request").0;
+    runtime.update(move |app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .heard(Event::Answered {
+                number,
+                answer: Ok(value),
+            });
+    });
+    settle(runtime);
+}
+
+fn labels(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements();
+    elements.into_iter().filter_map(|one| one.label).collect()
+}
+
+fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+    let elements = runtime.elements();
+    elements
+        .iter()
+        .any(|one| one.label.as_deref() == Some(words) || one.text.as_deref() == Some(words))
+}
+
+fn open_file(runtime: &Runtime<App>) -> Option<String> {
+    match main_of(runtime).surface() {
+        Some(Surface::File(path)) => Some(path.clone()),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
+    let mut runtime = timed("project-files");
+    assert!(shows(&runtime, "signal"), "{:?}", labels(&runtime));
+    let listed = |runtime: &Runtime<App>| -> Vec<String> {
+        let calls = asked(runtime, "projects.listEntries");
+        calls
+            .iter()
+            .map(|(_, payload)| payload["directoryPath"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(listed(&runtime), ["", "src"]);
+    // Git's marks: of the file, and of the folders above it.
+    assert!(shows(&runtime, "src, has changes"));
+    assert!(shows(&runtime, "docs, has changes"));
+    click(&mut runtime, "src/signal");
+    assert_eq!(listed(&runtime), ["", "src", "src/signal"]);
+    answer(
+        &mut runtime,
+        "projects.listEntries",
+        json!({"entries": [{"path": "src/signal/horn.rs", "kind": "file"}], "truncated": false}),
+    );
+    assert!(
+        shows(&runtime, "horn.rs, modified"),
+        "{:?}",
+        labels(&runtime)
+    );
+
+    click(&mut runtime, "src/signal/horn.rs");
+    assert_eq!(open_file(&runtime).as_deref(), Some("src/signal/horn.rs"));
+    let main = main_of(&runtime);
+    assert!(main.is_preview("file:src/signal/horn.rs"));
+    // The tree's own tab goes.
+    let tabs = main.panel_tabs().expect("a panel").0;
+    assert!(!tabs.contains(&Surface::Files), "{tabs:?}");
+    assert_eq!(asked(&runtime, "projects.readFile").len(), 1);
+    // The next file opened from the tree takes the tab.
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_project_file("src/lamp.rs", None, true);
+    });
+    settle(&mut runtime);
+    let tabs = main_of(&runtime).panel_tabs().expect("a panel").0;
+    assert_eq!(tabs, [Surface::File("src/lamp.rs".into())]);
+    // Too narrow for both: the tree comes in place of the file.
+    assert!(runtime.find("src/lamp.rs").is_none());
+    click(&mut runtime, "file-back");
+    assert!(runtime.find("src/lamp.rs").is_some());
+    click(&mut runtime, "file-back");
+    assert!(runtime.find("src/lamp.rs").is_none());
+}
+
+#[test]
+fn refresh_reads_the_picture_that_is_open_again_and_waits_for_the_answer() {
+    let mut runtime = timed("project-files");
+    let pictures = |runtime: &Runtime<App>| asked(runtime, "assets.createUrl").len();
+    let before = pictures(&runtime);
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_project_file("lamp.png", None, true);
+    });
+    settle(&mut runtime);
+    assert_eq!(pictures(&runtime), before + 1);
+    click(&mut runtime, "file-back");
+    // The folders are read again since the scene's change; all of it is here now.
+    let folders = asked(&runtime, "projects.listEntries");
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        for (number, _) in folders {
+            let answer = Ok(json!({"entries": [], "truncated": false}));
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Refresh files"), "{:?}", labels(&runtime));
+    click(&mut runtime, "files-refresh");
+    assert_eq!(pictures(&runtime), before + 2);
+    // Until the folders are here a press has nothing to add.
+    assert!(shows(&runtime, "Refreshing…"));
+    click(&mut runtime, "files-refresh");
+    assert_eq!(pictures(&runtime), before + 2);
+}
+
+#[test]
+fn the_filter_shows_what_the_server_finds_with_the_folders_above() {
+    let mut runtime = timed("project-files");
+    click(&mut runtime, "files-filter");
+    enter_slowly(&mut runtime, "horn");
+    assert!(asked(&runtime, "projects.searchEntries").is_empty());
+    wait(&mut runtime);
+    let search = asked(&runtime, "projects.searchEntries");
+    assert_eq!(search.last().unwrap().1["query"], "horn");
+    assert_eq!(search.last().unwrap().1.get("kind"), None);
+    answer(
+        &mut runtime,
+        "projects.searchEntries",
+        json!({"entries": [{"path": "deep/down/horn.txt", "kind": "file"}], "truncated": true}),
+    );
+    assert!(shows(&runtime, "horn.txt"), "{:?}", labels(&runtime));
+    assert!(shows(&runtime, "deep/down"));
+    assert!(shows(
+        &runtime,
+        "More matches available. Refine your search."
+    ));
+    assert!(runtime.find("Cargo.toml").is_none());
+    press(&mut runtime, Key::Enter);
+    assert_eq!(open_file(&runtime).as_deref(), Some("deep/down/horn.txt"));
+}
+
+fn enter_slowly(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        press(runtime, Key::Text(letter.to_string()));
+    }
+}
+
+#[test]
+fn command_p_finds_a_file_by_its_name_and_return_opens_it() {
+    let mut runtime = timed("project-files");
+    command(&mut runtime, 'p', false);
+    assert!(runtime.find("file-picker").is_some());
+    // The files there are, before anything is typed.
+    let search = asked(&runtime, "projects.searchEntries");
+    assert_eq!(search.last().unwrap().1["query"], "");
+    assert_eq!(search.last().unwrap().1["kind"], "file");
+    assert!(shows(&runtime, "Indexing workspace files…"));
+    enter_slowly(&mut runtime, "horn");
+    wait(&mut runtime);
+    let search = asked(&runtime, "projects.searchEntries");
+    assert_eq!(search.last().unwrap().1["query"], "horn");
+    answer(
+        &mut runtime,
+        "projects.searchEntries",
+        json!({"entries": [
+            {"path": "src/signal/horn.rs", "kind": "file"},
+            {"path": "tests/the_horn_sounds.rs", "kind": "file"},
+        ], "truncated": false}),
+    );
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert!(runtime.find("file-picker").is_none());
+    assert_eq!(
+        open_file(&runtime).as_deref(),
+        Some("tests/the_horn_sounds.rs")
+    );
+    // The same keys close it.
+    command(&mut runtime, 'p', false);
+    command(&mut runtime, 'p', false);
+    assert!(runtime.find("file-picker").is_none());
+}
+
+#[test]
+fn command_shift_f_searches_the_contents_and_opens_at_the_line() {
+    let mut runtime = timed("project-files");
+    command(&mut runtime, 'f', true);
+    assert!(shows(&runtime, "Type to search across your project."));
+    enter_slowly(&mut runtime, "lamp ");
+    assert!(shows(&runtime, "Searching…"));
+    wait(&mut runtime);
+    let search = asked(&runtime, "projects.searchContents");
+    assert_eq!(
+        search.last().unwrap().1,
+        json!({"cwd": "/work/lighthouse", "query": "lamp ", "limit": 500,
+            "caseSensitive": false, "wholeWord": false, "useRegex": false})
+    );
+    let found = json!({"truncated": false, "matches": [
+        {"path": "src/lamp.rs", "lineNumber": 7, "lineContent": "let lamp = Lamp;",
+         "matchRanges": [{"start": 4, "end": 9}]},
+    ]});
+    answer(&mut runtime, "projects.searchContents", found.clone());
+    assert!(
+        shows(&runtime, "1 result in 1 file"),
+        "{:?}",
+        labels(&runtime)
+    );
+    // A switch asks again, and what was found goes until the answer.
+    click(&mut runtime, "switch-regex");
+    assert!(!shows(&runtime, "1 result in 1 file"));
+    wait(&mut runtime);
+    let search = asked(&runtime, "projects.searchContents");
+    assert_eq!(search.last().unwrap().1["useRegex"], true);
+    let mut bad = found.clone();
+    bad["regexFallbackError"] = json!("missing )");
+    answer(&mut runtime, "projects.searchContents", bad);
+    assert!(shows(&runtime, "Invalid regular expression"));
+    press(&mut runtime, Key::Enter);
+    assert!(runtime.find("content-search").is_none());
+    assert_eq!(open_file(&runtime).as_deref(), Some("src/lamp.rs"));
+    assert_eq!(main_of(&runtime).opened_line("src/lamp.rs"), Some(7));
+}
+
+/// The lines of the open file, once they are there.
+fn lines_of(runtime: &Runtime<App>, path: &str) -> Option<Vec<String>> {
+    match runtime.state.main()?.opened_file(path)? {
+        Opened::Ready { lines, .. } => Some(lines.to_vec()),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_file_no_message_names_is_found_by_name_and_by_content_on_a_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(folder.join("src/deep")).expect("folders");
+    std::fs::write(folder.join("README.md"), "A lighthouse.\n").expect("a file");
+    std::fs::write(
+        folder.join("src/deep/quiet_corner.rs"),
+        "// Nothing here.\n// Nor here.\nconst PAINTER: &str = \"ochre\";\n",
+    )
+    .expect("a file");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    // The tree: the folders of the project, read as they are opened.
+    runtime.update(|app, _| app.main_mut().expect("the main screen").open_files());
+    until(&mut runtime, "the listing", |runtime| {
+        runtime.find("README.md").is_some()
+    });
+    // The only folder in `src` opens with it.
+    runtime.click("src");
+    until(&mut runtime, "the folder's file", |runtime| {
+        runtime.find("src/deep/quiet_corner.rs").is_some()
+    });
+
+    // By name.
+    command(&mut runtime, 'p', false);
+    enter_slowly(&mut runtime, "quiet");
+    until(&mut runtime, "the file by its name", |runtime| {
+        let picker = runtime.state.main().and_then(|main| main.picker());
+        picker.is_some_and(|one| !one.pending && one.found.len() == 1)
+    });
+    press(&mut runtime, Key::Enter);
+    until(&mut runtime, "its lines", |runtime| {
+        lines_of(runtime, "src/deep/quiet_corner.rs").is_some()
+    });
+
+    // By content.
+    command(&mut runtime, 'f', true);
+    enter_slowly(&mut runtime, "ochre");
+    until(&mut runtime, "the line by its content", |runtime| {
+        let search = runtime.state.main().and_then(|main| main.content_search());
+        search.is_some_and(|one| !one.pending && one.results.lines.len() == 1)
+    });
+    press(&mut runtime, Key::Enter);
+    until(&mut runtime, "the file at its line", |runtime| {
+        lines_of(runtime, "src/deep/quiet_corner.rs").is_some()
+    });
+    assert_eq!(
+        main_of(&runtime).opened_line("src/deep/quiet_corner.rs"),
+        Some(3)
+    );
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_mention_added_to_the_message_leaves_its_quotes_as_they_are() {
+    let mut runtime = timed("quoted");
+    let before = main_of(&runtime).draft_words();
+    assert_eq!(main_of(&runtime).draft.pills().count(), 1);
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .add_to_message("src/lamp.rs");
+    });
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    let words = main.draft_words();
+    assert!(words.starts_with(before.trim_end()), "{words}");
+    assert!(words.ends_with("lamp.rs](src/lamp.rs) "), "{words}");
+    assert_eq!(main.draft.pills().count(), 1);
+}
+
+#[test]
+fn expanding_all_ends_at_a_link_to_a_folder_above() {
+    let mut runtime = timed("project-files");
+    click(&mut runtime, "files-all");
+    let mut answered = Vec::new();
+    let mut deepest = 0;
+    // Every folder holds `up`, which leads to the folder above it, without end.
+    while let Some((number, payload)) = { asked(&runtime, "projects.listEntries").into_iter() }
+        .find(|(number, _)| !answered.contains(number))
+    {
+        answered.push(number);
+        assert!(answered.len() < 500, "still asking at {payload}");
+        let folder = payload["directoryPath"].as_str().unwrap().to_owned();
+        let below = if folder.is_empty() {
+            "up".to_owned()
+        } else {
+            format!("{folder}/up")
+        };
+        deepest = deepest.max(below.matches('/').count());
+        let value = json!({"entries": [{"path": below, "kind": "directory"}], "truncated": false});
+        runtime.update(move |app, _| {
+            app.main_mut()
+                .expect("the main screen")
+                .heard(Event::Answered {
+                    number,
+                    answer: Ok(value),
+                });
+        });
+        settle(&mut runtime);
+    }
+    assert_eq!(deepest, 64);
+    assert!(shows(&runtime, "Collapse all folders"));
+}
+
+/// The scene "files" with `src/lamp.rs` open and read.
+fn reading() -> Runtime<App> {
+    let mut runtime = timed("project-files");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_project_file("src/lamp.rs", None, true);
+    });
+    settle(&mut runtime);
+    answer(
+        &mut runtime,
+        "projects.readFile",
+        json!({"contents": "fn lamp() {\n    let Lamp = lamps;\n}\n", "truncated": false}),
+    );
+    runtime
+}
+
+#[test]
+fn the_find_field_counts_steps_and_takes_its_switches() {
+    let mut runtime = reading();
+    assert!(runtime.find("file-find").is_none());
+    command(&mut runtime, 'f', false);
+    assert!(runtime.find("file-find").is_some());
+    enter_slowly(&mut runtime, "lamp");
+    assert!(shows(&runtime, "1 of 3"), "{:?}", labels(&runtime));
+    press(&mut runtime, Key::Enter);
+    assert!(shows(&runtime, "2 of 3"));
+    press(&mut runtime, Key::Enter);
+    press(&mut runtime, Key::Enter);
+    assert!(shows(&runtime, "1 of 3"));
+    click(&mut runtime, "find-previous");
+    assert!(shows(&runtime, "3 of 3"));
+    // Onward from the lit match's line.
+    click(&mut runtime, "find-word");
+    assert!(shows(&runtime, "2 of 2"), "{:?}", labels(&runtime));
+    click(&mut runtime, "find-case");
+    assert!(shows(&runtime, "1 of 1"), "{:?}", labels(&runtime));
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("file-find").is_none());
+}
+
+#[test]
+fn a_files_lines_wrap_until_asked_not_to_and_the_whole_file_is_copied() {
+    let mut runtime = reading();
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    assert!(runtime.find("file-sideways").is_none());
+    click(&mut runtime, "file-wrap");
+    assert!(shows(&runtime, "Enable word wrap"));
+    assert!(runtime.find("file-sideways").is_some());
+    click(&mut runtime, "file-copy");
+    assert_eq!(
+        board.text().as_deref().map(String::as_str),
+        Some("fn lamp() {\n    let Lamp = lamps;\n}\n")
+    );
+    assert!(shows(&runtime, "Copied"));
+    wait(&mut runtime);
+    wait(&mut runtime);
+    wait(&mut runtime);
+    wait(&mut runtime);
+    assert!(shows(&runtime, "Copy contents"));
+}

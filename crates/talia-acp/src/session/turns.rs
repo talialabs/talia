@@ -469,8 +469,12 @@ impl Shared {
         let mut blocks = match own {
             Some(blocks) => blocks.map_err(|error| self.protocol_of(error))?,
             None => {
-                let images = tokio::task::spawn_blocking(move || images(&attachments, &dir));
-                let images = images.await.map_err(|error| {
+                // Nothing to read without them: the message then waits for no disk.
+                let images = match attachments.is_empty() {
+                    true => Ok(Ok(Vec::new())),
+                    false => tokio::task::spawn_blocking(move || images(&attachments, &dir)).await,
+                };
+                let images = images.map_err(|error| {
                     self.adapter
                         .protocol(format!("Failed to read attachments: {error}"))
                 })?;
@@ -871,16 +875,20 @@ impl Shared {
         let reason = answer["stopReason"].as_str().unwrap_or("end_turn");
         let works = self.adapter.flavor.works_after_prompt();
         // Before anything is waited for: the watchdog is done with this prompt.
-        let ends_badly = {
+        let (ends_badly, stopped) = {
             let mut state = self.lock();
             let turn = state.turn.as_mut().filter(|turn| &turn.id == id);
-            turn.is_some_and(|turn| {
+            turn.map_or((false, false), |turn| {
                 turn.held.watched.answered(sequence);
                 let failed = reason == "error" || unfinished(reason).is_some();
-                turn.prompts == sequence && (turn.interrupted || failed)
+                let badly = turn.prompts == sequence && (turn.interrupted || failed);
+                (badly, turn.interrupted)
             })
         };
-        self.note_model(id).await;
+        // Stop has read the model already, and gives the turn little time to end.
+        if !stopped {
+            self.note_model(id).await;
+        }
         let fault = self.outcome(id, sequence, reason).await;
         if ends_badly {
             self.close_transcripts(id).await;

@@ -16,7 +16,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, KeyInit as _, Mac as _};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use talia_app::Need;
+use talia_app::{Need, Refusals, Sender};
 use talia_auth::{LinkRefused, LinkSessions};
 use talia_contracts_rpc::AuthMcpClientAccess as Access;
 use talia_kernel::Env;
@@ -179,6 +179,8 @@ pub(crate) struct Accept {
     pub random: Arc<dyn Random>,
     pub key: OnceLock<Vec<u8>>,
     grants: Mutex<HashMap<String, Grant>>,
+    /// Codes that made no link, for the log.
+    refusals: Refusals,
 }
 
 /// The key of client ids; made on the first start.
@@ -301,7 +303,14 @@ impl Accept {
             random,
             key: OnceLock::new(),
             grants: Mutex::default(),
+            refusals: Refusals::new("Refused a pairing code."),
         }
+    }
+
+    pub(crate) fn refused_code(&self, parts: &Parts) {
+        let from = Sender::of(&parts.headers, &parts.extensions);
+        let clock = &self.env.get().clock;
+        self.refusals.note(clock, "a code that makes no link", from);
     }
 
     fn now(&self) -> i64 {

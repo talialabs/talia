@@ -8,19 +8,73 @@ use talia_native_client::catalog::{self, Catalog, MODES, chosen};
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
+use crate::access_view;
 use crate::alerts_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
+use crate::archive_view;
 use crate::choose::access_sign;
+use crate::forges_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::preferences_view;
+use crate::project_setup_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
+use crate::shortcuts_view;
 use crate::sign_in_view;
+use crate::tools_view;
+use crate::updates_view;
+use crate::upkeep_view;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
 const CONTENT: f32 = 640.0;
+
+/// The pages in the web app's order, under its headings (`settingsSearch.ts`). Where the web app
+/// hides the heading it is empty here.
+const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
+    (
+        "",
+        &[
+            (Page::General, &icons::SETTINGS),
+            (Page::Appearance, &icons::PALETTE),
+            (Page::Chat, &icons::THREADS),
+            (Page::Diffs, &icons::FILE_CHANGED),
+            (Page::Keybindings, &icons::KEYBOARD),
+        ],
+    ),
+    (
+        "Agents",
+        &[
+            (Page::Providers, &icons::AGENT),
+            (Page::Tools, &icons::PLUG),
+            (Page::Threads, &icons::THREADS),
+            (Page::Scheduled, &icons::TIMER),
+        ],
+    ),
+    (
+        "Code",
+        &[
+            (Page::Projects, &icons::FOLDER),
+            (Page::SourceControl, &icons::BRANCH),
+            (Page::Worktrees, &icons::FOLDER),
+        ],
+    ),
+    (
+        "Connections",
+        &[(Page::Access, &icons::SHIELD), (Page::Secrets, &icons::KEY)],
+    ),
+    (
+        "",
+        &[
+            (Page::Maintenance, &icons::HAMMER),
+            (Page::Diagnostics, &icons::CHART),
+            (Page::About, &icons::INFO),
+            (Page::Archived, &icons::ARCHIVE),
+        ],
+    ),
+];
 
 /// The row of pages at the sidebar's bottom.
 pub fn footer(look: &Look) -> El {
@@ -60,6 +114,19 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Providers => providers(look, main),
         Page::Threads => threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
+        Page::Chat => preferences_view::chat(look, app, main, &mut layer),
+        Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
+        Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
+        Page::Tools => tools_view::tools(look, app, main, &mut layer),
+        Page::Projects => project_setup_view::page(look, app, main, &mut layer),
+        Page::SourceControl => forges_view::page(look, app, main, &mut layer),
+        Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
+        Page::Access => access_view::page(look, app, main, &mut layer),
+        Page::Secrets => tools_view::secrets(look, app, main, &mut layer),
+        Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
+        Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
+        Page::About => updates_view::page(look, app, main, &mut layer),
+        Page::Archived => archive_view::page(look, app, main, &mut layer),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -83,7 +150,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 main.close_settings();
             }
         })
-        .child(nav(look, page))
+        .child(nav(look, main, page))
         .child(
             col()
                 .grow(1.0)
@@ -108,12 +175,16 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                                 .pb(32.0)
                                 .gap(12.0)
                                 .children(problem)
-                                .child(body),
+                                // By key: a problem appears above it.
+                                .child(col().key("page-body").child(body)),
                         ),
                 ),
         );
     Some(
         col()
+            // By key: what appears beside the thread behind the page would else remake the page,
+            // and a press made at that moment would be lost.
+            .key("settings-overlay")
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
@@ -165,7 +236,7 @@ fn header(look: &Look, page: Page) -> El {
         )
 }
 
-fn nav(look: &Look, page: Page) -> El {
+fn nav(look: &Look, main: &Main, page: Page) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
@@ -196,6 +267,33 @@ fn nav(look: &Look, page: Page) -> El {
             entry.hover_fill(look.hover)
         }
     };
+    // An own key for each, so that a page that comes later moves nobody.
+    let groups = GROUPS
+        .iter()
+        .enumerate()
+        .filter_map(|(at, (heading, pages))| {
+            let mut shown = pages.iter().filter(|(one, _)| one.built()).peekable();
+            shown.peek()?;
+            let above = (!heading.is_empty()).then(|| {
+                row()
+                    .h(32.0)
+                    .pt(8.0)
+                    .px(10.0)
+                    .items_center()
+                    .child(text(*heading).font(TINY_MEDIUM).color(look.faint))
+            });
+            let group = col().key(format!("nav-group-{at}")).gap(2.0);
+            let group = if above.is_none() && at > 0 {
+                group.pt(8.0)
+            } else {
+                group
+            };
+            Some(
+                group
+                    .children(above)
+                    .children(shown.map(|(one, sign)| item(*one, sign))),
+            )
+        });
     col()
         .key("settings-nav")
         .role("navigation")
@@ -206,19 +304,11 @@ fn nav(look: &Look, page: Page) -> El {
         .gap(2.0)
         .fill(look.panel)
         .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
-        .child(item(Page::General, &icons::SETTINGS))
-        .child(item(Page::Appearance, &icons::PALETTE))
-        .child(
-            row()
-                .h(32.0)
-                .pt(8.0)
-                .px(10.0)
-                .items_center()
-                .child(text("Agents").font(TINY_MEDIUM).color(look.faint)),
-        )
-        .child(item(Page::Providers, &icons::AGENT))
-        .child(item(Page::Threads, &icons::THREADS))
-        .child(item(Page::Scheduled, &icons::TIMER))
+        .child(preferences_view::search_field(look, main))
+        .children(match preferences_view::results(look, main) {
+            Some(found) => vec![found],
+            None => groups.collect(),
+        })
 }
 
 pub(crate) fn heading(look: &Look, words: &str) -> El {
@@ -402,6 +492,33 @@ fn appearance(look: &Look, app: &App) -> El {
                 .child(choice(Appearance::Light, "Light"))
                 .child(choice(Appearance::Dark, "Dark")),
         )
+        .child(word_wrap(look, app.word_wrap()))
+}
+
+fn word_wrap(look: &Look, on: bool) -> El {
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text("Word wrap").font(SMALL_MEDIUM).color(look.text))
+        .child(
+            text("Wrap long lines in code blocks and diffs by default.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        );
+    let switch = switch(look, on)
+        .key("word-wrap")
+        .focusable(true)
+        .label("Wrap code and diffs by default")
+        .on_press(move |app: &mut App| app.set_word_wrap(!on));
+    row()
+        .mt(14.0)
+        .gap(16.0)
+        .items_center()
+        .justify_between()
+        .child(words)
+        .child(switch)
 }
 
 fn sign(driver: &str) -> &'static Icon {
@@ -476,7 +593,12 @@ fn providers(look: &Look, main: &Main) -> El {
                     main.enable_provider(&instance, &driver, !enabled);
                 }
             });
-        let line = row().px(10.0).gap(8.0).radius(8.0).items_center();
+        let line = row()
+            .key(format!("provider-line-{}", one.instance))
+            .px(10.0)
+            .gap(8.0)
+            .radius(8.0)
+            .items_center();
         let line = if on { line.fill(look.hover) } else { line };
         line.child(entry).child(switch)
     });

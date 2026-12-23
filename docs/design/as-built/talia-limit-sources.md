@@ -39,8 +39,6 @@ accounts' tokens into the calls passed on: talia never sees one.
 - Over https Node also offers `br`; talia offers `gzip` and `deflate`. The
   trace headers upstream's HTTP client adds are not sent.
 - Neither talia nor upstream caps how many accounts a hub may name.
-- A certificate that is not trusted is told in words that do not name
-  `NODE_EXTRA_CA_CERTS`, which talia does not read.
 
 ## Proof
 
