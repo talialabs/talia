@@ -74,24 +74,24 @@ What `native/` does with a thread. The layout of the workspace is in
   without a function; a unit test holds the two lists against the defaults. While a terminal or the browser's page has the keyboard,
   only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
 
-Row 57 (every default key) is not finished. Its first slice is the table above. What is left, for whoever goes on:
+Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
+says are in `app/src/app/shortcuts/commands.rs`. `WAITING` gives the reason for each of the others: moving and sizing
+columns, the other workspaces, dictation, another machine's composer, themes, undoing a thread action, a rail of providers in
+the model list, search and zoom in the browser, a maximized right panel, a split terminal.
 
-- Commands in `WAITING` whose function the app already has, each one line in `DONE`: `thread.stop` (`Main::stop`; its `when` keeps
-  it off a terminal and a typed-in field), `modelPicker.toggle`, `composer.effort`, `composer.mode`, `composer.branch`
-  (`Main::open_menu`, `field::Menu`; check in the web app which menu each one opens), `usage.*` (`Main::open_usage`),
-  `preview.toggle`/`refresh`/`focusUrl` (`app/browser.rs`, whose `browser_key` still reads ⌘R and ⌘L itself),
-  `appearance.cycle`. Not looked at: the other `composer.*`, `thread.copyReference` (`lib/copyThreadReference.ts`),
-  `thread.editQueuedMessage`, `thread.steerQueuedMessage`, `terminal.split*`/`next`/`previous`, `tab.new`/`next`/`previous`,
-  `modelPicker.jump`/`nextProvider`/`previousProvider`.
+The settings page "Keybindings": `client/src/shortcuts/page.rs` has what its lines say (recorded by
+`tests/upstream/keys_page.mjs`), `app/src/app/shortcuts/settings.rs` the edit and the two calls
+(`server.upsertKeybinding`, `server.removeKeybinding`), `app/src/shortcuts_view.rs` the page. While keys are recorded
+`press` gives every press to the line and to nobody else. Against the web app: a condition is only typed (no builder of
+groups and negations), a row does not show the description under its name, and the list of commands of a new binding is
+a plain one.
+
+What is left of row 57:
+
 - `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
-  (`main.focus_notices(tx)`, promised by the builder of the messages; not in the code yet).
-- `filePicker.toggle` and `projectSearch.toggle`: their builder adds them in `keyboard_view.rs`; move them into `DONE`.
+  (`main.focus_notices(tx)`).
 - Switching between recent threads (hold, list, release), as `components/recentThreads/RecentThreadSwitcher.tsx`.
-- The settings page "Keybindings" (take it out of `NOT_BUILT`): list, search, record, conflicts, remove, reset
-  (`server.upsertKeybinding`, `server.removeKeybinding`; `components/settings/KeybindingsSettings.tsx` and `.logic.ts`).
-  It is this row's alone.
 - The menu bar's entries (`app/src/menu.rs`) still show and take the default keys, not the user's.
-- Then every one of the default commands gets its line here: works, or waits for which row of the audit.
 
 ## Quoting an answer
 

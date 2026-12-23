@@ -559,7 +559,12 @@ impl Main {
         self.open_path(&path, None, "Unable to open file");
     }
 
-    fn open_path(&mut self, path: &str, editor: Option<&'static str>, failed: &'static str) {
+    pub(crate) fn open_path(
+        &mut self,
+        path: &str,
+        editor: Option<&'static str>,
+        failed: &'static str,
+    ) {
         let Some(editor) = editor.or_else(|| Some(self.preferred_editor()?.0)) else {
             return;
         };
