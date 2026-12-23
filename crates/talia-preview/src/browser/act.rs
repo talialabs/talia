@@ -79,11 +79,20 @@ const FOCUS_FRAME: &str = "function(node) {
 }";
 // Playwright's hit target interceptor: from now on the events of a press or a
 // hover in this document are let through only if the first of them is on the
-// node, and `stop` says whether it was. None for something else at the point.
-const GUARD_PRESS: &str = "function(node, action, point) {
-  return this.setupHitTargetInterceptor(node, action, point ?? undefined, false);
+// node, and `stop` says whether it was. Null for something else at the point.
+// It stops itself after `left` ms, when the action is over: one set up after the
+// action was given up has nobody else to stop it, and `stop` leaves a later one
+// alone. What Playwright says about an element in the way can quote a field's
+// value, so it stays in the page.
+const GUARD_PRESS: &str = "function(node, action, point, left) {
+  const held = this.setupHitTargetInterceptor(node, action, point ?? undefined, false);
+  if (typeof held === 'string') return null;
+  setTimeout(() => held.stop(), left);
+  return held;
 }";
-const STOP_GUARD: &str = "function() { return this.stop(); }";
+const STOP_GUARD: &str = "function() { return this.stop() === 'done'; }";
+// How much longer than its time an action may take before it is cut off.
+const GRACE: Duration = Duration::from_secs(1);
 const SELECT_TEXT: &str = "function(node) { return this.selectText(node); }";
 const SELECT: &str = "function(node, options) { return this.selectOptions(node, options); }";
 const FOCUSED_FRAME: &str = "(() => {
@@ -222,8 +231,9 @@ enum Hit {
 }
 
 /// The interceptor in the target's document. While it is there it holds back
-/// what misses the target, a person's clicks too, so it is stopped even when
-/// the action is given up.
+/// what misses the target, a person's clicks too, so it is stopped when the
+/// action ends or is given up. One still on its way to the page then stops
+/// itself.
 struct Guard<'a> {
     tab: &'a Tab,
     session: Arc<str>,
@@ -240,7 +250,7 @@ impl Guard<'_> {
             .on(&self.session, &self.interceptor, STOP_GUARD)
             .await;
         self.stopped = true;
-        answer.map_or(true, |said| said == "done")
+        answer.map_or(true, |said| said == true)
     }
 }
 
@@ -678,10 +688,18 @@ impl Tab {
 
     /// Guards the next press or hover at `place`; none if something else is
     /// there now, or the element or its document has gone.
-    async fn guard(&self, place: &Place, action: &str) -> Result<Option<Guard<'_>>, HostError> {
+    async fn guard(
+        &self,
+        place: &Place,
+        action: &str,
+        deadline: Deadline,
+    ) -> Result<Option<Guard<'_>>, HostError> {
         let point = place.within.map(|(x, y)| json!({ "x": x, "y": y }));
         let engine = &place.found.engine;
-        let arguments = [action.into(), point.into()];
+        let left = deadline.end.saturating_sub(self.clock.monotonic()) + GRACE;
+        // A page's timer takes no more than this.
+        let left = left.as_millis().min(i32::MAX as u128) as u64;
+        let arguments = [action.into(), point.into(), left.into()];
         let held = self.hold_about(engine, GUARD_PRESS, &place.found.object, &arguments);
         match held.await {
             Ok(interceptor) => Ok(interceptor.map(|interceptor| Guard {
@@ -825,7 +843,7 @@ impl Tab {
         loop {
             place = self.move_onto("click", &target, place, deadline).await?;
             // The page can move things between the last look and the press.
-            if let Some(guard) = self.guard(&place, "mouse").await? {
+            if let Some(guard) = self.guard(&place, "mouse", deadline).await? {
                 let pressed = Some((&target, guard));
                 if self
                     .press_buttons(pressed, place.at, button, count, deadline)
@@ -864,24 +882,27 @@ impl Tab {
                 }));
             }
         }
-        self.expect_navigation();
-        // Apart from the call: a dialog holds these up, and what is then still
-        // to send is sent once it is answered.
-        let (connection, session) = (self.browser.connection.clone(), self.session.clone());
-        let sending = tokio::spawn(async move {
-            for event in events {
-                connection
-                    .send(&session, "Input.dispatchMouseEvent", event)
-                    .await?;
-            }
-            Ok::<(), CdpError>(())
-        });
         let target = guarded.as_ref().map(|(target, _)| *target);
+        // Too late to wait for, so nothing is pressed.
+        if self.clock.monotonic() >= deadline.end {
+            drop(guarded);
+            return Err(self.press_too_late(target, deadline).await);
+        }
+        self.expect_navigation();
+        // All of them are on their way before the first wait, so that no release
+        // can follow once the guard is gone. The browser keeps those that a
+        // dialog holds up.
+        let sent: Vec<_> = events
+            .into_iter()
+            .map(|event| {
+                let connection = &self.browser.connection;
+                connection.send(&self.session, "Input.dispatchMouseEvent", event)
+            })
+            .collect();
         let clicked = async {
-            sending
-                .await
-                .map_err(HostError::execution)?
-                .map_err(HostError::execution)?;
+            for answer in sent {
+                answer.await.map_err(HostError::execution)?;
+            }
             if let Some((_, guard)) = guarded {
                 if !guard.reached().await {
                     return Ok(false);
@@ -893,13 +914,18 @@ impl Tab {
         let left = deadline.end.saturating_sub(self.clock.monotonic());
         match timeout(&*self.clock, left, self.until_dialog(clicked)).await {
             Some(done) => done.unwrap_or(Ok(true)),
-            None => match target {
-                Some(target) => Err(self.not_in_time("click", target, "", deadline).await),
-                None => Err(too_late(
-                    format!("The page did not answer within {}ms.", deadline.ms),
-                    deadline.ms,
-                )),
-            },
+            None => Err(self.press_too_late(target, deadline).await),
+        }
+    }
+
+    /// The failure of a click whose time ran out at the press.
+    async fn press_too_late(&self, target: Option<&Target>, deadline: Deadline) -> HostError {
+        match target {
+            Some(target) => self.not_in_time("click", target, "", deadline).await,
+            None => too_late(
+                format!("The page did not answer within {}ms.", deadline.ms),
+                deadline.ms,
+            ),
         }
     }
 
@@ -913,7 +939,7 @@ impl Tab {
         self.show_pointer(place.at, false).await;
         loop {
             place = self.move_onto("hover", &target, place, deadline).await?;
-            if let Some(guard) = self.guard(&place, "hover").await? {
+            if let Some(guard) = self.guard(&place, "hover", deadline).await? {
                 self.move_to(place.at).await?;
                 if self.until_dialog(guard.reached()).await.unwrap_or(true) {
                     return Ok(());
@@ -1390,16 +1416,18 @@ impl Tab {
                 "button": "left", "buttons": 1, "clickCount": 1,
             })
         };
-        // Given up, the button is let go outside the page, where it clicks
-        // nothing.
+        // Given up, the button is let go outside the page: what the browser
+        // clicks for that is what holds both places, not the source.
         let mut outside = left((-1.0, -1.0), "mouseReleased");
         outside["buttons"] = 0.into();
         let at = loop {
             place = self.move_onto("hover", &from, place, deadline).await?;
-            if let Some(guard) = self.guard(&place, "mouse").await? {
-                self.mouse(left(place.at, "mousePressed")).await?;
+            if let Some(guard) = self.guard(&place, "mouse", deadline).await? {
+                // Before the press: given up with it on its way, the button
+                // is let go too.
                 undo.calls
                     .push(("Input.dispatchMouseEvent", outside.clone()));
+                self.mouse(left(place.at, "mousePressed")).await?;
                 if self.until_dialog(guard.reached()).await.unwrap_or(true) {
                     break place.at;
                 }
@@ -1530,7 +1558,7 @@ impl Tab {
         };
         self.recorded(action, async {
             // A page that stops answering must not hold the tab.
-            let limit = Duration::from_millis(ms.saturating_add(1_000));
+            let limit = Duration::from_millis(ms).saturating_add(GRACE);
             match timeout(&*self.clock, limit, done).await {
                 Some(done) => done,
                 None => Err(too_late(

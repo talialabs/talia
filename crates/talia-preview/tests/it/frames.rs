@@ -186,22 +186,25 @@ async fn a_frame_apart_whose_passwords_cannot_be_read_fails_the_snapshot() -> an
 
 /// A snapshot whose tree has `wanted`, once the frames have loaded.
 async fn snapshot(world: &World, wanted: &str) -> anyhow::Result<serde_json::Value> {
-    let mut last = serde_json::Value::Null;
+    let mut last = String::new();
     for _ in 0..40 {
         let taken = world
             .agents
             .call("one", Operation::Snapshot, json!({}), None)
             .await;
-        if let Ok(page) = taken {
-            let tree = page["accessibilityTree"].as_str().unwrap_or_default();
-            if tree.contains(wanted) {
-                return Ok(page);
+        match taken {
+            Ok(page) => {
+                let tree = page["accessibilityTree"].as_str().unwrap_or_default();
+                if tree.contains(wanted) {
+                    return Ok(page);
+                }
+                last = format!("no {wanted} in {tree}");
             }
-            last = page["accessibilityTree"].clone();
+            Err(failure) => last = format!("{}: {}", failure.tag, failure.message),
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    anyhow::bail!("no {wanted} in {last}")
+    anyhow::bail!("{last}")
 }
 
 const HOLDER: &str = "<!doctype html><title>holder</title><p>top</p>\
@@ -426,8 +429,9 @@ async fn nothing_is_clicked_in_a_frame_apart_that_is_scaled_or_turned() -> anyho
 /// A password filled in while the picture is taken and cleared before the
 /// frames are read again: only the reading that comes with the tree sees it.
 /// The page fills it as its visible text is read, which is after the first
-/// reading of hidden values, and a second frame, busy for longer than the
-/// field stays filled, puts the last reading after that.
+/// reading of hidden values, and a second frame is busy, so that the last
+/// reading comes a second after the tree. How long the picture takes differs
+/// from machine to machine, so each try clears the field after another time.
 #[tokio::test]
 async fn a_password_filled_while_the_picture_is_taken_is_not_shown() -> anyhow::Result<()> {
     let Some(browser) = installed_browser() else {
@@ -440,20 +444,23 @@ async fn a_password_filled_while_the_picture_is_taken_is_not_shown() -> anyhow::
             "/",
             "<iframe src='http://b.localhost:{port}/apart'></iframe>\
              <iframe src='http://c.localhost:{port}/apart-busy'></iframe>\
-             <script>Object.defineProperty(document.body, 'innerText', { get() {\
-               frames[0].postMessage('fill', '*'); frames[1].postMessage('busy', '*');\
+             <script>var after = 0, reads = 0, idle = 0;\
+             addEventListener('message', (event) => { if (event.data === 'idle') idle++; });\
+             Object.defineProperty(document.body, 'innerText', { get() {\
+               reads++; frames[0].postMessage(after, '*'); frames[1].postMessage(after, '*');\
                return 'read'; } });</script>",
         ),
         (
             "/apart",
             "<label>Word <input type=password id=word></label>\
-             <script>onmessage = () => { word.value = 'hunter2';\
-               setTimeout(() => { word.value = ''; }, 1500); };</script>",
+             <script>onmessage = (event) => { word.value = 'hunter2';\
+               setTimeout(() => { word.value = ''; }, event.data); };</script>",
         ),
         (
             "/apart-busy",
-            "<p>slow</p><script>onmessage = () => {\
-               const until = Date.now() + 2000; while (Date.now() < until); };</script>",
+            "<p>slow</p><script>onmessage = (event) => {\
+               const until = Date.now() + event.data + 2000; while (Date.now() < until);\
+               parent.postMessage('idle', '*'); };</script>",
         ),
     ])
     .await?;
@@ -461,18 +468,49 @@ async fn a_password_filled_while_the_picture_is_taken_is_not_shown() -> anyhow::
     let opened = world.agents.call("one", Operation::Open, open, None).await;
     assert!(opened.is_ok(), "{opened:?}");
     until_apart(&world, 2).await?;
-    // Until a tree was read with the field filled.
+    let value = |expression: String| {
+        let agents = &world.agents;
+        async move {
+            let value = agents.value(&expression).await;
+            value.map_err(|failure| anyhow::anyhow!(failure.message))
+        }
+    };
+    // A try shows something when the field was filled as the tree was read and
+    // empty again by the last reading: one capture, and dots. The times are
+    // closer together than the second between the two.
     let mut masked = false;
-    for _ in 0..10 {
-        let page = snapshot(&world, "textbox \"Word\"").await?;
-        let told = page["accessibilityTree"].to_string() + &page["visibleText"].to_string();
-        assert!(!told.contains("hunter2"), "{told}");
-        masked = told.contains("••••••••");
+    let mut last = String::new();
+    for after in (200..=4_200).step_by(400) {
+        value(format!("after = {after}, reads = 0, idle = 0")).await?;
+        let taken = world
+            .agents
+            .call("one", Operation::Snapshot, json!({}), None)
+            .await;
+        let once = value("reads".to_owned()).await? == json!(1);
+        match taken {
+            Ok(page) => {
+                let tree = page["accessibilityTree"].to_string();
+                last = tree.clone() + &page["visibleText"].to_string();
+                assert!(!last.contains("hunter2"), "{after}: {last}");
+                masked = once && tree.contains("••••••••");
+            }
+            Err(failure) => last = failure.message,
+        }
         if masked {
             break;
         }
+        // When the busy frame has answered, the field is empty again too.
+        for _ in 0..100 {
+            if value("idle >= reads".to_owned()).await? == json!(true) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
     }
-    assert!(masked, "no tree was read while the field was filled");
+    assert!(
+        masked,
+        "no tree was read while the field was filled: {last}"
+    );
     world.server.shutdown().await;
     Ok(())
 }
@@ -562,6 +600,117 @@ async fn a_press_that_would_miss_its_target_reaches_nothing() -> anyhow::Result<
         );
         assert_eq!(said().await?, "", "{within}");
     }
+    world.server.shutdown().await;
+    Ok(())
+}
+
+/// A page that puts something in the way of Pay as a press on it arrives, when
+/// it is told to, and can then be busy for longer than an action waits.
+const IN_THE_WAY: &str = "<!doctype html>\
+    <style>button, div { position: fixed; left: 100px; top: 100px; width: 100px; height: 40px }\
+    </style><button id=pay>Pay</button>\
+    <button id=other style='top:200px' onclick=\"said.push('other')\">Other</button>\
+    <button id=ask style='top:300px' onmousedown=\"alert('now')\" \
+      onclick=\"said.push('asked')\">Ask</button>\
+    <div id=cover style='display:none' onclick=\"said.push('cover')\"></div>\
+    <script>var said = [], covering = false, busy = 0;\
+      cover.textContent = 'half \\ud800 a character';\
+      addEventListener('pointerdown', () => { if (!covering) return;\
+        cover.style.display = 'block'; said.push('pressed');\
+        const until = Date.now() + busy; busy = 0; while (Date.now() < until); }, true);\
+      addEventListener('mousedown', () => { said.push('down'); const until = Date.now() + busy;\
+        busy = 0; while (Date.now() < until); }, true);\
+      addEventListener('mouseup', () => said.push('up'), true);\
+      document.addEventListener('click', () => said.push('click'), true);</script>";
+
+/// An action that ends with its press on the way: nothing gets through to what
+/// is in the way, the button of a drag is let go, and the page takes the next
+/// click. A dialog that opens on the press holds up neither.
+#[tokio::test]
+async fn a_press_given_up_leaves_nothing_behind() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[("/", IN_THE_WAY)]).await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    let run = |expression: &'static str| {
+        let agents = &world.agents;
+        async move {
+            let value = agents.value(expression).await;
+            value.map_err(|failure| anyhow::anyhow!(failure.message))
+        }
+    };
+    let act = |operation: Operation, input: serde_json::Value| {
+        let agents = &world.agents;
+        async move {
+            let done = agents.call("one", operation, input, None).await;
+            done.map_err(|failure| failure.tag)
+        }
+    };
+    let timed_out = Err("PreviewAutomationTimeoutError".to_owned());
+    let said = || async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        run("said.splice(0).join()").await
+    };
+
+    // Given up while the page is busy with the press, which is before the
+    // release: none of it arrives, of a double click neither.
+    run("covering = true, busy = 4500").await?;
+    let input = json!({ "locator": "#pay", "clickCount": 2, "timeoutMs": 3000 });
+    assert_eq!(act(Operation::Click, input).await.map(drop), timed_out);
+    assert_eq!(said().await?, "pressed,pressed");
+    run("covering = false, cover.style.display = 'none'").await?;
+    let input = json!({ "locator": "#other" });
+    assert!(act(Operation::Click, input).await.is_ok());
+    assert_eq!(said().await?, "down,up,click,other");
+
+    // A drag given up with its press on the way lets go of the button: outside
+    // the page, so the click the browser makes of that is not the button's.
+    run("busy = 5500").await?;
+    let input = json!({ "source": "#other", "target": "#pay", "timeoutMs": 3000 });
+    assert_eq!(act(Operation::Drag, input).await.map(drop), timed_out);
+    assert_eq!(said().await?, "down,up,click");
+
+    // The release is with the browser while the dialog of the press is open.
+    let input = json!({ "locator": "#ask" });
+    assert!(act(Operation::Click, input).await.is_ok());
+    let accept = json!({ "accept": true });
+    assert!(act(Operation::Dialog, accept).await.is_ok());
+    assert_eq!(said().await?, "down,up,click,asked");
+    world.server.shutdown().await;
+    Ok(())
+}
+
+/// What is in the way can hold half a character, which talia cannot read back;
+/// the click that was held back is still no success.
+#[tokio::test]
+async fn a_click_held_back_by_what_cannot_be_read_is_not_a_success() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[("/", IN_THE_WAY)]).await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    let covering = world.agents.value("covering = true").await;
+    assert!(covering.is_ok());
+    let input = json!({ "locator": "#pay", "timeoutMs": 3000 });
+    let clicked = world
+        .agents
+        .call("one", Operation::Click, input, None)
+        .await;
+    assert_eq!(
+        clicked.map(drop).map_err(|failure| failure.tag),
+        Err("PreviewAutomationTimeoutError".to_owned())
+    );
+    let said = world.agents.value("said.join()").await;
+    assert_eq!(said.ok(), Some(json!("pressed")));
     world.server.shutdown().await;
     Ok(())
 }

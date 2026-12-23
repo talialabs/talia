@@ -97,7 +97,10 @@ console and network entries are recorded with the page's, as upstream's Playwrig
   target interceptor, in frames and in the page: when the first event would arrive on something
   else, none of them gets through and the action is tried again. A press that lands in another
   document, as when a frame moves from under the pointer altogether, is not seen by it, and is
-  reported as done, as upstream.
+  reported as done, as upstream. All events of a click are sent before the first answer is waited
+  for, so an action given up leaves no release to follow once the guard is gone; a guard set up
+  after that stops itself when the action would have ended. What the interceptor says about an
+  element in the way stays in the page.
 
 ## Recordings
 
@@ -244,6 +247,10 @@ Not built:
 
 Less than upstream:
 
+- A drag whose press was held back is given up with the guard stopped before the button is let go.
+  Whether the page can then see a click of it is suspected only.
+- The network entries forget all requests in flight once 2,000 are remembered, so a request that
+  was begun before and fails after that has no entry.
 - A download begun by a frame inside another site's frame, which Chromium runs apart, finds no tab
   and is stopped. All tabs together may keep 20 files of 1 GiB each, as upstream.
 - The browser of incognito and agents' own tabs closes with its last tab, not after 5 idle
