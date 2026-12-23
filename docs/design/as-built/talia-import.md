@@ -17,8 +17,10 @@ goes on that the other server still does. For users: `docs/running.md`.
 
 - **Source**: only read. SQLite's backup, in one step, from a read-only connection: `readonly_shm` while there is a
   write-ahead log, `immutable` when there is none (then the file must not have changed meanwhile, or it tries
-  again). Opening a database the usual way would leave `-wal` and `-shm` beside it. Migrations 164 to head
-  are accepted, older and newer ones refused. While it copies it says every five seconds how far it is, from the
+  again). Opening a database the usual way would leave `-wal` and `-shm` beside it. A database of any migration up
+  to head is accepted and upgraded in the copy, a newer one refused. A home that only has the first
+  generation's `state.sqlite` is copied to `statev2.sqlite` and upgraded there, as upstream does at its first
+  start; its threads are converted by the server (below). While it copies it says every five seconds how far it is, from the
   size the new file has: SQLite tells nothing during a backup in one step, and in several steps each write of the
   running app would start it over.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
@@ -85,7 +87,7 @@ note comes first, so a stop in between leaves a thread without a shell, which th
 
 - Old threads: `upstream/legacy.mjs` records what upstream's importer makes of the rows of `legacy-seed.mjs`,
   `tests/it/legacy.rs` compares talia's row for row. `talia-server`, `tests/it/legacy.rs`: import, open, write.
-- Rows and schema after an upgrade from 164, 168 and 172 are upstream's: `talia-store`, `tests/it/parity.rs`.
+- Rows and schema after an upgrade from older migrations are upstream's: `talia-store`, `tests/it/parity.rs`.
 - `upstream/prove <talia>`: upstream's server makes a calm and a busy home with the scripted `claude`. The
   import leaves the source as it was, the thread list and the threads answer as upstream's do on the same home,
   each thread takes a message, in a fork, and nothing else starts.

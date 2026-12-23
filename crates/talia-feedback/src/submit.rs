@@ -36,6 +36,7 @@ pub(crate) struct Submit {
     pub providers: Want<dyn ProviderSnapshots>,
     /// A limit is checked and used up as one.
     pub limits: tokio::sync::Mutex<()>,
+    pub offered: bool,
 }
 
 /// What both ways of a report share.
@@ -68,10 +69,20 @@ fn machine() -> [String; 3] {
 
 #[async_trait]
 impl AgentFeedback for Submit {
+    fn offered(&self) -> bool {
+        self.offered
+    }
+
     async fn submit(&self, draft: FeedbackDraft) -> Result<Value, FeedbackRefusal> {
         let text = |key: &str| draft.input[key].as_str().unwrap_or_default();
         let requested = draft.input["userRequested"] == true;
-        match self.settings.get().current().agent_feedback.mode {
+        // The setting is about agents. While they are offered nothing, the web
+        // app hides it, so it does not hold up a person's `talia feedback`.
+        let mode = match draft.from_cli && !self.offered {
+            true => Mode::Auto,
+            false => self.settings.get().current().agent_feedback.mode,
+        };
+        match mode {
             Mode::Off => return Err(invalid(OFF)),
             Mode::OnRequest if !requested => {
                 return Err(invalid(if draft.from_cli {
@@ -148,7 +159,8 @@ impl Submit {
             "sent": false,
             "trace": null,
         });
-        if !draft.from_cli {
+        // Upstream leaves the note out for its command, which may send.
+        if !draft.from_cli || !self.offered {
             answer["note"] = "Saved locally. Nothing was sent.".into();
         }
         let _one_at_a_time = self.limits.lock().await;
@@ -199,6 +211,9 @@ impl Submit {
             None => Ok(answer),
             Some(true) => Err(invalid(
                 "This turn already sent 3 agent feedback reports; nothing was sent.",
+            )),
+            Some(false) if !self.offered => Err(invalid(
+                "This machine already kept 10 feedback reports outside a turn in the last hour; this one was not kept.",
             )),
             Some(false) => Err(invalid(
                 "This machine already sent 10 agent feedback reports outside a turn in the last hour; nothing was sent.",

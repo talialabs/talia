@@ -2909,6 +2909,7 @@ dependencies = [
  "talia-auth",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-feedback",
  "talia-json",
  "talia-kernel",
  "talia-peers",
@@ -4823,6 +4824,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "icu_normalizer",
+ "regex",
  "rusqlite",
  "rustix",
  "serde",

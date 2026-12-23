@@ -4,6 +4,7 @@
 //! only the one that is shown has a socket: it paints into [`Live::picture`] by itself, so that a
 //! new picture draws the image again and nothing else.
 
+use crate::app::notices::Notice;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -370,7 +371,9 @@ impl Main {
             main.browser.opening = main.browser.opening.saturating_sub(1);
             match answer {
                 Ok(snapshot) => main.browser_opened(&thread, &snapshot),
-                Err(refusal) => main.notice = Some(refused(&refusal)),
+                Err(refusal) => {
+                    main.notify(Notice::error(refused(&refusal)));
+                }
             }
         });
     }
@@ -404,7 +407,7 @@ impl Main {
         let (thread, tab) = (thread.to_owned(), tab.to_owned());
         self.call(call, move |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(refusal.text);
+                main.notify(Notice::error(refusal.text));
                 main.browser.closing.remove(&tab);
                 main.place_browser_tabs(&thread);
                 main.sync_browser();
@@ -534,7 +537,9 @@ impl Main {
         }
         match address_for(&typed) {
             Some(url) => self.browse_to(url),
-            None => self.notice = Some(INVALID.to_owned()),
+            None => {
+                self.notify(Notice::warning(INVALID));
+            }
         }
     }
 
