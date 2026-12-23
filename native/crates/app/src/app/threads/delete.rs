@@ -214,8 +214,7 @@ impl Main {
                 main.notify(Notice::error(said).text(why));
                 return;
             }
-            main.drafts.remove(&row.id);
-            main.field.forget(&row.id);
+            main.forget_unsent(&row.id);
             if let Some(note) = note {
                 main.notify(Notice::warning(note));
             }
