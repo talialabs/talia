@@ -561,7 +561,7 @@ impl Subagent {
 }
 
 /// `makeSubagentChildThread`, as the fields that differ from the parent's.
-fn child_thread(
+pub(crate) fn child_thread(
     parent: &Thread,
     id: &ThreadId,
     node: &NodeId,

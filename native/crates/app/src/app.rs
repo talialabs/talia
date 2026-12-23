@@ -8,6 +8,7 @@ pub mod alerts;
 pub mod appearance;
 pub mod archive;
 mod asked;
+pub mod attached_file;
 pub mod background;
 pub mod banners;
 pub mod browse;
@@ -17,7 +18,9 @@ pub mod browser_extras;
 mod calls;
 pub mod changes;
 mod children;
+mod chimes;
 pub mod code_blocks;
+pub mod codex_setup;
 pub mod commits;
 pub mod companions;
 pub mod conversation;
@@ -80,10 +83,12 @@ pub mod scheduled;
 pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
+pub use shortcuts::MenuBar;
 pub mod sign_in;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
+pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;
@@ -166,7 +171,7 @@ pub struct App {
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
-    pub menu_bar: Option<Box<dyn Fn(bool)>>,
+    pub menu_bar: Option<MenuBar>,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
     /// What reading aloud is heard with. Tests give their own, or none.
@@ -186,6 +191,8 @@ pub struct App {
     pub(crate) outside: outside::Waiting,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
+    /// The window about a group of threads.
+    pub(crate) groups: thread_groups::Groups,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
     /// Whether there is a newer release of this program.
@@ -323,6 +330,7 @@ pub struct Main {
     scheduled: scheduled::State,
     pub settings: settings::State,
     sign_in: sign_in::State,
+    codex_setup: codex_setup::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub many: many::State,
@@ -475,6 +483,7 @@ impl App {
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         Self {
             quitting: None,
+            groups: thread_groups::Groups::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
@@ -671,15 +680,10 @@ impl App {
                 main.disarm_pulls();
                 // A key let go elsewhere is not heard of here.
                 main.set_pull_speed(false);
+                main.drop_hints();
             }
             main.window_is(focused, now);
             main.visit(now);
-        }
-    }
-
-    pub(crate) fn tell_menu_bar(&self) {
-        if let Some(menu_bar) = &self.menu_bar {
-            menu_bar(self.main().is_some());
         }
     }
 
@@ -791,7 +795,8 @@ pub enum Parting {
 /// A quit waits for the person's word while a definition file is not saved, and for the files of
 /// the panel, which are written by themselves.
 pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
-    if app.ask_before(Parting::Quit) {
+    // While the files are waited for or asked about, the drafts have been answered.
+    if app.leaving().is_none() && app.ask_before(Parting::Quit) {
         // The question is in the window, which may be hidden or minimised.
         tx.unhide_app();
         tx.focus_window("main");
@@ -802,11 +807,13 @@ pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
 }
 
 /// So does closing the window.
-pub fn close_requested(app: &mut App, _tx: &mut Tx) -> CloseResponse {
-    if app.ask_before(Parting::Close) {
+pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
+    if app.leaving().is_none() && app.ask_before(Parting::Close) {
         CloseResponse::Defer
-    } else {
+    } else if app.files_allow(Parting::Close, tx) {
         CloseResponse::Close
+    } else {
+        CloseResponse::Defer
     }
 }
 
@@ -854,7 +861,11 @@ impl App {
                     tx.quit();
                 }
             }
-            Some(Parting::Close) if yes => tx.close_window(),
+            Some(Parting::Close) if yes => {
+                if self.files_allow(Parting::Close, tx) {
+                    tx.close_window();
+                }
+            }
             Some(Parting::Quit) => tx.cancel_quit(),
             Some(Parting::Close) | None => {}
         }
@@ -867,6 +878,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
+        main.commit_typed();
         main.flush_unsent();
         main.keep_pull_talk();
     }
@@ -907,8 +919,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
+        changed |= main.hints_due(heard);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
+    app.follow_menu_keys();
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     changed |= app.machines.wake_parked(now);
@@ -1007,6 +1021,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= updates::tick(app, now, tx);
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);
@@ -1106,6 +1121,7 @@ impl Main {
             scheduled: scheduled::State::default(),
             settings: settings::State::default(),
             sign_in: sign_in::State::default(),
+            codex_setup: codex_setup::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             many: many::State::default(),
@@ -1205,10 +1221,17 @@ impl Main {
             crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
+        // A message that was asked for in a thread that was not there yet.
+        let found = self.take_found();
         if !was_there && self.thread().is_some() {
-            // A thread that opens is there at once, at its end.
+            // A thread that opens is there at once, at its end, or at what was asked for in it.
             tx.settle();
-            tx.scroll_to_bottom_instant(self.scroll_key());
+            if found.is_none() {
+                tx.scroll_to_bottom_instant(self.scroll_key());
+            }
+        }
+        if let Some(row) = found {
+            tx.scroll_center(row);
         }
         if let Some(first) = self.thread_to_open() {
             // Nobody left a thread: what was just said stays.
@@ -1256,6 +1279,7 @@ impl Main {
             main.settle_requests();
             main.follow_rewind();
             main.load_pictures();
+            main.reask_written();
             main.load_shown_file();
             main.refold();
             main.follow_background();
@@ -1311,6 +1335,7 @@ impl Main {
                 self.sending_ended(&thread, &message);
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);
+                self.mark_gone_files(&thread, &reason);
                 self.put_back(&thread, message.text);
                 self.say_not_sent(&thread, &reason, maybe_arrived);
             }

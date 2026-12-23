@@ -5,6 +5,7 @@ use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
+use talia_native_client::preferences::setting;
 use talia_native_client::thread::Kind;
 use talia_native_client::thread::agent::{Agent, State};
 use talia_native_client::timeline::Row;
@@ -137,6 +138,17 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     let hover = hover.expect("the hover text of the row");
     let ended = |word: &str| hover.lines().any(|line| line.starts_with(word));
     assert!(ended("Interrupted · ") || ended("Cancelled · "), "{hover}");
+    // Where the settings say "Main view", the row opens the subagent in its parent's place.
+    runtime.update(|app, _| {
+        let target = setting("sideThreadOpenTarget").expect("the setting");
+        app.set_setting(target, "main".into());
+    });
+    press(&mut runtime, &open);
+    until(
+        &mut runtime,
+        "its thread in the main view again",
+        |runtime| open_thread(runtime) == Some(child.as_str()),
+    );
     drop(runtime);
     tokio.block_on(server.kill());
 }

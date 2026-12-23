@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::activity::next_cursor;
 use crate::answers::About;
+use crate::bitbucket::waited_for;
 use crate::github::{Context, GitHubError, GraphQlRequest, Problem, RestRequest, carrying, rows};
 use crate::list::{Listing, Repository, lock};
 use crate::summary::{ReadFailure, Reason};
@@ -456,6 +457,9 @@ impl Listing {
         if let Some((_, repository)) = self.on_bitbucket(input).await {
             return Ok(repository);
         }
+        if let Some((_, repository)) = self.on_azure(input).await {
+            return Ok(repository);
+        }
         self.addressed(input).await
     }
 
@@ -481,7 +485,12 @@ impl Listing {
             return Ok(detail);
         }
         if let Some((api, repository)) = self.on_bitbucket(input).await {
-            let detail = self.bitbucket_detail(api, &repository, input).await?;
+            let detail = waited_for(self.bitbucket_detail(api, &repository, input)).await?;
+            self.see(key, about, mark, &detail, || ());
+            return Ok(detail);
+        }
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            let detail = self.azure_detail(pages, &repository, input).await?;
             self.see(key, about, mark, &detail, || ());
             return Ok(detail);
         }
@@ -566,6 +575,13 @@ impl Listing {
             self.see(&key, about, mark, &detail, || ());
             return Ok(detail);
         }
+        if let Some((pages, repository)) = self.on_azure(input).await {
+            self.release(&key);
+            let detail = self.azure_detail(pages, &repository, input).await;
+            let detail = detail.map_err(|error| ReadFailure::of_wire(&error))?;
+            self.see(&key, about, mark, &detail, || ());
+            return Ok(detail);
+        }
         let (core, viewer) = join(
             self.core(&repository, number, false),
             self.viewer(&repository.host),
@@ -642,6 +658,7 @@ impl Listing {
             return Ok(Repository {
                 host,
                 name: wanted.to_owned(),
+                keyed: None,
                 ..own.clone()
             });
         }

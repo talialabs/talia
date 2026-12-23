@@ -7,6 +7,7 @@ use std::ops::Range;
 use jiff::tz::TimeZone;
 use serde_json::Value;
 
+use crate::attached::Attached;
 use crate::quotes::context_links;
 use crate::time::{Millis, millis};
 use crate::turns::banners::upcoming;
@@ -255,6 +256,8 @@ pub enum Opens {
     Page(String),
     /// A picture of the message, by its attachment.
     Picture(String),
+    /// A file of the message, by its attachment.
+    Attachment(String),
     /// Its words, under the message.
     Details,
 }
@@ -266,18 +269,28 @@ pub struct Chip {
     pub opens: Opens,
 }
 
-/// The words with each link to a context as its label, and what stands where.
+/// The words with each link to a context as its label, and what stands where. `attached`: what
+/// the message carries; a picture or a file it names and does not carry is gone.
 #[must_use]
-pub fn chips(words: &str, context: &Value) -> (String, Vec<Chip>) {
+pub fn chips(words: &str, context: &Value, attached: &[Attached]) -> (String, Vec<Chip>) {
     let mut out = String::with_capacity(words.len());
     let mut chips = Vec::new();
     let mut at = 0;
     for link in context_links(words) {
         out.push_str(&words[at..link.range.start]);
         let start = out.len();
-        out.push_str(&link.name());
         let record = record(context, link.id);
         let text = |name: &str| record.and_then(|record| record[name].as_str());
+        let carried = |picture: bool| {
+            let id = text("attachmentId")?;
+            attached
+                .iter()
+                .find(|one| one.id == id && one.picture == picture)
+        };
+        match carried(false).filter(|one| one.pasted && text("kind") == Some("file")) {
+            Some(one) => out.push_str(one.label()),
+            None => out.push_str(&link.name()),
+        }
         let opens = match text("kind") {
             None => Opens::Gone,
             Some("mention") => {
@@ -291,7 +304,10 @@ pub fn chips(words: &str, context: &Value) -> (String, Vec<Chip>) {
                 .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
                 .map_or(Opens::Nothing, |url| Opens::Page(url.to_owned())),
             Some("image") => {
-                text("attachmentId").map_or(Opens::Nothing, |id| Opens::Picture(id.to_owned()))
+                carried(true).map_or(Opens::Gone, |one| Opens::Picture(one.id.clone()))
+            }
+            Some("file") => {
+                carried(false).map_or(Opens::Gone, |one| Opens::Attachment(one.id.clone()))
             }
             Some("terminal" | "element" | "preview-annotation" | "skill") => Opens::Details,
             Some(_) => Opens::Nothing,
@@ -304,6 +320,25 @@ pub fn chips(words: &str, context: &Value) -> (String, Vec<Chip>) {
     }
     out.push_str(&words[at..]);
     (out, chips)
+}
+
+/// The words only name the message's files, which then show as their cards, without a bubble.
+#[must_use]
+pub fn only_files(words: &str, context: &Value, attached: &[Attached]) -> bool {
+    if attached.is_empty() || attached.iter().any(|one| one.picture) {
+        return false;
+    }
+    let (shown, chips) = chips(words, context, attached);
+    let mut at = 0;
+    for chip in chips {
+        if matches!(chip.opens, Opens::Attachment(_)) {
+            if !shown[at..chip.range.start].trim().is_empty() {
+                return false;
+            }
+            at = chip.range.end;
+        }
+    }
+    shown[at..].trim().is_empty()
 }
 
 fn record<'a>(context: &'a Value, id: &str) -> Option<&'a Value> {
@@ -390,6 +425,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::attached::attached;
 
     fn sent(more: Value) -> TurnItem {
         let mut item = json!({
@@ -492,7 +528,7 @@ mod tests {
         ]});
         let words = "See [tide.rs](t3-context://v1/mention/a) and \
                      [shell](t3-context://v1/terminal/b) [gone](t3-context://v1/skill/c)";
-        let (shown, chips) = chips(words, &context);
+        let (shown, chips) = chips(words, &context, &[]);
         assert_eq!(shown, "See tide.rs and shell gone");
         let opens: Vec<&Opens> = chips.iter().map(|chip| &chip.opens).collect();
         assert_eq!(
@@ -508,6 +544,27 @@ mod tests {
     }
 
     #[test]
+    fn a_files_chip_opens_it_and_one_that_did_not_come_along_is_gone() {
+        let context = json!({"records": [
+            {"kind": "file", "contextId": "a", "attachmentId": "f1", "name": "paste.txt"},
+            {"kind": "file", "contextId": "b", "attachmentId": "f2", "name": "lost.csv"},
+        ]});
+        let words = "[paste.txt](t3-context://v1/file/a) [lost.csv](t3-context://v1/file/b)";
+        let carried = attached(&[json!({
+            "type": "file", "id": "f1", "name": "paste.txt", "sizeBytes": 2048,
+            "source": {"_tag": "pasted-text"},
+        })]);
+        let (shown, chips) = chips(words, &context, &carried);
+        assert_eq!(shown, "Pasted text lost.csv");
+        let opens: Vec<&Opens> = chips.iter().map(|chip| &chip.opens).collect();
+        assert_eq!(opens, [&Opens::Attachment("f1".into()), &Opens::Gone]);
+        assert_eq!(carried[0].facts(), "2.00 KB");
+        let alone = "[paste.txt](t3-context://v1/file/a)\n";
+        assert!(only_files(alone, &context, &carried));
+        assert!(!only_files(words, &context, &carried));
+    }
+
+    #[test]
     fn a_picture_opens_and_a_skill_tells_what_it_is_for() {
         let context = json!({"records": [
             {"kind": "image", "contextId": "a", "attachmentId": "p1", "name": "buoy.png"},
@@ -516,7 +573,8 @@ mod tests {
         ]});
         let words = "[buoy.png](t3-context://v1/image/a) [Tides](t3-context://v1/skill/b) \
                      [devbox](t3-context://v1/environment/c)";
-        let (_, chips) = chips(words, &context);
+        let carried = attached(&[json!({"type": "image", "id": "p1", "name": "buoy.png"})]);
+        let (_, chips) = chips(words, &context, &carried);
         let opens: Vec<&Opens> = chips.iter().map(|chip| &chip.opens).collect();
         assert_eq!(
             opens,

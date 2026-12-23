@@ -2,6 +2,8 @@
 //! the changed files page by page when GitHub refuses to send one, one
 //! commit's, or one file GitHub withheld from the pages.
 
+use std::collections::HashMap;
+
 use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::Duration;
@@ -87,6 +89,7 @@ impl Listing {
             && self.on_gitlab(&input).await.is_none()
             && self.on_forgejo(&input).await.is_none()
             && self.on_bitbucket(&input).await.is_none()
+            && self.on_azure(&input).await.is_none()
         {
             let wanted = wanted.to_lowercase();
             input["commit"] = json!(self.listed_commit(&input, "diff", &wanted).await?);
@@ -101,6 +104,8 @@ impl Listing {
         } else if let Some((_, repository)) = self.on_forgejo(input).await {
             repository
         } else if let Some((_, repository)) = self.on_bitbucket(input).await {
+            repository
+        } else if let Some((_, repository)) = self.on_azure(input).await {
             repository
         } else {
             self.addressed(input).await?
@@ -134,6 +139,8 @@ impl Listing {
             self.forgejo_diff(gt, &repository, input).await?
         } else if let Some((api, repository)) = self.on_bitbucket(input).await {
             self.bitbucket_diff(api, &repository, input).await?
+        } else if let Some((pages, repository)) = self.on_azure(input).await {
+            self.azure_diff(pages, &repository, input).await?
         } else {
             let found = self.patch(&named.repository, input).await;
             found.map_err(|failed| match failed {
@@ -443,7 +450,7 @@ pub(crate) fn quoted(path: &str) -> String {
 }
 
 /// Undoes [`quoted`], and Git's octal escapes of single bytes.
-fn unquoted(token: &str) -> String {
+pub(crate) fn unquoted(token: &str) -> String {
     let body = token
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
@@ -567,6 +574,41 @@ fn changed_paths(slice: &Value) -> Value {
         }
     }
     json!({ "files": files, "nextCursor": slice["nextCursor"] })
+}
+
+/// The head's blob of each file of a patch that has an `index` line, by the
+/// path the file has (`parseDiffFileRevisions`).
+pub(crate) fn file_revisions(patch: &str) -> HashMap<String, String> {
+    let next = |from: usize| {
+        let found = patch[from..].find(&format!("\n{ENTRY}"));
+        found.map(|at| from + at + 1)
+    };
+    let mut start = if patch.starts_with(ENTRY) {
+        Some(0)
+    } else {
+        next(0)
+    };
+    let mut revisions = HashMap::new();
+    while let Some(at) = start {
+        start = next(at);
+        let section = &patch[at..start.unwrap_or(patch.len())];
+        let section = section.strip_suffix('\n').unwrap_or(section);
+        let header = section.split_once("\n@@").map_or(section, |(head, _)| head);
+        let index = header
+            .split('\n')
+            .filter_map(|line| line.strip_prefix("index "))
+            .next_back();
+        // `old..new mode`.
+        let head = index
+            .and_then(|index| index.split_once(".."))
+            .and_then(|(_, after)| after.split(' ').next())
+            .filter(|head| !head.is_empty());
+        let path = section_path(section).filter(|path| !path.is_empty());
+        if let (Some(path), Some(head)) = (path, head) {
+            revisions.insert(path, head.to_owned());
+        }
+    }
+    revisions
 }
 
 /// The path a section of a patch is about: the new one, or the old one.

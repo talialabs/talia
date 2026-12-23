@@ -67,7 +67,7 @@ fn decoded(png: &[u8], paint: Option<[u8; 3]>) -> Option<Pixels> {
     }
     rgba.truncate(frame.buffer_size());
     if let Some(paint) = paint {
-        for pixel in rgba.chunks_exact_mut(4) {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
             pixel[..3].copy_from_slice(&paint);
         }
     }

@@ -238,6 +238,8 @@ impl App {
             // A server put aside is not polled: its microphone would stay open, unseen.
             main.dictation_parks();
             main.stop_reading();
+            // A setting that was typed is for this server, not for the next one.
+            main.commit_typed();
             main.keep_unsent();
             main.keep_pull_talk();
             main.drop_link_forms();
@@ -692,6 +694,7 @@ impl Main {
             }
         });
         self.take_over_files(&mut old);
+        self.take_over_undos(&mut old);
         self.take_over_records(&mut old);
         let lost = self.take_over_dictation(&mut old);
         self.drafts = old.drafts;
@@ -707,6 +710,7 @@ impl Main {
         self.many.take_over(old.many);
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
+        self.take_over_updates(old.updates);
         self.rewind.take_over(old.rewind);
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
         self.workflows.take_over(old.workflows);
@@ -837,6 +841,26 @@ mod tests {
         assert_eq!(&*old.draft.text, "queued words");
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);
+        assert_eq!(new.draft_words(), "my own words");
+    }
+
+    #[test]
+    fn a_draft_thrown_away_comes_back_on_the_screen_paired_again() {
+        let folder = std::env::temp_dir().join("talia-native-undo-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        crate::scenes::tools(&mut app, false);
+        let Screen::Main(mut old) = app.screen else {
+            unreachable!("the main screen")
+        };
+        let thread = old.thread_id().expect("an open thread").to_owned();
+        old.draft.replace_text("my own words");
+        old.discard_draft(&thread);
+        assert_eq!(old.draft_words(), "");
+        let view = old.view.clone();
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(*old);
+        new.show_at_once(view);
+        assert!(new.undo_last_thread_action());
         assert_eq!(new.draft_words(), "my own words");
     }
 

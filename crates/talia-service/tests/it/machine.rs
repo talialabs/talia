@@ -10,6 +10,7 @@ use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
 use talia_service::{Answer, Around, Command, Install, Refused};
 use tempfile::TempDir;
+use tokio::sync::Notify;
 
 /// Notes what it is asked. `state` is what it says of the unit; a start makes
 /// it `next`, and puts `record` where the server would write its own. With a
@@ -148,7 +149,9 @@ impl Clock for Impatient {
     }
 
     fn sleep(&self, duration: Duration) -> Sleep {
-        if duration < Duration::from_secs(1) {
+        // Between two tries of a download.
+        let is_retry = [2, 4, 8].map(Duration::from_secs).contains(&duration);
+        if duration < Duration::from_secs(1) || is_retry {
             Box::pin(std::future::ready(()))
         } else {
             Box::pin(std::future::pending())
@@ -159,6 +162,11 @@ impl Clock for Impatient {
 thread_local! {
     /// Each test has a thread of its own.
     static TOLD: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+thread_local! {
+    /// Told when somebody presses Ctrl+C.
+    pub static CTRL_C: Arc<Notify> = Arc::default();
 }
 
 /// What was said while it was done, since the last look.
@@ -242,6 +250,17 @@ impl Machine {
                 exposure: |host, _| (host != "127.0.0.1").then(|| "Warning: open\n".to_owned()),
                 progress: |what| TOLD.with_borrow_mut(|told| told.push_str(&format!("{what}\n"))),
                 ask: |_, _| Answer::Nobody,
+                machine: ("linux", "x86_64"),
+                own: "what the tests are".to_owned(),
+                program_file: None,
+                write: |text| TOLD.with_borrow_mut(|told| told.push_str(text)),
+                terminal: None,
+                interrupted: || {
+                    let pressed = CTRL_C.with(Arc::clone);
+                    Box::pin(async move { pressed.notified().await })
+                },
+                // Nobody listens there, so that no test asks GitHub.
+                stand_in: Some("http://127.0.0.1:9".to_owned()),
             },
             port: free_port(),
             dir,

@@ -3,17 +3,14 @@
 
 use rune::{Color, El, Icon, ScrollSpec, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption};
-use serde_json::json;
-use talia_native_client::catalog::{self, Catalog, MODES, chosen};
+use talia_native_client::catalog::Catalog;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
 use crate::access_view;
-use crate::alerts_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::archive_view;
-use crate::choose::access_sign;
 use crate::dictation_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -26,6 +23,7 @@ use crate::scheduled_view;
 use crate::secrets_page_view;
 use crate::shortcuts_view;
 use crate::sign_in_view;
+use crate::threads_page;
 use crate::tools_view;
 use crate::trackers_view;
 use crate::updates_view;
@@ -131,7 +129,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     // The lists of the selects, which lie over the sheet.
     let mut layer = Vec::new();
     let body = match page {
-        Page::General => alerts_view::settings(look, app, main, &mut layer),
+        Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app, main, &mut layer),
         Page::Voice => col()
             .gap(24.0)
@@ -144,7 +142,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                     .then(|| crate::read_aloud_view::settings(look, main, &mut layer)),
             ),
         Page::Providers => providers(look, main, &mut layer),
-        Page::Threads => threads(look, main, &mut layer),
+        Page::Threads => threads_page::threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
@@ -165,11 +163,13 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Links => crate::linking_view::page(look, main, app.now),
     };
     let problem = main.settings_problem().map(|words| {
-        text(words.to_owned())
-            .role("alert")
-            .font(TINY)
-            .color(look.failed)
-            .wrap()
+        col().key("settings-problem").px(24.0).pb(8.0).child(
+            text(words.to_owned())
+                .role("alert")
+                .font(TINY)
+                .color(look.failed)
+                .wrap(),
+        )
     });
     let sheet = row()
         .key("settings")
@@ -192,7 +192,8 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 .grow(1.0)
                 .min_w(0.0)
                 .h_full()
-                .child(header(look, page))
+                .child(header(look, main, page, &mut layer))
+                .children(problem)
                 .child(
                     col()
                         .key("settings-content")
@@ -210,8 +211,6 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                                 .pt(24.0)
                                 .pb(32.0)
                                 .gap(12.0)
-                                .children(problem)
-                                // By key: a problem appears above it.
                                 .child(col().key("page-body").child(body)),
                         ),
                 ),
@@ -231,6 +230,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .child(sheet)
             .children(layer)
             .children(providers_view::dialogs(look, main, window))
+            .children(crate::codex_setup_view::dialog(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
             .children(trackers_view::question(look, main, window))
             .children(access_view::dialogs(look, main, window))
@@ -242,7 +242,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     )
 }
 
-fn header(look: &Look, page: Page) -> El {
+fn header(look: &Look, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
     row()
         .h(52.0)
         .pl(20.0)
@@ -259,6 +259,7 @@ fn header(look: &Look, page: Page) -> El {
                 .color(look.text),
         )
         .child(el().grow(1.0))
+        .children(preferences_view::scope_picker(look, main, page, layer))
         .child(
             el().key("close-settings")
                 .size(28.0, 28.0)
@@ -360,7 +361,19 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
         .child(preferences_view::search_field(look, main))
         .children(match preferences_view::results(look, main) {
             Some(found) => vec![found],
-            None => failing(look, main).into_iter().chain(groups).collect(),
+            // More than a low window has room for.
+            None => vec![
+                col()
+                    .key("settings-pages")
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .gap(2.0)
+                    .scroll(ScrollSpec {
+                        stick_bottom: false,
+                    })
+                    .children(failing(look, main))
+                    .children(groups),
+            ],
         })
 }
 
@@ -425,6 +438,18 @@ pub(crate) fn setting(
     reset: Option<El>,
     control: Vec<El>,
 ) -> El {
+    setting_noted(look, title, about, None, reset, control)
+}
+
+/// The same with a line under the words, which says where the value comes from.
+pub(crate) fn setting_noted(
+    look: &Look,
+    title: &str,
+    about: &str,
+    note: Option<El>,
+    reset: Option<El>,
+    control: Vec<El>,
+) -> El {
     row()
         .px(16.0)
         .py(14.0)
@@ -448,28 +473,10 @@ pub(crate) fn setting(
                         .font(SMALL.lh(18.0))
                         .color(look.muted)
                         .wrap(),
-                ),
+                )
+                .children(note),
         )
         .children(control)
-}
-
-/// The arrow that takes a setting back to what it is when never set.
-fn reset(look: &Look, key: &str, name: &str, press: fn(&mut Main)) -> El {
-    el().key(key)
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(name)
-        .help(name)
-        .hover_fill(look.hover)
-        .child(icon(&icons::RESET, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                press(main);
-            }
-        })
 }
 
 /// The mock of the window on a card of the appearance's choice.
@@ -574,10 +581,11 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                 .child(choice(Appearance::Dark, "Dark")),
         );
     let modes = preferences_view::marked(look, main, "color-scheme", modes);
+    let wrap = word_wrap(look, app.word_wrap());
     col()
         .gap(10.0)
         .child(modes)
-        .child(word_wrap(look, app.word_wrap()))
+        .child(preferences_view::marked(look, main, "word-wrap", wrap))
         .child(preferences_view::appearance(look, main, layer))
 }
 
@@ -714,6 +722,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let title = row()
         .items_center()
         .child(heading(look, "Providers").grow(1.0))
+        .children(updates_view::update_all(look, main))
         .children(
             main.server_config()
                 .loaded()
@@ -731,6 +740,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                     .gap(12.0)
                     .children(sign_in_view::account(look, main, &picked.instance))
                     .child(detail(look, main, picked))
+                    .children(updates_view::provider(look, main, &picked.instance))
                     .children(providers_view::sections(look, main, layer, picked)),
             )
         }))
@@ -878,54 +888,6 @@ pub(crate) fn pick(
     select.build(&look.kit, layer)
 }
 
-/// The model's effort, if it has one, as a select beside the model's.
-fn effort(
-    look: &Look,
-    main: &Main,
-    layer: &mut Vec<El>,
-    catalog: &Catalog,
-    (choice, key, setting): (Choice, &'static str, &'static str),
-    selection: &ModelSelection,
-) -> Option<El> {
-    let model = catalog.model(selection)?;
-    let one = model
-        .traits
-        .iter()
-        .find(|one| one.id.to_lowercase().contains("effort"))?;
-    let options = one
-        .choices
-        .iter()
-        .enumerate()
-        .map(|(index, choice)| SelectOption::new(index.to_string(), choice.label.clone()))
-        .collect();
-    let current = chosen(selection, one)
-        .and_then(|set| one.choices.iter().position(|one| one == set))
-        .map(|index| index.to_string());
-    let (id, choices, selection) = (one.id.clone(), one.choices.clone(), selection.clone());
-    Some(pick(
-        look,
-        main,
-        layer,
-        Pick {
-            choice,
-            key,
-            name: "Effort",
-            options,
-            current,
-            words: None,
-            sign: None,
-        },
-        move |main, index| {
-            let Some(value) = index.parse::<usize>().ok().and_then(|at| choices.get(at)) else {
-                return;
-            };
-            let mut changed = selection.clone();
-            catalog::set(&mut changed, &id, value.value.clone());
-            main.change_settings(settings::patch_model(setting, Some(&changed)));
-        },
-    ))
-}
-
 /// The chosen option of a model's select, `current` kept with its options when it is chosen again.
 pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<ModelSelection> {
     let (instance, model) = id.split_once('\n')?;
@@ -935,15 +897,6 @@ pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<Model
         model: model.to_owned(),
         options: Vec::new(),
     }))
-}
-
-fn mode_about(mode: &str) -> &'static str {
-    match mode {
-        "approval-required" => "Ask before commands and file changes.",
-        "auto-accept-edits" => "Auto-approve edits, ask before other actions.",
-        "auto" => "Supported providers approve routine actions; others still ask.",
-        _ => "Allow commands and edits without prompts.",
-    }
 }
 
 /// The sign of the provider a model is of.
@@ -959,295 +912,4 @@ pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
         look.muted
     };
     icon(sign(driver), 14.0).color(color)
-}
-
-fn model_row(look: &Look, main: &Main, layer: &mut Vec<El>, catalog: &Catalog) -> El {
-    let defaults = settings::defaults(main.server_config());
-    let about = if defaults.model.is_none() {
-        "Default model for new threads, selected automatically. Projects can override it."
-    } else {
-        "Default model for new threads. Projects can override it."
-    };
-    let back = defaults.model.is_some().then(|| {
-        reset(
-            look,
-            "reset-model",
-            "Reset default model to default",
-            |main| {
-                main.change_settings(settings::patch_model("defaultModelSelection", None));
-            },
-        )
-    });
-    let mut controls = Vec::new();
-    if let Some(selection) = &defaults.effective {
-        let current = selection.clone();
-        controls.push(pick(
-            look,
-            main,
-            layer,
-            Pick {
-                choice: Choice::Model,
-                key: "default-model",
-                name: "Default model",
-                options: models(main, catalog),
-                current: Some(model_id(&selection.instance_id, &selection.model)),
-                words: catalog.model(selection).map(|model| model.short.clone()),
-                sign: Some(model_sign(look, main, &selection.instance_id)),
-            },
-            move |main, id| {
-                if let Some(model) = picked(id, Some(&current)) {
-                    main.change_settings(settings::patch_model(
-                        "defaultModelSelection",
-                        Some(&model),
-                    ));
-                }
-            },
-        ));
-        controls.extend(effort(
-            look,
-            main,
-            layer,
-            catalog,
-            (Choice::Effort, "default-effort", "defaultModelSelection"),
-            selection,
-        ));
-    } else {
-        controls.push(text("No providers available").font(SMALL).color(look.muted));
-    }
-    preferences_view::marked(
-        look,
-        main,
-        "default-model",
-        setting(look, "Model", about, back, controls),
-    )
-}
-
-fn fallback_row(look: &Look, main: &Main, layer: &mut Vec<El>, catalog: &Catalog) -> El {
-    let defaults = settings::defaults(main.server_config());
-    let back = defaults.fallback.is_some().then(|| {
-        reset(
-            look,
-            "reset-fallback",
-            "Reset fallback model to default",
-            |main| {
-                main.change_settings(settings::patch_model("fallbackModelSelection", None));
-            },
-        )
-    });
-    let current = defaults.fallback.clone();
-    let words = current.as_ref().map_or_else(
-        || Some("None".to_owned()),
-        |one| catalog.model(one).map(|model| model.short.clone()),
-    );
-    let mut controls = vec![pick(
-        look,
-        main,
-        layer,
-        Pick {
-            choice: Choice::Fallback,
-            key: "fallback-model",
-            name: "Fallback model",
-            options: models(main, catalog),
-            current: current
-                .as_ref()
-                .map(|one| model_id(&one.instance_id, &one.model)),
-            words,
-            sign: current
-                .as_ref()
-                .map(|one| model_sign(look, main, &one.instance_id)),
-        },
-        move |main, id| {
-            if let Some(model) = picked(id, current.as_ref()) {
-                main.change_settings(settings::patch_model(
-                    "fallbackModelSelection",
-                    Some(&model),
-                ));
-            }
-        },
-    )];
-    if let Some(selection) = &defaults.fallback {
-        controls.extend(effort(
-            look,
-            main,
-            layer,
-            catalog,
-            (
-                Choice::FallbackEffort,
-                "fallback-effort",
-                "fallbackModelSelection",
-            ),
-            selection,
-        ));
-    }
-    let row = setting(
-        look,
-        "Fallback model",
-        "Used for new threads when the default model's provider is out of usage.",
-        back,
-        controls,
-    );
-    preferences_view::marked(look, main, "fallback-model", row)
-}
-
-/// What new threads start with.
-fn threads(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    if !main.server_config().loaded() {
-        return text("Loading…").font(SMALL).color(look.muted);
-    }
-    let catalog = main.server_config().catalog();
-    let defaults = settings::defaults(main.server_config());
-    let model = model_row(look, main, layer, &catalog);
-    let fallback = fallback_row(look, main, layer, &catalog);
-
-    let access = defaults.access.clone();
-    let access_back = (access != settings::DEFAULT_ACCESS).then(|| {
-        reset(
-            look,
-            "reset-access",
-            "Reset default permissions to default",
-            |main| {
-                main.change_settings(settings::patch(
-                    "defaultRuntimeMode",
-                    json!(settings::DEFAULT_ACCESS),
-                ));
-            },
-        )
-    });
-    let modes = MODES
-        .iter()
-        .map(|(mode, words)| SelectOption::new(*mode, *words).detail(mode_about(mode)))
-        .collect();
-    let permissions = pick(
-        look,
-        main,
-        layer,
-        Pick {
-            choice: Choice::Access,
-            key: "default-access",
-            name: "Default permissions",
-            options: modes,
-            sign: Some(icon(access_sign(&access), 14.0).color(look.muted)),
-            current: Some(access),
-            words: None,
-        },
-        |main, mode| {
-            main.change_settings(settings::patch("defaultRuntimeMode", json!(mode)));
-        },
-    );
-
-    let workspace_back = defaults.workspace.is_some().then(|| {
-        reset(
-            look,
-            "reset-workspace",
-            "Reset default workspace to default",
-            |main| {
-                main.change_settings(settings::patch("defaultThreadEnvMode", json!(null)));
-            },
-        )
-    });
-    let place = defaults.workspace.unwrap_or_else(|| "local".to_owned());
-    let workspace = pick(
-        look,
-        main,
-        layer,
-        Pick {
-            choice: Choice::Workspace,
-            key: "default-workspace",
-            name: "Default workspace",
-            options: vec![
-                SelectOption::new("local", "Current checkout"),
-                SelectOption::new("worktree", "New worktree"),
-            ],
-            sign: Some(
-                icon(
-                    if place == "worktree" {
-                        &icons::BRANCH
-                    } else {
-                        &icons::FOLDER
-                    },
-                    14.0,
-                )
-                .color(look.muted),
-            ),
-            current: Some(place),
-            words: None,
-        },
-        |main, mode| {
-            main.change_settings(settings::patch("defaultThreadEnvMode", json!(mode)));
-        },
-    );
-
-    col()
-        .gap(10.0)
-        .child(heading(look, "New threads"))
-        .child(card(
-            look,
-            vec![
-                model,
-                fallback,
-                preferences_view::marked(
-                    look,
-                    main,
-                    "default-permissions",
-                    setting(
-                        look,
-                        "Permissions",
-                        "Default permissions for new threads. Projects can override them.",
-                        access_back,
-                        vec![permissions],
-                    ),
-                ),
-                preferences_view::marked(
-                    look,
-                    main,
-                    // The web app's id of the workspace row.
-                    "new-threads",
-                    setting(
-                        look,
-                        "Workspace",
-                        "Where new threads start, unless overridden by the project or t3.json.",
-                        workspace_back,
-                        vec![workspace],
-                    ),
-                ),
-                start_from_remote_row(look, main),
-            ],
-        ))
-}
-
-/// Whether a new worktree starts from the remote. The web app has it on Worktrees, under
-/// "Creation" (`WorktreesSettings.tsx`); it can move there with that page.
-pub(crate) fn start_from_remote_row(look: &Look, main: &Main) -> El {
-    const KEY: &str = "newWorktreesStartFromOrigin";
-    let on = settings::defaults(main.server_config()).from_origin;
-    let back = (!on).then(|| {
-        reset(
-            look,
-            "reset-start-from-origin",
-            "Reset new worktrees start from remote to default",
-            |main| main.change_settings(settings::patch(KEY, json!(true))),
-        )
-    });
-    let control = switch(look, on)
-        .key("start-from-origin")
-        .label("Start new worktrees from remote by default")
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.change_settings(settings::patch(KEY, json!(!on)));
-            }
-        });
-    preferences_view::marked(
-        look,
-        main,
-        "start-from-origin",
-        setting(
-            look,
-            "Start from remote",
-            "Uses the latest commit of the base branch’s tracked remote branch, even if its name \
-             differs. Otherwise uses the same-named branch on origin. Uses your local branch if \
-             that remote branch is missing.",
-            back,
-            vec![control],
-        ),
-    )
 }

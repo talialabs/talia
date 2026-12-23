@@ -43,7 +43,7 @@ pub(crate) struct Running {
 }
 
 /// Signal 0 only asks whether the process is there; a refusal means it is.
-fn alive(pid: i32) -> bool {
+pub(crate) fn alive(pid: i32) -> bool {
     let Some(pid) = rustix::process::Pid::from_raw(pid).filter(|_| pid > 0) else {
         return false;
     };
@@ -116,14 +116,27 @@ pub(crate) struct Stop {
 
 impl Stop {
     pub(crate) fn watch() -> Result<Self, Failure> {
+        Self::of(
+            SignalKind::interrupt(),
+            SignalKind::terminate(),
+            SignalKind::hangup(),
+        )
+    }
+
+    /// [`Self::watch`] with the signals named: a test sends its own.
+    pub(crate) fn of(
+        interrupt: SignalKind,
+        terminate: SignalKind,
+        hangup: SignalKind,
+    ) -> Result<Self, Failure> {
         let watched = |kind| {
             signal(kind)
                 .map_err(|error| Failure::new(format!("Could not watch for signals: {error}")))
         };
         Ok(Self {
-            interrupt: watched(SignalKind::interrupt())?,
-            terminate: watched(SignalKind::terminate())?,
-            hangup: watched(SignalKind::hangup())?,
+            interrupt: watched(interrupt)?,
+            terminate: watched(terminate)?,
+            hangup: watched(hangup)?,
         })
     }
 
