@@ -244,10 +244,10 @@ async fn a_submodule_that_fails_is_told_and_loses_nothing() {
     // Somebody goes on there.
     place.sh("repo", "echo since > sub/mine.txt");
     let done = checkpoints.restore(UNDO, &scope, &checkpoint, &[]).await;
-    let RestoreFailure::ChangedSince(files) = done.unwrap_err().source else {
+    let RestoreFailure::ChangedSince(changed) = done.unwrap_err().source else {
         panic!("it would be lost")
     };
-    assert_eq!(files, ["sub/mine.txt"]);
+    assert_eq!(changed[0].files, ["sub/mine.txt"]);
     assert_eq!(read("sub/mine.txt"), "since\n");
     place.sh("repo", "echo mine > sub/mine.txt");
     checkpoints
@@ -591,5 +591,65 @@ async fn a_submodule_in_a_submodule_is_put_back_though_git_lists_none() {
         assert_eq!(everything(&place), work);
         place.sh("repo", "! git for-each-ref | grep pre-rewind");
         place.sh("repo/sub/in", "! git for-each-ref | grep pre-rewind");
+    }
+}
+
+/// The folder itself was saved by then.
+#[tokio::test]
+async fn one_that_is_cancelled_while_it_saves_a_submodule_leaves_nothing() {
+    let (place, scope, checkpoint) = with_submodule().await;
+    place.sh("repo", "echo 'by hand' > sub/x.txt; echo 'by hand' > a.txt");
+    let hang = place.root.join("hang");
+    std::fs::write(&hang, "").unwrap();
+    let script = format!(
+        "case \"$* \" in *\"/sub \"*\" write-tree \"*) if [ -e {at} ]; then rm {at}; exec sleep 600; fi;; esac",
+        at = hang.display()
+    );
+    let git = git_that(&place, &script);
+    let cancel = CancellationToken::new();
+    let checkpoints = { place.checkpoints(&env().0, Some(git)) }.with_cancel(cancel.clone());
+    let (done, ()) = tokio::join!(checkpoints.restore(UNDO, &scope, &checkpoint, &[]), async {
+        while hang.exists() {
+            tokio::task::yield_now().await;
+        }
+        cancel.cancel();
+    });
+    done.unwrap_err();
+    let same = "test \"$(cat a.txt sub/x.txt | uniq)\" = 'by hand'
+        ! git for-each-ref | grep pre-rewind; ! git -C sub for-each-ref | grep pre-rewind";
+    place.sh("repo", same);
+}
+
+/// An editor saves in a submodule while the undo fails, or before it begins there.
+#[tokio::test]
+async fn what_somebody_writes_in_a_submodule_meanwhile_stays() {
+    let late = "echo late > {root}/repo/sub/x.txt; echo new > {root}/repo/sub/new.txt";
+    for is_saved in [false, true] {
+        let (place, scope, checkpoint) = with_submodule().await;
+        place.sh("repo", "echo 'by hand' > sub/x.txt; echo 'by hand' > a.txt");
+        let (at, end) = match is_saved {
+            // After the folder is looked at again.
+            true => ("\"/repo/sub clean \"", "exit 1"),
+            // The mark is made when all is saved.
+            false => ("\"/repo \"*\" update-ref \"*-begun-", ":"),
+        };
+        let script = format!(
+            "case \"$* \" in *{at}*) if [ -e {{root}}/once ]; then rm {{root}}/once; {late}; {end}; fi;; esac"
+        );
+        place.sh(".", "touch once");
+        let git = git_that(
+            &place,
+            &script.replace("{root}", place.root.to_str().unwrap()),
+        );
+        let checkpoints = place.checkpoints(&env().0, Some(git));
+        let done = checkpoints.restore(UNDO, &scope, &checkpoint, &[]).await;
+        assert!(!place.root.join("once").exists());
+        let files = match done.unwrap_err().source {
+            RestoreFailure::ChangedDuring(files) => files,
+            RestoreFailure::NotPutBack { kept, .. } => kept[0].changed.clone(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(files, ["sub/new.txt", "sub/x.txt"]);
+        place.sh("repo", "test $(cat sub/x.txt) = late; test $(cat sub/new.txt) = new; test \"$(cat a.txt)\" = 'by hand'");
     }
 }

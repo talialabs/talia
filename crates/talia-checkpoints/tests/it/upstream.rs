@@ -477,7 +477,6 @@ cases!(
     undo_that_fails_in_the_second_repository,
     undo_to_run_0_in_a_linked_folder,
     undo_to_run_1_in_a_linked_folder,
-    undo_when_one_snapshot_is_gone,
     undo_with_a_repository_nobody_had_seen,
     undo_with_nothing_to_restore,
     undo_with_repositories_that_cannot_be_read,
@@ -488,6 +487,9 @@ cases!(
     worktree;
     // Upstream takes back a repository that no discarded run changed, and what
     // somebody did there by hand since is lost. talia leaves it: `late.rs`.
+    // It refuses every undo when the checkpoint of one repository is gone. talia names
+    // that one and takes the others back: `rollback/repositories.rs`.
     not yet:
     undo_to_run_2_in_a_linked_folder,
+    undo_when_one_snapshot_is_gone,
 );

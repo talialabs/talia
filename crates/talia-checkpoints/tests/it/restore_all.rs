@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use talia_checkpoints::{Checkpoints, RestoreError, RestoreFailure, RestoreTarget};
+use talia_checkpoints::{Changed, Checkpoints, RestoreError, RestoreFailure, RestoreTarget};
 use talia_contracts::OrchestrationV2CheckpointStatus as Status;
 use talia_kernel::testing::id;
 use talia_model::*;
@@ -120,7 +120,7 @@ impl Three {
 
     /// Every version of `a.txt` that a snapshot from before an undo has.
     fn kept(&self, name: &str) -> Vec<String> {
-        let list = "for name in $(git for-each-ref --format='%(refname)' | grep pre-rewind | grep -vE -- '-(done|begun)-'); do
+        let list = "for name in $(git for-each-ref --format='%(refname)' | grep pre-rewind | grep -vE -- '-(done|begun|ignored)-'); do
                git show $name:a.txt
              done";
         self.lines(name, list)
@@ -132,6 +132,11 @@ impl Three {
             .sh(name, &format!("( {script} ) > {}", out.display()));
         let lines = std::fs::read_to_string(out).unwrap();
         lines.lines().map(str::to_owned).collect()
+    }
+
+    fn has_no_refs(&self, name: &str) {
+        let list = "git for-each-ref --format='%(refname)' | grep pre-rewind || true";
+        assert!(self.lines(name, list).is_empty(), "{name}");
     }
 
     fn marks(&self, name: &str) -> usize {
@@ -213,12 +218,23 @@ async fn one_that_cannot_be_put_back_is_named_and_the_others_are_as_before() {
     three.is_restored();
 }
 
-/// `hang` stops git in the second folder when its tracked files are back.
-async fn in_the_middle() -> Arc<Three> {
-    let hangs = "if [ -e {root}/hang ]; then rm {root}/hang; exec sleep 600; fi";
-    let three = Arc::new(Three::new(&while_cleaning("two", hangs)).await);
+const HANGS: &str = "if [ -e {root}/hang ]; then rm {root}/hang; exec sleep 600; fi";
+
+/// Git stops once at each of `places`, patterns of its arguments, while there is a
+/// file `hang`.
+async fn hanging_at(places: &[&str]) -> Arc<Three> {
+    let places = places.join("|");
+    let script = format!("case \"$* \" in {places}) {HANGS};; esac");
+    let three = Arc::new(Three::new(&script).await);
     three.place.sh(".", "touch hang");
     three
+}
+
+/// In the second folder when its tracked files are back.
+const CLEANING_TWO: &str = "*\"/two clean \"*";
+
+async fn in_the_middle() -> Arc<Three> {
+    hanging_at(&[CLEANING_TWO]).await
 }
 
 async fn is_in_the_middle(three: &Three) {
@@ -244,16 +260,24 @@ async fn one_that_is_cancelled_in_the_middle_brings_all_back() {
     }
 }
 
-/// As when the server is killed: the first folder is restored, the second in part.
-async fn cut_off() -> Arc<Three> {
-    let three = in_the_middle().await;
+/// As when the server is killed, where git hangs.
+async fn kill(three: &Arc<Three>) {
     let undo = tokio::spawn({
-        let three = Arc::clone(&three);
+        let three = Arc::clone(three);
         async move { three.undo().await }
     });
-    is_in_the_middle(&three).await;
+    is_in_the_middle(three).await;
     undo.abort();
     assert!(undo.await.unwrap_err().is_cancelled());
+}
+
+async fn cut_off() -> Arc<Three> {
+    cut_off_in(in_the_middle().await).await
+}
+
+/// The first folder is restored, the second in part.
+async fn cut_off_in(three: Arc<Three>) -> Arc<Three> {
+    kill(&three).await;
     let now = NAMES.map(|name| three.a_txt(name));
     assert_eq!(now, ["turn\n", "turn\n", "hand three\n"]);
     for name in NAMES {
@@ -277,6 +301,18 @@ async fn one_that_was_cut_off_can_be_done_again() {
     three.is_restored();
 }
 
+/// With `one` for the folder that has no name.
+fn changed_since(error: &RestoreError) -> Vec<(&str, Vec<&str>)> {
+    let RestoreFailure::ChangedSince(changed) = &error.source else {
+        panic!("{:?}", error.source)
+    };
+    let changed = changed.iter().map(|Changed { repository, files }| {
+        let files = files.iter().map(String::as_str);
+        (repository.as_deref().unwrap_or("one"), files.collect())
+    });
+    changed.collect()
+}
+
 /// The person confirmed the undo before that, and does not expect it to go on.
 #[tokio::test]
 async fn one_that_was_cut_off_does_not_go_on_over_what_changed_since() {
@@ -295,17 +331,19 @@ async fn one_that_was_cut_off_does_not_go_on_over_what_changed_since() {
         let now = NAMES.map(|name| three.place.files(&three.place.root.join(name)));
         for _ in 0..2 {
             let error = three.undo().await.unwrap_err();
-            let RestoreFailure::ChangedSince(files) = error.source else {
-                panic!("{:?}", error.source)
-            };
-            assert_eq!(files, [file]);
+            assert_eq!(changed_since(&error), [(name, vec![file])]);
             assert_eq!(error.repository.as_deref(), (name != "one").then_some(name));
             let then = NAMES.map(|name| three.place.files(&three.place.root.join(name)));
             assert_eq!(then, now, "{name}");
         }
-        // Whichever is seen first, the others are watched too.
+        // All are named: the next undo discards them all.
         three.place.sh("one", "echo and > b.txt");
-        three.undo().await.unwrap_err();
+        let error = three.undo().await.unwrap_err();
+        let expected = match name {
+            "one" => vec![("one", vec!["a.txt", "b.txt"])],
+            _ => vec![("one", vec!["b.txt"]), (name, vec![file])],
+        };
+        assert_eq!(changed_since(&error), expected);
         assert_eq!(three.lines("one", "cat b.txt"), ["and"]);
         // Another one was confirmed after that.
         let other = three.undo_with(&three.checkpoints, "command:other");
@@ -395,4 +433,244 @@ async fn a_folder_that_is_made_anew_goes_back_alone() {
     for name in NAMES {
         assert_eq!(three.marks(name), 1, "{name}");
     }
+}
+
+/// The second attempt has saved what somebody did since, which is not how the
+/// folder was before the undo.
+#[tokio::test]
+async fn one_that_was_cut_off_twice_does_not_go_on_over_what_changed_since() {
+    let three = hanging_at(&[CLEANING_TWO, "*\" diff-tree \"*-begun-*"]).await;
+    let three = cut_off_in(three).await;
+    three.place.sh("one", "echo since > a.txt; touch ../hang");
+    kill(&three).await;
+    assert_eq!(three.kept("one"), ["hand one", "since"]);
+    for _ in 0..2 {
+        let error = three.undo().await.unwrap_err();
+        assert_eq!(changed_since(&error), [("one", vec!["a.txt"])]);
+        assert_eq!(three.a_txt("one"), "since\n");
+    }
+    let other = three.undo_with(&three.checkpoints, "command:other");
+    assert!(other.await.unwrap());
+    three.is_restored();
+}
+
+/// Nobody knows then how the others were.
+#[tokio::test]
+async fn one_that_was_cut_off_before_all_were_saved_does_not_go_on() {
+    let three = hanging_at(&["*\"/two \"*\" write-tree \"*"]).await;
+    kill(&three).await;
+    three.is_as_before(&NAMES);
+    three.place.sh("three", "echo since > a.txt");
+    for _ in 0..2 {
+        let error = three.undo().await.unwrap_err();
+        let unknown = [("two", vec![]), ("three", vec![])];
+        assert_eq!(changed_since(&error), unknown);
+        assert_eq!(three.a_txt("three"), "since\n");
+    }
+    three.is_as_before(&["one", "two"]);
+    let other = three.undo_with(&three.checkpoints, "command:other");
+    assert!(other.await.unwrap());
+    three.is_restored();
+}
+
+/// The turn's `.gitignore` is gone in the half restored folder.
+#[tokio::test]
+async fn what_the_interrupted_undo_shows_git_is_nobodys_work() {
+    for name in ["one", "two"] {
+        let three = in_the_middle().await;
+        let ignore = "echo keys > .gitignore; mkdir keys; echo key > keys/key";
+        three.place.sh(name, ignore);
+        let three = cut_off_in(three).await;
+        assert!(!three.place.root.join(name).join(".gitignore").exists() || name == "two");
+        three.place.sh(name, "rm -f .gitignore; test -e keys/key");
+        assert!(three.undo().await.unwrap(), "{name}");
+        three.is_restored();
+        assert!(!three.place.root.join(name).join("keys").exists());
+    }
+}
+
+/// An editor saves in one folder while another is saved, or goes back.
+#[tokio::test]
+async fn what_somebody_writes_after_a_folder_is_saved_stops_the_undo() {
+    let once =
+        |script: &str| format!("if [ -e {{root}}/once ]; then rm {{root}}/once; {script}; fi");
+    let late = "echo late > {root}/two/a.txt; mkdir {root}/two/dir; echo new > {root}/two/dir/new";
+    let whens = [
+        format!(
+            "case \"$* \" in *\"/three \"*\" write-tree \"*) {};; esac",
+            once(late)
+        ),
+        while_cleaning("one", &once(late)),
+    ];
+    for script in whens {
+        let three = Three::new(&script).await;
+        three.place.sh(".", "touch once");
+        let error = three.undo().await.unwrap_err();
+        assert!(!three.place.root.join("once").exists());
+        assert_eq!(error.repository.as_deref(), Some("two"));
+        let RestoreFailure::ChangedDuring(files) = error.source else {
+            panic!("{:?}", error.source)
+        };
+        assert_eq!(files, ["a.txt", "dir/new"]);
+        three.is_as_before(&["one", "three"]);
+        assert_eq!(three.lines("two", "cat a.txt dir/new"), ["late", "new"]);
+        for name in NAMES {
+            three.has_no_refs(name);
+        }
+        assert!(three.undo().await.unwrap());
+        three.is_restored();
+    }
+}
+
+/// The way back does not go over it either.
+#[tokio::test]
+async fn what_somebody_writes_in_a_folder_that_went_back_stays_when_the_undo_fails() {
+    let late = "cd {root}/one; echo late > a.txt; mkdir -p dir/deep; echo new > dir/deep/new
+        echo other > dir/other; mkdir new.txt.d; rm new.txt; exit 1";
+    let three = Three::new(&while_cleaning("three", late)).await;
+    let error = three.undo().await.unwrap_err();
+    let RestoreFailure::NotPutBack { kept, .. } = error.source else {
+        panic!("{:?}", error.source)
+    };
+    // Git cannot clean the third either way.
+    assert_eq!(kept.len(), 2);
+    assert_eq!(kept[0].changed, ["a.txt", "dir/deep/new", "dir/other"]);
+    assert_eq!(kept[0].repository, None);
+    assert!(kept[1].changed.is_empty());
+    let one = "cat a.txt dir/deep/new dir/other mine.txt; test ! -e new.txt";
+    assert_eq!(three.lines("one", one), ["late", "new", "other", "mine"]);
+    let show = format!("git show {}:a.txt", kept[0].before);
+    assert_eq!(three.lines("one", &show), ["hand one"]);
+    three.is_as_before(&["two"]);
+    three.has_no_refs("two");
+}
+
+/// Git can be stopped while it writes a file.
+#[tokio::test]
+async fn a_file_that_git_wrote_in_part_is_nobodys_work() {
+    let three = Three::new(&while_cleaning("two", "[ -e {root}/works ] || { printf tu > {root}/one/a.txt; printf ha > {root}/two/a.txt; touch {root}/works; exit 1; }")).await;
+    three.undo().await.unwrap_err();
+    three.is_as_before(&NAMES);
+
+    let three = cut_off().await;
+    three.place.sh("two", "printf tu > a.txt");
+    assert!(three.undo().await.unwrap());
+    three.is_restored();
+}
+
+#[tokio::test]
+async fn each_that_cannot_be_put_back_is_named() {
+    let script = [
+        while_cleaning("two", "[ ! -e {root}/failed ] || exit 1"),
+        while_cleaning("three", "touch {root}/failed; exit 1"),
+    ];
+    let three = Three::new(&script.join("\n")).await;
+    let error = three.undo().await.unwrap_err();
+    let RestoreFailure::NotPutBack { kept, .. } = error.source else {
+        panic!("{:?}", error.source)
+    };
+    let names = kept.iter().map(|it| it.repository.as_deref().unwrap());
+    assert_eq!(names.collect::<Vec<_>>(), ["two", "three"]);
+    for (kept, name) in kept.iter().zip(["two", "three"]) {
+        let show = format!("git show {}:a.txt", kept.before);
+        assert_eq!(three.lines(name, &show), [format!("hand {name}")]);
+    }
+    three.is_as_before(&["one"]);
+    three.has_no_refs("one");
+}
+
+#[tokio::test]
+async fn one_that_is_cancelled_while_it_saves_leaves_nothing() {
+    let three = hanging_at(&["*\"/two \"*\" write-tree \"*"]).await;
+    let cancel = CancellationToken::new();
+    let checkpoints = three.checkpoints.with_cancel(cancel.clone());
+    let (done, ()) = tokio::join!(three.undo_with(&checkpoints, UNDO), async {
+        is_in_the_middle(&three).await;
+        cancel.cancel();
+    });
+    done.unwrap_err();
+    three.is_as_before(&NAMES);
+    for name in NAMES {
+        three.has_no_refs(name);
+    }
+}
+
+/// The server stopped after the last folder was back: before all had their marks,
+/// or before the snapshots were gone.
+#[tokio::test]
+async fn one_that_is_done_leaves_no_snapshots_when_it_runs_again() {
+    for is_removed in [false, true] {
+        let three = hanging_at(&["*\"/three \"*\" update-ref \"*-done-*"]).await;
+        kill(&three).await;
+        assert_eq!(NAMES.map(|name| three.marks(name)), [1, 1, 0]);
+        assert_eq!(three.kept("three"), ["hand three"]);
+        for name in NAMES {
+            three.place.sh(name, "echo since > a.txt");
+        }
+        if is_removed {
+            let at = three.place.root.join("three");
+            let forgotten = { &three.checkpoints }.forget_restore(UNDO, &three.folders[2].0, &at);
+            forgotten.await.unwrap();
+        }
+        assert!(!three.undo().await.unwrap());
+        let last = if is_removed { "turn\n" } else { "since\n" };
+        assert_eq!(
+            NAMES.map(|name| three.a_txt(name)),
+            ["since\n", "since\n", last]
+        );
+        for name in NAMES {
+            assert_eq!(three.marks(name), 1, "{name}");
+            three
+                .place
+                .sh(name, "test $(git for-each-ref | grep -c pre-rewind) = 1");
+        }
+    }
+}
+
+/// Two undos that take the same folders in another order, while a third has one of
+/// them.
+#[tokio::test]
+async fn two_at_once_do_not_wait_for_each_other_for_ever() {
+    let three = in_the_middle().await;
+    let cancel = CancellationToken::new();
+    let checkpoints = three.checkpoints.with_cancel(cancel.clone());
+    let (scope, checkpoint, _) = &three.folders[1];
+    let of = |order: [usize; 3]| {
+        let targets = order.map(|at| {
+            let (scope, checkpoint, exclude_paths) = &three.folders[at];
+            RestoreTarget {
+                scope,
+                checkpoint,
+                exclude_paths,
+            }
+        });
+        let checkpoints = &three.checkpoints;
+        async move { checkpoints.restore_all("command:other", &targets).await }
+    };
+    let (first, one, other, ()) = tokio::join!(
+        checkpoints.restore(UNDO, scope, checkpoint, &[]),
+        of([0, 1, 2]),
+        of([2, 1, 0]),
+        async {
+            is_in_the_middle(&three).await;
+            cancel.cancel();
+        }
+    );
+    first.unwrap_err();
+    // One of them did it.
+    assert_eq!(one.unwrap().is_some(), other.unwrap().is_none());
+    three.is_restored();
+}
+
+/// It would wait for itself.
+#[tokio::test]
+async fn one_that_gets_a_folder_twice_ends() {
+    let three = Three::new(":").await;
+    let (scope, checkpoint, _) = &three.folders[0];
+    let target = RestoreTarget {
+        scope,
+        checkpoint,
+        exclude_paths: &[],
+    };
+    let _ = { three.checkpoints }.restore_all(UNDO, &[target; 2]).await;
 }

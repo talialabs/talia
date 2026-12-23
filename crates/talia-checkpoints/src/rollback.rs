@@ -2,6 +2,7 @@
 //! takes the turns after a checkpoint out of the agent's conversation, puts the
 //! files back if asked to, and marks what it discarded.
 
+use std::collections::HashSet;
 use std::error::Error;
 use std::path::Path;
 use std::sync::Arc;
@@ -29,7 +30,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::isolation::Isolation;
 use crate::request::{SHARED_WORKSPACE, can_go_back_to, is_linked};
-use crate::restore::{KeptSnapshot, RestoreError, RestoreFailure, names, repository_name};
+use crate::restore::{
+    Changed, KeptSnapshot, RestoreError, RestoreFailure, Unfinished, names, repository_name,
+};
 use crate::rewind::{
     Rewind, Target, is_baseline_between_runs, is_current, is_inline, ordinal_of, plan_fields,
     superseded,
@@ -120,43 +123,32 @@ impl RollbackError {
                 None => ROLLBACK_FAILED.to_owned(),
             },
             Self::Restore(RestoreError {
-                source: RestoreFailure::Git(error),
-                ..
-            }) if is_index_locked(error) => GIT_INDEX_LOCKED_DETAIL.to_owned(),
-            Self::Restore(RestoreError {
-                source: RestoreFailure::NotPutBack { kept, source },
-                repository,
-                ..
-            }) => format!(
-                "{} The files are only partly as they were before it. Git keeps them as they were under {}, there and in each submodule. Get them from there before you roll back again: a rollback that works deletes it.",
-                in_submodule(source, repository.as_deref())
-                    .unwrap_or("The rollback failed.".to_owned()),
-                names(kept)
-            ),
-            Self::Restore(RestoreError {
-                source: RestoreFailure::ChangedSince(files),
-                repository,
-                ..
-            }) => format!(
-                "The rollback was interrupted, and since then {}{} changed. It did not go on, so that this is not lost. Roll back again to discard it too.",
-                some_of(files),
-                in_repository(repository.as_deref()),
-            ),
-            Self::Restore(RestoreError {
-                source: RestoreFailure::NotSaved(error),
-                repository,
-                ..
-            }) => format!(
-                "The files were not rolled back, because git cannot save them as they are now{}{}. Nothing in the folder has changed.",
-                in_repository(repository.as_deref()),
-                reason(error)
-            ),
-            Self::Restore(RestoreError {
                 source, repository, ..
-            }) => match in_submodule(source, repository.as_deref()) {
-                Some(why) => format!("{why} The files are as they were before it."),
-                None => ROLLBACK_FAILED.to_owned(),
-            },
+            }) => {
+                let repository = repository.as_deref();
+                let why = why(source, repository);
+                match source {
+                    RestoreFailure::NotPutBack { kept, .. } => format!(
+                        "{} The files are only partly as they were before it.{} Git keeps them as they were under {}, there and in each submodule. Get them from there before you roll back again: a rollback that works deletes it.",
+                        why.as_deref().unwrap_or("The rollback failed."),
+                        left_changed(kept),
+                        names(kept)
+                    ),
+                    RestoreFailure::ChangedSince(changed) => changed_since(changed),
+                    RestoreFailure::NotSaved(error) => format!(
+                        "The files were not rolled back, because git cannot save them as they are now{}{}. Nothing in the folder has changed.",
+                        in_repository(repository),
+                        reason(error)
+                    ),
+                    RestoreFailure::Git(error) if is_index_locked(error) => {
+                        index_locked(repository)
+                    }
+                    _ => match why {
+                        Some(why) => format!("{why} The files are as they were before it."),
+                        None => ROLLBACK_FAILED.to_owned(),
+                    },
+                }
+            }
             _ => ROLLBACK_FAILED.to_owned(),
         }
     }
@@ -179,17 +171,83 @@ fn in_repository(name: Option<&str>) -> String {
     name.map(|name| format!(" in {name}")).unwrap_or_default()
 }
 
-fn in_submodule(failure: &RestoreFailure, repository: Option<&str>) -> Option<String> {
-    let RestoreFailure::Submodule { name, source } = failure else {
-        return None;
-    };
-    let reason = reason(source);
-    Some(format!(
-        "The rollback failed in the submodule {name}{}{reason}.",
-        repository
-            .map(|name| format!(" of {name}"))
-            .unwrap_or_default()
-    ))
+/// Why a rollback failed, when the person can do something about it.
+fn why(failure: &RestoreFailure, repository: Option<&str>) -> Option<String> {
+    Some(match failure {
+        RestoreFailure::NotPutBack { source, .. } => return why(source, repository),
+        RestoreFailure::Git(error) if is_index_locked(error) => index_locked(repository),
+        RestoreFailure::ChangedDuring(files) => format!(
+            "While the rollback was under way, {}{} changed. It did not go on, so that this is not lost.",
+            some_of(files),
+            in_repository(repository),
+        ),
+        RestoreFailure::NotSaved(error) => format!(
+            "The rollback failed, because git cannot save the files as they are now{}{}.",
+            in_repository(repository),
+            reason(error)
+        ),
+        RestoreFailure::Submodule { name, source } => format!(
+            "The rollback failed in the submodule {name}{}{}.",
+            { repository.map(|name| format!(" of {name}")) }.unwrap_or_default(),
+            reason(source)
+        ),
+        _ => return None,
+    })
+}
+
+fn index_locked(repository: Option<&str>) -> String {
+    let where_it_is = format!("locked{}.", in_repository(repository));
+    GIT_INDEX_LOCKED_DETAIL.replacen("locked.", &where_it_is, 1)
+}
+
+fn changed_since(changed: &[Changed]) -> String {
+    let (unknown, known): (Vec<_>, Vec<_>) = { changed.iter() }.partition(|it| it.files.is_empty());
+    let known = known.into_iter().map(|it| {
+        let repository = in_repository(it.repository.as_deref());
+        format!("{}{repository}", some_of(&it.files))
+    });
+    let unknown = unknown.into_iter().map(|it| match &it.repository {
+        Some(name) => name.clone(),
+        None => "the thread's own folder".to_owned(),
+    });
+    let (known, unknown) = (and(known.collect()), and(unknown.collect()));
+    let mut message = "The rollback was interrupted".to_owned();
+    if !known.is_empty() {
+        message += &format!(", and since then {known} changed");
+    }
+    if !unknown.is_empty() {
+        let also = if known.is_empty() {
+            ""
+        } else {
+            ". It was interrupted"
+        };
+        message += &format!(
+            "{also} before it had looked at {unknown}, so what changed there since is not known"
+        );
+    }
+    let again = "It did not go on, so that this is not lost. Roll back again to discard it too.";
+    format!("{message}. {again}")
+}
+
+fn left_changed(kept: &[KeptSnapshot]) -> String {
+    let changed = kept.iter().filter(|it| !it.changed.is_empty());
+    let changed = changed.map(|it| {
+        let repository = in_repository(it.repository.as_deref());
+        format!("{}{repository}", some_of(&it.changed))
+    });
+    match and(changed.collect()) {
+        changed if changed.is_empty() => changed,
+        changed => format!(" Meanwhile {changed} changed, and that was left."),
+    }
+}
+
+/// `a, b and c`
+fn and(mut names: Vec<String>) -> String {
+    let last = names.pop().unwrap_or_default();
+    match names.is_empty() {
+        true => last,
+        false => format!("{} and {last}", names.join(", ")),
+    }
 }
 
 /// What git said, for the end of a sentence.
@@ -727,19 +785,27 @@ impl RollbackEffect {
         let scopes = found.await.ok()?.checkpoint_scopes;
         let own = { scopes.iter() }.filter(|it| it.id == *scope || it.repository_path.is_some());
         let checkpoints = self.checkpoints.get();
-        let (mut kept, mut is_done, mut anew) = (Vec::new(), false, false);
+        let mut found = Vec::new();
         for scope in own {
             let unfinished = checkpoints.unfinished(effect.command_id.as_str(), scope);
             // A repository can be gone.
-            let Ok(unfinished) = unfinished.await else {
-                continue;
-            };
-            is_done |= unfinished.is_done;
-            anew |= unfinished.is_made_anew;
-            let snapshots = unfinished.snapshots.into_iter();
+            if let Ok(unfinished) = unfinished.await {
+                found.push((scope, unfinished));
+            }
+        }
+        let is_done = found.iter().any(|(_, it)| it.is_done);
+        let anew = found.iter().any(|(_, it)| it.is_made_anew);
+        // One that was done need not have come to drop its snapshots.
+        let done: HashSet<_> = found.iter().flat_map(|(_, it)| &it.done).collect();
+        let is_over =
+            |it: &Unfinished| !it.begun.is_empty() && it.begun.iter().all(|it| done.contains(it));
+        let mut kept = Vec::new();
+        for (scope, unfinished) in found.iter().filter(|(_, it)| !is_over(it)) {
+            let snapshots = unfinished.snapshots.iter();
             kept.extend(snapshots.map(|before| KeptSnapshot {
-                before,
+                before: before.clone(),
                 repository: repository_name(scope),
+                changed: Vec::new(),
             }));
         }
         if is_done && !anew {
@@ -799,6 +865,20 @@ fn is_half_done(error: &RollbackError) -> bool {
             source: RestoreFailure::NotPutBack { .. },
             ..
         })
+    )
+}
+
+/// Another try would take what somebody changed for the state before the rollback,
+/// and discard it.
+fn is_final(error: &RollbackError) -> bool {
+    let RollbackError::Restore(RestoreError { source, .. }) = error else {
+        return false;
+    };
+    matches!(
+        source,
+        RestoreFailure::NotPutBack { .. }
+            | RestoreFailure::ChangedSince(_)
+            | RestoreFailure::ChangedDuring(_)
     )
 }
 
@@ -926,12 +1006,11 @@ impl EffectHandler for RollbackEffect {
         let Err(error) = done.await else {
             return Ok(());
         };
-        // Another try would take the folder as it is now for the person's work.
-        let is_half_done = is_half_done(&error);
-        if is_half_done || (!will_retry && !cancelled.is_cancelled()) {
+        let is_final = is_final(&error);
+        if is_final || (!will_retry && !cancelled.is_cancelled()) {
             let restored = restores.then_some(scope_id);
             self.give_up(effect, &error, restored).await;
         }
-        Err(failed(!is_half_done, Arc::new(error)))
+        Err(failed(!is_final, Arc::new(error)))
     }
 }

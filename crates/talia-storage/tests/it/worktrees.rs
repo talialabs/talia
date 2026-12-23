@@ -1,7 +1,7 @@
 //! Which worktrees a sweep takes. What in a worktree's files keeps it is tested
 //! where that is checked, in `talia-vcs`.
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
 
 use crate::fixture::{Server, rules};
@@ -516,5 +516,37 @@ async fn a_deleted_thread_without_a_branch_has_no_worktree() -> Result<()> {
     server.sql(payload, "gone").await?;
     assert_eq!(server.outcomes().await?.len(), 0);
     assert!(server.is_there("gone"));
+    Ok(())
+}
+
+/// Git could not delete its metadata in one cleanup, and the next does, whatever
+/// the rules are by then. The report names the thread it was of.
+#[tokio::test]
+async fn what_a_removal_left_goes_with_the_next_cleanup() -> Result<()> {
+    let server = Server::new(weekly()).await?;
+    server.thread("old", 9, json!({})).await?;
+    server.sh("chmod 555 repo/.git/worktrees")?;
+    let outcomes = server.outcomes().await?;
+    assert!(outcomes["old"].starts_with("failed: "), "{outcomes:?}");
+    assert!(!server.is_there("old"));
+    let again = server.outcomes().await?;
+    let stays = "failed: Git metadata at ";
+    assert!(again["old"].starts_with(stays), "{again:?}");
+    server.sh("chmod 755 repo/.git/worktrees; test -d repo/.git/worktrees/old")?;
+
+    server.set(json!({}))?;
+    let report = server.run().await?;
+    let [entry] = &report["entries"].as_array().context("no entries")?[..] else {
+        panic!("{report}");
+    };
+    assert_eq!(entry["threadId"], "old");
+    assert_eq!(entry["outcome"], "removed");
+    assert_eq!(
+        entry["reason"],
+        "Deleted git metadata an earlier cleanup left behind"
+    );
+    assert_eq!(entry["path"], json!(server.at("old")));
+    server.sh("test ! -e repo/.git/worktrees/old")?;
+    assert_eq!(server.outcomes().await?.len(), 0);
     Ok(())
 }

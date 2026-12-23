@@ -2,6 +2,7 @@
 //! its own folder, and that have checkpoints of their own
 //! (`CheckpointRollbackService.ts:380-440`).
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use talia_app::Want;
@@ -16,7 +17,7 @@ use crate::repositories::Whereabouts;
 use crate::request::is_linked;
 use crate::restore::{RestoreError, RestoreFailure, RestoreTarget};
 use crate::rollback::RollbackError;
-use crate::service::Checkpoints;
+use crate::service::{Checkpoints, folder};
 
 /// `repositoryRewindCheckpoint`: the checkpoint a repository goes back to when
 /// its thread goes back to run `ordinal`. A repository has checkpoints only of
@@ -162,15 +163,28 @@ impl Folders {
         if is_ready {
             targets.push((root, checkpoint));
         }
-        if task.is_some() {
-            targets.extend(reached.iter().filter_map(|scope| {
-                let recorded = recorded(scope);
-                // Upstream takes back one that only the runs before changed too:
-                // then what somebody did there by hand since is lost.
-                let is_changed = changed_after(&recorded, ordinal);
-                let target = rewind_checkpoint(&recorded, ordinal).filter(|_| is_changed);
-                target.map(|checkpoint| (scope, checkpoint))
-            }));
+        // A project folder can be in its own task folder, by another name.
+        let mut folders: HashSet<_> = { targets.iter() }
+            .map(|(scope, _)| real(folder(scope)))
+            .collect();
+        for scope in reached.iter().filter(|_| task.is_some()) {
+            let recorded = recorded(scope);
+            // Upstream takes back one that only the runs before changed too:
+            // then what somebody did there by hand since is lost.
+            let is_changed = changed_after(&recorded, ordinal);
+            let target = rewind_checkpoint(&recorded, ordinal).filter(|_| is_changed);
+            let Some(checkpoint) = target else {
+                continue;
+            };
+            // Without it the repository stays as it is, and the others go back.
+            let git = checkpoints.git();
+            let is_there = git.has_checkpoint_ref(folder(scope), &checkpoint.r#ref);
+            let is_there = is_there.await.map_err(|error| {
+                RestoreError::new(scope, checkpoint.ordinal_within_scope, error.into())
+            })?;
+            if is_there && folders.insert(real(folder(scope))) {
+                targets.push((scope, checkpoint));
+            }
         }
         let targets = targets.into_iter().map(|(scope, checkpoint)| {
             let exclude_paths = nested.remove(&scope.id).unwrap_or_default();
@@ -211,7 +225,9 @@ impl Folders {
         let own = { targets.iter() }.find(|it| it.scope.repository_path.is_none());
         let mut left = Vec::new();
         for changed in &self.changed {
-            let is_target = targets.iter().any(|it| it.scope.id == changed.id);
+            let cwd = real(folder(changed));
+            let is_target = { targets.iter() }
+                .any(|it| it.scope.id == changed.id || real(folder(it.scope)) == cwd);
             let went_back = is_target
                 || match own {
                     Some(own) => {
@@ -238,6 +254,10 @@ impl Folders {
     }
 }
 
+fn real(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+}
+
 /// Whether the repository is a submodule that went back with the thread's folder.
 async fn went_along(
     checkpoints: &Checkpoints,
@@ -245,13 +265,12 @@ async fn went_along(
     restored: Option<&[PathBuf]>,
     scope: &CheckpointScope,
 ) -> bool {
-    let cwd = Path::new(scope.cwd.as_str());
+    let cwd = folder(scope);
     let Some(restored) = restored else {
         // By an earlier attempt, which took those that have the checkpoint.
         let git = checkpoints.git();
         return { git.has_checkpoint_ref(cwd, &checkpoint.r#ref).await }.unwrap_or(false);
     };
-    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let cwd = real(cwd);
     restored.iter().any(|submodule| real(submodule) == cwd)
 }

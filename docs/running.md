@@ -247,6 +247,11 @@ in what both work with:
   it is empty or has nothing but `node_modules`. With any file in it the folder is never deleted, also
   when "Keep worktrees with local changes" is set to "Edited tracked files", where T3 Code deletes it
   with its files.
+- If talia is killed while a rule removes a worktree, the next cleanup puts the files back that had
+  moved, or deletes the rest if all had. If you moved the folder meanwhile, or worked in the files, it
+  touches nothing, and "Last run" says where they are. They are in a folder beside it that has
+  `.removing-` in its name. A copy that you make of that folder is only files: git does not know it as a
+  worktree, and `cp <folder>/*` leaves out `.git`, `.env` and all others that begin with a dot.
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
 - Claude's sessions and Codex's conversations: the first message in an imported thread goes on
   in a copy, so both apps can continue the same thread, each its own way.
@@ -271,6 +276,10 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
+- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives Claude and Codex a limit on
+  their memory (all but 4 GB, on a small machine three quarters) and ends all they started with them. It is off by
+  default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
+  A container of an agent that reaches a memory limit of its own then ends that whole agent.
 - `talia --help` lists the other options.
 - From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
@@ -347,8 +356,9 @@ installs of the development tools.)
   back, and the app names each other one that the turns changed ("Some repositories were not
   rewound"), as in T3 Code. A repository that none of the undone turns changed keeps what you
   did in it since; T3 Code can take that back too. While files go back, a branch switch, pull
-  or commit in the folder waits. If talia was stopped in the middle and you changed files
-  since, it does not go on by itself but says which: go back once more if you want to.
+  or commit in the folder waits. If you save a file in your editor just then, nothing goes back
+  and the app names the file. If talia was stopped in the middle and you changed files since,
+  it does not go on by itself but says which: go back once more if you want to.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version

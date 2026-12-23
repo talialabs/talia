@@ -7,6 +7,7 @@
 
 mod authored;
 mod capture;
+mod look;
 mod prepared;
 mod restore;
 
@@ -143,6 +144,20 @@ fn short(request: &str) -> String {
         .take(8)
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+/// Beside [`begun_ref`]: what git ignored then, which no snapshot has.
+pub fn ignored_ref(name: &str, request: &str) -> String {
+    format!("{}-ignored-{}", pre_rewind_ref(name), short(request))
+}
+
+/// Whether `name` is a [`rewound_ref`] of the scope of the checkpoint `of`.
+pub fn is_rewound_ref(of: &str, name: &str) -> bool {
+    let request = name.strip_prefix(&pre_rewind_ref(of));
+    let is_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    request
+        .and_then(|rest| rest.strip_prefix("-done-"))
+        .is_some_and(|request| request.len() == 16 && request.bytes().all(is_hex))
 }
 
 /// Where a turn started, when that differs from the previous completion.
@@ -878,36 +893,6 @@ impl GitDriver {
         let update = args([DURABLE_WRITE, &["update-ref", to, from]]);
         self.git(RESTORE, cwd, update).await?;
         Ok(())
-    }
-
-    /// The files of the checkpoint `now` that differ from all of `states`. One that
-    /// is not there does not count.
-    pub async fn differ_from_all(
-        &self,
-        cwd: &Path,
-        now: &str,
-        states: &[&str],
-    ) -> Result<Vec<String>> {
-        let mut differ: Option<Vec<String>> = None;
-        for state in states {
-            if !self.has_checkpoint_ref(cwd, state).await? {
-                continue;
-            }
-            let options = ["diff-tree", "-r", "-z", "--name-only", "--no-renames"];
-            let command = args([&options, &[*state, now]]);
-            let done = self.git(RESTORE, cwd, command).await?;
-            let names = done.stdout.split('\0').filter(|name| !name.is_empty());
-            let names: Vec<_> = names.map(str::to_owned).collect();
-            differ = Some(match differ {
-                None => names,
-                Some(mut before) => {
-                    let names: HashSet<_> = names.into_iter().collect();
-                    before.retain(|name| names.contains(name));
-                    before
-                }
-            });
-        }
-        Ok(differ.unwrap_or_default())
     }
 
     /// Gives the ref `from` the name `to`, in one step. `false` when it is not there.

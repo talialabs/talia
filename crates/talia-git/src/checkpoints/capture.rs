@@ -127,7 +127,7 @@ impl GitDriver {
     }
 
     /// Without the submodules.
-    async fn capture_alone(
+    pub(super) async fn capture_alone(
         &self,
         capture: &Capture,
         before: Option<&BeforeRestore>,
