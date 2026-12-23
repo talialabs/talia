@@ -388,6 +388,11 @@ installs of the development tools.)
 
 ## Where talia does it differently
 
+- **Saving a file** (`projects.writeFile`) takes one more field from a client, `expected`: the SHA-256
+  in hex of the contents as it last read them. If the file has changed since or is gone, nothing is
+  written and the answer is a `ProjectFileChangedError`. The web app does not send it and saves as in
+  T3 Code; the native editor, which saves by itself, is to use it so that it does not overwrite what an
+  agent wrote meanwhile.
 - **Pull automatically** leaves a checkout alone where upstream would move it: while a run works
   there, while a merge, a rebase or `git am` is not finished, when the last fetch failed, and when
   a new commit would overwrite a file that git ignores there, such as a local `.env`. It
