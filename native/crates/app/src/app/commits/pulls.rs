@@ -649,6 +649,9 @@ impl Main {
         let said = std::mem::take(&mut page.report_auto).then(|| say_auto(shown.number, &detail));
         page.detail = Some(detail);
         page.fresh = true;
+        // Commits pushed since the Code tab was read are read now, not at the next change of
+        // the view.
+        self.follow_pull_code();
         if report && open {
             let number = shown.number;
             self.notify(Notice::warning(if queued {

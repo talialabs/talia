@@ -268,6 +268,16 @@ fn compare(name: &str, ours: &Value, theirs: &Value, rate: f64, cut: bool) {
     assert!(off.abs() < 0.15, "{name}: {off}");
 }
 
+/// What was recorded on Linux, where the graphics card is reached through
+/// Vulkan: a Mac's is reached through Metal.
+fn of_this_machine(recorded: &Value) -> anyhow::Result<Value> {
+    if !cfg!(target_os = "macos") {
+        return Ok(recorded.clone());
+    }
+    let text = recorded.to_string().replace("\"vulkan\"", "\"metal\"");
+    Ok(serde_json::from_str(&text)?)
+}
+
 #[tokio::test]
 async fn reads_and_times_words_as_upstream_does() -> anyhow::Result<()> {
     let (cases, recorded) = (cases()?, recorded()?);
@@ -300,9 +310,17 @@ async fn reads_and_times_words_as_upstream_does() -> anyhow::Result<()> {
         }
         // What the library was asked: texts, languages, options and voices.
         let spoke = setup.calls("speak", &mut spoken)?;
-        assert_eq!(Value::from(spoke), theirs["speak"], "{name}");
+        assert_eq!(
+            Value::from(spoke),
+            of_this_machine(&theirs["speak"])?,
+            "{name}"
+        );
         let heard = setup.calls("align", &mut aligned)?;
-        assert_eq!(Value::from(heard), theirs["align"], "{name}");
+        assert_eq!(
+            Value::from(heard),
+            of_this_machine(&theirs["align"])?,
+            "{name}"
+        );
     }
     assert!(expected.next().is_none());
     Ok(())

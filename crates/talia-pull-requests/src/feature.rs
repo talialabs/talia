@@ -73,6 +73,7 @@ use crate::github::{
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
 use crate::media::{self, Fetcher};
+use crate::origin::OriginHost;
 use crate::settlement::Settlement;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Summaries};
@@ -131,6 +132,7 @@ impl WatchHost for Shared {
             || listing.on_forgejo(reference).await.is_some()
             || listing.on_bitbucket(reference).await.is_some()
             || listing.on_azure(reference).await.is_some()
+            || listing.on_origin(reference).await.is_some()
         {
             return;
         }
@@ -733,15 +735,15 @@ impl Needs {
             Arc::clone(&env.clock),
         );
         let notices = Arc::new(Notices::default());
+        let origin = OriginHost::new(variables.clone(), Arc::clone(&env.clock));
         let branches = BranchLookup::new(git.clone(), github.clone(), variables.clone())
+            .with_origin(origin.clone())
             .with_bitbucket(variables.clone(), Arc::clone(&settings))
             .with_azure(variables);
         let branches = Arc::new(branches.with_notices(Arc::clone(&notices)));
         // Upstream keeps them in `caches/pull-requests` of the state.
         let kept = options.base_dir.join("caches").join("pull-requests");
         let kept = Arc::new(Kept::new(kept, Arc::clone(&env.clock)));
-        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock);
-        let summaries = Arc::new(summaries.with_kept(Arc::clone(&kept)));
         let listing = Listing::new(
             github.clone(),
             git.clone(),
@@ -751,11 +753,15 @@ impl Needs {
         .with_forgejo(glab_env.clone())
         .with_bitbucket(glab_env.clone(), Arc::clone(&settings))
         .with_azure(glab_env.clone())
+        .with_origin(origin)
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))
         .with_notices(Arc::clone(&notices))
-        .with_kept(kept)
+        .with_kept(Arc::clone(&kept))
         .with_store(self.store.get().as_ref().clone());
+        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock);
+        let summaries = summaries.with_readings(listing.readings()).with_kept(kept);
+        let summaries = Arc::new(summaries);
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(
             github.clone(),
@@ -1098,6 +1104,9 @@ impl PullRequestActions for Shared {
                 if let Some(read) = self.0.listing.asked_azure_summary(&input).await {
                     return read;
                 }
+                if let Some(read) = self.0.listing.asked_origin_summary(&input).await {
+                    return read;
+                }
                 let reference: PullRequestRef = serde_json::from_value(input)
                     .map_err(|error| operation_failed(method, &error.to_string()))?;
                 let read = self.0.summaries.summary(&reference, true).await;
@@ -1276,6 +1285,14 @@ fn register_methods(app: &mut Registry, services: &Shared) {
                 return read.map_err(|failure| RpcError::Fail(failure.wire()));
             }
             if let Some(read) = shared.0.listing.asked_azure_summary(&request.payload).await {
+                return read.map_err(RpcError::Fail);
+            }
+            if let Some(read) = shared
+                .0
+                .listing
+                .asked_origin_summary(&request.payload)
+                .await
+            {
                 return read.map_err(RpcError::Fail);
             }
             let read = shared.0.summaries.summary(&reference, true).await;
@@ -1772,13 +1789,16 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
         app.provides::<dyn ForgeEnvironment>(Arc::new(services.clone()));
         register_methods(app, &services);
-        // The list, a pull request, its conversation and diff, and acting on
-        // it are built; what the other names stand for is not.
+        // What a client that sees each name asks or sends is built here.
         app.slot::<EnvironmentCapabilities>().announce(&[
             "pullRequests",
             "pullRequestChecks",
             "linkedThreadRefreshes",
+            // The one link of a thread, sent with `thread.metadata.update`.
+            "threadPullRequestLinking",
             "threadPullRequestWatch",
+            "threadPullRequests",
+            "pullRequestStackActions",
         ]);
         let reads = app.wants::<dyn Reads>();
         app.reactor(Arc::new(Follow {

@@ -54,6 +54,11 @@ pub(crate) struct Held {
     pub heard: i64,
     /// The silence of the commands is counted from here.
     quiet_since: i64,
+    /// The agent said during the turn that it works, so that its saying it is
+    /// idle ends the turn (`workAccepted`).
+    pub work_accepted: bool,
+    /// A turn the agent asked for, with no prompt, which only that can end.
+    pub awaits_idle: bool,
     /// The commands that are no longer waited for; they run on.
     pub given_up: HashSet<String>,
     /// The watch over a silent prompt.
@@ -579,6 +584,7 @@ impl State {
         turn.is_some_and(|turn| !self.requests.is_empty() || turn.has_working_subagents())
             || !self.background.wake.is_empty()
             || self.background.asked.is_some()
+            || !self.carried.is_empty()
             || self.runs_left()
     }
 
@@ -1178,6 +1184,10 @@ impl Shared {
     /// fail it (`handleRuntimeTerminationAtGeneration`).
     pub(super) fn fails_held(state: &mut State, flavor: &SharedFlavor) -> bool {
         let holds = state.holds(flavor);
+        let waits = |turn: &Turn| turn.held.awaits_idle && !turn.interrupted;
+        if state.turn.as_ref().is_some_and(waits) {
+            return true;
+        }
         flavor.works_after_prompt()
             && state.turn.as_ref().is_some_and(|turn| {
                 let cancelled = turn.held.settled == Some(Ending::Cancelled) && !turn.interrupted;

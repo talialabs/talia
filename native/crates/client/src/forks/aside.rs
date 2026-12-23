@@ -93,6 +93,16 @@ pub fn machine(environment: &str, name: &str) -> (String, Value) {
     (link, record)
 }
 
+/// The record of a thread's chip (`threadContextRecord`): the thread and the machine it is on.
+#[must_use]
+pub fn thread(environment: &str, thread: &str, title: &str) -> Value {
+    let label = label(title);
+    json!({
+        "version": 1, "kind": "thread", "contextId": context_id(thread), "label": label,
+        "environmentId": environment, "threadId": thread, "title": label,
+    })
+}
+
 /// The `context` of a message whose words link to threads that `known` names by their ids.
 #[must_use]
 pub fn context<'a>(
@@ -108,14 +118,10 @@ pub fn context<'a>(
         if records.iter().any(|record| record["contextId"] == one.id) {
             continue;
         }
-        let Some(thread) = known.clone().find(|thread| context_id(thread) == one.id) else {
+        let Some(found) = known.clone().find(|found| context_id(found) == one.id) else {
             continue;
         };
-        let label = label(one.label);
-        records.push(json!({
-            "version": 1, "kind": "thread", "contextId": one.id, "label": label,
-            "environmentId": environment, "threadId": thread, "title": label,
-        }));
+        records.push(thread(environment, found, one.label));
     }
     (!records.is_empty()).then(|| json!({"version": 1, "records": records}))
 }

@@ -217,8 +217,12 @@ fn typed(app: &mut App, _: &mut Tx) {
     let paired: Vec<(String, String)> = (app.machines.known.iter())
         .map(|one| (one.environment_id.clone(), one.label.clone()))
         .collect();
+    let elsewhere = (app.machines.every_parked_by_id())
+        .map(|(id, other)| (id.to_owned(), other.view.shell.threads.clone()))
+        .collect();
     if let Some(main) = app.main_mut() {
         main.places.mentions.paired = paired;
+        main.places.mentions.elsewhere = elsewhere;
         // Only the person's own keys and pointer come here: what the app writes does not.
         main.touched_field();
         main.chips_for_links();
@@ -371,7 +375,8 @@ fn takes_text(main: &Main) -> bool {
 fn action(look: &Look, main: &Main, now: Millis) -> El {
     // While a question is asked, its own buttons answer; the round one still stops the turn.
     let editing = main.editing_queued().is_some();
-    let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty());
+    let coming = main.thread_id().is_some_and(|id| main.is_awaited(id));
+    let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty() || coming);
     let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     if main.is_running() && connected && !has_text && !editing {

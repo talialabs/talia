@@ -193,6 +193,10 @@ function importedSandbox(root) {
 
 const root = createRoot();
 const others = [];
+/** Servers that ended though nobody stopped them, not yet reported. */
+const deaths = [];
+const onDeath = (server) => deaths.push(server);
+const lastLines = (server) => server.tail().replace(/^/gm, "        | ");
 let forgetClaude;
 let browser;
 let server;
@@ -221,7 +225,7 @@ try {
   sandbox.env.T3CODE_FEATURE_FLAGS = "home_widgets";
   if (real) forgetClaude = useRealClaude(sandbox);
   const port = await freePort();
-  server = await startServer({ command, upstream, sandbox, port });
+  server = await startServer({ command, upstream, sandbox, port, onDeath });
   const { origin } = server;
 
   browser = await chromium.launch({
@@ -326,7 +330,7 @@ try {
       // `start` is what a person types: unlike `serve` it takes up the folder it is started in.
       const typed = start ? command.replace(" serve ", " start --no-browser ") : command;
       const line = typed.replace("--host 127.0.0.1", `--host ${host}`);
-      const at = { command: line, upstream, sandbox: its, port: itsPort };
+      const at = { command: line, upstream, sandbox: its, port: itsPort, onDeath };
       let other = await startServer(at);
       others.push(other);
       const restart = async () => {
@@ -336,9 +340,11 @@ try {
       };
       return { ...other, sandbox: its, restart };
     },
-    restart: async () => {
+    /** `whileDown` runs when the server has stopped and before it starts again. */
+    restart: async (whileDown) => {
       await server.stop();
-      server = await startServer({ command, upstream, sandbox, port });
+      whileDown?.();
+      server = await startServer({ command, upstream, sandbox, port, onDeath });
     },
   };
   const small = width < 640;
@@ -364,18 +370,34 @@ try {
       // Enough lines that an assertion still names what it found: a step that passes the
       // second time leaves no other trace of why it failed.
       console.log(`FAIL  ${step.name}  (${place})\n      ${error.message.split("\n").slice(0, 20).join("\n      ")}`);
+      // Whether the step failed because there is no server any more.
+      const state = server.ended() ? `ended by itself: ${server.ended()}` : "still runs";
+      console.log(`      the server ${state}; its last lines:\n${lastLines(server)}`);
       // What a locator could have found instead.
       detail(await walk.page.locator("body").ariaSnapshot().catch(() => ""));
       await shoot(`FAILED-${step.name.replaceAll(/\W+/g, "-")}`).catch(() => {});
       // What the step left open must not stand in the way of the next one.
       await walk.page.goto(origin).catch(() => {});
     }
+    reportDeaths(step.name);
   }
 } catch (error) {
   failed.push("start");
   detail(error.stack);
   console.log(`FAIL  the walk itself: ${error.message}`);
 }
+
+/**
+ * A server that ends by itself fails the walk, whatever its steps say: `DIED`
+ * keeps `scripts/ci-walk.sh` from passing it on a second try.
+ */
+function reportDeaths(during) {
+  for (const dead of deaths.splice(0)) {
+    failed.push("the server ended by itself");
+    console.log(`DIED  the server, during ${during}: ${dead.ended()}; its last lines:\n${lastLines(dead)}`);
+  }
+}
+reportDeaths("the walk");
 
 const guardLog = join(root, "web", "real-claude.log");
 if (real && existsSync(guardLog)) {

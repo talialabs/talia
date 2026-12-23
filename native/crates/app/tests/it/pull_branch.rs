@@ -3,11 +3,11 @@
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native::issues_scenes;
 use talia_native::app::pull_branch::Drawn;
+use talia_native::issues_scenes;
 use talia_native::pull_branch_scenes::{armed, behind};
-use talia_native::scenes::NOW;
 use talia_native::pull_review_scenes::talk_activity;
+use talia_native::scenes::NOW;
 use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal};
 
 use crate::pulls::{asked, press, says};
@@ -96,7 +96,10 @@ fn the_page_says_how_far_behind_it_is_and_updates_once() {
     let mut runtime = timed("pull-branch");
     assert!(says(&runtime, "3 commits behind"));
     reach(&mut runtime, "pull-update:rebase");
-    assert!(says(&runtime, "This rewrites branch history and may restart checks."));
+    assert!(says(
+        &runtime,
+        "This rewrites branch history and may restart checks."
+    ));
     assert!(sent(&runtime).is_empty());
     pass(&mut runtime, 500);
     reach(&mut runtime, "pull-update:rebase");
@@ -155,7 +158,10 @@ fn auto_merge_takes_a_second_press_and_names_the_head() {
     pass(&mut runtime, 100);
     reach(&mut runtime, "pull-auto");
     assert!(sent(&runtime).is_empty());
-    assert!(says(&runtime, "This may merge it immediately. 1 of 1 checks running."));
+    assert!(says(
+        &runtime,
+        "This may merge it immediately. 1 of 1 checks running."
+    ));
     pass(&mut runtime, 500);
     reach(&mut runtime, "pull-auto");
     // Read again first, as a merge is.
@@ -284,7 +290,10 @@ fn a_layer_of_a_stack_is_not_armed_and_its_rebase_says_what_stays() {
     stacked(&mut runtime, behind(), true);
     assert!(runtime.find("pull-auto").is_none());
     reach(&mut runtime, "pull-update:rebase");
-    assert!(says(&runtime, "The layers above it stay on the old commits."));
+    assert!(says(
+        &runtime,
+        "The layers above it stay on the old commits."
+    ));
 }
 
 #[test]

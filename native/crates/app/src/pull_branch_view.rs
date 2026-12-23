@@ -159,7 +159,11 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
         .build(&look.kit)
         .key(if off { "pull-auto-off" } else { "pull-auto" });
     // Only the button that asks: the rebase's question must survive this one.
-    let button = if off { button } else { ends_question(button, "enable-auto-merge") };
+    let button = if off {
+        button
+    } else {
+        ends_question(button, "enable-auto-merge")
+    };
     let button = match named {
         Some(named) => button.label(named),
         None => button,
