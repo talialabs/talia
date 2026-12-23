@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::providers::Reference;
 use crate::settings::UPDATE;
+use crate::trackers_rules::{self, Found};
 use crate::{Call, Refusal};
 
 pub const DISCOVER: &str = "server.discoverSourceControl";
@@ -240,14 +241,6 @@ pub enum State {
     Off,
 }
 
-/// One login a host's tool holds.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Login {
-    pub host: String,
-    pub account: String,
-    pub authenticated: bool,
-}
-
 /// One version control tool or hosting provider as the server found it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Tool {
@@ -257,7 +250,7 @@ pub struct Tool {
     pub version: Option<String>,
     pub chip: (&'static str, State),
     pub summary: String,
-    pub logins: Vec<Login>,
+    pub logins: Vec<Found>,
 }
 
 impl Tool {
@@ -284,14 +277,17 @@ impl Tool {
         };
         let executable = item["executable"].as_str();
         let hint = text("installHint");
-        let logins: Vec<Login> = auth["accounts"]
+        let logins: Vec<Found> = auth["accounts"]
             .as_array()
             .into_iter()
             .flatten()
-            .map(|one| Login {
+            .map(|one| Found {
                 host: one["host"].as_str().unwrap_or_default().to_owned(),
                 account: one["account"].as_str().unwrap_or_default().to_owned(),
+                active: one["active"] == true,
                 authenticated: one["authenticated"] == true,
+                error: one["error"].as_str().map(str::to_owned),
+                variable: one["environmentVariable"].as_str().map(str::to_owned),
             })
             .collect();
         let detail = option(&auth["detail"]);
@@ -375,6 +371,11 @@ pub struct Account {
     pub values: Vec<(String, String)>,
     /// How many projects read their issues through this account.
     pub projects: usize,
+    /// What a project can be bound to, as key and name, and what the tracker calls one.
+    pub scopes: Vec<(String, String)>,
+    pub scope_noun: String,
+    /// The scopes each bound project reads through this account.
+    pub bound: Vec<(String, Vec<String>)>,
 }
 
 impl Account {
@@ -406,6 +407,14 @@ impl Account {
                 .filter_map(|(key, value)| Some((key.clone(), text(value)?)))
                 .collect(),
             projects: 0,
+            scopes: one["scopes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|scope| Some((text(&scope["key"])?, text(&scope["name"])?)))
+                .collect(),
+            scope_noun: text(&one["scopeNoun"]).unwrap_or_else(|| "scope".to_owned()),
+            bound: Vec::new(),
         }
     }
 
@@ -417,6 +426,13 @@ impl Account {
             self.tracker,
             self.id.as_deref().unwrap_or_default()
         )
+    }
+
+    /// The scopes this account has `project` read.
+    #[must_use]
+    pub fn bound_scopes(&self, project: &str) -> Vec<String> {
+        let found = self.bound.iter().find(|(id, _)| id == project);
+        found.map_or_else(Vec::new, |(_, scopes)| scopes.clone())
     }
 
     /// The line under the tracker's name.
@@ -446,6 +462,7 @@ impl Account {
 pub fn accounts(answer: &Value) -> Option<Vec<Account>> {
     let part = |name: &str| answer[name].as_array().into_iter().flatten();
     answer["trackers"].as_array()?;
+    let bindings = trackers_rules::bindings(answer);
     let all = part("trackers")
         .flat_map(|first| {
             let added = part("accounts").filter(move |one| one["tracker"] == first["tracker"]);
@@ -453,14 +470,15 @@ pub fn accounts(answer: &Value) -> Option<Vec<Account>> {
         })
         .map(|one| {
             let mut account = Account::read(one);
-            account.projects = ["bindings", "accountBindings"]
+            let (tracker, id) = (account.tracker.as_str(), account.id.as_deref());
+            account.bound = bindings
                 .iter()
-                .flat_map(|part| answer[*part].as_object().into_iter().flatten())
-                .filter(|(_, binding)| {
-                    binding["tracker"] == account.tracker.as_str()
-                        && binding["accountId"].as_str() == account.id.as_deref()
+                .filter_map(|(project, binding)| {
+                    let scopes = trackers_rules::bound(tracker, id, Some(binding));
+                    (!scopes.is_empty()).then(|| (project.clone(), scopes))
                 })
-                .count();
+                .collect();
+            account.projects = account.bound.len();
             account
         })
         .collect();

@@ -213,7 +213,7 @@ impl Main {
     }
 
     /// What a tab needs is asked for again, also where it was on the screen already.
-    fn look_at_surface(&mut self, thread: &str, surface: &Surface) {
+    pub(super) fn look_at_surface(&mut self, thread: &str, surface: &Surface) {
         if let Some(pane) = self.pane_showing(thread, &surface.id()) {
             self.in_pane(pane, Self::follow_surface);
         }

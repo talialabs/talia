@@ -182,6 +182,16 @@ pub fn screen(app: &mut App, dark: bool) {
     );
 }
 
+/// The same, floated over the conversation.
+pub fn floating(app: &mut App, dark: bool) {
+    screen(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    if let Some(Surface::Device(Some(tab))) = main.surface() {
+        let tab = tab.clone();
+        main.float_device(tab);
+    }
+}
+
 /// The same, its video given up: screenshots, and the line that says why.
 pub fn slow(app: &mut App, dark: bool) {
     screen(app, dark);

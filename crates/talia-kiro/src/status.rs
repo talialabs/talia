@@ -297,7 +297,11 @@ impl Status {
             "auth": found.auth,
             "setup": {"canAuthenticate": false, "canInstall": false},
             "models": offered,
-            "slashCommands": [],
+            // `/compact` runs `_kiro/session/compact`.
+            "slashCommands": [{
+                "name": "compact",
+                "description": "Summarize the conversation and reduce context usage",
+            }],
             "skills": [],
             "versionAdvisory": {
                 "status": "unknown",

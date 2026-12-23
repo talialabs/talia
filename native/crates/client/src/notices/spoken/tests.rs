@@ -64,7 +64,8 @@ fn other_threads_are_said_as_the_web_app_says_them() {
                     snoozed: thread["snoozed"] == true,
                 })
                 .collect();
-            let (next, said) = others(&memory, &threads, step["open"].as_str());
+            let shown: Vec<&str> = step["open"].as_str().into_iter().collect();
+            let (next, said) = others(&memory, &threads, &shown);
             memory = next;
             assert_eq!(
                 said.as_deref(),
@@ -79,7 +80,11 @@ fn other_threads_are_said_as_the_web_app_says_them() {
 fn the_window_is_named_as_the_web_app_names_it() {
     let all = expected();
     for case in all["titles"].as_array().expect("titles") {
-        let title = window_title("talia", case["project"].as_str(), case["thread"].as_str());
+        let reader = case
+            .get("screenReader")
+            .map(|reader| reader["threadStatus"].as_str());
+        let project = case["project"].as_str();
+        let title = window_title("talia", project, case["thread"].as_str(), reader);
         assert_eq!(title, case["title"].as_str().expect("a title"), "{case}");
     }
 }
