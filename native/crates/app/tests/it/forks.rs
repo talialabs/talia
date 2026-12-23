@@ -178,7 +178,9 @@ fn a_thread_is_forked_on_the_real_server() {
     // Back through the card, and what the fork did goes to the source.
     runtime.click(&format!("relative-{fork}"));
     until(&mut runtime, "the fork and its button", |runtime| {
-        open(runtime, &fork) && answers(runtime).len() == 2 && runtime.find("merge-back").is_some()
+        let lineage = runtime.state.main().and_then(|main| main.lineage());
+        let merge = lineage.and_then(|section| section.merge);
+        open(runtime, &fork) && answers(runtime).len() == 2 && merge.is_some_and(|one| one.ready)
     });
     runtime.click("merge-back");
     until(&mut runtime, "merged back", |runtime| open(runtime, "one"));
