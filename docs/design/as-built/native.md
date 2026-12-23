@@ -1214,6 +1214,17 @@ A session without `access:write` gets a line.
 Not built: picking a machine that is already known, a code minted on a connected machine, and "use
 the existing link". The address and the code are typed by hand.
 
+## The row of tabs
+
+`app/src/strip_view.rs` and `app/strip.rs`, as the web app's `PaneTabs.tsx`. The row of each pane
+scrolls with the wheel and the trackpad; the "+" stands after it, always in sight.
+
+- The shown tab comes into sight when it changes, and when it or the row gets another width.
+  A row that was scrolled away by hand stays there until then.
+- A button lies over an end that hides something. It hands wheel and drag on to the row
+  (`wheel_scrolls`): without that, a tab held over it did not move the row.
+- Scroll requests name a tab, not the row: `tabs` is a key that every pane has.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`. Usage and the settings lie over the window.

@@ -16,7 +16,7 @@ use crate::threads::{asked, choose};
 use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
 
-type Point = [f32; 2];
+pub(crate) type Point = [f32; 2];
 
 /// What a tab shows: the thread's id, "file:" and its path, or "new".
 fn shows(tab: &Tab) -> String {
@@ -29,7 +29,7 @@ fn shows(tab: &Tab) -> String {
 
 /// All panes: columns are parted by "|" and panes by "/", the shown tab has a star, and the pane
 /// with the keyboard an exclamation mark.
-fn order(runtime: &Runtime<App>) -> String {
+pub(crate) fn order(runtime: &Runtime<App>) -> String {
     let main = main_of(runtime);
     let front = main.pane();
     let pane = |id| {
@@ -60,7 +60,7 @@ fn frames(runtime: &Runtime<App>) -> Vec<PaneFrame> {
 }
 
 /// The pane with a thread's tab, that tab's id, and where it is drawn.
-fn tab(runtime: &Runtime<App>, thread: &str) -> (PaneFrame, String, Frame) {
+pub(crate) fn tab(runtime: &Runtime<App>, thread: &str) -> (PaneFrame, String, Frame) {
     let main = main_of(runtime);
     let ids = main.panes().into_iter().flat_map(|id| {
         let tabs = main.with_pane(id, |main| {
@@ -81,19 +81,19 @@ fn tab(runtime: &Runtime<App>, thread: &str) -> (PaneFrame, String, Frame) {
 }
 
 /// A point of a frame, in shares of its sides.
-fn within(frame: Frame, across: f64, down: f64) -> Point {
+pub(crate) fn within(frame: Frame, across: f64, down: f64) -> Point {
     let x = frame.left + (frame.right - frame.left) * across;
     let y = frame.top + (frame.bottom - frame.top) * down;
     [x as f32, y as f32]
 }
 
-fn on_tab(runtime: &Runtime<App>, thread: &str) -> Point {
+pub(crate) fn on_tab(runtime: &Runtime<App>, thread: &str) -> Point {
     // Beside the sign, which is the cross.
     within(tab(runtime, thread).2, 0.6, 0.5)
 }
 
 /// The middle of the element at this path.
-fn on(runtime: &Runtime<App>, path: &str) -> Point {
+pub(crate) fn on(runtime: &Runtime<App>, path: &str) -> Point {
     let elements = runtime.elements();
     let found = elements.iter().find(|one| one.path.ends_with(path));
     let [x, y, w, h] = found.unwrap_or_else(|| panic!("no {path}")).rect;
@@ -109,7 +109,7 @@ fn on_in(runtime: &Runtime<App>, inside: &str, path: &str) -> Point {
     [x + w / 2.0, y + h / 2.0]
 }
 
-fn hold(runtime: &mut Runtime<App>, from: Point, to: Point) {
+pub(crate) fn hold(runtime: &mut Runtime<App>, from: Point, to: Point) {
     runtime.pointer_move(from[0], from[1]);
     runtime.pointer_down(from[0], from[1]);
     settle(runtime);
@@ -120,7 +120,7 @@ fn hold(runtime: &mut Runtime<App>, from: Point, to: Point) {
     }
 }
 
-fn drag(runtime: &mut Runtime<App>, from: Point, to: Point) {
+pub(crate) fn drag(runtime: &mut Runtime<App>, from: Point, to: Point) {
     hold(runtime, from, to);
     runtime.pointer_up(to[0], to[1]);
     settle(runtime);
