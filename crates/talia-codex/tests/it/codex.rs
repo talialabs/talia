@@ -30,6 +30,9 @@ impl Control for Process {
     async fn wait(&self) -> ExitStatus {
         std::future::pending().await
     }
+    fn gone(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(std::future::pending())
+    }
     async fn stderr_tail(&self) -> String {
         String::new()
     }

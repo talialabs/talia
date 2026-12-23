@@ -30,6 +30,7 @@ use std::time::Duration;
 
 use indexmap::IndexMap;
 use serde_json::Value;
+use talia_agent_scope::AgentScopes;
 use talia_claude_cli::{Command, Spawner};
 use talia_model::*;
 use talia_prims::Random;
@@ -59,6 +60,8 @@ pub struct Host {
     pub attachments_dir: PathBuf,
     pub mcp: Arc<McpSessions>,
     pub continuations: Arc<Continuations>,
+    /// Where the agents run with a limit on their memory, if that is turned on.
+    pub scopes: AgentScopes,
 }
 
 /// An instance of an agent (`makeAcpAdapter`).
@@ -243,8 +246,9 @@ impl<F: FnOnce()> Drop for Undo<F> {
     }
 }
 
-/// The session as its agent sees it.
-struct Ear(Weak<Shared>);
+/// The session as its agent sees it, and the agent's own command: the runtime
+/// is started with one that may have a scope around it.
+struct Ear(Weak<Shared>, Command);
 
 impl Listener for Ear {
     fn sign_in_method(&self, configured: &str, initialized: &Value) -> String {
@@ -257,9 +261,9 @@ impl Listener for Ear {
         }
     }
 
-    fn refusal(&self, initialized: &Value, command: &Command) -> Option<String> {
+    fn refusal(&self, initialized: &Value, _started: &Command) -> Option<String> {
         let shared = self.0.upgrade()?;
-        shared.adapter.flavor.refusal(initialized, command)
+        shared.adapter.flavor.refusal(initialized, &self.1)
     }
 
     fn update(&self, runtime: &Arc<Runtime>, mut params: Object) -> Option<Later> {

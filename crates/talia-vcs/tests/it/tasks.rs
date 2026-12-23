@@ -429,6 +429,16 @@ async fn what_somebody_put_beside_the_worktrees_stays() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn an_undo_where_the_project_lays_its_folder_out() -> Result<()> {
+    plays("an undo where the project lays its folder out by a command").await
+}
+
+#[tokio::test]
+async fn an_undo_after_an_ignored_dependency_was_replaced_by_its_own_clone() -> Result<()> {
+    plays("an undo after an ignored dependency was replaced by its own clone").await
+}
+
 /// Only then the files that an earlier attempt of the undo put back are gone.
 #[tokio::test]
 async fn an_undo_knows_whether_the_threads_own_checkout_is_gone() -> Result<()> {
