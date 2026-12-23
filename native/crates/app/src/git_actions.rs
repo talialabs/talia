@@ -738,8 +738,9 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
                 main.close_commit_dialog();
             }
         })
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let sends = event.key == Key::Enter && (event.mods.cmd || event.mods.ctrl);
+        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let chord = event.mods.cmd || event.mods.ctrl;
+            let sends = event.key == Key::Enter && chord && !tx.key_repeat();
             let Some(main) = app.main_mut().filter(|_| sends) else {
                 return false;
             };

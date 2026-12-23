@@ -10,6 +10,7 @@ use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::opened::opened_in_pane;
 
 pub fn lines(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let lines = [
@@ -203,13 +204,16 @@ fn branch(look: &Look, main: &Main) -> Option<El> {
         let title = format!("Switch to {}?", branches.thread);
         let more = "You have uncommitted changes. They'll carry over to the other branch, or \
                     block the switch if they conflict.";
+        let cancel = button(look, "cancel-switch", "Cancel", true, |main, _| {
+            main.keep_branch();
+        });
+        // "Cancel" stands at the end, where "Restore branch" was pressed, so that the second
+        // press of a double click says no; and it has the keyboard, for the same with a key.
         let ends = vec![
-            button(look, "cancel-switch", "Cancel", true, |main, _| {
-                main.keep_branch();
-            }),
             button(look, "confirm-switch", "Switch branch", true, |main, _| {
                 main.restore_branch(true);
             }),
+            opened_in_pane(cancel.press_on_return(), "cancel-switch"),
         ];
         return Some(line(
             look,

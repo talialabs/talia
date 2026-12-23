@@ -14,6 +14,7 @@ use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
 use crate::app::{App, Main, Screen, handoff_request};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::opened::opened_in_pane;
 use crate::rows::{self, Shown};
 use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
 
@@ -279,6 +280,8 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
         .pt(8.0)
         .gap(6.0)
         .items_center();
+    // It has the keyboard, so that a second press of the key that asked says no.
+    let keep = opened_in_pane(keep.press_on_return(), "keep-side");
     Some(line.child(asked).child(keep).child(delete))
 }
 

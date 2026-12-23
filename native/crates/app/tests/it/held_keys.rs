@@ -5,6 +5,7 @@
 use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use talia_native::app::App;
 
+use crate::appearance::click;
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -99,4 +100,115 @@ fn a_double_click_does_not_use_a_credit() {
         settle(&mut runtime);
         assert!(asked(&runtime) && sent(&runtime) == 0);
     }
+}
+
+/// Asks with the keyboard at `opener`, then presses the same key once more: the question has
+/// the keyboard on `no`, so it is gone and `yes` was never pressed.
+fn asks_and_says_no(runtime: &mut Runtime<App>, opener: &str, no: &str, yes: &str) {
+    for code in [SPACE, ENTER] {
+        tab_to(runtime, opener);
+        stroke(runtime, SPACE, false);
+        assert!(has_the_keyboard(runtime, no), "{no}");
+        stroke(runtime, code, true);
+        assert!(runtime.find(yes).is_some(), "{yes}");
+        stroke(runtime, code, false);
+        assert!(runtime.find(yes).is_none(), "{yes}");
+    }
+}
+
+fn commands(runtime: &Runtime<App>) -> usize {
+    let changes = |one: &&talia_native_client::Action| {
+        !matches!(one, talia_native_client::Action::Call { call, .. }
+            if call.method.contains("get") || call.method.contains("list"))
+    };
+    actions(runtime).iter().filter(changes).count()
+}
+
+#[test]
+fn a_second_key_does_not_switch_the_branch() {
+    let mut runtime = scene("banners");
+    let before = commands(&runtime);
+    asks_and_says_no(
+        &mut runtime,
+        "restore-branch",
+        "cancel-switch",
+        "confirm-switch",
+    );
+    assert_eq!(commands(&runtime), before);
+}
+
+#[test]
+fn a_double_click_does_not_switch_the_branch() {
+    let mut runtime = scene("banners");
+    let before = commands(&runtime);
+    let (x, y) = runtime.find("restore-branch").expect("the button");
+    for _ in 0..2 {
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(&mut runtime);
+    }
+    assert_eq!(commands(&runtime), before);
+}
+
+#[test]
+fn a_second_key_does_not_delete_a_side_chat() {
+    let mut runtime = crate::forks::side_faults::side_scene("tools");
+    let before = commands(&runtime);
+    asks_and_says_no(
+        &mut runtime,
+        "delete-side",
+        "keep-side",
+        "delete-side-confirm",
+    );
+    assert_eq!(commands(&runtime), before);
+}
+
+#[test]
+fn a_second_key_does_not_remove_a_machine() {
+    let mut runtime = scene("environments");
+    if runtime.find("environment-list").is_none() {
+        click(&mut runtime, "environments");
+    }
+    let elements = runtime.elements();
+    let opener = elements.iter().find_map(|one| {
+        let last = one.path.rsplit('/').next().unwrap_or_default();
+        last.starts_with("remove-environment:")
+            .then(|| last.to_owned())
+    });
+    let opener = opener.expect("a machine that can go");
+    asks_and_says_no(&mut runtime, &opener, "remove-cancel", "remove-confirm");
+    assert!(runtime.find(&opener).is_some());
+}
+
+#[test]
+fn a_second_key_does_not_remove_a_theme() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-bring");
+    click(&mut runtime, "theme-pasted");
+    let file = r##"{"version":1,"name":"Sea","appearance":"dark","colors":{"canvas":"#001020"}}"##;
+    for letter in file.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "theme-add");
+    asks_and_says_no(
+        &mut runtime,
+        "theme-remove-sea",
+        "theme-remove-no-sea",
+        "theme-remove-yes-sea",
+    );
+    assert!(runtime.find("theme-remove-sea").is_some());
+}
+
+#[test]
+fn a_held_return_does_not_answer_a_workflows_question() {
+    let mut runtime = scene("workflows");
+    click(&mut runtime, "workflows-needs-you");
+    runtime.key(KeyEvent::from(Key::Text("1".into())));
+    settle(&mut runtime);
+    let before = actions(&runtime).len();
+    stroke(&mut runtime, ENTER, true);
+    assert_eq!(actions(&runtime).len(), before);
+    stroke(&mut runtime, ENTER, false);
+    assert!(actions(&runtime).len() > before);
 }
