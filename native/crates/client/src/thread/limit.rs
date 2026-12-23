@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::latest::{at_work, kept_limited, listed};
+use super::latest::{at_work, kept_limited, latest_executed, listed};
 use super::{Entry, Kind};
 use crate::forks::Session;
 use crate::time::{Millis, millis};
@@ -25,6 +25,8 @@ static PROVIDER_LIMIT_NOTICE: LazyLock<Option<Regex>> = LazyLock::new(|| {
 #[derive(Clone, Debug)]
 pub(super) struct Refusal {
     limit: bool,
+    /// The folder the turn was to run in is gone, so the provider never saw the message.
+    no_workspace: bool,
     message: String,
     updated: Option<Millis>,
 }
@@ -34,6 +36,7 @@ impl Refusal {
         (item.kind == "error" && item.status == "failed").then(|| {
             Box::new(Self {
                 limit: item.failure["class"] == "usage_limit",
+                no_workspace: item.failure["code"] == "t3_workspace_missing",
                 message: item.failure["message"]
                     .as_str()
                     .unwrap_or_default()
@@ -82,6 +85,37 @@ fn stopped<'a>(runs: &'a [Run], entries: &[Entry], said: Option<&str>) -> Option
     listed(runs).filter(|run| limited(run))
 }
 
+/// The run that stopped last, if it may be gone on with (`deriveResumableRunId`, but for what the
+/// provider can do): a stopped one; a failed one whose folder was missing; or one a usage limit
+/// ended, while the thread still stands at it.
+pub(super) fn stopped_short<'a>(
+    runs: &'a [Run],
+    entries: &[Entry],
+    sessions: &[Session],
+    instance: &str,
+) -> Option<&'a Run> {
+    let run = latest_executed(runs)?;
+    if run.status == "interrupted" {
+        return Some(run);
+    }
+    let (_, refusal) = failure(run, entries)?;
+    if refusal.no_workspace {
+        return Some(run);
+    }
+    let said = said(sessions, instance);
+    let limited = |run: &Run| limited(run, entries, said);
+    let presented = kept_limited(runs, limited).or_else(|| listed(runs));
+    (refusal.limit && presented.is_some_and(limited)).then_some(run)
+}
+
+/// What the thread's session last said went wrong.
+fn said<'a>(sessions: &'a [Session], instance: &str) -> Option<&'a str> {
+    let session = sessions
+        .iter()
+        .rfind(|session| session.provider_instance_id == instance);
+    session.and_then(|session| session.last_error.as_deref())
+}
+
 /// The run the thread stands at a usage limit with, and the ids of the items that are not shown.
 pub(super) fn repeats(
     runs: &[Run],
@@ -90,11 +124,7 @@ pub(super) fn repeats(
     instance: &str,
 ) -> (Option<String>, HashSet<String>) {
     let mut hidden = HashSet::new();
-    let session = sessions
-        .iter()
-        .rfind(|session| session.provider_instance_id == instance);
-    let said = session.and_then(|session| session.last_error.as_deref());
-    let Some(run) = stopped(runs, entries, said) else {
+    let Some(run) = stopped(runs, entries, said(sessions, instance)) else {
         return (None, hidden);
     };
     let limited = Some(run.id.clone());

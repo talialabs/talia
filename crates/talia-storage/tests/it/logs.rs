@@ -141,7 +141,7 @@ async fn a_linked_folder_of_logs_is_not_entered() -> Result<()> {
     thread(&server, "thread:gone", None, true).await?;
     server.sh(
         "mkdir -p elsewhere $STATE/logs; echo x > elsewhere/events.thread-gone.log; \
-         touch -d '9 days ago' elsewhere/events.thread-gone.log; \
+         touch -t $(date -v-9d +%Y%m%d%H%M 2>/dev/null || date -d '9 days ago' +%Y%m%d%H%M) elsewhere/events.thread-gone.log; \
          ln -s $PWD/elsewhere $STATE/logs/provider",
     )?;
     assert_eq!(server.outcomes().await?["logs"], "kept: No expired files");

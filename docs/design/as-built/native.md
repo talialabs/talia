@@ -13,6 +13,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
 | Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
+| Resume thread | the button beside an empty field, and Return in it, after a stop, a failure or with a held queue; not in the side chat's field | `client/src/thread/continuation.rs`, `app/src/app/continuation.rs` |
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
 | Project actions | the settings' list (`resolveProjectScripts`), saved with `server.updateSettings`; `t3.json` offers; run with `terminal.open`, `write`, `attach` | `client/src/places/actions.rs`, `client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
@@ -1646,6 +1647,12 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   over a new connection, another failure after 2, 4, 8, 16 and 32 s and then no
   more. Before (finding 284) a login that may only read sent it some sixty times
   a second.
+- The same elsewhere: the streams of terminals, preview events and devices are
+  `Follow::retrying` (a server's failure waits longer each time, up to 30 s), and
+  one that is refused is not followed again over this connection
+  (`Main::after_reconnect`). A refused list of preview tabs, machine load or
+  session check is not asked for again with every change of the view. What never reached the
+  server was not refused (`Main::ended_with`): it is asked for again as before.
 
 ## One list for all servers
 
@@ -4190,3 +4197,16 @@ Labs, under "Workflows" while that is on: how many skipped runs a workflow keeps
 is for several environments chosen at once, which this app's settings do not do.
 
 A settings row lets its control go under the words when they would get less than 160 points (the web app stacks a row under 26rem); before, the words were squeezed to a sliver and drawn over.
+
+## The stack a screen needs
+
+Drawing a screen and doing what a press says is deep. "Connect" on the pairing screen needs between
+2.25 and 2.5 MB without optimisations. In a release build every control of every scene was pressed
+with 2 MB and none overflowed; with 1 MB "Connect" and the scene `html-page` do.
+
+The app draws and answers on its main thread, which has 8 MB on macOS (from Apple's documentation, not
+measured) and on Linux (`ulimit -s`, the usual setting). A test runs on a thread of its own, which Rust gives 2 MB: so
+`native/.cargo/config.toml` gives the threads of tests 8 MB (`RUST_MIN_STACK`), and the walk its own
+the same. That also gives 8 MB to the threads the app starts for itself, such as a connection's,
+while they have 2 MB in the released app: a test does not show an overflow there, and the measurement
+above says nothing about them, as a scene starts none that talk to a server.

@@ -14,7 +14,7 @@ use talia_pull_requests::github::HostSettings;
 
 use crate::branch::git;
 use crate::fake::{Answer, Fake};
-use crate::forgejo::{program, replay};
+use crate::forgejo::{fj_folder, program, replay};
 
 /// Git as the server runs it, with `bin` before the machine's own.
 pub fn driver(home: &Path, bin: &Path) -> GitDriver {
@@ -686,7 +686,7 @@ async fn a_forgejo_publish_with_fj_and_gt_goes_to_fj_s_server() -> anyhow::Resul
     let repositories = with_gt(&fake, &home)?;
     let bare = to_push(&home)?;
     gt_on(&home, &[B], false, &bare)?;
-    let folder = home.join(".local/share/forgejo-cli");
+    let folder = fj_folder(&home);
     std::fs::create_dir_all(&folder)?;
     let keys = json!({ "hosts": { "a.example.test": { "type": "Application", "token": "x" } } });
     std::fs::write(folder.join("keys.json"), keys.to_string())?;
