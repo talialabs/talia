@@ -563,23 +563,17 @@ impl Main {
         let restored = rewind::restored_prompt(&message.text);
         if !restored.is_empty() {
             let open = self.thread_id() == Some(thread);
-            match &mut self.asking {
-                // The field answers a question: the message waits with what was written before.
-                Some(asking) if open => asking.kept = rewind::joined(&asking.kept, &restored),
-                // The field holds a queued message's words: it waits with the thread's own.
-                _ if open => {
-                    if let Some(kept) = self.kept_while_editing() {
-                        *kept = rewind::joined(kept, &restored);
-                    } else {
-                        // A quote in the message is a chip in the field again.
-                        let words = rewind::joined(&self.draft_words(), &restored);
-                        self.set_draft_words(&words);
-                    }
-                }
-                _ => {
-                    let draft = self.drafts.entry(thread.to_owned()).or_default();
-                    *draft = rewind::joined(draft, &restored);
-                }
+            if !open {
+                let draft = self.drafts.entry(thread.to_owned()).or_default();
+                *draft = rewind::joined(draft, &restored);
+            } else if let Some(kept) = self.words_aside_mut() {
+                // The field holds an answer or a queued message's words: it waits with the
+                // thread's own.
+                *kept = rewind::joined(kept, &restored);
+            } else {
+                // A quote in the message is a chip in the field again.
+                let words = rewind::joined(&self.draft_words(), &restored);
+                self.set_draft_words(&words);
             }
         }
         let mut pictures = Vec::new();

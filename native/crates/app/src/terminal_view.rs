@@ -236,19 +236,17 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
                 main.close_terminal_menu();
             }
         });
-    if offers.chat {
-        menu = menu.item(item(
-            "Add to chat",
-            offers.selected,
-            |main, tx, terminal| {
-                if main.terminal_add_to_chat(terminal) {
-                    // Of the thread's conversation, not of the pane with the terminal.
-                    main.focus_pane(main.panel_pane());
-                    composer::focus(main, tx);
-                }
-            },
-        ));
-    }
+    menu = menu.item(item(
+        "Add to chat",
+        offers.selected,
+        |main, tx, terminal| {
+            if main.terminal_add_to_chat(terminal) {
+                // Of the thread's conversation, not of the pane with the terminal.
+                main.focus_pane(main.panel_pane());
+                composer::focus(main, tx);
+            }
+        },
+    ));
     let copy = item("Copy", offers.selected, |main, tx, terminal| {
         if let Some(words) = main.terminal_selected(terminal) {
             tx.copy(words);

@@ -13,7 +13,7 @@ use crate::{enter, scene, settle};
 
 const LINE: &str = "const LIMIT: u32 = 900;";
 
-fn says(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let elements = runtime.elements();
     let found = |one: &&rune::ElementInfo| {
         one.label.as_deref() == Some(words) || one.text.as_deref() == Some(words)
@@ -61,7 +61,7 @@ fn plus(runtime: &mut Runtime<App>, words: &str) {
 }
 
 /// A comment on [`LINE`] that says `words`.
-fn comment(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn comment(runtime: &mut Runtime<App>, words: &str) {
     plus(runtime, LINE);
     enter_field(runtime, words);
     runtime.key(command_enter());

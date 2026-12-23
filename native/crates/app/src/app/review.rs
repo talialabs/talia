@@ -246,7 +246,8 @@ impl Main {
             &writing.excerpt,
             &writing.text.text,
         );
-        self.insert_chip(&record);
+        self.in_own_draft(|draft| insert_chip(draft, &record));
+        self.say_kept_aside();
         // The diff's tray counts the diff's own.
         if !writing.on_file() {
             let added = self.review.added.entry(writing.thread.clone()).or_default();
@@ -295,32 +296,13 @@ impl Main {
         self.review.records.remove(thread);
     }
 
-    fn insert_chip(&mut self, record: &Record) {
-        let (_, end) = self.draft.range();
-        self.draft.set_selection(end, end);
-        let before = &self.draft.text[..end];
-        if !before.is_empty() && !before.ends_with(char::is_whitespace) {
-            self.draft.insert(" ");
-        }
-        self.draft
-            .insert_pill(record.link(), &quotes::chip(&record.label));
-        self.draft.insert(" ");
-    }
-
-    fn remove_chip(&mut self, link: &str) {
-        let found = self.draft.pills().find(|(_, id)| *id == link);
-        if let Some(range) = found.map(|(range, _)| range) {
-            let blank = self.draft.text[range.end..].starts_with(' ');
-            self.draft
-                .set_selection(range.start, range.end + usize::from(blank));
-            self.draft.insert("");
-        }
-    }
-
     /// Whether the message of the open thread has this comment's chip.
     fn chip_is_there(&self, record: &Record) -> bool {
         let link = record.link();
         self.draft.pills().any(|(_, id)| id == link)
+            || self
+                .words_aside()
+                .is_some_and(|words| words.contains(&link))
     }
 
     /// A comment of the open thread whose chip is in the message.
@@ -343,7 +325,11 @@ impl Main {
             return;
         };
         let link = records.remove(at).link();
-        self.remove_chip(&link);
+        // From the field, and from the draft that waits beside it.
+        remove_chip(&mut self.draft, &link);
+        if self.words_aside().is_some() {
+            self.in_own_draft(|draft| remove_chip(draft, &link));
+        }
         self.mark_line_comments();
     }
 
@@ -419,5 +405,25 @@ impl Main {
     /// The records that a message with these words takes along.
     pub(crate) fn review_context(&self, thread: &str, words: &str) -> Option<Value> {
         review::context(words, self.review.records.get(thread)?)
+    }
+}
+
+fn insert_chip(draft: &mut TextEdit, record: &Record) {
+    let (_, end) = draft.range();
+    draft.set_selection(end, end);
+    let before = &draft.text[..end];
+    if !before.is_empty() && !before.ends_with(char::is_whitespace) {
+        draft.insert(" ");
+    }
+    draft.insert_pill(record.link(), &quotes::chip(&record.label));
+    draft.insert(" ");
+}
+
+fn remove_chip(draft: &mut TextEdit, link: &str) {
+    let found = draft.pills().find(|(_, id)| *id == link);
+    if let Some(range) = found.map(|(range, _)| range) {
+        let blank = draft.text[range.end..].starts_with(' ');
+        draft.set_selection(range.start, range.end + usize::from(blank));
+        draft.insert("");
     }
 }

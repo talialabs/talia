@@ -48,6 +48,7 @@ mod links;
 mod machines;
 mod many;
 mod models;
+mod notes_kept;
 mod notices;
 mod offline;
 mod one_list;

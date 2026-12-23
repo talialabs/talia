@@ -161,6 +161,50 @@ impl Main {
         put(&mut self.draft, words);
     }
 
+    /// The thread's own draft while the field holds something else: a queued message's words, or
+    /// the answer to the agent's question. None while the field is the draft.
+    pub(super) fn words_aside(&self) -> Option<&str> {
+        let answering = || self.asking.as_ref().map(|asking| asking.kept.as_str());
+        self.own_words_while_editing().or_else(answering)
+    }
+
+    /// [`Main::words_aside`], to be changed.
+    pub(super) fn words_aside_mut(&mut self) -> Option<&mut String> {
+        if self.editing_queued().is_some() {
+            return self.kept_while_editing();
+        }
+        self.asking.as_mut().map(|asking| &mut asking.kept)
+    }
+
+    /// The words of the thread's own draft, wherever they are.
+    pub(super) fn own_words(&self) -> String {
+        match self.words_aside() {
+            Some(words) => words.to_owned(),
+            None => self.draft_words(),
+        }
+    }
+
+    /// Changes the thread's own draft: what is added to the message from elsewhere never goes
+    /// into an answer or a queued message's words.
+    pub(super) fn in_own_draft(&mut self, change: impl FnOnce(&mut TextEdit)) {
+        match self.words_aside_mut() {
+            Some(words) => in_words(words, change),
+            None => change(&mut self.draft),
+        }
+    }
+
+    /// Says where something went that is not to be seen in the field.
+    pub(super) fn say_kept_aside(&mut self) {
+        let after = if self.editing_queued().is_some() {
+            "It is kept apart from the queued message and is in the field again after the edit."
+        } else if self.asking.is_some() {
+            "It is kept apart from your answer and is in the field again after the question."
+        } else {
+            return;
+        };
+        self.notify(Notice::info("Added to your message").text(after));
+    }
+
     /// The text selection changed: `parts` of the texts keyed in `paths`, or none while nothing is
     /// selected or the selection is still being dragged.
     pub(crate) fn selected(&mut self, parts: &[(&str, Part)]) {
@@ -250,16 +294,19 @@ impl Main {
     /// Puts a link into the message field at the caret, as a chip that says `label`.
     pub(super) fn insert_reference(&mut self, link: &str, label: &str) {
         self.close_comment();
-        let (caret, _) = self.draft.range();
-        let words = self.draft_words();
-        let in_words = written_before(&self.draft, caret).len();
-        let (range, lead) = quotes::reference_insertion(&words, in_words);
-        self.draft.set_selection(caret, caret + range.len());
-        if !lead.is_empty() {
-            self.draft.insert(lead);
-        }
-        self.draft.insert_pill(link.to_owned(), &chip(label));
-        self.draft.insert(" ");
+        self.in_own_draft(|draft| {
+            let (caret, _) = draft.range();
+            let words = written(draft);
+            let in_words = written_before(draft, caret).len();
+            let (range, lead) = quotes::reference_insertion(&words, in_words);
+            draft.set_selection(caret, caret + range.len());
+            if !lead.is_empty() {
+                draft.insert(lead);
+            }
+            draft.insert_pill(link.to_owned(), &chip(label));
+            draft.insert(" ");
+        });
+        self.say_kept_aside();
     }
 
     /// Whether the field takes words now.
@@ -390,6 +437,14 @@ impl Main {
     pub(crate) fn chips_for_links(&mut self) {
         links_to_chips(&mut self.draft);
     }
+}
+
+/// Changes written words that are in no field, as if they were in one.
+fn in_words(words: &mut String, change: impl FnOnce(&mut TextEdit)) {
+    let mut edit = TextEdit::new("");
+    put(&mut edit, words);
+    change(&mut edit);
+    *words = written(&edit);
 }
 
 /// The links in a field that are not chips yet become chips; the caret stays where it was.
