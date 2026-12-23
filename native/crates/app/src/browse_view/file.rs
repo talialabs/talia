@@ -41,9 +41,13 @@ fn show(app: &mut App, tx: &mut Tx, line: Option<u32>) {
     let Some(line) = line else {
         return;
     };
-    match app.main_mut() {
-        Some(main) if main.show_match_in_editor() => main.scroll_editor(tx),
-        _ => tx.scroll_center(line_key(line)),
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    if main.show_match_in_editor() {
+        main.scroll_editor(tx);
+    } else {
+        tx.scroll_center(line_key(line));
     }
 }
 
