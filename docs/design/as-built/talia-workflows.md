@@ -93,7 +93,8 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   refused. Not tried against a second real server.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL, an issue, a pull request or a thread), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
-  cancel, replay after a restart.
+  cancel, replay after a restart. The cancel of an agent step waits while a restart owes the step's
+  turn a continuation, also in the moment between a try that failed and the next one.
 - What a run touched (`src/references.rs`): the item that started it, its subject, and each issue
   and pull request a step or a wait read or acted on, under one key however it was named.
 - A run's start, pause, resume, end and questions go to the milestone hub once the write is in
@@ -160,3 +161,8 @@ not compared, its tests read listings written after `fireOpened` and `WorkflowFo
 Pruning is not compared: it needs an hour to pass. Walk steps "a workflow file", "a workflow run" and "a workflow's
 question". Not compared: the route's 405, 413 and 429 answers.
 Not tried: a Node.js other than 26 and this machine's 22.21; macOS.
+
+One difference on purpose: a file without `import` or `export` (the page's template is one) loads as
+CommonJS. Upstream knows that by the name `module.exports` on the loaded module, which Node.js gives
+only since 23, so on Node.js 22 upstream refuses every such file ("The default export is not a
+workflow…"). The host asks the format Node.js loaded the file with, which is the same on both.

@@ -1,6 +1,8 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: the state, and
 //! what changes it.
 
+use crate::browse_view::EXPLORER_OPEN;
+use crate::diff_tree::TREE_WIDTH;
 use std::borrow::Cow;
 use std::collections::HashMap;
 
@@ -46,7 +48,7 @@ struct Draft {
 }
 
 /// The pages that have the picker of a project in their head.
-pub const SCOPED_PAGES: &[Page] = &[Page::Threads];
+pub const SCOPED_PAGES: &[Page] = &[Page::Threads, Page::Browser];
 
 /// What a typed setting's value says in its field.
 fn words(value: &Value) -> String {
@@ -80,6 +82,8 @@ pub fn page_of(web: &str) -> Option<Page> {
         "providers" => Page::Providers,
         "tools" => Page::Tools,
         "threads" => Page::Threads,
+        "browser" => Page::Browser,
+        "labs" => Page::Labs,
         "scheduled-tasks" => Page::Scheduled,
         "projects" => Page::Projects,
         "source-control" => Page::SourceControl,
@@ -227,20 +231,36 @@ impl Main {
             return;
         }
         let payload = preferences::project_patch(&self.held_settings(), &project, key, value);
-        let entry = payload["patch"]["projectSettingsOverrides"][&project].clone();
-        self.preferences.sends += 1;
-        let number = self.preferences.sends;
-        self.preferences
-            .sent
-            .insert(project.clone(), (number, entry));
+        self.send_project_entry(&project, payload);
+    }
+
+    /// Sends a project's entry, which the server takes as a whole.
+    pub(super) fn send_project_entry(&mut self, project: &str, payload: Value) {
+        let number = self.hold_project_entry(project, &payload);
+        let project = project.to_owned();
         self.change_settings_then(payload, move |main| {
-            // Taken or refused: what was sent after it still counts.
-            let sent = &mut main.preferences.sent;
-            if sent.get(&project).is_some_and(|(last, _)| *last == number) {
-                sent.remove(&project);
-            }
+            main.release_project_entry(&project, number);
         });
         self.sync_fields();
+    }
+
+    /// Holds the entry of a patch until the server has answered, so that every page builds its
+    /// next change of the project on it.
+    pub(crate) fn hold_project_entry(&mut self, project: &str, payload: &Value) -> u64 {
+        let entry = payload["patch"]["projectSettingsOverrides"][project].clone();
+        self.preferences.sends += 1;
+        let number = self.preferences.sends;
+        let sent = &mut self.preferences.sent;
+        sent.insert(project.to_owned(), (number, entry));
+        number
+    }
+
+    /// Taken or refused: what was sent after it still counts.
+    pub(crate) fn release_project_entry(&mut self, project: &str, number: u64) {
+        let sent = &mut self.preferences.sent;
+        if sent.get(project).is_some_and(|(last, _)| *last == number) {
+            sent.remove(project);
+        }
     }
 
     /// The arrow of a setting of the table: back to the default, or in a project to what it takes
@@ -329,17 +349,35 @@ impl Main {
 
     /// Keeps a choice of this device, by its key in the web app's client settings.
     pub fn keep_preference(&mut self, key: &str, value: Value) {
-        // Another server's screen may have kept a choice since this one read the file.
-        if let Some(store) = &self.preferences.store {
-            self.preferences.device = store.device();
-        }
-        self.preferences.device.set(key, value);
-        if let Some(store) = &self.preferences.store
-            && let Err(error) = store.keep_device(&self.preferences.device)
-        {
-            self.settings_failed(format!("Setting not saved: {error}"));
+        self.change_preference(key, |_| value);
+    }
+
+    /// The same, made from what is kept under the key now.
+    pub fn change_preference(&mut self, key: &str, change: impl FnOnce(Value) -> Value) {
+        let value = change(self.preferences.device.value(key));
+        match &self.preferences.store {
+            None => self.preferences.device.set(key, value),
+            Some(store) => match store.change_device(key, |_| value.clone()) {
+                Ok(device) => self.preferences.device = device,
+                Err(error) => {
+                    self.preferences.device.set(key, value);
+                    self.settings_failed(format!("Setting not saved: {error}"));
+                }
+            },
         }
         self.apply_preferences();
+    }
+
+    pub(super) fn choices_store(&self) -> Option<Store> {
+        self.preferences.store.clone()
+    }
+
+    pub(super) fn take_up_preferences(&mut self, store: &Store) {
+        let device = store.device();
+        if device != self.preferences.device {
+            self.preferences.device = device;
+            self.apply_preferences();
+        }
     }
 
     /// Gives the parts of the app what they keep of the choices.
@@ -349,6 +387,13 @@ impl Main {
         let spaces = !device.on("diffIgnoreWhitespace");
         let expanded = !device.on("diffFilesCollapsed");
         self.thread_pulls.sort = Sort::of_id(device.value(Sort::KEPT).as_str());
+        self.browse.explorer_hidden = device.value(EXPLORER_OPEN) == Value::Bool(false);
+        if let Some(width) = device.value(TREE_WIDTH).as_f64() {
+            #[expect(clippy::cast_possible_truncation, reason = "a width in pixels")]
+            let width = width as f32;
+            self.changes.tree_width = Some(width);
+            self.pull_code.tree_width = Some(width);
+        }
         self.diff_defaults(split, spaces, expanded);
     }
 

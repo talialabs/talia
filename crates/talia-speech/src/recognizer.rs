@@ -13,6 +13,7 @@ use talia_prims::{Clock, js};
 use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
+use crate::cleanup::{self, Heard, Tagger};
 use crate::engine::child::{self, Child, ChildError, Samples};
 use crate::text;
 use crate::upload::Options;
@@ -23,6 +24,10 @@ const PREPARED_IDLE: Duration = Duration::from_secs(5 * 60);
 /// How long until a model that is in use is asked for again.
 const IN_USE: Duration = Duration::from_secs(1);
 const SCRIPT: &str = "upstream-dictation.mjs";
+/// How long the engine may take to say which graphics devices it sees, and
+/// after how long a failure it is asked again.
+const DISCOVERY: Duration = Duration::from_secs(10);
+const DISCOVERY_AGAIN_MILLIS: i64 = 60_000;
 
 /// What a model is loaded from.
 pub(crate) struct Setup {
@@ -39,6 +44,8 @@ pub(crate) struct Setup {
     pub vad: Option<PathBuf>,
     /// `auto`, `cpu`, or `gpu:` and a device.
     pub acceleration: String,
+    /// The model that tidies English dictation, where this machine can run it.
+    pub tidier: Option<cleanup::Place>,
 }
 
 /// What the loaded model says it can do.
@@ -51,6 +58,9 @@ pub(crate) struct Abilities {
     pub translation: bool,
     pub vocabulary: bool,
 }
+
+/// The model nobody can use or load while this is kept.
+pub(crate) type Quiet = OwnedMutexGuard<Option<Loaded>>;
 
 pub(crate) struct Loaded {
     child: Child,
@@ -107,6 +117,8 @@ struct State {
     timer: Option<CancellationToken>,
     /// The model whose `auto` did not work on a graphics device.
     cpu_only: Option<String>,
+    /// The model last loaded under `auto` that came to the CPU.
+    auto_on_cpu: Option<String>,
 }
 
 #[derive(Default)]
@@ -115,7 +127,11 @@ pub(crate) struct Recognizer {
     /// a time.
     held: Arc<tokio::sync::Mutex<Option<Loaded>>>,
     state: Mutex<State>,
+    /// The graphics devices, once asked.
+    devices: tokio::sync::Mutex<Option<Devices>>,
     closing: CancellationToken,
+    /// Loaded beside the model, and let go with it.
+    pub tagger: Arc<Tagger>,
 }
 
 /// The model, for one caller. Dropping it starts the time until it is let go.
@@ -162,6 +178,9 @@ impl Drop for Held {
         }
         let loaded = self.loaded().is_some();
         self.guard = None;
+        if !loaded {
+            self.recognizer.tagger.release();
+        }
         self.recognizer.state().loaded = loaded;
         self.recognizer.schedule(&self.clock, self.at_least);
     }
@@ -221,6 +240,42 @@ impl Recognizer {
         self.state().loaded
     }
 
+    /// Whether `auto` comes to the CPU for `model`, whatever devices there are.
+    pub(crate) fn auto_uses_cpu(&self, model: &str) -> bool {
+        let state = self.state();
+        state.cpu_only.as_deref() == Some(model)
+            || state.loaded && state.auto_on_cpu.as_deref() == Some(model)
+    }
+
+    /// The graphics devices the engine sees (`discoverGpuDevices`): asked for
+    /// once, and after a failure again a minute later. None when it cannot say.
+    pub(crate) async fn graphics_devices(
+        &self,
+        engine: &Discovery,
+        clock: &Arc<dyn Clock>,
+    ) -> Vec<Value> {
+        let mut devices = self.devices.lock().await;
+        match &*devices {
+            Some(Devices::Found(found)) => return found.clone(),
+            Some(Devices::Failed(until)) if clock.now_millis() < *until => return Vec::new(),
+            _ => {}
+        }
+        let asked = tokio::select! {
+            () = self.closing.cancelled() => return Vec::new(),
+            asked = talia_prims::clock::timeout(clock.as_ref(), DISCOVERY, engine.ask()) => asked,
+        };
+        let (kept, found) = match asked {
+            Some(Ok(found)) => (Devices::Found(found.clone()), found),
+            failed => {
+                tracing::warn!(?failed, "the graphics devices could not be listed");
+                let until = clock.now_millis() + DISCOVERY_AGAIN_MILLIS;
+                (Devices::Failed(until), Vec::new())
+            }
+        };
+        *devices = Some(kept);
+        found
+    }
+
     fn set_timeout(self: &Arc<Self>, timeout: Timeout, clock: &Arc<dyn Clock>) {
         let before = self.state().timeout.replace(timeout);
         if before.is_some_and(|before| before != timeout) {
@@ -251,6 +306,7 @@ impl Recognizer {
                 if let Ok(mut held) = this.held.try_lock() {
                     *held = None;
                     this.state().loaded = false;
+                    this.tagger.release();
                     return;
                 }
                 wait = clock.sleep(IN_USE);
@@ -325,25 +381,30 @@ impl Recognizer {
     }
 
     /// Lets the model go, after whatever uses it; with `only`, when it is
-    /// that one.
-    pub(crate) async fn unload(self: &Arc<Self>, only: Option<&str>) {
-        let mut held = self.held.lock().await;
+    /// that one. Keep what is returned until its file is gone: who waits would
+    /// load it again.
+    pub(crate) async fn unload(self: &Arc<Self>, only: Option<&str>) -> Quiet {
+        let mut held = Arc::clone(&self.held).lock_owned().await;
         let other = |only| held.as_ref().is_some_and(|loaded| loaded.model != only);
         if only.is_some_and(other) {
-            return;
+            return held;
         }
         *held = None;
+        self.tagger.release();
         let mut state = self.state();
         state.loaded = false;
         if let Some(timer) = state.timer.take() {
             timer.cancel();
         }
+        drop(state);
+        held
     }
 
     /// The server is ending: what runs is given up and nothing more is loaded.
     pub(crate) async fn close(self: &Arc<Self>) {
         self.closing.cancel();
-        self.unload(None).await;
+        drop(self.unload(None).await);
+        self.tagger.close().await;
     }
 
     async fn load(
@@ -366,10 +427,14 @@ impl Recognizer {
         }
         let mut loaded = loaded?;
         acceleration.clone_into(&mut loaded.acceleration);
+        let on_cpu = acceleration == "auto" && loaded.can.backend.eq_ignore_ascii_case("cpu");
+        let auto_on_cpu = on_cpu.then(|| setup.model.clone());
         if let Some(guard) = &mut held.guard {
             **guard = Some(loaded);
         }
-        self.state().loaded = true;
+        let mut state = self.state();
+        state.loaded = true;
+        state.auto_on_cpu = auto_on_cpu;
         Ok(())
     }
 
@@ -423,6 +488,37 @@ impl Recognizer {
             vocabulary: says("supportsVocabulary"),
         };
         Ok(loaded)
+    }
+}
+
+/// The engine, as far as asking it what it sees takes.
+pub(crate) struct Discovery {
+    pub node: OsString,
+    pub host: PathBuf,
+    pub module_url: String,
+    pub library: PathBuf,
+}
+
+/// What the engine said it sees, or until when it is not asked again.
+enum Devices {
+    Found(Vec<Value>),
+    Failed(i64),
+}
+
+impl Discovery {
+    /// In a process of its own, which starts the graphics drivers and ends.
+    async fn ask(&self) -> Result<Vec<Value>, ChildError> {
+        let stopped = |error: std::io::Error| ChildError::Stopped(error.to_string());
+        child::put_host(&self.host).map_err(stopped)?;
+        let variables = [("TRANSCRIBE_LIBRARY", self.library.as_os_str())];
+        let mut child =
+            Child::start(&self.node, &self.host, SCRIPT, &variables).map_err(stopped)?;
+        let message = json!({ "kind": "devices", "moduleUrl": self.module_url });
+        let mut reply = child.request(message, None).await?;
+        match reply.get_mut("devices").map(Value::take) {
+            Some(Value::Array(devices)) => Ok(devices),
+            _ => Err(ChildError::Said("no list of devices".to_owned())),
+        }
     }
 }
 
@@ -483,22 +579,75 @@ async fn write_down(
         "dictionary": options.speech_custom_words,
     });
     let heard = held.model()?.text(correct, None).await?;
-    Ok(tidy(
-        heard,
+    let spoken = Spoken {
         options,
-        &recording.language,
-        recording.translate,
-    ))
+        language: &recording.language,
+        translate: recording.translate,
+        terms: &terms,
+    };
+    Ok(finish(held, setup, &spoken, heard).await)
+}
+
+/// What a text that was heard is finished with.
+pub(crate) struct Spoken<'a> {
+    pub options: &'a Options,
+    /// The language the model was asked for, or `auto`.
+    pub language: &'a str,
+    pub translate: bool,
+    /// The dictionary's terms.
+    pub terms: &'a [String],
+}
+
+/// English goes through the model that tidies it when that is installed and
+/// answers in time; anything else loses its filler words by the list.
+pub(crate) async fn finish(
+    held: &Held,
+    setup: &Setup,
+    spoken: &Spoken<'_>,
+    heard: String,
+) -> String {
+    let options = spoken.options;
+    let language = if spoken.translate {
+        "en"
+    } else {
+        spoken.language
+    };
+    let english = language
+        .split(['-', '_'])
+        .next()
+        .is_some_and(|base| base.eq_ignore_ascii_case("en"));
+    if options.speech_remove_filler_words
+        && english
+        && let Some(place) = &setup.tidier
+    {
+        let cue = options.speech_correction_word.as_deref();
+        let cue = js::trim(cue.unwrap_or_default());
+        let hints = options.speech_hints.as_deref().unwrap_or_default();
+        let terms = hints.iter().chain(spoken.terms).cloned();
+        let tidied = Heard {
+            text: heard.clone(),
+            asr: if setup.model.to_ascii_lowercase().contains("parakeet") {
+                "parakeet"
+            } else {
+                "qwen3"
+            },
+            terms: terms.chain([cue.to_owned()]).collect(),
+        };
+        let tagger = &held.recognizer.tagger;
+        let tidied = tagger.clean(place.clone(), tidied).await;
+        // The correction cue is kept for the separately consented cleanup pass.
+        if let Some(tidied) = tidied
+            && text::count_cue(&tidied, cue) == text::count_cue(&heard, cue)
+        {
+            return js::trim(&tidied).to_owned();
+        }
+    }
+    tidy(heard, options, spoken.language, spoken.translate)
 }
 
 /// The text without filler words, if the person wants that, and without space
 /// around it.
-pub(crate) fn tidy(
-    mut heard: String,
-    options: &Options,
-    language: &str,
-    translate: bool,
-) -> String {
+fn tidy(mut heard: String, options: &Options, language: &str, translate: bool) -> String {
     if options.speech_remove_filler_words {
         let language = if translate { "en" } else { language };
         let cue = options.speech_correction_word.as_deref();

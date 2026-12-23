@@ -278,7 +278,7 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_voice_choice(&self, environment: &str, chosen: Chosen) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
+        let _lock = self.hold_choices()?;
         let file = self.folder().join(FILE);
         let mut all: serde_json::Map<String, Value> = std::fs::read_to_string(&file)
             .ok()
@@ -289,6 +289,6 @@ impl Store {
             Chosen::Off => all.insert(environment.to_owned(), Value::Null),
             Chosen::Nothing => all.remove(environment),
         };
-        std::fs::write(file, serde_json::to_string(&all)?)
+        self.put_file(FILE, serde_json::to_string(&all)?.as_bytes())
     }
 }

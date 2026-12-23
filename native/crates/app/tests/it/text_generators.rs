@@ -1,0 +1,272 @@
+//! "Text generators" of the providers page: the list, the form, the question, the models and the
+//! model each text task uses.
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native_client::Action;
+
+use crate::providers::{WHOLE, answer, as_it_is, close_message, press, sized, type_in};
+use crate::settle;
+use crate::window::{actions, toast, toasted};
+
+const UPDATE: &str = "server.updateSettings";
+const MODELS: &str = "server.listTextGeneratorModels";
+const TITLES: &str = "textGenerationModelSelection";
+/// The server's marker for a saved key.
+const KEPT: &str = "••••••";
+
+fn open() -> Runtime<App> {
+    sized("generators", WHOLE)
+}
+
+/// The last call, which is of `method`: its number and payload.
+fn called(runtime: &Runtime<App>, method: &str) -> (u64, Value) {
+    match actions(runtime).last() {
+        Some(Action::Call { number, call }) => {
+            assert_eq!(call.method, method);
+            (*number, call.payload.clone())
+        }
+        other => panic!("nothing was asked for: {other:?}"),
+    }
+}
+
+/// The server's settings after it took `edit`.
+fn with(runtime: &Runtime<App>, edit: impl FnOnce(&mut Value)) -> Value {
+    let mut settings = as_it_is(runtime);
+    edit(&mut settings);
+    settings
+}
+
+fn said(runtime: &Runtime<App>, words: &str) -> bool {
+    format!("{:?}", runtime.elements()).contains(words)
+}
+
+fn models_answer() -> Value {
+    json!({"models": [{"id": "tide-small", "name": "Tide Small"},
+        {"id": "tide-large", "name": "Tide Large"}]})
+}
+
+#[test]
+fn a_switch_saves_at_once_and_a_refusal_takes_it_back() {
+    let mut runtime = open();
+    assert!(said(&runtime, "Enable OpenAI"));
+    assert!(said(&runtime, "localhost:11434/v1"));
+    press(&mut runtime, "generator-enable-openai");
+    let (number, payload) = called(&runtime, UPDATE);
+    assert_eq!(
+        payload,
+        json!({"patch": {"textGenerators": {"openai": {"update": {
+            "kind": "openaiCompatible", "baseUrl": "https://api.openai.com/v1",
+            "apiKey": KEPT, "enabled": false}}}}})
+    );
+    let on = |runtime: &Runtime<App>| {
+        let all = crate::window::main_of(runtime).generators();
+        all.iter()
+            .find(|one| one.id == "openai")
+            .map(|one| one.enabled())
+    };
+    assert_eq!(on(&runtime), Some(false));
+    answer(&mut runtime, number, Err("The settings file is read only."));
+    assert_eq!(on(&runtime), Some(true));
+    assert_eq!(
+        toasted(&runtime),
+        toast(
+            "Setting not saved",
+            "Could not save on Lighthouse: The settings file is read only."
+        )
+    );
+}
+
+#[test]
+fn a_new_generator_is_checked_saved_and_put_to_use() {
+    let mut runtime = open();
+    press(&mut runtime, "generators-add");
+    press(&mut runtime, "generator-service-custom");
+    let before = actions(&runtime).len();
+    press(&mut runtime, "generator-connect");
+    assert_eq!(actions(&runtime).len(), before, "no address yet");
+    type_in(&mut runtime, "generator-url", "http://127.0.0.1:1234/v1");
+    type_in(&mut runtime, "generator-name", "Shed");
+    press(&mut runtime, "generator-connect");
+    let entry = json!({"kind": "openaiCompatible", "label": "Shed",
+        "baseUrl": "http://127.0.0.1:1234/v1", "apiKey": "", "enabled": true});
+    let (number, payload) = called(&runtime, MODELS);
+    // "custom" is taken by the one switched off.
+    assert_eq!(payload, json!({"id": "custom-2", "config": entry}));
+    assert!(said(&runtime, "Connecting"));
+    answer(&mut runtime, number, Ok(models_answer()));
+    let (number, payload) = called(&runtime, UPDATE);
+    assert_eq!(
+        payload,
+        json!({"patch": {"textGenerators": {"custom-2": entry}}})
+    );
+    let saved = with(&runtime, |settings| {
+        settings["textGenerators"]["custom-2"] = entry.clone();
+    });
+    answer(&mut runtime, number, Ok(saved));
+    assert!(said(
+        &runtime,
+        "Shed is connected and lists 2 models. Switch any of these to it, or keep what they use now."
+    ));
+    // The lists of the other generators that are on are asked for, for the pickers.
+    let (number, payload) = called(&runtime, MODELS);
+    assert_eq!(payload, json!({"id": "openai"}));
+    answer(&mut runtime, number, Ok(json!({"models": []})));
+
+    assert!(runtime.find(&format!("generator-test-{TITLES}")).is_none());
+    press(&mut runtime, &format!("generator-task-{TITLES}-trigger"));
+    // The list is longer than it is tall, and the new generator's models are at its end.
+    let part = format!("generator-task-{TITLES}-option-");
+    let first = { runtime.elements().into_iter() }
+        .find(|one| one.path.contains(&part))
+        .expect("the list");
+    let (x, y) = runtime.find(&first.path).expect("its first entry");
+    runtime.wheel(x, y, -2000.0);
+    settle(&mut runtime);
+    press(
+        &mut runtime,
+        &format!("generator-task-{TITLES}-option-custom-2:tide-large"),
+    );
+    let (number, payload) = called(&runtime, UPDATE);
+    let chosen = json!({"instanceId": "custom-2", "model": "tide-large"});
+    assert_eq!(payload, json!({"patch": {TITLES: chosen}}));
+    let saved = with(&runtime, |settings| settings[TITLES] = chosen.clone());
+    answer(&mut runtime, number, Ok(saved));
+
+    press(&mut runtime, &format!("generator-test-{TITLES}"));
+    let (number, payload) = called(&runtime, MODELS);
+    assert_eq!(
+        payload,
+        json!({"id": "custom-2", "test": true, "model": "tide-large"})
+    );
+    answer(&mut runtime, number, Ok(models_answer()));
+    assert!(said(&runtime, "tide-large answered. It works."));
+    press(&mut runtime, &format!("generator-test-{TITLES}"));
+    let (number, _) = called(&runtime, MODELS);
+    answer(&mut runtime, number, Err("Shed took too long to respond."));
+    assert!(said(&runtime, "Shed took too long to respond."));
+
+    press(&mut runtime, "generator-done");
+    assert!(runtime.find("generator-dialog").is_none());
+}
+
+#[test]
+fn a_typed_key_leaves_the_field_and_is_nowhere_to_be_read() {
+    let mut runtime = open();
+    press(&mut runtime, "generators-add");
+    // A known service needs a key.
+    let before = actions(&runtime).len();
+    press(&mut runtime, "generator-connect");
+    assert_eq!(actions(&runtime).len(), before);
+    type_in(&mut runtime, "generator-key", "made-up-word-for-a-test");
+    press(&mut runtime, "generator-connect");
+    let (number, payload) = called(&runtime, MODELS);
+    assert_eq!(payload["id"], "openai-2");
+    assert!(payload["config"]["apiKey"] == "made-up-word-for-a-test");
+    let shown = format!("{:?} {:?}", runtime.elements(), actions(&runtime));
+    assert!(!shown.contains("made-up-word"), "the key can be read");
+    let refused = "OpenAI turned the key down.";
+    answer(&mut runtime, number, Err(refused));
+    assert!(said(&runtime, refused));
+    let wizard = crate::window::main_of(&runtime).generators.wizard.as_ref();
+    assert!(wizard.is_some_and(|one| one.key.text.is_empty()));
+}
+
+#[test]
+fn an_edit_keeps_the_saved_key_and_does_not_bring_a_removed_one_back() {
+    let mut runtime = open();
+    press(&mut runtime, "generator-more-openai");
+    press(&mut runtime, "generator-edit");
+    assert!(said(&runtime, "Edit OpenAI"));
+    assert!(runtime.find("generator-services").is_none());
+    assert!(runtime.find("generator-url").is_none());
+    type_in(&mut runtime, "generator-name", "Work");
+    press(&mut runtime, "generator-connect");
+    let (number, payload) = called(&runtime, MODELS);
+    assert_eq!(payload["id"], "openai");
+    assert_eq!(payload["config"]["apiKey"], KEPT);
+
+    // Removed elsewhere while the check is out.
+    let without = with(&runtime, |settings| {
+        settings["textGenerators"] = json!({});
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["settings"] = without;
+    main.set_config(&config);
+    settle(&mut runtime);
+    assert!(said(&runtime, "This text generator no longer exists."));
+    let before = actions(&runtime).len();
+    answer(&mut runtime, number, Ok(models_answer()));
+    assert_eq!(actions(&runtime).len(), before, "it was saved back");
+}
+
+#[test]
+fn a_generator_is_removed_only_after_the_question() {
+    let mut runtime = open();
+    let before = actions(&runtime).len();
+    press(&mut runtime, "generator-more-openai");
+    press(&mut runtime, "generator-remove");
+    assert!(said(
+        &runtime,
+        "This deletes the API key stored on Lighthouse. Anything set to use this generator falls back to the text generation model."
+    ));
+    press(&mut runtime, "generator-keep");
+    assert!(runtime.find("remove-generator").is_none());
+    assert_eq!(actions(&runtime).len(), before);
+
+    press(&mut runtime, "generator-more-openai");
+    press(&mut runtime, "generator-remove");
+    for _ in 0..8 {
+        runtime.frame(0.1);
+    }
+    press(&mut runtime, "generator-remove-confirm");
+    let (number, payload) = called(&runtime, UPDATE);
+    assert_eq!(
+        payload,
+        json!({"patch": {"textGenerators": {"openai": null}}})
+    );
+    assert!(runtime.find("generator-openai").is_none());
+    answer(&mut runtime, number, Err("No."));
+    assert!(runtime.find("generator-openai").is_some());
+    close_message(&mut runtime);
+}
+
+#[test]
+fn the_models_of_a_generator_are_listed_searched_and_asked_for_again() {
+    let mut runtime = open();
+    press(&mut runtime, "generator-more-openai");
+    press(&mut runtime, "generator-models");
+    assert!(said(&runtime, "Loading the model list."));
+    let (number, payload) = called(&runtime, MODELS);
+    assert_eq!(payload, json!({"id": "openai"}));
+    answer(&mut runtime, number, Ok(models_answer()));
+    assert!(said(
+        &runtime,
+        "2 models available. Pick one in a text generation model picker."
+    ));
+    // A short list has no search.
+    assert!(runtime.find("generator-models-filter").is_none());
+
+    press(&mut runtime, "generator-refresh");
+    let (number, payload) = called(&runtime, MODELS);
+    assert_eq!(payload, json!({"id": "openai", "refresh": true}));
+    let many: Vec<Value> = (1..=9)
+        .map(|at| json!({"id": format!("tide-{at}"), "name": format!("Tide {at}")}))
+        .collect();
+    answer(&mut runtime, number, Ok(json!({"models": many})));
+    type_in(&mut runtime, "generator-models-filter", "tide 7");
+    assert!(runtime.find("generator-model-tide-7").is_some());
+    assert!(runtime.find("generator-model-tide-1").is_none());
+    type_in(&mut runtime, "generator-models-filter", "nothing");
+    assert!(said(&runtime, "No models match."));
+
+    press(&mut runtime, "generator-refresh");
+    let (number, _) = called(&runtime, MODELS);
+    answer(&mut runtime, number, Err("The key was turned down."));
+    assert_eq!(
+        toasted(&runtime),
+        toast("Couldn't load OpenAI models", "The key was turned down.")
+    );
+}

@@ -8,7 +8,7 @@ use talia_native_client::html::{self, Page, Why};
 use crate::app::App;
 use crate::app::html::{Drawn, Place, Size, Spot, State};
 use crate::icons;
-use crate::look::{COLUMN, Look, SMALL};
+use crate::look::{Look, SMALL};
 
 /// The widest a page is drawn enlarged, as in the web app.
 const LARGE: f32 = 1144.0;
@@ -155,7 +155,7 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
         clippy::cast_sign_loss,
         reason = "the column's width"
     )]
-    let room = html::frame_height(page, COLUMN as u32) as f32;
+    let room = html::frame_height(page, look.column as u32) as f32;
     // Another element in the other theme, so that it is measured, and so asked for, again.
     let frame = col()
         .key(if dark { "page-dark" } else { "page-light" })

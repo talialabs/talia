@@ -13,7 +13,8 @@ use talia_native_client::timeline::Row;
 
 use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::rows::Shown;
 use crate::{composer, icons, panel};
 
 pub const FIELD: &str = "thread-find-field";
@@ -115,8 +116,8 @@ pub(crate) fn turn(main: &mut Main, tx: &mut Tx, forward: bool) -> bool {
     went
 }
 
-/// A row with the hits of the find in its words marked; `shown` is the one that is gone to.
-pub fn mark(look: &Look, row: El, words: &str, shown: Option<u64>) -> El {
+/// A part of a row with the hits of the find in its words marked; `shown` is the one that is gone to.
+fn mark(look: &Look, row: El, words: &str, shown: Option<u64>) -> El {
     let (soft, strong) = (look.waiting.alpha(0.22), look.waiting.alpha(0.6));
     let mut seen = 0;
     row.highlight_texts(move |text| {
@@ -129,6 +130,20 @@ pub fn mark(look: &Look, row: El, words: &str, shown: Option<u64>) -> El {
         }
         marks
     })
+}
+
+/// `el` with the find's words marked, for the part of a row that the find reads: a message, the
+/// answers of a question card. `beside` is what stands next to the thread, which it does not read.
+pub fn found(look: &Look, el: El, id: &str, shown: &Shown) -> El {
+    let find = shown.links.navigate.find.as_ref();
+    let find = find.filter(|_| shown.beside.is_none());
+    let Some(words) = find.and_then(|find| find.marked()) else {
+        return el;
+    };
+    let at = find
+        .filter(|find| find.row.as_deref() == Some(id))
+        .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
+    mark(look, el, words, at)
 }
 
 /// The same for a part of an answer or a plan, which is Markdown: the walk over a row does not get
@@ -218,7 +233,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
     if items < navigate::OVERVIEW_MIN || height <= 0.0 {
         return None;
     }
-    let column = (width - 2.0 * COLUMN_PAD).min(COLUMN);
+    let column = (width - 2.0 * COLUMN_PAD).min(look.column);
     let gutter = ((width - column) / 2.0).max(0.0).floor();
     // In a narrow gutter only a thin strip is left, unseen until the pointer is over it.
     let narrow = gutter < 32.0 + 14.0;

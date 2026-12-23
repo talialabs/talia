@@ -1,9 +1,7 @@
-//! The projects there are: the sidebar's menu of them, a project's name, and removing it.
+//! The projects there are: the sidebar's menu of them, and removing one.
 
 use crate::app::notices::Notice;
-use rune::TextEdit;
 use talia_native_client::places::clones::{self, Phase, ProjectClone};
-use talia_native_client::places::projects;
 use talia_native_client::places::removal::{Removal, removal};
 use talia_native_client::time::Millis;
 use talia_native_client::wire;
@@ -14,19 +12,13 @@ use super::Main;
 /// How long the question stands before an agreement to it counts.
 const READING: Millis = 500;
 
-/// The dialog of one project.
+/// The question before a project goes.
 pub struct Editing {
-    pub project: String,
-    pub name: TextEdit,
-    /// The name the server has, or was last sent.
-    saved: String,
-    /// The question, while the user is asked whether to remove it.
-    pub removing: Option<Removal>,
+    pub removing: Removal,
     /// When it was asked.
     asked: Millis,
     /// The server is removing it.
     pub busy: bool,
-    pub error: Option<String>,
 }
 
 impl Main {
@@ -38,83 +30,19 @@ impl Main {
         self.places.menu = false;
     }
 
-    /// Opens the dialog of a project.
-    pub fn edit_project(&mut self, id: &str) {
-        let found = self.view.shell.projects.iter().find(|one| one.id == id);
-        let Some(title) = found.map(|one| one.title.clone()) else {
-            return;
-        };
-        self.places.menu = false;
-        self.places.editing = Some(Editing {
-            project: id.to_owned(),
-            name: TextEdit::new(&title),
-            saved: title,
-            removing: None,
-            asked: 0,
-            busy: false,
-            error: None,
-        });
-    }
-
-    /// The dialog and its project, while the list has it.
+    /// The question and its project, while the list has it.
     #[must_use]
     pub fn edited(&self) -> Option<(&Editing, &wire::Project)> {
         let editing = self.places.editing.as_ref()?;
         let mut projects = self.view.shell.projects.iter();
-        let project = projects.find(|one| one.id == editing.project)?;
+        let project = projects.find(|one| one.id == editing.removing.project)?;
         Some((editing, project))
     }
 
-    /// Gives the project the written name, if that is another one.
-    pub fn save_project_name(&mut self) {
-        let Some(editing) = &mut self.places.editing else {
-            return;
-        };
-        let title = editing.name.text.trim().to_owned();
-        if title.is_empty() {
-            editing.name.replace_text(editing.saved.clone());
-            self.notify(Notice::warning("Project title cannot be empty"));
-            return;
-        }
-        if title == editing.saved {
-            return;
-        }
-        editing.saved.clone_from(&title);
-        let project = editing.project.clone();
-        let command = self.new_id("command");
-        let call = projects::rename(&command, &project, &title);
-        self.call(call, |main, answer| {
-            if let Err(refusal) = answer {
-                main.notify(Notice::error("Failed to rename project").text(refusal.text));
-            }
-        });
-    }
-
-    /// Leaving the dialog keeps what was written, as leaving the web app's field does. A removal
-    /// that was sent cannot be called back, so the dialog stays until the server has answered.
-    pub fn close_project(&mut self) {
-        if self.places.editing.as_ref().is_some_and(|one| one.busy) {
-            return;
-        }
-        self.save_project_name();
-        self.places.editing = None;
-    }
-
-    /// Escape takes back one thing: the question, what was written, the dialog.
-    pub fn escape_project(&mut self) {
-        let Some(editing) = &mut self.places.editing else {
-            return;
-        };
-        if editing.busy {
-            return;
-        }
-        if editing.removing.take().is_some() {
-            return;
-        }
-        if *editing.name.text == *editing.saved {
+    /// Escape takes the question back. A removal that was sent cannot be called back.
+    pub fn keep_project(&mut self) {
+        if self.places.editing.as_ref().is_some_and(|one| !one.busy) {
             self.places.editing = None;
-        } else {
-            editing.name.replace_text(editing.saved.clone());
         }
     }
 
@@ -173,25 +101,21 @@ impl Main {
         let Some(project) = self.open_clone().map(|one| one.project_id.clone()) else {
             return;
         };
-        self.edit_project(&project);
-        self.ask_removal(now);
+        self.ask_removal(&project, now);
     }
 
-    pub fn ask_removal(&mut self, now: Millis) {
-        let Some(editing) = &mut self.places.editing else {
+    /// Asks whether the project is to be removed, with its threads.
+    pub fn ask_removal(&mut self, id: &str, now: Millis) {
+        let config = self.server_config().value();
+        let Some(removing) = removal(&self.view.shell, config, id) else {
             return;
         };
-        editing.removing = removal(&self.view.shell, &editing.project);
-        editing.asked = now;
-        editing.error = None;
-    }
-
-    pub fn keep_project(&mut self) {
-        if let Some(editing) = &mut self.places.editing
-            && !editing.busy
-        {
-            editing.removing = None;
-        }
+        self.places.menu = false;
+        self.places.editing = Some(Editing {
+            removing,
+            asked: now,
+            busy: false,
+        });
     }
 
     /// Closes the dialog of a removal that is under way. What comes of it is said in a notice.
@@ -208,9 +132,7 @@ impl Main {
         if editing.busy || now - editing.asked < READING {
             return;
         }
-        let Some(removal) = editing.removing.clone() else {
-            return;
-        };
+        let removal = editing.removing.clone();
         editing.busy = true;
         let command = self.new_id("command");
         self.call(removal.call(&command), move |main, answer| match answer {
@@ -223,16 +145,11 @@ impl Main {
                 } else {
                     "No answer; the project may have been removed".to_owned()
                 };
-                match &mut main.places.editing {
-                    Some(editing) if editing.project == removal.project => {
-                        editing.busy = false;
-                        editing.removing = None;
-                        editing.error = Some(why);
-                    }
-                    _ => {
-                        main.notify(Notice::error(why));
-                    }
+                let dialog = main.places.editing.as_ref();
+                if dialog.is_some_and(|one| one.removing.project == removal.project) {
+                    main.places.editing = None;
                 }
+                main.notify(Notice::error(why));
             }
         });
     }
@@ -240,7 +157,7 @@ impl Main {
     fn project_removed(&mut self, removal: &Removal) {
         let gone = &removal.project;
         let dialog = self.places.editing.as_ref();
-        if dialog.is_some_and(|editing| editing.project == *gone) {
+        if dialog.is_some_and(|one| one.removing.project == *gone) {
             self.places.editing = None;
         }
         let was_open = self.thread_id().is_some_and(|open| {

@@ -4101,6 +4101,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-contracts",
  "talia-json",
  "talia-kernel",
  "talia-model",
@@ -5394,8 +5395,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
- "unicode-segmentation",
- "url",
 ]
 
 [[package]]

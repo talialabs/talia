@@ -28,6 +28,7 @@ mod diff;
 mod discovery;
 mod feature;
 mod forgejo;
+mod forgejo_act;
 mod forgejo_branch;
 mod forgejo_checks;
 mod forgejo_fj;
@@ -67,7 +68,6 @@ mod talk;
 mod tool;
 mod viewed;
 mod viewed_here;
-mod viewed_kept;
 mod watch;
 
 pub use activity::reactions;

@@ -96,10 +96,11 @@ The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings 
 
 A send that will start a turn first brings the thread's missing worktree back (`WorktreeRestore`) and is refused as `thread_not_sendable` when that fails, so that `thread send --wait` does not report a send whose turn cannot start. `ScheduledTaskService`'s sends do not do that here: their turn start restores.
 
+`t3_thread_interrupt` with `stop` sends `thread.stop` without the delegated tasks and then stops those through `DelegatedTasks::stop_delegated_tasks`, under the caller's modes: a helper its user raised above them goes on, with what it delegated, and the call is refused with its name. A thread its user raises while the call is on its way is refused under its lock with `*_mode_escalation_denied` too, with or without `stop`.
+
 Not built, and said so or left out:
 
 - A wait does not follow a restart's continuation.
-- `t3_thread_interrupt` with `stop` leaves the delegated tasks to `thread.stop` itself; upstream stops them beside it, so that a retry repeats only the stops that failed.
 - A repeated send whose steering target is gone is refused: upstream reads the command's receipt first.
 - `t3_thread_organize` settling the calling thread waits in this process: a restart forgets it, and the settle is not guarded against a run that starts between its last look and the command (upstream's `settleThreadIfUnchanged`).
 
@@ -249,7 +250,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - The OpenCode adapter does not ask for a page its agent left out of a result (`take_html_render`); the ACP adapters do.
 - A local image of a page is checked and then opened by name (`page/files.rs`), much as upstream does: one swapped for a pipe in between holds a thread for good. It takes a full-access thread.
 - The rest of preview; the rest of devices (interaction, recording).
-- The methods for skills. Events: `talia-milestones.md` (no webhooks yet).
+- The methods for skills. Events and webhooks: `talia-milestones.md`.
 - For Codex: ending a turn while a delegated task will still wake the thread (`talia-claude` does it).
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.

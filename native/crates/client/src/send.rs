@@ -156,8 +156,9 @@ impl Sending {
         if let Some(context) = &self.message.context {
             payload["context"] = context.clone();
         }
-        if let Some(stored) = &self.stored {
-            browser_draw::bind_pictures(&mut payload["context"], &self.message.pictures, stored);
+        // Not `payload["context"]`: writing through it would add a null, which no server takes.
+        if let (Some(stored), Some(context)) = (&self.stored, payload.get_mut("context")) {
+            browser_draw::bind_pictures(context, &self.message.pictures, stored);
         }
         (dispatch, payload)
     }
@@ -239,6 +240,23 @@ mod tests {
         assert_eq!(dispatch["modelSelection"]["model"], "claude-opus-5-5");
         assert_eq!(dispatch["context"]["version"], 1);
         assert!(!sending.goes_on(None));
+    }
+
+    #[test]
+    fn pictures_without_a_context_send_no_context() {
+        let picture = Picture::new("shot.png", b"\x89PNG\r\n".to_vec()).expect("a picture");
+        let message = Outgoing {
+            pictures: vec![picture],
+            ..Outgoing::default()
+        };
+        let mut sending = Sending::new("t".into(), message, "command:1".into(), false);
+
+        sending.next("command:2");
+        assert!(sending.goes_on(Some(json!({"attachments": [{"id": "a"}]}))));
+        let (_, dispatch) = sending.next("command:3");
+
+        assert_eq!(dispatch["attachments"], json!([{"id": "a"}]));
+        assert_eq!(dispatch.get("context"), None);
     }
 
     #[test]

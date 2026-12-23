@@ -10,7 +10,6 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::pages_view;
-use crate::settings_page::{card, heading};
 
 const SIGN: &str = "release";
 /// What the web app says where it cannot install an update itself, in talia's words.
@@ -86,7 +85,8 @@ fn open_page(app: &mut App, page: &str, tx: &mut Tx) {
 
 /// What the release's authors say of it. No picture is fetched and raw HTML is not drawn.
 fn notes(look: &Look, words: &str) -> El {
-    let markdown = Markdown::new(words)
+    let markdown = look
+        .typeset(Markdown::new(words), words)
         .key("release-notes-text")
         .style(look.markdown.clone())
         .missing_image(MissingImage::AltText)
@@ -156,7 +156,7 @@ fn notice(look: &Look, title: String, words: &str, page: String) -> El {
 
 /// This app's version, and for a computer that has a download the press that looks for a newer
 /// one. None for a build from source.
-pub fn version_row(look: &Look, app: &App) -> Option<El> {
+pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
     let state = &app.releases;
     let version = state.this.clone()?;
     let copied = version.clone();
@@ -232,17 +232,4 @@ pub fn version_row(look: &Look, app: &App) -> Option<El> {
             .child(words)
             .children(check),
     )
-}
-
-/// The About page: the row of this app over what else is said there.
-pub fn about(look: &Look, app: &App, rest: El) -> El {
-    let Some(own) = version_row(look, app) else {
-        return rest;
-    };
-    let own = col()
-        .key("release-about")
-        .gap(10.0)
-        .child(heading(look, "App"))
-        .child(card(look, vec![own]));
-    col().gap(24.0).child(own).child(rest)
 }

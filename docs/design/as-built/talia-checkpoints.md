@@ -94,6 +94,9 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   checkpoint of that turn, so an undo names it too.
 - `Isolation` (`isolation.rs`): files go back only in a worktree where no other
   thread works. Side chats that only answered and tasks that ended do not count.
+  A thread without a worktree counts by its project's folder, also when the project
+  was deleted (`ProjectFolders::workspace_root_also_deleted`, upstream's
+  `includeDeleted`). A project without a row refuses.
 
 What an undo cannot lose, stricter than upstream (`restore.rs`, `saved.rs`, `rollback.rs`,
 `talia-git/src/checkpoints/restore.rs`; `tests/it/restore.rs`):
@@ -219,12 +222,12 @@ capture hits its 30 seconds, that turn has no checkpoint, but git stages the fol
 once more in the background, with five minutes, and keeps the objects
 (`GitDriver::prepare_objects`): the next capture finds them and is done in time. It
 writes no tree, index or ref, as files can change meanwhile. As upstream: one per
-folder and two at once, no baseline meanwhile, and not again until a capture there
-has succeeded (a folder in which hashing alone takes too long gains nothing).
-Baselines and submodules start none.
+folder and two at once, and not again until a capture there has succeeded (a folder
+in which hashing alone takes too long gains nothing). Baselines and submodules start
+none. Meanwhile nothing else stages that folder: a turn that ends on changed files
+has no checkpoint, and no baseline is taken.
 
-It holds no lock and no lease, so captures, undos and the person's git go on beside
-it. It ends with the server, and before a person's removal of the worktree looks
+It holds no lock and no lease, so undos and the person's git go on beside it. It ends with the server, and before a person's removal of the worktree looks
 for programs in it (`CheckpointScopes::leave_folder`; without that the removal
 would be refused, as git runs there). Upstream has neither: it removes the folder
 under git. The storage cleanup does not end it but keeps the folder until it comes

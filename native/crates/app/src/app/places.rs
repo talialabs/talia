@@ -501,7 +501,9 @@ impl Main {
             compact: said && alone,
             hide_clear: said,
             fork: alone && self.latest_fork().is_some(),
+            side: self.side_commands(),
             skills_in_slash: self.device().on("showSkillsInSlashMenu"),
+            secret: self.can_store_keys(),
             projects: &projects,
             // What another folder's search found is not offered.
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
@@ -649,6 +651,10 @@ impl Main {
             return;
         };
         let pick = row.pick.clone();
+        // One that cannot be used says why, and stays.
+        if self.side_barred(&pick) {
+            return;
+        }
         let Some(now) = detect(&self.draft.text, self.draft.focus) else {
             return;
         };
@@ -685,6 +691,9 @@ impl Main {
                 self.open_menu(Menu::Model);
             }
             tx.focus_when_shown(model_picker_view::SEARCH, false);
+        } else if pick == Pick::Secret {
+            // The key goes where "/secret" was typed.
+            self.open_add_secret(Some(now.start));
         } else {
             tx.focus(FIELD, false);
         }
@@ -715,14 +724,17 @@ impl Main {
     /// The files that are not pictures, of the message being written.
     #[must_use]
     pub fn files(&self) -> &[File] {
-        let files = self
-            .thread_id()
-            .and_then(|id| self.places.attached.files.get(id));
+        self.thread_id().map_or(&[], |id| self.files_for(id))
+    }
+
+    #[must_use]
+    pub fn files_for(&self, thread: &str) -> &[File] {
+        let files = self.places.attached.files.get(thread);
         files.map_or(&[], Vec::as_slice)
     }
 
     /// Takes a dropped or chosen file into the message.
-    pub fn attach_path(&mut self, path: &Path) {
+    pub fn attach_path(&mut self, thread: &str, path: &Path) {
         let name = path.file_name().and_then(|name| name.to_str());
         let name = name.unwrap_or("file");
         let kind = files::kind(name);
@@ -751,9 +763,9 @@ impl Main {
             return;
         };
         if kind == FileKind::File {
-            self.attach_file(name, bytes);
+            self.attach_file_to(thread, name, bytes);
         } else if let Some(picture) = Picture::new(name, bytes) {
-            self.attach(picture);
+            self.attach_to(thread, picture);
         } else {
             self.notice = Some(format!("'{name}' could not be read as an image."));
         }
@@ -761,7 +773,13 @@ impl Main {
 
     /// Whether another attachment fits; says so when not.
     pub(crate) fn room_for_one(&mut self) -> bool {
-        let room = self.pictures().len() + self.files().len() < MOST_PICTURES;
+        let thread = self.thread_id().map(str::to_owned);
+        thread.is_some_and(|thread| self.room_for(&thread))
+    }
+
+    /// The same for the message of `thread`.
+    pub(crate) fn room_for(&mut self, thread: &str) -> bool {
+        let room = self.pictures_for(thread).len() + self.files_for(thread).len() < MOST_PICTURES;
         if !room {
             self.notice = Some(TOO_MANY.to_owned());
         }
@@ -770,18 +788,22 @@ impl Main {
 
     /// Attaches a file and begins to send it to the server.
     pub fn attach_file(&mut self, name: &str, bytes: Vec<u8>) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        if !self.room_for_one() {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.attach_file_to(&thread, name, bytes);
+        }
+    }
+
+    pub fn attach_file_to(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
+        if !self.room_for(thread) {
             return;
         }
         let attached = &mut self.places.attached;
         attached.tags += 1;
         let file = File::new(attached.tags, name, bytes);
         let tag = file.tag;
-        attached.files.entry(thread.clone()).or_default().push(file);
-        self.upload_file(thread, tag);
+        let files = attached.files.entry(thread.to_owned()).or_default();
+        files.push(file);
+        self.upload_file(thread.to_owned(), tag);
     }
 
     /// Takes a file back into the message of a thread, open or not.
@@ -830,14 +852,21 @@ impl Main {
     /// Sends up again, before a message names them, the files of the open thread that the server
     /// has thrown away by now.
     pub(super) fn renew_files(&mut self) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.renew_files_of(&thread);
+        }
+    }
+
+    /// The same for the files of any thread, a side chat's too.
+    pub(super) fn renew_files_of(&mut self, thread: &str) {
         let now = self.ways.now;
-        let old = self.files().iter().filter(|file| file.outdated(now));
+        let old = self
+            .files_for(thread)
+            .iter()
+            .filter(|file| file.outdated(now));
         let old: Vec<u64> = old.map(|file| file.tag).collect();
         for tag in old {
-            self.upload_file(thread.clone(), tag);
+            self.upload_file(thread.to_owned(), tag);
         }
     }
 
@@ -851,17 +880,12 @@ impl Main {
         }
     }
 
-    pub fn retry_file(&mut self, tag: u64) {
-        if let Some(thread) = self.thread_id().map(str::to_owned) {
-            self.upload_file(thread, tag);
-        }
+    pub fn retry_file(&mut self, thread: &str, tag: u64) {
+        self.upload_file(thread.to_owned(), tag);
     }
 
-    pub fn remove_file(&mut self, tag: u64) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        if let Some(files) = self.places.attached.files.get_mut(&thread) {
+    pub fn remove_file(&mut self, thread: &str, tag: u64) {
+        if let Some(files) = self.places.attached.files.get_mut(thread) {
             files.retain(|file| file.tag != tag);
         }
     }
@@ -869,7 +893,12 @@ impl Main {
     /// The server has every attached file, so the message can go.
     #[must_use]
     pub fn files_ready(&self) -> bool {
-        let mut files = self.files().iter();
+        self.thread_id().is_none_or(|id| self.files_ready_of(id))
+    }
+
+    #[must_use]
+    pub fn files_ready_of(&self, thread: &str) -> bool {
+        let mut files = self.files_for(thread).iter();
         files.all(|file| matches!(file.upload, Upload::Done(_)))
     }
 

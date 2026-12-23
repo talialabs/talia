@@ -6,7 +6,7 @@ use std::fmt;
 use hyper::Method;
 use serde_json::json;
 
-use super::desk::{PATIENCE, Wires};
+use super::desk::{Missed, PATIENCE, Wires};
 use super::{Heard, NO_ANSWER, Provider};
 
 /// A provider's key as it was typed. It is not printed, whatever prints what holds it.
@@ -52,9 +52,11 @@ pub(super) async fn set(wires: Wires, number: u64, provider: Provider, key: Opti
     let path = format!("/api/voice/cloud/{}/key", provider.id());
     let answer = wires.post_json(Method::POST, &path, &body, PATIENCE).await;
     let done = match answer {
-        None => Err(NO_ANSWER.to_owned()),
-        Some((false, _)) => Err(NOT_SAVED.to_owned()),
-        Some((true, _)) => Ok(()),
+        // It never left: nothing was changed.
+        Err(Missed::NotSent(why)) => Err(why),
+        Err(Missed::Lost) => Err(NO_ANSWER.to_owned()),
+        Ok((false, _)) => Err(NOT_SAVED.to_owned()),
+        Ok((true, _)) => Ok(()),
     };
     wires.tell(number, Heard::Keyed(done));
 }

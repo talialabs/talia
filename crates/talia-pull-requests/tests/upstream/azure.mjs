@@ -7,7 +7,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeZlib from "node:zlib";
 
-import { Effect, Layer, ManagedRuntime, Option, RateLimit } from "./harness.mjs";
+import { Effect, Layer, ManagedRuntime, Option, RateLimit, tickStore } from "./harness.mjs";
 import { file, pkg, writeExpected } from "./lib.mjs";
 
 const PubSub = await pkg("effect/PubSub");
@@ -391,7 +391,7 @@ const pages = (options) => {
           resolveHandle: () => Effect.die("no remote is unrecognized"),
         }),
       ),
-      Layer.provide(Layer.mock(Viewed.PullRequestFilesViewedRepository)({ list: () => Effect.succeed([]) })),
+      Layer.provide(Layer.mock(Viewed.PullRequestFilesViewedRepository)(options?.viewed ?? { list: () => Effect.succeed([]) })),
       Layer.provide(
         Layer.succeed(ReadCache.PullRequestReadCache, {
           get: (_key, lookup) => lookup,
@@ -590,4 +590,32 @@ for (const test of ASKED_OF_A_BRANCH) {
   console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 200) : "ok");
 }
 
-writeExpected("azure", { pages: recorded, writes, branches });
+// Files ticked as viewed, which the server keeps for this host.
+const scope = { provider: "azure-devops", host: "dev.azure.com", repository: "dev.azure.com/acme/platform/_git/web", number: 4, viewer: "octo@acme.dev" };
+const mark = (path, revision) => ({ ...scope, path, revision });
+const MARKS = [mark("src/a.ts", id("1")), mark("src/renamed.ts", id("6")), mark("src/gone.ts", ""), mark("lost.ts", null), mark("not-in-it.ts", id("9"))];
+const seen = { method: "filesViewed", input: reference };
+const tick = (files) => ({ method: "setFilesViewed", input: { ...reference, files } });
+const unshown = (path) => ({ path, viewed: true });
+const VIEWED = [
+  { name: "ticked and unticked", steps: [tick([unshown("src/a.ts"), { path: "src/renamed.ts", viewed: true, revision: "abc1234" }, unshown("src/gone.ts"), unshown("not-in-it.ts")]), seen, tick([{ path: "src/a.ts", viewed: false }]), seen] },
+  { name: "the head moved", marks: MARKS, steps: [seen] },
+  { name: "the changes cannot be read", marks: MARKS, change: failing("ERROR: boom", resource("pullRequestIterationChanges")), steps: [seen, tick([unshown("new.ts")]), seen] },
+  { name: "the reader cannot be told", change: failing("ERROR: Please run 'az login' to access your accounts.", (args) => args[0] === "account" || args.includes("--creator")), steps: [seen, tick([unshown("src/a.ts")])] },
+];
+const viewed = [];
+for (const { change, marks = [], ...test } of VIEWED) {
+  const rows = structuredClone(marks);
+  const reader = pages({ change, viewed: tickStore(rows) });
+  const steps = [];
+  for (const step of test.steps) {
+    const answered = await reader.call(step.method, step.input);
+    if (answered.error) delete answered.error.cause;
+    steps.push({ ...step, answer: answered });
+    console.log(test.name, step.method, JSON.stringify(answered).slice(0, 300));
+  }
+  await reader.dispose();
+  viewed.push({ name: test.name, marks, steps, rows, asked: reader.taken() });
+}
+
+writeExpected("azure", { pages: recorded, writes, branches, viewed });

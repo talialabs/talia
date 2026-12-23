@@ -18,7 +18,7 @@ use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
 use crate::tabs::answer_last;
-use crate::window::{actions, main_of, toasted};
+use crate::window::{actions, main_of, stops_of, toasted};
 use crate::{FRAME, scene, settle};
 
 fn main_mut(runtime: &mut Runtime<App>) -> &mut Main {
@@ -187,11 +187,7 @@ fn stop_is_for_the_turn_of_its_pane() {
     let (left, right) = both(&runtime);
     assert_eq!(path_in(&runtime, left, "stop"), None);
     press(&mut runtime, right, "stop");
-    let last = actions(&runtime).last();
-    assert!(
-        matches!(last, Some(Action::Stop { thread }) if thread == "t3"),
-        "{last:?}"
-    );
+    assert_eq!(stops_of(&runtime, "t3").len(), 1);
 }
 
 #[test]
@@ -407,14 +403,14 @@ fn a_file_of_the_other_pane_is_neither_read_nor_written_with_every_news() {
         };
         actions(runtime).iter().filter_map(read).collect::<Vec<_>>()
     };
-    assert_eq!(read(&runtime), ["a.txt"]);
+    assert_eq!(read(&runtime), ["a.txt", "b.txt"]);
     for _ in 0..3 {
         let view = main_of(&runtime).view.clone();
         main_mut(&mut runtime).show_at_once(view);
         settle(&mut runtime);
     }
-    assert_eq!(read(&runtime), ["a.txt"]);
-    // It is read once its pane has the keyboard.
+    assert_eq!(read(&runtime), ["a.txt", "b.txt"]);
+    // Its pane getting the keyboard is no reason either.
     main_mut(&mut runtime).focus_pane(right);
     settle(&mut runtime);
     assert_eq!(read(&runtime), ["a.txt", "b.txt"]);
@@ -518,7 +514,7 @@ fn a_mark_in_the_list_opens_beside_the_thread_it_is_of() {
     assert_eq!(of(right).flatten().as_deref(), Some("t3"));
 }
 
-/// Both panes with a page of the server's browser in their panel, and each one's socket.
+/// A page of the server's browser beside both threads: the pane of each, and its socket.
 fn with_pages(runtime: &mut Runtime<App>) -> [(PaneId, u64); 2] {
     let (left, right) = both(runtime);
     let main = main_mut(runtime);
@@ -563,7 +559,13 @@ fn with_pages(runtime: &mut Runtime<App>) -> [(PaneId, u64); 2] {
                 Action::Watch { number, .. } => Some(*number),
                 _ => None,
             });
-        (pane, watched.expect("a socket"))
+        let main = main_of(runtime);
+        let mut panes = main.panes().into_iter();
+        let page = panes.find(|pane| {
+            let its = |main: &Main| main.surface().is_some() && main.thread_id() == Some(thread);
+            main.with_pane(*pane, its) == Some(true)
+        });
+        (page.expect("a page's pane"), watched.expect("a socket"))
     });
     for (_, number) in sockets {
         for seen in [
@@ -636,7 +638,9 @@ fn each_panes_sign_in_is_answered_on_its_own_socket() {
         settle(&mut runtime);
         runtime.click(&format!("browser-password:{challenge}"));
         runtime.key(KeyEvent::from(Key::Text(challenge.to_owned())));
-        runtime.click("browser-sign-in:accept");
+        // Both pages ask at once.
+        let accept = crate::split::inside(&runtime, pane, "browser-sign-in:accept");
+        runtime.click(&accept);
         settle(&mut runtime);
         let told = actions(&runtime)
             .iter()

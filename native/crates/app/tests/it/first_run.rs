@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use rune::{Env, Runtime};
 use talia_native::app::App;
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::first_run::{Local, record};
+use talia_native_client::first_run::{Local, record, welcome};
 use talia_native_client::{Store, http};
 use talia_native_testing::{Home, server_path, server_program};
 
@@ -32,9 +32,12 @@ fn local(home: &Home, program: PathBuf) -> Local {
     }
 }
 
+fn store(home: &Home) -> Store {
+    Store::in_home(&home.path().join("home"))
+}
+
 fn start(home: &Home, program: PathBuf) -> Runtime<App> {
-    let store = Store::in_home(&home.path().join("home"));
-    let host = host_with(store, now);
+    let host = host_with(store(home), now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.state.look_after(local(home, program));
@@ -56,6 +59,15 @@ fn connected(runtime: &Runtime<App>) -> bool {
     })
 }
 
+/// A server with nothing in it: the welcome comes first, and "Start" leaves it.
+fn past_the_welcome(runtime: &mut Runtime<App>) {
+    until(runtime, "the welcome", |runtime| {
+        says(runtime, "1 agent ready") || says(runtime, "agents ready")
+    });
+    runtime.click("start");
+    runtime.frame(FRAME);
+}
+
 fn answers(origin: &str) -> bool {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -70,7 +82,8 @@ fn the_app_starts_a_server_and_brings_it_back() {
     let base = home.path().join("base");
     let mut runtime = start(&home, server_program());
     assert!(says(&runtime, "Starting talia on this computer"));
-    until(&mut runtime, "the server", connected);
+    past_the_welcome(&mut runtime);
+    assert!(welcome::welcomed(&store(&home)));
 
     let first = record(&base).expect("its record");
     let killed = std::process::Command::new("kill")
@@ -132,6 +145,84 @@ fn a_server_that_does_not_start_is_spoken_of_and_can_be_tried_again() {
     until(&mut runtime, "the second round", |_| count() == 10);
 }
 
+/// A history of Claude Code with one thread, about a folder of the user's.
+fn history(home: &Home) -> PathBuf {
+    let user = home.path().join("home");
+    let folder = user.join("work/buoys");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let sessions = user.join(".claude/projects/buoys");
+    std::fs::create_dir_all(&sessions).expect("a folder");
+    let session = "01234567-89ab-4def-8123-456789abcdef";
+    let line = |kind: &str, message: serde_json::Value| {
+        let line = serde_json::json!({
+            "type": kind, "timestamp": "2026-05-01T10:00:01.000Z", "cwd": folder,
+            "sessionId": session, "message": message,
+        });
+        format!("{line}\n")
+    };
+    let asked = serde_json::json!({"role": "user", "content": "Count the buoys"});
+    let answered = serde_json::json!({"role": "assistant", "model": "claude-test",
+        "content": [{"type": "text", "text": "Nine."}]});
+    let lines = line("user", asked) + &line("assistant", answered);
+    std::fs::write(sessions.join(format!("{session}.jsonl")), lines).expect("a transcript");
+    folder
+}
+
+#[test]
+fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
+    let home = Home::new();
+    let folder = history(&home);
+    let mut runtime = start(&home, server_program());
+    until(&mut runtime, "the welcome", |runtime| {
+        says(runtime, "Find my projects")
+    });
+    runtime.click("Find my projects");
+    until(&mut runtime, "the folders", |runtime| {
+        says(runtime, "Review all 1")
+    });
+    // Asked for with the folders: the server may read what Claude may still use.
+    until(&mut runtime, "the leave", |runtime| {
+        runtime.state.main().is_some_and(|main| {
+            let config = main.server_config().value();
+            config["settings"]["providerInstances"]["claudeAgent"]["usageAccess"] == "allowed"
+        })
+    });
+    // One thread is too few to be picked by itself.
+    assert!(says(&runtime, "Import projects and their threads"));
+    runtime.click("review");
+    assert!(says(&runtime, &folder.display().to_string()));
+    runtime.click("import-all");
+    assert!(says(&runtime, "Import 1 project and start"));
+    runtime.click("start");
+
+    until(&mut runtime, "the project and its thread", |runtime| {
+        runtime.state.main().is_some_and(|main| {
+            let shell = &main.view.shell;
+            main.first_run.welcome.is_none()
+                && shell.projects.len() == 1
+                && !shell.threads.is_empty()
+                && main.new_draft().is_some()
+        })
+    });
+    assert!(says(&runtime, "Imported 1 thread"));
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(
+        main.view.shell.projects[0].workspace_root,
+        folder.display().to_string()
+    );
+
+    // Gone through once: not again, and not for a server that has projects.
+    drop(runtime);
+    let flag = home.path().join("home/.local/share/talia-desktop/welcomed");
+    std::fs::remove_file(flag).expect("the flag");
+    let mut runtime = start(&home, server_program());
+    until(&mut runtime, "the list", |runtime| {
+        connected(runtime) && welcome::welcomed(&store(&home))
+    });
+    let main = runtime.state.main().expect("the main screen");
+    assert!(main.first_run.welcome.is_none());
+}
+
 // ---- Review of 2c3041902 ----
 
 /// Somebody whose server is elsewhere pastes its link while the app starts one here.
@@ -168,7 +259,7 @@ fn review_a_link_that_is_being_typed_is_not_taken_away() {
 fn review_this_computer_does_not_come_back_after_it_was_removed() {
     let home = Home::new();
     let mut runtime = start(&home, server_program());
-    until(&mut runtime, "the server", connected);
+    past_the_welcome(&mut runtime);
     drop(runtime);
     let mut runtime = start(&home, server_program());
     until(&mut runtime, "the server at the second start", connected);
@@ -184,4 +275,375 @@ fn review_this_computer_does_not_come_back_after_it_was_removed() {
         runtime.state.main().is_none(),
         "it signed in again by itself"
     );
+}
+
+/// The pictures of the welcome show it: a scene that did not would pass the walk unseen.
+#[test]
+fn the_welcomes_scenes_show_it() {
+    for (name, words) in [
+        ("welcome", "1 agent ready"),
+        ("welcome-projects", "harbour-review"),
+    ] {
+        let store = Store::new(std::env::temp_dir().join("talia-native-no-session-here"));
+        let host = host_with(store, now);
+        let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(scene, _)| *scene == name)
+            .expect("a scene");
+        fill(&mut runtime.state);
+        runtime.frame(FRAME);
+        assert!(says(&runtime, words), "{name}");
+    }
+}
+
+// ---- Review of 27c763351 ----
+
+use rune::{Key, KeyEvent, Mods};
+use serde_json::{Value, json};
+use talia_native::app::settings::Page;
+use talia_native_client::attached::{File, Source};
+use talia_native_client::updates::install;
+use talia_native_client::usage::SESSION;
+use talia_native_client::{Action, Event, News};
+
+use crate::window::{actions, main_of};
+use crate::{scene, settle};
+
+fn provider(driver: &str, name: &str, more: Value) -> Value {
+    let mut one = json!({"instanceId": driver, "driver": driver, "displayName": name,
+        "enabled": true, "installed": true, "status": "ready",
+        "auth": {"status": "authenticated"}, "models": []});
+    for (key, value) in more.as_object().into_iter().flatten() {
+        one[key] = value.clone();
+    }
+    one
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// The server's configuration changes to these agents.
+fn agents(runtime: &mut Runtime<App>, providers: Value) {
+    let mut config = main_of(runtime).server_config().value().clone();
+    config["providers"] = providers;
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    settle(runtime);
+}
+
+fn asked(runtime: &Runtime<App>, wanted: &str) -> Vec<u64> {
+    (actions(runtime).iter())
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == wanted => Some(*number),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The list goes away with the last ready agent; what was picked in it must not be imported
+/// (`selected` is empty while `projectsOpen` is false in `WelcomePage.tsx`).
+#[test]
+fn review_start_without_an_agent_imports_nothing() {
+    let mut runtime = scene("welcome-projects");
+    press(&mut runtime, "import-all");
+    let signed_out = json!({"status": "error", "auth": {"status": "unauthenticated"}});
+    agents(
+        &mut runtime,
+        json!([provider("claudeAgent", "Claude", signed_out)]),
+    );
+    assert!(!says(&runtime, "harbour-review"), "the list is hidden");
+    press(&mut runtime, "Start without an agent");
+    assert_eq!(asked(&runtime, "projects.mutate"), [] as [u64; 0]);
+}
+
+/// `onImportSourceEnabled`: the scan reads only agents that are on.
+#[test]
+fn review_an_agent_turned_on_after_the_search_is_searched_too() {
+    let mut runtime = scene("welcome-projects");
+    let before = asked(&runtime, welcome::SCAN).len();
+    let off = json!({"enabled": false, "status": "disabled"});
+    agents(
+        &mut runtime,
+        json!([
+            provider("claudeAgent", "Claude", json!({})),
+            provider("codex", "Codex", off)
+        ]),
+    );
+    press(&mut runtime, "Turn on");
+    let number = *asked(&runtime, "server.updateSettings")
+        .last()
+        .expect("it is turned on");
+    let settings = main_of(&runtime).server_config().value()["settings"].clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: Ok(settings),
+    });
+    settle(&mut runtime);
+    agents(
+        &mut runtime,
+        json!([
+            provider("claudeAgent", "Claude", json!({})),
+            provider("codex", "Codex", json!({}))
+        ]),
+    );
+    let searched = asked(&runtime, welcome::SCAN).len() > before;
+    assert!(searched || runtime.find("Find my projects").is_some());
+}
+
+/// `found` in `groupWelcomeAgents`: agents that are on this computer are listed at once.
+#[test]
+fn review_an_agent_that_is_there_is_not_behind_add_more() {
+    let mut runtime = scene("welcome");
+    let away = || json!({"installed": false, "status": "error"});
+    agents(
+        &mut runtime,
+        json!([
+            provider("claudeAgent", "Claude", away()),
+            provider("codex", "Codex", away()),
+            provider("antigravity", "Antigravity", away()),
+            provider("opencode", "OpenCode", json!({}))
+        ]),
+    );
+    assert!(says(&runtime, "1 agent ready"));
+    assert!(says(&runtime, "OpenCode"), "which one is ready is not said");
+}
+
+fn chord(runtime: &mut Runtime<App>, letter: char) {
+    let mods = Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command(letter),
+        mods,
+    });
+    settle(runtime);
+}
+
+/// The welcome is drawn alone, but the keys of the screen behind it go on working.
+#[test]
+fn review_no_palette_is_open_unseen_behind_the_welcome() {
+    let mut runtime = scene("welcome");
+    chord(&mut runtime, 'k');
+    let open = main_of(&runtime).palette().is_some();
+    assert!(!open || runtime.find("palette").is_some());
+}
+
+#[test]
+fn review_no_command_runs_unseen_behind_the_welcome() {
+    let seen = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        (
+            main.new_draft().is_some(),
+            main.settings_page(),
+            format!("{:?}", main.page()),
+        )
+    };
+    for letter in ['n', ','] {
+        let mut runtime = scene("welcome");
+        let before = seen(&runtime);
+        chord(&mut runtime, letter);
+        assert_eq!(seen(&runtime), before, "mod+{letter}");
+    }
+}
+
+/// `ImportProjectsSection`: the way back to the welcome's projects, and out of it again.
+#[test]
+fn settings_projects_opens_the_welcome_at_its_projects() {
+    let mut runtime = scene("tools");
+    agents(
+        &mut runtime,
+        json!([provider("claudeAgent", "Claude", json!({}))]),
+    );
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Projects);
+    settle(&mut runtime);
+    press(&mut runtime, "import-projects");
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    assert!(says(&runtime, "Projects"));
+    assert_eq!(asked(&runtime, welcome::SCAN).len(), 1);
+    press(&mut runtime, "Back");
+    assert!(runtime.find("welcome").is_none());
+    assert_eq!(asked(&runtime, "projects.mutate"), [] as [u64; 0]);
+}
+
+/// A version that is known not to work is brought on from the providers' page.
+#[test]
+fn a_broken_agent_leads_to_its_update() {
+    let mut runtime = scene("welcome");
+    let broken = json!({"compatibilityAdvisory": {"status": "broken"}});
+    agents(&mut runtime, json!([provider("codex", "Codex", broken)]));
+    press(&mut runtime, "Update");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert!(runtime.find("welcome").is_none(), "the page is seen");
+}
+
+#[test]
+fn set_up_all_turns_on_what_is_off() {
+    let mut runtime = scene("welcome");
+    let off = || json!({"enabled": false, "status": "disabled"});
+    agents(
+        &mut runtime,
+        json!([
+            provider("claudeAgent", "Claude", off()),
+            provider("codex", "Codex", off())
+        ]),
+    );
+    press(&mut runtime, "set-up-all");
+    assert_eq!(asked(&runtime, "server.updateSettings").len(), 2);
+}
+
+/// The server says that this session may manage providers.
+fn may_manage(runtime: &mut Runtime<App>) {
+    // Others ask the same question: the one that is meant need not be the last.
+    let asked: Vec<u64> = actions(runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::Fetch {
+                number,
+                source: Source::Own(path),
+                ..
+            } if path == SESSION => Some(*number),
+            _ => None,
+        })
+        .collect();
+    assert!(!asked.is_empty(), "the question about the session");
+    for number in asked {
+        let session = json!({"authenticated": true, "permissions": ["providers:manage"]});
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        hear(runtime, Event::Fetched { number, file });
+    }
+}
+
+fn hear(runtime: &mut Runtime<App>, event: Event) {
+    runtime.update(|app, _| app.main_mut().expect("main").heard(event));
+    settle(runtime);
+}
+
+/// What the server says of this agent's installation.
+fn installation(runtime: &mut Runtime<App>, instance: &str, phase: &str) {
+    let number = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Follow { number, follow }
+                if follow.method == install::SUBSCRIBE
+                    && follow.payload == install::payload(instance) =>
+            {
+                Some(*number)
+            }
+            _ => None,
+        });
+    let number = number.expect("its installation is followed");
+    let message = (phase == "failed").then_some("There is no network.");
+    let state = json!({"driver": instance, "operationId": "install-1", "phase": phase,
+        "downloadedBytes": 0, "message": message});
+    let news = News::Values(vec![state]);
+    hear(runtime, Event::Streamed { number, news });
+}
+
+/// Claude is not there and the server can install it; Codex is signed out.
+fn missing_and_signed_out(runtime: &mut Runtime<App>) {
+    let can = json!({"canAuthenticate": true, "canInstall": true});
+    let missing = json!({"installed": false, "status": "error",
+        "auth": {"status": "unknown"}, "setup": can});
+    let signed_out = json!({"status": "error", "auth": {"status": "unauthenticated"},
+        "setup": {"canAuthenticate": true}});
+    agents(
+        runtime,
+        json!([
+            provider("claudeAgent", "Claude", missing),
+            provider("codex", "Codex", signed_out)
+        ]),
+    );
+    may_manage(runtime);
+}
+
+fn signing_in(runtime: &Runtime<App>) -> Option<&str> {
+    let dialog = main_of(runtime).sign_in_dialog();
+    dialog.map(|dialog| dialog.instance.as_str())
+}
+
+#[test]
+fn an_agent_that_is_not_there_is_installed_from_the_welcome() {
+    let mut runtime = scene("welcome");
+    missing_and_signed_out(&mut runtime);
+    assert!(!says(&runtime, "Copy command"), "the server installs it");
+    assert_eq!(asked(&runtime, install::START), [] as [u64; 0]);
+    press(&mut runtime, "install-start");
+    assert_eq!(asked(&runtime, install::START).len(), 1);
+
+    // One the server cannot install has the command to copy.
+    let missing = json!({"installed": false, "status": "error", "auth": {"status": "unknown"}});
+    agents(
+        &mut runtime,
+        json!([provider("claudeAgent", "Claude", missing)]),
+    );
+    assert!(runtime.find("install-start").is_none());
+    assert!(says(&runtime, "Copy command"));
+}
+
+#[test]
+fn set_up_all_installs_and_then_signs_in() {
+    let mut runtime = scene("welcome");
+    missing_and_signed_out(&mut runtime);
+    press(&mut runtime, "set-up-all");
+    let started = asked(&runtime, install::START);
+    assert_eq!(started.len(), 1);
+    assert_eq!(signing_in(&runtime), None, "the first one is installing");
+    let answer = Ok(json!({"driver": "claudeAgent", "operationId": "install-1",
+        "phase": "downloading", "downloadedBytes": 0}));
+    hear(
+        &mut runtime,
+        Event::Answered {
+            number: started[0],
+            answer,
+        },
+    );
+    let looked = asked(&runtime, "server.refreshProviders").len();
+    installation(&mut runtime, "claudeAgent", "succeeded");
+    assert_eq!(asked(&runtime, "server.refreshProviders").len(), looked + 1);
+    assert_eq!(
+        signing_in(&runtime),
+        None,
+        "it is still to be seen as there"
+    );
+
+    let there = json!({"status": "error", "auth": {"status": "unauthenticated"},
+        "setup": {"canAuthenticate": true, "canInstall": true}});
+    let signed_out = json!({"status": "error", "auth": {"status": "unauthenticated"},
+        "setup": {"canAuthenticate": true}});
+    agents(
+        &mut runtime,
+        json!([
+            provider("claudeAgent", "Claude", there),
+            provider("codex", "Codex", signed_out)
+        ]),
+    );
+    assert_eq!(signing_in(&runtime), Some("claudeAgent"));
+    assert_eq!(asked(&runtime, install::START).len(), 1);
+}
+
+#[test]
+fn set_up_all_goes_on_where_an_installation_does_not_work() {
+    let mut runtime = scene("welcome");
+    missing_and_signed_out(&mut runtime);
+    press(&mut runtime, "set-up-all");
+    let answer = Ok(json!({"driver": "claudeAgent", "operationId": "install-1",
+        "phase": "downloading", "downloadedBytes": 0}));
+    let number = asked(&runtime, install::START)[0];
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert_eq!(signing_in(&runtime), None);
+    installation(&mut runtime, "claudeAgent", "failed");
+    assert_eq!(signing_in(&runtime), Some("codex"));
+    assert!(says(&runtime, "There is no network."));
+    assert_eq!(asked(&runtime, install::START).len(), 1);
 }

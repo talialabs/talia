@@ -252,6 +252,15 @@ fn a_new_worktree_starts_from_the_default_branch() {
     runtime.click("message");
     enter(&mut runtime, "Go");
     settle(&mut runtime);
+    // The project's own worktree commands are read first; it has none.
+    let (number, _) = asked(&runtime, "workspace.layoutCommands").expect("the read");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            let answer = Ok(json!({"commands": []}));
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(&mut runtime);
     let (_, launch) = asked(&runtime, "orchestration.launchThread").expect("a launch");
     assert_eq!(
         launch.payload["workspaceStrategy"],
@@ -1503,14 +1512,16 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
     });
     settle(&mut runtime);
     assert_eq!(aside(&runtime), Some(Section::Unlisted));
-    let open = runtime.elements().iter().find_map(|one| {
-        let it = one.label.as_deref() == Some("Open An aside");
-        it.then_some(one.rect)
-    });
-    let [x, y, w, h] = open.expect("the way to the side chat");
-    press_at(&mut runtime, x + w / 2.0, y + h / 2.0);
+    // The approval is a card of the thread above, which leads to the side chat it is from.
     until(&mut runtime, "the card", |runtime| {
-        runtime.find("approve").is_some()
+        let mut elements = runtime.elements().into_iter();
+        let card = elements.any(|one| one.label.as_deref() == Some("Approval from An aside"));
+        card && runtime.find("open-child").is_some()
+    });
+    settle(&mut runtime);
+    runtime.click("open-child");
+    until(&mut runtime, "the side chat beside", |runtime| {
+        runtime.find("side-field-thread-aside").is_some() && runtime.find("approve").is_some()
     });
     runtime.click("approve");
     until(&mut runtime, "the answer to be heard", |runtime| {

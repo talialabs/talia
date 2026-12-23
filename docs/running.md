@@ -465,8 +465,9 @@ them:
       ~/.local/share/talia-app/talia serve ~/some/project
 
 Nothing starts by itself unless you ran `talia service install`. To remove talia, run
-`~/.local/share/talia-app/talia service uninstall` if you did, and delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
-installs of the development tools.)
+`~/.local/share/talia-app/talia uninstall` ([below](#as-a-service)), which keeps your data. `~/.talia` holds the
+worktrees that talia made: before you delete it, save what is not committed and pushed in them. (`~/.local/share/talia`
+holds the Node installs of the development tools.)
 
 ## Where talia does it differently
 
@@ -492,6 +493,15 @@ installs of the development tools.)
   it is: a folder `.replaced-<name>-…` beside the worktree, with your files in `kept`, `changed` or
   `folder`. Nothing deletes it by itself, so do that when you have looked. In `changed`, git's file is called `.git-was`, so git does not work there.
   Commits made there without a branch are kept in the repository under `refs/talia/undo/`.
+  Later ones of the same folder are beside them, with `-2`, `-3` at the end of the name.
+  Close editors and dev servers that still run in the old folder: what one of them writes there
+  after the undo is normally kept too, but an edit can be lost without a word if the computer's
+  clock was set back meanwhile, or if the program writes through a memory-mapped file.
+  If you moved or deleted that folder before talia had saved those commits, no turn starts in the
+  worktree, and the message says how to go on.
+  With a git older than 2.31, if the project folder is a link into a subfolder of its repository,
+  talia cannot make the worktree again while a `.replaced-…` folder with `changed` in it is beside
+  it. Nothing is lost, and a newer git solves it.
 - **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
@@ -528,9 +538,10 @@ installs of the development tools.)
 - **Workflows** (Settings → Labs, Node 22.18 or newer) start only by a webhook or `t3_workflow`,
   and one that waits, asks or runs an agent fails with "not built". `t3_workflow` is for MCP
   clients from outside talia; agents in threads do not get it.
-- **Pull requests** are GitHub's. On GitLab the git menu opens a merge request and its pages can
-  only be read; Forgejo, Bitbucket and Azure DevOps have nothing. Issues also come from GitLab,
-  Jira and Linear.
+- **Pull requests** can do the most on GitHub. On GitLab the git menu opens a merge request, and its
+  pages read and act on it; on Bitbucket the pages read and write; on Azure DevOps they read, open one
+  and act on it; on Forgejo and Gitea they read and change labels. Issues also come from GitLab, Jira
+  and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
 - **Going back to an earlier turn** puts back the repositories of a task folder too, all of
@@ -566,7 +577,9 @@ installs of the development tools.)
 - **Dictation and reading aloud** work with your own key (dictation: OpenAI, xAI, OpenRouter or
   ElevenLabs; reading: the last three). OpenRouter can be signed in to instead.
 - **Dictation and reading aloud on talia's machine** need no key: install Node.js 22 or newer there
-  (or set `TALIA_NODE` to it) and download a model in the voice settings.
+  (or set `TALIA_NODE` to it) and download a model in the voice settings. Recordings in M4A, as
+  phones make them, need `ffmpeg` there too. Reading aloud there has not been tried with a real
+  model yet.
 - **Webhooks** of scheduled tasks and workflows have the address you opened talia on, so a
   sender elsewhere has to be able to reach it.
 - **Devices:** the panel lists, starts and shows phones and simulators, and agents have tools to

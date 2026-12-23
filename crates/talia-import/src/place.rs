@@ -1,7 +1,7 @@
 //! The last step: the new state folder goes where the old one is.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
@@ -19,12 +19,17 @@ pub(crate) fn put(staging: &Path, state: &Path, backup: Option<&Path>) -> Result
         return fs::rename(staging, state).map_err(put);
     };
     // The two change places in one step: whenever the import is killed, there
-    // is data in the place, and what a later import removes is not the old.
-    fs::rename(staging, backup).map_err(put)?;
-    let Err(error) = renameat_with(CWD, backup, CWD, state, RenameFlags::EXCHANGE) else {
-        return Ok(());
+    // is data in the place, and what a later import removes is not the old. The
+    // name between the steps is not the backup's, which would call the new copy
+    // the old data.
+    let mut between = backup.as_os_str().to_owned();
+    between.push(".swapping");
+    let between = Path::new(&between);
+    fs::rename(staging, between).map_err(put)?;
+    let Err(error) = renameat_with(CWD, between, CWD, state, RenameFlags::EXCHANGE) else {
+        return fs::rename(between, backup).map_err(file("move away", between));
     };
-    fs::rename(backup, staging).map_err(put)?;
+    fs::rename(between, staging).map_err(put)?;
     if !matches!(error, Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) {
         return Err(put(error.into()));
     }
@@ -34,6 +39,25 @@ pub(crate) fn put(staging: &Path, state: &Path, backup: Option<&Path>) -> Result
         let _ = fs::rename(backup, state);
         put(error)
     })
+}
+
+/// The old data that an import with `--replace` moved away and then did not get
+/// to follow with the new: where a file system cannot swap two folders, a kill
+/// between the two renames leaves `state` with no database. The newest, if so.
+#[must_use]
+pub fn left_aside(state: &Path) -> Option<PathBuf> {
+    let has_database = |folder: &Path| StateDir::new(folder).database().is_file();
+    if has_database(state) {
+        return None;
+    }
+    let start = format!("{}.backup-", state.file_name()?.to_str()?);
+    let entries = fs::read_dir(state.parent()?).ok()?;
+    let paths = entries.filter_map(|entry| Some(entry.ok()?.path()));
+    let backups = paths.filter(|path| {
+        let name = path.file_name().and_then(|name| name.to_str());
+        name.is_some_and(|name| name.starts_with(&start)) && has_database(path)
+    });
+    backups.max()
 }
 
 #[cfg(test)]
@@ -84,5 +108,19 @@ mod tests {
             watching.join().unwrap()
         });
         assert_eq!(missing, 0);
+    }
+
+    #[test]
+    fn data_that_was_moved_away_and_not_followed_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("userdata");
+        fs::create_dir(&state).unwrap();
+        assert_eq!(left_aside(&state), None);
+        let old = dir.path().join("userdata.backup-20261222T010203");
+        fs::create_dir(&old).unwrap();
+        fs::write(StateDir::new(&old).database(), "").unwrap();
+        assert_eq!(left_aside(&state), Some(old));
+        fs::write(StateDir::new(&state).database(), "").unwrap();
+        assert_eq!(left_aside(&state), None);
     }
 }

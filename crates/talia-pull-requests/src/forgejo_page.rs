@@ -1,6 +1,7 @@
 //! A Forgejo or Gitea repository's pull requests on the pages: the list, one
 //! of them, its conversation, its changes and its labels, asked through `gt`
-//! (`ForgejoPullRequestProvider`). Labels are all that is written.
+//! (`ForgejoPullRequestProvider`). Labels are written here, the rest in
+//! `forgejo_act`.
 
 use std::collections::HashMap;
 
@@ -11,7 +12,8 @@ use talia_prims::DateTimeUtc;
 use crate::act::Refused;
 use crate::answers::About;
 use crate::detail::ref_key;
-use crate::forgejo::{ForgejoCli, ForgejoError, Target, encoded};
+use crate::forgejo::{ForgejoCli, ForgejoError, Reply, Target, encoded};
+use crate::forgejo_act::{ACTIONS, Permissions, capabilities};
 use crate::forgejo_checks::{checks, mark_required};
 use crate::github::rows::ListRow;
 use crate::gitlab_page::Listed;
@@ -33,7 +35,7 @@ const MISSING: &str = "Install Forgejo CLI (`fj` 0.6 or later) from https://code
 const UNAUTHENTICATED: &str = "Authenticate your Forgejo or Gitea server with `fj --host <server-url> auth add-token` on the T3 Code server. If fj is missing or unconfigured for that server, use `gt auth login`. A configured fj account must be repaired with fj.";
 
 /// One repository as `gt` reaches it.
-struct Forge<'a> {
+pub(crate) struct Forge<'a> {
     gt: &'a ForgejoCli,
     cwd: &'a str,
     target: Target,
@@ -61,7 +63,7 @@ fn rows(value: Value) -> Result<Vec<Value>, ForgejoError> {
 }
 
 impl<'a> Forge<'a> {
-    async fn new(
+    pub(crate) async fn new(
         gt: &'a ForgejoCli,
         repository: &'a Repository,
     ) -> Result<Forge<'a>, ForgejoError> {
@@ -74,19 +76,19 @@ impl<'a> Forge<'a> {
         })
     }
 
-    fn repo(&self) -> &str {
+    pub(crate) fn repo(&self) -> &str {
         &self.target.repository
     }
 
-    fn pull(&self, number: u64) -> String {
+    pub(crate) fn pull(&self, number: u64) -> String {
         format!("{}/pulls/{number}", self.repo())
     }
 
-    fn issue(&self, number: u64) -> String {
+    pub(crate) fn issue(&self, number: u64) -> String {
         format!("{}/issues/{number}", self.repo())
     }
 
-    async fn get(&self, path: &str) -> Result<Value, ForgejoError> {
+    pub(crate) async fn get(&self, path: &str) -> Result<Value, ForgejoError> {
         let reply = self
             .gt
             .api(self.cwd, &self.target, "GET", path, None)
@@ -94,7 +96,7 @@ impl<'a> Forge<'a> {
         reply.json()
     }
 
-    async fn write(
+    pub(crate) async fn write(
         &self,
         method: &str,
         path: &str,
@@ -104,6 +106,18 @@ impl<'a> Forge<'a> {
             .api(self.cwd, &self.target, method, path, body)
             .await?;
         Ok(())
+    }
+
+    /// A write whose answer is read.
+    pub(crate) async fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Reply, ForgejoError> {
+        self.gt
+            .api(self.cwd, &self.target, method, path, body)
+            .await
     }
 
     /// Page `index` of a list, and whether another follows.
@@ -191,7 +205,7 @@ fn some(value: &Value) -> Option<&str> {
     value.as_str().filter(|text| !text.is_empty())
 }
 
-fn actor(user: &Value) -> Option<Value> {
+pub(crate) fn actor(user: &Value) -> Option<Value> {
     let login = some(&user["login"])?;
     Some(json!({
         "login": login,
@@ -201,12 +215,12 @@ fn actor(user: &Value) -> Option<Value> {
 }
 
 /// Forgejo's default `WORK_IN_PROGRESS_PREFIXES`.
-fn is_wip(title: &str) -> bool {
+pub(crate) fn is_wip(title: &str) -> bool {
     let start = talia_prims::js::trim(title).to_ascii_lowercase();
     start.starts_with("wip:") || start.starts_with("[wip]")
 }
 
-fn is_draft(pull: &Value) -> bool {
+pub(crate) fn is_draft(pull: &Value) -> bool {
     let title = pull["title"].as_str().unwrap_or_default();
     pull["draft"].as_bool().unwrap_or_else(|| is_wip(title))
 }
@@ -530,6 +544,19 @@ async fn slice(
     })
 }
 
+/// The patch of a pull request, whose `index` lines say the head's blobs
+/// (`getFileRevisions`).
+pub(crate) async fn patch(
+    gt: &ForgejoCli,
+    repository: &Repository,
+    number: u64,
+) -> Result<String, ForgejoError> {
+    let forge = Forge::new(gt, repository).await?;
+    let path = format!("{}.diff", forge.pull(number));
+    let reply = gt.api(forge.cwd, &forge.target, "GET", &path, None).await?;
+    Ok(reply.body)
+}
+
 impl Listing {
     pub(crate) async fn forgejo_viewer(
         &self,
@@ -686,7 +713,7 @@ impl Listing {
                 "host": one.host,
                 "kind": "forgejo",
                 "searchesOnHost": false,
-                "actions": [],
+                "actions": ACTIONS,
                 "projectCount": on_host.clone().count(),
                 "configured": viewer.is_ok(),
                 "detail": detail,
@@ -754,6 +781,40 @@ impl Listing {
         let detail = detail.map_err(|error| unavailable(&error, "detail"))?;
         self.hold_about(key, About::of(repository, number), detail.clone());
         Ok(detail)
+    }
+
+    /// `pullRequests.preview`, of a detail already held where there is one.
+    pub(crate) async fn forgejo_preview(
+        &self,
+        gt: &ForgejoCli,
+        repository: &Repository,
+        input: &Value,
+    ) -> Result<Value, Value> {
+        let number = input["number"].as_u64().unwrap_or_default();
+        if let Some(held) = self.held_preview(repository, number) {
+            return Ok(held);
+        }
+        let read = async {
+            let forge = Forge::new(gt, repository).await?;
+            let pull = forge.get(&forge.pull(number)).await?;
+            let fields = fields(&pull).ok_or_else(invalid)?;
+            Ok::<_, ForgejoError>(fields)
+        };
+        let fields = read.await.map_err(|error| unavailable(&error, "preview"))?;
+        let preview = json!({
+            "projectId": repository.project_id,
+            "repository": repository.name,
+            "number": number,
+            "title": fields["title"],
+            "url": fields["url"],
+            "author": fields["author"],
+            "state": fields["state"],
+            "isDraft": fields["isDraft"],
+            "createdAt": fields["createdAt"],
+        });
+        let key = ref_key("preview", repository, number);
+        self.hold_about(key, About::of(repository, number), preview.clone());
+        Ok(preview)
     }
 
     /// A pull request as the sync of linked ones reads it, never an earlier
@@ -832,31 +893,7 @@ impl Listing {
             fields.insert(key.to_owned(), value);
         };
         put("provider", json!("forgejo"));
-        put(
-            "capabilities",
-            json!({
-                "diff": true,
-                "viewedFiles": "environment",
-                "comment": false,
-                "actions": [],
-                "mergeMethods": [],
-                "search": false,
-                "mentions": false,
-                "referenceSigils": [],
-                "labels": true,
-                "review": {
-                    "inlineComment": false,
-                    "reply": false,
-                    "resolve": false,
-                    "verdicts": [],
-                },
-                "reviewers": {
-                    "request": false,
-                    "listCandidates": false,
-                    "searchCandidates": false,
-                },
-            }),
-        );
+        put("capabilities", capabilities());
         put("projectId", json!(repository.project_id));
         put("projectTitle", json!(repository.title));
         put("workspaceRoot", json!(repository.root));
@@ -900,15 +937,7 @@ impl Listing {
         );
         put(
             "viewerPermissions",
-            json!({
-                "actions": [],
-                "comment": false,
-                "resolve": false,
-                "verdicts": [],
-                "requestReviewers": false,
-                "labels": may_label(&repo),
-                "updateMethods": [],
-            }),
+            Permissions::new(&repo, &pull, viewer).wire(),
         );
         put("viewer", json!(viewer));
         let comparison = match some(&pull["merge_base"]) {
@@ -1132,7 +1161,7 @@ fn comment(raw: &Value) -> Option<Map<String, Value>> {
 }
 
 /// The comment a review's reactions are kept on, which its address names.
-fn review_comment_id(review: &Value) -> Option<u64> {
+pub(crate) fn review_comment_id(review: &Value) -> Option<u64> {
     let url = review["html_url"].as_str()?;
     let id = url.rsplit_once("#issuecomment-")?.1;
     id.parse().ok().filter(|id| *id > 0)

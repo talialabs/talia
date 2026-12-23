@@ -16,6 +16,7 @@ use talia_store::{Options, StateDir, Store};
 
 use crate::fake::Fake;
 use crate::list::Projects;
+use crate::ticks::Ticks;
 
 const HOST: &str = "forgejo.example.test";
 
@@ -83,8 +84,23 @@ fn replay(home: &Path, case: &Value) -> anyhow::Result<()> {
             one["path"].as_str().unwrap(),
         );
         let exit = i32::from(status >= 300);
+        // What a later read of another path answers once this was asked.
+        let mut then = String::new();
+        if let Some(path) = one["then"]["path"].as_str() {
+            let asked = case["asked"].as_array().unwrap();
+            let changed = asked
+                .iter()
+                .position(|other| other["method"] == "GET" && other["path"] == path)
+                .unwrap();
+            let body = match one["then"]["text"].as_str() {
+                Some(text) => text.to_owned(),
+                None => one["then"]["body"].to_string(),
+            };
+            std::fs::write(home.join(format!("then-{at}")), body)?;
+            then = format!("cp \"$here/then-{at}\" \"$here/reply-{changed}\"; ");
+        }
         replies.push_str(&format!(
-            "  \"{method} {path}\") echo \"HTTP/1.1 {status}\" >&2; \
+            "  \"{method} {path}\") {then}echo \"HTTP/1.1 {status}\" >&2; \
              echo \"Link: <x>; rel={rel}\" >&2; cat \"$here/reply-{at}\"; exit {exit} ;;\n"
         ));
     }
@@ -165,15 +181,12 @@ fn comparable(method: &str, mut answer: Value) -> Value {
     let ok = &mut answer["ok"];
     match method {
         "list" => {
-            ok["providers"][0]["actions"] = json!([]);
             for entry in ok["entries"].as_array_mut().into_iter().flatten() {
                 entry["observedAt"] = json!(0);
             }
         }
         "detail" => {
-            for key in ["capabilities", "viewerPermissions", "workspaceRoot"] {
-                ok[key] = Value::Null;
-            }
+            ok["workspaceRoot"] = Value::Null;
             ok["observedAt"] = json!(0);
         }
         _ => {}
@@ -209,6 +222,7 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
             "detail" => listing.detail(input).await,
             "activity" => listing.activity(input).await,
             "diff" => listing.diff(input).await,
+            "preview" => listing.preview(input).await,
             "summary" => {
                 let read = listing.linked_summary(input).await.unwrap();
                 read.map_err(|error| error.wire())
@@ -225,13 +239,6 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
             // What a link keeps of it, which is all that is read.
             crate::sync::same_summary(&said, &case["answer"]);
             continue;
-        }
-        if method == "detail" && said.get("ok").is_some() {
-            // Labels are all talia writes there.
-            let (ours, theirs) = (&said["ok"], &case["answer"]["ok"]);
-            assert_eq!(ours["capabilities"]["actions"], json!([]), "{name}");
-            let labels = &ours["viewerPermissions"]["labels"];
-            assert_eq!(labels, &theirs["viewerPermissions"]["labels"], "{name}");
         }
         assert_eq!(
             comparable(method, said),
@@ -264,7 +271,217 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
     Ok(())
 }
 
+/// The calls of `gt` that change something, in order.
+fn written(calls: &str) -> Vec<String> {
+    calls
+        .lines()
+        .filter(|line| !line.starts_with("GET "))
+        .map(|line| {
+            let mut parts = line.splitn(3, ' ');
+            let (method, path) = (parts.next().unwrap(), parts.next().unwrap());
+            let body = serde_json::from_str::<Value>(parts.next().unwrap_or_default());
+            let body = body.map(|body| body.to_string()).unwrap_or_default();
+            format!("{method} {path} {body}")
+        })
+        .collect()
+}
+
+async fn acted(case: &Value) -> anyhow::Result<(Value, String)> {
+    let method = case["method"].as_str().unwrap();
+    let input = &case["input"];
+    let fake = Fake::start().await?;
+    replay(fake.dir.path(), case)?;
+    let listing = listing(&fake)?;
+    let said = match method {
+        "detail" => listing.detail(input).await,
+        "reviewerCandidates" => listing.choices(method, input).await,
+        _ => listing.act(method, input).await.map(|_| Value::Null),
+    };
+    let said = match said {
+        Ok(found) => json!({ "ok": found }),
+        Err(error) => json!({ "error": error }),
+    };
+    let calls = std::fs::read_to_string(fake.dir.path().join("gt-calls")).unwrap_or_default();
+    Ok((said, calls))
+}
+
+#[tokio::test]
+async fn what_is_done_on_forgejo_is_asked_as_upstream_asks_it() -> anyhow::Result<()> {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/forgejo_act.json"))?;
+    for case in &cases {
+        let name = case["name"].as_str().unwrap();
+        let method = case["method"].as_str().unwrap();
+        let (said, calls) = acted(case).await?;
+        assert_eq!(
+            comparable(method, said),
+            comparable(method, case["answer"].clone()),
+            "{name}"
+        );
+        let expected: Vec<String> = requests_in_order(case);
+        assert_eq!(written(&calls), expected, "{name}");
+    }
+    Ok(())
+}
+
+/// The recorded requests that change something.
+fn requests_in_order(case: &Value) -> Vec<String> {
+    let asked = case["asked"].as_array().into_iter().flatten();
+    asked
+        .filter(|one| one["method"] != "GET")
+        .map(|one| {
+            let body = one.get("body").map(Value::to_string).unwrap_or_default();
+            let method = one["method"].as_str().unwrap();
+            format!("{method} {} {body}", one["path"].as_str().unwrap())
+        })
+        .collect()
+}
+
+/// A write whose answer says neither yes nor no is never read as nothing
+/// done: a merge is looked up, and counts only at the head the person saw.
+#[tokio::test]
+async fn a_forgejo_write_without_a_clear_answer_may_have_landed() -> anyhow::Result<()> {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/forgejo_act.json"))?;
+    let named = |name: &str| cases.iter().find(|case| case["name"] == name).unwrap();
+    let head = "b".repeat(40);
+    let with = |name: &str, path: &str, reply: Value| {
+        let mut case = named(name).clone();
+        for one in case["asked"].as_array_mut().unwrap() {
+            let at = format!(
+                "{} {}",
+                one["method"].as_str().unwrap(),
+                one["path"].as_str().unwrap()
+            );
+            if at == path {
+                one["reply"] = reply.clone();
+            }
+        }
+        case
+    };
+    let lost = json!({ "status": 502, "body": { "message": "bad gateway" } });
+    let merge = "POST repos/acme/app/pulls/4/merge";
+    let pull = |merged: bool, sha: &str| {
+        let case = named("a merge");
+        let asked = case["asked"].as_array().unwrap();
+        let read = asked
+            .iter()
+            .find(|one| one["path"] == "repos/acme/app/pulls/4");
+        let mut pull = read.unwrap()["reply"]["body"].clone();
+        pull["merged"] = json!(merged);
+        pull["head"]["sha"] = json!(sha);
+        json!({ "body": pull })
+    };
+    let unclear = "look at the pull request before trying again";
+    let detail = |said: &Value| {
+        said["error"]["detail"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+
+    let case = with("a merge", merge, lost.clone());
+    let (said, _) = acted(&case).await?;
+    assert!(detail(&said).contains(unclear), "{said}");
+
+    let mut case = with("a merge", merge, lost.clone());
+    let merged = pull(true, &head);
+    for one in case["asked"].as_array_mut().unwrap() {
+        if one["path"] == "repos/acme/app/pulls/4" {
+            one["reply"] = merged.clone();
+        }
+    }
+    let (said, calls) = acted(&case).await?;
+    assert_eq!(said, json!({ "ok": null }));
+    assert_eq!(written(&calls).len(), 1, "sent once: {calls}");
+
+    // Merged at a head the person never saw.
+    let mut case = with("a merge", merge, lost.clone());
+    for one in case["asked"].as_array_mut().unwrap() {
+        if one["method"] == "POST" {
+            one["then"] = json!({
+                "path": "repos/acme/app/pulls/4",
+                "body": pull(true, &"d".repeat(40))["body"],
+            });
+        }
+    }
+    let (said, _) = acted(&case).await?;
+    assert!(detail(&said).contains(unclear), "{said}");
+
+    // The branch is deleted after the merge, and a refusal of that says
+    // nothing about the merge.
+    let denied = json!({ "status": 403, "body": { "message": "denied" } });
+    let elsewhere = pull(true, &"d".repeat(40))["body"].clone();
+    for (look, told) in [
+        (json!({ "text": "<html>" }), true),
+        (json!({ "body": elsewhere }), true),
+        (json!({ "body": pull(false, &head)["body"] }), false),
+    ] {
+        let mut case = with("a merge", merge, denied.clone());
+        for one in case["asked"].as_array_mut().unwrap() {
+            if one["path"] == "repos/acme/app" {
+                one["reply"]["body"]["default_delete_branch_after_merge"] = json!(true);
+            }
+            if one["method"] == "POST" {
+                let mut then = look.clone();
+                then["path"] = json!("repos/acme/app/pulls/4");
+                one["then"] = then;
+            }
+        }
+        let (said, _) = acted(&case).await?;
+        assert_eq!(detail(&said).contains(unclear), told, "{said}");
+    }
+
+    // The new title is taken and nothing readable comes back.
+    let patch = "PATCH repos/acme/app/pulls/4";
+    for name in ["returned to a draft", "marked ready"] {
+        let mut case = with(name, patch, json!({ "text": "<html>" }));
+        for one in case["asked"].as_array_mut().unwrap() {
+            if one["method"] == "PATCH" {
+                one["then"] = json!({ "path": "repos/acme/app/pulls/4", "text": "<html>" });
+            }
+        }
+        let (said, _) = acted(&case).await?;
+        assert!(detail(&said).contains(unclear), "{name}: {said}");
+    }
+
+    // A first prefix comes off and a second cannot.
+    let mut case = named("marked ready").clone();
+    for one in case["asked"].as_array_mut().unwrap() {
+        if one["method"] == "PATCH" {
+            one["reply"]["body"]["title"] = json!("WIP:");
+            one["reply"]["body"]["draft"] = json!(true);
+        }
+    }
+    let (said, _) = acted(&case).await?;
+    assert!(detail(&said).contains("already been removed"), "{said}");
+
+    let comment = "POST repos/acme/app/issues/4/comments";
+    let (said, _) = acted(&with("a comment", comment, lost)).await?;
+    assert!(detail(&said).contains(unclear), "{said}");
+    let (said, _) = acted(named("a comment the server refuses")).await?;
+    assert!(!detail(&said).contains(unclear), "{said}");
+    Ok(())
+}
+
 /// An HTTP failure, a `gt` of some other make, and no `gt` at all.
+#[tokio::test]
+async fn files_ticked_as_viewed_on_forgejo_are_kept_as_upstream_keeps_them() -> anyhow::Result<()> {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/forgejo_viewed.json"))?;
+    for case in &cases {
+        let ticks = Ticks::seeded(case).await?;
+        let fake = Fake::start().await?;
+        replay(fake.dir.path(), case)?;
+        let listing = Arc::into_inner(listing(&fake)?).unwrap();
+        ticks
+            .take(&listing.with_store(ticks.store.clone()), case)
+            .await?;
+        ticks.store.close().await;
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_server_that_cannot_be_asked_is_said_so() -> anyhow::Result<()> {
     let signed_out = "#!/bin/sh\nif [ \"$1\" = auth ]; then echo '[]'; exit 0; fi\nexit 1\n";
@@ -518,7 +735,7 @@ async fn a_ticked_file_is_dismissed_when_the_head_of_it_changes() -> anyhow::Res
     let state = tempfile::tempdir()?;
     let store = Store::open(Options::new(StateDir::new(state.path()))).await?;
     let listing = Arc::into_inner(listing(&fake)?).expect("just made");
-    let listing = Arc::new(listing.with_ticks(store));
+    let listing = Arc::new(listing.with_store(store.clone()));
     let mut input = json!({
         "provider": "forgejo",
         "host": HOST,
@@ -530,6 +747,9 @@ async fn a_ticked_file_is_dismissed_when_the_head_of_it_changes() -> anyhow::Res
     listing.set_files_viewed(&input).await.expect("kept");
     // The head has moved on.
     std::fs::write(fake.dir.path().join("reply-0"), patch("333"))?;
+    // A head's blobs are held for a minute: a new listing reads them again.
+    let later = Arc::into_inner(self::listing(&fake)?).expect("just made");
+    let listing = later.with_store(store);
     let read = listing.files_viewed(&input).await.expect("read");
     assert_eq!(
         read["files"],

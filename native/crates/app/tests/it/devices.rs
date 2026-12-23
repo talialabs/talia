@@ -14,7 +14,7 @@ use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle};
 
 fn actions(runtime: &Runtime<App>) -> &[Action] {
     let main = runtime.state.main().expect("the main screen");
@@ -114,14 +114,17 @@ fn the_list_starts_a_device_and_shows_it_in_a_tab_of_its_own() {
         "openedAt": "2026-12-22T10:00:01.000Z"}]);
     server_says(&mut runtime, snapshot);
     // The reply shows it, not the snapshot.
-    assert!(runtime.find("tab:device:local:emulator-5556").is_none());
+    assert!(beside::tab(&runtime, "device:local:emulator-5556").is_none());
     answer(
         &mut runtime,
         "device.open",
         json!({"threadId": thread, "hostId": "local", "deviceId": "emulator-5556"}),
     );
-    assert!(runtime.find("tab:device:local:emulator-5556").is_some());
-    assert!(runtime.find("tab:device").is_none(), "the list became it");
+    assert!(beside::tab(&runtime, "device:local:emulator-5556").is_some());
+    assert!(
+        beside::tab(&runtime, "device").is_none(),
+        "the list became it"
+    );
     assert_eq!(
         watched(&runtime),
         ["/api/device-hub/vendor/serve-emu/ws?device=emulator-5556&frame-meta=1&hostId=local"]
@@ -329,7 +332,7 @@ fn powering_off_closes_the_tab_and_another_tab_stops_watching() {
     assert_eq!(payload["shutdown"], true);
     assert_eq!(payload["deviceId"], "emulator-5554");
     answer(&mut runtime, "device.close", json!(null));
-    assert!(runtime.find("tab:device:local:emulator-5554").is_none());
+    assert!(beside::tab(&runtime, "device:local:emulator-5554").is_none());
     let unwatched = actions(&runtime)
         .iter()
         .any(|action| matches!(action, Action::Unwatch { .. }));
@@ -341,7 +344,7 @@ fn a_device_that_an_agent_opens_appears_and_a_closed_tab_stays_closed() {
     let mut runtime = scene("devices");
     let thread = thread(&runtime);
     server_says(&mut runtime, state(&thread, &["emulator-5554"]));
-    assert!(runtime.find("tab:device:local:emulator-5554").is_some());
+    assert!(beside::tab(&runtime, "device:local:emulator-5554").is_some());
     assert_eq!(watched(&runtime).len(), 1);
 
     runtime.update(|app, _| {
@@ -353,7 +356,7 @@ fn a_device_that_an_agent_opens_appears_and_a_closed_tab_stays_closed() {
     let mut again = state(&thread, &["emulator-5554"]);
     again["sessions"][0]["openedAt"] = json!("2026-12-22T11:00:00.000Z");
     server_says(&mut runtime, again);
-    assert!(runtime.find("tab:device:local:emulator-5554").is_none());
+    assert!(beside::tab(&runtime, "device:local:emulator-5554").is_none());
 
     // Of another thread: its own panel has it, this one does not change.
     let other = state("another-thread", &["emulator-5554"]);
@@ -381,12 +384,8 @@ fn opened(home: &Home, tokio: &tokio::runtime::Runtime) -> (Talia, Runtime<App>)
         let main = runtime.state.main();
         main.is_some_and(|main| main.thread().is_some())
     });
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.toggle_panel();
-    });
-    runtime.frame(FRAME);
-    runtime.click("open:device");
+    beside::new_tab(&mut runtime);
+    runtime.click("open:m");
     until(&mut runtime, "the emulator in the list", |runtime| {
         runtime.find("device-name:emulator-5554").is_some()
     });
@@ -456,7 +455,7 @@ fn an_emulator_is_listed_seen_and_pressed_through_the_server() {
     until(&mut runtime, "the video and input", |runtime| {
         shows(runtime, (96, 200))
     });
-    assert!(runtime.find("tab:device:local:emulator-5554").is_some());
+    assert!(beside::tab(&runtime, "device:local:emulator-5554").is_some());
     assert!(runtime.find("device-reconnect").is_none());
 
     runtime.click("device-screen");
@@ -485,6 +484,13 @@ fn two_panes_on_one_device_share_one_stream() {
     let panes = ["t1", "t3"].map(|thread| main.pane_of(thread).expect("a pane"));
     runtime.update(|app, _| beside(app.main_mut().expect("the main screen"), panes));
     settle(&mut runtime);
+    // Each has the device in a pane of its own beside it.
+    let main = runtime.state.main().expect("the main screen");
+    let showing = |main: &Main| matches!(main.surface(), Some(Surface::Device(Some(_))));
+    let panes = main.panes().into_iter();
+    let panes = panes.filter(|pane| main.with_pane(*pane, showing) == Some(true));
+    let panes: Vec<_> = panes.collect();
+    let panes: [_; 2] = panes.try_into().expect("two panes with it");
     let streams = |runtime: &Runtime<App>| {
         let numbers = |action: &Action| match action {
             Action::Screen { number, .. } => Some(("watch", *number)),

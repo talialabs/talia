@@ -1,17 +1,362 @@
-//! Groups of threads: their entries in a row's menu, and the window that adds a thread to one,
-//! renames it or takes its threads out.
+//! Groups of threads: their headings in the list, their entries in a row's menu, and the window
+//! that adds a thread to one, renames it or takes its threads out.
 
 use std::sync::Arc;
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, MenuItem, TextInput};
+use rune::{Color, El, PayloadHover, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
+use talia_native_client::glance::{self, Link, Mark};
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::thread_groups;
+use talia_native_client::thread_groups::{self, Group, Part};
+use talia_native_client::threads::actions::RowAction;
+use talia_native_client::threads::snooze::wake_label;
 
-use crate::app::thread_groups::Asks;
+use crate::app::drag::Over;
+use crate::app::one_list::Listed;
+use crate::app::thread_group_actions::Place;
+use crate::app::thread_groups::Beside;
+use crate::app::thread_groups::{Asks, Head};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, TITLE};
-use crate::{composer, icons};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::sidebar::{ThreadDrag, draggable, drop_line};
+use crate::{composer, glance_view, group_icon_view, icons};
+
+/// The height of a group's heading in the list.
+pub(crate) const HEADING: f32 = 36.0;
+/// How far the threads of a group stand in from its heading.
+const INDENT: f32 = 20.0;
+
+/// The key of a heading: a group has one in each part of the list that shows it.
+pub(crate) fn key(part: Part, group: &str) -> String {
+    format!("group-{}-{group}", part.name())
+}
+
+/// A line of the list, set in under its group's heading where it is in one.
+pub(crate) fn member(look: &Look, line: El, member: bool, tint: Option<Color>) -> El {
+    if !member {
+        return line;
+    }
+    let line = match tint {
+        Some(tint) => line.fill(tint),
+        None => line,
+    };
+    let rail = el()
+        .absolute(8.0, 0.0)
+        .w(1.0)
+        .h_full()
+        .fill(look.muted.alpha(0.25));
+    line.pl(INDENT).child(rail)
+}
+
+/// Lower is more urgent; a status left out leaves the heading its count (`HEADING_STATUS_RANK`).
+fn rank(mark: Mark) -> Option<u8> {
+    match mark {
+        Mark::Input => Some(0),
+        Mark::Approval | Mark::NeedsYou => Some(1),
+        Mark::Request | Mark::Limited => Some(2),
+        Mark::Failed => Some(3),
+        Mark::SettingUp | Mark::Goal | Mark::Working => Some(4),
+        Mark::Waiting => Some(5),
+        Mark::Done => Some(6),
+        Mark::Connecting | Mark::Reconnecting | Mark::Offline | Mark::Woke => None,
+    }
+}
+
+/// A group's heading: its name, what its threads say together, and its menu.
+pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: bool) -> El {
+    let look = &app.look(dark);
+    let name = &head.group.name;
+    let members = || head.rows.iter().filter_map(|&at| threads.get(at));
+    let count = members().count();
+    let pulls = thread_groups::pull_requests(members().map(|it| &*it.row));
+    // Closed, the heading says what its most urgent thread does.
+    let status = head.closed.then(|| {
+        let marks = members().filter_map(|it| {
+            let main = app.server_screen(&it.server)?;
+            let mark = glance::shown(&it.row, Link::of(&main.view.connection)).mark?;
+            Some((rank(mark)?, mark))
+        });
+        marks.min_by_key(|(rank, _)| *rank).map(|(_, mark)| mark)
+    });
+    let status = status.flatten();
+    // Snoozed, when all of them wake at once.
+    let wakes = {
+        let mut until = members().map(|it| it.row.snooze.as_ref().map(|snooze| snooze.until));
+        let first = until.next().flatten();
+        first.filter(|first| head.part == Part::Snoozed && until.all(|one| one == Some(*first)))
+    };
+    let said = match status {
+        Some(mark) => format!("{name}, {count}, {}", mark.words()),
+        None => format!("{name}, {count}"),
+    };
+    let chevron = if head.closed {
+        &icons::CHEVRON
+    } else {
+        &icons::CHEVRON_DOWN
+    };
+    let (part, id) = (head.part, head.group.id.clone());
+    let group = head.group.clone();
+    let toggle = row()
+        .key(key(head.part, &head.group.id))
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .px(8.0)
+        .gap(8.0)
+        .items_center()
+        .radius(8.0)
+        .role("button")
+        .focusable(true)
+        .label(said)
+        .expanded(!head.closed)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| app.toggle_group(part, &id))
+        .on_secondary_press(move |app: &mut App, _, _: &mut Tx| {
+            app.set_group_menu(Some((part, group.clone())));
+        })
+        .child(icon(chevron, 12.0).color(look.muted))
+        .children({
+            let icon = head.group.icon.as_ref();
+            icon.and_then(|icon| group_icon_view::glyph(look, icon, 16.0))
+        })
+        .child(
+            text(name.clone())
+                .font(SMALL_MEDIUM)
+                .color(if head.open_here {
+                    look.text
+                } else {
+                    look.muted
+                })
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .children(wakes.map(|until| {
+            row()
+                .gap(4.0)
+                .items_center()
+                .child(icon(&icons::ALARM, 12.0).color(look.working))
+                .child(
+                    text(wake_label(until, app.now))
+                        .font(TINY)
+                        .color(look.working),
+                )
+        }))
+        .children((pulls > 0).then(|| {
+            row()
+                .gap(2.0)
+                .items_center()
+                .label(format!("Pull requests: {pulls}"))
+                .child(icon(&icons::PULL_REQUEST, 12.0).color(look.muted))
+                .child(text(pulls.to_string()).font(TINY).color(look.muted))
+        }))
+        .child(match status {
+            Some(mark) => glance_view::sign_of(look, mark),
+            None => text(count.to_string()).font(TINY).color(look.muted),
+        });
+    let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
+    let icon = head.group.icon.as_ref().filter(|_| tinted);
+    let line = row().h(HEADING).pt(4.0).gap(2.0).items_center();
+    // A heading of the pinned or the active block takes its group along when dragged, and
+    // takes what is dragged over it.
+    let arranged = matches!(head.part, Part::Pinned | Part::Active)
+        && (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
+    let (lifted, dropped) = if arranged {
+        app.dragged_heading(head.part, &head.group.id)
+    } else {
+        (false, None)
+    };
+    let toggle = if arranged {
+        draggable(toggle, carried(head))
+    } else {
+        toggle
+    };
+    let line = match icon.filter(|_| !lifted) {
+        Some(icon) => match group_icon_view::tint(look, icon) {
+            Some(tint) => line.fill(tint),
+            None => line,
+        },
+        None => line,
+    };
+    let line = if lifted { line.opacity(0.5) } else { line };
+    let line = line
+        .child(toggle)
+        .child(menu(app, look, head.part, &head.group).build_trigger(&look.kit))
+        .children(dropped.map(|dropped| drop_line(look, &dropped, HEADING)));
+    if arranged {
+        takes_group_row(line, head)
+    } else {
+        line
+    }
+}
+
+fn carried(head: &Head) -> ThreadDrag {
+    ThreadDrag {
+        server: "".into(),
+        thread: String::new(),
+        heading: Some((head.part, head.group.id.clone())),
+    }
+}
+
+/// A heading's place in the list, where what is dragged can be let go.
+fn takes_group_row(line: El, head: &Head) -> El {
+    let (part, hovered) = (head.part, head.group.id.clone());
+    let dropped = hovered.clone();
+    line.on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+        let over = hover.point().map(|point| Over {
+            server: "",
+            thread: "",
+            heading: Some((part, &hovered)),
+            y: point.y,
+        });
+        app.aim_row(over);
+    })
+    .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
+        app.drop_row(Over {
+            server: "",
+            thread: "",
+            heading: Some((part, &dropped)),
+            y: point.y,
+        });
+    })
+}
+
+/// "New thread in group", then what is done to every thread under the heading.
+fn for_all(app: &App, mut menu: Menu, part: Part, group: &Group) -> Menu {
+    let (beside, presets) = app.group_list();
+    let places = app.group_places(&group.id);
+    let start = |place: &Place, words: String| {
+        let (server, project) = (Arc::clone(&place.server), place.project.clone());
+        let group = group.clone();
+        MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            app.new_thread_in_group(&server, &project, group.clone(), tx);
+            composer::focus_shown(app, tx);
+        })
+    };
+    let item = match &places[..] {
+        [one] => start(one, "New thread in group".to_owned()),
+        [] => MenuItem::new("New thread in group").aria_disabled(true),
+        many => {
+            let entries = many.iter().map(|place| {
+                let item = start(place, place.label.clone())
+                    .key(format!("group-start-{}-{}", place.server, place.project));
+                MenuEntry::item(match &place.machine {
+                    Some(machine) => item.shortcut(machine.clone()),
+                    None => item,
+                })
+            });
+            MenuItem::new("New thread in group")
+                .submenu(entries.collect(), beside == Some(Beside::Places))
+                .on_submenu(|app: &mut App, open| app.show_group_list(Beside::Places, open))
+        }
+    };
+    menu = menu.item(item.key("group-new-thread")).separator();
+
+    let act = |words: &str, key: &str, action: RowAction| {
+        let id = group.id.clone();
+        MenuItem::new(words)
+            .key(key)
+            .on_select(move |app: &mut App| app.act_on_group(part, &id, action))
+    };
+    menu = match part {
+        Part::Pinned => menu.item(act("Unpin group", "group-pin", RowAction::Unpin)),
+        Part::Active => menu.item(act("Pin group", "group-pin", RowAction::Pin)),
+        Part::Snoozed | Part::Settled => menu,
+    };
+    menu = if part == Part::Settled {
+        menu.item(act("Reopen group", "group-settle", RowAction::Unsettle))
+    } else {
+        menu.item(act("Settle group", "group-settle", RowAction::Settle))
+    };
+    if part == Part::Snoozed {
+        return menu
+            .item(act("Wake group", "group-wake", RowAction::Wake))
+            .separator();
+    }
+    let threads = app.heading_threads(part, &group.id);
+    let mut times: Vec<MenuEntry> = { presets.iter() }
+        .map(|preset| {
+            let (id, preset) = (group.id.clone(), preset.clone());
+            let (label, when) = (preset.label.clone(), preset.when.clone());
+            let item = MenuItem::new(label)
+                .on_select(move |app: &mut App| app.snooze_group(part, &id, &preset));
+            MenuEntry::item(if when.is_empty() {
+                item
+            } else {
+                item.shortcut(when)
+            })
+        })
+        .collect();
+    let one_server = { threads.windows(2) }.all(|two| two[0].0 == two[1].0);
+    if one_server {
+        let id = group.id.clone();
+        if !times.is_empty() {
+            times.push(MenuEntry::Separator);
+        }
+        times.push(MenuEntry::item(MenuItem::new("Custom…").on_select(
+            move |app: &mut App| app.snooze_group_custom(part, &id),
+        )));
+    }
+    let all = threads.iter().all(|(_, row)| row.can_snooze(app.now));
+    let snooze = MenuItem::new("Snooze group")
+        .key("group-snooze")
+        .aria_disabled(!all)
+        .submenu(times, all && beside == Some(Beside::Times))
+        .on_submenu(|app: &mut App, open| app.show_group_list(Beside::Times, open));
+    menu.item(snooze).separator()
+}
+
+fn menu(app: &App, look: &Look, part: Part, group: &Group) -> Menu {
+    let label = format!("Group actions for {}", group.name);
+    let trigger = el()
+        .size(24.0, 24.0)
+        .radius(6.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(label.clone())
+        .hover_fill(look.hover)
+        .child(icon(&icons::DOTS, 14.0).color(look.muted));
+    let id = group.id.clone();
+    let (edited, dissolved, shown) = (group.clone(), group.clone(), group.clone());
+    let open = app.group_menu_open(part, &id);
+    let mut menu = Menu::new(format!("{}-menu", key(part, &group.id)))
+        .label(label)
+        .trigger(trigger)
+        .open(open);
+    if open {
+        menu = for_all(app, menu, part, group);
+    }
+    menu.item(
+        MenuItem::new("Edit group")
+            .key("group-edit")
+            .on_select(move |app: &mut App| {
+                app.set_group_menu(None);
+                app.ask_group(Asks::Rename(edited.clone()));
+            }),
+    )
+    .item(
+        MenuItem::new("Ungroup threads")
+            .key("group-dissolve")
+            .on_select(move |app: &mut App| {
+                app.set_group_menu(None);
+                app.ask_group(Asks::Dissolve(dissolved.clone()));
+            }),
+    )
+    .on_toggle(move |app: &mut App| {
+        let open = app.group_menu_open(part, &id);
+        app.set_group_menu((!open).then(|| (part, shown.clone())));
+    })
+    .on_close(|app: &mut App| app.set_group_menu(None))
+}
+
+/// The open menu of a heading, over the window.
+pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    if let Some((part, group)) = app.group_menu(main) {
+        let look = app.look(dark);
+        menu(app, look, part, group).build_overlay(&look.kit, layer);
+    }
+}
 
 /// What the row's menu has for groups, first under "Organize" (`thread_menu_view::organize`):
 /// nothing where the server has groups off.
@@ -83,7 +428,11 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let (title, said, yes) = match &dialog.asks {
         Asks::Add { .. } if named.is_some() => ("Add to group", None, "Add to group"),
         Asks::Add { .. } => ("Add to group", None, "Create group"),
-        Asks::Rename(_) => ("Edit group", Some("Change the group's name."), "Save"),
+        Asks::Rename(_) => (
+            "Edit group",
+            Some("Change the group's name, icon, and color."),
+            "Save",
+        ),
         Asks::Dissolve(_) => (
             "Ungroup threads",
             Some("Threads stay in their current lists."),
@@ -91,7 +440,11 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         ),
     };
     let writes = !matches!(dialog.asks, Asks::Dissolve(_));
-    let usable = !busy && (!writes || thread_groups::name(&dialog.name.text).is_some());
+    let picked = dialog
+        .icon
+        .as_ref()
+        .is_none_or(|edit| edit.chosen().is_some());
+    let usable = !busy && (!writes || picked && thread_groups::name(&dialog.name.text).is_some());
     let number = dialog.number;
     let field = writes.then(|| {
         let field = TextInput::new(&dialog.name)
@@ -107,15 +460,35 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .key(format!("thread-group-name-{number}"));
         field.autofocus()
     });
+    let editor = match (&dialog.asks, &dialog.icon) {
+        (Asks::Rename(of), Some(edit)) => {
+            let members = app.grouping_rows(main).filter(|(_, row)| {
+                let group = row.group.as_deref().filter(|_| row.listed);
+                group.is_some_and(|it| it.group.id == of.id)
+            });
+            let typed = thread_groups::name(&dialog.name.text);
+            let name = typed.as_deref().unwrap_or(&of.name);
+            Some(group_icon_view::editor(look, edit, name, members.count()))
+        }
+        _ => None,
+    };
     let groups = offered.into_iter().map(|group| {
         let key = format!("thread-group-{}", group.id);
-        Button::new(group.name.clone())
+        let mark = group_icon_view::offered(look, group.icon.as_ref());
+        let offer = Button::new(group.name.clone())
             .variant(ButtonVariant::Ghost)
             .disabled(busy)
             .on_press(move |app: &mut App| app.apply_group(Some(group.clone())))
             .build(&look.kit)
-            .key(key)
-            .press_on_return()
+            .key(key.clone())
+            .press_on_return();
+        // By the left edge, as the web app has the names.
+        row()
+            .key(format!("{key}-line"))
+            .gap(8.0)
+            .items_center()
+            .child(mark)
+            .child(offer)
     });
     let cancel = button(
         look,
@@ -137,7 +510,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .key("thread-group-dialog")
         .role("dialog")
         .label(title)
-        .w(420.0)
+        .w(if dialog.icon.is_some() { 544.0 } else { 420.0 })
         .max_w_full()
         .padding(20.0)
         .gap(10.0)
@@ -155,9 +528,11 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         )
         .children(said.map(|said| text(said).font(SMALL.lh(18.0)).color(look.muted).wrap()))
         .children(field)
+        .children(editor)
         .child(col().key("thread-group-offered").children(groups))
         .child(
             row()
+                .key("thread-group-buttons")
                 .gap(8.0)
                 .pt(6.0)
                 .child(el().grow(1.0))

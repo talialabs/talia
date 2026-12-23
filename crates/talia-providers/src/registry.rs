@@ -240,6 +240,8 @@ pub struct Usage {
     pub snapshot: Value,
     /// [`Published::readings`]
     pub readings: Vec<(Limits, bool)>,
+    /// [`ProviderStatus::workspace_usage`] of the whole reading.
+    pub workspace: Option<Value>,
     /// `isAwaitingFirstCheck`
     pub awaiting_first_check: bool,
 }
@@ -817,9 +819,16 @@ impl Providers {
             let usage = lock(&slot.usage);
             let awaits = matches!(*slot.answers, Answers::Status(_) | Answers::Named(_))
                 && slot.checks.load(Ordering::Acquire) == 0;
+            let readings = usage.readings(slot.instance.driver());
+            let whole = readings.iter().find(|(_, partial)| !partial);
+            let whole = whole.and_then(|(limits, _)| serde_json::to_value(limits).ok());
+            let workspace = whole
+                .zip(slot.status())
+                .and_then(|(whole, status)| status.workspace_usage(&whole));
             Usage {
                 snapshot: slot.shown(),
-                readings: usage.readings(slot.instance.driver()),
+                readings,
+                workspace,
                 awaiting_first_check: awaits,
             }
         };
