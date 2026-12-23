@@ -1237,10 +1237,15 @@ fn a_commit_and_a_push_against_the_real_server() {
         let main = app.main_mut().expect("the main screen");
         main.show_on_card("gitActions", true);
     });
+    // The branch is waited for too. Until the checkout is read there is none, and the Git
+    // buttons stand in a row of their own; they move to the branch's row when it arrives, and a
+    // press in the frame of that move reaches no button (finding 325, seen here; finding 301 is
+    // a press lost as silently). The app still does that: a person has to press again.
     until(&mut runtime, "the status of the checkout", |runtime| {
         let main = runtime.state.main();
         main.and_then(|main| main.git())
             .is_some_and(|status| status.has_changes && status.files.len() == 1)
+            && runtime.find("branch").is_some()
             && runtime.find("git-options").is_some()
     });
 

@@ -13,11 +13,11 @@ use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal, Store, pull_review};
 
-use super::Main;
 use super::comment_help::Field;
 use super::commits::pulls::Shown;
 use super::dictation::Press;
 use super::notices::Notice;
+use super::{Main, PaneId};
 
 /// The most pages of one thread that a save reads on through.
 const PAGES: u32 = 100;
@@ -396,9 +396,9 @@ impl Main {
         held.unwrap_or(&self.pull_talk.blank)
     }
 
-    pub(crate) fn pull_draft_mut(&mut self) -> Option<&mut TextEdit> {
-        let key = self.talk_key()?;
-        let fields = if self.pull_reviewing() {
+    pub(crate) fn pull_draft_mut(&mut self, pane: PaneId) -> Option<&mut TextEdit> {
+        let key = self.with_pane(pane, Self::talk_key)??;
+        let fields = if self.with_pane(pane, Self::pull_reviewing)? {
             &mut self.pull_talk.summaries
         } else {
             &mut self.pull_talk.drafts
@@ -567,8 +567,8 @@ impl Main {
         held.unwrap_or(&self.pull_talk.blank)
     }
 
-    pub(crate) fn pull_reply_mut(&mut self) -> Option<&mut TextEdit> {
-        let key = self.talk_key()?;
+    pub(crate) fn pull_reply_mut(&mut self, pane: PaneId) -> Option<&mut TextEdit> {
+        let key = self.with_pane(pane, Self::talk_key)??;
         let thread = self.pull_talk.replying.get(&key)?.clone();
         Some(self.pull_talk.replies.entry((key, thread)).or_default())
     }
@@ -595,8 +595,8 @@ impl Main {
             .map(|(now, _)| now.as_str())
     }
 
-    pub(crate) fn pull_rewriting_mut(&mut self) -> Option<&mut TextEdit> {
-        let key = self.talk_key()?;
+    pub(crate) fn pull_rewriting_mut(&mut self, pane: PaneId) -> Option<&mut TextEdit> {
+        let key = self.with_pane(pane, Self::talk_key)??;
         let id = self.pull_talk.editing.get(&key)?.clone();
         let one = self.pull_talk.rewrites.get_mut(&(key, id))?;
         Some(&mut one.field)
@@ -673,8 +673,10 @@ impl Main {
             .map(|((_, id), one)| (id.as_str(), &one.field))
     }
 
-    pub(crate) fn pull_gone_mut(&mut self) -> Option<&mut TextEdit> {
-        let at = (self.talk_key()?, self.pull_rewrite_gone()?.0.to_owned());
+    pub(crate) fn pull_gone_mut(&mut self, pane: PaneId) -> Option<&mut TextEdit> {
+        let at = self.with_pane(pane, |main| {
+            Some((main.talk_key()?, main.pull_rewrite_gone()?.0.to_owned()))
+        })??;
         let one = self.pull_talk.rewrites.get_mut(&at)?;
         Some(&mut one.field)
     }
