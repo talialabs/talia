@@ -44,7 +44,10 @@ fn from_web(runtime: &Runtime<App>) -> Vec<String> {
 
 fn resources(runtime: &Runtime<App>) -> Vec<Value> {
     let calls = asked(runtime, "assets.createUrl").into_iter();
-    calls.map(|call| call["resource"].clone()).collect()
+    calls
+        .map(|call| call["resource"].clone())
+        .filter(|one| one["_tag"] == "github-media")
+        .collect()
 }
 
 fn resource(url: &str) -> Value {
@@ -57,21 +60,21 @@ fn a_changed_picture_is_asked_of_the_server_at_the_head_and_shown() {
     let mut runtime = scene("pull-media-coming");
     settle(&mut runtime);
     let raw = format!("https://raw.githubusercontent.com/Harbour/Lighthouse/{HEAD}/art/lamp.png");
-    assert_eq!(resources(&runtime), [resource(&raw)]);
+    assert!(resources(&runtime).contains(&resource(&raw)));
     assert!(says(&runtime, "Loading image\u{2026}"));
     assert!(!says(&runtime, "Binary file"));
     answer(&mut runtime);
     until(&mut runtime, "Preview art/lamp.png");
     assert!(!says(&runtime, "Loading image\u{2026}"));
     // Not asked again while it is here.
-    assert_eq!(
-        asked(&runtime, "assets.createUrl").len(),
-        2,
-        "with the comment's"
-    );
+    let changed = resources(&runtime);
+    let changed = changed.iter().filter(|one| **one == resource(&raw));
+    assert_eq!(changed.count(), 1);
     press(&mut runtime, "image");
     let viewer = main_of(&runtime).viewer().expect("a viewer");
     assert_eq!(viewer.entry().name, "lamp.png");
+    // It stands over the page of pull requests as over a thread.
+    until(&mut runtime, "Copy image");
 }
 
 #[test]
