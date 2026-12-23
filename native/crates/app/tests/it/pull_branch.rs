@@ -474,6 +474,7 @@ fn approving_workflows_names_what_runs_and_reopening_is_one_press() {
     let mut runtime = timed("pull-branch");
     runtime.state.main_mut().expect("main").refresh_pull();
     read(&mut runtime, waiting.clone());
+    reach(&mut runtime, "pull-checks");
     reach(&mut runtime, "pull-do:approve-workflows");
     assert!(says(&runtime, "This lets 2 workflow runs of work/44 at"));
     pass(&mut runtime, 500);
@@ -518,6 +519,7 @@ fn runs_are_not_approved_past_a_head_nobody_saw() {
         let mut runtime = timed("pull-branch");
         runtime.state.main_mut().expect("main").refresh_pull();
         read(&mut runtime, waiting.clone());
+        reach(&mut runtime, "pull-checks");
         reach(&mut runtime, "pull-do:approve-workflows");
         assert!(says(&runtime, "This lets 1 workflow run of work/44 at"));
         // Between the question and the yes.

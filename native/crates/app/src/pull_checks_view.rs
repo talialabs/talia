@@ -101,7 +101,7 @@ pub(crate) fn card(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El
     let card = crate::git_actions::pull::card(look)
         .key("pull-ready-card")
         .gap(4.0)
-        .child(checks(look, main, &key, &detail.checks))
+        .child(checks(look, main, &key, page, detail))
         .child(reviews(look, main, &key, page, detail));
     card.children((detail.state == "open").then(|| conflicts(look, main, &key, page, detail)))
 }
@@ -187,7 +187,8 @@ fn run(look: &Look, index: usize, check: &Check) -> El {
     }
 }
 
-fn checks(look: &Look, main: &Main, page: &str, checks: &[Check]) -> El {
+fn checks(look: &Look, main: &Main, key: &str, page: &Page, detail: &Detail) -> El {
+    let checks = detail.checks.as_slice();
     let said = pull_checks::checks_row(checks, main.pull_listed_checks().as_deref());
     let drawn = match said.state.as_deref() {
         Some("passing") => sign(&icons::CIRCLE_CHECK, look.done),
@@ -205,7 +206,7 @@ fn checks(look: &Look, main: &Main, page: &str, checks: &[Check]) -> El {
         meta: said.meta,
     };
     let open = main.pull_part_open(Part::Checks);
-    part(look, page, open, shown, || {
+    part(look, key, open, shown, || {
         if stale {
             let refresh = Button::new("Refresh")
                 .variant(ButtonVariant::Ghost)
@@ -222,19 +223,24 @@ fn checks(look: &Look, main: &Main, page: &str, checks: &[Check]) -> El {
                 .child(line(look, "Check details are out of date."))
                 .child(refresh);
         }
+        let approve = crate::pull_branch_view::approve(look, main, page, detail);
         if checks.is_empty() {
-            return col().child(line(look, "No checks reported."));
+            let none = line(look, "No checks reported.");
+            return col().gap(4.0).children(approve).child(none);
         }
         let runs = checks.iter().enumerate();
-        col().children(runs.map(|(index, check)| {
-            // The button beside the line, not in it: the line is a press of its own.
-            row()
-                .key(format!("check-line:{index}"))
-                .gap(6.0)
-                .items_center()
-                .child(run(look, index, check).grow(1.0).min_w(0.0))
-                .children(fix(look, main, page, index, check))
-        }))
+        col()
+            .gap(4.0)
+            .children(approve)
+            .children(runs.map(|(index, check)| {
+                // The button beside the line, not in it: the line is a press of its own.
+                row()
+                    .key(format!("check-line:{index}"))
+                    .gap(6.0)
+                    .items_center()
+                    .child(run(look, index, check).grow(1.0).min_w(0.0))
+                    .children(fix(look, main, key, index, check))
+            }))
     })
 }
 
