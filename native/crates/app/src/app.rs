@@ -1170,10 +1170,17 @@ impl Main {
             crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
+        // A message that was asked for in a thread that was not there yet.
+        let found = self.take_found();
         if !was_there && self.thread().is_some() {
-            // A thread that opens is there at once, at its end.
+            // A thread that opens is there at once, at its end, or at what was asked for in it.
             tx.settle();
-            tx.scroll_to_bottom_instant(self.scroll_key());
+            if found.is_none() {
+                tx.scroll_to_bottom_instant(self.scroll_key());
+            }
+        }
+        if let Some(row) = found {
+            tx.scroll_center(row);
         }
         if let Some(first) = self.thread_to_open() {
             // Nobody left a thread: what was just said stays.
