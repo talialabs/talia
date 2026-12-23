@@ -294,19 +294,47 @@ fn told(answer: Answer) -> Response {
 
 #[tokio::test]
 async fn a_message_there_is_no_room_for_is_not_read() {
-    let full = (0..3).map(|id| waiting(id, 1)).collect();
+    let full = || (0..3).map(|id| waiting(id, 1)).collect();
     // Its length alone says that the files do not fit beside the others.
-    for (messages, bytes) in [(full, 1), (vec![waiting(0, 15 * MB)], 6 * MB)] {
+    for (messages, bytes, declared) in [
+        (full(), 9 * MB, true),
+        (full(), 1, false),
+        (vec![waiting(0, 15 * MB)], 6 * MB, true),
+    ] {
         let world = world(messages).await;
         for _ in 0..30 {
             let switch = BodyDeadline::default();
-            let (request, seen) = world.form(bytes, true, &switch);
+            let (request, seen) = world.form(bytes, declared, &switch);
             assert_eq!(world.submit(request).await, StatusCode::CONFLICT);
             assert_eq!(*seen.lock().unwrap(), None);
             assert!(!switch.vouched());
         }
         assert_eq!((world.engine.asked(), world.engine.stored()), (vec![], 0));
     }
+}
+
+/// Upstream says first what is wrong with the message itself.
+#[tokio::test]
+async fn a_short_message_without_room_costs_no_file_and_no_command() {
+    let world = world((0..3).map(|id| waiting(id, 1)).collect()).await;
+    for (text, expected) in [(" ", "empty"), ("four", "busy")] {
+        let body = json!({ "shareId": SHARE, "text": text }).to_string();
+        let request = world
+            .request(&format!("messages?share={SHARE}"), &BodyDeadline::default())
+            .header(header::CONTENT_LENGTH, body.len())
+            .body(Body::from(body))
+            .unwrap();
+        let answer = told(submit(Arc::clone(&world.shares), request).await);
+        let body = axum::body::to_bytes(answer.into_body(), MB).await.unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["reason"], expected);
+    }
+    let (request, _) = world.form(1, true, &BodyDeadline::default());
+    assert_eq!(world.submit(request).await, StatusCode::CONFLICT);
+    let (request, seen) = world.form(11 * MB, true, &BodyDeadline::default());
+    assert_eq!(world.submit(request).await, StatusCode::BAD_REQUEST);
+    assert_eq!(*seen.lock().unwrap(), None);
+    assert_eq!((world.engine.asked(), world.engine.stored()), (vec![], 0));
 }
 
 #[tokio::test]

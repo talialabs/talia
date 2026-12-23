@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::http::HeaderMap;
 use futures_util::StreamExt as _;
 use futures_util::stream::{self, BoxStream};
 use serde_json::{Value, json};
@@ -40,7 +41,7 @@ use crate::credentials::Credentials;
 use crate::images::{SentReplies, host_image_type, matches_signature};
 use crate::limits::{Kind, Limits, Place};
 use crate::refusal::Refusal;
-use crate::uploads::{Draft, Redeem, Submission, Upload, classify};
+use crate::uploads::{Draft, Redeem, Submission, Upload, classify, declared_files};
 
 /// `GUEST_SHARE_TTL_MS`
 pub(crate) const SHARE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
@@ -147,6 +148,10 @@ fn view_event(thread: &Thread, providers: &[ProviderSnapshot]) -> Option<Value> 
         "model": model_view(thread, providers),
     });
     Some(json!({ "type": "view", "view": view }))
+}
+
+fn has_room(share: &ThreadGuestShare, files: Option<u64>) -> Result<(), Refusal> {
+    guest_message_fits(share, files).map_err(|why| Refusal::of_command(Some(why)))
 }
 
 fn thread_event(item: Value) -> Value {
@@ -407,19 +412,21 @@ impl Shares {
         Ok(stored)
     }
 
-    /// Lets in a message with so many bytes of files, before it is read: the
-    /// share has room for it and none other on its way.
+    /// Lets in a message before it is read: no other of the share is on its
+    /// way, and there is room for one of this length.
     pub(crate) async fn admit_message(
         &self,
         session: &str,
-        files: Option<u64>,
+        headers: &HeaderMap,
     ) -> Result<Place, Refusal> {
         let Admitted { share, .. } = self.authorize(session, Holder::Session).await?;
         // First, so that nothing is added between the look and the message.
         let place = self.limits.take(&share.id, Kind::Message);
         let place = place.ok_or(Refusal::Busy)?;
-        let Admitted { share, .. } = self.authorize(session, Holder::Session).await?;
-        guest_message_fits(&share, files).map_err(|why| Refusal::of_command(Some(why)))?;
+        if let Some(files) = declared_files(headers)? {
+            let Admitted { share, .. } = self.authorize(session, Holder::Session).await?;
+            has_room(&share, (files > 0).then_some(files))?;
+        }
         Ok(place)
     }
 
@@ -441,7 +448,7 @@ impl Shares {
             .map(|file| file.bytes.len() as u64)
             .sum();
         let files = (!drafts.is_empty()).then_some(bytes);
-        guest_message_fits(&share, files).map_err(|why| Refusal::of_command(Some(why)))?;
+        has_room(&share, files)?;
         let attachments = self.store_uploads(&thread.id, drafts, sent.uploads).await?;
         let submit = async {
             let id = GuestMessageId::new(self.env.get().uuids.v4());

@@ -27,7 +27,7 @@ use talia_web::guests;
 
 use crate::refusal::Refusal;
 use crate::service::{Events, SHARE_TTL, Shares};
-use crate::uploads::{declared_files, read_redeem, read_submission};
+use crate::uploads::{read_redeem, read_submission};
 
 const PREFIX: &str = "/api/guest";
 /// Cloudflare closes a stream that is silent for about 100 seconds.
@@ -114,8 +114,7 @@ async fn submit(shares: Arc<Shares>, request: Request) -> Answer {
     let (parts, body) = request.into_parts();
     // Before the body is read, so only a guest can make this server take 10 MB.
     let session = session(&parts);
-    let files = declared_files(&parts.headers);
-    let place = shares.admit_message(&session, files).await?;
+    let place = shares.admit_message(&session, &parts.headers).await?;
     BodyDeadline::vouch_for(&parts.extensions);
     let submission = read_submission(&parts.headers, body).await?;
     if param(&parts, "share").as_deref() != Some(&submission.share_id) {

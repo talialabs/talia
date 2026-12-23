@@ -45,7 +45,8 @@ Settings > Labs is on.
   open, of the thread and of commands together. A ninth gets a 429, which the
   page shows as a link that ended.
 - The room for a message (three that wait, 20 MB of files) is looked at when its
-  head is here, by its `Content-Length`, and again before a file is stored. The
+  head is here, by its `Content-Length`, and again before a file is stored. Only
+  one of at most 64 KB is read first, so that it gets upstream's answer. The
   decision asks the same rule (`guest_message_fits`), but by then a refusal is a
   row in the database. For the same reason `redeem` says `used` by itself.
 - Text is taken out of files after the message was accepted. Storing goes on when
@@ -56,8 +57,9 @@ Settings > Labs is on.
 ## Differs from upstream
 
 - Upstream has none of the limits of the section above but those of the decision.
-  A message without room gets `busy` or `files_busy` also when something else is
-  wrong with it, and `busy` while another is on its way.
+  A message over 64 KB without room gets `busy` or `files_busy` also when
+  something else is wrong with it, and any gets `busy` while another is on its way.
+  Upstream keeps a receipt of what it refuses here (`parity/known.tsv`).
 - Files of a message are held in memory (four files, 10 MB together) and the cookie is
   checked before the body is read; upstream writes them to temporary files.
 - `<picture>` with a source for each theme is not read, so such an image on this
