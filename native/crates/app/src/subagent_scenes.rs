@@ -30,6 +30,7 @@ fn agent(id: &str, title: &str, state: State, said: &str) -> Arc<Item> {
         state,
         stop: None,
         interrupted: false,
+        remote: None,
     }));
     let status = match state {
         State::Failed => Status::Failed,

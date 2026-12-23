@@ -429,6 +429,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             state: agent::State::read(&item.status),
             interrupted: item.status == "interrupted",
             stop: None,
+            remote: item.remote_child.take(),
         }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());

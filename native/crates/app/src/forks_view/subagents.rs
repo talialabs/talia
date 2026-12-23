@@ -1,6 +1,6 @@
 //! The panel "Subagents": every one the thread has started (`ThreadSubagentsPanel`).
 
-use rune::{Color, El, col, el, icon, row, text};
+use rune::{Color, El, Tx, col, el, icon, row, text};
 use talia_native_client::changes::commits::ago;
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::agent::{State, elapsed, elapsed_compact};
@@ -18,7 +18,7 @@ const DEPTH: usize = 3;
 
 pub fn panel(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
-    let lines = main.subagent_lines();
+    let lines = app.subagent_lines(main);
     if lines.is_empty() {
         return col()
             .key("subagents-empty")
@@ -285,7 +285,9 @@ fn line(
     open: Option<bool>,
 ) -> El {
     let child = { one.thread.as_deref() }.and_then(|id| main.view.shell.thread(id));
-    let driver = child.map_or("", |child| child.provider.as_str());
+    // A paired machine, where the task's thread is on one.
+    let there = { one.remote.as_ref() }
+        .and_then(|remote| app.server_screen(&remote.environment_id));
     let record = one.record.as_deref().and_then(|id| {
         let mut all = main.thread()?.subagents.iter();
         all.find(|record| record.id == id)
@@ -306,7 +308,19 @@ fn line(
         thread.map(|child| &child.selection)
     });
     let provider = instance.and_then(|instance| main.catalog().provider(instance));
-    let model = agent_model::row_model(provider, ran.unwrap_or_default(), chosen);
+    // The row of a task elsewhere names no model: its account is that machine's.
+    let model = match one.remote {
+        Some(_) => None,
+        None => agent_model::row_model(provider, ran.unwrap_or_default(), chosen),
+    };
+    let driver = match one.remote {
+        Some(_) => {
+            let theirs = there.zip(instance);
+            let theirs = theirs.and_then(|(there, id)| there.catalog().provider(id));
+            theirs.map_or("", |provider| provider.driver.as_str())
+        }
+        None => child.map_or("", |child| child.provider.as_str()),
+    };
     let attention = child.and_then(|child| match child.state {
         ThreadState::NeedsApproval => Some("Needs approval"),
         ThreadState::NeedsInput => Some("Needs input"),
@@ -346,6 +360,7 @@ fn line(
                 .truncate(),
         )
         .children(under)
+        .children((one.remote.as_ref()).map(|remote| small(look, format!("on {}", remote.label))))
         .child(el().grow(1.0))
         .children(labelled.then(|| small(look, said).color(ink)))
         .children(took.map(|took| small(look, elapsed_compact(took))));
@@ -370,7 +385,8 @@ fn line(
             )
     });
     // The hover card, of a record with an account; else the title and how it is doing.
-    let card = record.zip(instance).map(|(record, instance)| {
+    let card = record.zip(instance).filter(|_| one.remote.is_none());
+    let card = card.map(|(record, instance)| {
         let over = (!one.reran).then_some(record);
         let places = main.thread_row().zip(child).map_or_else(Vec::new, |pair| {
             agent_model::elsewhere(place(pair.0), place(pair.1))
@@ -422,17 +438,28 @@ fn line(
         .gap(2.0)
         .py(6.0)
         .children([Some(first), second].into_iter().flatten());
-    let words = match card {
-        Some((told, state, preview)) => subagent::hover(words, &told, state, spent, preview),
-        None => words.help(one.title.clone()).help_row(said),
+    // Only a machine this app is paired with can be gone to.
+    let over_there = one.remote.as_ref().filter(|_| there.is_some()).cloned();
+    let words = match (card, over_there.as_ref()) {
+        (Some((told, state, preview)), _) => {
+            subagent::hover(words, &told, state, spent, preview)
+        }
+        (None, Some(remote)) => {
+            let hint = format!("Open on {}", remote.label);
+            words.help(one.title.clone()).help_row(hint)
+        }
+        (None, None) => words.help(one.title.clone()).help_row(said),
     };
-    let words = match one.thread.clone() {
-        Some(thread) => words.focusable(true).on_press(move |app: &mut App| {
+    let words = match (one.thread.clone(), over_there) {
+        (Some(thread), _) => words.focusable(true).on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);
             }
         }),
-        None => words.aria_disabled(true),
+        (None, Some(remote)) => words
+            .focusable(true)
+            .on_press(move |app: &mut App, tx: &mut Tx| subagent::open_on(app, tx, &remote)),
+        (None, None) => words.aria_disabled(true),
     };
     // One stop of a workflow is under way at a time.
     let stoppable = { one.stop.clone() }.filter(|target| {

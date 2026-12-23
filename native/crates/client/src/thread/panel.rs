@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use super::agent::{self, Record, State, Stop};
+use super::agent::{self, Record, Remote, State, Stop};
 use crate::time::{Millis, millis};
 use crate::workflows::tool::Workflow;
 
@@ -36,6 +36,14 @@ pub struct LatestRun {
     pub completed: Option<Millis>,
 }
 
+/// A thread on a linked environment, as far as this app is connected there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Elsewhere {
+    pub title: Option<String>,
+    /// It is at work, and not only waiting on a thread.
+    pub working: bool,
+}
+
 /// What a row's Stop stops.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -57,6 +65,8 @@ pub struct Line {
     pub reran: bool,
     /// Its own thread, where it has one.
     pub thread: Option<String>,
+    /// Where its thread is, when that is a linked environment.
+    pub remote: Option<Remote>,
     pub title: String,
     /// What it is doing; [`Line::shown`] is what the row says.
     pub status: State,
@@ -116,6 +126,8 @@ struct Own<'a> {
     key: String,
     thread: Option<&'a str>,
     record: Option<&'a Record>,
+    /// Over by its record, and its thread on a linked environment is at work again.
+    reopened: bool,
 }
 
 struct Known<'a> {
@@ -126,6 +138,7 @@ struct Known<'a> {
     /// Native subagents by the subagent that launched them.
     launched: HashMap<&'a str, Vec<usize>>,
     own: Vec<Own<'a>>,
+    elsewhere: &'a dyn Fn(&Remote) -> Option<Elsewhere>,
 }
 
 /// A status in a row's words (`threadRelationshipStatusLabel`).
@@ -265,6 +278,7 @@ impl<'a> Known<'a> {
         }
         let child = own.thread.and_then(|id| self.children.get(id));
         let record = own.record;
+        let remote = record.and_then(|record| record.remote_child.as_ref());
         let workflow = record.and_then(|record| {
             let mut all = self.workflows.iter();
             all.find(|one| one.id == record.id)
@@ -278,7 +292,11 @@ impl<'a> Known<'a> {
                 && !status(&record.status).is_live()
                 && (status(child.status).is_live() || (ran.is_some() && ran > since))
         });
-        let state = if let Some((_, child)) = again {
+        // What the record says of an earlier run is not said of the one at work now.
+        let told = record.filter(|_| again.is_none() && !own.reopened);
+        let state = if own.reopened {
+            State::Running
+        } else if let Some((_, child)) = again {
             status(child.status)
         } else if let Some(record) = record {
             status(&record.status)
@@ -287,14 +305,13 @@ impl<'a> Known<'a> {
         };
         let active = state.is_live();
         // The record's own times, unless its thread's are the newer.
-        let kept = record.filter(|_| again.is_none());
-        let started = match kept {
+        let started = match told {
             Some(record) => at(record.started_at.as_ref()),
             None if active => child.and_then(|child| child.since),
             None if record.is_some() => child.and_then(|child| child.run.started),
             None => child.and_then(|child| child.run.started.or(child.created)),
         };
-        let completed = match kept {
+        let completed = match told {
             _ if active => None,
             Some(record) => at(record.completed_at.as_ref()),
             None => child.and_then(|child| child.run.completed),
@@ -326,21 +343,30 @@ impl<'a> Known<'a> {
                     key: format!("thread:{thread}"),
                     thread: Some(thread),
                     record: None,
+                    reopened: false,
                 };
                 under.push(self.node(&shell_only, depth + 1, seen));
             }
         }
         sort(&mut under);
 
-        let title = named(workflow.and_then(|one| one.name.as_deref()))
-            .or_else(|| named(child.map(|child| child.title)))
-            .or_else(|| named(record.and_then(|record| record.title.as_deref())))
-            .map(str::to_owned)
-            .or_else(|| {
-                let prompt = record.and_then(|record| record.prompt.as_deref());
-                named(prompt).map(|_| prompt_title(prompt.unwrap_or_default()))
-            })
-            .unwrap_or_else(|| "Subagent".to_owned());
+        let there = remote.and_then(|remote| (self.elsewhere)(remote));
+        let recorded = named(record.and_then(|record| record.title.as_deref()));
+        let title = match remote {
+            // A thread elsewhere is named by itself or by its task, not by what it was asked.
+            Some(_) => named(there.as_ref().and_then(|there| there.title.as_deref()))
+                .or(recorded)
+                .map(str::to_owned),
+            None => named(workflow.and_then(|one| one.name.as_deref()))
+                .or_else(|| named(child.map(|child| child.title)))
+                .or(recorded)
+                .map(str::to_owned)
+                .or_else(|| {
+                    let prompt = record.and_then(|record| record.prompt.as_deref());
+                    named(prompt).map(|_| prompt_title(prompt.unwrap_or_default()))
+                }),
+        };
+        let title = title.unwrap_or_else(|| "Subagent".to_owned());
         Node {
             busy: active || under.iter().any(|node| node.busy),
             sorted,
@@ -350,6 +376,7 @@ impl<'a> Known<'a> {
                 record: record.map(|record| record.id.clone()),
                 reran: again.is_some(),
                 thread: own.thread.map(str::to_owned),
+                remote: remote.cloned(),
                 title: agent::title(&title),
                 status: state,
                 parked: record.is_some_and(|record| record.parked == Some(true)),
@@ -362,7 +389,7 @@ impl<'a> Known<'a> {
                     .or_else(|| record.and_then(|record| at(record.updated_at.as_ref())))
                     .or_else(|| record.and_then(|record| at(record.started_at.as_ref()))),
                 preview: record
-                    .filter(|_| again.is_none())
+                    .filter(|_| again.is_none() && !own.reopened)
                     .and_then(|record| preview(record, state))
                     .unwrap_or_else(|| child.and_then(|child| compact(child.said?))),
                 counted: state,
@@ -415,6 +442,7 @@ impl<'a> Known<'a> {
                             key: format!("thread:{below}"),
                             thread: Some(below),
                             record: None,
+                            reopened: false,
                         };
                         nodes.push(self.node(&shell_only, 1, seen));
                     }
@@ -513,6 +541,68 @@ fn latest<'a>(records: &[&'a Record]) -> HashMap<&'a str, &'a Record> {
     latest
 }
 
+/// The tasks that went to linked environments, one for each thread there: the one that shows the
+/// thread's live state (`isPreferredRemoteSubagent`), and whether the thread is at work again
+/// although that task is over (`useReopenedRemoteTasks`). `all`: with the runs taken back.
+fn linked<'a>(
+    all: &'a [Arc<Record>],
+    kept: &[&'a Record],
+    elsewhere: &dyn Fn(&Remote) -> Option<Elsewhere>,
+) -> Vec<Own<'a>> {
+    let named = |record: &'a Record| {
+        let remote = record.remote_child.as_ref()?;
+        let there = (remote.environment_id.as_str(), remote.thread_id.as_str());
+        record.child_thread_id.is_none().then_some((remote, there))
+    };
+    // A follow-up is a task of its own: only a thread's newest one shows that it works again.
+    let mut seen = HashSet::new();
+    let mut reopened = HashSet::new();
+    for record in all.iter().rev() {
+        let Some((remote, there)) = named(record) else {
+            continue;
+        };
+        if seen.insert(there)
+            && record.completed_at.is_some()
+            && elsewhere(remote).is_some_and(|there| there.working)
+        {
+            reopened.insert(record.id.as_str());
+        }
+    }
+    let rank = |record: &'a Record| {
+        let again = reopened.contains(record.id.as_str());
+        let state = if again {
+            State::Running
+        } else {
+            status(&record.status)
+        };
+        let live = match state {
+            State::Queued => 1,
+            state if state.is_live() => 2,
+            _ => 0,
+        };
+        let started = record.started_at.as_ref().filter(|_| !again);
+        let began = at(started.or(record.updated_at.as_ref()));
+        (live, began, at(record.updated_at.as_ref()), &record.id)
+    };
+    let mut chosen: BTreeMap<(&str, &str), &Record> = BTreeMap::new();
+    for &record in kept {
+        let Some((_, there)) = named(record) else {
+            continue;
+        };
+        if (chosen.get(&there)).is_none_or(|known| rank(record) >= rank(known)) {
+            chosen.insert(there, record);
+        }
+    }
+    (chosen.into_iter())
+        .map(|((environment, thread), record)| Own {
+            key: format!("remote:{environment}:{thread}"),
+            thread: None,
+            record: Some(record),
+            reopened: reopened.contains(record.id.as_str()),
+        })
+        .collect()
+}
+
 /// The threads a record stands for: its own, and those of a workflow's agents.
 fn threads_of(record: &Record) -> impl Iterator<Item = &str> {
     let plan = record.workflow.as_ref();
@@ -524,6 +614,7 @@ fn threads_of(record: &Record) -> impl Iterator<Item = &str> {
 
 /// The panel's rows for `current`. `rolled_back`: the runs that were taken back. `children`: every
 /// subagent thread the list of threads has, so that one that is over and not there is gone.
+/// `elsewhere`: what a linked environment says of a task's thread there, if this app is connected.
 #[must_use]
 pub fn overview(
     current: &str,
@@ -531,6 +622,7 @@ pub fn overview(
     rolled_back: &HashSet<&str>,
     workflows: &[Arc<Workflow>],
     children: &[Child],
+    elsewhere: &dyn Fn(&Remote) -> Option<Elsewhere>,
 ) -> Vec<Line> {
     let taken_back = |record: &Record| {
         let run = record.run_id.as_deref();
@@ -583,6 +675,7 @@ pub fn overview(
                 key: format!("thread:{thread}"),
                 thread: Some(thread),
                 record: Some(record),
+                reopened: false,
             });
         }
     }
@@ -592,22 +685,28 @@ pub fn overview(
                 key: format!("thread:{thread}"),
                 thread: Some(thread),
                 record: None,
+                reopened: false,
             });
         }
     }
     for &record in &kept {
-        if record.child_thread_id.is_none() {
+        if record.child_thread_id.is_none() && record.remote_child.is_none() {
             own.push(Own {
                 key: format!("subagent:{}", record.id),
                 thread: None,
                 record: Some(record),
+                reopened: false,
             });
         }
     }
+    own.extend(linked(records, &kept, elsewhere));
     own.sort_by(|one, two| one.key.cmp(&two.key));
 
+    // What a task on a linked machine launched is that machine's to list.
     let launchers: HashSet<&str> = (own.iter())
-        .filter_map(|one| Some(one.record?.id.as_str()))
+        .filter_map(|one| one.record)
+        .filter(|record| record.remote_child.is_none())
+        .map(|record| record.id.as_str())
         .collect();
     let mut launched: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut nested = HashSet::new();
@@ -627,6 +726,7 @@ pub fn overview(
         below,
         launched,
         own,
+        elsewhere,
     };
     let mut roots = Vec::new();
     for (index, one) in known.own.iter().enumerate() {
@@ -770,6 +870,14 @@ mod tests {
         rows: Vec<Row>,
         summary: String,
         total: usize,
+        #[serde(default)]
+        elsewhere: BTreeMap<String, There>,
+    }
+
+    #[derive(Deserialize)]
+    struct There {
+        title: Option<String>,
+        working: bool,
     }
 
     fn row(line: &Line) -> Row {
@@ -869,7 +977,21 @@ mod tests {
                     provider: one.provider,
                 })
                 .collect();
-            let lines = overview("t0", &records, &rolled_back, &workflows, &children);
+            let elsewhere = |remote: &Remote| {
+                let key = format!("{}:{}", remote.environment_id, remote.thread_id);
+                case.elsewhere.get(&key).map(|there| Elsewhere {
+                    title: there.title.clone(),
+                    working: there.working,
+                })
+            };
+            let lines = overview(
+                "t0",
+                &records,
+                &rolled_back,
+                &workflows,
+                &children,
+                &elsewhere,
+            );
             let mut rows = case.rows;
             stated(&mut rows);
             let made: Vec<Row> = lines.iter().map(row).collect();
@@ -892,6 +1014,12 @@ mod tests {
     #[test]
     fn workflows_rows_as_the_web_app_makes_them() {
         let expected = include_str!("../../tests/upstream/expected/subagents-workflows.json");
+        as_the_web_app(expected, 200);
+    }
+
+    #[test]
+    fn a_linked_environments_tasks_are_listed_as_the_web_app_lists_them() {
+        let expected = include_str!("../../tests/upstream/expected/subagents-linked.json");
         as_the_web_app(expected, 200);
     }
 }
