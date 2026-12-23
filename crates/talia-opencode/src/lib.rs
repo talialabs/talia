@@ -21,7 +21,7 @@ pub mod client;
 mod feature;
 mod go;
 mod host;
-mod ledger;
+pub mod ledger;
 mod owner;
 mod permissions;
 mod process;
