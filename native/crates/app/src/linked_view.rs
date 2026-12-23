@@ -8,7 +8,7 @@ use talia_native_client::timeline::Row;
 
 use crate::app::linked::Read;
 use crate::app::right::Surface;
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{icons, pane_view, thread};
 
@@ -31,7 +31,7 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
     let via = main.machine_name().to_owned();
     let working = read.view().is_some_and(linked::working);
     let body = match read.view() {
-        Some(_) => conversation(dark, read, machine, thread, main.linked_revision()),
+        Some(_) => conversation(dark, read, main.pane(), main.linked_revision()),
         None => waiting(look, read, machine, thread),
     };
     let warning = read.view().and(read.failure()).map(|failure| {
@@ -186,11 +186,12 @@ fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
         .child(bar)
 }
 
-fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: u64) -> El {
+fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
+    let (machine, thread) = read.at();
     let at = (machine.to_owned(), thread.to_owned());
     let (of_key, of_row, of_height, of_older) = (at.clone(), at.clone(), at.clone(), at.clone());
     let older = read.view().map_or(Older::None, |view| view.older);
-    let count = read.rows.len();
+    let count = read.rows(pane).len();
     let drawn = col()
         .key("rows")
         .role("log")
@@ -207,7 +208,7 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
                 let read = app
                     .main()
                     .and_then(|main| main.linked(&of_key.0, &of_key.1));
-                let row = read.and_then(|read| read.rows.get(index));
+                let row = read.and_then(|read| read.rows(app.main()?.pane()).get(index));
                 row.map_or("", Row::key).into()
             },
             move |app: &App, index| {
@@ -215,10 +216,11 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
                 let Some(read) = main.linked(&of_row.0, &of_row.1) else {
                     return el();
                 };
-                let Some(line) = read.rows.get(index) else {
+                let lines = read.rows(main.pane());
+                let Some(line) = lines.get(index) else {
                     return el();
                 };
-                let tight = read.rows.get(index + 1).is_some_and(|next| match next {
+                let tight = lines.get(index + 1).is_some_and(|next| match next {
                     Row::Item(item) => crate::rows::is_step(item),
                     Row::Group { .. } | Row::Live { .. } => true,
                     _ => false,
@@ -246,7 +248,7 @@ fn conversation(dark: bool, read: &Read, machine: &str, thread: &str, revision: 
         .virtual_rows_version(revision)
         .virtual_row_estimates(move |app: &App, index| {
             let read = app.main()?.linked(&of_height.0, &of_height.1)?;
-            Some(thread::estimate(read.rows.get(index)?))
+            Some(thread::estimate(read.rows(app.main()?.pane()).get(index)?))
         })
         .on_visible_rows(move |app: &mut App, visible| {
             let asks = matches!(older, Older::More);

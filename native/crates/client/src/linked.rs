@@ -188,9 +188,14 @@ fn foreign(item: &Item, prefix: &str) -> Item {
     let mut drawn = item.clone();
     drawn.id = format!("{prefix}{}", item.id);
     drawn.run = item.run.as_ref().map(|run| format!("{prefix}{run}"));
-    if let Kind::Tool(tool) = &mut drawn.kind {
-        tool.pictures = 0;
-        tool.viewed = None;
+    match &mut drawn.kind {
+        Kind::Tool(tool) => {
+            tool.pictures = 0;
+            tool.viewed = None;
+        }
+        // The button under an error would open its address from here.
+        Kind::Error(failed) => failed.verify = failed.verify.take().filter(|url| opens_here(url)),
+        _ => {}
     }
     drawn
 }

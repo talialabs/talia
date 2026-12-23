@@ -2,7 +2,7 @@
 //! shown server and only read (`LinkedThreadPane`). Everything of it is under its machine and
 //! thread ([`linked::prefix`]), so it is never taken for a thread here with the same id.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -23,6 +23,12 @@ pub struct State {
     read: HashMap<String, Read>,
     /// How often rows were made, for what keeps them.
     revision: u64,
+}
+
+/// The rows of a pane and the open ones they were made with.
+struct Drawn {
+    rows: Vec<Row>,
+    open: HashSet<String>,
 }
 
 /// Where the stream of one is.
@@ -46,7 +52,8 @@ pub struct Read {
     /// What was read last, as it is drawn; it stays while the stream is asked again.
     view: Option<ThreadView>,
     renamed: Renamed,
-    pub rows: Vec<Row>,
+    /// Its rows in each pane that shows it: what is open differs between them.
+    drawn: HashMap<PaneId, Drawn>,
     stream: Stream,
     failure: Option<Failure>,
     /// Earlier turns were loaded: after a new start they are loaded again down to this item.
@@ -67,13 +74,18 @@ impl Read {
             fold: ThreadFold::new(thread),
             view: None,
             renamed: Renamed::default(),
-            rows: Vec::new(),
+            drawn: HashMap::new(),
             stream: Stream::No,
             failure: None,
             restore: None,
             paged: false,
             steps: HashMap::new(),
         }
+    }
+
+    #[must_use]
+    pub fn rows(&self, pane: PaneId) -> &[Row] {
+        self.drawn.get(&pane).map_or(&[], |drawn| &drawn.rows)
     }
 
     /// The machine and the thread.
@@ -324,16 +336,23 @@ impl Main {
         due
     }
 
+    /// The rows of the focused pane. The revision goes up only when they changed: a fold of the
+    /// thread of this window leaves them.
     fn linked_rows(&mut self, prefix: &str) {
+        let pane = self.pane();
         let Some(read) = self.linked_threads.read.get(prefix) else {
             return;
         };
         let view = read.view.as_ref();
         let rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, false));
-        let state = &mut self.linked_threads;
-        if let Some(read) = state.read.get_mut(prefix) {
-            read.rows = rows;
-            state.revision += 1;
+        let drawn = read.drawn.get(&pane);
+        if drawn.is_none_or(|drawn| drawn.rows != rows || drawn.open != self.open) {
+            let open = self.open.clone();
+            let state = &mut self.linked_threads;
+            if let Some(read) = state.read.get_mut(prefix) {
+                read.drawn.insert(pane, Drawn { rows, open });
+                state.revision += 1;
+            }
         }
         self.ask_linked_steps(prefix);
     }
@@ -405,7 +424,7 @@ impl Main {
             return;
         };
         let mut wanted = Vec::new();
-        for row in &read.rows {
+        for row in read.rows(self.pane()) {
             let (Row::Item(item) | Row::Member(item)) = row else {
                 continue;
             };
@@ -430,6 +449,7 @@ impl Main {
         let before = { read.steps.get(&item) }.map(|(_, detail)| Arc::clone(detail));
         let waiting = before.unwrap_or_else(|| Arc::new(Detail::loading()));
         read.steps.insert(item.clone(), (state, waiting));
+        self.linked_threads.revision += 1;
         let call = linked::item(&read.machine, &read.thread, read.bare(&item));
         let of = prefix.to_owned();
         self.call(call, move |main, answer| {
@@ -437,12 +457,16 @@ impl Main {
                 return;
             };
             if let Some((_, detail)) = read.steps.get_mut(&item) {
-                *detail = Arc::new(match answer {
+                let mut answered = match answer {
                     Ok(answer) => Detail::answered(answer),
                     Err(refusal) => {
                         Detail::failed(linked::failure(&refusal, "this server", &read.label).title)
                     }
-                });
+                };
+                // Its pictures are on the other machine.
+                answered.pictures = 0;
+                *detail = Arc::new(answered);
+                main.linked_threads.revision += 1;
                 main.refold_linked();
             }
         });

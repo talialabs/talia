@@ -232,3 +232,97 @@ fn what_cannot_be_read_is_said_as_the_web_app_says_it() {
         .any(|one| one.label.as_deref() == Some("Try again"));
     assert!(!again, "a link that is gone does not come back by asking");
 }
+
+fn revision(runtime: &mut Runtime<App>) -> u64 {
+    let mut revision = 0;
+    runtime.update(|app, _| {
+        revision = app.main_mut().expect("the main screen").linked_revision();
+    });
+    revision
+}
+
+/// Every label and text on the screen.
+fn words(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements().into_iter();
+    elements
+        .flat_map(|one| [one.label, one.text.map(|text| text.to_string())])
+        .flatten()
+        .collect()
+}
+
+#[test]
+fn an_open_step_leads_nowhere_on_this_server() {
+    let (mut runtime, number) = opened();
+    let items = [
+        item(
+            "far-edit",
+            "file_change",
+            2,
+            json!({"fileName": "/srv/tide/tables/signal.rs", "diffStr": "@@ -1 +1 @@\n-a\n+b\n",
+                "additions": 1, "deletions": 1}),
+        ),
+        item(
+            "far-command",
+            "command_execution",
+            3,
+            json!({"input": "cat /srv/tide/tables/december.txt"}),
+        ),
+    ];
+    let visible: Vec<Value> = items.iter().map(listed).collect();
+    let snapshot = json!({"kind": "snapshot", "snapshotSequence": 7, "hasMoreHistory": false,
+    "projection": {
+        "thread": {"id": "tide-thread", "title": "Tides of December"},
+        "runs": [{"id": "far-run", "status": "running"}],
+        "turnItems": items, "visibleTurnItems": visible,
+    }});
+    streamed(&mut runtime, number, News::Values(vec![snapshot]));
+    let before = revision(&mut runtime);
+    streamed(&mut runtime, number, News::Values(Vec::new()));
+    assert_eq!(
+        revision(&mut runtime),
+        before,
+        "nothing changed in its rows"
+    );
+
+    for row in ["signal.rs", "december"] {
+        let elements = runtime.elements();
+        let found = elements.iter().find(|one| {
+            let text = one.text.as_deref();
+            text.is_some_and(|text| text.contains(row))
+        });
+        let path = found.expect(row).path.clone();
+        press(&mut runtime, &path);
+    }
+    // The command's whole item says it has a picture, which is on the other machine.
+    let asked = calls(&runtime, "peerLinks.threadItem");
+    for (number, payload) in &asked {
+        let kind = match payload["itemId"].as_str() {
+            Some("far-edit") => "file_change",
+            _ => "command_execution",
+        };
+        let whole = json!({"item": {"type": kind, "status": "completed",
+            "output": "/srv/tide/notes.md\n![tide](/srv/tide/tide.png)",
+            "content": [{"type": "image", "data": "AA==", "mimeType": "image/png"}]}});
+        heard(
+            &mut runtime,
+            Event::Answered {
+                number: *number,
+                answer: Ok(whole),
+            },
+        );
+    }
+    assert!(says(&runtime, "/srv/tide/notes.md"));
+    let on_screen = words(&runtime);
+    for offered in ["Open diff", "Open file", "Open chat", "Open subagent"] {
+        assert!(!on_screen.iter().any(|one| one == offered), "{offered}");
+    }
+    for method in [
+        "orchestration.getTurnItem",
+        "orchestration.getTurnDiff",
+        "orchestration.getFullThreadDiff",
+        "assets.createUrl",
+        "projects.readFile",
+    ] {
+        assert!(calls(&runtime, method).is_empty(), "{method}");
+    }
+}
