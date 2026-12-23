@@ -338,6 +338,7 @@ fn send(look: &Look, page: &str, words: Option<String>) -> El {
         .key("pick-send")
         .role("button")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words.clone())
         .px(8.0)
         .py(5.0)
@@ -401,6 +402,8 @@ fn picker(
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
         .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             if event.key != Key::Escape {
                 return false;

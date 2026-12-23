@@ -61,8 +61,9 @@ pub(crate) fn snapshot(older: bool) -> Value {
         item(
             4,
             "far-page",
-            "html_render",
-            json!({"title": "The tide of the day", "renderId": "far-render", "path": "tide.html"}),
+            "dynamic_tool",
+            json!({"toolName": "html_render", "output": {"htmlRender":
+                {"attachmentId": "far-render", "title": "The tide of the day", "height": 320}}}),
         ),
     ];
     let visible: Vec<Value> = { items.iter().enumerate() }

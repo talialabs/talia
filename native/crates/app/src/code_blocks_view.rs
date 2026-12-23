@@ -284,7 +284,13 @@ fn framed(
         [].into()
     };
     let mut key = DefaultHasher::new();
-    (look.kit.dark, streaming, look.code_font.size.to_bits()).hash(&mut key);
+    (
+        look.kit.dark,
+        look.stamp,
+        streaming,
+        look.code_font.size.to_bits(),
+    )
+        .hash(&mut key);
     for fence in fences.iter() {
         (&fence.language, &fence.meta).hash(&mut key);
     }

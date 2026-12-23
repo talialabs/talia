@@ -103,6 +103,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
     crate::folders_scenes::ALL,
+    crate::turn_fold_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
     crate::drag_scenes::ALL,
@@ -157,6 +158,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pulls_empty_scenes::ALL,
     crate::pull_list_rest_scenes::ALL,
     crate::navigate_scenes::ALL,
+    crate::broadcast_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -190,6 +192,12 @@ const fn joined<const COUNT: usize>() -> [(&'static str, Scene); COUNT] {
 const FIRST: &[(&str, Scene)] = &[
     ("environments", |app| environments::scene(app, false)),
     ("environments-dark", |app| environments::scene(app, true)),
+    ("rename-environment", |app| {
+        environments::renaming(app, false)
+    }),
+    ("rename-environment-dark", |app| {
+        environments::renaming(app, true);
+    }),
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("git", |app| git(app, false)),
@@ -638,6 +646,18 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("unshown", |app| waits_scenes::unshown(app, false)),
     ("unshown-dark", |app| waits_scenes::unshown(app, true)),
+    ("lineage-remote", |app| {
+        forks_scenes::lineage_remote(app, false, "env-reef", "Reef")
+    }),
+    ("lineage-remote-dark", |app| {
+        forks_scenes::lineage_remote(app, true, "env-reef", "Reef")
+    }),
+    ("lineage-remote-away", |app| {
+        forks_scenes::lineage_remote(app, false, "env-cove", "Cove")
+    }),
+    ("lineage-remote-away-dark", |app| {
+        forks_scenes::lineage_remote(app, true, "env-cove", "Cove")
+    }),
     ("lineage", |app| forks_scenes::lineage(app, false)),
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
     ("lineage-unlisted", |app| {
@@ -1349,6 +1369,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 started: Some(NOW - 83_000),
                 completed: (*status != RunStatus::Running).then_some(NOW - 2_000),
                 stop_asked: false,
+                limited: false,
                 retry_preparation: false,
             })
             .collect(),

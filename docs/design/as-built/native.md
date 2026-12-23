@@ -482,10 +482,25 @@ task).
 - A task sent to a linked machine has its row, here and in the conversation,
   with "on <machine>". Where this app is paired with that machine, its title and
   whether it is at work (again, after it came back) are what that machine says,
-  and a press shows the thread there. Not built: the read-only view of a thread
-  on a machine only the thread's server is linked to (the web app reads it
-  through `peerLinks.subscribeThread`), so such a row does not open. Neither app
-  has a stop on such a row.
+  and a press shows the thread there. Neither app has a stop on such a row.
+- A thread on a machine only the shown server is linked to (the row, the panel's
+  row, "Open on …" on a moved thread, a thread link) is read through that server
+  in a tab (`app/linked.rs`, `linked_view.rs`): it streams, older turns load at
+  the top, long items are asked whole (`peerLinks.threadItem`), and nothing can
+  be sent. Every id of it is under machine and thread (`linked~…`), so it is
+  never taken for a thread here; its pictures and files are not fetched.
+  "Connect to interact" asks for a pairing (`peerLinks.pairClient`), pairs with
+  the first address that answers as that machine and opens the thread there;
+  else it opens the pairing screen with the address filled in, or says why it
+  cannot. A saved address is replaced only on the person's word.
+- The open thread that moved is followed by itself (`follow_moved`): to the
+  machine where this app is connected to it, and on a machine it is not paired
+  with into the view above, where the pairing is tried once. Coming back by the
+  list of machines shows the copy that was left, with "Open on …"; choosing the
+  thread again follows again. A paired machine that does not answer is not
+  followed (the web app shows it over the link).
+- Not built: the web app's full-window form of the linked view (`/linked/…`,
+  "Open subagents and side chats in: Main view", "Open in main view").
 - A dot in a row says that the subagent has a tab beside this thread.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
@@ -3144,6 +3159,15 @@ palette, the appearance cycle) is the light appearance with the window and the
 sidebar in the dark look on black (`Look::chrome`, `App::chrome_dark`). The web
 app's notch, the black tab cut into the pane, is in the tile's picture only.
 
+**Style** (`surfaceStyle`, `style_view.rs`): the web app's six, chosen from
+cards with sample buttons. `surface_style.rs` makes one `Finishes` from the
+worn look (the recipes of `index.css`), which `Look::wear` puts on the cards,
+the message field and its send button, the ready-made buttons, menus and
+dialogs. "Standard" leaves the app as it is drawn. Rune's ready-made buttons
+take a fill and shadows but no gradient, so a button's finish is inset shadows,
+and the web app's gradient rims are a plain line. Filled red buttons keep their
+look.
+
 Missing: the previews under the fonts. The other rows of the web app's page
 (motion, app icon and so on) are not of row 55.
 
@@ -3190,9 +3214,17 @@ app does not.
 as the web app asks from the page: up to eight openly licensed extensions, the
 package checked against its SHA-256 and the ZIP limits, read in memory only.
 `include` and `.tmTheme` files of a package are read. An installed package is
-replaced as a whole, after a question. A download cannot be stopped; closing the
-dialog drops its result. `tests/upstream/open_vsx.mjs` records the web app's own
-answers. No test asks the real registry.
+replaced as a whole, after a question. An import ends after two minutes (the web
+app waits on) and when its dialog closes. The registry's name, publisher and
+description are one line of at most 100, 100 and 300 letters, without control and
+direction characters; "Source" says its host in its hover text. The library of
+themes is parsed once for each change of it (`themes::reads` counts it for a test).
+`tests/upstream/open_vsx.mjs` records the web app's own answers. No test asks the
+real registry.
+
+A theme whose `menu.background` or list backgrounds are as light as its text stays
+unreadable on menus and chosen rows: the web app takes those colours the same way
+and writes on them with the theme's text colour, so this is left as it is there.
 
 #### How a theme looks before it is chosen
 
@@ -3205,13 +3237,29 @@ answers. No test asks the real registry.
   Classic" and back (`setThemeVariant`), which is no card of its own any more.
 - The palette's list of themes has the small circles; "Add theme" shows the
   swatches of the field's theme. All of it stands still.
-- Left out: the 3 point blur of a circle (the spots are soft as they are), and
-  the fan of variants of a collection's card: themes of one package are cards
-  of their own here.
+- The themes of one package share a card (`theme_collections.rs`): pointing at a
+  circle, or reaching it with the keyboard, fans out that appearance's variants,
+  and "Remove" asks which of them go. The fan appears at once, without the web
+  app's spring. Left out: the 3 point blur of a circle (the spots are soft as
+  they are).
 
-Previews of settings (`SurfaceStylePreview`, `PanelAnimationsPreview`): the app
-has no surface style and animates no panel, so neither setting is shown, and no
-"HTML preview width": a page is drawn in the column.
+#### "HTML preview width" and "Panel animations"
+
+- A page in a conversation may be wider than its messages, which stay where they
+  are (`preview_lane`, compared with `chatCanvasLayout.ts`). Not while a browser
+  or device floats over the conversation; an MCP app's row is never widened.
+- The sidebar, the details column and the panes open and close on an ease-out
+  of the chosen length, at once at zero and where the system asks for less
+  movement. `Main::move_panels` is called where one of them changes
+  (`tabs_view::focus` for the panes). `motion_preview.rs` is the little window
+  of the setting.
+
+A change of the look (theme, light and dark, code colours, font) reaches what is
+already drawn: every restyle gives the look a new `stamp`. A memo names
+`look.stamp` in what it depends on, and a list with a version passes it through
+`Look::versioned`; one that does neither keeps the old colours until its content
+changes. A test changes the colours of a drawn thread and compares it with a
+window started with them.
 
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
@@ -3910,6 +3958,26 @@ Tried with the scripted server only.
 - A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
 - A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
 
+## Broadcast mode (Labs)
+
+The switch is on the Labs page (`broadcastMode`, a setting of the device). While it is on, what
+looks like a mail address, an IP address, a key, a token or an amount of money is painted over.
+
+- One walk over the finished tree of elements does it (`broadcast_view.rs`, from `lib.rs::view`),
+  so no view knows of it. It only paints (`TextHighlight`), so copying, sending, saving and what a
+  screen reader is told are unchanged. Rows of long lists, memos and the diff's lines are built
+  later: their builders call `broadcast_view::rows`, `shown` or `line`, and a memo's version has
+  `broadcast_view::on(app)` in it. A test reads the sources and fails where a
+  `virtual_rows`, `memo` or `DiffView` has no such call.
+- The patterns are in `client/src/broadcast.rs`, compared with the web app's own on made-up texts
+  (`client/tests/upstream/broadcast.mjs`). What was found is kept with the text.
+- As in the web app: a form field with anything found in it is hidden whole; the message field and
+  the code editor only where something is found; fields for codes always; QR codes, the pairing
+  link, the names of pairing links and authorized clients are not shown at all, and nothing is
+  revoked meanwhile. The window's title is the app's name.
+- Not masked, as in the web app: the grid of a terminal (a canvas there), placeholders,
+  notifications and the menu bar.
+
 ## Calls of the server's own tools (213)
 
 A call of `mcp__t3-code__…`, in any spelling the web app knows, is one sentence in the thread, by
@@ -3949,8 +4017,21 @@ the web app: the run's limit error, Claude's pause notice and the provider's own
 are left out of the thread (`client/src/thread/limit.rs`, compared with upstream's own
 `deriveUsageLimitNoticeRows` in `tests/upstream/limit_rows.mjs`), and there is no "Run failed"
 strip. The rows are back once another run executes, and putting the limit's strip away brings none of
-them back. Where the strip is narrow its buttons take a second line. Missing: the web app's folded
-turn says "Limited at" (and "Failed after") where this app says "Worked for".
+them back. Where the strip is narrow its buttons take a second line.
+
+## Four settings of the web app: effort, panel width, machine name, window buttons
+
+"Effort display" draws the composer's effort as bars (`client/src/catalog.rs`, compared with
+upstream's `resolveEffortGlyph` in `tests/upstream/effort_bars.mjs`). "Shared panel width" keeps one
+width of the right panel for every thread; off, each thread keeps its own (`app/companions.rs`,
+`client/src/tabs/kept.rs`). "Rename environment" sends the server's `environmentName`; it is opened
+from the list of environments and from the heading of the connections page (`app/rename.rs`,
+`rename_view.rs`). "Hide window controls when the sidebar is collapsed" is shown on a Mac only, and
+has not been seen on a real Mac window.
+
+Not built: "Environment identification". In the web app it chooses the artwork or the version pill
+of a server whose version is a Dev or Nightly one, and nothing else. This app draws neither, and a
+talia server is neither, so the row would do nothing.
 
 ## The task line over the message field
 
@@ -3966,3 +4047,29 @@ twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_
 - Open or closed is a pane's, by plan, and another thread starts closed.
 - Differs: the list scrolls past 320 points (the web app's grows), and a session's error does not
   enter the rule for a run that a usage limit stopped.
+
+## Fold each turn's work
+
+The Labs switch (`turnWorkFoldEnabled`, this device's, off by default) makes one fold of a whole turn,
+however often it was steered or woken: "Worked for", "Stopped at", "Failed after" or "Limited at",
+open from the start when it failed. A turn that a subagent's report woke folds with the turn that
+launched it, and counts only the time each run worked. An attempt a later one replaced is under
+"Superseded attempt". A running turn's work stands under the "Working" line, showing its end until the
+line is pressed, with the tool calls shown open, "Thinking" at its end while nothing moves, and on the
+line "Reconnecting" or how many tests failed (`client/src/timeline/turn_fold.rs`, compared with the
+web app's `deriveMessagesTimelineRows` and `applyWorkingWindow` in `tests/upstream/turn_fold.mjs`;
+when "Thinking" shows is drawn code there, so no comparison covers it). With the switch off no row
+changes, and the web app too says "Worked for" then, not "Limited at". While a thread stands at a
+usage limit the limit's rows are left out, so the run is marked (`RunTimes::limited`) and its line
+says "Limited at" with no words under it; the strip says them.
+
+Missing, against the web app: with the switch off a replaced attempt has no fold; an attempt is known
+by its own node or provider turn, not by nodes under it; the running turn's closed window is a count of
+rows by estimated height, not a box that scrolls; the "Working" line has no chips for warnings, a
+failed setup or a waiting request.
+
+## Skipped runs kept
+
+Labs, under "Workflows" while that is on: how many skipped runs a workflow keeps
+(`workflowSkippedRunsKept`, the server's, 500 by default, at most 10,000). The web app's "Mixed"
+is for several environments chosen at once, which this app's settings do not do.

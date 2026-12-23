@@ -578,6 +578,58 @@ fn the_lines_over_the_field_do_what_they_offer() {
     assert!(runtime.find("branch-line").is_none());
 }
 
+/// A session that may only read: what the lines ask for beside their own command is refused aloud.
+#[test]
+fn a_refused_change_beside_a_line_is_said() {
+    let mut runtime = scene("banners");
+    let main = runtime.state.main_mut().expect("a server");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+    Arc::make_mut(row.expect("the thread")).plan_mode = true;
+    let refuse = |runtime: &mut Runtime<App>, kind: &str, words: &str| {
+        let number = (actions(runtime).iter().rev())
+            .find_map(|action| match action {
+                Action::Call { number, call } if call.payload["type"] == kind => Some(*number),
+                _ => None,
+            })
+            .expect("the command");
+        let refusal = Refusal {
+            tag: String::new(),
+            text: words.into(),
+        };
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Answered {
+                number,
+                answer: Err(refusal),
+            });
+        });
+        settle(runtime);
+        let said = (runtime.elements().iter()).any(|one| one.text.as_deref() == Some(words));
+        assert!(said, "{words}");
+    };
+
+    // Plan mode is left before the goal's command; where it cannot be, nothing is sent.
+    runtime.click("goal-clear");
+    settle(&mut runtime);
+    refuse(
+        &mut runtime,
+        "thread.interaction-mode.set",
+        "Not yours to change.",
+    );
+    let sent = commands(&runtime);
+    assert!(
+        sent.iter().all(|(kind, _)| kind != "message.dispatch"),
+        "{sent:?}"
+    );
+
+    // A message records the checked out branch first.
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    refuse(&mut runtime, "thread.metadata.update", "Nor its branch.");
+}
+
 #[test]
 fn a_usage_limit_offers_to_resume_and_can_be_put_away() {
     let mut runtime = scene("limited");

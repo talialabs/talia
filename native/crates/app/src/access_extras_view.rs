@@ -2,7 +2,7 @@
 //! the preview tunnel. The rows of the hosted account service (approval of devices, webhooks while
 //! offline, agent activity) have nothing behind them here and are not drawn.
 
-use rune::{El, col, text};
+use rune::{El, col, el, row, text};
 use rune_kit::SelectOption;
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::settings::Machine;
@@ -104,6 +104,23 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
     };
     let note = why.map(|why| text(why).font(TINY).color(look.muted).wrap());
     col().key("preview-tunnel-place").child(row).children(note)
+}
+
+/// The heading of the shown machine's part of the page, with "Rename…" at its end.
+pub(crate) fn machine_heading(look: &Look, main: &Main) -> El {
+    let rename = Button::new("Rename…")
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Small)
+        .on_press(App::ask_to_rename_shown)
+        .build(&look.kit)
+        .key("rename-this-machine");
+    row()
+        .key("this-machine-head")
+        .gap(8.0)
+        .items_center()
+        .child(heading(look, &main.environment))
+        .child(el().grow(1.0))
+        .child(rename)
 }
 
 /// The card, for a server that has said what it is.

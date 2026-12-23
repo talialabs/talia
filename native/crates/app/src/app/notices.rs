@@ -35,6 +35,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{LiveRegion, Tx, WakeKey};
+use talia_native_client::Refusal;
+use talia_native_client::commits::refusal_words;
 pub use talia_native_client::notices::Kind;
 use talia_native_client::notices::{Hold, Stack};
 use talia_native_client::time::Millis;
@@ -268,6 +270,14 @@ impl Main {
         let says =
             |main: &Self| main.line_seen() && main.notice.as_deref() == Some(notice.title.as_str());
         notice.line && self.of_panes(says).contains(&true)
+    }
+
+    /// Says the server's words where it refused because the session may not ask this: for what the
+    /// web app lets fail without a word.
+    pub(super) fn say_denied(&mut self, title: &str, refusal: &Refusal) {
+        if refusal.tag == "EnvironmentAuthorizationError" {
+            self.notify(Notice::error(title).text(refusal_words(refusal)));
+        }
     }
 
     /// Another message in the place of the one numbered `id`, with its whole time: "Cloning…"
