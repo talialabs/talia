@@ -98,11 +98,11 @@ pub fn forges(app: &mut App, dark: bool) {
 pub fn talk_detail() -> Value {
     let mut detail = pulls_scenes::detail();
     detail["provider"] = "github".into();
-    detail["capabilities"] = json!({"actions": ["merge"], "mergeMethods": ["merge", "squash"],
+    detail["capabilities"] = json!({"actions": ["merge", "close"], "mergeMethods": ["merge", "squash"],
         "comment": true, "reactions": true,
         "review": {"reply": true, "resolve": true,
             "verdicts": ["comment", "approve", "request-changes"]}});
-    detail["viewerPermissions"] = json!({"actions": ["merge"], "comment": true, "resolve": true,
+    detail["viewerPermissions"] = json!({"actions": ["merge", "close"], "comment": true, "resolve": true,
         "verdicts": ["comment", "approve", "request-changes"], "approvalAdvisory": true});
     detail
 }

@@ -477,7 +477,7 @@ fn a_draft_comes_back_with_its_verdict_and_a_failed_write_is_tried_again() {
     typed(&mut runtime, "pull-draft", ".");
     let kept = store.pull_drafts("env");
     let kept = kept.values().next().expect("a draft");
-    assert_eq!(kept.text, "Not yet.");
+    assert_eq!(kept.summary, "Not yet.");
     assert_eq!(kept.mode.as_deref(), Some("request-changes"));
     #[cfg(unix)]
     {
@@ -491,6 +491,66 @@ fn a_draft_comes_back_with_its_verdict_and_a_failed_write_is_tried_again() {
     }
     store.forget_pull_drafts("env").expect("removed");
     assert!(store.pull_drafts("env").is_empty());
+}
+
+#[test]
+fn a_comment_and_a_review_summary_are_two_drafts() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "A remark");
+    reach(&mut runtime, "pull-mode:approve");
+    typed(&mut runtime, "pull-draft", "A verdict");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.pull_draft().text, "A verdict");
+    // Back at "Comment" a started summary is what is shown, and goes as a review.
+    reach(&mut runtime, "pull-mode:comment");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.pull_draft().text, "A verdict");
+    assert!(runtime.find("pull-comment-close").is_none());
+    reach(&mut runtime, "pull-send");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    let sent = asked(&runtime, "pullRequests.submitReview");
+    assert_eq!(sent[0]["verdict"], "comment");
+    assert_eq!(sent[0]["body"], "A verdict");
+    answered(&mut runtime, "pullRequests.submitReview", Ok(Value::Null));
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.pull_draft().text, "A remark");
+}
+
+#[test]
+fn close_with_comment_takes_two_presses_and_comments_first() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "Superseded");
+    reach(&mut runtime, "pull-comment-close");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    // Other words are another question.
+    typed(&mut runtime, "pull-draft", ".");
+    reach(&mut runtime, "pull-comment-close");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    reach(&mut runtime, "pull-comment-close");
+    let sent = asked(&runtime, "pullRequests.comment");
+    assert_eq!(sent[0]["body"], "Superseded.");
+    assert!(asked(&runtime, "pullRequests.runAction").is_empty());
+    answered(&mut runtime, "pullRequests.comment", Ok(Value::Null));
+    assert_eq!(
+        asked(&runtime, "pullRequests.runAction")[0]["action"],
+        "close"
+    );
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert!(main.pull_sending(), "busy until the second answer");
+    answered(&mut runtime, "pullRequests.runAction", Err(lost()));
+    assert_eq!(newest(&runtime).1, "No answer came; it may have been done");
+}
+
+#[test]
+fn a_comment_the_host_refuses_closes_nothing() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "No");
+    reach(&mut runtime, "pull-comment-close");
+    reach(&mut runtime, "pull-comment-close");
+    answered(&mut runtime, "pullRequests.comment", Err(lost()));
+    assert!(asked(&runtime, "pullRequests.runAction").is_empty());
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.pull_draft().text, "No");
 }
 
 #[test]

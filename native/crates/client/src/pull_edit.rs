@@ -96,7 +96,10 @@ pub fn fold(text: &str) -> String {
         }
         latin = letter.is_ascii_alphabetic()
             || ('\u{c0}'..'\u{250}').contains(&letter)
-            || ('\u{1e00}'..'\u{1f00}').contains(&letter);
+            || ('\u{1e00}'..'\u{1f00}').contains(&letter)
+            // Also Latin script: the "fi" ligatures and the full-width letters.
+            || ('\u{fb00}'..='\u{fb06}').contains(&letter)
+            || ('\u{ff41}'..='\u{ff5a}').contains(&letter);
         if latin {
             let parts = DecomposingNormalizerBorrowed::new_nfkd()
                 .normalize(letter.encode_utf8(&mut [0; 4]))
