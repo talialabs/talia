@@ -90,7 +90,7 @@ fn root(look: &Look, main: &Main, id: &str, mode: Mode, all: &[Variant<'_>], x: 
         })
         .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
             if focused && let Some(main) = app.main_mut() {
-                main.open_fan(&shown_on_focus, mode);
+                main.open_fan_of_focus(&shown_on_focus, mode);
             }
         })
         .on_press(move |app: &mut App| app.choose_variant(&collection, &chosen, mode));
@@ -195,8 +195,8 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
     let names = variant_labels(&labels);
     let inner = width - 22.0;
     let shown = shown(main, &id, group);
+    // Each appearance's fan follows its circle, so that the keyboard goes into it from there.
     let mut circles = Vec::new();
-    let mut fans = Vec::new();
     for (mode, offset) in [(Mode::Light, -52.0), (Mode::Dark, 52.0)] {
         let all: Vec<Variant<'_>> = group
             .iter()
@@ -212,10 +212,8 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
             .collect();
         let x = inner / 2.0 + offset;
         circles.extend(root(look, main, &id, mode, &all, x));
-        fans.extend(fan(look, main, &id, mode, &all, x));
+        circles.extend(fan(look, main, &id, mode, &all, x));
     }
-    // The fan lies over both appearances' circles.
-    circles.extend(fans);
     let area = el()
         .key("fan")
         .w(inner)
@@ -227,14 +225,29 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
                 main.close_fan();
             }
         })
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let open = app.main().is_some_and(|main| main.fan().is_some());
-            if event.key != Key::Escape || !open {
-                return false;
-            }
-            if let Some(main) = app.main_mut() {
+        // The keyboard has left both circles and their fans.
+        .on_focus_within_change(|app: &mut App, within, _: &mut Tx| {
+            if !within && let Some(main) = app.main_mut() {
                 main.close_fan();
             }
+        })
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            if event.key != Key::Escape {
+                return false;
+            }
+            let Some(main) = app.main_mut() else {
+                return false;
+            };
+            let Some((id, mode)) = main.fan() else {
+                return false;
+            };
+            let circle = format!("theme-fan-root-{id}-{}", mode.name());
+            // From one of the fan's own circles the keyboard goes back to the appearance's.
+            if tx.focused().is_some_and(|key| key != circle) {
+                main.return_to_circle();
+                tx.focus(circle, false);
+            }
+            main.close_fan();
             true
         })
         .children(circles);

@@ -32,9 +32,10 @@ pub fn sign(main: &Main, look: &Look) -> El {
         .help(words.as_str())
         .hover_fill(look.hover)
         .child(icon(&icons::SERVER, 16.0).color(if lost { look.failed } else { look.muted }))
-        .on_press(|app: &mut App| {
+        .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.sidebar_hidden = false;
+                main.move_panels(tx);
             }
             if !app.machines.open {
                 app.toggle_machines();

@@ -40,6 +40,8 @@ fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
 
 /// The keyboard goes where the shown tab wants it.
 pub fn focus(main: &Main, tx: &mut Tx) {
+    // Every change of the panes comes through here.
+    main.move_panels(tx);
     if main.with_pane(main.keyboard_pane(), Main::on_new_tab) == Some(true) {
         tx.focus_when_shown_in(main.keyboard_key(), NEW_TAB, false);
     } else {

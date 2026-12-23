@@ -113,6 +113,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         Put::Forget(vec![appearance::HTML_PREVIEW_WIDTH]),
     );
     list.device("Render math", "mathRenderingEnabled");
+    list.device("Panel animations", appearance::PANEL_ANIMATION);
     let start = alerts::Preferences::default();
     list.add(
         now.alerts.mode != start.mode,

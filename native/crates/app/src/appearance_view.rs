@@ -6,8 +6,8 @@ use rune::{El, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption, Slider};
 use serde_json::{Value, json};
 use talia_native_client::appearance::{
-    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, Face, HTML_PREVIEW_WIDTH, SEPARATE,
-    Width,
+    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, Face, HTML_PREVIEW_WIDTH,
+    PANEL_ANIMATION, PANEL_ANIMATION_RANGE, PANEL_ANIMATION_STEP, SEPARATE, Width,
 };
 use talia_native_client::preferences::Device;
 
@@ -15,6 +15,7 @@ use crate::app::appearance::Open;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::motion_preview;
 use crate::preferences_view::{appearance as table, marked};
 use crate::row_layout_view;
 use crate::settings_page::{card, heading, setting, switch};
@@ -43,6 +44,19 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
                     preview_width(look, main, layer),
                 ),
             ],
+        ));
+    let motion = col()
+        .key("appearance-motion")
+        .gap(10.0)
+        .child(heading(look, "Motion"))
+        .child(card(
+            look,
+            vec![marked(
+                look,
+                main,
+                "panel-animations",
+                panel_animations(look, main),
+            )],
         ));
     // A search can lead to a font that only shows with fonts of their own.
     let apart = appearance::separate(main.device())
@@ -77,6 +91,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
             themes_view::section(look, main),
         ))
         .child(interface)
+        .child(motion)
         .child(typography)
         .child(row_layout_view::settings(look, app, main))
         .child(table(look, main, layer))
@@ -133,6 +148,50 @@ fn contrast(look: &Look, main: &Main) -> El {
         "Adjust the contrast of colors and borders across the interface.",
         reset,
         vec![row().gap(8.0).items_center().child(slider).child(said)],
+    )
+}
+
+fn panel_animations(look: &Look, main: &Main) -> El {
+    let value = appearance::panel_animation(main.device());
+    let (low, high, normal) = PANEL_ANIMATION_RANGE;
+    let said = format!("{value} ms");
+    let reset = (value != normal).then(|| {
+        back(
+            look,
+            "panel-animations",
+            "Reset panel animations to default",
+            |app| app.set_look(PANEL_ANIMATION, Value::Null),
+        )
+    });
+    let slider = Slider::new("panel-animation-duration", f32::from(value))
+        .range(f32::from(low)..=f32::from(high))
+        .step(f32::from(PANEL_ANIMATION_STEP))
+        .label("Panel animation duration")
+        .hide_label()
+        .width(140.0)
+        .value_text(said.clone())
+        .on_change(|app: &mut App, value: f32, _| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "the slider's range"
+            )]
+            app.set_look(PANEL_ANIMATION, json!(value.round() as u16));
+        })
+        .build(&look.kit);
+    let said = el().w(48.0).child(text(said).font(TINY).color(look.muted));
+    let control = row()
+        .gap(12.0)
+        .items_center()
+        .child(motion_preview::view(look, main))
+        .child(said)
+        .child(slider);
+    setting(
+        look,
+        "Panel animations",
+        "Set how fast panels open and close.",
+        reset,
+        vec![control],
     )
 }
 

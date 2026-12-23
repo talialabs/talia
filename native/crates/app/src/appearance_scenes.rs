@@ -24,6 +24,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-import-dark", |app| import(app, true)),
     ("appearance-package", |app| package(app, false)),
     ("appearance-package-dark", |app| package(app, true)),
+    ("appearance-package-remove", |app| package_asked(app, false)),
+    ("appearance-package-remove-dark", |app| {
+        package_asked(app, true)
+    }),
     ("appearance-html-wide", |app| wide_page(app, false)),
     ("appearance-html-wide-dark", |app| wide_page(app, true)),
     ("appearance-palette", |app| themes_of_palette(app, false)),
@@ -80,6 +84,13 @@ fn import(app: &mut App, dark: bool) {
 }
 
 /// A package's themes on one card, its dark fan open.
+/// The same, with "Remove" pressed and one of its themes ticked.
+fn package_asked(app: &mut App, dark: bool) {
+    package(app, dark);
+    app.ask_to_remove_collection("reef");
+    app.check_leaving_theme("reef-dusk");
+}
+
 fn package(app: &mut App, dark: bool) {
     settings_scenes::page(app, dark, Page::Appearance);
     for (name, appearance, canvas, accent) in [

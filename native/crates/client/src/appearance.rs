@@ -13,6 +13,10 @@ pub const CONTRAST: &str = "appearanceContrast";
 pub const CHAT_WIDTH: &str = "chatWidth";
 /// How wide an HTML preview in a conversation may grow beyond its messages; "chat" is not at all.
 pub const HTML_PREVIEW_WIDTH: &str = "htmlPreviewWidth";
+/// How long panels take to open and close, in milliseconds; zero is at once.
+pub const PANEL_ANIMATION: &str = "panelAnimationDurationMs";
+pub const PANEL_ANIMATION_RANGE: (u16, u16, u16) = (0, 400, 150);
+pub const PANEL_ANIMATION_STEP: u16 = 25;
 
 pub const CONTRAST_RANGE: (u16, u16, u16) = (50, 200, 100);
 pub const CONTRAST_STEP: u16 = 5;
@@ -166,6 +170,17 @@ pub fn contrast(device: &Device) -> u16 {
 }
 
 #[must_use]
+pub fn panel_animation(device: &Device) -> u16 {
+    let (min, max, default) = PANEL_ANIMATION_RANGE;
+    device
+        .value(PANEL_ANIMATION)
+        .as_u64()
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|n| (min..=max).contains(n))
+        .unwrap_or(default)
+}
+
+#[must_use]
 pub fn chat_width(device: &Device) -> Width {
     let value = device.value(CHAT_WIDTH);
     Width::ALL
@@ -193,6 +208,7 @@ pub fn kept(key: &str, value: Value) -> Value {
         (None, CONTRAST) => Value::from(CONTRAST_RANGE.2),
         (None, CHAT_WIDTH) => Value::from(Width::Comfortable.value()),
         (None, HTML_PREVIEW_WIDTH) => Value::from("chat"),
+        (None, PANEL_ANIMATION) => Value::from(PANEL_ANIMATION_RANGE.2),
         (None, SEPARATE) => Value::from(false),
         _ => Value::from(""),
     };

@@ -52,6 +52,7 @@ pub const BUILT: &[&str] = &[
     "terminal-font",
     "separate-fonts",
     "math-rendering",
+    "panel-animations",
     "word-wrap",
     // General
     "thread-notifications",

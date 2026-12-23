@@ -68,6 +68,8 @@ pub struct Packages {
     shown: BTreeMap<String, String>,
     /// Whose fan of variants is open, and for which appearance.
     fan: Option<(String, Mode)>,
+    /// The keyboard is on its way back to a fan's circle, which stays closed.
+    returning: bool,
     /// Whose themes "Remove" asks about, and which are checked.
     leaving: Option<(String, BTreeSet<String>)>,
 }
@@ -90,6 +92,18 @@ impl Main {
 
     pub(crate) fn open_fan(&mut self, package: &str, mode: Mode) {
         self.appearance.packages.fan = Some((package.to_owned(), mode));
+    }
+
+    /// The circle was reached by the keyboard, which opens its fan, unless Escape put it there.
+    pub(crate) fn open_fan_of_focus(&mut self, package: &str, mode: Mode) {
+        if !std::mem::take(&mut self.appearance.packages.returning) {
+            self.open_fan(package, mode);
+        }
+    }
+
+    /// Escape in a fan takes the keyboard back to the appearance's circle.
+    pub(crate) fn return_to_circle(&mut self) {
+        self.appearance.packages.returning = true;
     }
 
     pub(crate) fn close_fan(&mut self) {
