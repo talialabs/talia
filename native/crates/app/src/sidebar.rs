@@ -908,8 +908,10 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
     };
     let sign = icon::of(look, main, &thread.project_id, 16.0);
     let (when, marks) = (when(thread, app.now), main.row_marks(thread));
+    // As it is drawn in the list.
+    let layout = app.main().map(Main::row_layout).unwrap_or_default();
     let drawn = if matches!(thread.section, Section::Snoozed | Section::Settled) {
-        slim(look, sign, row, &when, &marks, None)
+        slim(look, sign, row, &when, &marks, None, &layout)
     } else {
         let machine = (&*main.environment, main.server_config().machine());
         let buttons = Buttons {
@@ -917,7 +919,7 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
             held: false,
         };
         card(
-            look, machine, sign, row, &when, &marks, app.now, None, buttons,
+            look, machine, sign, row, &when, &marks, app.now, None, &layout, buttons,
         )
     };
     let out = app.main().is_some_and(Main::has_thread_out);
