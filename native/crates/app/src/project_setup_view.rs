@@ -684,7 +684,9 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
                 ),
                 values.auto_pull,
             )],
-        ),
+        )
+        // Keyed: the account row above comes and goes.
+        .key("default-auto-pull"),
         setting(
             look,
             "Agent browser access",
@@ -700,21 +702,27 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
                 ),
                 values.browser,
             )],
-        ),
+        )
+        // Keyed: the account row above comes and goes.
+        .key("default-browser"),
         setting(
             look,
             "Default merge method",
             "Pull requests in this project start with this method.",
             row_of(rules::MERGE_METHOD, "default merge method"),
             vec![merge],
-        ),
+        )
+        // Keyed: the account row above comes and goes.
+        .key("default-merge"),
         setting(
             look,
             "Submodules",
             "How new worktrees in this project populate git submodules.",
             row_of(rules::SUBMODULES, "worktree submodules"),
             vec![submodules],
-        ),
+        )
+        // Keyed: the account row above comes and goes.
+        .key("default-submodules"),
     ]);
     card(look, rows)
 }

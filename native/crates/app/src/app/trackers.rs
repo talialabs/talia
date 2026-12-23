@@ -698,6 +698,10 @@ impl Main {
             self.scan_anew();
             self.read_accounts();
             self.read_settings_again();
+        } else if self.settings_page() == Some(Page::Projects)
+            && let Some(project) = self.project_page().map(|(_, one)| one.id.clone())
+        {
+            self.look_up_project_account(&project);
         }
     }
 

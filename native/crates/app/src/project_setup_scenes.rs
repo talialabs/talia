@@ -49,6 +49,9 @@ fn account(app: &mut App, dark: bool) {
         main.may_write_project_account(true);
         let logins = trackers_scenes::two_logins();
         trackers_scenes::answer(main, trackers::DISCOVER, Ok(logins));
+        // The scene's server has just connected, so the settings are read again.
+        let settings = main.server_config().settings().clone();
+        trackers_scenes::answer(main, "server.getSettings", Ok(settings));
     }
 }
 

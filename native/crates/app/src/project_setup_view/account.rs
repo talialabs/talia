@@ -108,9 +108,11 @@ fn picker(
             main.choose_project_account(&project, login);
         },
     );
+    // Keyed: "Clear override" comes and goes before it.
+    let held = row().key("project-account-pick").child(select);
     if off || !one.enabled {
-        row().disabled(true).opacity(0.5).child(select)
+        held.disabled(true).opacity(0.5)
     } else {
-        row().child(select)
+        held
     }
 }
