@@ -71,7 +71,7 @@ fn a_press_on_a_picked_elements_chip_shows_its_card_and_what_the_agent_gets() {
     runtime.pointer_down(x, y);
     runtime.pointer_up(x, y);
     settle(&mut runtime);
-    assert!(says(&runtime, "Harbour") && says(&runtime, "1 element"));
+    assert!(says(&runtime, "Harbour") && says(&runtime, "1 selected element"));
     assert!(!says(&runtime, "<button>Unseen</button>"));
     runtime.click("annotation-fold");
     settle(&mut runtime);
