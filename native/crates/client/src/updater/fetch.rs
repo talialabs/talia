@@ -251,7 +251,7 @@ async fn archive(
 }
 
 /// The version that the unpacked folder names, once.
-fn version_of(top: &Path) -> Option<String> {
+pub(super) fn version_of(top: &Path) -> Option<String> {
     let text = std::fs::read_to_string(top.join("VERSION")).ok()?;
     let mut named = text
         .lines()

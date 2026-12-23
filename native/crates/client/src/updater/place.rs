@@ -13,6 +13,8 @@ const LOCK: &str = "lock";
 const DOWNLOAD: &str = "download";
 /// The version that was unpacked.
 const NEXT: &str = "next";
+/// The version that ran before the one that is installed.
+const BEFORE: &str = "before";
 
 pub(super) fn failed(error: &io::Error) -> Failure {
     Failure::Folder(error.to_string())
@@ -89,6 +91,12 @@ impl Folder {
         self.path.join(NEXT)
     }
 
+    /// Where the version before is kept.
+    #[must_use]
+    pub fn before(&self) -> PathBuf {
+        self.path.join(BEFORE)
+    }
+
     /// Deletes what was fetched and unpacked.
     ///
     /// # Errors
@@ -112,9 +120,77 @@ pub(super) fn remove(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Folders of programs that look after what is in them. Most belong to root, which alone would do.
+const LOOKED_AFTER: [&str; 8] = [
+    "Cellar", "Caskroom", "nix", "snap", "flatpak", "mise", ".asdf", "aqua",
+];
+
+/// Whether the person who runs the app may replace it: it and the folder it is in are theirs, and
+/// nobody else looks after it. Nothing here ever asks for more rights.
+///
+/// # Errors
+/// With the reason why not.
+pub fn may_replace(app: &Path) -> Result<(), Failure> {
+    use rustix::fs::{Access, StatVfsMountFlags};
+
+    let no = |why| Err(Failure::Place(why));
+    let user = rustix::process::geteuid();
+    if user.is_root() {
+        return no("it runs as root");
+    }
+    let mut names = app.components().map(|part| part.as_os_str());
+    if names.any(|name| name == "AppTranslocation") {
+        return no("macOS runs it from a place of its own; move it to Applications first");
+    }
+    let mut names = app.components().map(|part| part.as_os_str());
+    if names.any(|name| LOOKED_AFTER.iter().any(|one| name == *one)) {
+        return no("a package manager installed it");
+    }
+    let Some(folder) = app.parent() else {
+        return no("it is in no folder");
+    };
+    let abouts = (std::fs::symlink_metadata(app), std::fs::metadata(folder));
+    let (Ok(app), Ok(about)) = abouts else {
+        return no("it is not where it was started");
+    };
+    if app.is_symlink() {
+        return no("it is a link");
+    }
+    if app.uid() != user.as_raw() {
+        return no("it belongs to another user");
+    }
+    let mounted = rustix::fs::statvfs(folder);
+    if mounted.is_ok_and(|mount| mount.f_flag.contains(StatVfsMountFlags::RDONLY)) {
+        return no("its disk cannot be written to; move it to your apps first");
+    }
+    let (theirs, sticky) = (about.uid() != user.as_raw() && about.uid() != 0, 0o1000);
+    if theirs || about.mode() & 0o002 != 0 && about.mode() & sticky == 0 {
+        return no("others can change its folder");
+    }
+    if rustix::fs::access(folder, Access::WRITE_OK | Access::EXEC_OK).is_err() {
+        return no("its folder is not yours to write in");
+    }
+    Ok(())
+}
+
+/// Puts each of two files or folders in the other's place, in one step: nobody ever finds one of
+/// the names without something behind it.
+pub(super) fn exchange(one: &Path, other: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+
+    renameat_with(CWD, one, CWD, other, RenameFlags::EXCHANGE)?;
+    for path in [one, other] {
+        // The step is done; this only makes it outlive a power failure sooner.
+        if let Some(folder) = path.parent().and_then(|folder| File::open(folder).ok()) {
+            let _ = folder.sync_all();
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::{PermissionsExt as _, symlink};
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     use super::*;
 
@@ -127,6 +203,38 @@ mod tests {
         assert_eq!(Folder::take(&app).unwrap_err(), Failure::Busy);
         drop(first);
         assert!(Folder::take(&app).is_ok());
+    }
+
+    #[test]
+    fn only_what_is_the_persons_own_is_replaced() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path().join("bin");
+        let app = folder.join("talia-desktop");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(&app, "").unwrap();
+        let rights = |mode| {
+            std::fs::set_permissions(&folder, PermissionsExt::from_mode(mode)).unwrap();
+            may_replace(&app)
+        };
+        assert_eq!(rights(0o755), Ok(()));
+        assert_eq!(rights(0o775), Ok(()));
+        assert!(rights(0o555).is_err());
+        assert!(rights(0o777).is_err());
+        assert_eq!(rights(0o1777), Ok(()));
+        // Another user's.
+        assert!(may_replace(Path::new("/usr/bin/env")).is_err());
+        assert!(may_replace(Path::new("/bin/sh")).is_err());
+        assert!(may_replace(&folder.join("gone")).is_err());
+        let link = folder.join("link");
+        symlink(&app, &link).unwrap();
+        assert!(may_replace(&link).is_err());
+        for name in ["AppTranslocation", "Caskroom", "Cellar", "nix"] {
+            let folder = home.path().join(name).join("x");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("talia"), "").unwrap();
+            let refused = may_replace(&folder.join("talia"));
+            assert!(matches!(refused, Err(Failure::Place(_))), "{name}");
+        }
     }
 
     #[test]

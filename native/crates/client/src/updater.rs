@@ -7,14 +7,23 @@
 //! 3. the download's SHA-256 against its line there, through the handle it is then unpacked from;
 //! 4. unpacked into a private folder beside the app, files and folders only ([`unpack`]), and
 //!    asked for its version;
-//! 5. nothing more until a person presses.
+//! 5. nothing more until a person presses;
+//! 6. then the app starts itself once more as the watcher ([`swap::finish`]) and quits. The watcher
+//!    looks at all of it again, swaps the two versions in one step, starts the new one and waits
+//!    until that has shown its window. If it does not, the watcher swaps them back.
 //!
-//! Whatever fails on the way deletes what was fetched and leaves the app as it is.
+//! Whatever fails before the swap deletes what was fetched and leaves the app as it is. The version
+//! before stays in the folder beside the app until the next update.
 
+pub mod attempts;
 pub mod fetch;
 pub mod place;
+pub mod signature;
 pub mod states;
+pub mod swap;
 pub mod unpack;
+
+use std::path::{Path, PathBuf};
 
 /// What a release has for one kind of computer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,17 +34,50 @@ pub struct Package {
     pub top: &'static str,
     /// What of it takes the place of the app: a program or a Mac's bundle.
     pub app: &'static str,
+    /// The program in it, or nothing where it is one itself.
+    program: &'static str,
+}
+
+impl Package {
+    /// The release's download for this computer.
+    #[must_use]
+    pub fn here() -> Option<Self> {
+        let all = [LINUX, MAC];
+        all.into_iter()
+            .find(|package| Some(package.archive) == crate::releases::DOWNLOAD)
+    }
+
+    #[must_use]
+    pub fn program(&self, app: &Path) -> PathBuf {
+        if self.program.is_empty() {
+            app.to_owned()
+        } else {
+            app.join(self.program)
+        }
+    }
+
+    /// The app that `program` belongs to.
+    #[must_use]
+    pub fn app_of(&self, program: &Path) -> Option<PathBuf> {
+        let above = Path::new(self.program).components().count();
+        let app = program.ancestors().nth(above)?;
+        let is_one = self.program(app) == program;
+        // A program may have been given another name, a Mac's bundle too.
+        is_one.then(|| app.to_owned())
+    }
 }
 
 pub const LINUX: Package = Package {
     archive: "talia-desktop-linux-x64.tar.gz",
     top: "talia-desktop-linux-x64",
     app: "talia-desktop",
+    program: "",
 };
 pub const MAC: Package = Package {
     archive: "talia-mac-app-arm64.zip",
     top: "talia-mac-app-arm64",
     app: "talia.app",
+    program: "Contents/MacOS/talia-native",
 };
 
 /// Why there is no update. Nothing was changed then. The words are for the person: they hold
@@ -64,12 +106,20 @@ pub enum Failure {
     Version(String),
     #[error("{0} is not newer than the version that runs.")]
     NotNewer(String),
+    #[error("This copy cannot be replaced by the app: {0}.")]
+    Place(&'static str),
     #[error("Another update is under way.")]
     Busy,
     #[error("The folder of the app cannot be used: {0}.")]
     Folder(String),
     #[error("What was downloaded was changed since it was checked.")]
     Changed,
+    #[error("Its signature is not talia's: {0}.")]
+    Signature(String),
+    #[error("Version {0} does not start on this computer. The version before is back.")]
+    DoesNotStart(String),
+    #[error("The update to {0} was cut off, and the version before stayed.")]
+    CutOff(String),
     #[error("Stopped.")]
     Stopped,
 }
