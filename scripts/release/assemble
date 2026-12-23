@@ -30,7 +30,11 @@ case $kind in
   server)
     cp -R "$built" "$folder"
     printf 'release %s\n' "$version" >>"$folder/VERSION"
+    # Playwright's page engine (talia-preview) and the workflow host's bundle are compiled in.
     "$tools/third-party" "$folder/THIRD-PARTY.txt" --workspace "$source" --package talia-server --target "$target" \
+      --also "$source/crates/talia-preview/data/playwright/LICENSE" \
+      --also "$source/crates/talia-preview/data/playwright/NOTICE" \
+      --also "$source/crates/talia-workflows/host/LICENSE-vendor" \
       --web "$folder/web/third-party-licenses.json"
     ;;
   mac-app)

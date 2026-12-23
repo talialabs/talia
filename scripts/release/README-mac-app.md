@@ -10,6 +10,8 @@ built from @COMMIT@; the web app in a browser does more.
       xattr -dr com.apple.quarantine talia-mac-app-arm64/talia.app
       open talia-mac-app-arm64/talia.app
 
+  If Safari has unpacked the zip already, leave out the first line.
+
 - **Start:** run `talia serve` (on this Mac, or on another machine with
   `ssh -L 4773:127.0.0.1:4773 <machine>`), and paste the link after `Pairing URL:` into the app.
 - **Data:** the app keeps its sign-in in `~/Library/Application Support/talia desktop`. Threads and

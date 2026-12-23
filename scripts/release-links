@@ -3,7 +3,7 @@
 
   [{"name": "Linux, x64", "url": …, "version": "0.1.0", "size": <bytes>}, …]
 
-It only reads the release on GitHub (with `gh`). A release without any of the downloads is an error.
+It only reads the release on GitHub (with `gh`). A release that lacks one of the downloads is an error.
 """
 import json, subprocess, sys
 
@@ -27,10 +27,11 @@ def main():
     if answer.returncode:
         sys.exit(f"release-links: no release v{version}: {answer.stderr.strip()}")
     assets = {asset["name"]: asset for asset in json.loads(answer.stdout)["assets"]}
+    missing = [file for file in NAMES if file not in assets]
+    if missing:
+        sys.exit(f"release-links: release v{version} lacks {', '.join(missing)}")
     links = [{"name": shown, "url": assets[file]["browser_download_url"], "version": version,
-              "size": assets[file]["size"]} for file, shown in NAMES.items() if file in assets]
-    if not links:
-        sys.exit(f"release-links: release v{version} holds none of the downloads")
+              "size": assets[file]["size"]} for file, shown in NAMES.items()]
     print(json.dumps(links, indent=2))
 
 
