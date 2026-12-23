@@ -112,7 +112,12 @@ mod tests {
             let said = |name: &str| case[name].as_str().expect(name);
             let made = file(said("environment"), said("answer").as_bytes()).expect("a file");
             assert_eq!(made.name, said("name"));
-            assert_eq!(String::from_utf8_lossy(&made.bytes), said("text"), "{}", made.name);
+            assert_eq!(
+                String::from_utf8_lossy(&made.bytes),
+                said("text"),
+                "{}",
+                made.name
+            );
         }
         assert!(cases.len() > 5);
     }

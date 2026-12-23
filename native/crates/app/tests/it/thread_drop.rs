@@ -4,19 +4,20 @@
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
-use talia_native::scenes;
+use talia_native::{SIZE, scenes};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::{Action, Event};
 
 use crate::mcp_sign_in::{heard, on_screen, sent};
-use crate::{scene, settle};
+use crate::{scene_in, settle};
 
 const NAMES: &str = "peerLinks.names";
 
 /// Both servers show the same made-up threads. `links` says whether the message's server offers
 /// links to other machines.
 fn two_machines(links: bool) -> Runtime<App> {
-    let mut runtime = scene("tools");
+    // Tall enough that both servers' rows are in the list.
+    let mut runtime = scene_in("tools", (SIZE.0, SIZE.1 * 2.0), || scenes::NOW);
     runtime.update(|app, _| {
         app.put_aside_scripted("env-far");
         let (_, fill) = { scenes::ALL.iter() }
