@@ -1,0 +1,383 @@
+//! Quoting a part of an answer into a reply: what "Cite" over a selection does, the chips it leaves
+//! in the message field, and what is written about them.
+//!
+//! The words of a message carry a quote as its link, as in the web app, whose field shows the link
+//! as a chip. So the field's text has a chip where the written words have the link: what is kept,
+//! put back and sent is [`written`], what is shown is [`put`].
+
+use rune::{Mark, MarkRange, TextEdit, Tx};
+use talia_native_client::quotes::{self, Part, Quote};
+use talia_native_client::thread::{Item, Kind};
+
+use super::*;
+
+/// What a chip shows of a quote: the web app's is cut off at about this.
+const CHIP: usize = 32;
+
+#[derive(Default)]
+pub struct State {
+    /// The id of the server, which a quote names.
+    pub environment: String,
+    /// What "Cite" would quote: the selected part of an answer of the open thread.
+    cited: Option<Quote>,
+    /// The selection was made backwards: "Cite" shows at its start.
+    pub backward: bool,
+    /// Where "Cite" shows, for its shortcut: the comment opens there.
+    pub at: std::cell::Cell<[f32; 2]>,
+    pub editor: Option<Editor>,
+}
+
+/// The comment of one chip, while it is written.
+pub struct Editor {
+    /// Which chip: the link it stands for.
+    link: String,
+    pub quote: Quote,
+    pub comment: TextEdit,
+    /// Of a chip "Cite" has just made, so that "Cancel" takes it out again: whether a blank was put
+    /// before it, and whether one after it.
+    new: Option<(bool, bool)>,
+    /// "Discard your comment?"
+    pub confirming: bool,
+    /// The point of the window it belongs to.
+    pub at: [f32; 2],
+}
+
+impl Editor {
+    /// Whether the field says something else than the chip.
+    #[must_use]
+    pub fn changed(&self) -> bool {
+        self.comment.text.trim() != self.quote.comment.as_deref().unwrap_or("").trim()
+    }
+
+    #[must_use]
+    pub fn too_long(&self) -> bool {
+        self.comment.text.encode_utf16().count() > quotes::LONGEST
+    }
+}
+
+fn chip(quote: &Quote) -> String {
+    let label = quote.label();
+    match label.char_indices().nth(CHIP) {
+        Some((end, _)) => format!("{}…", label[..end].trim_end()),
+        None => label,
+    }
+}
+
+/// Where in an answer one of its texts stands, from the keys on the text's path: the Markdown's
+/// own (`text:<item>`, or `text:<item>:<n>` behind the `n`th table), the block `b<n>`, the list
+/// items `i<n>`, and in a table the row and the cell `c<n>`.
+fn place(path: &str, item: &str, text: &str) -> Vec<usize> {
+    let key = format!("text:{item}");
+    let mut steps = path.split('/');
+    let Some(rest) = steps
+        .by_ref()
+        .find_map(|step| step.strip_prefix(key.as_str()))
+    else {
+        return Vec::new();
+    };
+    // An answer with tables is drawn in parts that count their blocks anew.
+    let before: usize = match rest.strip_prefix(':').and_then(|part| part.parse().ok()) {
+        Some(part) => (crate::tables::parts(text).iter().take(part))
+            .map(|one| quotes::blocks(one.words))
+            .sum(),
+        None => 0,
+    };
+    let number = |step: &str, kind: &str| step.strip_prefix(kind)?.parse::<usize>().ok();
+    let Some(block) = steps.by_ref().find_map(|step| number(step, "b")) else {
+        return Vec::new();
+    };
+    let mut place = vec![before + block];
+    let mut row = None;
+    for step in steps {
+        // The head of a table, then the rows under it, whether in view or not.
+        let body = number(step, "r").or_else(|| number(step, "vr"));
+        if step == "th" {
+            row = Some(0);
+        } else if let Some(body) = body {
+            row = Some(body + 1);
+        } else if let Some(cell) = number(step, "c") {
+            if let Some(row) = row.take() {
+                place.extend([row, cell]);
+            }
+        } else if let Some(item) = number(step, "i") {
+            place.push(item);
+        }
+    }
+    place
+}
+
+/// The written words of the field: each chip as the link it stands for.
+#[must_use]
+pub fn written(edit: &TextEdit) -> String {
+    written_before(edit, edit.text.len())
+}
+
+/// The same of what stands before byte `end` of the field.
+fn written_before(edit: &TextEdit, end: usize) -> String {
+    let mut out = String::with_capacity(end);
+    let mut at = 0;
+    for (range, link) in edit.pills().filter(|(range, _)| range.end <= end) {
+        out.push_str(&edit.text[at..range.start]);
+        out.push_str(link);
+        at = range.end;
+    }
+    out.push_str(&edit.text[at..end]);
+    out
+}
+
+/// Shows written words in a field: each quote's link as its chip. The caret goes to the end.
+pub fn put(edit: &mut TextEdit, words: &str) {
+    let mut text = String::with_capacity(words.len());
+    let mut chips = Vec::new();
+    let mut at = 0;
+    for found in quotes::collect(words) {
+        text.push_str(&words[at..found.range.start]);
+        let from = text.len();
+        text.push_str(&chip(&found.quote));
+        let link = words[found.range.clone()].to_owned();
+        chips.push(MarkRange::new(from..text.len(), Mark::Pill(link)));
+        at = found.range.end;
+    }
+    text.push_str(&words[at..]);
+    edit.replace_text(text);
+    if !chips.is_empty() {
+        edit.set_marks(chips);
+    }
+}
+
+impl Main {
+    /// What is written in the message field, as it is kept and sent.
+    #[must_use]
+    pub fn draft_words(&self) -> String {
+        written(&self.draft)
+    }
+
+    /// Shows written words in the message field.
+    pub(crate) fn set_draft_words(&mut self, words: &str) {
+        put(&mut self.draft, words);
+    }
+
+    /// The text selection changed: `parts` of the texts keyed in `paths`, or none while nothing is
+    /// selected or the selection is still being dragged.
+    pub(crate) fn selected(&mut self, parts: &[(&str, Part)]) {
+        self.quotes.cited = self.quoted(parts);
+    }
+
+    /// A quote of what is selected, if it is all of one answer.
+    fn quoted(&self, parts: &[(&str, Part)]) -> Option<Quote> {
+        let thread = self.thread()?;
+        let (first, _) = parts.first()?;
+        // The texts of an answer are keyed after its item.
+        let of = |path: &str, item: &Item| {
+            path.split('/').any(|step| {
+                let rest = step.strip_prefix("text:").and_then(|key| {
+                    let rest = key.strip_prefix(item.id.as_str())?;
+                    (rest.is_empty() || rest.starts_with(':')).then_some(())
+                });
+                rest.is_some()
+            })
+        };
+        let item = thread.items.iter().find(|item| of(first, item))?;
+        let Kind::Assistant { text, .. } = &item.kind else {
+            return None;
+        };
+        if !parts.iter().all(|(path, _)| of(path, item)) {
+            return None;
+        }
+        let places: Vec<Vec<usize>> = { parts.iter() }
+            .map(|(path, _)| place(path, &item.id, text))
+            .collect();
+        let parts: Vec<Part> = { parts.iter().zip(&places) }
+            .map(|((_, part), place)| Part { place, ..*part })
+            .collect();
+        Some(Quote {
+            environment: self.quotes.environment.clone(),
+            thread: thread.id.clone(),
+            message: item.message.clone()?,
+            selector: quotes::selected(text, &parts)?,
+            comment: None,
+        })
+    }
+
+    /// What "Cite" would quote now.
+    #[must_use]
+    pub fn citable(&self) -> Option<&Quote> {
+        let quote = self.quotes.cited.as_ref()?;
+        (Some(quote.thread.as_str()) == self.thread_id()).then_some(quote)
+    }
+
+    /// "Cite selection in composer": the quote goes into the field at the caret, and its comment
+    /// opens at `at`.
+    pub fn cite(&mut self, at: [f32; 2]) {
+        let Some(quote) = self.citable().filter(|quote| !quote.too_long()).cloned() else {
+            return;
+        };
+        if !self.takes_quote() {
+            self.notice = Some(
+                "The composer is not ready. Try citing the selection after the connection or \
+                 pending input is resolved."
+                    .to_owned(),
+            );
+            return;
+        }
+        self.quotes.cited = None;
+        self.close_comment();
+        let (caret, _) = self.draft.range();
+        let words = self.draft_words();
+        let in_words = written_before(&self.draft, caret).len();
+        let (range, lead, link) = quotes::insertion(&words, in_words, &quote);
+        // A blank that stood after the caret is taken over by the one after the chip.
+        let replaces = range.len();
+        self.draft.set_selection(caret, caret + replaces);
+        if !lead.is_empty() {
+            self.draft.insert(lead);
+        }
+        self.draft.insert_pill(link.clone(), &chip(&quote));
+        self.draft.insert(" ");
+        self.quotes.editor = Some(Editor {
+            link,
+            quote,
+            comment: TextEdit::new(""),
+            new: Some((!lead.is_empty(), replaces == 0)),
+            confirming: false,
+            at,
+        });
+    }
+
+    /// Whether the field takes words now.
+    fn takes_quote(&self) -> bool {
+        let asked = self.question().zip(self.ask());
+        let Some((asked, ask)) = asked else {
+            return true;
+        };
+        let question = asked.questions.get(ask.index);
+        !ask.responding && question.is_none_or(|one| one.allow_custom_answer != Some(false))
+    }
+
+    /// A press on a chip opens its comment.
+    pub fn open_comment(&mut self, link: &str, at: [f32; 2]) {
+        self.close_comment();
+        let Some(found) = quotes::collect(link).into_iter().next() else {
+            return;
+        };
+        let said = found.quote.comment.clone().unwrap_or_default();
+        let mut comment = TextEdit::new(said.as_str());
+        comment.set_caret(said.len());
+        self.quotes.editor = Some(Editor {
+            link: link.to_owned(),
+            quote: found.quote,
+            comment,
+            new: None,
+            confirming: false,
+            at,
+        });
+    }
+
+    /// "Save": the chip takes the comment, and the caret stands after it. False while the comment
+    /// is too long.
+    pub fn save_comment(&mut self) -> bool {
+        let Some(editor) = &self.quotes.editor else {
+            return false;
+        };
+        if editor.too_long() {
+            return false;
+        }
+        let next = editor.quote.with_comment(&editor.comment.text);
+        let found = { self.draft.pills() }.find(|(_, link)| *link == editor.link);
+        let range = found.map(|(range, _)| range);
+        if let Some(range) = range
+            && (editor.changed() || editor.new.is_some())
+        {
+            if editor.changed() {
+                self.draft
+                    .replace_with_pill(range.clone(), next.link(), &chip(&next));
+            }
+            let end = self.draft.pills().find(|(one, _)| one.start == range.start);
+            let end = end.map_or(range.end, |(one, _)| one.end);
+            // After the blank that ends the words; in the middle of them, before it.
+            let caret = end + usize::from(self.draft.text[end..] == *" ");
+            self.draft.set_caret(caret);
+        }
+        self.quotes.editor = None;
+        true
+    }
+
+    /// "Cancel", or Escape: asks before it throws away what was written.
+    pub fn cancel_comment(&mut self) {
+        let Some(editor) = &mut self.quotes.editor else {
+            return;
+        };
+        if editor.changed() && !editor.confirming {
+            editor.confirming = true;
+        } else {
+            self.discard_comment();
+        }
+    }
+
+    /// "Keep editing".
+    pub fn keep_comment(&mut self) {
+        if let Some(editor) = &mut self.quotes.editor {
+            editor.confirming = false;
+        }
+    }
+
+    /// "Discard": a chip that "Cite" has just made goes with it.
+    pub fn discard_comment(&mut self) {
+        let Some(editor) = self.quotes.editor.take() else {
+            return;
+        };
+        let Some((before, after)) = editor.new else {
+            return;
+        };
+        let found = { self.draft.pills() }.find(|(_, link)| *link == editor.link);
+        let Some((range, _)) = found else {
+            return;
+        };
+        let text = &self.draft.text;
+        let from = range.start - usize::from(before && text[..range.start].ends_with(' '));
+        let to = range.end + usize::from(after && text[range.end..].starts_with(' '));
+        self.draft.set_selection(from, to);
+        self.draft.insert("");
+    }
+
+    /// A press beside the popover, or another thread: what was written is kept.
+    pub fn close_comment(&mut self) {
+        let Some(editor) = &self.quotes.editor else {
+            return;
+        };
+        if !editor.changed() {
+            self.quotes.editor = None;
+        } else {
+            // Too long a comment keeps the popover open.
+            self.save_comment();
+        }
+    }
+
+    /// Leaving the thread: what was written about a quote goes with the draft.
+    pub(super) fn leave_quotes(&mut self) {
+        self.close_comment();
+        self.quotes.editor = None;
+        self.quotes.cited = None;
+    }
+
+    /// "Save and send".
+    pub fn send_comment(&mut self, tx: &mut Tx) {
+        if self.save_comment() {
+            self.send(tx);
+        }
+    }
+
+    /// Links that were pasted into the field become chips, as in the web app's editor.
+    pub(crate) fn chips_for_links(&mut self) {
+        let raw = |text: &str| !quotes::collect(text).is_empty();
+        if !self.draft.text.contains("](t3-citation:") || !raw(&self.draft.text) {
+            return;
+        }
+        let (caret, _) = self.draft.range();
+        let after = self.draft.text.len() - caret;
+        let words = self.draft_words();
+        self.set_draft_words(&words);
+        self.draft
+            .set_caret(self.draft.text.len().saturating_sub(after));
+    }
+}

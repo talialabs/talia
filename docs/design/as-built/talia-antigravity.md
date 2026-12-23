@@ -11,6 +11,8 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `flavor.rs`: sign-in, model and thinking level, modes for a policy, errors in words.
   `steer.rs`, `questions.rs`, `prompt.rs`: a message into a turn, the agent's questions,
   files with a message.
+- `profile_mcp.rs`: the MCP servers of the profile and its plugins. Their names are not given
+  to a session again, and the first prompt of a process waits up to ten seconds for them.
 - `subagents.rs`: which calls start a subagent or a swarm worker, and what they say of it.
 - `normalize.rs`, `edit.rs`, `bounds.rs`, `files.rs`: the agent's reports in the general
   form: titles of its tools, edits as diffs, `update_steps` as the plan, long output cut.
@@ -37,6 +39,21 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   every five minutes, at once for another account or a person who asks. A client that asks of
   itself (`fresh: false`) starts such a reading and does not wait. `usage_probe.rs` alone
   opens the login.
+- `skills/`: the skills the composer offers, from the folders `agy` reads them in
+  (`AntigravitySkills.ts`), beside its built-in ones that it lists as commands.
+- `transcript.rs`: what a subagent thought, did and answered, from the transcript `agy` keeps of
+  it, and which transcript belongs to which call. `talia-acp` follows it while the subagent
+  works and reads it once more, a few times if the closing reply is late, when it is over.
+- `text.rs`: titles and other short texts, asked in a session of their own in an empty folder
+  that may use no tool and is removed afterwards. Not for a profile with global hooks or MCP
+  servers.
+- `outcome.rs`, `beside.rs`, with `talia-acp`'s `session/watch.rs`: a prompt that fails
+  behind `end_turn` fails as the session's log says, and is sent on once where the connection
+  dropped after the model had answered; one that says nothing for 15 minutes is given up, one
+  whose reply the log has complete 10 seconds after it ended is completed; a swarm worker or a
+  command of one that still runs holds the deadline. The finished turn names the model that
+  the transcript reports.
+- `storage.rs`: an `agy` that left with status 2 and logged a full disk or database says so.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
 
@@ -55,23 +72,16 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - A pre-release such as `1.5.22-rc.1` counts as 1.5.22; upstream refuses it, here `agy` answers
   for itself.
 - `agy usage` runs without `DISPLAY`, so that no browser can open on the server's machine.
+- The follower of a subagent's record is one for all its runs; a reply that a parked worker
+  wrote between turns is read when it is seen to have ended.
 - A version that is too old is refused in the provider list and by a refresh of the
   models, not when a session starts.
-- MCP servers of the profile and its plugins: their names are not given again
-  (`profile_mcp.rs`), but the first prompt does not wait for them.
 
 ## What is missing
 
-The history of the Usage page (`talia-usage`), the list of skills, titles written by Antigravity, the text for
-a full disk, titles of its swarm tools, a business login that falls back to a personal one.
-An imported thread and undo have not been tried.
-
-Upstream's wait for a background command that ends while the reply is written
-(`awaitBackgroundTasks`) is not built. The parent's inbox is read into memory whole;
+(The history of the Usage page is `talia-usage`'s.)
+An imported thread and undo have not been tried. The parent's inbox is read into memory whole;
 upstream reads it as a stream.
-
-**The words of subagents are not shown** (upstream reads their transcripts,
-`AntigravityChildWork.ts`). Nor is there a watch for a silent `agy` or a note of a retry.
 
 As upstream, a record that cannot be read counts in different ways: a cut-off stop notice,
 transcript or roster keeps a child at work, but a cut-off subagent record or child's inbox
@@ -94,6 +104,7 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 
 ## Checked by
 
-`tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
-19 to 23 and 33 to 36, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+`tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`; the watch itself by
+`tests/it/watch.rs`, after upstream's adapter cases), `parity/run`
+19 to 23, 33 to 36 and 59 (23 compares a worker's transcript, 59 a title), and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
 A test with real processes checks that nothing survives the agent.

@@ -398,6 +398,87 @@ async fn a_new_model_is_offered_and_sent_the_id_the_cli_names() {
     assert_eq!(sent.api_model_id, "opus");
 }
 
+/// Answers the download with this build's manifest, where every Claude Code is
+/// broken.
+struct AllBroken;
+
+#[async_trait]
+impl ManifestSource for AllBroken {
+    async fn fetch(&self) -> Option<Vec<u8>> {
+        let bundled = include_str!("../../../talia-claude/data/model-manifest.json");
+        let mut manifest: Value = serde_json::from_str(bundled).unwrap();
+        manifest["updatedAt"] = "2027-01-02T00:00:00Z".into();
+        manifest["compatibility"] = json!([{
+            "driver": "claudeAgent",
+            "t3CodeRange": ">=0.0.1",
+            "recommendedRange": ">=9",
+            "ranges": [{"range": ">=0.0.1", "status": "broken"}],
+        }]);
+        Some(manifest.to_string().into_bytes())
+    }
+}
+
+/// A downloaded manifest rates what was checked before it came, and a program
+/// it rates broken is not run.
+#[tokio::test]
+async fn a_downloaded_manifest_warns_of_a_broken_version() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let clock = Arc::new(ManualClock::at(NOW));
+    let place = {
+        let clock = Arc::clone(&clock);
+        move || Place {
+            cache: None,
+            clock: Arc::clone(&clock) as _,
+            // Off, so that the check itself downloads nothing.
+            checks: Box::new(|| false),
+        }
+    };
+    let allowed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let place = {
+        let allowed = Arc::clone(&allowed);
+        move || Place {
+            checks: {
+                let allowed = Arc::clone(&allowed);
+                Box::new(move || allowed.load(std::sync::atomic::Ordering::Relaxed))
+            },
+            ..place()
+        }
+    };
+    let mut host = machine.host(Timeouts::default());
+    host.models = Arc::new(ClaudeModels::new(Arc::new(AllBroken), place));
+    let settings = Arc::clone(&machine.settings);
+    let providers = Providers::new(
+        host,
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(talia_kernel::DriverList::default),
+        move || Arc::clone(&clock) as Arc<dyn talia_prims::Clock>,
+    );
+
+    let list = providers.refresh(None).await;
+    let version = claude(&list)["version"].as_str().unwrap().to_owned();
+    assert_ne!(claude(&list)["compatibilityAdvisory"]["status"], "broken");
+    assert_eq!(providers.refusal("claudeAgent").await, None);
+
+    allowed.store(true, std::sync::atomic::Ordering::Relaxed);
+    providers.reload_models().await;
+    let list = providers.current();
+    assert_eq!(claude(&list)["compatibilityAdvisory"]["status"], "broken");
+    let why = providers.refusal("claudeAgent").await.expect("refused");
+    assert_eq!(
+        why,
+        format!(
+            "Claude {version} does not work with this T3 Code release. Update Claude to >=9, then retry."
+        )
+    );
+    assert_eq!(
+        machine.version_runs("claudeAgent"),
+        2,
+        "the program is asked again before it is refused"
+    );
+    assert_eq!(providers.refusal("no_such").await, None);
+}
+
 /// A driver whose status leaves the flag out.
 struct Silent;
 
@@ -459,6 +540,69 @@ async fn every_entry_says_whether_its_agent_looks_into_the_checkout() {
         assert_eq!(flag(&list, "kiro"), false);
         assert_eq!(flag(&list, "claudeAgent"), true);
     }
+}
+
+/// A script links a skill into a folder: the answer is held until the folder is
+/// read again, and then the instance says so (`rescanWorkspace`).
+#[tokio::test]
+async fn a_folder_something_wrote_into_is_read_again() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let clock = Arc::new(ManualClock::at(NOW));
+    let providers = machine.providers(&clock, Timeouts::default());
+    providers.refresh(None).await;
+    let [tree, other] = ["tree", "other"].map(|name| machine.root.join(name));
+    let link = |folder: &Path, name: &str| {
+        let skill = folder.join(".claude/skills").join(name);
+        std::fs::create_dir_all(&skill).unwrap();
+        let text = format!("---\ndescription: {name}\n---\n");
+        std::fs::write(skill.join("SKILL.md"), text).unwrap();
+    };
+    let rescan = async |folder: &Path| {
+        providers.rescan_workspace(&folder.to_string_lossy()).await;
+    };
+    let ask = async || {
+        let payload = json!({"instanceId": "claudeAgent", "cwd": tree});
+        refresh(&providers, payload).await.unwrap()
+    };
+    let skills = |list: &[Value]| {
+        let skills = claude(list)["workspaceSnapshots"][0]["skills"].clone();
+        let mut names: Vec<String> = skills
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|skill| skill["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+
+    link(&tree, "own");
+    assert_eq!(skills(&ask().await), ["own"]);
+    link(&tree, "linked");
+    assert_eq!(skills(&ask().await), ["own"]);
+    rescan(&tree).await;
+    let list = ask().await;
+    assert_eq!(skills(&list), ["linked", "own"]);
+    let rescanned = claude(&list)["workspaceRescannedAt"].clone();
+    assert!(rescanned.is_string(), "{rescanned}");
+    // It stays through a check of the machine.
+    providers.refresh(None).await;
+    assert_eq!(
+        claude(&providers.current())["workspaceRescannedAt"],
+        rescanned
+    );
+
+    // Nothing is read where nobody has read, and nothing said where nothing
+    // changed.
+    clock.advance(FIVE_MINUTES).await;
+    link(&other, "unseen");
+    rescan(&other).await;
+    rescan(&tree).await;
+    let list = providers.current();
+    let folders = claude(&list)["workspaceSnapshots"].as_array().unwrap();
+    assert_eq!(folders.len(), 1);
+    assert_eq!(claude(&list)["workspaceRescannedAt"], rescanned);
 }
 
 /// A driver that learns its models in a session of its own.
