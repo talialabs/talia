@@ -3464,7 +3464,6 @@ What is left, with the web files (`apps/web/src/components/settings/`, commit `6
 
 - Signing in with the GitHub app is not in this version, and the page has no button for it:
   `SourceControlAppSignInSettings.tsx`.
-- A project's own account on its page of defaults (`ProjectSourceControlAccountRow`).
 Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
 math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
 Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
