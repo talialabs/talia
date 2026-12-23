@@ -1,0 +1,85 @@
+//! Made-up states of a pull request's markdown fields with their list open, for pictures and
+//! tests.
+
+use serde_json::{Value, json};
+
+use crate::app::comment_help::Field;
+use crate::app::{App, Main};
+use crate::{issues_scenes, pull_code_scenes, pull_review_scenes, scenes};
+
+pub const ALL: &[(&str, scenes::Scene)] = &[
+    ("pull-help", |app| page(app, false)),
+    ("pull-mention", |app| mention(app, false)),
+    ("pull-mention-dark", |app| mention(app, true)),
+    ("pull-reference", |app| reference(app, false)),
+    ("pull-help-lines", |app| lines(app, false)),
+];
+
+/// A pull request on a host that completes logins and references.
+#[must_use]
+pub fn detail() -> Value {
+    let mut detail = pull_review_scenes::edit_detail();
+    detail["capabilities"]["mentions"] = true.into();
+    detail["capabilities"]["referenceSigils"] = json!(["#"]);
+    detail
+}
+
+/// What the host answers after `@` and after `#`.
+#[must_use]
+pub fn options() -> Value {
+    json!({"labels": [], "truncated": false,
+        "authors": [
+            {"login": "mira", "name": "Mira Holm", "avatarUrl": null},
+            {"login": "milo", "name": null, "avatarUrl": null},
+            {"login": "oskar", "name": "Oskar Vinter", "avatarUrl": null},
+        ],
+        "references": [
+            {"reference": "#12", "kind": "issue", "number": 12,
+                "title": "The lamp stays dark after a power cut", "state": "open"},
+            {"reference": "#41", "kind": "change-request", "number": 41,
+                "title": "Write the state on every change", "state": "merged"},
+            {"reference": "#9", "kind": "issue", "number": 9,
+                "title": "A log for the keeper", "state": "closed"},
+        ]})
+}
+
+/// The page with its fields, none of them focused.
+pub fn page(app: &mut App, dark: bool) {
+    pull_review_scenes::open(app, dark, &detail());
+}
+
+/// Puts words into a field as if they had been typed there.
+pub fn type_into(main: &mut Main, field: Field, words: &str) {
+    main.help_focus(field, true, scenes::NOW);
+    if let Some(edit) = main.help_edit_mut(field) {
+        edit.insert(words);
+    }
+    main.help_typed(field, scenes::NOW);
+}
+
+fn typed(app: &mut App, words: &str) {
+    let Some(main) = app.main_mut() else { return };
+    type_into(main, Field::Draft, words);
+    issues_scenes::answer(main, "pullRequests.filterOptions", Ok(options()));
+}
+
+/// The Code tab with a comment being written on a line.
+pub fn lines(app: &mut App, dark: bool) {
+    let mut detail = pull_code_scenes::lines_detail();
+    detail["capabilities"]["mentions"] = true.into();
+    detail["capabilities"]["referenceSigils"] = json!(["#"]);
+    pull_code_scenes::commentable_as(app, dark, &detail);
+    if let Some(main) = app.main_mut() {
+        pull_code_scenes::comment_on(main, 4, 5, "");
+    }
+}
+
+fn mention(app: &mut App, dark: bool) {
+    page(app, dark);
+    typed(app, "Thanks, @m");
+}
+
+fn reference(app: &mut App, dark: bool) {
+    page(app, dark);
+    typed(app, "Closes #");
+}

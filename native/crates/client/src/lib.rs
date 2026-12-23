@@ -32,6 +32,7 @@ pub mod code_blocks;
 pub mod code_path;
 pub mod codex_setup;
 pub mod command_link;
+pub mod comment_help;
 pub mod commands;
 pub mod commits;
 pub mod connection;
