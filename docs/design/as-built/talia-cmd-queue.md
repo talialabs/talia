@@ -37,6 +37,10 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
   and at the start of the server (`Phase::RecoverDelegatedTasks`). After a Stop the message is dropped
   and the thread says that its delivery was not confirmed. The commands run under the lock the caller
   holds, through `Dispatcher::dispatch_held`.
+- An agent that sent a message into another thread is told when Stop there ended the turn before the
+  agent of that thread confirmed reading it (`server:dropped-steer:<thread>:<message>`).
+- A thread opened by a voice message is titled again from the conversation once its first run
+  completes, unless someone named it meanwhile.
 - A message sent while a turn starts waits in the queue with `steerWhenReadyRunId`. When the provider
   reports the turn as running, it is promoted into it, in queue order.
 
@@ -44,12 +48,7 @@ The commands on queued messages are in `talia-cmd-message`.
 
 ## Not built
 
-- An unread launch notice or delegated result: `message.dispatch` still refuses those, so it stays
-  pending and each try logs a warning. Telling an agent that its message was dropped
-  (`notifyDroppedSteerSenders`), and `reopenUnreadDelegatedSteers`.
-- Messages with a delegated task's result fail with "… is not available on this server yet".
 - The mode ceiling of a managed policy does not hold the queue.
-- After a run: naming voice threads.
 
 ## Proof
 

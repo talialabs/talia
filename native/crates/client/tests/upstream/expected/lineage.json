@@ -1,0 +1,2388 @@
+{
+ "threads": [
+  {
+   "id": "root",
+   "parent": null,
+   "relation": null,
+   "minute": 1,
+   "status": "completed",
+   "activity": null,
+   "sideChat": false,
+   "forkedFrom": null
+  },
+  {
+   "id": "old-fork",
+   "parent": "root",
+   "relation": "fork",
+   "minute": 2,
+   "status": "idle",
+   "activity": null,
+   "sideChat": false,
+   "forkedFrom": "root"
+  },
+  {
+   "id": "new-fork",
+   "parent": "root",
+   "relation": "fork",
+   "minute": 5,
+   "status": "completed",
+   "activity": "running",
+   "sideChat": false,
+   "forkedFrom": null
+  },
+  {
+   "id": "twin-b",
+   "parent": "root",
+   "relation": "fork",
+   "minute": 3,
+   "status": "failed",
+   "activity": null,
+   "sideChat": false,
+   "forkedFrom": null
+  },
+  {
+   "id": "twin-a",
+   "parent": "root",
+   "relation": "fork",
+   "minute": 3,
+   "status": "idle",
+   "activity": null,
+   "sideChat": false,
+   "forkedFrom": null
+  },
+  {
+   "id": "agent",
+   "parent": "root",
+   "relation": "subagent",
+   "minute": 4,
+   "status": "running",
+   "activity": null,
+   "sideChat": false,
+   "forkedFrom": null
+  },
+  {
+   "id": "side",
+   "parent": "root",
+   "relation": "fork",
+   "minute": 6,
+   "status": "idle",
+   "activity": null,
+   "sideChat": true,
+   "forkedFrom": null
+  },
+  {
+   "id": "grandchild",
+   "parent": "old-fork",
+   "relation": "fork",
+   "minute": 7,
+   "status": "idle",
+   "activity": null,
+   "sideChat": false,
+   "forkedFrom": "old-fork"
+  },
+  {
+   "id": "moved",
+   "parent": "root",
+   "relation": "fork",
+   "minute": 8,
+   "status": "idle",
+   "activity": null,
+   "sideChat": false,
+   "forkedFrom": "new-fork"
+  },
+  {
+   "id": "orphan",
+   "parent": "gone",
+   "relation": "fork",
+   "minute": 9,
+   "status": "idle",
+   "activity": null,
+   "sideChat": false,
+   "forkedFrom": null
+  },
+  {
+   "id": "other",
+   "parent": null,
+   "relation": null,
+   "minute": 10,
+   "status": "idle",
+   "activity": null,
+   "sideChat": false,
+   "forkedFrom": null
+  }
+ ],
+ "views": [
+  {
+   "current": "root",
+   "transfers": [],
+   "target": null,
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "running"
+    },
+    {
+     "thread": "twin-a",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    },
+    {
+     "thread": "twin-b",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "failed"
+    },
+    {
+     "thread": "old-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "old-fork",
+   "transfers": [],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "grandchild",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "new-fork",
+   "transfers": [],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "moved",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "twin-b",
+   "transfers": [],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "twin-a",
+   "transfers": [],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "agent",
+   "transfers": [],
+   "target": null,
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent agent",
+     "hint": "Open parent agent in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "side",
+   "transfers": [],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "grandchild",
+   "transfers": [],
+   "target": "old-fork",
+   "rows": [
+    {
+     "thread": "old-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "moved",
+   "transfers": [],
+   "target": "new-fork",
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "running"
+    }
+   ]
+  },
+  {
+   "current": "orphan",
+   "transfers": [],
+   "target": "gone",
+   "rows": [
+    {
+     "thread": "gone",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": ""
+    }
+   ]
+  },
+  {
+   "current": "other",
+   "transfers": [],
+   "target": null,
+   "rows": []
+  },
+  {
+   "current": "root",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "running"
+    },
+    {
+     "thread": "twin-a",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    },
+    {
+     "thread": "twin-b",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "failed"
+    },
+    {
+     "thread": "old-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "old-fork",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "grandchild",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "new-fork",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "moved",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "twin-b",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "twin-a",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "agent",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent agent",
+     "hint": "Open parent agent in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "side",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "grandchild",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": "old-fork",
+   "rows": [
+    {
+     "thread": "old-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "moved",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": "new-fork",
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "running"
+    }
+   ]
+  },
+  {
+   "current": "orphan",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": "gone",
+   "rows": [
+    {
+     "thread": "gone",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": ""
+    }
+   ]
+  },
+  {
+   "current": "other",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "old-fork",
+     "status": "pending"
+    }
+   ],
+   "target": null,
+   "rows": []
+  },
+  {
+   "current": "root",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "running"
+    },
+    {
+     "thread": "twin-a",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    },
+    {
+     "thread": "twin-b",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "failed"
+    },
+    {
+     "thread": "old-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "old-fork",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "grandchild",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "new-fork",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "moved",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "twin-b",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "twin-a",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "agent",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent agent",
+     "hint": "Open parent agent in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "side",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "grandchild",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": "old-fork",
+   "rows": [
+    {
+     "thread": "old-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "moved",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": "new-fork",
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "running"
+    }
+   ]
+  },
+  {
+   "current": "orphan",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": "gone",
+   "rows": [
+    {
+     "thread": "gone",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": ""
+    }
+   ]
+  },
+  {
+   "current": "other",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "old-fork",
+     "target": "root",
+     "status": "resolved_portable"
+    }
+   ],
+   "target": null,
+   "rows": []
+  },
+  {
+   "current": "root",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "other",
+     "label": "Context transfer",
+     "hint": "Open context transfer in this chat",
+     "status": "idle"
+    },
+    {
+     "thread": "new-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "running"
+    },
+    {
+     "thread": "twin-a",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    },
+    {
+     "thread": "twin-b",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "failed"
+    },
+    {
+     "thread": "old-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "old-fork",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "grandchild",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "new-fork",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "moved",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "twin-b",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "twin-a",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "agent",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent agent",
+     "hint": "Open parent agent in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "side",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "grandchild",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": "old-fork",
+   "rows": [
+    {
+     "thread": "old-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "moved",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": "new-fork",
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "running"
+    }
+   ]
+  },
+  {
+   "current": "orphan",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": "gone",
+   "rows": [
+    {
+     "thread": "gone",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": ""
+    }
+   ]
+  },
+  {
+   "current": "other",
+   "transfers": [
+    {
+     "type": "fork",
+     "source": "root",
+     "target": "other",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "consumed"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Context transfer",
+     "hint": "Open context transfer in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "root",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "running"
+    },
+    {
+     "thread": "twin-a",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    },
+    {
+     "thread": "twin-b",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "failed"
+    },
+    {
+     "thread": "old-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "old-fork",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "grandchild",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "new-fork",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "moved",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "twin-b",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "twin-a",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "agent",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent agent",
+     "hint": "Open parent agent in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "side",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "grandchild",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": "old-fork",
+   "rows": [
+    {
+     "thread": "old-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "moved",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": "new-fork",
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "running"
+    }
+   ]
+  },
+  {
+   "current": "orphan",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": "gone",
+   "rows": [
+    {
+     "thread": "gone",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": ""
+    }
+   ]
+  },
+  {
+   "current": "other",
+   "transfers": [
+    {
+     "type": "provider_handoff",
+     "source": "root",
+     "target": "root",
+     "status": "pending"
+    }
+   ],
+   "target": null,
+   "rows": []
+  },
+  {
+   "current": "root",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "running"
+    },
+    {
+     "thread": "twin-a",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    },
+    {
+     "thread": "twin-b",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "failed"
+    },
+    {
+     "thread": "old-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    },
+    {
+     "thread": "gone-agent",
+     "label": "Context transfer",
+     "hint": "Open context transfer in this chat",
+     "status": "consumed"
+    }
+   ]
+  },
+  {
+   "current": "old-fork",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "grandchild",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "new-fork",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "moved",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "twin-b",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "twin-a",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "agent",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent agent",
+     "hint": "Open parent agent in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "side",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "grandchild",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": "old-fork",
+   "rows": [
+    {
+     "thread": "old-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "moved",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": "new-fork",
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "running"
+    }
+   ]
+  },
+  {
+   "current": "orphan",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": "gone",
+   "rows": [
+    {
+     "thread": "gone",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": ""
+    }
+   ]
+  },
+  {
+   "current": "other",
+   "transfers": [
+    {
+     "type": "subagent_spawn",
+     "source": "root",
+     "target": "gone-agent",
+     "status": "consumed"
+    }
+   ],
+   "target": null,
+   "rows": []
+  },
+  {
+   "current": "root",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "other",
+     "label": "Context transfer",
+     "hint": "Open context transfer in this chat",
+     "status": "failed"
+    },
+    {
+     "thread": "grandchild",
+     "label": "Context transfer",
+     "hint": "Open context transfer in this chat",
+     "status": "superseded"
+    },
+    {
+     "thread": "new-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "running"
+    },
+    {
+     "thread": "twin-a",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    },
+    {
+     "thread": "twin-b",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "failed"
+    },
+    {
+     "thread": "old-fork",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "old-fork",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "grandchild",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "new-fork",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    },
+    {
+     "thread": "moved",
+     "label": "Fork",
+     "hint": "Open fork in this chat",
+     "status": "idle"
+    }
+   ]
+  },
+  {
+   "current": "twin-b",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "twin-a",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "agent",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent agent",
+     "hint": "Open parent agent in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "side",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": "root",
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "current": "grandchild",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": "old-fork",
+   "rows": [
+    {
+     "thread": "old-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "idle"
+    },
+    {
+     "thread": "root",
+     "label": "Context transfer",
+     "hint": "Open context transfer in this chat",
+     "status": "superseded"
+    }
+   ]
+  },
+  {
+   "current": "moved",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": "new-fork",
+   "rows": [
+    {
+     "thread": "new-fork",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": "running"
+    }
+   ]
+  },
+  {
+   "current": "orphan",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": "gone",
+   "rows": [
+    {
+     "thread": "gone",
+     "label": "Parent thread",
+     "hint": "Open parent thread in this chat",
+     "status": ""
+    }
+   ]
+  },
+  {
+   "current": "other",
+   "transfers": [
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "pending"
+    },
+    {
+     "type": "merge_back",
+     "source": "other",
+     "target": "root",
+     "status": "failed"
+    },
+    {
+     "type": "merge_back",
+     "source": "grandchild",
+     "target": "root",
+     "status": "superseded"
+    }
+   ],
+   "target": null,
+   "rows": [
+    {
+     "thread": "root",
+     "label": "Context transfer",
+     "hint": "Open context transfer in this chat",
+     "status": "failed"
+    }
+   ]
+  }
+ ],
+ "statuses": [
+  [
+   "preparing",
+   "Starting"
+  ],
+  [
+   "starting",
+   "Starting"
+  ],
+  [
+   "running",
+   "Running"
+  ],
+  [
+   "in_progress",
+   "Running"
+  ],
+  [
+   "pending",
+   "Queued"
+  ],
+  [
+   "queued",
+   "Queued"
+  ],
+  [
+   "waiting",
+   "Waiting"
+  ],
+  [
+   "blocked",
+   "Waiting"
+  ],
+  [
+   "completed",
+   "Done"
+  ],
+  [
+   "failed",
+   "Failed"
+  ],
+  [
+   "error",
+   "Failed"
+  ],
+  [
+   "cancelled",
+   "Stopped"
+  ],
+  [
+   "interrupted",
+   "Stopped"
+  ],
+  [
+   "rolled_back",
+   "Reverted"
+  ],
+  [
+   "resolved_native",
+   "Resolved (native)"
+  ],
+  [
+   "resolved_portable",
+   "Resolved (portable)"
+  ],
+  [
+   "consumed",
+   "Consumed"
+  ],
+  [
+   "superseded",
+   "Superseded"
+  ],
+  [
+   "idle",
+   "Idle"
+  ],
+  [
+   "anything",
+   "Unknown"
+  ]
+ ],
+ "titles": [
+  [
+   "Fix the signal",
+   "Fix the signal"
+  ],
+  [
+   "Subagent: Fix the signal",
+   "Fix the signal"
+  ],
+  [
+   "SUBAGENT:   two  words",
+   "two  words"
+  ],
+  [
+   "subagent:",
+   ""
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "/root/check_the_tests",
+   "Check The Tests"
+  ],
+  [
+   "Subagent: /root/a/b/read  the__log/",
+   "Read The Log"
+  ],
+  [
+   "/root/",
+   "/root/"
+  ],
+  [
+   "/root/a//b",
+   "/root/a//b"
+  ],
+  [
+   "/root/___",
+   "/root/___"
+  ],
+  [
+   "/other/check_the_tests",
+   "/other/check_the_tests"
+  ],
+  [
+   "Subagents: no",
+   "Subagents: no"
+  ],
+  [
+   "線性代數",
+   "線性代數"
+  ],
+  [
+   "/root/über_alles",
+   "Über Alles"
+  ]
+ ],
+ "merges": [
+  {
+   "runs": [],
+   "run": null
+  },
+  {
+   "runs": [
+    [
+     "completed",
+     1
+    ]
+   ],
+   "run": "r1"
+  },
+  {
+   "runs": [
+    [
+     "waiting",
+     1
+    ]
+   ],
+   "run": "r1"
+  },
+  {
+   "runs": [
+    [
+     "completed",
+     1
+    ],
+    [
+     "running",
+     2
+    ]
+   ],
+   "run": null
+  },
+  {
+   "runs": [
+    [
+     "completed",
+     1
+    ],
+    [
+     "queued",
+     2
+    ]
+   ],
+   "run": "r1"
+  },
+  {
+   "runs": [
+    [
+     "completed",
+     1
+    ],
+    [
+     "failed",
+     2
+    ]
+   ],
+   "run": "r1"
+  },
+  {
+   "runs": [
+    [
+     "completed",
+     2
+    ],
+    [
+     "waiting",
+     3
+    ],
+    [
+     "interrupted",
+     4
+    ]
+   ],
+   "run": "r3"
+  },
+  {
+   "runs": [
+    [
+     "running",
+     1
+    ],
+    [
+     "completed",
+     2
+    ]
+   ],
+   "run": "r2"
+  },
+  {
+   "runs": [
+    [
+     "completed",
+     1
+    ],
+    [
+     "starting",
+     2
+    ],
+    [
+     "completed",
+     3
+    ]
+   ],
+   "run": "r3"
+  },
+  {
+   "runs": [
+    [
+     "preparing",
+     1
+    ]
+   ],
+   "run": null
+  }
+ ],
+ "detaches": [
+  {
+   "agents": [],
+   "sessions": [],
+   "active": null,
+   "offered": false
+  },
+  {
+   "agents": [],
+   "sessions": [
+    [
+     "s1",
+     "ready"
+    ]
+   ],
+   "active": null,
+   "offered": true
+  },
+  {
+   "agents": [],
+   "sessions": [
+    [
+     "s1",
+     "ready"
+    ],
+    [
+     "s2",
+     "stopped"
+    ]
+   ],
+   "active": null,
+   "offered": true
+  },
+  {
+   "agents": [],
+   "sessions": [
+    [
+     "s1",
+     "error"
+    ]
+   ],
+   "active": null,
+   "offered": false
+  },
+  {
+   "agents": [
+    [
+     "p1",
+     "t",
+     "s1"
+    ]
+   ],
+   "sessions": [
+    [
+     "s1",
+     "stopped"
+    ],
+    [
+     "s2",
+     "ready"
+    ]
+   ],
+   "active": null,
+   "offered": false
+  },
+  {
+   "agents": [
+    [
+     "p1",
+     "t",
+     "s1"
+    ],
+    [
+     "p2",
+     "t",
+     "s2"
+    ]
+   ],
+   "sessions": [
+    [
+     "s1",
+     "stopped"
+    ],
+    [
+     "s2",
+     "ready"
+    ]
+   ],
+   "active": "p2",
+   "offered": true
+  },
+  {
+   "agents": [
+    [
+     "p1",
+     "x",
+     "s1"
+    ]
+   ],
+   "sessions": [
+    [
+     "s1",
+     "stopped"
+    ],
+    [
+     "s2",
+     "ready"
+    ]
+   ],
+   "active": "p1",
+   "offered": false
+  },
+  {
+   "agents": [
+    [
+     "p1",
+     "t",
+     null
+    ]
+   ],
+   "sessions": [
+    [
+     "s1",
+     "running"
+    ]
+   ],
+   "active": "p1",
+   "offered": true
+  },
+  {
+   "agents": [
+    [
+     "p1",
+     "t",
+     "gone"
+    ]
+   ],
+   "sessions": [
+    [
+     "s1",
+     "ready"
+    ]
+   ],
+   "active": null,
+   "offered": false
+  }
+ ]
+}
