@@ -47,6 +47,7 @@ mod handoff_link;
 mod handoff_request;
 mod html;
 mod issue_links;
+mod idle_compaction;
 mod issues;
 mod kept_words;
 mod keyboard;

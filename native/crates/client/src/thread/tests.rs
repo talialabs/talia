@@ -462,3 +462,45 @@ fn a_card_and_a_kind_of_tomorrow_have_a_row_and_a_failed_card_keeps_the_thread_r
     assert_eq!(shown, expected.collect::<Vec<_>>());
     assert!(matches!(view.items[0].kind, Kind::Secret(_)));
 }
+
+/// What the conversation shows of a turn that was asked to compact by itself.
+fn idle_turn(why: &str, run: &str, compaction: Option<(&str, Value)>) -> Vec<String> {
+    let command = json!({"text": "/compact", "idleCompaction": why});
+    let mut items = vec![turn_item("command", 1, "user_message", command)];
+    if let Some((status, mut more)) = compaction {
+        more["status"] = json!(status);
+        items.push(turn_item("compaction", 2, "compaction", more));
+    }
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&items, run, json!({}))).unwrap();
+    let said = |item: &Arc<Item>| match &item.kind {
+        Kind::Compaction { words, ahead, .. } if *ahead => format!("{words} (ahead)"),
+        Kind::Compaction { words, .. } => words.clone(),
+        other => format!("{other:?}"),
+    };
+    fold.view().items.iter().map(said).collect()
+}
+
+#[test]
+fn a_compaction_nobody_typed_is_named_for_why_it_was_made() {
+    let sizes = || json!({"beforeTokenCount": 212_000, "afterTokenCount": 24_000});
+    let counts = " 212K \u{2192} 24K tokens";
+    assert_eq!(
+        idle_turn("onReturn", "completed", Some(("completed", sizes()))),
+        [format!("Context compacted before sending{counts}")]
+    );
+    assert_eq!(
+        idle_turn("beforeCacheExpires", "completed", Some(("completed", sizes()))),
+        [format!("Auto-compacted before cache expiry{counts}")]
+    );
+    // Before the server has a row of its own, the request itself stands for it.
+    assert_eq!(idle_turn("onReturn", "running", None), ["Compacting\u{2026}"]);
+    assert_eq!(
+        idle_turn("beforeCacheExpires", "running", None),
+        ["Compacting before the cache expires\u{2026} (ahead)"]
+    );
+    assert_eq!(
+        idle_turn("onReturn", "failed", None),
+        ["Context compaction failed"]
+    );
+}

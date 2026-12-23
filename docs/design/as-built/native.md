@@ -2184,6 +2184,18 @@ style sheet and code colours; the themes a server publishes (`t3 theme set`);
 editing a theme's name into another installed one does not merge them; black
 chrome; the search of Open VSX and VS Code theme import.
 
+## Compacting idle threads
+
+A Claude thread over 200,000 tokens whose prompt cache has run out (70 minutes, or what the
+provider says) is offered a compaction with its next message: the chip beside the field, and "Compact
+and send" on the button. `/compact` goes first and the message waits behind it, once. The chip keeps
+the whole history for that thread instead. The setting is under Providers, Advanced; a provider's own
+choice goes before it. The server's "before the cache expires" is named in the conversation as such.
+What decides is `client/src/turns/resume.rs`, compared with upstream by
+`tests/upstream/idle-compaction.mjs`. Missing: the title "Context compacted after {age} idle" for an
+answered question of Claude's own, and the fresh session of a `/clear` that has not started yet is
+not taken into account.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
