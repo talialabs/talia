@@ -1,447 +1,179 @@
-{
- "same": [
-  {
-   "command": "bash -c 'echo \"$HOME\" | wc -l'",
-   "scripts": [
-    [
-     9,
-     29,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "bash -lc \"grep -n $1 file.rs\"",
-   "scripts": [
-    [
-     10,
-     28,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "/usr/bin/sh -e -c 'set -x; ls' name arg",
-   "scripts": [
-    [
-     19,
-     29,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "bash -o pipefail -c 'a | b'",
-   "scripts": [
-    [
-     21,
-     26,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "bash -oe pipefail -c 'a | b'",
-   "scripts": [
-    [
-     22,
-     27,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "bash -c -x 'ls'",
-   "scripts": [
-    [
-     12,
-     14,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "bash -c -- '-n'",
-   "scripts": [
-    [
-     12,
-     14,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "zsh +c 'ls'",
-   "scripts": [
-    [
-     8,
-     10,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "zsh -oshwordsplit -c 'ls'",
-   "scripts": [
-    [
-     22,
-     24,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "bash script.sh -c 'not one'",
-   "scripts": []
-  },
-  {
-   "command": "bash --norc -c 'ls'",
-   "scripts": [
-    [
-     16,
-     18,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "bash -c 'ls' --norc",
-   "scripts": [
-    [
-     9,
-     11,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "FOO=1 env -u BAR BAZ=2 bash -c 'ls'",
-   "scripts": [
-    [
-     32,
-     34,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "timeout -k 5 30 bash -c 'sleep 1'",
-   "scripts": [
-    [
-     25,
-     32,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "sudo -u someone nice -n 5 sh -c 'id'",
-   "scripts": [
-    [
-     33,
-     35,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "cd /tmp && python3 -c 'print(1)' > out.txt 2>&1",
-   "scripts": [
-    [
-     23,
-     31,
-     "python"
-    ]
-   ]
-  },
-  {
-   "command": "python -uc 'import sys'",
-   "scripts": [
-    [
-     12,
-     22,
-     "python"
-    ]
-   ]
-  },
-  {
-   "command": "python3.12 -W ignore -c 'x = 1'; node -e 'a()' | cat",
-   "scripts": [
-    [
-     25,
-     30,
-     "python"
-    ],
-    [
-     42,
-     45,
-     "javascript"
-    ]
-   ]
-  },
-  {
-   "command": "python -m pytest -c 'not one'",
-   "scripts": []
-  },
-  {
-   "command": "python tool.py -c 'not one'",
-   "scripts": []
-  },
-  {
-   "command": "node --require ./a.js -p '1 + 1'",
-   "scripts": [
-    [
-     26,
-     31,
-     "javascript"
-    ]
-   ]
-  },
-  {
-   "command": "node -pe 'process.pid'",
-   "scripts": [
-    [
-     10,
-     21,
-     "javascript"
-    ]
-   ]
-  },
-  {
-   "command": "node app.js -e 'not one'",
-   "scripts": []
-  },
-  {
-   "command": "if true; then bash -c 'ls'; fi",
-   "scripts": [
-    [
-     23,
-     25,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "(bash -c 'ls')\nbash -c \"echo two\"",
-   "scripts": [
-    [
-     10,
-     12,
-     "shellscript"
-    ],
-    [
-     24,
-     32,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "bash -c 'python3 -c \"print(2)\"'",
-   "scripts": [
-    [
-     9,
-     30,
-     "shellscript"
-    ],
-    [
-     21,
-     29,
-     "python"
-    ]
-   ]
-  },
-  {
-   "command": "echo 'bash -c x' # bash -c 'no'",
-   "scripts": []
-  },
-  {
-   "command": "echo bash -c 'ls'",
-   "scripts": []
-  },
-  {
-   "command": "bash -c ''",
-   "scripts": []
-  },
-  {
-   "command": "bash -c ls",
-   "scripts": [
-    [
-     8,
-     10,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "bash -c 'open",
-   "scripts": []
-  },
-  {
-   "command": "echo é && bash -c 'echo ü'",
-   "scripts": [
-    [
-     20,
-     27,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "bash <<'EOF'\nls\nEOF",
-   "scripts": [
-    [
-     13,
-     16,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "python3 <<EOF\nprint(1)\nEOF\necho done",
-   "scripts": [
-    [
-     14,
-     23,
-     "python"
-    ]
-   ]
-  },
-  {
-   "command": "node - <<'X'\na()\nX",
-   "scripts": [
-    [
-     13,
-     17,
-     "javascript"
-    ]
-   ]
-  },
-  {
-   "command": "bash -s -- arg <<'EOF'\nls\nEOF",
-   "scripts": [
-    [
-     23,
-     26,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "sh -e <<-EOF\n\tls\n\tEOF",
-   "scripts": [
-    [
-     13,
-     17,
-     "shellscript"
-    ]
-   ]
-  },
-  {
-   "command": "cat <<'SQL' | psql\nselect 1\nSQL",
-   "scripts": [
-    [
-     19,
-     28,
-     "sql"
-    ]
-   ]
-  },
-  {
-   "command": "wc -l <<JSON\n{}\nJSON",
-   "scripts": [
-    [
-     13,
-     16,
-     "json"
-    ]
-   ]
-  },
-  {
-   "command": "cat > tool.py <<EOF\nx = 1\nEOF",
-   "scripts": [
-    [
-     20,
-     26,
-     "python"
-    ]
-   ]
-  },
-  {
-   "command": "cat <<'EOF' >> a/b.sh\nls\nEOF",
-   "scripts": [
-    [
-     22,
-     25,
-     "zsh"
-    ]
-   ]
-  },
-  {
-   "command": "tee -a notes.md <<EOF\n# x\nEOF",
-   "scripts": [
-    [
-     22,
-     26,
-     "markdown"
-    ]
-   ]
-  },
-  {
-   "command": "cat > plain <<EOF\nx\nEOF",
-   "scripts": []
-  },
-  {
-   "command": "python3 tool.py <<EOF\ndata\nEOF",
-   "scripts": []
-  },
-  {
-   "command": "python3 -c 'x' <<py\ny = 1\npy",
-   "scripts": [
-    [
-     12,
-     13,
-     "python"
-    ],
-    [
-     20,
-     26,
-     "python"
-    ]
-   ]
-  },
-  {
-   "command": "cat <<A <<B\none\nA\ntwo\nB",
-   "scripts": []
-  },
-  {
-   "command": "python3 3<<EOF\nx\nEOF",
-   "scripts": []
-  },
-  {
-   "command": "bash <<'EOF'\npython3 <<'PY'\nx\nPY\nEOF",
-   "scripts": [
-    [
-     13,
-     33,
-     "shellscript"
-    ],
-    [
-     28,
-     30,
-     "python"
-    ]
-   ]
-  },
-  {
-   "command": "bash <<EOF\nEOF",
-   "scripts": []
-  }
- ],
- "plain": [
-  "bash -c \"echo \\\"hi\\\"\"",
-  "bash -c 'a'\"b\"",
-  "echo $(date) && bash -c 'ls'",
-  "python3 -c$'print(1)'"
- ]
-}
+{"same": [
+{"command":"bash -c 'echo \"$HOME\" | wc -l'","scripts":[["shellscript","echo \"$HOME\" | wc -l",[[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23],[23,24],[24,25],[25,26],[26,27],[27,28],[28,29]]]]},
+{"command":"bash -lc \"grep -n $1 file.rs\"","scripts":[["shellscript","grep -n $1 file.rs",[[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23],[23,24],[24,25],[25,26],[26,27],[27,28]]]]},
+{"command":"/usr/bin/sh -e -c 'set -x; ls' name arg","scripts":[["shellscript","set -x; ls",[[19,20],[20,21],[21,22],[22,23],[23,24],[24,25],[25,26],[26,27],[27,28],[28,29]]]]},
+{"command":"bash -o pipefail -c 'a | b'","scripts":[["shellscript","a | b",[[21,22],[22,23],[23,24],[24,25],[25,26]]]]},
+{"command":"bash -oe pipefail -c 'a | b'","scripts":[["shellscript","a | b",[[22,23],[23,24],[24,25],[25,26],[26,27]]]]},
+{"command":"bash -c -x 'ls'","scripts":[["shellscript","ls",[[12,13],[13,14]]]]},
+{"command":"bash -c -- '-n'","scripts":[["shellscript","-n",[[12,13],[13,14]]]]},
+{"command":"zsh +c 'ls'","scripts":[["shellscript","ls",[[8,9],[9,10]]]]},
+{"command":"zsh -oshwordsplit -c 'ls'","scripts":[["shellscript","ls",[[22,23],[23,24]]]]},
+{"command":"bash script.sh -c 'not one'","scripts":[]},
+{"command":"bash --norc -c 'ls'","scripts":[["shellscript","ls",[[16,17],[17,18]]]]},
+{"command":"bash -c 'ls' --norc","scripts":[["shellscript","ls",[[9,10],[10,11]]]]},
+{"command":"FOO=1 env -u BAR BAZ=2 bash -c 'ls'","scripts":[["shellscript","ls",[[32,33],[33,34]]]]},
+{"command":"timeout -k 5 30 bash -c 'sleep 1'","scripts":[["shellscript","sleep 1",[[25,26],[26,27],[27,28],[28,29],[29,30],[30,31],[31,32]]]]},
+{"command":"sudo -u someone nice -n 5 sh -c 'id'","scripts":[["shellscript","id",[[33,34],[34,35]]]]},
+{"command":"cd /tmp && python3 -c 'print(1)' > out.txt 2>&1","scripts":[["python","print(1)",[[23,24],[24,25],[25,26],[26,27],[27,28],[28,29],[29,30],[30,31]]]]},
+{"command":"python -uc 'import sys'","scripts":[["python","import sys",[[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22]]]]},
+{"command":"python3.12 -W ignore -c 'x = 1'; node -e 'a()' | cat","scripts":[["python","x = 1",[[25,26],[26,27],[27,28],[28,29],[29,30]]],["javascript","a()",[[42,43],[43,44],[44,45]]]]},
+{"command":"python -m pytest -c 'not one'","scripts":[]},
+{"command":"python tool.py -c 'not one'","scripts":[]},
+{"command":"node --require ./a.js -p '1 + 1'","scripts":[["javascript","1 + 1",[[26,27],[27,28],[28,29],[29,30],[30,31]]]]},
+{"command":"node -pe 'process.pid'","scripts":[["javascript","process.pid",[[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21]]]]},
+{"command":"node app.js -e 'not one'","scripts":[]},
+{"command":"if true; then bash -c 'ls'; fi","scripts":[["shellscript","ls",[[23,24],[24,25]]]]},
+{"command":"(bash -c 'ls')\nbash -c \"echo two\"","scripts":[["shellscript","ls",[[10,11],[11,12]]],["shellscript","echo two",[[24,25],[25,26],[26,27],[27,28],[28,29],[29,30],[30,31],[31,32]]]]},
+{"command":"bash -c 'python3 -c \"print(2)\"'","scripts":[["shellscript","python3 -c \"print(2)\"",[[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23],[23,24],[24,25],[25,26],[26,27],[27,28],[28,29],[29,30]]],["python","print(2)",[[21,22],[22,23],[23,24],[24,25],[25,26],[26,27],[27,28],[28,29]]]]},
+{"command":"echo 'bash -c x' # bash -c 'no'","scripts":[]},
+{"command":"echo bash -c 'ls'","scripts":[]},
+{"command":"bash -c ''","scripts":[]},
+{"command":"bash -c ls","scripts":[["shellscript","ls",[[8,9],[9,10]]]]},
+{"command":"bash -c 'open","scripts":[]},
+{"command":"echo é && bash -c 'echo ü'","scripts":[["shellscript","echo ü",[[20,21],[21,22],[22,23],[23,24],[24,25],[25,27]]]]},
+{"command":"bash <<'EOF'\nls\nEOF","scripts":[["shellscript","ls\n",[[13,14],[14,15],[15,16]]]]},
+{"command":"python3 <<EOF\nprint(1)\nEOF\necho done","scripts":[["python","print(1)\n",[[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23]]]]},
+{"command":"node - <<'X'\na()\nX","scripts":[["javascript","a()\n",[[13,14],[14,15],[15,16],[16,17]]]]},
+{"command":"bash -s -- arg <<'EOF'\nls\nEOF","scripts":[["shellscript","ls\n",[[23,24],[24,25],[25,26]]]]},
+{"command":"sh -e <<-EOF\n\tls\n\tEOF","scripts":[["shellscript","\tls\n",[[13,14],[14,15],[15,16],[16,17]]]]},
+{"command":"cat <<'SQL' | psql\nselect 1\nSQL","scripts":[["sql","select 1\n",[[19,20],[20,21],[21,22],[22,23],[23,24],[24,25],[25,26],[26,27],[27,28]]]]},
+{"command":"wc -l <<JSON\n{}\nJSON","scripts":[["json","{}\n",[[13,14],[14,15],[15,16]]]]},
+{"command":"cat > tool.py <<EOF\nx = 1\nEOF","scripts":[["python","x = 1\n",[[20,21],[21,22],[22,23],[23,24],[24,25],[25,26]]]]},
+{"command":"cat <<'EOF' >> a/b.sh\nls\nEOF","scripts":[["zsh","ls\n",[[22,23],[23,24],[24,25]]]]},
+{"command":"tee -a notes.md <<EOF\n# x\nEOF","scripts":[["markdown","# x\n",[[22,23],[23,24],[24,25],[25,26]]]]},
+{"command":"cat > plain <<EOF\nx\nEOF","scripts":[]},
+{"command":"python3 tool.py <<EOF\ndata\nEOF","scripts":[]},
+{"command":"python3 -c 'x' <<py\ny = 1\npy","scripts":[["python","x",[[12,13]]],["python","y = 1\n",[[20,21],[21,22],[22,23],[23,24],[24,25],[25,26]]]]},
+{"command":"cat <<A <<B\none\nA\ntwo\nB","scripts":[]},
+{"command":"python3 3<<EOF\nx\nEOF","scripts":[]},
+{"command":"bash <<'EOF'\npython3 <<'PY'\nx\nPY\nEOF","scripts":[["shellscript","python3 <<'PY'\nx\nPY\n",[[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23],[23,24],[24,25],[25,26],[26,27],[27,28],[28,29],[29,30],[30,31],[31,32],[32,33]]],["python","x\n",[[28,29],[29,30]]]]},
+{"command":"bash <<EOF\nEOF","scripts":[]},
+{"command":"bash -c \"echo \\\"hi\\\"\"","scripts":[["shellscript","echo \"hi\"",[[9,10],[10,11],[11,12],[12,13],[13,14],[14,16],[16,17],[17,18],[18,20]]]]},
+{"command":"bash -c \"echo \\$HOME \\` \\\\ \\n\"","scripts":[["shellscript","echo $HOME ` \\ \\n",[[9,10],[10,11],[11,12],[12,13],[13,14],[14,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,23],[23,24],[24,26],[26,27],[27,28],[28,29]]]]},
+{"command":"python3 -c \"print(\\\"é\\\")\"","scripts":[["python","print(\"é\")",[[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,20],[20,22],[22,24],[24,25]]]]},
+{"command":"bash -c \"a \\\n b\"","scripts":[["shellscript","a  b",[[9,10],[10,11],[13,14],[14,15]]]]},
+{"command":"bash -c 'a'\"b\"","scripts":[["shellscript","ab",[[9,10],[12,13]]]]},
+{"command":"bash -c 'say '\\''hi'\\'''","scripts":[["shellscript","say 'hi'",[[9,10],[10,11],[11,12],[12,13],[14,16],[17,18],[18,19],[20,22]]]]},
+{"command":"bash -c echo\\ one","scripts":[["shellscript","echo one",[[8,9],[9,10],[10,11],[11,12],[12,14],[14,15],[15,16],[16,17]]]]},
+{"command":"bash -c $'ls'","scripts":[["shellscript","ls",[[10,11],[11,12]]]]},
+{"command":"bash -c $\"ls $HOME\"","scripts":[["shellscript","ls $HOME",[[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18]]]]},
+{"command":"python3 -c$'print(1)'","scripts":[["python","print(1)",[[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20]]]]},
+{"command":"bash -c $'a\\nb'","scripts":[]},
+{"command":"echo $'a\\tb'; bash -c 'ls'","scripts":[["shellscript","ls",[[23,24],[24,25]]]]},
+{"command":"bash -c \"python3 -c \\\"print('x')\\\"\"","scripts":[["shellscript","python3 -c \"print('x')\"",[[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,22],[22,23],[23,24],[24,25],[25,26],[26,27],[27,28],[28,29],[29,30],[30,31],[31,32],[32,34]]],["python","print('x')",[[22,23],[23,24],[24,25],[25,26],[26,27],[27,28],[28,29],[29,30],[30,31],[31,32]]]]},
+{"command":"bash -c \"bash -c \\\"echo \\\\\\\"deep\\\\\\\"\\\"\"","scripts":[["shellscript","bash -c \"echo \\\"deep\\\"\"",[[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,19],[19,20],[20,21],[21,22],[22,23],[23,24],[24,26],[26,28],[28,29],[29,30],[30,31],[31,32],[32,34],[34,36],[36,38]]],["shellscript","echo \"deep\"",[[19,20],[20,21],[21,22],[22,23],[23,24],[24,28],[28,29],[29,30],[30,31],[31,32],[32,36]]]]},
+{"command":"python3 <<< 'print(1)'","scripts":[["python","print(1)",[[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21]]]]},
+{"command":"bash <<<\"echo \\\"a\\\"\"","scripts":[["shellscript","echo \"a\"",[[9,10],[10,11],[11,12],[12,13],[13,14],[14,16],[16,17],[17,19]]]]},
+{"command":"psql -d db <<< \"select 1\"","scripts":[["sql","select 1",[[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23],[23,24]]]]},
+{"command":"cat <<< 'x'","scripts":[]},
+{"command":"python3 3<<< 'x'","scripts":[]},
+{"command":"python3 tool.py <<< 'data'","scripts":[]},
+{"command":"ruby <<< 'puts 1' | cat","scripts":[["ruby","puts 1",[[10,11],[11,12],[12,13],[13,14],[14,15],[15,16]]]]},
+{"command":"bash <<'EOF'\r\nls\r\nwc\r\nEOF\r\n","scripts":[["shellscript","ls\nwc\n",[[14,15],[15,16],[16,18],[18,19],[19,20],[20,22]]]]},
+{"command":"python3 -c 'a\r\nb'\r\necho done","scripts":[["python","a\nb",[[12,13],[13,15],[15,16]]]]},
+{"command":"bash -c \"a\r\nbash -c 'x'\"","scripts":[["shellscript","a\nbash -c 'x'",[[9,10],[10,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23]]],["shellscript","x",[[21,22]]]]},
+{"command":"ruby -e 'puts 1'","scripts":[["ruby","puts 1",[[9,10],[10,11],[11,12],[12,13],[13,14],[14,15]]]]},
+{"command":"ruby -ne 'print if /a/' file","scripts":[["ruby","print if /a/",[[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22]]]]},
+{"command":"ruby -lane 'p $F' -e 'p 2'","scripts":[["ruby","p $F",[[12,13],[13,14],[14,15],[15,16]]],["ruby","p 2",[[22,23],[23,24],[24,25]]]]},
+{"command":"ruby -rjson -e 'p JSON'","scripts":[["ruby","p JSON",[[16,17],[17,18],[18,19],[19,20],[20,21],[21,22]]]]},
+{"command":"ruby -W0 -e 'x'","scripts":[["ruby","x",[[13,14]]]]},
+{"command":"ruby -00 -e 'x'","scripts":[["ruby","x",[[13,14]]]]},
+{"command":"ruby -W -Ke -e 'x'","scripts":[["ruby","x",[[16,17]]]]},
+{"command":"ruby -I lib -e 'x'","scripts":[["ruby","x",[[16,17]]]]},
+{"command":"ruby -eputs file","scripts":[["ruby","puts",[[7,8],[8,9],[9,10],[10,11]]]]},
+{"command":"ruby -ie 'not one'","scripts":[]},
+{"command":"ruby tool.rb -e 'not one'","scripts":[]},
+{"command":"ruby <<'EOF'\nputs 1\nEOF","scripts":[["ruby","puts 1\n",[[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20]]]]},
+{"command":"perl -pe 's/a/b/' file","scripts":[["perl","s/a/b/",[[10,11],[11,12],[12,13],[13,14],[14,15],[15,16]]]]},
+{"command":"perl -0777ne 'print' x","scripts":[["perl","print",[[14,15],[15,16],[16,17],[17,18],[18,19]]]]},
+{"command":"perl -l0e 'print'","scripts":[["perl","print",[[11,12],[12,13],[13,14],[14,15],[15,16]]]]},
+{"command":"perl -E 'say 1' -e '2'","scripts":[["perl","say 1",[[9,10],[10,11],[11,12],[12,13],[13,14]]],["perl","2",[[20,21]]]]},
+{"command":"perl -pie 'not one' x","scripts":[]},
+{"command":"perl -Me -e 'x'","scripts":[["perl","x",[[13,14]]]]},
+{"command":"perl -I lib -e 'x'","scripts":[["perl","x",[[16,17]]]]},
+{"command":"perl -e'print 1'","scripts":[["perl","print 1",[[8,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15]]]]},
+{"command":"perl script.pl -e 'not one'","scripts":[]},
+{"command":"psql -c 'select 1'","scripts":[["sql","select 1",[[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17]]]]},
+{"command":"psql -Atc 'select 1' -c 'select 2' db","scripts":[["sql","select 1",[[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19]]],["sql","select 2",[[25,26],[26,27],[27,28],[28,29],[29,30],[30,31],[31,32],[32,33]]]]},
+{"command":"psql -h host -U me -d db --command='select 3'","scripts":[["sql","select 3",[[36,37],[37,38],[38,39],[39,40],[40,41],[41,42],[42,43],[43,44]]]]},
+{"command":"psql -dc 'not one'","scripts":[]},
+{"command":"psql -f a.sql -c 'select 4'","scripts":[["sql","select 4",[[18,19],[19,20],[20,21],[21,22],[22,23],[23,24],[24,25],[25,26]]]]},
+{"command":"psql -f - <<EOF\nselect 5\nEOF","scripts":[["sql","select 5\n",[[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23],[23,24],[24,25]]]]},
+{"command":"psql -f a.sql <<EOF\nselect 6\nEOF","scripts":[]},
+{"command":"psql db <<EOF\nselect 7\nEOF","scripts":[["sql","select 7\n",[[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23]]]]},
+{"command":"psql --file=a.sql <<< 'select 8'","scripts":[]},
+{"command":"mysql -e 'select 1'","scripts":[["sql","select 1",[[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18]]]]},
+{"command":"mysql -sNe 'select 1' db","scripts":[["sql","select 1",[[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20]]]]},
+{"command":"mysql -De 'not one'","scripts":[]},
+{"command":"mariadb --execute='select 2'","scripts":[["sql","select 2",[[19,20],[20,21],[21,22],[22,23],[23,24],[24,25],[25,26],[26,27]]]]},
+{"command":"mysql db <<< 'select 3'","scripts":[["sql","select 3",[[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22]]]]},
+{"command":"sqlite3 a.db 'select 1' 'select 2'","scripts":[["sql","select 1",[[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22]]],["sql","select 2",[[25,26],[26,27],[27,28],[28,29],[29,30],[30,31],[31,32],[32,33]]]]},
+{"command":"sqlite3 -cmd '.mode csv' a.db 'select 1'","scripts":[["sql",".mode csv",[[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23]]],["sql","select 1",[[31,32],[32,33],[33,34],[34,35],[35,36],[36,37],[37,38],[38,39]]]]},
+{"command":"sqlite3 -separator ',' a.db 'select 1'","scripts":[["sql","select 1",[[29,30],[30,31],[31,32],[32,33],[33,34],[34,35],[35,36],[36,37]]]]},
+{"command":"sqlite3 a.db <<EOF\nselect 1;\nEOF","scripts":[["sql","select 1;\n",[[19,20],[20,21],[21,22],[22,23],[23,24],[24,25],[25,26],[26,27],[27,28],[28,29]]]]},
+{"command":"duckdb -c 'select 1'","scripts":[["sql","select 1",[[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19]]]]},
+{"command":"duckdb -s 'select 1' a.db","scripts":[["sql","select 1",[[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19]]]]},
+{"command":"duckdb -f a.sql a.db 'select 2'","scripts":[["sql","select 2",[[22,23],[23,24],[24,25],[25,26],[26,27],[27,28],[28,29],[29,30]]]]},
+{"command":"fish -c 'echo 1'","scripts":[["fish","echo 1",[[9,10],[10,11],[11,12],[12,13],[13,14],[14,15]]]]},
+{"command":"fish -lc 'echo 1' --command 'echo 2'","scripts":[["fish","echo 1",[[10,11],[11,12],[12,13],[13,14],[14,15],[15,16]]]]},
+{"command":"fish -Cc 'not one'","scripts":[]},
+{"command":"fish --command='echo 3'","scripts":[["fish","echo 3",[[16,17],[17,18],[18,19],[19,20],[20,21],[21,22]]]]},
+{"command":"fish <<EOF\necho\nEOF","scripts":[["fish","echo\n",[[11,12],[12,13],[13,14],[14,15],[15,16]]]]},
+{"command":"bun -e 'console.log(1)'","scripts":[["typescript","console.log(1)",[[8,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22]]]]},
+{"command":"bun --print '1+1'","scripts":[["typescript","1+1",[[13,14],[14,15],[15,16]]]]},
+{"command":"bun --eval=x","scripts":[["typescript","x",[[11,12]]]]},
+{"command":"bun --inspect -e 'x'","scripts":[["typescript","x",[[18,19]]]]},
+{"command":"bun run x.ts -e 'not one'","scripts":[]},
+{"command":"bun <<EOF\nnot piped\nEOF","scripts":[]},
+{"command":"deno eval 'x()'","scripts":[["typescript","x()",[[11,12],[12,13],[13,14]]]]},
+{"command":"deno eval --ext ts 'x()'","scripts":[["typescript","x()",[[20,21],[21,22],[22,23]]]]},
+{"command":"deno run a.ts 'not one'","scripts":[]},
+{"command":"deno --config c eval 'x' 'y'","scripts":[["typescript","x",[[22,23]]]]},
+{"command":"node --eval='a()'","scripts":[["javascript","a()",[[13,14],[14,15],[15,16]]]]},
+{"command":"node -p -e 'x'","scripts":[["javascript","x",[[12,13]]]]},
+{"command":"node --print","scripts":[]},
+{"command":"node -e","scripts":[]},
+{"command":"osascript -e 'tell app \"X\"' -e 'end tell'","scripts":[["applescript","tell app \"X\"",[[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,22],[22,23],[23,24],[24,25],[25,26]]],["applescript","end tell",[[32,33],[33,34],[34,35],[35,36],[36,37],[37,38],[38,39],[39,40]]]]},
+{"command":"osascript -l JavaScript -e 'a()'","scripts":[["javascript","a()",[[28,29],[29,30],[30,31]]]]},
+{"command":"osascript -lJavaScript <<EOF\na()\nEOF","scripts":[["javascript","a()\n",[[29,30],[30,31],[31,32],[32,33]]]]},
+{"command":"osascript -l javascript -e 'x'","scripts":[["applescript","x",[[28,29]]]]},
+{"command":"osascript a.scpt -e 'not one'","scripts":[]},
+{"command":"pwsh -NoProfile -Command 'Get-ChildItem'","scripts":[["powershell","Get-ChildItem",[[26,27],[27,28],[28,29],[29,30],[30,31],[31,32],[32,33],[33,34],[34,35],[35,36],[36,37],[37,38],[38,39]]]]},
+{"command":"powershell.exe -nop -c 'ls'","scripts":[["powershell","ls",[[24,25],[25,26]]]]},
+{"command":"pwsh -ExecutionPolicy Bypass -c 'ls'","scripts":[["powershell","ls",[[33,34],[34,35]]]]},
+{"command":"pwsh -File a.ps1 -c 'not one'","scripts":[]},
+{"command":"pwsh -enc abc -c 'not one'","scripts":[]},
+{"command":"pwsh a.ps1 -c 'not one'","scripts":[]},
+{"command":"C:\\Python312\\python.exe -c 'x'","scripts":[["python","x",[[28,29]]]]},
+{"command":"\"C:\\Program Files\\Git\\bin\\bash.exe\" -c 'ls'","scripts":[["shellscript","ls",[[40,41],[41,42]]]]},
+{"command":"/usr/bin/env -iu HOME bash -c 'ls'","scripts":[["shellscript","ls",[[31,32],[32,33]]]]},
+{"command":"sudo -nu someone bash -c 'ls'","scripts":[["shellscript","ls",[[26,27],[27,28]]]]},
+{"command":"timeout -vk 5 10 bash -c 'ls'","scripts":[["shellscript","ls",[[26,27],[27,28]]]]},
+{"command":"pypy3 -c 'x'; py -c 'y'; python3x -c 'no'","scripts":[["python","x",[[10,11]]],["python","y",[[21,22]]]]},
+{"command":"bash --rcfile x -c 'ls'","scripts":[["shellscript","ls",[[20,21],[21,22]]]]},
+{"command":"bash -c 'ls' --login","scripts":[["shellscript","ls",[[9,10],[10,11]]]]},
+{"command":"bash -s --login","scripts":[]},
+{"command":"zsh --emulate sh -c 'ls'","scripts":[["shellscript","ls",[[21,22],[22,23]]]]},
+{"command":"zsh -bc 'ls'","scripts":[["shellscript","ls",[[9,10],[10,11]]]]},
+{"command":"ksh -oc 'no'","scripts":[]},
+{"command":"python3 -Bc 'x'","scripts":[["python","x",[[13,14]]]]},
+{"command":"python3 -cprint","scripts":[["python","print",[[10,11],[11,12],[12,13],[13,14],[14,15]]]]},
+{"command":"python3 -W -c 'no'","scripts":[]},
+{"command":"cat > a.pl <<EOF\nx\nEOF","scripts":[["prolog","x\n",[[17,18],[18,19]]]]},
+{"command":"cat > a.pm <<EOF\nx\nEOF","scripts":[["perl","x\n",[[17,18],[18,19]]]]},
+{"command":"cat > a.ps1 <<EOF\nx\nEOF","scripts":[["powershell","x\n",[[18,19],[19,20]]]]},
+{"command":"cat > a.fish <<EOF\nx\nEOF","scripts":[["fish","x\n",[[19,20],[20,21]]]]},
+{"command":"cat > a.scpt <<EOF\nx\nEOF","scripts":[["applescript","x\n",[[19,20],[20,21]]]]},
+{"command":"cat > src/main.rs <<EOF\nfn main() {}\nEOF","scripts":[["rust","fn main() {}\n",[[24,25],[25,26],[26,27],[27,28],[28,29],[29,30],[30,31],[31,32],[32,33],[33,34],[34,35],[35,36],[36,37]]]]},
+{"command":"cat > views/a.blade.php <<EOF\nx\nEOF","scripts":[["blade","x\n",[[30,31],[31,32]]]]},
+{"command":"cat > x.component.ts <<EOF\nx\nEOF","scripts":[["angular-ts","x\n",[[27,28],[28,29]]]]},
+{"command":"cat > Makefile <<EOF\nx\nEOF","scripts":[["makefile","x\n",[[21,22],[22,23]]]]},
+{"command":"cat > app/Dockerfile <<EOF\nFROM x\nEOF","scripts":[["dockerfile","FROM x\n",[[27,28],[28,29],[29,30],[30,31],[31,32],[32,33],[33,34]]]]},
+{"command":"cat > .env <<EOF\nA=1\nEOF","scripts":[["dotenv","A=1\n",[[17,18],[18,19],[19,20],[20,21]]]]},
+{"command":"cat > a.d/plain <<EOF\nx\nEOF","scripts":[]},
+{"command":"cat &> a.kt <<EOF\nx\nEOF","scripts":[["kotlin","x\n",[[18,19],[19,20]]]]},
+{"command":"cat 2> a.py <<EOF\nx\nEOF","scripts":[]},
+{"command":"tee out.swift >/dev/null <<EOF\nx\nEOF","scripts":[["swift","x\n",[[31,32],[32,33]]]]},
+{"command":"cat > x.unknown <<EOF\nx\nEOF","scripts":[]}
+],
+"plain": ["echo $(date) && bash -c 'ls'","bash -c \"echo `date`\"","python3 -c \"print($(wc -l < a))\"","bash -c \"echo $((1+1))\""]}

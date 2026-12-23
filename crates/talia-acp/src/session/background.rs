@@ -129,6 +129,16 @@ impl Background {
         })
     }
 
+    /// Keeps what was said with no turn for the one that is asked for.
+    pub(super) fn keep(&mut self, params: &Object) {
+        self.wake.push(params.clone());
+    }
+
+    /// Whether requests of the agent wait for a turn.
+    pub(super) fn has_waiting(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+
     pub(super) fn idle_subagent(&mut self, session: &str, task: &str) -> Option<&mut Subagent> {
         self.idle.get_mut(session)?.get_mut(task)
     }
@@ -145,6 +155,8 @@ pub(super) enum Follow {
         updates: Vec<Update>,
     },
     Wake,
+    /// An agent that says its work is idle with a turn open.
+    Settle,
 }
 
 /// A subagent as it was when its records were asked about.
@@ -359,7 +371,7 @@ impl State {
         request: (&Value, &str, &Object),
     ) -> bool {
         let open = self.active.as_deref();
-        if !flavor.works_after_prompt()
+        if !(flavor.works_after_prompt() || self.work.follows)
             || self.turn.is_some()
             || self.restart
             || self.background.stopped
@@ -389,6 +401,7 @@ impl State {
         self.background.asked = None;
         self.background.generation += 1;
         self.background.parked_at = None;
+        self.work.forget();
         self.end_released(out, now, "interrupted");
         self.end_carried(out, now);
         self.drop_lists(out, now);
@@ -586,6 +599,7 @@ impl State {
             || self.background.asked.is_some()
             || !self.carried.is_empty()
             || self.runs_left()
+            || self.works_on_its_own()
     }
 
     /// Whether this turn is one the agent asked for, and what it had said.
@@ -1183,6 +1197,10 @@ impl Shared {
     /// The process is gone with the turn's prompt answered: nothing else would
     /// fail it (`handleRuntimeTerminationAtGeneration`).
     pub(super) fn fails_held(state: &mut State, flavor: &SharedFlavor) -> bool {
+        // Such a turn may have no prompt that would fail with the process.
+        if state.work.follows && state.turn.is_some() {
+            return true;
+        }
         let holds = state.holds(flavor);
         let waits = |turn: &Turn| turn.held.awaits_idle && !turn.interrupted;
         if state.turn.as_ref().is_some_and(waits) {

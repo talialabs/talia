@@ -12,6 +12,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, ensure};
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
+use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
 use talia_app::{
@@ -20,9 +21,10 @@ use talia_app::{
 use talia_git::checkpoint_ref;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    BranchHead, BranchPullRequest, BranchPullRequests, Cause, Dispatcher, Env, ImportedWork,
-    Reactor, ReactorList, ReleaseReason, SessionError, Sessions, SettingsReader, TerminalActivity,
-    ThreadShells, TurnHold, cause,
+    BranchHead, BranchPullRequest, BranchPullRequests, Cause, DispatchError, DispatchOptions,
+    Dispatched, Dispatcher, Env, ImportedWork, KeyedLocks, Reactor, ReactorList, ReleaseReason,
+    SessionError, Sessions, SettingsReader, TerminalActivity, ThreadGuard, ThreadShells, TurnHold,
+    cause,
 };
 use talia_model::{ProviderSessionId, ProviderThreadId, ServerSettings, ThreadId, ThreadShell};
 use talia_prims::clock::Sleep;
@@ -71,10 +73,48 @@ impl Clock for Ticks {
     }
 }
 
-struct Settings(watch::Sender<Arc<ServerSettings>>);
+struct Settings(watch::Sender<Arc<ServerSettings>>, Watched);
+
+/// What a test does as soon as the cleanup holds a thread's lock, which is
+/// between its look at the thread's log and the removal.
+pub type OnLock = Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>;
+
+/// Called each time the settings are read.
+pub type OnRead = Box<dyn FnMut() + Send>;
+
+#[derive(Clone, Default)]
+struct Watched {
+    lock: Arc<Mutex<Option<OnLock>>>,
+    read: Arc<Mutex<Option<OnRead>>>,
+}
+
+struct Hooked(Locks, Watched);
+
+#[async_trait]
+impl Dispatcher for Hooked {
+    async fn dispatch(
+        &self,
+        command: talia_model::Command,
+        options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        self.0.dispatch(command, options).await
+    }
+
+    async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard {
+        let held = self.0.lock_thread(thread_id).await;
+        let hook = self.1.lock.lock().expect("lock").take();
+        if let Some(hook) = hook {
+            hook().await;
+        }
+        held
+    }
+}
 
 impl SettingsReader for Settings {
     fn current(&self) -> Arc<ServerSettings> {
+        if let Some(read) = self.1.read.lock().expect("lock").as_mut() {
+            read();
+        }
         Arc::clone(&self.0.borrow())
     }
 
@@ -257,6 +297,8 @@ struct Around {
     store: Store,
     options: ServerOptions,
     settings: Mutex<Option<Settings>>,
+    watched: Watched,
+    locks: Arc<KeyedLocks<ThreadId>>,
     time: Arc<Time>,
     terminals: Arc<Terminals>,
     forge: Arc<Forge>,
@@ -282,7 +324,8 @@ impl Feature for Around {
         app.provides::<dyn TerminalActivity>(Arc::new(Terminal(Arc::clone(&self.terminals))));
         app.provides::<dyn Sessions>(Arc::new(Agents));
         app.provides::<dyn BranchPullRequests>(Arc::new(PullRequests(Arc::clone(&self.forge))));
-        app.provides::<dyn Dispatcher>(Arc::new(Locks(Arc::default())));
+        let locks = Locks(Arc::clone(&self.locks));
+        app.provides::<dyn Dispatcher>(Arc::new(Hooked(locks, self.watched.clone())));
         let other = self.options.cwd.join("other");
         app.provides::<dyn ImportedWork>(Arc::new(Imported(other)));
         let _ = self.reactors.set({
@@ -304,6 +347,9 @@ pub struct Server {
     pub terminals: Arc<Terminals>,
     pub forge: Arc<Forge>,
     settings: watch::Sender<Arc<ServerSettings>>,
+    watched: Watched,
+    /// The threads' locks that the cleanup takes.
+    pub locks: Arc<KeyedLocks<ThreadId>>,
     pub reactors: Vec<Arc<dyn Reactor>>,
     environment: HashMap<OsString, OsString>,
 }
@@ -359,6 +405,7 @@ impl Server {
             hour: Notify::new(),
             seconds: Notify::new(),
         });
+        let watched = Watched::default();
         let around = Around {
             store: store.clone(),
             options: ServerOptions {
@@ -371,7 +418,9 @@ impl Server {
                 no_browser: true,
                 auto_bootstrap_project_from_cwd: false,
             },
-            settings: Mutex::new(Some(Settings(settings.clone()))),
+            settings: Mutex::new(Some(Settings(settings.clone(), watched.clone()))),
+            watched: watched.clone(),
+            locks: Arc::default(),
             time: Arc::clone(&time),
             terminals: Arc::default(),
             forge: Arc::default(),
@@ -398,6 +447,8 @@ impl Server {
             terminals: around.terminals,
             forge: around.forge,
             settings,
+            watched,
+            locks: Arc::clone(&around.locks),
             reactors,
             environment,
         };
@@ -423,6 +474,18 @@ impl Server {
         made.await
             .map_err(|error: talia_store::Error| error.into())
             .map(drop)
+    }
+
+    pub fn on_lock(&self, hook: OnLock) {
+        *self.watched.lock.lock().expect("lock") = Some(hook);
+    }
+
+    pub fn on_read(&self) -> Arc<Mutex<Option<OnRead>>> {
+        Arc::clone(&self.watched.read)
+    }
+
+    pub fn settings(&self) -> watch::Sender<Arc<ServerSettings>> {
+        self.settings.clone()
     }
 
     pub fn set(&self, settings: Value) -> Result<()> {

@@ -17,6 +17,7 @@ use super::notices::Notice;
 use super::settings::{Choice, Page};
 
 mod background;
+mod database;
 pub mod diagnostics;
 
 /// A run goes through every worktree and waits for git.
@@ -129,6 +130,9 @@ pub struct State {
     saves: u64,
     session: Session,
     diagnostics: diagnostics::State,
+    database: database::State,
+    /// The session may maintain the machine.
+    may_maintain: bool,
     /// The dialog of the background activity's intervals is open.
     background: bool,
     /// The fold of the rarer rows of "Creation" is open.
@@ -503,7 +507,10 @@ impl Main {
     /// a signal. Until then it has the keyboard to itself; the app's shortcuts are heard above a
     /// modal, so the app holds them back.
     pub(crate) fn question_has_the_keyboard(&self) -> bool {
-        self.asks_about_update() || self.asking_cleanup() || self.asking_signal().is_some()
+        self.asks_about_update()
+            || self.asking_cleanup()
+            || self.asking_reclaim()
+            || self.asking_signal().is_some()
     }
 
     #[must_use]
@@ -606,6 +613,7 @@ impl Main {
         self.upkeep.asking = None;
         self.upkeep.background = false;
         self.sync_diagnostics();
+        self.sync_database();
         if matches!(
             page,
             Some(Page::Providers | Page::Worktrees | Page::Maintenance | Page::Diagnostics)
@@ -658,7 +666,10 @@ impl Main {
                 Some(_) => Session::Read,
                 None => Session::Lost,
             };
-            main.upkeep.may_run = session.is_some_and(|one| upkeep::may_run(&one));
+            main.upkeep.may_run = session.as_ref().is_some_and(upkeep::may_run);
+            main.upkeep.may_maintain = session.is_some_and(|one| {
+                upkeep::grants(&one, "environment:maintain", "orchestration:operate")
+            });
         });
     }
 }
