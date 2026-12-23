@@ -274,6 +274,8 @@ impl App {
                 // The forms are made anew when it is shown again.
                 main.each_pane(|main| {
                     main.secrets.clear();
+                    main.leave_usage_sources();
+                    main.leave_generators();
                     main.close_agent_sign_in();
                     main.handoff_cards.clear();
                     main.link_cards.clear();
@@ -1100,6 +1102,21 @@ mod tests {
         let parked = app.machines.parked("one").expect("put aside");
         assert_eq!(reads(parked).len(), before + 1);
         assert_eq!(app.unsaved_files_of("one"), ["notes.txt"]);
+    }
+
+    #[test]
+    fn a_form_with_a_key_is_gone_when_another_machine_was_shown() {
+        let folder = std::env::temp_dir().join("talia-native-review-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        crate::scenes::tools(&mut app, false);
+        app.machines.current = Some("one".into());
+        let main = app.main_mut().expect("the main screen");
+        main.open_usage_source(talia_native_client::usage_sources::Kind::Hub);
+        main.open_generator_form(None);
+        assert!(main.usage_sources.form.is_some() && main.generators.wizard.is_some());
+        app.add_machine();
+        let parked = app.machines.parked("one").expect("put aside");
+        assert!(parked.usage_sources.form.is_none() && parked.generators.wizard.is_none());
     }
 
     #[test]

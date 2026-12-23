@@ -148,6 +148,7 @@ pub fn menu<V: ViewsPage>(look: &Look, main: &Main) -> Option<[El; 2]> {
     }
     let scrim = el()
         .key("views-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

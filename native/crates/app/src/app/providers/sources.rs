@@ -17,6 +17,8 @@ pub enum SourceAt {
     Config(Scope, &'static str),
     /// The token of a host on the source control page.
     Forge,
+    /// The key of a source of usage that is being added.
+    UsageKey,
     /// The API key in the form of a text generator.
     Generator,
     /// The key in the dialog of an Expo or Simlock host.
@@ -122,6 +124,9 @@ impl Main {
         if at == SourceAt::Forge {
             return self.forge_source();
         }
+        if at == SourceAt::UsageKey {
+            return self.usage_key_source();
+        }
         if at == SourceAt::Generator {
             return self.generator_source();
         }
@@ -154,7 +159,7 @@ impl Main {
                     .find(|(one, _)| *one == key);
                 Some((&mut one?.1, committed))
             }
-            SourceAt::Forge | SourceAt::Generator | SourceAt::Device => None,
+            SourceAt::Forge | SourceAt::UsageKey | SourceAt::Generator | SourceAt::Device => None,
         }
     }
 
@@ -195,6 +200,12 @@ impl Main {
             }
             SourceAt::Forge => {
                 if let Some(edit) = self.tracker_token_mut() {
+                    *edit = secret();
+                }
+            }
+            SourceAt::UsageKey => {
+                let field = super::super::usage_sources::Field::Key;
+                if let Some(edit) = self.usage_source_mut(field) {
                     *edit = secret();
                 }
             }
@@ -243,6 +254,7 @@ impl Main {
                 }
             }
             SourceAt::Forge => self.set_forge_source(reference),
+            SourceAt::UsageKey => self.set_usage_key_source(reference),
             SourceAt::Generator => self.set_generator_source(reference),
             SourceAt::Device => self.set_device_source(reference),
         }

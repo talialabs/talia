@@ -236,6 +236,7 @@ impl Main {
         self.sharing.unfolded = false;
         self.sharing.choosing = None;
         self.usage_settings_opened();
+        self.recheck_session();
         self.links_opened();
         self.close_menu();
         self.snooze_options.settle();
@@ -455,6 +456,7 @@ impl Main {
                 self.check_move_session();
                 self.check_publish_session();
                 // A new connection: an open page of links asks again.
+                self.recheck_session();
                 self.links_opened();
                 self.glance_reconnected();
             }

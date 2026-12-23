@@ -12,6 +12,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::pane_view;
 use crate::sign_in_view::button;
 
 const EDITOR: &str = "definition-editor";
@@ -124,7 +125,7 @@ fn at_line(look: &Look, key: &str, index: usize, problem: &Problem) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.go_to_definition_line(line);
-                tx.focus(EDITOR, false);
+                pane_view::focus_now(main, tx, EDITOR, false);
             }
         })
 }
@@ -249,7 +250,7 @@ fn list(look: &Look, main: &Main, files: &Files) -> El {
         } else {
             file.workflows.join(", ")
         };
-        row()
+        let row = row()
             .key(format!("definition-{}", file.name))
             .role("button")
             .focusable(true)
@@ -281,7 +282,11 @@ fn list(look: &Look, main: &Main, files: &Files) -> El {
                 if let Some(main) = app.main_mut() {
                     main.open_definition(&name);
                 }
-            })
+            });
+        col()
+            .key(format!("item:{}", file.name))
+            .role("listitem")
+            .child(row)
     });
     let held = if files.files.is_empty() {
         col().padding(24.0).items_center().child(
@@ -463,6 +468,7 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
         ));
     }
     let code = CodeEditor::new(draft)
+        .label(open.name.clone())
         .language("typescript")
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => main.editor_mut(),

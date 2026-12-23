@@ -34,6 +34,7 @@ use crate::trackers_view;
 use crate::updates_view;
 use crate::upkeep_view;
 use crate::upkeep_view::picker::machine_picker;
+use crate::usage_sources_view;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
@@ -252,6 +253,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .child(sheet)
             .children(layer)
             .children(providers_view::dialogs(look, main, window))
+            .children(usage_sources_view::dialogs(look, main))
             .children(crate::codex_setup_view::dialog(look, main, window))
             .children(text_generators_view::dialogs(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
@@ -674,6 +676,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let all = settings::providers(main.server_config());
     let picked = main.picked_provider();
     let picked = picked.and_then(|id| all.iter().find(|one| one.instance == id));
+    let locked = main.providers_read_only();
     let entries = all.iter().map(|one| {
         let on = picked.is_some_and(|picked| picked.instance == one.instance);
         let (instance, driver, enabled) = (one.instance.clone(), one.driver.clone(), one.enabled);
@@ -713,7 +716,9 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         let switch = switch(look, one.enabled)
             .key(format!("enable-{}", one.instance))
             .label(format!("Enable {}", one.name));
-        let switch = if main.removing_provider(&one.instance) {
+        let switch = if locked {
+            switch.disabled(true).opacity(0.5)
+        } else if main.removing_provider(&one.instance) {
             switch.aria_disabled(true).opacity(0.5)
         } else {
             switch.on_press(move |app: &mut App| {
@@ -751,36 +756,82 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .color(look.muted)
     });
     let title = row()
+        .key("providers-title")
         .items_center()
         .child(heading(look, "Providers").grow(1.0))
         .children(updates_view::update_all(look, main))
         .children(
-            main.server_config()
-                .loaded()
-                .then(|| providers_view::add_button(look)),
+            (main.server_config().loaded() && !locked).then(|| providers_view::add_button(look)),
         );
+    let limited = locked.then(|| {
+        let words = format!(
+            "This session can view {}'s providers but can't change their settings.",
+            main.environment
+        );
+        card(
+            look,
+            vec![providers_view::line(
+                look,
+                "Limited permissions",
+                &words,
+                el(),
+            )],
+        )
+        .key("providers-read-only")
+    });
     col()
         .gap(10.0)
         .child(title)
+        .children(limited)
         .children(empty)
         .children(picked.map(|picked| {
-            row().gap(20.0).items_start().child(list).child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(12.0)
-                    .children(sign_in_view::account(look, main, &picked.instance))
-                    .child(detail(look, main, picked))
-                    .children(updates_view::provider(look, main, &picked.instance))
-                    .children(providers_view::sections(look, main, layer, picked)),
-            )
+            // By key: what a session is told appears above it.
+            row()
+                .key("providers-body")
+                .gap(20.0)
+                .items_start()
+                .child(list)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(12.0)
+                        .children(
+                            sign_in_view::account(look, main, &picked.instance).filter(|_| !locked),
+                        )
+                        .child(detail(look, main, picked))
+                        .children(updates_view::provider(look, main, &picked.instance))
+                        .children(held(
+                            providers_view::sections(look, main, layer, picked),
+                            locked,
+                        ))
+                        // Not held: favourites, order and what the picker shows are settings.
+                        .children(crate::provider_models_view::section(
+                            look, main, layer, picked,
+                        )),
+                )
         }))
+        .children(
+            main.server_config()
+                .loaded()
+                .then(|| usage_sources_view::section(look, main)),
+        )
         .children(text_generators_view::section(look, main, layer))
         .children(
             main.server_config()
                 .loaded()
                 .then(|| upkeep_view::providers_advanced(look, main, layer)),
         )
+}
+
+/// What a session may only look at: shown as it is, and nothing of it can be pressed.
+fn held(parts: Vec<El>, locked: bool) -> Option<El> {
+    let parts = (!parts.is_empty()).then(|| col().gap(12.0).children(parts))?;
+    Some(if locked {
+        parts.key("held").disabled(true).opacity(0.5)
+    } else {
+        parts.key("held")
+    })
 }
 
 /// The web app's switch: a dark track and a light knob when on.
@@ -824,10 +875,25 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
             text(version).font(SMALL).color(look.muted),
         ));
     }
-    rows.extend(providers_view::name_row(look, main, one));
+    let locked = main.providers_read_only();
+    let name = providers_view::name_row(look, main, one);
+    rows.extend(name.map(|row| {
+        if locked {
+            row.disabled(true).opacity(0.5)
+        } else {
+            row
+        }
+    }));
     let access =
         crate::usage_view::access_setting(look, main, &one.instance, &one.driver, &one.name);
-    rows.extend(access.map(|row| row.key("provider-row-access")));
+    rows.extend(access.map(|row| {
+        let row = row.key("provider-row-access");
+        if locked {
+            row.disabled(true).opacity(0.5)
+        } else {
+            row
+        }
+    }));
     col()
         .key("provider-detail")
         .gap(10.0)
@@ -846,7 +912,13 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
                         .color(look.text)
                         .grow(1.0),
                 )
-                .children(providers_view::actions(look, main, one)),
+                .children(providers_view::actions(look, main, one).map(|action| {
+                    if locked {
+                        action.disabled(true).opacity(0.5)
+                    } else {
+                        action
+                    }
+                })),
         )
         .child(card(look, rows))
 }

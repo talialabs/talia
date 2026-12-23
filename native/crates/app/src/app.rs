@@ -155,6 +155,7 @@ pub mod upkeep;
 pub mod usage;
 pub mod usage_many;
 pub mod usage_rest;
+pub mod usage_sources;
 pub mod viewer;
 mod waking;
 pub mod ways;
@@ -360,9 +361,9 @@ pub struct Main {
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
-    /// Threads left behind, and threads gone back from.
-    past: Vec<String>,
-    ahead: Vec<String>,
+    /// Threads and pages left behind, and those gone back from.
+    past: Vec<going::Place>,
+    ahead: Vec<going::Place>,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     /// What to say again at a thread whose words are in its field although the server may have
@@ -476,6 +477,7 @@ pub struct Main {
     pub snooze_options: snooze_options::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
+    pub usage_sources: usage_sources::State,
     pub project_setup: project_setup::State,
     pub forges: forges::State,
     pub access: access::State,
@@ -1472,6 +1474,7 @@ impl Main {
             snooze_options: snooze_options::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
+            usage_sources: usage_sources::State::default(),
             project_setup: project_setup::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),
@@ -1624,6 +1627,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
         }

@@ -37,7 +37,7 @@ pub(crate) fn serve(
 }
 
 /// The same, and the session that filled it: the printed link signs in once.
-fn serve_signed_in(
+pub(crate) fn serve_signed_in(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
     thread: &str,
@@ -319,6 +319,76 @@ fn a_project_of_another_server_is_set_up_from_the_list() {
     // The settings did not stay open on the server that was left.
     let left = runtime.state.machines.parked(&id_b).expect("beside");
     assert!(left.settings_page().is_none());
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
+}
+
+/// Off, two checkouts of one repository are two projects; on again, they are joined as they were.
+#[test]
+fn the_switch_of_project_grouping_splits_and_joins_the_projects() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    checkout(&first);
+    checkout(&second);
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    let go = |runtime: &mut Runtime<App>, page: Page| {
+        let main = runtime.state.main_mut().expect("the screen");
+        main.open_settings(page);
+        settle(runtime);
+    };
+    let press = |runtime: &mut Runtime<App>, key: &'static str| {
+        go(runtime, Page::General);
+        runtime.update(|_, tx| tx.scroll_center(key.to_owned()));
+        settle(runtime);
+        runtime.click(key);
+        settle(runtime);
+    };
+    let kept = |store: &Store| store.device().value("sidebarProjectGroupingMode");
+
+    // Whether the project's page lists the other checkout with this one.
+    let joined = |runtime: &mut Runtime<App>| {
+        go(runtime, Page::Projects);
+        let main = runtime.state.main_mut().expect("the screen");
+        main.open_project_page(PROJECT);
+        settle(runtime);
+        runtime.find("checkout-grouping-1-trigger").is_some()
+    };
+
+    // Joined by folder, which switching on again gives back.
+    let main = runtime.state.main_mut().expect("the screen");
+    main.keep_preference(
+        "sidebarProjectGroupingMode",
+        serde_json::json!("repository_path"),
+    );
+    go(&mut runtime, Page::Projects);
+    let main = runtime.state.main_mut().expect("the screen");
+    main.open_project_page(PROJECT);
+    until(&mut runtime, "both checkouts of the project", |runtime| {
+        runtime.find("checkout-grouping-1-trigger").is_some()
+    });
+
+    press(&mut runtime, "set-project-grouping");
+    assert_eq!(kept(&store), "separate");
+    assert!(!joined(&mut runtime));
+
+    press(&mut runtime, "set-project-grouping");
+    assert_eq!(kept(&store), "repository_path");
+    assert!(joined(&mut runtime));
+
+    // The arrow takes it to the web app's default.
+    press(&mut runtime, "reset-project-grouping");
+    assert_eq!(kept(&store), "repository");
 
     drop(runtime);
     tokio.block_on(async {
