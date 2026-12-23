@@ -1435,7 +1435,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
 chat with the rest of the message and its attachments. The side field takes files,
 keeps its draft (`app/forks/side/keep.rs`), and has under it the composer's own
 line of model, effort and access, with its lists (`Main::menu_of` says whose they
-are). No branch is picked there: a side chat works where its thread does. The
+are). The branch stands there too, also with the details card open, and
+switching it moves that chat's thread (`Main::branch_of`). The
 output of an open, running command is followed (`app/forks/side/steps.rs`).
 
 ## A thread's linked pull requests
