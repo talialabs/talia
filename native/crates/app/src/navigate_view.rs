@@ -543,6 +543,9 @@ fn find_bar(look: &Look, main: &Main, find: &Find, room: f32) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .hit()
+        // It ends here: `hit` alone lets the pointer through to what is underneath.
+        .preserve_focus_on_press(true)
+        .on_press(|_: &mut App| {})
         .child(col().grow(1.0).min_w(0.0).child(field))
         .child(
             text(label)

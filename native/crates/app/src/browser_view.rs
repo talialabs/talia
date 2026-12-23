@@ -903,6 +903,9 @@ fn choices(look: &Look, main: &Main, live: &Live) -> Option<El> {
             .border(1.0, look.edge)
             .box_shadow(look.raised_shadow)
             .hit()
+            // It ends here: `hit` alone lets the pointer through to what is underneath.
+            .preserve_focus_on_press(true)
+            .on_press(|_: &mut App| {})
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
@@ -958,6 +961,9 @@ fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
             .px(20.0)
             .fill(Color::BLACK.alpha(0.25))
             .hit()
+            // It ends here: `hit` alone lets the pointer through to what is underneath.
+            .preserve_focus_on_press(true)
+            .on_press(|_: &mut App| {})
             .child(
                 col()
                     .key("browser-dialog")

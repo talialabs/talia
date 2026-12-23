@@ -1580,6 +1580,11 @@ fn work(run: &str) -> Vec<Arc<Item>> {
     ]
 }
 
+/// For a test: a question of `ssh` that stands aside, over what is on the screen.
+pub fn ssh_aside(app: &mut App) {
+    crate::ssh_scenes::aside(app);
+}
+
 pub(crate) fn tools(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.push(answer("answer", "r1", FIXED));
