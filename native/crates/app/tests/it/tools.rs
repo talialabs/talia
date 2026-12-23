@@ -624,7 +624,10 @@ fn a_projects_own_server_is_signed_in_to_and_removed_in_its_project() {
     let calls = sent(&runtime);
     let (_, call) = calls.last().expect("the start");
     assert_eq!(call.method, "mcpGateway.signIn.start");
-    assert_eq!(call.payload, json!({"server": "logbook", "projectId": "p1"}));
+    assert_eq!(
+        call.payload,
+        json!({"server": "logbook", "projectId": "p1"})
+    );
     click(&mut runtime, "mcp-sign-in-cancel");
 
     click(&mut runtime, "mcp-p1-logbook/actions/mcp-remove");

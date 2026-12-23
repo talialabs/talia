@@ -273,7 +273,7 @@ fn walk(
 }
 
 /// Controls that are right to do nothing here, each with why.
-const EXPECTED: [(&str, &str); 4] = [
+const EXPECTED: [(&str, &str); 5] = [
     (
         "button \"Connect\"",
         "the screen already says what is wrong with its link, and says it again",
@@ -285,6 +285,10 @@ const EXPECTED: [(&str, &str); 4] = [
     (
         "button \"Allow retry\" after button \"Open thread\"",
         "its question stands already in the scene of it",
+    ),
+    (
+        "button \"3 MCP servers need attention\"",
+        "it leads to the page that is open already in the scene of it",
     ),
     (
         "menuitem \"Snooze\"",
