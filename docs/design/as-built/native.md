@@ -1681,7 +1681,36 @@ What the review of this settled:
 
 The Mac bundle carries `talia` (`native.yml`, `release.yml`).
 
-Missing: the welcome (agents, projects, import).
+## The welcome
+
+Where the server on this computer has no projects and no threads, the window says so once
+(`welcomed` in the app's folder; a server that already has something sets it silently).
+`client/src/first_run/welcome.rs` has the web app's rules (what an agent is, which folders are
+picked, groups, the words), `app/src/first_run_view.rs` draws.
+
+- Agents: the three first ones always, the others once they are on this computer (else behind "Add
+  more agents"). Sign in (the app's dialog, else the command for a terminal, with the settings' own
+  program), Turn on, Check again, "Update" (the providers' page) for a version that is known not to
+  work, "Set up all" (turns on what is off, then one sign-in after another). They are refreshed as
+  the welcome opens. An agent that is not there gets words and its vendor's command; `install` in
+  the view is the one place for the button of row 72.
+- Projects, once an agent is ready: "Find my projects" (`agentSessions.scan`, with usage access as
+  asked by the box; again when another agent is turned on), the list with each folder's agents,
+  threads and age, then a project and `agentSessions.import` for each picked folder, one after
+  another, and a new thread in the first that got history. What is not on the screen is not
+  imported.
+- What was picked, and that "Start" was pressed, is in `import.json` (0600) in the app's folder, for
+  this computer's server only. An import that was cut short (the app quit, the server came back at
+  another port, the connection went and stayed away) or had a folder fail does not mark the welcome
+  as done: the next screen of that server offers it again. Create and import are sent again after a
+  broken connection, with the same command id, and the server leaves out what it has.
+- Settings, Projects, "Import projects and their threads" opens the welcome at the projects, also
+  without a ready agent; "Back" and Escape leave it.
+- While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
+  screen and quit work).
+- Left out: the web app's phone section (T3 Connect) and telemetry notice (talia sends nothing).
+- Missing: install from the welcome (row 72); the ACP registry's "Browse"; the row that puts
+  `talia` on the command line's PATH.
 
 ## Going back to a message
 

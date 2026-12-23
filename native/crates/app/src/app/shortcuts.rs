@@ -527,7 +527,8 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return true;
     }
     let several = app.several_servers();
-    let Some(main) = app.main_mut() else {
+    // Behind the welcome no command runs: nothing of what it would change is seen.
+    let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
         return false;
     };
     // A key that is being recorded is nothing else.
@@ -785,9 +786,13 @@ impl App {
             main.shortcuts.in_menu = Some(rules.clone());
             rules
         });
+        // The welcome is in front of what the entries are for.
+        let welcome = self
+            .main()
+            .is_some_and(|main| main.first_run.welcome.is_some());
         if let Some(menu_bar) = &self.menu_bar {
             match rules {
-                Some(rules) => menu_bar(true, &rules),
+                Some(rules) => menu_bar(!welcome, &rules),
                 None => menu_bar(false, shortcuts::defaults()),
             }
         }

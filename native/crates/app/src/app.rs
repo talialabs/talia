@@ -929,6 +929,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.hints_due(heard);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
+    changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);

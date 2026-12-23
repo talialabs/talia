@@ -356,6 +356,8 @@ impl Main {
         self.sync_sign_in();
         // The new account's dialog goes with its sign-in.
         self.codex_go_on();
+        // "Set up all" of the welcome goes on to the next one.
+        self.welcome_next_setup();
     }
 
     /// Sends one call about the sign-in. The state comes from the stream alone: an answer can

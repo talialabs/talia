@@ -498,6 +498,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    // The settings, when the welcome sent the user there, lie over the app as ever.
+    if let Some(welcome) = &main.first_run.welcome
+        && main.settings_page().is_none()
+    {
+        let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
+        return (col().w_full().h_full().child(page))
+            .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+            .children(file_tools_view::quit_dialog(app, dark))
+            .children(workflows_view::parting(app, look, cx.window_size()))
+            .children(window_frame_view::quit_hint(app, dark));
+    }
     let width = cx.window_size().0;
     let new = main.new_draft();
     let page = pages_view::view(app, main, dark, width);
