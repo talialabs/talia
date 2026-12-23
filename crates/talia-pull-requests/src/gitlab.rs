@@ -1,21 +1,26 @@
 //! GitLab over `glab` (`GitLabCli.ts`): the login is `glab`'s own. Merge
 //! requests of a branch, and opening one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use regex::Regex;
 use serde_json::Value;
-use talia_git::GitDriver;
+use talia_git::{GitDriver, Invoke};
 use talia_kernel::{CloneUrls, PublishedHead};
 use talia_prims::{Clock, DateTimeUtc};
 
 use crate::github::{HeadPullRequest, State, Wanted};
 use crate::tool::{Tool, Unrun};
+use crate::{discovery, remote};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// `glab auth status`, when asked which host a publish goes to.
+const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
+const STATUS_MAX_BYTES: usize = 8_000;
 /// A job's log is long.
 const LOG_TIMEOUT: Duration = Duration::from_secs(60);
 /// GitLab allows ~1M-character descriptions, and `glab`'s escaping grows them.
@@ -97,6 +102,12 @@ fn host_of(value: &str) -> String {
         .split_once("://")
         .map_or(lower.as_str(), |(_, rest)| rest);
     bare.split('/').next().unwrap_or_default().to_owned()
+}
+
+/// A host as `glab` names one, with a port or without (`HOST_LINE_PATTERN`).
+fn is_host_line(text: &str) -> bool {
+    let pattern = r"(?i)^(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|\[[a-f0-9:.]+\])(?::\d+)?$";
+    Regex::new(pattern).is_ok_and(|pattern| pattern.is_match(text))
 }
 
 /// The host a reference names when it is a URL, port and all, which `glab`
@@ -234,6 +245,60 @@ impl Glab {
         Self { env, git, clock }
     }
 
+    /// The host `glab` takes when nothing names one (`defaultHost`).
+    fn default_host(&self) -> String {
+        let set = self.env.get("GITLAB_HOST").map(String::as_str);
+        let set = set.filter(|host| !host.trim().is_empty());
+        host_of(set.unwrap_or("gitlab.com"))
+    }
+
+    /// The GitLab a repository published from `cwd` would be made on
+    /// (`publishHost`): `glab`'s configured host for a folder without remotes,
+    /// else the one host every remote names, if `glab` names it alone. `None`
+    /// when that cannot be told.
+    pub(crate) async fn publish_host(&self, cwd: &str) -> Option<String> {
+        // Push URLs count too.
+        let args = ["remote", "-v"];
+        let operation = "GitLabSourceControlProvider.publishHost.remotes";
+        let remotes = Invoke::new(operation, Path::new(cwd), args);
+        let remotes = self.git.run(remotes).await.ok()?.stdout;
+        let remotes = talia_prims::js::trim(&remotes);
+        if remotes.is_empty() {
+            let args = ["config", "get", "host"];
+            let printed = self.run(cwd, &args, None).await.ok()?;
+            let host = Some(printed.as_str()).filter(|host| !host.is_empty());
+            let host = host.unwrap_or("gitlab.com");
+            return is_host_line(host).then(|| host.to_owned());
+        }
+        let hosts: HashSet<Option<String>> = remotes
+            .lines()
+            .map(|line| remote::remote_host(line.split_whitespace().nth(1).unwrap_or_default()))
+            .collect();
+        if hosts.len() != 1 || hosts.contains(&None) {
+            return None;
+        }
+        let cleared = TOKEN_VARIABLES.map(|name| (name, ""));
+        let tool = Tool {
+            program: "glab",
+            args: ["auth", "status"].map(OsString::from).to_vec(),
+            env: &self.env,
+            set: &cleared,
+            cwd,
+            stdin: None,
+            timeout: STATUS_TIMEOUT,
+            max_bytes: STATUS_MAX_BYTES,
+        };
+        let status = tool.run_cut(self.clock.as_ref()).await.ok()?;
+        if status.stdout_truncated || status.stderr_truncated {
+            return None;
+        }
+        let said = format!("{}\n{}", status.stdout, status.stderr);
+        match discovery::gitlab_hosts(&said).as_slice() {
+            [(host, _)] => Some(host.clone()).filter(|host| hosts.contains(&Some(host.clone()))),
+            _ => None,
+        }
+    }
+
     /// Whether the environment's token would reach another host than its own:
     /// one of those named, else one of the checkout's remotes.
     async fn withholds_token(&self, cwd: &str, named: &[&str]) -> bool {
@@ -245,13 +310,7 @@ impl Glab {
         if !TOKEN_VARIABLES.iter().any(|name| set(name)) {
             return false;
         }
-        let default = self
-            .env
-            .get("GITLAB_HOST")
-            .map(String::as_str)
-            .filter(|host| !host.trim().is_empty())
-            .unwrap_or("gitlab.com");
-        let default = host_of(default);
+        let default = self.default_host();
         if !named.is_empty() {
             return named.iter().any(|host| host_of(host) != default);
         }
@@ -520,11 +579,13 @@ impl Glab {
         Ok(non_empty(&project["default_branch"]).map(str::to_owned))
     }
 
-    /// Makes a project at `path`, in the group it names when it names one
-    /// (`createRepository`). Answers the path GitLab gave it.
+    /// Makes a project at `path` on `host`, in the group it names when it
+    /// names one (`createRepository`). Every call is told the host. Answers
+    /// the path GitLab gave it.
     pub(crate) async fn create_repository(
         &self,
         cwd: &str,
+        host: &str,
         path: &str,
         visibility: &str,
     ) -> Result<(String, CloneUrls), GlabError> {
@@ -536,7 +597,17 @@ impl Glab {
         let Some((name, groups)) = parts.split_last() else {
             return Err(GlabError::Failed);
         };
-        let mut args = vec!["api", "--method", "POST", "projects"];
+        // `glab` rejects ports and IPv6 in `--hostname` and takes them in
+        // `GITLAB_HOST`.
+        let in_environment = host.contains(':');
+        let set = in_environment.then_some(host);
+        // The default host named is no other host: the checkout's remotes
+        // still decide whether the environment's token goes along.
+        let named = Some(host).filter(|host| *host != self.default_host());
+        let api: &[&str] = match in_environment {
+            true => &["api"],
+            false => &["api", "--hostname", host],
+        };
         let fields = [
             format!("path={name}"),
             format!("name={name}"),
@@ -545,14 +616,18 @@ impl Glab {
         let mut namespace = None;
         if !groups.is_empty() {
             let group = format!("namespaces/{}", encoded(&groups.join("/")));
-            let found = self.json(cwd, &["api", &group]).await?;
+            let args = [api, &[group.as_str()]].concat();
+            let printed = self.spawn(cwd, set, named, &args, None).await?;
+            let found: Value = serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)?;
             let id = found["id"].as_i64().ok_or(GlabError::Unreadable)?;
             namespace = Some(format!("namespace_id={id}"));
         }
+        let mut args = [api, &["--method", "POST", "projects"]].concat();
         for field in fields.iter().chain(&namespace) {
             args.extend(["--raw-field", field.as_str()]);
         }
-        cloned_from(&self.json(cwd, &args).await?)
+        let printed = self.spawn(cwd, set, named, &args, None).await?;
+        cloned_from(&serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)?)
     }
 
     /// Opens a merge request (`createMergeRequest`). The description goes in

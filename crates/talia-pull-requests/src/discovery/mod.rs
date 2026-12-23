@@ -7,6 +7,7 @@ mod parse;
 mod probe;
 
 pub use claim::Claims;
+pub(crate) use parse::gitlab_hosts;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

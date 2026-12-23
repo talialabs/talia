@@ -18,6 +18,8 @@ use crate::repository;
 const UNFINISHED: &str = "The source control operation could not be completed.";
 const UNCONFIRMED: &str =
     "The GitLab destination could not be confirmed. Reopen the publish dialog and try again.";
+const UNNAMED: &str = "Which GitLab this would be published to could not be told, so nothing was \
+     created. Create the project on the one you mean, then add it as a remote.";
 const NOT_BUILT: &str = "Publishing to this provider is not built yet. Create the repository on \
      it, then add it as a remote.";
 
@@ -44,12 +46,16 @@ impl Repositories {
         let created = match provider {
             "github" => self.create_repository(text("repository"), private).await,
             "gitlab" => {
-                // talia names no host to publish to (`publishHost`), so the one
-                // a client expects cannot be confirmed.
-                if !text("expectedHost").is_empty() {
+                // Nothing is made on a GitLab the dialog did not name. Upstream
+                // leaves the choice to `glab` then.
+                let expected = text("expectedHost");
+                if expected.is_empty() {
+                    return Err(failed(UNNAMED));
+                }
+                if self.gitlab_host(cwd).await.as_deref() != Some(expected) {
                     return Err(failed(UNCONFIRMED));
                 }
-                self.create_project(cwd, text("repository"), text("visibility"))
+                self.create_project(cwd, expected, text("repository"), text("visibility"))
                     .await
             }
             _ => return Err(failed(NOT_BUILT)),
@@ -138,11 +144,33 @@ impl Repositories {
         }
     }
 
+    /// `publishHost`: the host the publish dialog names. Only GitLab's depends
+    /// on the checkout; the others have a fixed one.
+    pub async fn publish_host(&self, input: &Value) -> Value {
+        let cwd = Path::new(input["cwd"].as_str().unwrap_or_default());
+        let host = match input["provider"].as_str() {
+            Some("gitlab") => self.gitlab_host(cwd).await,
+            _ => None,
+        };
+        json!({ "host": host })
+    }
+
+    async fn gitlab_host(&self, cwd: &Path) -> Option<String> {
+        let glab = self.glab.as_ref()?;
+        glab.publish_host(&cwd.to_string_lossy()).await
+    }
+
     /// GitLab's `createRepository`.
-    async fn create_project(&self, cwd: &Path, asked: &str, visibility: &str) -> Option<Created> {
+    async fn create_project(
+        &self,
+        cwd: &Path,
+        host: &str,
+        asked: &str,
+        visibility: &str,
+    ) -> Option<Created> {
         let glab = self.glab.as_ref()?;
         let cwd = cwd.to_string_lossy();
-        let made = glab.create_repository(&cwd, asked, visibility).await;
+        let made = glab.create_repository(&cwd, host, asked, visibility).await;
         let (name_with_owner, urls) = made.ok()?;
         Some(Created {
             name_with_owner,
