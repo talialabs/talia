@@ -1061,8 +1061,7 @@ fn pairing_again_keeps_a_definition_being_written() {
     until(&mut runtime, "the form", shows("link"));
     runtime.click("link");
     enter(&mut runtime, &second);
-    until(&mut runtime, "the server again", shows("open-workflows"));
-    runtime.click("open-workflows");
+    // The page's tab is there again.
     until(&mut runtime, "the draft", shows("definition-editor"));
     assert_eq!(draft(&runtime), written);
     drop(runtime);
@@ -1290,4 +1289,58 @@ fn a_kind_that_no_question_has_any_more_says_what_it_hides() {
     assert!(calls(&runtime, "workflows.answer").is_empty());
     click(&mut runtime, "workflows-show-all");
     assert!(runtime.find("workflow-choice-Ship").is_some());
+}
+
+fn about_calls(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+    calls(runtime, "workflows.about")
+}
+
+#[test]
+fn an_issues_page_asks_for_the_runs_about_it_and_a_press_opens_one() {
+    let mut runtime = scene("issue-runs");
+    let words = said(&runtime);
+    for wanted in [
+        "Workflow runs",
+        "Release 2.4 of the foghorn",
+        "Ship 2.4 of the foghorn?",
+        "Needs you",
+        "Ship the lamp catalogue",
+    ] {
+        assert!(words.contains(wanted), "{wanted} not in {words}");
+    }
+    let (_, item) = about_calls(&runtime).pop().expect("asked");
+    assert!(item["subject"].is_string(), "{item}");
+    assert_eq!(item["issue"]["tracker"], "github", "{item}");
+    assert_eq!(item["issue"]["scope"], "Harbour/Lighthouse");
+
+    // A run the list does not hold is opened all the same, from what is read of it.
+    click(&mut runtime, "workflow-about:env-desk:r-release");
+    assert_eq!(main_of(&runtime).page(), Some(Page::Workflows));
+    told(&mut runtime, {
+        let mut list = list();
+        list["runs"].as_array_mut().expect("runs").remove(1);
+        list["questions"] = json!([]);
+        list
+    });
+    let (number, asked) = reads(&runtime).pop().expect("read");
+    assert_eq!(asked, "r-release");
+    answered(&mut runtime, number, release());
+    assert!(said(&runtime).contains("Release 2.4 of the foghorn"));
+    assert!(runtime.find("workflow-step:ship").is_some());
+}
+
+#[test]
+fn a_pull_requests_page_asks_for_its_runs_and_shows_nothing_while_there_are_none() {
+    let mut runtime = scene("pull-runs");
+    assert!(said(&runtime).contains("Workflow runs"));
+    let (number, item) = about_calls(&runtime).pop().expect("asked");
+    assert!(item["pullRequest"]["number"].is_u64(), "{item}");
+    assert!(item["pullRequest"]["host"].is_string(), "{item}");
+    answered(&mut runtime, number, json!({"runs": [], "questions": []}));
+    assert!(!said(&runtime).contains("Workflow runs"));
+    // A refusal leaves what was said before.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_runs_about(&item, &talia_native::workflows_scenes::about_runs());
+    settle(&mut runtime);
+    assert!(said(&runtime).contains("Workflow runs"));
 }

@@ -1,9 +1,7 @@
 //! How a failed command is told: `UserFacingErrors.ts` and the error of
-//! `dispatchCommand`.
-//!
-//! Upstream also replaces an SQLite error by advice, and a provider's missing
-//! capability by a sentence. Those belong to the errors of `talia-store` and
-//! `talia-rules`; here their own message is shown.
+//! `dispatchCommand`. Which sentence of an error and its causes a person reads
+//! is `talia_rules::user_facing_error`, for this answer, the receipt of a
+//! refusal and the agents' tools alike.
 
 use std::error::Error;
 
@@ -11,33 +9,14 @@ use serde_json::{Map, Value, json};
 use talia_contracts::CommandId;
 use talia_kernel::{Cause, DispatchError, ReadError};
 use talia_model::Command;
-use talia_prims::js;
 
 use crate::gate::NotAccepting;
 use crate::policy;
 
-const GENERIC_PREFIXES: [&str; 3] = [
-    "Failed to dispatch orchestration V2 command",
-    "Failed to dispatch orchestration command ",
-    "Provider adapter failed while dispatching orchestration command ",
-];
+/// What a failure without a sentence of its own is told as.
+const FAILED: &str = "Failed to dispatch orchestration V2 command";
 
-/// The most specific sentence of an error and its causes, or `None` when all of
-/// them are generic (`userFacingDispatchErrorMessage`).
-pub fn user_facing(error: &(dyn Error + 'static)) -> Option<String> {
-    let mut told: Vec<String> = Vec::new();
-    let mut next = Some(error);
-    while let Some(error) = next {
-        next = error.source();
-        let text = error.to_string();
-        let text = js::trim(&text);
-        let generic = GENERIC_PREFIXES.iter().any(|p| text.starts_with(p));
-        if !text.is_empty() && !generic && !told.iter().any(|earlier| earlier == text) {
-            told.push(text.to_owned());
-        }
-    }
-    told.pop()
-}
+pub use talia_rules::user_facing_error as user_facing;
 
 /// What a handler refused, as upstream's decision fails: its `Rejected` exists
 /// there only for commands with files. A refusal before the locks keeps it.
@@ -63,7 +42,7 @@ pub fn wire(command_id: &CommandId, command_type: &str, error: &(dyn Error + 'st
     wire.insert("_tag".into(), json!("OrchestrationV2DispatchCommandError"));
     wire.insert("commandId".into(), json!(command_id));
     wire.insert("commandType".into(), json!(command_type));
-    let message = detail.as_deref().unwrap_or(GENERIC_PREFIXES[0]);
+    let message = detail.as_deref().unwrap_or(FAILED);
     wire.insert("message".into(), json!(message));
     if let Some(detail) = &detail {
         wire.insert("detail".into(), json!(detail));

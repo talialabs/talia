@@ -14,15 +14,17 @@ use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::lenient;
 use crate::time::millis;
 
-pub const DIFF: &str = "pullRequests.diff";
+/// The one read of a pull request that the socket does not have: a patch is large.
+pub const DIFF: &str = "/api/pull-requests/diff";
 pub const FILES_VIEWED: &str = "pullRequests.filesViewed";
 pub const SET_FILES_VIEWED: &str = "pullRequests.setFilesViewed";
 /// `MAX_FILES_VIEWED_PRESSES`.
 pub const PRESSES: usize = 500;
 
-/// What `pullRequests.diff` answers: one page of the diff.
+/// What [`DIFF`] answers: one page of the diff (`PullRequestDiffResult`).
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Page {
@@ -30,7 +32,9 @@ pub struct Page {
     /// Something within this page was left out.
     pub truncated: bool,
     pub next_cursor: Option<String>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub omitted_file_stats: Vec<Omitted>,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub withheld_files_readable: bool,
 }
 
@@ -43,7 +47,7 @@ pub struct Omitted {
     pub deletions: u64,
 }
 
-/// The payload of `pullRequests.diff`.
+/// The payload of [`DIFF`] (`PullRequestDiffInput`).
 #[must_use]
 pub fn diff_payload(
     reference: &Value,
@@ -74,7 +78,7 @@ pub struct Commit {
 #[must_use]
 pub fn commits(provider: &str, activity: &Value) -> Vec<Commit> {
     let mut commits: Vec<Commit> = { activity.get("commits") }
-        .and_then(|commits| Vec::deserialize(commits).ok())
+        .and_then(|commits| lenient::rows(commits).ok())
         .unwrap_or_default();
     if provider == "github" {
         commits.reverse();
@@ -395,7 +399,7 @@ impl Viewed {
         }
         let Some(files) = answer
             .get("files")
-            .and_then(|files| Vec::<File>::deserialize(files).ok())
+            .and_then(|files| lenient::rows::<_, File>(files).ok())
         else {
             return false;
         };

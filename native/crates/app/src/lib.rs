@@ -65,6 +65,7 @@ pub mod composer;
 mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
+mod device_settings_clouds_view;
 mod device_settings_scenes;
 mod device_settings_view;
 mod devices_fold_view;
@@ -99,6 +100,8 @@ mod find_scenes;
 pub mod find_view;
 mod first_run_scenes;
 mod first_run_view;
+mod folders_scenes;
+mod folders_view;
 mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
@@ -170,6 +173,7 @@ mod pasted_view;
 pub mod pdf;
 pub mod pdf_scenes;
 mod pdf_view;
+mod pin_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
@@ -249,6 +253,7 @@ mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;
 mod starts_view;
+mod strip_view;
 pub mod subagent;
 mod subagent_scenes;
 pub mod surfaces;
@@ -523,6 +528,8 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
                 let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
+                    } else if let Some(page) = pages_view::view(app, main, dark, wide) {
+                        page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark)
                     } else if let Some(draft) = main.new_draft() {
@@ -638,21 +645,20 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .children(window_frame_view::quit_hint(app, dark));
     }
     let width = cx.window_size().0;
+    main.drawn_in(width);
     let new = main.new_draft();
-    let page = pages_view::view(app, main, dark, width);
     let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
     // Side by side, a thread shows what the card has at its message field.
     let alone = main.panes().len() == 1;
     let offered = alone && main.held().is_none() && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
-    let thread = page.unwrap_or_else(|| {
-        let taken = if details { panel::WIDTH } else { 0.0 };
-        let room = width - sidebar::width(main, width) - taken;
-        panes(app, main, dark, details, room)
-    });
+    let taken = if details { panel::WIDTH } else { 0.0 };
+    let room = width - sidebar::width(main, width) - taken;
+    let thread = panes(app, main, dark, details, room);
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_groups_view::menus(app, main, dark, &mut menus);
+    folders_view::menus(app, main, dark, &mut menus);
     // The menus of the pages, whose presses are of the pane each belongs to.
     for pane in main.panes() {
         let mut browser = Vec::new();

@@ -98,6 +98,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
+    crate::folders_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
     crate::drag_scenes::ALL,
@@ -213,6 +214,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("accounts-dark", |app| sign_in_scenes::accounts(app, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
+    ("issue-runs", |app| workflows_scenes::issue_runs(app, false)),
+    ("pull-runs", |app| workflows_scenes::pull_runs(app, false)),
     ("workflows", |app| {
         workflows_scenes::page(app, false, Some(("r-ship", workflows_scenes::ship())));
     }),
@@ -288,6 +291,7 @@ const FIRST: &[(&str, Scene)] = &[
         dictation_scenes::settings(app, true)
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
+    ("voice-cleanup", |app| dictation_scenes::cleanup(app, false)),
     ("speech-models", |app| dictation_scenes::models(app, false)),
     ("dictate-comment", |app| {
         dictation_scenes::comment(app, false)
@@ -387,6 +391,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-thread", |app| links_scenes::thread(app, true)),
     ("links-details", |app| links_scenes::folded(app, false)),
     ("links-math", |app| links_scenes::math(app, false)),
+    ("links-paths", |app| links_scenes::paths(app, false)),
+    ("links-paths-dark", |app| links_scenes::paths(app, true)),
     ("links-forges", |app| links_scenes::forges(app, false)),
     ("links-forges-dark", |app| links_scenes::forges(app, true)),
     ("links-menu", |app| {
@@ -503,6 +509,10 @@ const FIRST: &[(&str, Scene)] = &[
         code_blocks_scenes::unwrapped(app, true)
     }),
     ("links", |app| code_blocks_scenes::links(app, false)),
+    ("footnotes", |app| code_blocks_scenes::footnotes(app, false)),
+    ("footnotes-dark", |app| {
+        code_blocks_scenes::footnotes(app, true)
+    }),
     ("diagram", |app| {
         code_blocks_scenes::diagram(app, false, false)
     }),
@@ -577,6 +587,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
+    }),
+    ("events-markdown", |app| events_scenes::markdown(app, false)),
+    ("events-markdown-dark", |app| {
+        events_scenes::markdown(app, true)
     }),
     ("events", |app| events_scenes::happened(app, false)),
     ("events-dark", |app| events_scenes::happened(app, true)),
@@ -715,6 +729,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-long", |app| diff(app, false, diff_scenes::long)),
+    ("diff-long-dark", |app| diff(app, true, diff_scenes::long)),
+    ("diff-long-split", |app| {
+        diff(app, false, diff_scenes::long_split)
+    }),
+    ("diff-long-split-dark", |app| {
+        diff(app, true, diff_scenes::long_split)
+    }),
     ("diff-comment", |app| {
         diff(app, false, diff_scenes::commented)
     }),
@@ -1162,6 +1184,7 @@ fn shell(first: ThreadState) -> ShellView {
             tracks_folders: false,
             pinned: false,
             archived: false,
+            created_at: String::new(),
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

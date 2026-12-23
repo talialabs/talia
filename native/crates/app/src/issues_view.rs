@@ -14,13 +14,14 @@ use talia_native_client::issues::{
 use talia_native_client::reactions::{self, Reaction};
 
 use crate::app::issues::{self as state, Dropdown, IssueViews, Opened, Rewriting, Sub, Wording};
+use crate::app::pages::Page;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issue_links_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::pages_view::{self, Beside};
 use crate::pane_view;
 use crate::saved_views_view;
-use crate::sidebar;
 
 /// The key of the search field.
 pub const SEARCH: &str = "issue-search";
@@ -30,8 +31,6 @@ pub const COMMENT: &str = "issue-comment-field";
 const TYPING: rune::WakeKey = rune::WakeKey::new(60);
 /// Wakes it when trackers are to be asked for people.
 const PICKING: rune::WakeKey = rune::WakeKey::new(61);
-/// The narrowest room that holds the list and an issue beside it.
-const SPLIT: f32 = 720.0;
 /// The widest the list is.
 const LIST: f32 = 1000.0;
 /// The key of the line with an issue's labels and assignees.
@@ -272,128 +271,46 @@ fn head(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.muted))
 }
 
-pub(crate) fn tab(look: &Look, words: String, sign: &'static Icon) -> El {
-    row()
-        .h(36.0)
-        .px(12.0)
-        .gap(7.0)
-        .items_center()
-        .corners([9.0, 9.0, 0.0, 0.0])
-        .fill(look.panel)
-        .child(icon(sign, 14.0).color(look.muted))
-        .child(text(words).font(SMALL_MEDIUM).color(look.text))
-}
-
-/// The page, in the thread's place.
-pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
+/// The page in its pane, which is `wide` points across.
+pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
-    let list = col()
-        .key("issues-column")
+    let list = [Some(controls(look, main)), page_notice(look, main)];
+    let list = list.into_iter().flatten().chain([col()
+        .key("issue-list")
+        .w_full()
         .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .child(
-            row().h(44.0).items_end().window_drag().child(
-                tab(look, "Issues".to_owned(), &icons::CIRCLE_DOT)
-                    .role("heading")
-                    .key("tab"),
-            ),
-        )
+        .min_h(0.0)
+        .items_center()
+        .scroll(scrolls())
         .child(
             col()
-                .key("panel")
-                .role("main")
-                .label("Issues")
-                .grow(1.0)
-                .min_h(0.0)
-                .corners([0.0, 12.0, 12.0, 12.0])
-                .fill(look.panel)
-                .clip_rounded(12.0)
-                .items_center()
-                .child(controls(look, main))
-                .children(page_notice(look, main))
-                .child(
-                    col()
-                        .key("issue-list")
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(0.0)
-                        .items_center()
-                        .scroll(scrolls())
-                        .child(
-                            col()
-                                .w_full()
-                                .max_w(LIST)
-                                .px(20.0)
-                                .pb(24.0)
-                                .children(listed(look, main, app.now)),
-                        ),
-                ),
-        );
-    let selected = main
-        .issues
-        .selected()
-        .filter(|id| main.issues.opened(id).is_some());
-    let narrow = window - sidebar::width(main, window) < SPLIT;
-    let beside = selected.map(|id| {
-        let key = main
-            .issues
-            .opened(id)
-            .and_then(|opened| {
-                let detail = opened.detail.as_ref().map(|detail| &detail.entry);
-                detail.or(opened.seed.as_ref())
-            })
-            .map_or_else(String::new, |entry| entry.display_key.clone());
-        let close = if narrow {
-            tool(look, "issue-close", &icons::CHEVRON_LEFT, "Back to issues").mr(6.0)
-        } else {
-            tool(look, "issue-close", &icons::CLOSE, "Close issue").ml(6.0)
-        };
-        let close = close
-            .mb(4.0)
-            .on_press(|app: &mut App| act(app, Main::close_issue));
-        let (before, after) = if narrow {
-            (Some(close), None)
-        } else {
-            (None, Some(close))
-        };
-        let column = if narrow {
-            col().grow(1.0).min_w(0.0)
-        } else {
-            col().w_frac(0.45).min_w(360.0).pl(8.0)
-        };
-        column
-            .key("issues-beside")
-            .h_full()
-            .child(
-                row()
-                    .h(44.0)
-                    .items_end()
-                    .window_drag()
-                    .children(before)
-                    .child(tab(look, key, &icons::CIRCLE_DOT))
-                    .children(after),
-            )
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .corners([0.0, 12.0, 12.0, 12.0])
-                    .fill(look.panel)
-                    .clip_rounded(12.0)
-                    .child(issue(app, main, dark, id, false)),
-            )
+                .w_full()
+                .max_w(LIST)
+                .px(20.0)
+                .pb(24.0)
+                .children(listed(look, main, app.now)),
+        )]);
+    let beside = main.issues.selected().and_then(|id| {
+        let opened = main.issues.opened(id)?;
+        let detail = opened.detail.as_ref().map(|detail| &detail.entry);
+        let entry = detail.or(opened.seed.as_ref());
+        Some(Beside {
+            key: "issues-beside",
+            title: entry.map_or_else(String::new, |entry| entry.display_key.clone()),
+            close: ("issue-close", "Back to issues", "Close issue"),
+            on_close: Main::close_issue,
+            shown: issue(app, main, dark, id, false),
+        })
     });
-    let mut page = row()
-        .key("issues-page")
-        .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .pr(8.0)
-        .pb(8.0)
-        // In a narrow window the issue stands alone.
-        .children((!narrow || beside.is_none()).then_some(list))
-        .children(beside);
+    let mut page = pages_view::with_beside(
+        app,
+        main,
+        dark,
+        wide,
+        ("issues-page", "issues-column", Page::Issues),
+        list,
+        beside,
+    );
     match main.issues.menu() {
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
         Some(Dropdown::Filters) => page = page.children(filters(look, main)),
@@ -1345,7 +1262,7 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
         .label(format!("Issue {}", detail.entry.display_key))
         .grow(1.0)
         .min_h(0.0)
-        .child(header(look, main, id, opened, detail, beside, app.now))
+        .child(header(app, look, main, id, opened, detail, beside))
         // Outside what scrolls, so a refusal is seen from wherever the text is read.
         .children(problems(look, opened))
         .child(
@@ -1439,14 +1356,15 @@ fn unread(look: &Look, id: &str, opened: &Opened) -> El {
 }
 
 fn header(
+    app: &App,
     look: &Look,
     main: &Main,
     id: &str,
     opened: &Opened,
     detail: &Detail,
     beside: bool,
-    now: i64,
 ) -> El {
+    let now = app.now;
     let entry = &detail.entry;
     let (sign, color) = state_sign(look, &entry.state);
     let url = entry.url.clone();
@@ -1560,7 +1478,20 @@ fn header(
                 .child(dropper(main, "issue-actions", more, Dropdown::Actions)),
         )
         .child(heading(look, id, opened, detail, &entry.title))
-        .child(dates)
+        .child(
+            col()
+                .child(dates)
+                .child(crate::workflows_view::about::section(
+                    app,
+                    main,
+                    look,
+                    talia_native_client::workflows::about::issue(
+                        &opened.reference,
+                        &entry.url,
+                        &entry.host,
+                    ),
+                )),
+        )
 }
 
 fn problems(look: &Look, opened: &Opened) -> Option<El> {

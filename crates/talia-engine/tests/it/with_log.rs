@@ -7,7 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::json;
 use talia_app::{App, Feature, Need, Registry};
-use talia_engine::EngineFeature;
+use talia_engine::{EngineFeature, text};
 use talia_kernel::testing::{FakeReads, UpsertOverlay, env};
 use talia_kernel::*;
 use talia_log::LogFeature;
@@ -157,6 +157,7 @@ struct Server {
     dispatcher: Arc<dyn Dispatcher>,
     outbox: Arc<dyn Outbox>,
     stop: CancellationToken,
+    store: Arc<Store>,
     _directory: TempDir,
 }
 
@@ -166,7 +167,10 @@ impl Server {
         let options = Options::new(StateDir::new(directory.path()));
         let store = Arc::new(Store::open(options).await.expect("opens"));
         let probe = Probe(Mutex::default());
-        let rest = Rest { store, setup };
+        let rest = Rest {
+            store: store.clone(),
+            setup,
+        };
         let app = talia_app::assemble(&[&LogFeature, &EngineFeature, &rest, &probe]);
         let app = app.expect("the features fit");
         let (dispatcher, outbox) = probe.0.lock().expect("probe").take().expect("registered");
@@ -179,6 +183,7 @@ impl Server {
             dispatcher: dispatcher.get().clone(),
             outbox: outbox.get().clone(),
             stop,
+            store,
             _directory: directory,
         }
     }
@@ -245,5 +250,44 @@ async fn a_command_that_may_change_nothing_is_stored() {
             assert!(done.events.is_empty());
         }
     }
+    server.stop().await;
+}
+
+/// A real refusal: the database may not grow, which SQLite calls full.
+#[tokio::test]
+async fn a_full_database_is_told_as_upstream_tells_it() {
+    let server = Server::start(Box::new(|app| {
+        app.command(
+            "thread.archive",
+            handler(|cx, command| {
+                let thread_id = command.thread_id().clone();
+                let title = "x".repeat(4 << 20);
+                let created = thread(thread_id.as_str(), json!({ "title": title }));
+                cx.emit(EventDraft::new(
+                    thread_id,
+                    cx.now(),
+                    EventBody::ThreadCreated(Box::new(created)),
+                ));
+                Box::pin(async { Ok(()) })
+            }),
+        );
+    }))
+    .await;
+    // Not below what it has: it cannot take a page more.
+    let limit = server.store.exclusive(|conn| {
+        conn.query_row("PRAGMA max_page_count = 1", [], |row| row.get::<_, i64>(0))
+            .map_err(talia_store::Error::from)
+    });
+    assert!(limit.await.expect("limited") > 1);
+
+    let error = server.dispatch(archive("c1", "t")).await.expect_err("full");
+    let full = "The T3 Code server could not save this change because its database or disk is \
+                full (SQLITE_FULL). Free space on the machine running the server, then retry. If \
+                space is available, check the server logs for a database size limit.";
+    let sent = text::wire(&talia_kernel::testing::id("c1"), "thread.archive", &error);
+    assert_eq!(
+        (sent["message"].as_str(), sent["detail"].as_str()),
+        (Some(full), Some(full))
+    );
     server.stop().await;
 }

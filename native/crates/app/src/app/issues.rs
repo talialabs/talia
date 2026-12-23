@@ -797,6 +797,7 @@ impl Main {
         self.issues.selected = Some(id.clone());
         self.close_issue_menu();
         self.load_issue(&id, false);
+        self.note_page(Page::Issues);
     }
 
     /// Takes the issue beside the list away.
@@ -804,6 +805,13 @@ impl Main {
         self.stop_writing();
         self.issues.selected = None;
         self.close_issue_menu();
+        self.note_page(Page::Issues);
+    }
+
+    /// The page's tab names this one, or none. Nothing is read yet.
+    pub(super) fn hold_chosen_issue(&mut self, issue: Option<Reference>) {
+        self.stop_writing();
+        self.issues.selected = issue.map(|issue| self.hold_issue(issue, String::new()));
     }
 
     /// Opens the issue a link of a message names, in the panel beside the thread.
@@ -840,7 +848,11 @@ impl Main {
     /// The issues page, with this one beside the list.
     pub(super) fn show_issue_page(&mut self, reference: Reference, url: String) {
         self.open_page(Page::Issues);
-        self.issues.selected = Some(self.read_named_issue(reference, url));
+        self.in_page(Page::Issues, |main| {
+            main.stop_writing();
+            main.issues.selected = Some(main.read_named_issue(reference, url));
+            main.note_page(Page::Issues);
+        });
     }
 
     fn hold_issue(&mut self, reference: Reference, url: String) -> String {
@@ -1209,14 +1221,9 @@ impl Main {
     /// Says why a write to an issue was refused: with its text, and where the person is when
     /// that is not open.
     fn issue_refused(&mut self, id: &str, words: String) {
-        let shown = match self.page() {
-            Some(Page::Issues) => self.issues.selected() == Some(id),
-            Some(_) => false,
-            None => {
-                let is_it = |main: &Self| matches!(main.surface(), Some(Surface::Issue { id: beside, .. }) if beside == id);
-                self.of_all_panes(is_it).contains(&true)
-            }
-        };
+        let beside = |main: &Self| matches!(main.surface(), Some(Surface::Issue { id: beside, .. }) if beside == id);
+        let on_page = self.shows_page(Page::Issues) && self.issues.selected() == Some(id);
+        let shown = !self.covers_panes() && (on_page || self.of_all_panes(beside).contains(&true));
         let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
         };
@@ -1276,6 +1283,12 @@ impl Main {
     #[must_use]
     pub fn linked_issues(&self) -> &[Link] {
         self.thread_row().map_or(&[], |row| &row.issues)
+    }
+
+    /// The linked issues are read again: what failed without a connection, and what changed
+    /// meanwhile.
+    pub(super) fn forget_linked_issues(&mut self) {
+        self.issues.read_links.clear();
     }
 
     /// The details card shows where each linked issue stands: what is not here yet is read.

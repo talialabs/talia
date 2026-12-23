@@ -1874,3 +1874,84 @@ fn a_cleanup_can_be_skipped_from_another_thread() {
         Some("Start voice input")
     );
 }
+
+#[test]
+fn a_model_of_its_own_for_cleanup_is_a_setting_of_the_server() {
+    let key = "speechPostProcessingModelSelection";
+    let switch = "own-speech-post-processing-model";
+    // A connection that may not change settings shows the switch and takes no press.
+    for may in [false, true] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let (mut runtime, _) = ready_in(Store::new(folder.path().to_owned()));
+        runtime.update(|app, _| {
+            app.choose_voice_device(VoiceDevice::switch_cleanup);
+            let main = app.main_mut().expect("the main screen");
+            main.open_settings(Page::Voice);
+        });
+        settle(&mut runtime);
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let scopes: &[&str] = if may { &["settings:write"] } else { &[] };
+            talia_native::usage_scenes::session_with(main, scopes);
+        });
+        settle(&mut runtime);
+        runtime.update(|_, tx| tx.scroll_center(switch.to_owned()));
+        settle(&mut runtime);
+        let before = actions(&runtime).len();
+        click(&mut runtime, switch);
+        if may {
+            let patch = changed(&runtime).1;
+            assert!(patch[key]["model"].is_string(), "{patch}");
+        } else {
+            assert_eq!(actions(&runtime).len(), before);
+        }
+    }
+}
+
+#[test]
+fn every_look_for_microphones_says_what_came_of_it() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let host = host_with(Store::new(folder.path().to_owned()), || NOW.with(Cell::get));
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    dictation_scenes::ready(&mut runtime.state, false);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    let said = |runtime: &Runtime<App>| label(runtime, "microphone-looked").unwrap_or_default();
+
+    // Without a way to look the button is off and says why.
+    assert!(said(&runtime).contains("no list of microphones"));
+    let elements = runtime.elements();
+    let button = { elements.into_iter() }
+        .find(|element| element.key.as_deref() == Some("microphone-refresh"))
+        .expect("the button");
+    assert!(button.disabled && button.help.is_some());
+
+    let found = Rc::new(RefCell::new(Vec::new()));
+    let listed = found.clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let list = Rc::new(move || listed.borrow().clone());
+    main.dictation.set_microphones(list, VoiceDevice::default());
+    click(&mut runtime, "microphone-refresh");
+    let first = said(&runtime);
+    assert!(
+        first.starts_with("No microphone found · looked at "),
+        "{first}"
+    );
+
+    // A second look, with nothing new, is seen too.
+    NOW.with(|now| now.set(now.get() + 1_000));
+    click(&mut runtime, "microphone-refresh");
+    let second = said(&runtime);
+    assert!(second.starts_with("No microphone found · "), "{second}");
+    assert_ne!(first, second);
+
+    found.borrow_mut().push(ChosenMicrophone {
+        id: "head".to_owned(),
+        name: "Headset".to_owned(),
+    });
+    click(&mut runtime, "microphone-refresh");
+    assert!(said(&runtime).starts_with("Found Headset · "));
+    click(&mut runtime, "microphone-refresh");
+    assert!(said(&runtime).starts_with("No other microphone found · "));
+}

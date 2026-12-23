@@ -75,7 +75,7 @@ pub fn listed(answer: &Value, folder: &str) -> Vec<Entry> {
 }
 
 /// As much of a query as the server takes.
-fn cut(query: &str) -> String {
+pub(crate) fn cut(query: &str) -> String {
     let mut units = 0;
     query
         .chars()
