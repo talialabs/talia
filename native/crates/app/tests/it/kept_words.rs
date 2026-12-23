@@ -96,3 +96,19 @@ fn a_message_that_comes_back_waits_with_the_thread_while_a_question_has_the_fiel
     assert_eq!(written(&runtime), "Check the lamp");
 }
 
+#[test]
+fn an_open_quote_comment_is_kept_before_a_question_takes_the_field() {
+    let mut runtime = scene("cite-comment");
+    press(&mut runtime, "citation-comment");
+    for letter in ["z", "z"] {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    }
+    settle(&mut runtime);
+    ask(&mut runtime);
+    assert!(runtime.find("citation").is_none());
+    assert_eq!(written(&runtime), "");
+    change(&mut runtime, "limit", resolve);
+    let words = written(&runtime);
+    assert!(words.contains("zz"), "{words}");
+}
+
