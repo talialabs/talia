@@ -33,6 +33,7 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+pub mod links;
 pub mod machines;
 mod message;
 pub mod notices;
@@ -263,6 +264,7 @@ pub struct Main {
     pub pulls: pulls::State,
     pub pull_review: pull_review::State,
     pub issue_links: issue_links::State,
+    pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     pub browser: browser::State,
@@ -658,6 +660,7 @@ impl App {
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(runs)
             .chain(main.advance_at)
+            .chain(main.side_advance_at())
             .chain(background)
             .chain(banners)
             .chain(main.offline_changes_at(self.now))
@@ -816,6 +819,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     if let Some(main) = app.main_mut() {
+        changed |= main.side_advance_due(now);
+    }
+    if let Some(main) = app.main_mut() {
         main.send_due_size(now);
     }
     if let Some(main) = app.main_mut()
@@ -848,6 +854,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= turned;
         if let Some(due) = due {
             tx.wake_at_unix_key(issue_links::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
+        let (turned, due) = main.link_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(links::WAKE, due);
         }
     }
     if let Some(main) = app.main_mut() {
@@ -950,6 +963,7 @@ impl Main {
             pulls: pulls::State::default(),
             pull_review: pull_review::State::default(),
             issue_links: issue_links::State::default(),
+            links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             browser: browser::State::default(),
@@ -1119,6 +1133,7 @@ impl Main {
         self.watch_workspace();
         self.sync_browser();
         self.sync_devices();
+        self.follow_links();
         self.follow_action_form();
         self.settle_moves();
     }
@@ -1181,6 +1196,7 @@ impl Main {
                     ask.responding = false;
                     ask.error = Some(reason.clone());
                 }
+                self.side_not_answered(&request, &reason);
                 if let Some(text) = feedback {
                     self.say_not_sent(&thread, &reason, maybe_arrived);
                     self.put_back(&thread, text);

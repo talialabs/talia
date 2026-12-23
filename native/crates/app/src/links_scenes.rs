@@ -1,0 +1,78 @@
+//! Made-up links in an answer, for pictures and tests.
+
+use std::sync::Arc;
+
+use serde_json::json;
+use talia_native_client::thread::RunStatus;
+
+use crate::app::App;
+use crate::app::links::identity;
+use crate::issues_scenes;
+use crate::scenes::{answer, show, thread_of, user};
+
+pub const PULL: &str = "https://github.com/harbour/lighthouse/pull/44";
+pub const ISSUE: &str = "https://github.com/harbour/lighthouse/issues/41";
+pub const THREAD: &str = "t3-thread://v1/t4";
+
+const SAID: &str = "The lamp's state is written on every change in \
+https://github.com/harbour/lighthouse/pull/44, which closes \
+[#41](https://github.com/harbour/lighthouse/issues/41). The way there is in \
+[old name](t3-thread://v1/t4), the tables are [on the harbour's page](https://example.com/tides) \
+and <t3-thread://v1/nowhere> is what is left of an earlier try.";
+
+/// An answer with a link of each kind.
+pub(crate) fn answered(app: &mut App, dark: bool) {
+    let items = vec![
+        user("ask", "r0", "Where does the lamp fix stand?"),
+        answer("said", "r0", SAID),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    let Some(main) = app.main_mut() else { return };
+    main.origin = "http://harbour.local:3773".into();
+    main.quotes.environment = "environment".into();
+    let config = json!({"environment": {"capabilities": {"issues": true}}});
+    main.configured(&json!({"version": 1, "type": "snapshot", "config": config}));
+    let mut shell = (*main.view.shell).clone();
+    for project in &mut shell.projects {
+        if project.id == "p1" {
+            let project = Arc::make_mut(project);
+            project.repository_identity = Some(identity("github", "github.com/harbour/lighthouse"));
+        }
+    }
+    main.view.shell = Arc::new(shell);
+    main.follow_links_now();
+    issues_scenes::answer(main, "orchestration.getThreadLinkMetadata", Ok(json!({})));
+}
+
+/// The answer with the card of this link open.
+/// `rect` is where the link stands in the picture.
+fn open(app: &mut App, dark: bool, url: &str, rect: [f32; 4]) {
+    answered(app, dark);
+    let now = app.time();
+    let Some(main) = app.main_mut() else { return };
+    if let Some(due) = main.point_link(Some((url, rect)), now) {
+        main.link_card_tick(due);
+    }
+}
+
+pub(crate) fn pull(app: &mut App, dark: bool) {
+    open(app, dark, PULL, [632.0, 146.0, 305.0, 18.0]);
+    let Some(main) = app.main_mut() else { return };
+    let preview = json!({
+        "projectId": "p1", "repository": "harbour/lighthouse", "number": 44,
+        "title": "Keep the lamp's state on disk", "url": PULL,
+        "author": {"login": "juno", "name": "Juno Berg", "avatarUrl": null},
+        "state": "open", "isDraft": false, "createdAt": "2026-12-21T09:00:00.000Z"
+    });
+    issues_scenes::answer(main, "pullRequests.preview", Ok(preview));
+}
+
+pub(crate) fn issue(app: &mut App, dark: bool) {
+    open(app, dark, ISSUE, [354.0, 170.0, 42.0, 18.0]);
+    let Some(main) = app.main_mut() else { return };
+    issues_scenes::answer(main, "issues.detail", Ok(issues_scenes::detail()));
+}
+
+pub(crate) fn thread(app: &mut App, dark: bool) {
+    open(app, dark, THREAD, [534.0, 169.0, 217.0, 18.0]);
+}

@@ -1,7 +1,9 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
-use rune::{El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
+use rune::{
+    El, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text,
+};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
@@ -23,6 +25,17 @@ pub fn focus(tx: &mut Tx) {
     tx.focus_when_shown(FIELD, false);
 }
 
+/// The sign on a chip of a message field, for the links that have one.
+pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
+    if link.starts_with("[Assistant quote](") {
+        Some(&icons::QUOTE)
+    } else if link.contains("](t3-context://v1/thread/") {
+        Some(&icons::MESSAGES)
+    } else {
+        None
+    }
+}
+
 pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
@@ -40,10 +53,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .on_key_preview(key)
         .on_input_selection(typed)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
-        .pill_icon(|link| {
-            link.starts_with("[Assistant quote](")
-                .then_some(&icons::QUOTE)
-        })
+        .pill_icon(pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
         .on_submit(|app: &mut App, tx: &mut Tx| {
