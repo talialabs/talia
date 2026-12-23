@@ -159,6 +159,12 @@ Upstream's writer keeps one of two writes of a thing that wait for it together.
 A scenario where that happens says why in `uncounted`: the state at the end and
 the kinds of events are then compared, not their number (`lib/run/uncounted.mjs`).
 
+A Stop that ends an agent's process has two writers for the end of a command it cuts off:
+the adapter, and the release of the session. A scenario where that happens says why in
+`endedTwice`, by turn item type. One second end is then left out, with the numbers after it
+counted without it, if it is what the release writes: a copy of the open turn item, alone or
+with its node's (`lib/run/twice.mjs`). A third end, or one that says more, is still a difference.
+
 A delegated task's thread is named by chance, so the ids of its runs, nodes and
 provider threads, which are hashes of that name, differ. A scenario with such a
 task says why in `derived`, and those hashes are then paired up like any id
