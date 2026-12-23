@@ -112,6 +112,14 @@ The other commands, each after `~/.local/share/talia-app/talia`:
   belong into `systemctl --user edit talia.service`, which install and uninstall leave alone.
 - `service uninstall` stops talia and removes the service; your data stays.
 
+**For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
+local network and tailnet may connect, sets the service up for it (and installs it if there is none), and
+leaves its other options as they are. `up --lan` and `up --no-lan` do it without the question. Like
+`install` it writes the unit file anew, and says before the restart which lines of yours go. If another
+version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
+restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
+also one that you started by hand, with `--json` for scripts.
+
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.
 
@@ -201,6 +209,10 @@ is enough to report a problem**; the times in the log are UTC.
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
   who connects, not where they came from: behind a router, proxy or tunnel that hands the
   connection on, sign-in is what keeps others out.
+- **A Cloudflare tunnel of your own**, for anywhere: make one at Cloudflare that leads
+  `https://<host>` to `http://127.0.0.1:4773` and nothing else, put its run token in a file, and run
+  `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`
+  says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
 
 ## After an import
 
@@ -300,6 +312,15 @@ them:
 Nothing starts by itself unless you ran `talia service install`. To remove talia, run
 `~/.local/share/talia-app/talia service uninstall` if you did, and delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
 installs of the development tools.)
+
+## Where talia does it differently
+
+- **Pull automatically** leaves a checkout alone where upstream would move it: while a run works
+  there, while a merge, a rebase or `git am` is not finished, when the last fetch failed, and when
+  a new commit would overwrite a file that git ignores there, such as a local `.env`. It
+  fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
+  it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
+  only to what you fetched yourself.
 
 ## What does not work yet
 

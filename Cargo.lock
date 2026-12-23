@@ -3718,7 +3718,9 @@ name = "talia-opencode"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "base64 0.22.1",
+ "futures-util",
  "getrandom 0.4.4",
  "http-body-util",
  "hyper",
@@ -4105,6 +4107,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-provider",
  "thiserror 2.0.21",
  "unicode-segmentation",
  "url",
@@ -4310,6 +4313,7 @@ dependencies = [
  "talia-themes",
  "talia-thread-stream",
  "talia-triage",
+ "talia-tunnel",
  "talia-turn-start",
  "talia-usage",
  "talia-vcs",
@@ -4432,6 +4436,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-provider",
  "talia-rules",
  "talia-store",
  "tempfile",
@@ -4770,6 +4775,30 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "talia-tunnel"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-install",
+ "talia-json",
+ "talia-kernel",
+ "talia-opencode",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",
