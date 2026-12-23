@@ -160,7 +160,7 @@ fn tool(look: &Look, main: &Main, one: &Tool) -> El {
             let fielded = fielded?;
             Some(fields_form(look, main, fielded, form_of(fielded.kind)?))
         });
-    let offered = main.offers(&one.kind).filter(|_| one.provider);
+    let offered = main.host_offered(&one.kind).filter(|_| one.provider);
     let offered = offered.map(|on| offer(look, main, one, on));
     col()
         .key(format!("tool:{}", one.kind))

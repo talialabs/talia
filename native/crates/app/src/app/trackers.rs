@@ -456,7 +456,7 @@ impl Main {
 
     /// Whether the pickers offer this host, once the server has said its settings.
     #[must_use]
-    pub fn offers(&self, kind: &str) -> Option<bool> {
+    pub fn host_offered(&self, kind: &str) -> Option<bool> {
         let settings = self.server_config().settings();
         (!settings.is_null()).then(|| projects::offers(settings, kind))
     }

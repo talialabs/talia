@@ -148,7 +148,10 @@ fn without_a_connection_the_press_fails_beside_the_field() {
 fn bitbuckets_fields_are_sent_once_and_its_removal_names_them() {
     let mut runtime = scene("source-control-fields");
     down(&mut runtime);
-    assert!(says(&runtime, "Saved: Bitbucket API token (mira@example.com)."));
+    assert!(says(
+        &runtime,
+        "Saved: Bitbucket API token (mira@example.com)."
+    ));
     press(&mut runtime, "field:accessToken");
     for letter in SECRET.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
