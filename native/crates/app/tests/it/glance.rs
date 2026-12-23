@@ -150,6 +150,26 @@ fn issues_of_the_drawn_rows_are_asked_for_once() {
     );
 }
 
+#[test]
+fn a_server_that_can_is_asked_for_gitlabs_issues_together() {
+    let mut runtime = scene("marks");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let config = json!({"environment": {"capabilities": {"gitLabIssueSummaries": true}}});
+    main.configured(&json!({"version": 1, "type": "snapshot", "config": config}));
+    for row in &mut Arc::make_mut(&mut main.view.shell).threads {
+        for link in Arc::make_mut(&mut Arc::make_mut(row).issues) {
+            link.tracker = "gitlab".to_owned();
+        }
+    }
+    main.glance_tick(talia_native::scenes::NOW);
+    assert!(asked(&runtime, "issues.detail").is_empty());
+    let read = asked(&runtime, "issues.summaries");
+    assert_eq!(read.len(), 1, "one tracker project, one read");
+    assert_eq!(read[0]["keys"].as_array().map(Vec::len), Some(3));
+    assert_eq!(read[0]["scope"], "keeper/lamp");
+    assert_eq!(read[0]["key"], Value::Null);
+}
+
 const PAINT: &str = "Paint the lantern room before the inspection";
 const ASK: &str = "Ask the harbour master why the night bell rings twice\nand what the log says";
 
@@ -795,4 +815,28 @@ fn a_layout_an_agent_set_is_taken_once_and_an_edit_here_wins_over_it() {
     });
     settle(&mut runtime);
     assert!(layout(&runtime).expect("a layout").is_default());
+}
+
+#[test]
+fn the_card_of_a_row_says_what_its_thread_was_handed_off_from() {
+    let mut runtime = timed();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for row in shell.threads.iter_mut().filter(|row| row.id == "m4") {
+            Arc::make_mut(row).handed_off_from = ["codex".to_owned(), "gone".to_owned()].into();
+        }
+    });
+    settle(&mut runtime);
+    let (x, y) = runtime.find("m4/card").expect("the row");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    pass(&mut runtime, 600);
+    let elements = runtime.elements();
+    let said = elements.iter().filter_map(|one| one.label.as_deref());
+    let said: Vec<&str> = said
+        .filter(|words| words.starts_with("Handed off from "))
+        .collect();
+    assert_eq!(said.len(), 1);
+    assert!(said[0].ends_with(", gone"), "{}", said[0]);
 }
