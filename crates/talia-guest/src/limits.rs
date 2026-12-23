@@ -17,8 +17,9 @@ pub(crate) const ANSWERS: usize = 64;
 pub(crate) const STREAMS: usize = 8;
 /// A message with its files is held in memory until it is stored.
 const MESSAGES: usize = 1;
-/// Answers that are made at the same time; the others wait for their turn. Half
-/// of the database's readers, which the owner shares.
+/// Answers that are made at the same time, of one share and of all together; the
+/// others wait for their turn. Half of the database's readers, which the owner
+/// needs too.
 pub(crate) const TURNS: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -50,8 +51,27 @@ impl Default for Open {
 
 type Shares = HashMap<GuestShareId, Open>;
 
-#[derive(Clone, Default)]
-pub(crate) struct Limits(Arc<Mutex<Shares>>);
+#[derive(Clone)]
+pub(crate) struct Limits {
+    shares: Arc<Mutex<Shares>>,
+    /// The turns of all shares together.
+    turns: Arc<Semaphore>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            shares: Arc::default(),
+            turns: Arc::new(Semaphore::new(TURNS)),
+        }
+    }
+}
+
+/// Leave to make one answer, until it is dropped.
+pub(crate) struct Turn {
+    _of_share: OwnedSemaphorePermit,
+    _of_all: OwnedSemaphorePermit,
+}
 
 /// One place, until it is dropped.
 pub(crate) struct Place {
@@ -62,7 +82,7 @@ pub(crate) struct Place {
 
 impl Limits {
     fn all(&self) -> MutexGuard<'_, Shares> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.shares.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// `None` while the share has all it may have.
@@ -111,10 +131,16 @@ impl Place {
         look(self.limits.all().entry(self.share_id.clone()).or_default())
     }
 
-    /// Waits until the share may make one more answer.
-    pub(crate) async fn turn(&self) -> Option<OwnedSemaphorePermit> {
+    /// Waits until the share may make one more answer. Only [`TURNS`] of a share
+    /// wait among all of them, so a busy one does not keep the others waiting.
+    pub(crate) async fn turn(&self) -> Option<Turn> {
         let turns = self.with(|open| Arc::clone(&open.turns));
-        turns.acquire_owned().await.ok()
+        let of_share = turns.acquire_owned().await.ok()?;
+        let all = Arc::clone(&self.limits.turns);
+        Some(Turn {
+            _of_share: of_share,
+            _of_all: all.acquire_owned().await.ok()?,
+        })
     }
 
     /// What ends the connection the place is for, and whether nobody watches the
@@ -145,6 +171,8 @@ impl Drop for Place {
 
 #[cfg(test)]
 mod tests {
+    use futures_util::FutureExt as _;
+
     use super::*;
 
     #[test]
@@ -164,6 +192,26 @@ mod tests {
         open.push(limits.take(&id("one"), Kind::Stream).expect("its place"));
         drop((open, others));
         assert!(limits.all().is_empty());
+    }
+
+    #[tokio::test]
+    async fn all_shares_together_have_as_many_turns_as_one() {
+        let limits = Limits::default();
+        let place = |name: &str| {
+            let id = GuestShareId::new(name).expect("an id");
+            limits.take(&id, Kind::Answer).expect("a place")
+        };
+        let (one, two) = (place("one"), place("two"));
+        let mut turns = Vec::new();
+        for _ in 0..TURNS {
+            turns.push(one.turn().await);
+        }
+        assert!(two.turn().now_or_never().is_none());
+        // The next turn is the other's, though the busy one waits for more.
+        let mut more = Box::pin(one.turn());
+        assert!((&mut more).now_or_never().is_none());
+        turns.pop();
+        assert!(two.turn().now_or_never().flatten().is_some());
     }
 
     #[test]
