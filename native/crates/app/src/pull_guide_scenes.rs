@@ -15,7 +15,7 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
 fn stops() -> Value {
     json!([
         {"title": "The lamp keeps its state", "summary": "State is written on every change.",
-            "attention": {"kind": "edge-case", "note": "A full disk is not handled."},
+            "attention": {"kind": "risk", "note": "A full disk is not handled."},
             "excerpts": [{"path": "src/lamp.ts", "side": "new", "start": 2, "end": 4,
                 "caption": "The state is read back at the start."}],
             "files": [{"path": "src/lamp.ts"}, {"path": "src/lamp.test.ts", "note": "One new test."}],

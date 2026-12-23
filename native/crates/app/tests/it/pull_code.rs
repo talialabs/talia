@@ -98,7 +98,7 @@ fn a_refused_mark_is_taken_back_and_a_lost_answer_is_not_called_a_failure() {
     refused(
         &mut runtime,
         "pullRequests.setFilesViewed",
-        "PullRequestError",
+        "PullRequestOperationError",
     );
     assert!(!folded(&runtime, "src/lamp.ts"));
     let titles = |runtime: &_| {

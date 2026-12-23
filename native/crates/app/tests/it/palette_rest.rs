@@ -344,7 +344,7 @@ fn restarting_lets_go_of_the_session_and_reads_the_agent_again_once() {
         let Some(&(number, _)) = asked(&runtime, "orchestration.dispatchCommand").last() else {
             break;
         };
-        answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+        answered(&mut runtime, number, Ok(json!({})));
         if !asked(&runtime, "server.refreshProviders").is_empty() {
             break;
         }
@@ -486,7 +486,7 @@ fn a_project_is_pinned_where_the_server_keeps_pins() {
     let (number, payload) = asked(&runtime, "projects.mutate").pop().expect("asked");
     assert_eq!(payload["type"], "project.update");
     assert_eq!(payload["pinned"], true);
-    answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+    answered(&mut runtime, number, Ok(json!({})));
     let mut old = scene("tools");
     chord(&mut old, 'k', false);
     assert_eq!(place(&old, "Pin project"), None);

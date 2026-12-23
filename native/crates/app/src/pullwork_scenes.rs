@@ -76,6 +76,7 @@ pub(crate) fn issues(app: &mut App, dark: bool) {
     let Some(main) = app.main_mut() else { return };
     let link: Option<Link> = serde_json::from_value(json!({
         "tracker": "github", "host": "github.com", "scope": "harbour/lighthouse", "key": "31",
+        "projectId": "p1",
         "url": "https://github.com/harbour/lighthouse/issues/31", "displayKey": "#31",
         "title": "The horn is late after a power cut", "linkedAt": "2026-12-20T08:00:00.000Z",
     }))

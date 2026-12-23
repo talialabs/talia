@@ -126,7 +126,7 @@ fn the_page_says_when_there_is_nothing_or_no_list() {
     click(&mut runtime, "nav-scheduled");
     let number = follows(&runtime)[0];
     let refusal = Refusal {
-        tag: "Unavailable".to_owned(),
+        tag: "ScheduledTaskError".to_owned(),
         text: "The scheduler is off.".to_owned(),
     };
     let news = News::Ended(Some(refusal));
@@ -253,7 +253,7 @@ fn a_list_that_is_no_longer_followed_says_so_over_the_old_one() {
     let mut runtime = shown();
     let number = *follows(&runtime).last().expect("followed");
     let refusal = Refusal {
-        tag: "Unavailable".to_owned(),
+        tag: "ScheduledTaskError".to_owned(),
         text: "The scheduler is off.".to_owned(),
     };
     let news = News::Ended(Some(refusal));

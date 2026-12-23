@@ -199,7 +199,7 @@ fn the_repositories_of_a_task_folder_go_back_where_its_own_snapshot_is_missing()
         .pop()
         .expect("asked");
     assert!(asked["worktreePath"].is_string(), "{asked}");
-    let folder = json!({"taskFolder": {"projectIsWorktree": false}});
+    let folder = json!({"taskFolder": {"root": "/tasks/t1", "projectIsWorktree": false}});
     answer(&mut runtime, number, Ok(folder));
     let words = runtime.elements().into_iter();
     let words = words
@@ -252,7 +252,7 @@ fn a_failure_is_shown_and_the_field_stays_as_it_is() {
     let mut runtime = scene("rewind");
     let (number, _) = rewind_second(&mut runtime);
     let refusal = Refusal {
-        tag: "OrchestrationV2DispatchError".into(),
+        tag: "OrchestrationV2DispatchCommandError".into(),
         text: "File restore requires an isolated worktree.".into(),
     };
     answer(&mut runtime, number, Err(refusal));
@@ -468,7 +468,7 @@ fn attachments_are_in_hand_before_anything_is_thrown_away() {
     answer(
         &mut runtime,
         number,
-        Ok(json!({"relativeUrl": "/assets/a1"})),
+        Ok(json!({"relativeUrl": "/api/assets/a1/a1.png"})),
     );
     arrives(&mut runtime, Err(()));
     assert_eq!(rollbacks(&runtime), []);
@@ -484,7 +484,7 @@ fn attachments_are_in_hand_before_anything_is_thrown_away() {
     answer(
         &mut runtime,
         number,
-        Ok(json!({"relativeUrl": "/assets/a1"})),
+        Ok(json!({"relativeUrl": "/api/assets/a1/a1.png"})),
     );
     assert_eq!(rollbacks(&runtime), []);
     arrives(&mut runtime, Ok(PNG));
@@ -617,7 +617,7 @@ fn a_try_that_was_given_up_still_gives_its_message_back() {
     let (number, _) = rewind_second(&mut runtime);
     assert_eq!(rollbacks(&runtime).len(), 2);
     let busy = Refusal {
-        tag: "OrchestrationV2DispatchError".into(),
+        tag: "OrchestrationV2DispatchCommandError".into(),
         text: "A rollback is under way.".into(),
     };
     answer(&mut runtime, number, Err(busy));
@@ -635,7 +635,11 @@ fn a_try_that_was_given_up_still_gives_its_message_back() {
     };
     ask(&mut runtime);
     let (number, _) = urls(&runtime).pop().expect("asked");
-    answer(&mut runtime, number, Ok(json!({"relativeUrl": "/a/1"})));
+    answer(
+        &mut runtime,
+        number,
+        Ok(json!({"relativeUrl": "/api/assets/a/1"})),
+    );
     arrives(&mut runtime, Ok(PNG));
     let (number, _) = rollbacks(&runtime).pop().expect("a command");
     answer(&mut runtime, number, Ok(json!({"sequence": 1})));
@@ -688,7 +692,7 @@ fn what_arrives_for_a_try_that_failed_is_not_the_next_ones() {
         press(runtime, "rewind-keep");
         let asked = urls(runtime);
         for (at, (number, _)) in asked[asked.len() - 2..].iter().enumerate() {
-            let address = json!({"relativeUrl": format!("/a/{at}")});
+            let address = json!({"relativeUrl": format!("/api/assets/a/{at}")});
             answer(runtime, *number, Ok(address));
         }
         fetches(runtime).split_off(before)

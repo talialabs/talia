@@ -144,7 +144,10 @@ fn title_sent(attachments: &Value) -> &Value {
 }
 
 fn stored() -> Result<Value, Refusal> {
-    Ok(json!({"attachments": [{"type": "image", "id": "stored"}]}))
+    Ok(
+        json!({"attachments": [{"type": "image", "id": "stored", "name": "window.png",
+        "mimeType": "image/png", "sizeBytes": 1}]}),
+    )
 }
 
 #[test]

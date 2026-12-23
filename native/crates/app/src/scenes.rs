@@ -1137,6 +1137,7 @@ fn shell(first: ThreadState) -> ShellView {
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.branch = Some("feat/fog-signal".into());
         row.cwd = "/work/lighthouse".into();
+        row.root = "/work/lighthouse".into();
         let id = match project {
             "Lighthouse" => "p1",
             "Harbour map" => "p2",

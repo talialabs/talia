@@ -64,7 +64,7 @@ fn an_answer_is_forked_from_and_a_refusal_is_said() {
     assert_eq!(actions(&runtime).len(), sent);
 
     let refused = Refusal {
-        tag: "OrchestrationDispatchCommandError".into(),
+        tag: "OrchestrationV2DispatchCommandError".into(),
         text: "Thread t1 was deleted.".into(),
     };
     answered(&mut runtime, number, Err(refused));

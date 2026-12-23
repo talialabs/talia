@@ -464,7 +464,7 @@ fn adding_a_project() -> Runtime<App> {
         }
     });
     let github = json!({"sourceControlProviders": [{"kind": "github", "label": "GitHub",
-        "status": "available", "installHint": "", "auth": {"status": "authenticated",
+        "status": "available", "installHint": "Install it", "auth": {"status": "authenticated",
         "account": {"_tag": "Some", "value": "keeper"}, "detail": {"_tag": "None"}}}]});
     heard(&mut runtime, "server.discoverSourceControl", Ok(github));
     runtime

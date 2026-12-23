@@ -497,7 +497,7 @@ fn a_merge_is_asked_for_twice_and_a_refusal_is_said() {
     assert_eq!(merge["mergeMethod"], "squash");
     assert_eq!(merge["expectedHeadSha"], "abc123");
     let refused = refusal(
-        "PullRequestError",
+        "PullRequestOperationError",
         r#"{"detail":"A required check has not passed."}"#,
     );
     answer(&mut runtime, "pullRequests.runAction", Err(refused));
@@ -730,7 +730,10 @@ fn a_confirmed_merge_waits_for_the_host_to_say_there_is_no_stack() {
     for (answered, merges) in [
         (Ok(Value::Null), 1),
         (Ok(json!({"id": "s", "layers": []})), 0),
-        (Err(refusal("PullRequestError", "No such luck.")), 0),
+        (
+            Err(refusal("PullRequestOperationError", "No such luck.")),
+            0,
+        ),
     ] {
         let mut runtime = timed_pull();
         click(&mut runtime, "pull-refresh");

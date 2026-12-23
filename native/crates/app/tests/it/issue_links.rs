@@ -84,6 +84,7 @@ fn a_thread_that_has_the_issue_is_marked_and_not_picked_again() {
         host: "github.com".into(),
         scope: "Harbour/Lighthouse".into(),
         key: "41".into(),
+        project_id: "p1".into(),
         ..Link::default()
     };
     for row in &mut shell.threads {

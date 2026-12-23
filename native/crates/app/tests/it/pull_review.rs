@@ -146,7 +146,7 @@ fn a_stack_is_not_merged_from_its_row() {
     answered(
         &mut runtime,
         "pullRequests.stack",
-        Ok(json!({"entries": []})),
+        Ok(json!({"layers": []})),
     );
     assert!(asked(&runtime, "pullRequests.runAction").is_empty());
     let last = newest(&runtime);

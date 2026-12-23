@@ -176,7 +176,7 @@ fn a_reply_to_the_customer_is_for_one_comment() {
     assert!(says(&runtime, "may have been posted"));
     assert!(main_of(&runtime).issues.goes_public(id));
     press(&mut runtime, "issue-send");
-    answer(&mut runtime, "issues.comment", Ok(json!({})));
+    answer(&mut runtime, "issues.comment", Ok(Value::Null));
     assert!(!main_of(&runtime).issues.goes_public(id));
 }
 
@@ -417,7 +417,7 @@ fn a_title_and_a_text_are_rewritten_and_stay_when_refused() {
     // What was written is still there to send again.
     assert!(runtime.find("issue-title-field").is_some());
     press(&mut runtime, "title-save");
-    answer(&mut runtime, "issues.update", Ok(json!({})));
+    answer(&mut runtime, "issues.update", Ok(Value::Null));
     assert!(runtime.find("issue-title-field").is_none());
     assert!(says(&runtime, "power cut again"));
     press(&mut runtime, "issue-edit-body");

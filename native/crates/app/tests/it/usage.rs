@@ -272,7 +272,7 @@ fn answers_go_one_after_another_and_their_replies_are_not_the_settings() {
     settle(&mut runtime);
     let first = asked_to_write(&runtime);
     assert_eq!(first.len(), 1, "the second waits for the first");
-    let older = json!({"reply": "an older copy"});
+    let older = json!({"environmentName": "an older copy"});
     heard(
         &mut runtime,
         Event::Answered {
@@ -282,7 +282,7 @@ fn answers_go_one_after_another_and_their_replies_are_not_the_settings() {
     );
     assert_eq!(asked_to_write(&runtime).len(), 2);
     let settings = main_of(&runtime).server_config().settings();
-    assert!(settings.get("reply").is_none());
+    assert!(settings["environmentName"] != "an older copy", "{settings}");
     assert!(settings.get("defaultRuntimeMode").is_some(), "{settings}");
 }
 

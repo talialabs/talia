@@ -617,7 +617,7 @@ fn a_folder_is_browsed_and_added_as_a_project() {
     assert!(runtime.find("add-error").is_some());
 
     submit(&mut runtime);
-    answer(&mut runtime, "projects.mutate", json!({"sequence": 2}));
+    answer(&mut runtime, "projects.mutate", json!({}));
     assert!(runtime.find("add-input").is_none());
     assert_eq!(typed(&runtime), None);
 }
@@ -953,7 +953,7 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
     wait();
     runtime.click("confirm-remove");
     settle(&mut runtime);
-    answer(&mut runtime, "projects.mutate", json!({"sequence": 41}));
+    answer(&mut runtime, "projects.mutate", json!({}));
     assert!(runtime.find("project-dialog").is_none());
     // The open thread went with its project: one of another is open.
     assert_eq!(open_project(&runtime), Some("Harbour map"));
@@ -1136,7 +1136,7 @@ fn a_removal_that_is_not_answered_can_be_put_out_of_the_way() {
         .expect("a command")
         .0;
     let refused = Refusal {
-        tag: "ProjectError".to_owned(),
+        tag: "ProjectMutationError".to_owned(),
         text: "There are new threads.".to_owned(),
     };
     reply(&mut runtime, number, Err(refused));
@@ -1194,7 +1194,7 @@ fn a_project_that_is_being_cloned_says_so_and_takes_no_message() {
         .expect("a call");
     assert_eq!(payload, json!({ "projectId": project }));
     let refused = Refusal {
-        tag: "ProjectCloneError".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: "No clone runs.".to_owned(),
     };
     reply(&mut runtime, number, Err(refused));

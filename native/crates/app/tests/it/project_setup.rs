@@ -136,7 +136,7 @@ fn changes_that_are_not_answered_yet_keep_each_other() {
     main.heard(Event::Answered {
         number: second,
         answer: Err(talia_native_client::Refusal {
-            tag: "Refused".to_owned(),
+            tag: "ServerSettingsError".to_owned(),
             text: "The settings file is read only.".to_owned(),
         }),
     });
@@ -259,7 +259,7 @@ fn a_project_is_pinned_archived_and_brought_back() {
     main.heard(Event::Answered {
         number: third,
         answer: Err(Refusal {
-            tag: "Refused".to_owned(),
+            tag: "ProjectMutationError".to_owned(),
             text: "The list is read only.".to_owned(),
         }),
     });

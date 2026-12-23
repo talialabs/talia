@@ -43,7 +43,7 @@ fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
 
 fn refuse(runtime: &mut Runtime<App>, number: u64, why: &str) {
     let answer = Err(Refusal {
-        tag: "Forbidden".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: why.to_owned(),
     });
     runtime.update(|app, _| {

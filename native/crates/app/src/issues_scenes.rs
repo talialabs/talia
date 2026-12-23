@@ -105,8 +105,8 @@ pub fn detail() -> Value {
         "viewerPermissions": {"setState": true, "comment": true, "labels": true,
             "assignees": true, "edit": true},
         "states": [{"category": "open", "name": "Reopen"},
-            {"category": "done", "name": "Close as completed", "closeReason": "completed"},
-            {"category": "dropped", "name": "Close as not planned", "closeReason": "not_planned"}],
+            {"category": "closed", "name": "Close as completed", "closeReason": "completed"},
+            {"category": "closed", "name": "Close as not planned", "closeReason": "not_planned"}],
         "body": "After the harbour lost power on Monday the lamp did not come back on.\n\n\
                  1. Cut the power\n2. Restore it\n3. `lampd status` says **off**\n\n\
                  It should remember that it was on.",

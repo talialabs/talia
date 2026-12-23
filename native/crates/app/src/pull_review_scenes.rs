@@ -184,7 +184,7 @@ pub fn people() -> Value {
         {"id": "U2", "kind": "user", "login": "oskar", "name": null, "avatarUrl": null,
             "isRequested": true},
         {"id": "U3", "kind": "user", "login": "mira", "name": null, "avatarUrl": null,
-            "isRequested": false, "suggestion": "wrote some of these lines"},
+            "isRequested": false, "suggestion": "commented on these files"},
     ]})
 }
 

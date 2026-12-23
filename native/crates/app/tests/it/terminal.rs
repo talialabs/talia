@@ -43,26 +43,34 @@ fn typed(runtime: &Runtime<App>) -> String {
 
 /// Answers every call that waits, so that what came after it is asked for.
 pub(crate) fn answer(runtime: &mut Runtime<App>) {
-    let numbers: Vec<u64> = {
+    let waiting: Vec<(u64, Value)> = {
         let main = runtime.state.main().expect("the main screen");
         let Server::Scripted(actions) = &main.server else {
             panic!("a scripted server");
         };
         { actions.iter() }
             .filter_map(|action| match action {
-                Action::Call { number, .. } => Some(*number),
+                Action::Call { number, call, .. } => Some((*number, nothing(&call.method))),
                 _ => None,
             })
             .collect()
     };
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        for number in numbers {
-            let answer = Ok(Value::Null);
+        for (number, value) in waiting {
+            let answer = Ok(value);
             main.heard(Event::Answered { number, answer });
         }
     });
     settle(runtime);
+}
+
+/// An answer that says nothing: an empty object where the method answers with an object.
+fn nothing(method: &str) -> Value {
+    match method {
+        "terminal.open" | "assets.createUrl" | "orchestration.dispatchCommand" => json!({}),
+        _ => Value::Null,
+    }
 }
 
 fn key(runtime: &mut Runtime<App>, key: Key, mods: Mods) {

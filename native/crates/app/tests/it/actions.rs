@@ -229,7 +229,8 @@ fn press_across(runtime: &mut Runtime<App>, key: &str, meanwhile: impl FnOnce(&m
 }
 
 fn action(id: &str, name: &str, command: &str) -> Value {
-    json!({"id": id, "name": name, "command": command})
+    json!({"id": id, "name": name, "command": command, "icon": "play",
+        "runOnWorktreeCreate": false})
 }
 
 /// The server says the project of the scene has this list now.

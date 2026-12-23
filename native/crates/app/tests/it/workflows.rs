@@ -77,7 +77,7 @@ pub(crate) fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
 
 fn refused(runtime: &mut Runtime<App>, number: u64, text: &str) {
     let refusal = Refusal {
-        tag: "WorkflowError".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: text.to_owned(),
     };
     let main = runtime.state.main_mut().expect("the main screen");
@@ -286,7 +286,7 @@ fn a_question_is_answered_with_the_reason_it_needs() {
         payload,
         json!({"runId": "r-release", "name": "ship", "choice": "Hold", "reason": "fog"})
     );
-    answered(&mut runtime, number, json!({}));
+    answered(&mut runtime, number, Value::Null);
     let words = said(&runtime);
     assert!(
         words.contains("Answered Hold. The run goes on without you."),
@@ -973,7 +973,7 @@ fn a_question_that_came_into_place_by_itself_is_not_answered_at_once() {
     two_questions(&mut runtime);
     click(&mut runtime, "workflow-choice-Ship");
     let (number, _) = calls(&runtime, "workflows.answer").pop().expect("sent");
-    answered(&mut runtime, number, json!({}));
+    answered(&mut runtime, number, Value::Null);
     // The second press of a double click.
     click(&mut runtime, "workflow-choice-Ship");
     assert_eq!(calls(&runtime, "workflows.answer").len(), 1);

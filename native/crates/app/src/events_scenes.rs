@@ -271,7 +271,7 @@ pub(crate) fn file_open(app: &mut App, dark: bool) {
     answer_call(
         main,
         "assets.createUrl",
-        json!({"relativeUrl": "/api/assets/notes"}),
+        json!({"relativeUrl": "/api/assets/notes/notes.md"}),
     );
     let number = match &main.server {
         Server::Scripted(actions) => actions.iter().rev().find_map(|action| match action {

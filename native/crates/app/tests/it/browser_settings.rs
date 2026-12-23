@@ -387,7 +387,7 @@ fn a_profile_leaves_only_when_every_server_has_deleted_its_data() {
     answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));
     assert!(runtime.find("browser-profile:profile-1").is_some());
     let refused = Refusal {
-        tag: "PreviewError".to_owned(),
+        tag: "PreviewClearProfileError".to_owned(),
         text: "no".to_owned(),
     };
     far_clears(&mut runtime, Err(refused));
@@ -535,7 +535,7 @@ fn a_report_the_server_does_not_take_is_said() {
     let mut runtime = scene("settings-browser");
     press(&mut runtime, "browser-profile-new");
     let refused = Refusal {
-        tag: "PreviewError".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: "A name is too long.".to_owned(),
     };
     answer(&mut runtime, "preview.reportProfiles", Err(refused));

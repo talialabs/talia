@@ -78,9 +78,13 @@ fn sent(runtime: &Runtime<App>) -> Vec<(u64, Call)> {
 
 /// The server answers the newest of those calls.
 fn answer(runtime: &mut Runtime<App>, answer: Result<Value, &str>) {
-    let number = sent(runtime).last().expect("a call").0;
+    let (number, call) = sent(runtime).pop().expect("a call");
+    let tag = match call.method.starts_with("mcpGateway.signIn") {
+        true => "ProviderMcpSignInError",
+        false => "ServerSettingsError",
+    };
     let answer = answer.map_err(|text| Refusal {
-        tag: "ServerSettingsError".to_owned(),
+        tag: tag.to_owned(),
         text: text.to_owned(),
     });
     let main = runtime.state.main_mut().expect("the main screen");
@@ -208,7 +212,7 @@ fn removing_asks_first_and_ends_the_sign_in_before_it() {
     };
     assert_eq!(call.method, "mcpGateway.signOut");
     assert_eq!(call.payload["server"], "harbour-docs");
-    answer(&mut runtime, Ok(json!({})));
+    answer(&mut runtime, Ok(Value::Null));
     let calls = sent(&runtime);
     let (_, call) = calls.last().expect("the removal");
     assert_eq!(call.method, "server.updateSettings");
@@ -639,7 +643,7 @@ fn a_projects_own_server_is_signed_in_to_and_removed_in_its_project() {
         call.payload,
         json!({"server": "logbook", "removingFrom": "p1"})
     );
-    answer(&mut runtime, Ok(json!({})));
+    answer(&mut runtime, Ok(Value::Null));
     let calls = sent(&runtime);
     let (_, call) = calls.last().expect("the removal");
     assert_eq!(

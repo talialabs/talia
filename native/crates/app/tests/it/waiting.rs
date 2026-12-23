@@ -142,7 +142,11 @@ fn a_waiting_settle_the_server_refuses_is_said() {
     let (mut runtime, list, _) = settled_away();
     shown(&mut runtime, &list, true);
     let number = settles(&runtime).last().expect("sent").0;
-    answer(&mut runtime, number, refusal("Refused", "It is running."));
+    answer(
+        &mut runtime,
+        number,
+        refusal("OrchestrationV2DispatchCommandError", "It is running."),
+    );
     let said = main_of(&runtime).notices_said();
     let titles: Vec<&str> = said.iter().map(|(_, title, _)| title.as_str()).collect();
     assert_eq!(titles, ["Failed to settle thread"]);

@@ -55,9 +55,9 @@ fn picture(width: u32, height: u32, seed: u32) -> Vec<u8> {
 }
 
 fn named(path: &str) -> Vec<u8> {
-    match path {
-        "/curves.png" => picture(640, 360, 0),
-        "/harbour.png" => picture(400, 300, 1),
+    match path.rsplit('/').next().unwrap_or(path) {
+        "curves.png" => picture(640, 360, 0),
+        "harbour.png" => picture(400, 300, 1),
         _ => picture(320, 320, 2),
     }
 }
@@ -89,7 +89,7 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     main.heard(Event::Answered {
                         number,
                         answer: Ok(json!({
-                            "relativeUrl": format!("/{name}"),
+                            "relativeUrl": format!("/api/assets/scene/{name}"),
                             "fileRevision": revision,
                         })),
                     });

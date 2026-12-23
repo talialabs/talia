@@ -1730,7 +1730,7 @@ fn a_message_that_comes_back_keeps_the_access_that_was_chosen() {
 #[test]
 fn edited_words_of_a_second_launch_stay_when_the_first_one_started_the_thread() {
     let refused = || Refusal {
-        tag: "OrchestratorThreadAlreadyExistsError".into(),
+        tag: "OrchestrationV2ThreadLaunchError".into(),
         text: "Failed to launch thread".into(),
     };
     for (listed_first, second) in [(true, lost()), (true, refused()), (false, lost())] {

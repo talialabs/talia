@@ -322,7 +322,7 @@ fn refuse(main: &mut Main, answered: usize) {
         .collect();
     for number in numbers {
         let refusal = Refusal {
-            tag: "AssetNotFound".to_owned(),
+            tag: "AssetWorkspaceContextNotFoundError".to_owned(),
             text: "No such file.".to_owned(),
         };
         main.heard(Event::Answered {

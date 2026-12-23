@@ -108,7 +108,7 @@ pub(crate) fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Val
 
 fn refused(why: &str) -> Result<Value, Refusal> {
     Err(Refusal {
-        tag: "OrchestrationError".to_owned(),
+        tag: "OrchestrationV2ThreadLaunchError".to_owned(),
         text: why.to_owned(),
     })
 }
@@ -191,7 +191,7 @@ fn files_and_pictures_go_to_every_model() {
     let (number, _) = calls(&runtime, "attachments.createUploadUrl")
         .pop()
         .expect("an address is asked for");
-    let uploaded = json!({"attachmentId": "upload-1", "relativeUrl": "/uploads/1"});
+    let uploaded = json!({"attachmentId": "upload-1", "relativeUrl": "/api/attachments/upload/1"});
     answer(&mut runtime, number, Ok(uploaded));
     let number = { actions(&runtime).iter().rev() }
         .find_map(|action| match action {
@@ -207,7 +207,8 @@ fn files_and_pictures_go_to_every_model() {
     assert!(calls(&runtime, LAUNCH).is_empty());
     for (at, (number, call)) in persists.iter().enumerate() {
         assert!(!call.asks_again());
-        let kept = json!({"type": "image", "id": format!("kept-{at}"), "name": "lamp.png"});
+        let kept = json!({"type": "image", "id": format!("kept-{at}"), "name": "lamp.png",
+            "mimeType": "image/png", "sizeBytes": 8});
         answer(&mut runtime, *number, Ok(json!({"attachments": [kept]})));
     }
     let launches = calls(&runtime, LAUNCH);

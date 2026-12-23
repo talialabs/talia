@@ -102,7 +102,7 @@ fn a_thread_is_put_into_a_new_group_from_its_menu() {
     runtime.click("thread-group-confirm");
     settle(&mut runtime);
     assert_eq!(sent(&runtime).len(), 2);
-    answer(&mut runtime, Ok(Value::Null));
+    answer(&mut runtime, Ok(json!({})));
     assert!(!dialog_open(&runtime));
 }
 
@@ -117,7 +117,7 @@ fn a_thread_joins_a_group_there_is_and_leaves_it() {
         [json!({"type": "thread.group.set", "threadId": "t1",
                 "group": {"id": "g-harbour", "name": "Harbour"}, "expectedGroup": null})]
     );
-    answer(&mut runtime, Ok(Value::Null));
+    answer(&mut runtime, Ok(json!({})));
     assert!(!dialog_open(&runtime));
 
     right_click(&mut runtime, "t3");

@@ -562,7 +562,8 @@ fn an_upload_from_before_the_discard_does_not_spoil_the_file() {
     });
     let (second, _) = crate::threads::asked(&runtime, method).expect("asked");
     assert_ne!(first, second);
-    let address = serde_json::json!({"attachmentId": "a2", "relativeUrl": "/u"});
+    let address =
+        serde_json::json!({"attachmentId": "a2", "relativeUrl": "/api/attachments/upload/u"});
     reply(&mut runtime, method, Ok(address));
     let Server::Scripted(actions) = &main(&runtime).server else {
         panic!("a scripted server");

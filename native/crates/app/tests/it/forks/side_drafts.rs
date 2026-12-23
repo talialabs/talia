@@ -160,7 +160,7 @@ fn a_side_message_that_did_not_arrive_is_in_its_pane_again() {
     answered(
         &mut runtime,
         number,
-        Ok(json!({"attachmentId": "file-1", "relativeUrl": "/upload/1"})),
+        Ok(json!({"attachmentId": "file-1", "relativeUrl": "/api/attachments/upload/1"})),
     );
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");

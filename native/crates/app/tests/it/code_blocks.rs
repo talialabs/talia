@@ -2,7 +2,7 @@
 
 use rune::clipboard;
 use rune::{ElementInfo, Runtime};
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Server};
 use talia_native_client::{Action, Event, News, Refusal};
@@ -280,7 +280,7 @@ fn a_line_of_a_shell_is_run_in_a_new_terminal() {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         for number in numbers {
-            let answer = Ok(Value::Null);
+            let answer = Ok(json!({}));
             main.heard(Event::Answered { number, answer });
         }
     });
@@ -331,7 +331,7 @@ fn a_line_is_not_run_after_the_connection_was_lost() {
     let number = numbers(&runtime, "subscribeTerminalMetadata")[0];
     let news = News::Again;
     hear(&mut runtime, Event::Streamed { number, news });
-    answer_open(&mut runtime, Ok(Value::Null));
+    answer_open(&mut runtime, Ok(json!({})));
     assert!(calls(&runtime, "terminal.write").is_empty());
     assert!(says(&runtime, NOT_RUN));
 }
@@ -348,7 +348,7 @@ fn a_line_is_not_run_in_a_terminal_opened_again_after_a_refusal() {
     runtime.update(|app, _| app.main_mut().expect("main").run_in_terminal("make"));
     settle(&mut runtime);
     let refusal = Refusal {
-        tag: "TerminalError".to_owned(),
+        tag: "TerminalCwdNotFoundError".to_owned(),
         text: "No shell".to_owned(),
     };
     answer_open(&mut runtime, Err(refusal));
@@ -365,7 +365,7 @@ fn a_line_is_not_run_in_a_terminal_opened_again_after_a_refusal() {
     settle(&mut runtime);
     let opened = calls(&runtime, "terminal.open");
     assert_eq!(opened.last().expect("a shell")["terminalId"], id.as_str());
-    answer_open(&mut runtime, Ok(Value::Null));
+    answer_open(&mut runtime, Ok(json!({})));
     assert!(calls(&runtime, "terminal.write").is_empty());
 }
 
@@ -380,7 +380,7 @@ fn a_line_is_not_run_once_its_thread_was_left() {
     settle(&mut runtime);
     runtime.update(|app, _| app.main_mut().expect("main").open_thread(&left));
     settle(&mut runtime);
-    answer_open(&mut runtime, Ok(Value::Null));
+    answer_open(&mut runtime, Ok(json!({})));
     assert!(calls(&runtime, "terminal.write").is_empty());
 }
 
