@@ -365,8 +365,8 @@ fn the_menu_of_a_row_opens_the_question() {
 fn a_thread_that_left_takes_no_message() {
     let mut runtime = scene("handoff-moved");
     assert!(says(&runtime, "This thread continues on Tower"));
-    // The app is not paired with that machine, so there is nothing to open.
-    assert!(runtime.find("handoff-open:h1").is_none());
+    // The app is not paired with that machine: "Open on" reads it through this server.
+    assert!(runtime.find("handoff-open:h1").is_some());
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         assert!(main.handoff_closes_composer());
