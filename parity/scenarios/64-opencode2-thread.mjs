@@ -1,6 +1,7 @@
 // A thread of OpenCode 2: a streamed answer with its reasoning, a command with
-// its output, a Stop, a failed turn, a compaction, and the thread going on
-// after the server was restarted. Also what OpenCode was asked to do all along.
+// its output, a Stop, a failed turn, a compaction, a message and a page shown
+// from inside a script, and the thread going on after the server was restarted.
+// Also what OpenCode was asked to do all along.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
@@ -65,13 +66,16 @@ export default {
     await sendMessage(t, threadId, "compact", "/compact");
     await turnEnds(thread, "completed", 5);
     await t.settle();
+    await sendMessage(t, threadId, "script", "PARITY SCRIPT");
+    await turnEnds(thread, "completed", 6);
+    await t.settle();
     await thread.close();
 
     await t.restart();
     await t.connect("reconnect");
     const again = await watchThread(t, threadId, "thread after restart");
     await sendMessage(t, threadId, "after", "PARITY hello after");
-    await turnEnds(again, "completed", 6);
+    await turnEnds(again, "completed", 7);
     await t.settle();
     await again.close();
     t.record("what opencode was asked", asked(t));

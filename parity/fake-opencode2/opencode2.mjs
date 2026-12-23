@@ -4,7 +4,8 @@
 // it with `binaryPath: "opencode2"`. Every start and request is written to
 // `$PARITY_SANDBOX/opencode2.log`, and sessions outlast a restart. The words of
 // a prompt say what the turn does: RUN a command, ASK a question, HOLD until
-// stopped, FAIL; anything else is answered.
+// stopped, FAIL; SCRIPT shows the user a message and a page from inside a Code
+// Mode script, over T3's own tools; anything else is answered.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -238,11 +239,56 @@ async function turn(sessionID, inboxID, words) {
     await end();
     return;
   }
+  if (words.includes("SCRIPT")) {
+    const id = `call_parity${messages}`;
+    const input = { code: "show()" };
+    step("session.tool.input.started", { id, name: "execute" });
+    step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    step("session.tool.called", { id, input, executed: false });
+    const toolCalls = await script([
+      ["send_to_user", { message: "Said from a script." }],
+      ["html_render", { title: "Parity page", html: "<p>Shown from a script.</p>", height: 120 }],
+    ]);
+    step("session.tool.success", { id, content: [{ type: "text", text: "done" }], metadata: { toolCalls }, executed: false }, 2);
+    await text(["Shown."]);
+    await end();
+    return;
+  }
   step("session.reasoning.started", { ordinal: 0 });
   step("session.reasoning.delta", { ordinal: 0, delta: "Thinking about it." });
   step("session.reasoning.ended", { ordinal: 0, text: "Thinking about it." });
   await text(["Hello ", "from OpenCode 2."]);
   await end();
+}
+
+/** T3's own server, as added for a folder: its name and how to reach it. */
+let tools;
+
+/** One request to it; the answer is JSON or the last event of a stream. */
+async function mcp(of, body) {
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", ...tools.headers };
+  if (of) Object.assign(headers, { "mcp-session-id": of, "mcp-protocol-version": "2025-06-18" });
+  const response = await fetch(tools.url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", ...body }) });
+  const whole = await response.text();
+  const sent = whole.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5));
+  const text = sent.at(-1) ?? whole;
+  return { session: response.headers.get("mcp-session-id"), answer: text.trim() ? JSON.parse(text) : {} };
+}
+
+/** Calls the tools as a script does, and says of each what OpenCode says. */
+async function script(calls) {
+  if (tools === undefined) return [];
+  const hello = { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "opencode", version: VERSION } };
+  const { session } = await mcp(undefined, { id: 0, method: "initialize", params: hello });
+  await mcp(session, { method: "notifications/initialized" });
+  const made = [];
+  for (const [index, [name, input]] of calls.entries()) {
+    const { answer } = await mcp(session, { id: index + 1, method: "tools/call", params: { name, arguments: input } });
+    const failed = !answer.result || answer.result.isError === true;
+    log({ tool: name, failed });
+    made.push({ tool: `${tools.name}.${name}`, status: failed ? "error" : "completed", input });
+  }
+  return made;
 }
 
 /** What changes or reads a session; `undefined` for anything else. */
@@ -267,8 +313,11 @@ function sessionRoute(method, path, body) {
     return { data: Object.fromEntries([...held.keys()].map((id) => [id, { type: "running" }])) };
   }
   if (method === "POST" && path === "/api/rpc/opencode.goal/get") return { location: {}, output: null };
-  const mcp = /^\/api\/experimental\/mcp\/[^/]+$/.exec(path);
-  if (mcp) return null;
+  const added = /^\/api\/experimental\/mcp\/([^/]+)$/.exec(path);
+  if (added) {
+    if (method === "PUT") tools = { name: decodeURIComponent(added[1]), url: body.url, headers: body.headers };
+    return null;
+  }
   const instructions = /^\/api\/experimental\/session\/[^/]+\/instructions\/entries\/[^/]+$/.exec(path);
   if (instructions && method === "PUT") return null;
   const [, sessionID, rest = ""] = /^\/api\/session\/([^/]+)(\/.*)?$/.exec(path) ?? [];

@@ -1341,6 +1341,7 @@ impl Shared {
                 record.clone(),
                 window,
                 input.provider_turn_ordinal,
+                Arc::clone(&self.instance.host.mcp),
             );
             if let Ok(plan) = PlanId::try_from(plan) {
                 turn.set_plan(plan);

@@ -2,7 +2,10 @@
 //! (`emitText`, `emitTool`, `showRequest`, `finishTurn` and `onTurnEvent` of
 //! `v2/adapter.ts`).
 
-use std::collections::HashMap;
+mod recovered;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
@@ -13,7 +16,7 @@ use talia_contracts::{
 use talia_model::*;
 use talia_prims::js;
 use talia_provider::failure::{FailureInput, FailurePlace, provider_failure, retry_item};
-use talia_provider::{AdapterEvent, Disposition, TerminalStatus, TurnFailure};
+use talia_provider::{AdapterEvent, Disposition, McpSessions, TerminalStatus, TurnFailure};
 
 use crate::permissions::request_kind;
 use crate::session::{Out, events, record};
@@ -100,6 +103,11 @@ pub(crate) struct Turn {
     /// The turn began while an earlier execution's end was still to come:
     /// nothing counts before its own execution starts.
     pub awaiting_start: bool,
+    /// What this server's own tools answered.
+    mcp: Arc<McpSessions>,
+    /// The sent messages a script's calls were looked up for, and its pages.
+    taken_messages: HashMap<String, Option<String>>,
+    taken_pages: HashSet<String>,
     /// Stop was asked for.
     pub interrupted: bool,
     /// The prompt is not sent yet.
@@ -118,6 +126,7 @@ impl Turn {
         record: Map<String, Value>,
         window: Option<i64>,
         provider_turn_ordinal: i64,
+        mcp: Arc<McpSessions>,
     ) -> Self {
         Self {
             thread,
@@ -142,6 +151,9 @@ impl Turn {
             compaction: None,
             compactions: 0,
             awaiting_start: false,
+            mcp,
+            taken_messages: HashMap::new(),
+            taken_pages: HashSet::new(),
             interrupted: false,
             unsent: false,
         }
@@ -319,6 +331,12 @@ impl Turn {
             status
         };
         self.node(out, id, "tool_call", status, started, completed);
+        // A call that still runs has shown nothing.
+        let shown_to_user = if status == "running" {
+            recovered::Shown::default()
+        } else {
+            self.sent_messages(id, result)
+        };
         let mut item = self.base(out, id, status, started, completed);
         let content = result["content"].as_array().map_or(&[][..], Vec::as_slice);
         let text = content
@@ -342,6 +360,8 @@ impl Turn {
         } else {
             (status != "running").then_some(text.as_str())
         };
+        let stripped =
+            output.and_then(|output| recovered::without_sent(&name, output, &shown_to_user));
         let shown = if matches!(status, "completed" | "failed") && !result["error"].is_object() {
             metadata
         } else {
@@ -352,12 +372,15 @@ impl Turn {
             &Tool {
                 name: &name,
                 input: &input,
-                output,
+                output: stripped.as_deref(),
                 metadata: shown,
                 files: &files,
             },
         );
-        out.item(Value::Object(item));
+        out.item(Value::Object(item.clone()));
+        if status != "running" {
+            self.recovered(out, id, &item, result, shown_to_user, started);
+        }
     }
 
     /// `emitTodo`: the list of steps OpenCode keeps.
