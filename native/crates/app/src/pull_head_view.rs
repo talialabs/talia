@@ -373,7 +373,6 @@ fn branches(look: &Look, key: &str, detail: &Detail) -> Vec<El> {
             .px(6.0)
             .radius(5.0)
             .items_center()
-            .fill(look.section)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 tx.copy(copied.clone());
