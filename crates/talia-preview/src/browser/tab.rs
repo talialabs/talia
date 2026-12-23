@@ -454,6 +454,10 @@ impl Tab {
         self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
             .await?;
         self.record_copies().await?;
+        // For picking an element: it has to be there before the page's React.
+        let hook = json!({ "source": super::viewer::REACT_GRAB, "runImmediately": true });
+        self.call("Page.addScriptToEvaluateOnNewDocument", hook)
+            .await?;
         let pdfs = self.pdf_pattern().await?;
         self.hear_sign_in(pdfs).await?;
         // Its own picker would be on the server's screen.
