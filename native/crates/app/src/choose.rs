@@ -38,7 +38,7 @@ fn part(look: &Look, sign: Option<&'static Icon>, words: &str) -> El {
         .radius(6.0)
         .items_center()
         .children(sign.map(|sign| icon(sign, 13.0).color(tint)))
-        .child(text(words).font(TINY_MEDIUM).color(look.muted))
+        .children((!words.is_empty()).then(|| text(words).font(TINY_MEDIUM).color(look.muted)))
 }
 
 /// A part of the line that opens a list.
@@ -48,9 +48,12 @@ fn opens(
     menu: Menu,
     name: &str,
     sign: Option<&'static Icon>,
-    words: &str,
+    (words, shown): (&str, &str),
 ) -> El {
-    part(look, sign, words)
+    let hint = shown.is_empty().then(|| words.to_owned());
+    let part = part(look, sign, shown);
+    { hint.into_iter() }
+        .fold(part, El::help)
         .key(name.to_lowercase())
         .role("button")
         .focusable(true)
@@ -67,7 +70,16 @@ fn opens(
         })
 }
 
-pub fn line(look: &Look, main: &Main, details: bool) -> El {
+/// `narrow`: the names of the choices are left to the screen reader and the hint.
+pub fn line(look: &Look, main: &Main, details: bool, narrow: bool) -> El {
+    let opens = |menu, name: &str, sign, words: &str| {
+        let shown = if narrow && menu != Menu::Model {
+            ""
+        } else {
+            words
+        };
+        opens(look, main, menu, name, sign, (words, shown))
+    };
     let line = row().h(30.0).px(12.0).gap(8.0).items_center().justify_end();
     let Some((thread, selection)) = main.thread_row().zip(main.selection()) else {
         return line;
@@ -90,39 +102,14 @@ pub fn line(look: &Look, main: &Main, details: bool) -> El {
         &icons::AGENT
     };
     let here = !details && !thread.cwd.is_empty();
-    let branch = main.branch().filter(|_| here).map(|words| {
-        opens(
-            look,
-            main,
-            Menu::Branch,
-            "Branch",
-            Some(&icons::BRANCH),
-            words,
-        )
-        .shrink()
-    });
+    let branch = main
+        .branch()
+        .filter(|_| here)
+        .map(|words| opens(Menu::Branch, "Branch", Some(&icons::BRANCH), words).shrink());
     line.children(branch)
+        .child(opens(Menu::Model, "Model", Some(agent), model_words))
+        .children(option.map(|words| opens(Menu::Options, "Effort", Some(&icons::GAUGE), words)))
         .child(opens(
-            look,
-            main,
-            Menu::Model,
-            "Model",
-            Some(agent),
-            model_words,
-        ))
-        .children(option.map(|words| {
-            opens(
-                look,
-                main,
-                Menu::Options,
-                "Effort",
-                Some(&icons::GAUGE),
-                words,
-            )
-        }))
-        .child(opens(
-            look,
-            main,
             Menu::Access,
             "Access",
             Some(access_sign(access)),

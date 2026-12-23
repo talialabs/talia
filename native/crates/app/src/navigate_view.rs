@@ -13,7 +13,6 @@ use talia_native_client::timeline::Row;
 use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::thread::SCROLL;
 use crate::{composer, icons};
 
 pub const FIELD: &str = "thread-find-field";
@@ -24,22 +23,12 @@ const HIT: &str = "thread-find-hit";
 const BUTTON: f32 = 28.0;
 const BAR_WIDTH: f32 = 340.0;
 
-/// The key of this pane's element, for what is found by its key: beside others, every pane has one
-/// of each.
-fn own_key(main: &Main, key: &str) -> String {
-    if main.panes().len() > 1 {
-        format!("pane:{}/panel/{key}", main.place())
-    } else {
-        key.to_owned()
-    }
-}
-
 /// Carries out a jump that is waiting.
 pub fn show(main: &mut Main, tx: &mut Tx) {
     let Some(scroll) = main.take_scroll() else {
         return;
     };
-    let timeline = own_key(main, SCROLL);
+    let timeline = main.scroll_key();
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
         Scroll::Top(row) => {
@@ -99,16 +88,8 @@ pub(crate) fn find_in_thread(main: &mut Main, tx: &mut Tx) -> bool {
     if let Some(due) = main.find_tick(now) {
         tx.wake_at_unix_key(WAKE, due);
     }
-    focus_field(main, tx);
+    tx.focus_when_shown_in(main.pane_key(), FIELD, false);
     true
-}
-
-fn focus_field(main: &Main, tx: &mut Tx) {
-    if main.panes().len() > 1 {
-        tx.focus_when_shown_in(format!("pane:{}", main.place()), FIELD, false);
-    } else {
-        tx.focus_when_shown(FIELD, false);
-    }
 }
 
 /// `thread.previousTurn` and `thread.nextTurn`.
@@ -178,7 +159,7 @@ fn to_end(look: &Look, main: &Main) -> El {
         .hover_fill(look.hover)
         .hit()
         .anchored(
-            own_key(main, SCROLL),
+            main.scroll_key(),
             Side::Bottom,
             Align::Center,
             -(28.0 + 10.0),
@@ -313,7 +294,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             .h(room)
             .gap(6.0)
             .anchored(
-                own_key(main, SCROLL),
+                main.scroll_key(),
                 Side::Left,
                 Align::Center,
                 -(left + wide.max(20.0)),
@@ -374,9 +355,9 @@ fn card(look: &Look, main: &Main, at: usize, mark: usize) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .anchored(
-            own_key(
-                main,
-                &format!("overview/overview-rail/overview-mark-{mark}"),
+            format!(
+                "{}/panel/overview/overview-rail/overview-mark-{mark}",
+                main.pane_key()
             ),
             Side::Right,
             Align::Center,
@@ -436,7 +417,7 @@ fn typed(app: &mut App, tx: &mut Tx) {
 fn close(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.close_find();
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
 }
 
@@ -513,7 +494,7 @@ fn find_bar(look: &Look, main: &Main, find: &Find) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .hit()
-        .anchored(own_key(main, SCROLL), Side::Top, Align::End, -(38.0 + 10.0))
+        .anchored(main.scroll_key(), Side::Top, Align::End, -(38.0 + 10.0))
         .child(col().grow(1.0).min_w(0.0).child(field))
         .child(
             text(label)

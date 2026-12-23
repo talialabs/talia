@@ -82,6 +82,11 @@ impl Main {
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![detail(&item.id)];
+                let thread = self.thread();
+                aside.call = thread.map(|thread| {
+                    let other = thread.origins.inherited.get(&item.id);
+                    other.unwrap_or(&thread.id).clone()
+                });
                 aside.whole = { self.open.iter() }
                     .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
             }

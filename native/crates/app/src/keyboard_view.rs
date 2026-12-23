@@ -26,14 +26,14 @@ pub fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Enter if plain && searching => {
             if app.open_found(tx) {
-                composer::focus(tx);
+                composer::focus_shown(app, tx);
                 if let Some(main) = app.main_mut() {
                     find_view::show(main, tx);
                 }
             }
         }
         // The first Escape empties the field, the next one leaves it.
-        Key::Escape if !searching => composer::focus(tx),
+        Key::Escape if !searching => composer::focus_shown(app, tx),
         Key::Escape => {
             if let Some(main) = app.main_mut() {
                 main.end_search();

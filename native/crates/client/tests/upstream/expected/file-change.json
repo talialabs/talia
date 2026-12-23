@@ -1,0 +1,191 @@
+{
+ "changes": [
+  {
+   "root": null,
+   "fileName": "/w/src/lamp.rs",
+   "changes": [],
+   "filePath": "/w/src/lamp.rs",
+   "lines": []
+  },
+  {
+   "root": "/w/",
+   "fileName": "src/lamp.rs",
+   "changes": [],
+   "filePath": "/w/src/lamp.rs",
+   "lines": []
+  },
+  {
+   "root": "/w",
+   "fileName": "/elsewhere/lamp.rs",
+   "changes": [
+    {
+     "path": "/elsewhere/lamp.rs",
+     "operation": "update"
+    }
+   ],
+   "filePath": "/elsewhere/lamp.rs",
+   "lines": []
+  },
+  {
+   "root": "/w",
+   "fileName": "~/lamp.rs",
+   "changes": [
+    {
+     "path": "~/lamp.rs",
+     "operation": "modify"
+    }
+   ],
+   "filePath": "~/lamp.rs",
+   "lines": []
+  },
+  {
+   "root": "/w",
+   "fileName": "lamp.rs",
+   "changes": [
+    {
+     "path": "lamp.rs",
+     "operation": "add"
+    }
+   ],
+   "filePath": null,
+   "lines": [
+    "add /w/lamp.rs"
+   ]
+  },
+  {
+   "root": "/w",
+   "fileName": "lamp.rs",
+   "changes": [
+    {
+     "path": "lamp.rs",
+     "operation": "update",
+     "oldPath": "old/lamp.rs"
+    }
+   ],
+   "filePath": null,
+   "lines": [
+    "update /w/old/lamp.rs → /w/lamp.rs"
+   ]
+  },
+  {
+   "root": "/w",
+   "fileName": "lamp.png",
+   "changes": [
+    {
+     "path": "lamp.png",
+     "operation": "update",
+     "fileType": "binary",
+     "mimeType": "image/png"
+    }
+   ],
+   "filePath": null,
+   "lines": [
+    "update /w/lamp.png (binary, image/png)"
+   ]
+  },
+  {
+   "root": "/w",
+   "fileName": "lamp.png",
+   "changes": [
+    {
+     "path": "lamp.png",
+     "operation": "update",
+     "mimeType": "image/png"
+    }
+   ],
+   "filePath": null,
+   "lines": [
+    "update /w/lamp.png (image/png)"
+   ]
+  },
+  {
+   "root": "/w",
+   "fileName": "a.rs",
+   "changes": [
+    {
+     "path": "a.rs",
+     "operation": "update"
+    },
+    {
+     "path": "b.rs",
+     "operation": "delete"
+    }
+   ],
+   "filePath": null,
+   "lines": [
+    "update /w/a.rs",
+    "delete /w/b.rs"
+   ]
+  },
+  {
+   "root": "C:\\w\\",
+   "fileName": "src/lamp.rs",
+   "changes": [],
+   "filePath": "C:\\w\\src\\lamp.rs",
+   "lines": []
+  },
+  {
+   "root": "C:\\w",
+   "fileName": "D:/lamp.rs",
+   "changes": [],
+   "filePath": "D:/lamp.rs",
+   "lines": []
+  },
+  {
+   "root": "\\\\host\\w",
+   "fileName": "src/lamp.rs",
+   "changes": [],
+   "filePath": "\\\\host\\w\\src\\lamp.rs",
+   "lines": []
+  },
+  {
+   "root": "/w",
+   "fileName": "src\\lamp.rs",
+   "changes": [],
+   "filePath": "/w/src\\lamp.rs",
+   "lines": []
+  }
+ ],
+ "labels": [
+  {
+   "label": "Edited w/src/lamp.rs",
+   "path": "/w/src/lamp.rs",
+   "names": true
+  },
+  {
+   "label": "Edited lamp.rs",
+   "path": "/w/src/lamp.rs",
+   "names": true
+  },
+  {
+   "label": "Edited src/lamp.rs today",
+   "path": "/w/src/lamp.rs",
+   "names": true
+  },
+  {
+   "label": "Edited oldlamp.rs",
+   "path": "/w/src/lamp.rs",
+   "names": false
+  },
+  {
+   "label": "Edited",
+   "path": "/w/src/lamp.rs",
+   "names": false
+  },
+  {
+   "label": "  /w/src/lamp.rs ",
+   "path": "/w/src/lamp.rs",
+   "names": true
+  },
+  {
+   "label": "Edited src\\lamp.rs",
+   "path": "C:\\w\\src\\lamp.rs",
+   "names": true
+  },
+  {
+   "label": "Edited lamp.rs",
+   "path": "",
+   "names": false
+  }
+ ]
+}

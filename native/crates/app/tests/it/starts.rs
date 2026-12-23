@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
 use talia_native_client::threads::{Mode, Ref};
@@ -406,4 +406,178 @@ fn a_thread_starts_from_a_pull_request_on_the_real_server() {
 
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// Every request of `method` the screen sent, oldest first.
+fn sent(runtime: &Runtime<App>, method: &str) -> Vec<(u64, serde_json::Value)> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+/// Answers the newest request of `method`.
+fn heard(runtime: &mut Runtime<App>, method: &str, answer: Result<serde_json::Value, Refusal>) {
+    let number = sent(runtime, method).last().expect("a request").0;
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
+}
+
+fn refused(words: &str) -> Refusal {
+    Refusal {
+        tag: String::new(),
+        text: words.to_owned(),
+    }
+}
+
+fn type_in(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+fn said(runtime: &Runtime<App>, title: &str) -> usize {
+    let notices = runtime
+        .state
+        .main()
+        .expect("the main screen")
+        .notices_said();
+    notices.iter().filter(|one| one.1 == title).count()
+}
+
+/// The dialog that adds a project, on a server that makes new ones and works with GitHub.
+fn adding_a_project() -> Runtime<App> {
+    let mut runtime = scene("field");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.set_config(&json!({"newProjectsRoot": "/home/keeper/new", "settings": {}}));
+            main.open_add_project();
+        }
+    });
+    let github = json!({"sourceControlProviders": [{"kind": "github", "label": "GitHub",
+        "status": "available", "installHint": "", "auth": {"status": "authenticated",
+        "account": {"_tag": "Some", "value": "keeper"}, "detail": {"_tag": "None"}}}]});
+    heard(&mut runtime, "server.discoverSourceControl", Ok(github));
+    runtime
+}
+
+fn first_project(runtime: &Runtime<App>) -> String {
+    let main = runtime.state.main().expect("the main screen");
+    main.view.shell.projects[0].id.clone()
+}
+
+#[test]
+fn a_new_project_is_made_once_and_published() {
+    let mut runtime = adding_a_project();
+    press(&mut runtime, "source-new");
+    type_in(&mut runtime, "The Lamp Room");
+    let summary = label(&runtime, "new-project-summary");
+    assert_eq!(
+        summary.as_deref(),
+        Some("Creates /home/keeper/new/the-lamp-room")
+    );
+    press(&mut runtime, "new-project-publish-switch");
+    press(&mut runtime, "making-go");
+    // While it is made there is no second press.
+    assert!(element(&runtime, "making-go").expect("it").disabled);
+    runtime.click("making-go");
+    settle(&mut runtime);
+    let made = sent(&runtime, "projects.createNew");
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].1, json!({"name": "The Lamp Room"}));
+
+    let no = refused("A folder of that name has files in it.");
+    heard(&mut runtime, "projects.createNew", Err(no));
+    assert_eq!(said(&runtime, "Could not create the project"), 1);
+    press(&mut runtime, "making-go");
+    assert_eq!(sent(&runtime, "projects.createNew").len(), 2);
+
+    let project = first_project(&runtime);
+    let root = "/home/keeper/new/the-lamp-room";
+    let answer = json!({"projectId": project, "workspaceRoot": root});
+    heard(&mut runtime, "projects.createNew", Ok(answer));
+    assert!(element(&runtime, "making-dialog").is_none());
+    assert_eq!(said(&runtime, "Created The Lamp Room"), 1);
+    let published = sent(&runtime, "sourceControl.publishRepository");
+    assert_eq!(
+        published.last().expect("a publish").1,
+        json!({"cwd": root, "provider": "github", "repository": "keeper/the-lamp-room",
+            "visibility": "private"})
+    );
+    let main = runtime.state.main().expect("the main screen");
+    let draft = main.new_draft().expect("a new thread");
+    assert_eq!(draft.row.project_id, project);
+    heard(
+        &mut runtime,
+        "sourceControl.publishRepository",
+        Err(refused("The name is taken.")),
+    );
+    assert_eq!(said(&runtime, "Could not create the GitHub repository"), 1);
+    // The notice is the one place to publish it again.
+    let before = sent(&runtime, "sourceControl.publishRepository").len();
+    press(&mut runtime, "action");
+    let again = sent(&runtime, "sourceControl.publishRepository");
+    assert_eq!(again.len(), before + 1);
+    assert_eq!(again[before].1, again[before - 1].1);
+}
+
+#[test]
+fn a_repository_is_looked_up_and_then_cloned() {
+    let mut runtime = adding_a_project();
+    press(&mut runtime, "source-github");
+    type_in(&mut runtime, "acme/");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(said(&runtime, "Repository name incomplete"), 1);
+    assert!(sent(&runtime, "sourceControl.lookupRepository").is_empty());
+
+    type_in(&mut runtime, "lamp");
+    runtime.key(KeyEvent::from(Key::Enter));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let looked = sent(&runtime, "sourceControl.lookupRepository");
+    assert_eq!(looked.len(), 1);
+    assert_eq!(
+        looked[0].1,
+        json!({"provider": "github", "repository": "acme/lamp"})
+    );
+    let no = refused("There is no such repository.");
+    heard(&mut runtime, "sourceControl.lookupRepository", Err(no));
+    assert_eq!(said(&runtime, "Repository lookup failed"), 1);
+
+    press(&mut runtime, "making-go");
+    let found = json!({"provider": "github", "nameWithOwner": "acme/lamp",
+        "url": "https://example.com/acme/lamp", "sshUrl": "git@example.com:acme/lamp"});
+    heard(&mut runtime, "sourceControl.lookupRepository", Ok(found));
+    assert!(element(&runtime, "making-dialog").is_none());
+    let main = runtime.state.main().expect("the main screen");
+    let adding = main.places.adding.as_ref().expect("the destination");
+    assert_eq!(&*adding.input.text, "~/lamp");
+    press(&mut runtime, "add-submit");
+    let cloned = sent(&runtime, "projectClone.start")
+        .pop()
+        .expect("a clone")
+        .1;
+    assert_eq!(cloned["remoteUrl"], "https://example.com/acme/lamp");
+    assert_eq!(cloned["destinationPath"], "~/lamp");
+}
+
+#[test]
+fn the_keys_reach_every_way_to_add_a_project() {
+    let mut runtime = adding_a_project();
+    // New project, local folder, Git URL, GitHub.
+    for _ in 0..3 {
+        runtime.key(KeyEvent::from(Key::Down));
+    }
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(element(&runtime, "lookup-repository").is_some());
 }

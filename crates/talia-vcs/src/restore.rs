@@ -332,7 +332,7 @@ impl Services {
                 }
             }
         });
-        let made = git.create_worktree(request, &settings, Some(&progress));
+        let made = crate::worktree_base::create_worktree(git, request, &settings, Some(&progress));
         if let Err(error) = made.await {
             // A hook that fails leaves the worktree, without its submodules.
             if !*claimed.lock().unwrap_or_else(PoisonError::into_inner) {

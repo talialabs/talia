@@ -18,6 +18,11 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("beside-approval", |app| {
         beside(app, false, scenes::approval, None);
     }),
+    ("beside-new-tab", |app| {
+        beside(app, false, scenes::streaming, None);
+        let Some(main) = app.main_mut() else { return };
+        main.new_pane(Direction::Down);
+    }),
     ("beside-question", |app| {
         beside(app, false, scenes::question, None);
     }),
