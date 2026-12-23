@@ -42,6 +42,8 @@ What `native/` does with a thread. The layout of the workspace is in
   head, so the app gives it a renderer of its own. A renderer, as a `diff`
   frame, keeps Rune from caching a text, so only a text with such a block has
   one.
+- In a scroll area a child that only grows is as tall as its content: to put
+  something in the middle of one, give the child `h_full` too.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
