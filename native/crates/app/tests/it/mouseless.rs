@@ -6,9 +6,14 @@ use talia_native::app::App;
 
 use crate::held_keys::{has_the_keyboard, stroke, tab_to};
 use crate::machines::draft;
-use crate::{enter_text, scene, settle};
+use crate::{SIZE, enter_text, scene, scene_in, settle};
 
 const PRESSES: [PhysicalKeyCode; 2] = [PhysicalKeyCode::Enter, PhysicalKeyCode::Space];
+
+/// High enough that nothing of a scene is scrolled away: a mouse can press what the keys press.
+fn whole(name: &str) -> Runtime<App> {
+    scene_in(name, (SIZE.0, 2000.0), || talia_native::scenes::NOW)
+}
 
 /// Where the control with the keyboard is, how high, and whether it is open.
 fn focused(runtime: &Runtime<App>) -> (String, f32, Option<bool>) {
@@ -21,7 +26,7 @@ fn focused(runtime: &Runtime<App>) -> (String, f32, Option<bool>) {
 /// How high the control at `path` is once the mouse has pressed it. A head at the bottom of the
 /// sidebar goes up as its shelf opens, and a command's sign goes down as the command grows.
 fn after_a_mouse_press(name: &str, key: &str, path: &str) -> f32 {
-    let mut runtime = scene(name);
+    let mut runtime = whole(name);
     tab_to(&mut runtime, key);
     // By its path: a scene has several folds, and the key alone names the first of them.
     assert_eq!(focused(&runtime).0, path);
@@ -48,7 +53,7 @@ fn a_fold_is_opened_by_return_and_space_once_and_keeps_the_keyboard_where_it_is(
         ("output", "more-command"),
     ] {
         for code in PRESSES {
-            let mut runtime = scene(name);
+            let mut runtime = whole(name);
             tab_to(&mut runtime, key);
             let (path, _, open) = focused(&runtime);
             let was = open.unwrap_or_else(|| panic!("{name} {key} does not say if it is open"));
@@ -89,9 +94,8 @@ fn a_mouse_press_on_them_leaves_the_caret_in_the_message() {
         ("environments", "Settled"),
         ("offline-banner", "retry"),
     ] {
-        let mut runtime = scene(name);
-        // Tab brings the control into sight: a mouse reaches it there. A scene has several folds,
-        // so it is pressed by its path.
+        let mut runtime = whole(name);
+        // A scene has several folds, so it is pressed by its path.
         tab_to(&mut runtime, key);
         let (path, ..) = focused(&runtime);
         runtime.click("message");
@@ -101,4 +105,24 @@ fn a_mouse_press_on_them_leaves_the_caret_in_the_message() {
         enter_text(&mut runtime, "way");
         assert_eq!(draft(&runtime), "halfway", "{name} {key}");
     }
+}
+
+#[test]
+fn a_control_that_has_the_keyboard_is_in_sight() {
+    let mut away = Vec::new();
+    for (name, key) in [
+        ("turn-fold", "fold"),
+        ("turn-fold", "history"),
+        ("environments", "fold"),
+        ("environments", "Settled"),
+        ("output", "more-command"),
+    ] {
+        let mut runtime = scene(name);
+        tab_to(&mut runtime, key);
+        let (path, top, _) = focused(&runtime);
+        if !(0.0..SIZE.1).contains(&top) {
+            away.push(format!("{name} {key}: {top} {path}"));
+        }
+    }
+    assert!(away.is_empty(), "{away:#?}");
 }
