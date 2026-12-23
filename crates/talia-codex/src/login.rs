@@ -2,6 +2,7 @@
 //! this server's back. The home is watched for it (`CodexDriver.ts:480-560`,
 //! `watchDirectoryReplacements.ts`), and each rewrite starts a new [`Login`]:
 //! what a check or a session learned about the one before is no longer told.
+//! Where no watcher can be made, `auth.json` is looked at at intervals.
 
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,18 @@ use crate::helper::Helper;
 const DEBOUNCE: Duration = Duration::from_millis(250);
 /// How often a home that is not there is looked for.
 const MISSING: Duration = Duration::from_secs(1);
+/// How often `auth.json` is looked at when it cannot be watched.
+const LOOK_AGAIN: Duration = Duration::from_secs(2);
+
+/// What a watcher calls with each of its events.
+type Received = Box<dyn FnMut(notify::Result<Event>) + Send>;
+/// Makes a watcher of the system, which has only so many for all of a user's
+/// programs. A test gives one that fails.
+type NewWatcher = fn(Received, Config) -> notify::Result<RecommendedWatcher>;
+
+fn system(received: Received, config: Config) -> notify::Result<RecommendedWatcher> {
+    RecommendedWatcher::new(received, config)
+}
 
 /// One state of `auth.json`, from one rewrite to the next.
 #[derive(Default)]
@@ -132,11 +145,23 @@ pub(crate) fn watch(
     logins: Logins,
     helper: Arc<Helper>,
 ) -> (Watch, mpsc::Receiver<()>) {
+    watch_by(system, home, first, clock, logins, helper)
+}
+
+fn watch_by(
+    new: NewWatcher,
+    home: PathBuf,
+    first: impl Future<Output = ()> + Send + 'static,
+    clock: Arc<dyn Clock>,
+    logins: Logins,
+    helper: Arc<Helper>,
+) -> (Watch, mpsc::Receiver<()>) {
     let (tell, told) = mpsc::channel(1);
     let task = tokio::spawn(async move {
         first.await;
         let home = std::path::absolute(&home).unwrap_or(home);
-        let Some(mut folders) = Folders::new(home) else {
+        let Some(mut folders) = Folders::new(home.clone(), new) else {
+            look(&home.join("auth.json"), &*clock, &logins, &helper, &tell).await;
             return;
         };
         let mut due: Option<Sleep> = None;
@@ -168,6 +193,33 @@ pub(crate) fn watch(
     (Watch(task), told)
 }
 
+/// In place of the watch: tells of a rewrite of `auth` when it next looks.
+/// Never returns.
+async fn look(
+    auth: &Path,
+    clock: &dyn Clock,
+    logins: &Logins,
+    helper: &Helper,
+    tell: &mpsc::Sender<()>,
+) {
+    let state = || {
+        let file = std::fs::metadata(auth).ok()?;
+        let changed = (file.mtime(), file.mtime_nsec());
+        Some((file.dev(), file.ino(), changed, file.len()))
+    };
+    let mut before = state();
+    loop {
+        clock.sleep(LOOK_AGAIN).await;
+        let now = state();
+        if now != before {
+            before = now;
+            logins.renew();
+            helper.invalidate().await;
+            let _ = tell.try_send(());
+        }
+    }
+}
+
 /// The watches on a home and on the folder it is in.
 struct Folders {
     home: PathBuf,
@@ -182,7 +234,7 @@ struct Folders {
 }
 
 impl Folders {
-    fn new(home: PathBuf) -> Option<Self> {
+    fn new(home: PathBuf, new: NewWatcher) -> Option<Self> {
         let (sender, events) = mpsc::unbounded_channel();
         let (own, auth) = (home.clone(), home.join("auth.json"));
         // Reading a file must not count: every check reads `auth.json`.
@@ -203,8 +255,10 @@ impl Folders {
                 let _ = sender.send(seen);
             }
         };
-        let watcher = RecommendedWatcher::new(received, config)
-            .inspect_err(|error| tracing::warn!(%error, "a Codex login cannot be watched for"))
+        let watcher = new(Box::new(received), config)
+            .inspect_err(|error| {
+                tracing::warn!(%error, "a Codex login is looked for at intervals, as it cannot be watched for");
+            })
             .ok()?;
         let mut folders = Self {
             home,
@@ -251,6 +305,7 @@ impl Folders {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use talia_prims::ManualClock;
 
     use super::*;
 
@@ -293,12 +348,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_login_is_noticed_without_a_watcher() {
+        let temp = tempfile::tempdir().unwrap();
+        let clock = Arc::new(ManualClock::at(0));
+        let logins = Logins::default();
+        let opened = logins.current();
+        let helper = Arc::new(Helper::new(clock.clone()));
+        let (_watch, mut told) = watch_by(
+            |_, _| Err(notify::Error::io(std::io::Error::from_raw_os_error(24))),
+            temp.path().to_owned(),
+            std::future::ready(()),
+            clock.clone(),
+            logins,
+            helper,
+        );
+        while clock.sleepers() == 0 && !told.is_closed() {
+            tokio::task::yield_now().await;
+        }
+        std::fs::write(temp.path().join("auth.json"), "{}").unwrap();
+        clock.advance(LOOK_AGAIN).await;
+        told.recv().await.expect("the login that was written");
+        assert!(opened.replaced.is_cancelled());
+    }
+
+    #[tokio::test]
     async fn reading_the_file_is_not_a_rewrite() {
         let temp = tempfile::tempdir().unwrap();
         let home = temp.path().join("codex");
         std::fs::create_dir(&home).unwrap();
         std::fs::write(home.join("auth.json"), "{}").unwrap();
-        let mut folders = Folders::new(home.clone()).unwrap();
+        let mut folders = Folders::new(home.clone(), system).unwrap();
         assert!(folders.watched);
         std::fs::read(home.join("auth.json")).unwrap();
         std::fs::write(home.join("history.jsonl"), "").unwrap();

@@ -82,6 +82,12 @@ impl State {
         self.shelf.sees(name)
     }
 
+    /// How many blocks with pictures are on the screen.
+    #[must_use]
+    pub fn watched(&self) -> usize {
+        self.shelf.watched()
+    }
+
     /// What the pictures that are here take.
     #[must_use]
     pub fn held(&self) -> usize {

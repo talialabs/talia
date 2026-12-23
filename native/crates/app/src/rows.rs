@@ -244,7 +244,12 @@ fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)
             .gap(6.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .role("button")
+            .label(label)
             .expanded(open)
+            .focusable(true)
+            .press_on_return()
+            .keyboard_focus_only()
             .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
             .child(text(label).font(SMALL_MEDIUM).color(look.muted))
             .child(chevron(look, open))
@@ -425,7 +430,19 @@ fn user_buttons(item: &Item, words: &str, shown: &Shown) -> Vec<El> {
         let (ink, hover) = (look.muted, look.hover);
         copy_button(ink, hover, "copy-message", "Copy message", words)
     });
-    [edit, copy].into_iter().flatten().collect()
+    let link = crate::app::palette_rest::links(words).then(|| {
+        let words = words.to_owned();
+        let press = move |main: &mut Main, tx: &mut Tx| main.copy_prompt_link_of(&words, tx);
+        action_button(
+            look,
+            "copy-message-link",
+            "Copy prompt link",
+            &icons::LINK,
+            false,
+            press,
+        )
+    });
+    [edit, copy, link].into_iter().flatten().collect()
 }
 
 /// A small button of a row of actions; `off` shows it but takes no press.
@@ -486,6 +503,11 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         .filter(|find| find.row.as_deref() == Some(id))
         .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
     let seen = Cell::new(0);
+    // What is being said aloud, unless the find marks its own words.
+    let said = main
+        .said_in(id)
+        .filter(|_| beside.is_none() && looked.is_none());
+    let heard = Cell::new(0);
     let write = |index: usize, part: &tables::Part, small: Option<&MarkdownStyle>| {
         let key = if index == 0 {
             format!("text:{id}")
@@ -510,6 +532,15 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 let marked =
                     navigate_view::marked(look, written, part.words, words, at, &mut before);
                 seen.set(before);
+                marked
+            }
+            None => written,
+        };
+        let written = match said {
+            Some(mark) => {
+                let mut before = heard.get();
+                let marked = read_aloud_view::marked(look, written, part.words, mark, &mut before);
+                heard.set(before);
                 marked
             }
             None => written,

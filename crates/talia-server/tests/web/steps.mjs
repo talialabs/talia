@@ -136,6 +136,8 @@ const LOOKS = {
     chooseEditor: (page) => page.getByRole("button", { name: "Choose editor" }).first().click(),
     /** What a settings page shows: the settings are a page of their own. */
     settingsShown: (page) => page.locator("body"),
+    /** The number of spans on the diagnostics page: a tile with the number under its name. */
+    spanCount: (page) => page.getByText("Spans", { exact: true }).locator("xpath=../following-sibling::div"),
     /** An issue's page has the box for a comment at its end. */
     openIssueComment: async () => {},
     /** A verdict of the review box, which the composer switches to. */
@@ -223,6 +225,9 @@ const LOOKS = {
     },
     /** The settings are a dialog over the thread, whose card may still be loading behind it. */
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
+    /** A settings row, with the number beside its name and a line that holds no digit. */
+    spanCount: (page) =>
+      page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Spans", { exact: true }) }),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
     /** A button in the head of the pull request, which asks before it does. */
@@ -772,12 +777,12 @@ async function foldedWork(walk) {
 
     // A turn while it and one before it are open. The app closes the newest turn's when
     // another turn begins, on upstream's server too.
-    await fold(page, 9).scrollIntoViewIfNeeded();
+    // A click scrolls to the row and takes it anew when the list has drawn it again;
+    // holding the row for a scroll of its own fails then.
     await fold(page, 9).click();
     await shows(page, 9, "opened");
     const outside = async (at = page) => (await conversation(at)).filter((text) => !/^(Worked for|Ran \d+ commands|echo )/.test(text));
     const open = async (turn) => {
-      await fold(page, turn).scrollIntoViewIfNeeded();
       const already = (await fold(page, turn).getAttribute("aria-expanded")) === "true";
       if (!already) await fold(page, turn).click();
       walk.detail(`the fold of turn ${turn} was ${already ? "open" : "closed"}`);
@@ -804,7 +809,6 @@ async function foldedWork(walk) {
     await settle(1_000);
     await shoot("fold-older", page);
     assert.ok(seen.opened.includes("older 200"), `pages: ${seen.opened}`);
-    await fold(page, 2).scrollIntoViewIfNeeded();
     await fold(page, 2).click();
     await shows(page, 2, "from an older page");
     walk.detail(`loaded ${seen.opened}`);
@@ -821,7 +825,6 @@ async function foldedWork(walk) {
       await route.continue();
     });
     await scrollTo(11, 500);
-    await fold(page, 11).scrollIntoViewIfNeeded();
     await fold(page, 11).click();
     await waitUntil(() => asked === 1, "the page asks for the fold");
     line.sleep();
@@ -1126,8 +1129,14 @@ async function changedWhileTyping(walk) {
 async function openSettings(walk, name) {
   const { page } = walk;
   const settings = page.getByRole("button", { name: "Settings", exact: true });
-  // The step before may have left a page that has no sidebar, or one not drawn yet.
-  if (!(await settings.isVisible())) await home(walk);
+  // The step before may have left a page that has no sidebar, or one not drawn yet. Only the
+  // sidebar is waited for: a browser with no thread to show has no message box (redesign).
+  if (!(await settings.isVisible())) {
+    await page.goto(walk.origin);
+    await settings.waitFor();
+    // The list is drawn anew while the app loads, and a click into that is lost.
+    await walk.settle();
+  }
   await settings.click();
   await page.getByRole("button", { name, exact: true }).click();
 }
@@ -2466,6 +2475,19 @@ async function otherAccount(walk) {
  * in, as the steps after it need.
  */
 async function claudeLogin(walk) {
+  try {
+    await signInAndOut(walk);
+  } catch (error) {
+    // The steps after need Claude signed in; else each of them fails too.
+    const home = join(walk.sandbox.home, ".claude");
+    rmSync(join(home, ".parity-no-display"), { force: true });
+    writeFileSync(join(home, ".parity-login"), "parity@localhost");
+    await walk.restart();
+    throw error;
+  }
+}
+
+async function signInAndOut(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
   const noDisplay = join(sandbox.home, ".claude", ".parity-no-display");
   mkdirSync(dirname(noDisplay), { recursive: true });
@@ -3601,7 +3623,7 @@ async function everySettingsPage(walk) {
       if (!existsSync(`${file}.1`)) renameSync(file, `${file}.1`);
       await visit(name);
       await page.getByRole("heading", { name: "Top Span Names" }).waitFor();
-      const count = page.getByText("Spans", { exact: true }).locator("xpath=../following-sibling::div");
+      const count = LOOKS[walk.look].spanCount(page);
       const counted = async () => Number((await count.innerText()).replaceAll(/\D/g, ""));
       await waitUntil(async () => (await counted()) >= recorded.length, `the page counts the ${recorded.length} records`);
       // What is recorded from now on is in a file of its own.

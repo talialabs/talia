@@ -89,6 +89,7 @@ mod mcp_sign_in;
 mod menu_clicks;
 mod menu_keys;
 mod models;
+mod mouseless;
 mod names;
 mod narrow;
 mod navigate;
@@ -115,10 +116,13 @@ mod project_setup;
 mod provider_models;
 mod providers;
 mod publish;
+mod pull_artifacts;
 mod pull_ask;
 mod pull_branch;
 mod pull_checks;
 mod pull_code;
+mod pull_code_rows;
+mod pull_comment;
 mod pull_diff;
 mod pull_fields;
 mod pull_guide;
@@ -132,6 +136,8 @@ mod pull_review;
 mod pull_sharing;
 mod pull_sharing_two;
 mod pull_stack;
+mod pull_standing;
+mod pull_talk_list;
 mod pull_timeline;
 mod pulls;
 mod pulls_empty;
@@ -278,6 +284,14 @@ fn settle(runtime: &mut Runtime<App>) {
         }
     }
     panic!("the window never comes to rest");
+}
+
+/// Types `text`.
+fn enter_text(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
 }
 
 fn enter(runtime: &mut Runtime<App>, text: &str) {

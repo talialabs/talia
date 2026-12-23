@@ -81,8 +81,20 @@ impl Worker {
 
 /// The picture to attach. None where it cannot be brought to what the server takes.
 fn ready(name: &str, bytes: Vec<u8>, resize: bool, source: Option<Arc<Value>>) -> Option<Picture> {
+    let mut source = source;
     let picture = match fit(&bytes, resize)? {
-        Fit::Changed(smaller) => Picture::new(name, smaller),
+        Fit::Changed(smaller) => {
+            // The frames of a snapshot's elements are of the picture as it goes.
+            let resized = source.as_deref().and_then(|source| {
+                let size = talia_native_client::snapshot::png_size(&smaller)
+                    .or_else(|| picture_size(&smaller))?;
+                talia_native_client::snapshot::app_text::resize_source(source, size)
+            });
+            if let Some(resized) = resized {
+                source = Some(Arc::new(resized));
+            }
+            Picture::new(name, smaller)
+        }
         Fit::Same => Picture::new(name, bytes),
     };
     picture.map(|picture| Picture { source, ..picture })
@@ -93,12 +105,16 @@ fn takes_work(bytes: &[u8], resize: bool) -> bool {
     bytes.len() > LARGEST_PICTURE || resize && is_scaled(bytes)
 }
 
+fn picture_size(file: &[u8]) -> Option<(u32, u32)> {
+    let limits = rune::image::ImageLimits::default();
+    let info = rune::image::probe_raster(file, limits).ok()?;
+    let [width, height] = info.upright_size.unwrap_or(info.encoded_size);
+    Some((width, height))
+}
+
 /// The longer side of the picture as it stands.
 fn longest_side(file: &[u8]) -> u32 {
-    let limits = rune::image::ImageLimits::default();
-    let info = rune::image::probe_raster(file, limits).ok();
-    let size = info.map(|info| info.upright_size.unwrap_or(info.encoded_size));
-    size.map_or(0, |[width, height]| width.max(height))
+    picture_size(file).map_or(0, |(width, height)| width.max(height))
 }
 
 /// A PNG or JPEG larger than a picture is sent: other kinds keep their size.

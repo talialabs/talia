@@ -5,7 +5,7 @@ use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, Span, Tx, col, el, icon,
 use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
 use talia_native_client::dictation::{Chosen, Way};
 
-use crate::app::dictation::{Dictating, Phase};
+use crate::app::dictation::{Dictating, LINE, Phase};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
@@ -98,12 +98,14 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     } else {
         button
     };
-    let button = button.on_secondary_press(voice_menu(false));
     // The button's name says what a click does; this says what is happening.
-    Some(row().key("dictation").child(button).child(status(said)))
+    let around = row().key("dictation").child(button).child(status(said));
+    // A right click reaches Cancel without a second button. It is heard round the button, which
+    // while it takes no press would take no right click either.
+    Some(around.on_secondary_press(voice_menu(false)))
 }
 
-fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
+pub(crate) fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
     match shown.map(|shown| (shown.phase, shown.levels)) {
         Some((Phase::Recording, levels)) => bars(look, levels),
         Some((Phase::Preparing | Phase::Transcribing, _)) => {
@@ -138,6 +140,99 @@ fn unavailable(look: &Look, why: String) -> El {
         .center()
         .child(icon(&icons::MIC, 16.0).color(look.faint));
     row().key("dictation").child(button)
+}
+
+/// The recording whose thread is off the screen, at the top of the window: its thread's name leads
+/// back, its button does what the microphone in the thread does, the cross drops it.
+pub fn away(look: &Look, main: &Main) -> Option<El> {
+    let (title, shown) = main.dictating_away()?;
+    let (name, on) = match shown.phase {
+        Phase::Preparing => ("Cancel voice input", true),
+        Phase::Recording => ("Finish voice input", true),
+        Phase::Transcribing if shown.cleaning => ("Skip cleanup", true),
+        Phase::Transcribing => ("Transcribing", false),
+        Phase::Failed { again: true, .. } => ("Retry transcription", true),
+        Phase::Failed { .. } => ("Dismiss voice input error", true),
+        Phase::Silent { .. } => ("No speech heard", false),
+    };
+    let said = match shown.phase {
+        Phase::Failed { message, .. } => message.clone(),
+        _ => name.to_owned(),
+    };
+    let square = |key: &'static str, label: &'static str| {
+        el().key(key)
+            .role("button")
+            .focusable(true)
+            .label(label)
+            .help(label)
+            .size(28.0, 28.0)
+            .radius(14.0)
+            .center()
+    };
+    let open = el()
+        .key("dictation-away-open")
+        .role("button")
+        .focusable(true)
+        .label(title.clone())
+        .h(28.0)
+        .max_w(240.0)
+        .px(10.0)
+        .radius(14.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(text(title).font(SMALL_MEDIUM).color(look.text).truncate())
+        .on_press(|app: &mut App, _: &mut Tx| {
+            // A welcome opened from the settings gives way to the thread.
+            app.leave_welcome();
+            if let Some(main) = app.main_mut() {
+                main.open_dictated_thread();
+            }
+        });
+    let mic = square("dictation-away", name)
+        .help(said.clone())
+        .aria_disabled(!on)
+        .child(sign(look, Some(&shown)));
+    let mic = if on {
+        mic.hover_fill(look.hover)
+            .on_press(|app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.press_dictation_away();
+                }
+            })
+    } else {
+        mic
+    };
+    let drop = square("dictation-away-cancel", "Cancel voice input")
+        .hover_fill(look.hover)
+        .child(icon(&icons::CLOSE, 14.0).color(look.muted))
+        .on_press(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.cancel_dictation();
+            }
+        });
+    let pill = row()
+        .key("pill")
+        .px(2.0)
+        .py(2.0)
+        .gap(2.0)
+        .items_center()
+        .radius(16.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .child(open)
+        .child(mic)
+        .child(drop);
+    Some(
+        row()
+            .key("dictation-away-bar")
+            .pin(Some(0.0), Some(8.0), Some(0.0), None)
+            .justify_center()
+            .raise()
+            .modal_exempt(true)
+            .child(pill)
+            .child(status(&said).key("dictation-away-status")),
+    )
 }
 
 /// The microphone in the popover of a comment on a quote, and what is happening beside it.
@@ -254,12 +349,71 @@ fn bars(look: &Look, levels: [f32; 3]) -> El {
         .child(bar(levels[0], 0.85))
 }
 
+/// The line of levels that floats over the composer while the microphone is open and, dimmed,
+/// while the words are written down (`ComposerDictationLevelPill`).
+pub fn level(look: &Look, main: &Main) -> Option<El> {
+    let shown = main.dictating()?;
+    if !matches!(shown.phase, Phase::Recording | Phase::Transcribing) {
+        return None;
+    }
+    let shade = if *shown.phase == Phase::Recording {
+        1.0
+    } else {
+        0.5
+    };
+    let silent = LINE - shown.line.len().min(LINE);
+    let bars = (0..LINE).map(|bar| {
+        let heard = bar.checked_sub(silent).map_or(0.0, |at| shown.line[at]);
+        let level = (heard.max(0.0) * 2.5).min(1.0).powf(0.75);
+        // 0 at either end, 1 in the middle: the bars shorten toward the capsule's ends.
+        let middle = 1.0 - (2.0 * bar as f32 / (LINE - 1) as f32 - 1.0).abs();
+        let height = 2.0 + 19.0 * level * (0.33 + 0.67 * middle.max(0.0).sqrt());
+        el().w(2.0)
+            .h(height)
+            .radius(1.0)
+            .fill(look.text.alpha((0.28 + 0.72 * level) * shade))
+    });
+    let pill = row()
+        .key("dictation-level")
+        .role("img")
+        .label("Microphone level")
+        .h(32.0)
+        .px(5.0)
+        .radius(10.0)
+        .items_center()
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .child(
+            row()
+                .size(192.0, 22.0)
+                .gap(94.0 / 48.0)
+                .items_center()
+                .children(bars),
+        );
+    // Over "Scroll to end" while that is shown.
+    let up = if main.navigate.away && main.navigate.find.is_none() {
+        52.0
+    } else {
+        8.0
+    };
+    // No height of its own: what is under it stays where it is.
+    Some(
+        row().key("dictation-level-bar").w_full().h(0.0).child(
+            row()
+                .pin(Some(0.0), None, Some(0.0), Some(up))
+                .justify_center()
+                .child(pill),
+        ),
+    )
+}
+
 /// The words so far, over the field.
 pub fn preview(look: &Look, main: &Main) -> Option<El> {
     live(look, main.dictating()?).map(|words| words.mx(12.0).mt(10.0))
 }
 
-fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {
+pub(crate) fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {
     let Dictating { phase, partial, .. } = shown;
     if !matches!(phase, Phase::Recording | Phase::Transcribing) {
         return None;
@@ -309,6 +463,22 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return main.dictation_takes_return(tx);
     }
     main.escape_dictation()
+}
+
+/// Escape drops a recording whose field is off the screen, once nothing on it has taken the key.
+pub fn escape_away(app: &mut App, event: &KeyEvent) -> bool {
+    let mods = event.mods;
+    if event.key != Key::Escape || mods.cmd || mods.ctrl || mods.alt || mods.shift {
+        return false;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let away = main.escape_drops_dictation();
+    if away {
+        main.cancel_dictation();
+    }
+    away
 }
 
 /// The settings page "Voice".

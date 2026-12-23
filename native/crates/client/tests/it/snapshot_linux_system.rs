@@ -80,6 +80,7 @@ impl Place {
             running: Arc::new(AtomicBool::new(true)),
             not_process,
             flash: false,
+            text: false,
         }
     }
 

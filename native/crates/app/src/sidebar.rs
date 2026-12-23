@@ -100,6 +100,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     let folders = app_folders::on(main);
     let hints = app.row_hints();
+    if !searching {
+        main.list_seen(app_tidy::drawn(app), app.time());
+    }
     // What is written and not sent stands above the threads.
     let drafts = app.every_draft(main);
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
@@ -869,6 +872,9 @@ fn shelf(
         .role("button")
         .label(format!("{name}, {count}"))
         .expanded(open)
+        .focusable(true)
+        .press_on_return()
+        .keyboard_focus_only()
         .hover_fill(look.hover)
         .on_press(press)
         .child(text(name).font(TINY_MEDIUM).color(look.section).grow(1.0))
@@ -998,16 +1004,29 @@ pub(crate) struct ThreadDrag {
     pub(crate) heading: Option<(Part, String)>,
 }
 
+/// Whether a press on a row counts. One of the keyboard always does, one of the pointer not on a
+/// row that the list has just moved (the web app's shift guard).
+fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
+    let takes = |main: &Main| main.row_takes_press(server, thread, app.time());
+    !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(takes)
+}
+
 /// What a press does on a row, on the screen of its server.
 fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
     let (of, id) = one();
-    let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+    let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
         app.close_thread_card();
+        if !counts(app, &of, &id, tx) {
+            return;
+        }
         app.row_menu_on(&of, |main, now| main.open_row_menu(&id, at, now));
     });
     let (of, id) = one();
     let row = row.on_middle_press(move |app: &mut App, tx: &mut Tx| {
+        if !counts(app, &of, &id, tx) {
+            return;
+        }
         app.open_there(&of, tx, |main| main.open_in_tab(&id));
         composer::focus_shown(app, tx);
     });
@@ -1024,6 +1043,9 @@ fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.close_thread_card();
+        if !counts(app, &of, &id, tx) {
+            return;
+        }
         if tidy_view::pressed(app, &of, &id, tx.mods()) {
             return;
         }
@@ -1354,6 +1376,9 @@ pub(crate) fn actions(
             .w(20.0)
             .child(icon(sign, 12.0).color(color))
             .on_press(move |app: &mut App, tx: &mut Tx| {
+                if !counts(app, &of, &id, tx) {
+                    return;
+                }
                 // From the keyboard there is no point to open at: beside the list's head.
                 let at = tx
                     .press_point()
@@ -1405,9 +1430,16 @@ pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
         .hover_fill(look.hover)
 }
 
-fn row_entry(server: &Arc<str>, thread: &str, action: RowAction) -> impl Fn(&mut App) + 'static {
+fn row_entry(
+    server: &Arc<str>,
+    thread: &str,
+    action: RowAction,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
     let (server, id) = (Arc::clone(server), thread.to_owned());
-    move |app: &mut App| {
+    move |app: &mut App, tx: &mut Tx| {
+        if !counts(app, &server, &id, tx) {
+            return;
+        }
         if let Some(main) = app.server_mut(&server) {
             main.row_action(&id, action);
         }
@@ -1547,6 +1579,7 @@ pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx))
         .label(words)
         .focusable(true)
         .press_on_return()
+        .keyboard_focus_only()
         .self_start()
         .h(28.0)
         .px(10.0)

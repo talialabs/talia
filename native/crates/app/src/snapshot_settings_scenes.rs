@@ -29,6 +29,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         on(app, false, true);
         app.open_snapshot_setup(Step::Access, false);
     }),
+    ("snapshot-tile", tile),
     ("snapshot-settings-linux", |app| linux(app, kde())),
     ("snapshot-settings-linux-gnome", |app| {
         linux(app, gnome());
@@ -41,6 +42,24 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         app.snap.linux.preview = Some(Ok(preview()));
     }),
 ];
+
+/// A snapshot in the draft, with its app's text.
+fn tile(app: &mut App) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    let Some(thread) = main.thread_id().map(str::to_owned) else {
+        return;
+    };
+    let rgba = vec![180; 160 * 100 * 4];
+    let Ok(png) = rune::image::encode_png_rgba8(160, 100, &rgba) else {
+        return;
+    };
+    let source = json!({
+        "kind": "snap-shot", "capturedAt": "2026-01-02T03:04:05.006Z",
+        "appName": "Notes", "windowTitle": "Shopping", "accessibleText": "Shopping\noat milk",
+    });
+    main.take_picture(&thread, "window.png", png, Some(Arc::new(source)));
+}
 
 #[derive(Debug)]
 struct Stood {
@@ -59,6 +78,15 @@ impl Desktop for Stood {
 
     fn can_flash(&self) -> bool {
         true
+    }
+
+    fn can_read_text(&self) -> bool {
+        self.linux.is_none()
+    }
+
+    // The system's answers are one for the whole process, and are not written here.
+    fn text_needs_leave(&self) -> bool {
+        self.asks_leave
     }
 
     fn linux(&self) -> Option<&Env> {

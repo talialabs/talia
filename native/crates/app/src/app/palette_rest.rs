@@ -87,6 +87,12 @@ enum Area {
     Messages,
 }
 
+/// Whether a prompt link can carry these words, wherever the web app is served.
+pub(crate) fn links(words: &str) -> bool {
+    let words = talia_native_client::quotes::labelled(words);
+    copy::prompt_link("http://localhost", &words, PromptContext::default()).is_some()
+}
+
 impl Main {
     /// The link that opens a thread from anywhere.
     fn link_of(&self, thread: &str) -> Option<String> {
@@ -314,6 +320,14 @@ impl Main {
             model: selection.map(|one| one.model.as_str()),
         };
         copy::prompt_link(&self.origin, &words, context)
+    }
+
+    /// "Copy prompt link" under a sent message: a new thread with the same words.
+    pub(crate) fn copy_prompt_link_of(&mut self, words: &str, tx: &mut Tx) {
+        let words = talia_native_client::quotes::labelled(words);
+        if let Some(link) = copy::prompt_link(&self.origin, &words, PromptContext::default()) {
+            tx.copy(link);
+        }
     }
 
     /// "Thread ID", "Branch" or "Path" of "Copy other".

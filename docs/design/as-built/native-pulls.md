@@ -48,14 +48,14 @@ with two pages beside each other the words went to the other pull request (322).
 | Side by side, wrap, whitespace, hide tests, collapse all | `pull_code_view.rs:483` | same |
 | File tree, resizable, "Load more files" | `pull_code_view.rs:321`, `diff_tree.rs` | same |
 | File header: fold, change kind, name, sizes, "viewed" box | `pull_code_view.rs:660` | same |
-| File header: number of comments on the file | | missing |
-| File header: "Changed since viewed" to be seen | only the box's label | missing |
+| File header: number of comments on the file | `pull_code_view.rs` | same; also shown in a narrow header |
+| File header: "Changed since viewed" to be seen | `pull_code_view.rs`, with its words on hover | differs: not shown in a header under 512 points (upstream: under 288) |
 | Lines the host withheld, "Load diff" | `pull_code_view.rs:757` | same |
 | Unchanged lines opened | `client/src/pull_code/context.rs` | same |
 | Comment on a line or a range, held for the review | `pull_lines_view.rs:200` | same |
 | Held comment: discard | `pull_lines_view.rs:65` | same |
 | Conversation: reply, resolve, react, edit, add to chat | `pull_talk_view.rs:258` | same |
-| Conversation: "Load more replies" | "N more on the host" | missing |
+| Conversation: "Load more comments", "N more replies · View on host" | `app/pull_more.rs`, `pull_comment_view.rs` | differs: the next read of the page folds what was loaded away again |
 | Conversations not on the current diff | `pull_lines_view.rs:252` | same |
 | Changed pictures | `pull_media_view.rs` | same |
 | A link to a file and line opens there | `app/pull_code/link.rs` | same |
@@ -73,9 +73,9 @@ with two pages beside each other the words went to the other pull request (322).
 | Add to chat, open on the host | `pull_timeline_view.rs:263` | same |
 | Newest or oldest first | `pull_timeline_view.rs:23` | same |
 | "New since you looked" | `pull_timeline_view.rs:140` | same |
-| Who did it, with their picture | the name alone | missing |
-| The full date on a time | | missing |
-| Where it was scrolled to, on the way back | | missing |
+| Who did it, with their picture | the first letter and the name | differs: no pictures of people are fetched anywhere in the app |
+| The full date on a time | `client/src/pull_timeline.rs` `full_date`, on hover | same |
+| Where it was scrolled to, on the way back | `pull_timeline_view.rs` | same |
 
 ## Header, checks, merge box, people, narrow
 
@@ -89,23 +89,23 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 
 | Upstream | Ours | State |
 |---|---|---|
-| Repository and "#44", a press opens each on the host | | missing |
+| Repository and "#44", a press opens each on the host | the same, `pull_head_view.rs` | same |
 | State, a glyph and a word for draft, merged, closed | state and word | same |
 | Title, edited in place (writes) | a button beside it | same |
-| Author and how long ago it was updated | the author alone | missing (age) |
-| Head and base, the head copied by a press | "head → base" in words | differs |
+| Author and how long ago it was updated | the same | same |
+| Head and base, the head copied by a press | "base ← head", a press copies the head | same |
 | Changed files, additions, deletions | | same |
-| Private repository badge | | missing |
-| "New commits were pushed", "Load new commits" | | same |
-| "Approve" in one press, at the top (writes) | the review form only | missing |
-| Number of threads linked to it | | missing |
-| Ask a question, explain | buttons under the title | differs |
-| "Fix … in a thread" for all findings | | missing |
-| Check out in a worktree, or in this repository | one "Check out" | differs |
-| Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | no Artifacts | missing (not mine) |
-| Refresh, open on the host, copy link, number, command | "Open in browser" | differs (words) |
-| A short header once the page is scrolled | | missing |
-| "Allow edits from maintainers" (writes) | | missing |
+| Private repository badge | | same |
+| "New commits were pushed", "Load new commits" | | same; above the tabs, so also in Code, Guide and Timeline |
+| "Approve" at the top (writes); it asks to be pressed again | the same, with the head that is shown | same |
+| Number of threads linked to it | with a list that opens them | same |
+| Ask a question, explain | in the menu of more actions | same |
+| "Fix … in a thread" for all findings | in the menu | same |
+| Check out in a worktree, or in this repository | in the menu | same |
+| Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | `pull_artifacts_view.rs` | differs: an HTML report shows its source only, no sandboxed preview |
+| Refresh, open on the host, copy link, number, command | Refresh and open on the header, open in the menu too; the copies stay in the row under the title | differs (place) |
+| A short header once the page is scrolled | | same |
+| "Allow edits from maintainers" (writes) | in the menu | same |
 
 ### Checks
 
@@ -161,6 +161,6 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 | Upstream | Ours | State |
 |---|---|---|
 | Header is one line each; branches and counts give way | title and counts wrap | same |
-| Ask buttons are in the menu | the row does not wrap | differs |
-| Merge methods are in the menu | the row does not wrap | differs |
+| Ask buttons are in the menu | the same | same |
+| Merge methods are in the menu | in a menu beside the button | same |
 | A check's name wraps | cut short | differs |

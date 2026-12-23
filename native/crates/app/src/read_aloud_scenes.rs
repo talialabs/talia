@@ -6,7 +6,9 @@ use std::rc::Rc;
 
 use rune::Waker;
 use serde_json::json;
-use talia_native_client::read_aloud::{Ask, Catalog, Heard, Provider, Recording, Settings, Speed};
+use talia_native_client::read_aloud::{
+    Ask, Catalog, Heard, Level, Provider, Recording, Settings, Speed, Timings, Word,
+};
 use talia_native_client::thread::ThreadView;
 use talia_native_client::{Action, Event};
 
@@ -23,6 +25,8 @@ pub struct Told {
     pub done: RefCell<Option<Result<(), String>>>,
     /// The byte of the word a system voice is at.
     pub word: std::cell::Cell<Option<usize>>,
+    /// The seconds the player has given out.
+    pub heard: std::cell::Cell<f32>,
 }
 
 impl Told {
@@ -61,6 +65,10 @@ impl Playing for Made {
 
     fn word(&self) -> Option<usize> {
         self.told.word.get()
+    }
+
+    fn heard(&self) -> f32 {
+        self.told.heard.get()
     }
 }
 
@@ -140,6 +148,49 @@ pub fn recorded(main: &mut Main, answer: Result<&str, &str>) {
     }
 }
 
+/// The server's timings of the newest piece that was asked for: its words as places in the text
+/// with the second each starts, and its loudness every tenth of a second.
+pub fn timed(main: &mut Main, words: &[(usize, usize, f32)], levels: &[f32]) {
+    let number = asked(main).iter().rev().find_map(|ask| match ask {
+        Ask::Make { number, .. } => Some(*number),
+        _ => None,
+    });
+    let words = words.iter().map(|&(start, end, start_seconds)| Word {
+        start,
+        end,
+        start_seconds,
+        end_seconds: start_seconds,
+    });
+    #[expect(clippy::cast_precision_loss, reason = "a few levels")]
+    let levels = levels.iter().enumerate().map(|(at, &level)| Level {
+        seconds: at as f32 / 10.0,
+        level,
+    });
+    let timings = Timings {
+        words: words.collect(),
+        levels: levels.collect(),
+        done: true,
+        duration_seconds: None,
+    };
+    if let Some(number) = number {
+        let heard = Heard::Timings(timings);
+        main.heard(Event::ReadAloud { number, heard });
+    }
+}
+
+/// The words for the formulas that were asked for last.
+pub fn worded(main: &mut Main, words: &[&str]) {
+    let number = asked(main).iter().rev().find_map(|ask| match ask {
+        Ask::Formulas { number, .. } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        let words = words.iter().map(|one| Some((*one).to_owned())).collect();
+        let heard = Heard::Formulas(words);
+        main.heard(Event::ReadAloud { number, heard });
+    }
+}
+
 /// The thread of the pictures: a question and its answer.
 #[must_use]
 pub fn thread(answer: &str) -> ThreadView {
@@ -174,6 +225,10 @@ pub fn reading(app: &mut App, dark: bool) {
     };
     main.press_read_aloud("answer", ANSWER);
     recorded(main, Ok("speech"));
+    // "at once" is being said.
+    let words = [(0, 3, 0.0), (4, 10, 0.3), (22, 24, 1.0)];
+    timed(main, &words, &[0.2; 20]);
+    told.heard.set(1.1);
 }
 
 pub fn settings(app: &mut App, dark: bool) {

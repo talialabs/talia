@@ -1,9 +1,12 @@
 //! The words a voice is given for an answer's Markdown (`readAloudSpeech` of upstream's
-//! `readAloud.ts`) and the pieces they go in (`splitReadAloudSpans`). Not ported: emoji names,
-//! formulas as words, bare file paths in running text, and Codex's citations.
+//! `readAloud.ts`) and the pieces they go in (`splitReadAloudSpans`). Not ported: bare file paths
+//! in running text, and Codex's citations.
 
-use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
+use std::borrow::Cow;
 
+use rune_markdown::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+
+use super::emoji;
 use crate::file_link;
 
 /// A character, and whether it was put in for the voice and is not the answer's own.
@@ -131,6 +134,105 @@ fn keys(words: &str) -> Run {
         run.extend(padded(own(&names.join(" "))));
     }
     run
+}
+
+/// A run with each emoji that has a name said by it. Code keeps its emoji for the voice.
+fn faces(run: Run) -> Run {
+    let letters: Vec<char> = run.iter().map(|(letter, _)| *letter).collect();
+    let mut out = Run::new();
+    let mut at = 0;
+    while at < letters.len() {
+        let length = emoji::length(&letters, at);
+        match length.and_then(|length| emoji::name(&letters[at..at + length])) {
+            Some(name) => out.extend(padded(own(name))),
+            None => out.extend_from_slice(&run[at..at + length.unwrap_or(1)]),
+        }
+        at += length.unwrap_or(1);
+    }
+    out
+}
+
+/// A formula of an answer: its TeX, and whether it stands as a block.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Formula {
+    pub tex: String,
+    pub display: bool,
+}
+
+/// The words for a formula; none reads its TeX.
+pub type Words<'a> = dyn FnMut(&Formula) -> Option<String> + 'a;
+
+/// A formula as it is said, or else as its source.
+fn formula(tex: &str, display: bool, words: Option<&mut Words>) -> String {
+    let formula = Formula {
+        tex: tex.trim().to_owned(),
+        display,
+    };
+    words
+        .and_then(|words| words(&formula))
+        .unwrap_or(formula.tex)
+}
+
+/// The formulas of an answer that is shown typeset, in order.
+#[must_use]
+pub fn formulas(markdown: &str, skip_code_blocks: bool) -> Vec<Formula> {
+    let mut found = Vec::new();
+    // Only what it asks words for is wanted.
+    let _ = spoken(
+        markdown,
+        skip_code_blocks,
+        Some(&mut |formula: &Formula| {
+            found.push(formula.clone());
+            None
+        }),
+    );
+    found
+}
+
+/// `\(x\)` and `\[x\]` written with dollars, which the parser knows. Code stays as it is.
+fn dollars(markdown: &str) -> Cow<'_, str> {
+    if !markdown.contains("\\(") && !markdown.contains("\\[") {
+        return Cow::Borrowed(markdown);
+    }
+    let code: Vec<std::ops::Range<usize>> = Parser::new_ext(markdown, options())
+        .into_offset_iter()
+        .filter_map(|(event, range)| {
+            matches!(event, Event::Code(_) | Event::Start(Tag::CodeBlock(_))).then_some(range)
+        })
+        .collect();
+    let mut out = String::new();
+    let (mut copied, mut at) = (0, 0);
+    while let Some(found) = markdown.get(at..).and_then(|rest| rest.find('\\')) {
+        let open = at + found;
+        let (close, mark) = match markdown.as_bytes().get(open + 1) {
+            Some(b'(') => ("\\)", "$"),
+            Some(b'[') => ("\\]", "$$"),
+            // An escaped backslash opens nothing.
+            _ => {
+                at = open + 2;
+                continue;
+            }
+        };
+        let inner = markdown.get(open + 2..).and_then(|rest| rest.find(close));
+        let tex = inner.map(|length| markdown[open + 2..open + 2 + length].trim());
+        match (inner, tex) {
+            (Some(length), Some(tex))
+                if !tex.is_empty()
+                    && !tex.contains("\n\n")
+                    && !code.iter().any(|range| range.contains(&open)) =>
+            {
+                out.push_str(&markdown[copied..open]);
+                out.push_str(mark);
+                out.push_str(tex);
+                out.push_str(mark);
+                copied = open + 2 + length + close.len();
+                at = copied;
+            }
+            _ => at = open + 2,
+        }
+    }
+    out.push_str(&markdown[copied..]);
+    Cow::Owned(out)
 }
 
 /// The line a path ends with, and the last line of a range: `:10`, `:10-20`, `#L10-L20`.
@@ -440,12 +542,32 @@ fn referred(markdown: &str) -> Vec<String> {
 /// The answer as plain sentences, one a line.
 #[must_use]
 pub fn speech(markdown: &str, skip_code_blocks: bool) -> String {
+    spoken(markdown, skip_code_blocks, None)
+}
+
+/// [`speech`] of an answer whose formulas are shown typeset (`math`, with the setting "Render
+/// math"): each is said in its words. Without it the answer shows TeX, and that is read.
+#[must_use]
+pub fn spoken(markdown: &str, skip_code_blocks: bool, mut math: Option<&mut Words>) -> String {
+    let typeset = math.is_some();
+    let source = if typeset {
+        dollars(markdown)
+    } else {
+        Cow::Borrowed(markdown)
+    };
+    let markdown = source.as_ref();
+    let mut options = options();
+    if typeset && markdown.contains(['$', '`', '~']) {
+        options |= Options::ENABLE_MATH;
+    }
     let notes = referred(markdown);
     let mut reading = Reading::default();
     // Inside a block that is not read, and how deep.
     let mut skipped = 0_usize;
     let mut code: Option<String> = None;
-    for event in Parser::new_ext(markdown, options()) {
+    // The code that is being gathered is a formula.
+    let mut tex = false;
+    for event in Parser::new_ext(markdown, options) {
         if skipped > 0 {
             match event {
                 Event::Start(_) => skipped += 1,
@@ -465,12 +587,12 @@ pub fn speech(markdown: &str, skip_code_blocks: bool) -> String {
                 }),
                 Tag::CodeBlock(kind) => {
                     reading.flush();
-                    let diagram = matches!(
-                        &kind,
-                        rune_markdown::CodeBlockKind::Fenced(language)
-                            if language.split_whitespace().next() == Some("mermaid")
-                    );
-                    if skip_code_blocks || diagram {
+                    let language = match &kind {
+                        CodeBlockKind::Fenced(language) => language.split_whitespace().next(),
+                        CodeBlockKind::Indented => None,
+                    };
+                    tex = typeset && language == Some("math");
+                    if (skip_code_blocks && !tex) || language == Some("mermaid") {
                         skipped = 1;
                     } else {
                         code = Some(String::new());
@@ -490,7 +612,12 @@ pub fn speech(markdown: &str, skip_code_blocks: bool) -> String {
                 TagEnd::Link => reading.close_link(),
                 TagEnd::CodeBlock => {
                     if let Some(code) = code.take() {
-                        speak(&mut reading.text, &own(code.trim_end_matches('\n')));
+                        let words = if tex {
+                            formula(&code, true, math.as_deref_mut().map(|m| m as &mut Words))
+                        } else {
+                            code.trim_end_matches('\n').to_owned()
+                        };
+                        speak(&mut reading.text, &own(&words));
                     }
                 }
                 TagEnd::TableCell => reading.cell(),
@@ -501,7 +628,7 @@ pub fn speech(markdown: &str, skip_code_blocks: bool) -> String {
                 Some(code) => code.push_str(&words),
                 None => {
                     reading.label(&words);
-                    let run = keys(&words);
+                    let run = faces(keys(&words));
                     reading.push(run);
                 }
             },
@@ -511,6 +638,12 @@ pub fn speech(markdown: &str, skip_code_blocks: bool) -> String {
                 let chip = (!linked).then(|| path_in_code(&words).and_then(in_code));
                 let run = chip.flatten().unwrap_or_else(|| keys(&words));
                 reading.push(run);
+            }
+            Event::InlineMath(ref tex) | Event::DisplayMath(ref tex) => {
+                let display = matches!(event, Event::DisplayMath(_));
+                reading.label(tex);
+                let math = math.as_deref_mut().map(|m| m as &mut Words);
+                reading.push(padded(own(&formula(tex, display, math))));
             }
             Event::SoftBreak | Event::HardBreak => reading.push(added("\n")),
             Event::InlineHtml(html) | Event::Html(html) => {
@@ -641,5 +774,48 @@ mod tests {
             let ours = pieces(case[0].as_str().unwrap(), 40);
             assert_eq!(serde_json::json!(ours), case[1], "{}", case[0]);
         }
+    }
+}
+
+#[cfg(test)]
+mod words_tests {
+    use serde_json::Value;
+
+    use super::*;
+
+    #[test]
+    fn emoji_and_formulas_are_said_as_upstream_says_them() {
+        let text = include_str!("../../tests/upstream/expected/read_aloud_words.json");
+        let recorded: Value = serde_json::from_str(text).unwrap();
+        let mut wrong = Vec::new();
+        for case in recorded["speech"].as_array().unwrap() {
+            let answer = case[0].as_str().unwrap();
+            for (typeset, expected) in [(false, &case[1]), (true, &case[2])] {
+                let recorded = case[3].as_array().unwrap();
+                let mut words = |formula: &Formula| {
+                    let case = recorded.iter().find(|one| one[0] == formula.tex.as_str());
+                    case.and_then(|one| one[2].as_str()).map(str::to_owned)
+                };
+                if typeset {
+                    let asked: Vec<_> = formulas(answer, true)
+                        .iter()
+                        .map(|one| serde_json::json!([one.tex, one.display]))
+                        .collect();
+                    let theirs: Vec<_> = recorded
+                        .iter()
+                        .map(|one| serde_json::json!([one[0], one[1]]))
+                        .collect();
+                    assert_eq!(asked, theirs, "{answer:?}");
+                }
+                let math = typeset.then_some(&mut words as &mut Words);
+                let ours = spoken(answer, true, math);
+                if ours != expected.as_str().unwrap() {
+                    wrong.push(format!(
+                        "{answer:?} {typeset}\n  ours   {ours:?}\n  theirs {expected}"
+                    ));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 }

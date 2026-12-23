@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::{El, Image, IntersectionEntry, IntersectionSpec, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
+use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_shelf::{MOST_PER_PAGE, Miss};
 use talia_native_client::{pull_html, pull_media};
@@ -120,8 +120,20 @@ fn missed(look: &Look, main: &Main, keys: &[Key], over: usize) -> Vec<El> {
     lines
 }
 
-/// A text of the page, as `git_actions::pull::pulled` draws it, with its pictures.
+/// A text of the page, with its pictures.
 pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, words: &str) -> El {
+    pulled_tuned(look, main, detail, key, words, |markdown, _| markdown)
+}
+
+/// The same, with more to be said to the markdown of the words as they are drawn.
+pub(crate) fn pulled_tuned(
+    look: &Look,
+    main: &Main,
+    detail: &Detail,
+    key: String,
+    words: &str,
+    tune: impl FnOnce(Markdown, &str) -> Markdown,
+) -> El {
     let words = &*pull_html::readable(words);
     let mut sources = if words.contains("![") || words.contains('<') || words.contains("http") {
         pull_media::sources(words)
@@ -130,7 +142,8 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
     };
     if sources.is_empty() {
         let plain = pull_media::placed(words).0;
-        return crate::git_actions::pull::pulled(look, key, &plain, &detail.provider);
+        let markdown = pulled_markdown(look, key, &plain, &detail.provider);
+        return built(look, tune(markdown, &plain));
     }
     // No text gets more than a page does, so no more is looked at.
     let over = sources.len().saturating_sub(MOST_PER_PAGE);
@@ -178,7 +191,7 @@ pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, wor
                 })
         });
     let unknown = pull_media::unknown(words);
-    let mut shown = built(look, markdown);
+    let mut shown = built(look, tune(markdown, &written));
     if !lines.is_empty() {
         shown = col()
             .key(format!("{key}-pictures"))
