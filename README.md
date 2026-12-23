@@ -14,7 +14,7 @@ A server for coding agents, written in Rust. The web app of [T3 Code](https://t3
   <img src="progress/areas-light.svg" width="760" alt="Calls that talia answers, by area">
 </picture>
 
-An answered call isn’t always a working feature: a few only say that talia can’t do it, one won’t be built, and calls differ in size. So this isn’t the share of work done. At the last full check, all 4,856 tests passed, and so did the walk through the web app in a real browser.
+An answered call isn’t always a working feature: a few only say that talia can’t do it, one won’t be built, and calls differ in size. So this isn’t the share of work done. At the last full check, all 5,021 tests passed, and so did the walk through the web app in a real browser.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/speed-dark.svg">
@@ -36,5 +36,5 @@ Found in review and being fixed. Tests passing doesn’t cover them.
 
 <img src="progress/app-a-thread-light.png" width="760" alt="a thread light">
 
-<sub>Updated every half hour while work goes on. Last change: 23 December 2026, 07:32 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 278/0/4856/3144/app-a-thread-dark.png,app-a-thread-light.png/313 -->
+<sub>Updated every half hour while work goes on. Last change: 23 December 2026, 08:01 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 278/0/5021/3308/app-a-thread-dark.png,app-a-thread-light.png/313 -->
