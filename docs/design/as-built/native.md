@@ -480,7 +480,10 @@ task).
   another server shows that server.
   A server with `gitLabIssueSummaries` is asked for GitLab's issues together
   (`issues.summaries`, a tracker project at a time, 64 keys). An issue read on
-  its page updates its row's mark.
+  its page updates its row's mark. Until the server's configuration is heard a
+  GitLab issue is not asked about at all (read by itself it would never be read
+  with the others). `tests/it/served.rs` holds this, the hover card and the
+  screen reader's turn against talia's own server.
 - "Waiting to sync" (`client/src/threads/outbox.rs`, `app/src/app/outbox.rs`;
   upstream `threadTriageOutboxStore`): only settle and snooze wait, and only when the
   command never went out for want of a connection. One per thread, kept per
