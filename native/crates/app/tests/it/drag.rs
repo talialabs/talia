@@ -273,7 +273,14 @@ fn a_tab_goes_to_another_panes_row_with_what_was_written_in_it() {
     let before = order(&runtime);
     runtime.update(|app, _| app.main_mut().unwrap().open_in_tab("t5"));
     settle(&mut runtime);
+    let place = format!("{}/", main_of(&runtime).keyboard_key());
+    let elements = runtime.elements();
+    let mut fields = elements.iter().filter(|one| one.path.ends_with("/message"));
+    let field = fields.find(|one| one.path.contains(&place));
+    let [x, y, w, h] = field.expect("the message field").rect;
+    click(&mut runtime, [x + w / 2.0, y + h / 2.0], Mods::default());
     write(&mut runtime, "half a word");
+    assert_eq!(written(&runtime, "t5"), "half a word");
     let split = order(&runtime);
     assert_ne!(split, before);
     let from = on_tab(&runtime, "t5");
@@ -468,6 +475,7 @@ fn a_threads_menu_opens_it_to_the_side() {
     assert_eq!(menu(&mut runtime, "t3"), "Open to the side");
     choose(&mut runtime, "Open to the side");
     assert_eq!(order(&runtime), "t1* | t3*!");
+    assert!(main_of(&runtime).row_menu().is_none(), "the menu goes");
     write(&mut runtime, "here");
     assert_eq!(written(&runtime, "t3"), "here");
 }

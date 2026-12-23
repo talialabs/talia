@@ -163,6 +163,7 @@ pub fn to_the_side(thread: &str) -> MenuItem {
     let thread = thread.to_owned();
     MenuItem::new("Open to the side").on_select_tx(move |app: &mut App, tx: &mut Tx| {
         if let Some(main) = app.main_mut() {
+            main.close_row_menu();
             main.open_beside(&thread, Direction::Right);
             tabs_view::focus(main, tx);
         }

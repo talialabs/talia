@@ -686,7 +686,9 @@ pointer: thin wrappers around a tab, the strip, a pane and a row of the list.
 - The edges between panes show the layout as it would be (`drawn_layout`) and keep it on
   release. A column is not made narrower than 420 points by its own edge, a pane not
   lower than 240. Arrow keys on an edge go to ⅓, ½, ⅔.
-- Keys: `layout.move…`, `pull…`, `cycleColumnWidth`, `focusFirst/LastColumn`, `fill`.
+- Keys: `layout.move…`, `pull…`, `cycleColumnWidth`, `focusFirst/LastColumn`.
+- A drop runs in the pane the tab came from, so `rearrange` ends with `follow_front`
+  (`app/pane.rs`) when another pane is in front: the keyboard goes where the tab went.
 - Unlike the web app: Escape lets chosen tabs go also while the message field has the
   keyboard (it nearly always has it here), and Escape gives up a changed size.
 - Not built: a thread dropped on a message field as a mention (the app has no threads as
