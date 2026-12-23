@@ -6,6 +6,7 @@
 #![cfg(target_os = "linux")]
 
 mod command;
+mod fetch;
 mod mac;
 mod machine;
 mod protect;

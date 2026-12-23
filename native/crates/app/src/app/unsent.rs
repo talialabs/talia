@@ -331,11 +331,27 @@ impl Main {
         self.unsent.sending.push(sending);
     }
 
+    /// The words of the thread's messages that are on their way.
+    pub(super) fn sending_words<'a>(&'a self, thread: &'a str) -> impl Iterator<Item = &'a str> {
+        let sending = self.unsent.sending.iter();
+        let of_it = sending.filter(move |(one, _)| one == thread);
+        of_it.map(|(_, message)| message.text.as_str())
+    }
+
     /// The server has the message, or it has come back.
     pub(super) fn sending_ended(&mut self, thread: &str, message: &Outgoing) {
         let mut sending = self.unsent.sending.iter();
         if let Some(at) = sending.position(|(one, sent)| one == thread && sent == message) {
             self.unsent.sending.remove(at);
+        }
+    }
+
+    /// Sends a file that the server does not have, now or once it can be reached.
+    pub(super) fn upload_when_connected(&mut self, thread: String, tag: u64) {
+        if matches!(self.view.connection, Connection::Connected { .. }) {
+            self.upload_file(thread, tag);
+        } else {
+            self.unsent.uploads.push((thread, tag));
         }
     }
 

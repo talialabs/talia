@@ -55,6 +55,7 @@ async fn begin(
             .iter()
             .map(|path| path.display().to_string())
             .collect(),
+        nested_roots: Vec::new(),
     });
     let prompt = session.start(next.clone()).await;
     (next, prompt)

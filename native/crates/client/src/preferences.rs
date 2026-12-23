@@ -14,6 +14,13 @@
 //!
 //! A row that is a switch, a select, a number or a text over one key of the settings needs no code
 //! of its own: it is one entry in [`TABLE`] (and its line in [`BUILT`]).
+//!
+//! # For whom a setting holds
+//!
+//! A page in `app::preferences::SCOPED_PAGES` has the picker in its head: all projects, or one. A project
+//! can have its own value of the keys in [`SCOPED`]; its page shows what it takes over and leads
+//! back to it. The table does this by itself. A row of your own reads [`effective`], and writes with
+//! `Main::change_scoped` and `Main::inherit`. There is no choice of machine: a window has one.
 
 use std::io;
 use std::sync::OnceLock;
@@ -28,20 +35,43 @@ use crate::store::Store;
 pub const BUILT: &[&str] = &[
     // Appearance
     "color-scheme",
-    // Threads
-    "default-model",
-    "fallback-model",
-    "default-permissions",
-    "new-threads",
+    "word-wrap",
+    // General
+    "thread-notifications",
+    "notifications-only-when-needed",
+    "working-shelf",
+    "delete-confirmation",
     // Chat
     "send-shortcut",
     "skills-in-slash-menu",
     "follow-up-behavior",
+    // Threads
+    "add-project-starts-in",
+    "new-threads",
+    "default-model",
+    "fallback-model",
+    "default-permissions",
+    "start-from-origin",
+    "auto-resume-limited-threads",
+    "snooze-limited-threads",
+    "auto-settle-merged-threads",
+    "auto-settle-inactive-threads",
+    "days-before-auto-settle",
+    "keep-threads-with-pull-requests",
+    "text-generation-model",
+    "thread-title-instructions",
+    "response-streaming",
     // Diffs
     "diff-layout",
     "hide-whitespace-changes",
     "default-diff-file-state",
     "diff-color-scheme",
+    // Worktrees and Maintenance
+    "storage-worktrees-location",
+    "worktree-branch-naming",
+    "storage-worktrees",
+    "storage-worktree-keep-when",
+    "storage-delete-now",
     // Secrets
     "secret-providers",
     "secret-providers-add",
@@ -210,14 +240,20 @@ pub struct Choice {
 pub enum Control {
     Switch,
     Select(&'static [Choice]),
-    /// A whole number.
+    /// A switch over a value that is none while it is off; `on` is what switching on gives it.
+    Nullable {
+        on: Val,
+    },
+    /// A whole number, with its unit after it.
     Number {
         min: i64,
         max: i64,
+        unit: &'static str,
     },
-    /// A line of text.
+    /// A line of text, or several under the row's words.
     Text {
         placeholder: &'static str,
+        long: bool,
     },
 }
 
@@ -238,6 +274,8 @@ pub struct Setting {
     pub reset: &'static str,
     pub control: Control,
     pub default: Val,
+    /// A key that must have a value for the row to be there.
+    pub with: Option<&'static str>,
 }
 
 macro_rules! choices {
@@ -271,6 +309,7 @@ pub const TABLE: &[Setting] = &[
             ]
         }),
         default: Val::Text("enter"),
+        with: None,
     },
     Setting {
         id: "skills-in-slash-menu",
@@ -283,6 +322,7 @@ pub const TABLE: &[Setting] = &[
         reset: "Reset skills in slash menu to default",
         control: Control::Switch,
         default: Val::Bool(true),
+        with: None,
     },
     Setting {
         id: "follow-up-behavior",
@@ -299,6 +339,168 @@ pub const TABLE: &[Setting] = &[
             Val::Text("steer") => "Steer",
         ]),
         default: Val::Text("steer"),
+        with: None,
+    },
+    Setting {
+        id: "working-shelf",
+        page: "general",
+        section: "Sidebar",
+        key: "sidebarWorkingShelfEnabled",
+        held: Held::Device,
+        about: "Fold running threads into a Working section. Needs you stays at the top, newest \
+                first.",
+        label: "Working section",
+        reset: "Reset working section to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "delete-confirmation",
+        page: "general",
+        section: "Confirmations",
+        key: "confirmThreadDelete",
+        held: Held::Device,
+        about: "Ask before deleting a thread and its chat history.",
+        label: "Confirm thread deletion",
+        reset: "Reset delete confirmation to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "add-project-starts-in",
+        page: "threads",
+        section: "New projects",
+        key: "addProjectBaseDirectory",
+        held: Held::Server,
+        about: "Leave empty to use \"~/\" when the Add Project browser opens.",
+        label: "Add project base directory",
+        reset: "Reset add project base directory to default",
+        control: Control::Text {
+            placeholder: "~/",
+            long: false,
+        },
+        default: Val::Text(""),
+        with: None,
+    },
+    Setting {
+        id: "auto-resume-limited-threads",
+        page: "threads",
+        section: "Usage limits",
+        key: "autoResumeLimitedThreads",
+        held: Held::Server,
+        about: "Automatically resume threads when their usage limits reset. You can cancel \
+                auto-resume in each thread.",
+        label: "Resume after usage limits",
+        reset: "Reset resume after usage limits to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "snooze-limited-threads",
+        page: "threads",
+        section: "Usage limits",
+        key: "snoozeLimitedThreads",
+        held: Held::Server,
+        about: "Snooze threads until their usage limits reset. Enable auto-resume to continue the \
+                agent after the reset.",
+        label: "Snooze until limits reset",
+        reset: "Reset snooze until limits reset to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "auto-settle-merged-threads",
+        page: "threads",
+        section: "Auto-settle",
+        key: "sidebarAutoSettleOnMerge",
+        held: Held::Server,
+        about: "Settle a thread when its pull request merges. Closed pull requests still settle \
+                automatically.",
+        label: "Auto-settle merged threads",
+        reset: "Reset auto-settle on merge to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "auto-settle-inactive-threads",
+        page: "threads",
+        section: "Auto-settle",
+        key: "sidebarAutoSettleAfterDays",
+        held: Held::Server,
+        about: "Sidebar threads with no activity for this long settle automatically.",
+        label: "Auto-settle inactive threads",
+        reset: "Reset auto-settle to default",
+        control: Control::Nullable { on: Val::Number(7) },
+        default: Val::Number(7),
+        with: None,
+    },
+    Setting {
+        id: "days-before-auto-settle",
+        page: "threads",
+        section: "Auto-settle",
+        key: "sidebarAutoSettleAfterDays",
+        held: Held::Server,
+        about: "Any new activity un-settles a thread automatically.",
+        label: "Days of inactivity before auto-settle",
+        reset: "Reset days before auto-settle to default",
+        control: Control::Number {
+            min: 1,
+            max: 90,
+            unit: "days",
+        },
+        default: Val::Number(7),
+        with: Some("sidebarAutoSettleAfterDays"),
+    },
+    Setting {
+        id: "keep-threads-with-pull-requests",
+        page: "threads",
+        section: "Auto-settle",
+        key: "sidebarAutoSettleKeepPullRequests",
+        held: Held::Server,
+        about: "Inactivity does not settle threads with a pull request. Merge and close still do.",
+        label: "Keep threads with a PR",
+        reset: "Reset keep threads with a PR to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: Some("sidebarAutoSettleAfterDays"),
+    },
+    Setting {
+        id: "thread-title-instructions",
+        page: "threads",
+        section: "Text generation",
+        key: "threadTitleInstructions",
+        held: Held::Server,
+        about: "Appended to the prompt for new and regenerated thread titles.",
+        label: "Thread title instructions",
+        reset: "Reset thread title instructions to default",
+        control: Control::Text {
+            placeholder: "Keep titles to a few words. Lead with the main subject.",
+            long: true,
+        },
+        default: Val::Text(""),
+        with: None,
+    },
+    Setting {
+        id: "response-streaming",
+        page: "threads",
+        section: "Text generation",
+        key: "responseStreamingMode",
+        held: Held::Server,
+        // Said for the value: `about`.
+        about: "",
+        label: "Response streaming",
+        reset: "Reset response streaming to default",
+        control: Control::Select(choices![
+            Val::Text("turn") => "Wait for the full response",
+            Val::Text("paragraph") => "Show finished paragraphs",
+        ]),
+        default: Val::Text("paragraph"),
+        with: None,
     },
     Setting {
         id: "diff-layout",
@@ -314,6 +516,7 @@ pub const TABLE: &[Setting] = &[
             Val::Text("split") => "Split",
         ]),
         default: Val::Text("stacked"),
+        with: None,
     },
     Setting {
         id: "hide-whitespace-changes",
@@ -326,6 +529,7 @@ pub const TABLE: &[Setting] = &[
         reset: "Reset diff whitespace changes to default",
         control: Control::Switch,
         default: Val::Bool(true),
+        with: None,
     },
     Setting {
         id: "default-diff-file-state",
@@ -341,6 +545,7 @@ pub const TABLE: &[Setting] = &[
             Val::Bool(true) => "Collapsed",
         ]),
         default: Val::Bool(true),
+        with: None,
     },
     Setting {
         id: "diff-color-scheme",
@@ -356,6 +561,7 @@ pub const TABLE: &[Setting] = &[
             Val::Text("blue-orange") => "Blue & orange",
         ]),
         default: Val::Text("red-green"),
+        with: None,
     },
 ];
 
@@ -423,6 +629,114 @@ impl Store {
     }
 }
 
+/// The keys a project can have its own value of (`PROJECT_SCOPED_SERVER_SETTING_KEYS`).
+pub const SCOPED: &[&str] = &[
+    "worktreeCleanup",
+    "defaultModelSelection",
+    "defaultRuntimeMode",
+    "defaultThreadEnvMode",
+    "newWorktreesStartFromOrigin",
+    "worktreeSubmodules",
+    "defaultAutoPull",
+    "defaultProjectScripts",
+    "enableAgentBrowserAccess",
+    "enableAgentDeviceAccess",
+    "textGenerationModelSelection",
+    "threadTitleInstructions",
+    "sourceControlWriterModelSelection",
+    "reviewGuideModelSelection",
+    "reviewGuideInstructions",
+    "sourceControlWritingStyle",
+    "removeAgentCreditsOnMerge",
+    "branchNamingMode",
+    "branchNamePrefix",
+    "branchNameInstructions",
+    "pullRequestMergeMethod",
+    "sidebarAutoSettleOnMerge",
+    "sidebarAutoSettleAfterDays",
+    "sidebarAutoSettleKeepPullRequests",
+    "continueThreadsAfterServerUpdate",
+    "responseStreamingMode",
+    "speechProjectCustomWords",
+    "mcpServers",
+    "disabledSkills",
+];
+
+fn entry_of<'a>(settings: &'a Value, project: &str) -> Option<&'a Map<String, Value>> {
+    settings["projectSettingsOverrides"][project].as_object()
+}
+
+/// Whether the project has its own value of `key`.
+#[must_use]
+pub fn overridden(settings: &Value, project: &str, key: &str) -> bool {
+    entry_of(settings, project).is_some_and(|entry| entry.contains_key(key))
+}
+
+/// How many projects have their own value of `key`.
+#[must_use]
+pub fn overriding(settings: &Value, key: &str) -> usize {
+    let entries = settings["projectSettingsOverrides"].as_object();
+    entries.map_or(0, |entries| {
+        let has = |entry: &&Value| entry.get(key).is_some();
+        entries.values().filter(has).count()
+    })
+}
+
+/// The settings as they hold for a project; for none, as they are.
+#[must_use]
+pub fn effective(settings: &Value, project: Option<&str>) -> Value {
+    let mut all = settings.clone();
+    let entry = project.and_then(|project| entry_of(settings, project));
+    if let (Some(entry), Some(all)) = (entry, all.as_object_mut()) {
+        for key in SCOPED {
+            if let Some(value) = entry.get(*key) {
+                all.insert((*key).to_owned(), value.clone());
+            }
+        }
+    }
+    all
+}
+
+/// The payload that gives a project its own `value` of `key`, or with none has it take over again.
+/// An entry is replaced as a whole.
+#[must_use]
+pub fn project_patch(settings: &Value, project: &str, key: &str, value: Option<Value>) -> Value {
+    let mut entry = entry_of(settings, project).cloned().unwrap_or_default();
+    match value {
+        Some(value) => {
+            entry.insert(key.to_owned(), value);
+        }
+        None => {
+            entry.remove(key);
+        }
+    }
+    let entry = if entry.is_empty() {
+        Value::Null
+    } else {
+        Value::Object(entry)
+    };
+    let mut projects = Map::new();
+    projects.insert(project.to_owned(), entry);
+    settings::patch("projectSettingsOverrides", projects.into())
+}
+
+/// Puts a project's entry that was sent over what the server last said; null takes it away.
+pub fn hold(settings: &mut Value, project: &str, entry: &Value) {
+    let Some(settings) = settings.as_object_mut() else {
+        return;
+    };
+    let projects = settings
+        .entry("projectSettingsOverrides")
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Some(projects) = projects.as_object_mut() {
+        if entry.is_null() {
+            projects.remove(project);
+        } else {
+            projects.insert(project.to_owned(), entry.clone());
+        }
+    }
+}
+
 /// The value in force of a setting: the server's, or this device's.
 #[must_use]
 pub fn value(setting: &Setting, server: &Value, device: &Device) -> Value {
@@ -446,6 +760,23 @@ pub fn about(setting: &Setting, device: &Device) -> String {
     if setting.key != "followUpBehavior" {
         return setting.about.to_owned();
     }
+    follow_up(device)
+}
+
+/// The same for a setting of the server, whose words may say what its value does.
+#[must_use]
+pub fn about_value(setting: &Setting, value: &Value, device: &Device) -> String {
+    if setting.key != "responseStreamingMode" {
+        return about(setting, device);
+    }
+    if value == "turn" {
+        "Text appears once the agent finishes its turn.".to_owned()
+    } else {
+        "Each paragraph or code block appears as soon as it is complete.".to_owned()
+    }
+}
+
+fn follow_up(device: &Device) -> String {
     let key = if cfg!(target_os = "macos") {
         "⌘"
     } else {
@@ -527,6 +858,56 @@ mod tests {
             assert!(BUILT.contains(&one.id), "{}", one.id);
             assert_eq!(item(one.id).map(|item| &*item.page), Some(one.page));
         }
+    }
+
+    #[test]
+    fn defaults_and_what_a_project_can_have_are_the_web_apps() {
+        let web: Value = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/setting-defaults.json"
+        ))
+        .unwrap();
+        for one in TABLE {
+            let held = match one.held {
+                Held::Server => &web["server"],
+                Held::Device => &web["client"],
+            };
+            assert_eq!(one.default.json(), held[one.key], "{}", one.key);
+        }
+        assert_eq!(web["scoped"], json!(SCOPED));
+    }
+
+    #[test]
+    fn a_project_has_its_own_value_and_takes_over_again() {
+        let settings = json!({"defaultRuntimeMode": "auto", "autoResumeLimitedThreads": false,
+            "projectSettingsOverrides": {"a": {"defaultRuntimeMode": "full-access",
+                "autoResumeLimitedThreads": true}}});
+        assert!(overridden(&settings, "a", "defaultRuntimeMode"));
+        assert!(!overridden(&settings, "b", "defaultRuntimeMode"));
+        assert_eq!(overriding(&settings, "defaultRuntimeMode"), 1);
+        let held = effective(&settings, Some("a"));
+        assert_eq!(held["defaultRuntimeMode"], "full-access");
+        // Not a key of a project.
+        assert_eq!(held["autoResumeLimitedThreads"], false);
+        assert_eq!(effective(&settings, None), settings);
+
+        let patch = project_patch(&settings, "b", "responseStreamingMode", Some("turn".into()));
+        assert_eq!(
+            patch,
+            json!({"patch": {"projectSettingsOverrides": {"b": {"responseStreamingMode": "turn"}}}})
+        );
+        let settings = json!({"projectSettingsOverrides": {"a": {"defaultAutoPull": true}}});
+        let patch = project_patch(&settings, "a", "defaultAutoPull", None);
+        assert_eq!(
+            patch,
+            json!({"patch": {"projectSettingsOverrides": {"a": null}}})
+        );
+        let mut held = settings;
+        hold(&mut held, "b", &json!({"defaultAutoPull": false}));
+        hold(&mut held, "a", &Value::Null);
+        assert_eq!(
+            held,
+            json!({"projectSettingsOverrides": {"b": {"defaultAutoPull": false}}})
+        );
     }
 
     /// The expected ids come from the web app's own `searchSettings`.

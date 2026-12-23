@@ -17,6 +17,7 @@ pub mod browser_extras;
 mod calls;
 pub mod changes;
 mod children;
+mod chimes;
 pub mod code_blocks;
 pub mod commits;
 pub mod companions;
@@ -80,6 +81,7 @@ pub mod scheduled;
 pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
+pub use shortcuts::MenuBar;
 pub mod sign_in;
 pub mod starts;
 pub mod tabs;
@@ -166,7 +168,7 @@ pub struct App {
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
-    pub menu_bar: Option<Box<dyn Fn(bool)>>,
+    pub menu_bar: Option<MenuBar>,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
     /// What reading aloud is heard with. Tests give their own, or none.
@@ -674,12 +676,6 @@ impl App {
         }
     }
 
-    pub(crate) fn tell_menu_bar(&self) {
-        if let Some(menu_bar) = &self.menu_bar {
-            menu_bar(self.main().is_some());
-        }
-    }
-
     pub fn pair(&mut self) {
         let waker = self.waker.clone();
         let Screen::Pairing(pairing) = &mut self.screen else {
@@ -788,7 +784,8 @@ pub enum Parting {
 /// A quit waits for the person's word while a definition file is not saved, and for the files of
 /// the panel, which are written by themselves.
 pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
-    if app.ask_before(Parting::Quit) {
+    // While the files are waited for or asked about, the drafts have been answered.
+    if app.leaving().is_none() && app.ask_before(Parting::Quit) {
         // The question is in the window, which may be hidden or minimised.
         tx.unhide_app();
         tx.focus_window("main");
@@ -799,11 +796,13 @@ pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
 }
 
 /// So does closing the window.
-pub fn close_requested(app: &mut App, _tx: &mut Tx) -> CloseResponse {
-    if app.ask_before(Parting::Close) {
+pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
+    if app.leaving().is_none() && app.ask_before(Parting::Close) {
         CloseResponse::Defer
-    } else {
+    } else if app.files_allow(Parting::Close, tx) {
         CloseResponse::Close
+    } else {
+        CloseResponse::Defer
     }
 }
 
@@ -851,7 +850,11 @@ impl App {
                     tx.quit();
                 }
             }
-            Some(Parting::Close) if yes => tx.close_window(),
+            Some(Parting::Close) if yes => {
+                if self.files_allow(Parting::Close, tx) {
+                    tx.close_window();
+                }
+            }
             Some(Parting::Quit) => tx.cancel_quit(),
             Some(Parting::Close) | None => {}
         }
@@ -864,6 +867,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
+        main.commit_typed();
         main.flush_unsent();
         main.keep_pull_talk();
     }
@@ -904,6 +908,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.send_held(tx);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
+    app.follow_menu_keys();
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     changed |= app.machines.wake_parked(now);
@@ -1002,6 +1007,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= updates::tick(app, now, tx);
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);

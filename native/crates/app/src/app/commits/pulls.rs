@@ -365,6 +365,7 @@ impl Main {
     /// The clock on the wall, before what the server has said is taken.
     pub(crate) fn note_time(&mut self, now: Millis) {
         self.commits.pulls.now = now;
+        self.updates.now = now;
     }
 
     /// The time last noted.

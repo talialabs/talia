@@ -12,6 +12,7 @@ mod caller;
 mod catalogue;
 mod client_input;
 mod credentials;
+mod events;
 mod exposure;
 mod feature;
 mod gateway;

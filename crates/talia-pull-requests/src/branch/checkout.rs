@@ -457,6 +457,9 @@ impl PullRequestCheckout for BranchLookup {
             operation: "getChangeRequest",
             reference,
         };
+        if self.of_an_azure(cwd, &repo, reference).await {
+            return self.azure_pull_request(cwd, &repo, reference).await;
+        }
         if self.of_a_bitbucket(cwd, &repo, reference).await {
             return self.bitbucket_pull_request(cwd, &repo, reference).await;
         }
@@ -489,6 +492,9 @@ impl PullRequestCheckout for BranchLookup {
             operation: "checkoutChangeRequest",
             reference,
         };
+        if self.of_an_azure(cwd, &repo, reference).await {
+            return self.azure_check_out(cwd, &repo, reference).await;
+        }
         if self.of_a_bitbucket(cwd, &repo, reference).await {
             return self.bitbucket_check_out(cwd, &repo, reference).await;
         }
@@ -615,7 +621,9 @@ impl PullRequestCheckout for BranchLookup {
     }
 
     fn repository_key(&self, url: &str) -> String {
-        remote::normalize_url(url)
+        let key = remote::normalize_url(url);
+        // Azure DevOps spells one repository in several ways.
+        talia_fold::azure_key(&key.to_lowercase()).unwrap_or(key)
     }
 
     fn is_ssh(&self, url: &str) -> bool {

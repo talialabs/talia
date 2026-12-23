@@ -294,6 +294,7 @@ impl<'a> ChangeRequests<'a> {
             "github" => "github",
             "gitlab" => "gitlab",
             "bitbucket" => "bitbucket",
+            "azure-devops" => "azure-devops",
             _ => return None,
         };
         let creation = self.creation?;
