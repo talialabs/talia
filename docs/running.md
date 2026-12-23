@@ -202,6 +202,22 @@ to be moved elsewhere first: this and `scripts/install` refuse until then, and s
 `--allow-downgrade` also takes an older version, and is needed once to come from one that you built. For a
 release that is not public: `GH_TOKEN="$(gh auth token)" talia update`.
 
+**By a press.** A talia that came from a release and runs as a service looks for a newer one of its channel by
+itself: a minute after it starts, then every hour. It downloads and checks it, and installs nothing. From then
+on the web app shows that the server can be updated, when you load it the next time, and so does talia's own app. The web app
+names the version of T3 Code that talia is a server for (`0.1.17`) on its button; the server's version beside
+it says what you get: `talia 0.4.0 (0.5.0 is ready)`. A press restarts talia with the new version, and when that
+does not start, the one before runs again and you read why. That can take half an hour, and `service stop`,
+`restart` and `uninstall` refuse meanwhile. Only somebody who may maintain the server can press.
+`talia update` in a terminal does the same at any time.
+
+When a press fails, nothing has to be repaired: talia runs, and the update can be pressed for again. If the
+machine loses power in the moment in which it installs, `talia service status` says what runs, and
+`talia service update ~/.local/share/talia-apps/<version>` goes back to the version before.
+
+It offers nothing when you started talia by hand, built it yourself, run a preview, or when your organisation
+manages updates of T3 Code on the machine.
+
 **As a service**, in a checkout of talia with everything committed; talia goes on running until the
 new version is installed:
 
@@ -532,7 +548,7 @@ holds the Node installs of the development tools.)
   Apps of T3 Code do not know that kind and read it as nothing said. One that is newer than the
   version talia names still offers that command, which would install T3 Code beside talia: do not
   run it, and update talia as [Updating](#updating) says. The web app that talia serves has the
-  version talia names and offers nothing.
+  version talia names and offers nothing, until a newer talia is ready to install.
 - **Rebase stack** stops at a pull request whose rebase would lose or undo some of its changes: a
   commit that brings back what a lower one had taken back, or a change made while merging.
 - **Rebase stack** goes to GitHub itself where your git configuration sends its addresses elsewhere
@@ -553,7 +569,7 @@ holds the Node installs of the development tools.)
 - **MCP apps** show as a widget in Claude's threads only; in Codex's as the tool's text.
 - **GitHub sign-in in the app** is offered only when `T3CODE_FEATURE_FLAGS` names a
   `github_app_client_id`; otherwise run `gh auth login` in a terminal. There is no button that
-  updates talia or an agent.
+  updates an agent.
 - **Usage** counts Claude's, Codex's and Pi's transcripts, no other agent's. The limits beside
   threads show Claude only.
 - **Workflows** (Settings → Labs, Node 22.18 or newer) start only by a webhook or `t3_workflow`,

@@ -76,6 +76,7 @@ pub mod environments;
 mod events_scenes;
 mod events_view;
 pub mod failed;
+mod favicons_scenes;
 pub mod field;
 mod file_icons;
 mod file_tools_scenes;
@@ -243,6 +244,7 @@ mod tools_scenes;
 mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
+mod trackers_writing_view;
 pub mod turns_scenes;
 pub mod updates_scenes;
 mod updates_view;
@@ -336,6 +338,10 @@ fn host_in(
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
+        // As with the microphone: a picture or a test asks nothing of the internet.
+        if notify {
+            app.ask_site_icons_of(talia_native_client::favicons::SERVICE);
+        }
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
