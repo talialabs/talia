@@ -11,7 +11,6 @@ use rune::{
     Color, Cursor, Drag, El, Icon, Key, KeyEvent, Live, Mods, PayloadHover, Phase, PointerEvent,
     Tx, col, el, icon, row as line, text,
 };
-use rune_kit::MenuItem;
 use talia_native_client::tabs::{self, Direction, Drop, Frame, PaneFrame};
 
 use crate::app::carry::{Edge, Guide, Load};
@@ -48,7 +47,7 @@ fn placed(drawn: El, place: &Live<[f32; 4]>) -> El {
         .drawn_rect_into(place)
         .chain_on_drawn_layout_tx(|app: &mut App, _, tx: &mut Tx| {
             let over = |main: &Main| main.carried().is_some() || main.edge_guide().is_some();
-            if !app.main().is_some_and(over) {
+            if !app.any_on_window(over) {
                 tx.live_only();
             }
         })
@@ -166,11 +165,7 @@ pub fn takes_rows(window: El) -> El {
         .on_payload_drop_as(
             move |app: &mut App, row: &ThreadDrag, point: PointerEvent, tx: &mut Tx| {
                 app.carry_row(row, Some(to(point)), None);
-                if let Some(main) = app.main_mut()
-                    && main.drop_carried()
-                {
-                    tabs_view::focus(main, tx);
-                }
+                app.drop_among_panes(row, tx);
             },
         )
 }
@@ -194,18 +189,6 @@ pub fn field(look: &Look, main: &Main, drawn: El) -> El {
             .border(2.0, look.link)
             .inert()
     }))
-}
-
-/// What a thread's menu begins with: what dragging it to the right of the open one does.
-pub fn to_the_side(thread: &str) -> MenuItem {
-    let thread = thread.to_owned();
-    MenuItem::new("Open to the side").on_select_tx(move |app: &mut App, tx: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            main.close_row_menu();
-            main.open_beside(&thread, Direction::Right);
-            tabs_view::focus(main, tx);
-        }
-    })
 }
 
 /// The edge right of a column.

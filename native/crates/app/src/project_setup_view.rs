@@ -1,6 +1,7 @@
 //! Setting up a project, the settings page "Projects": the list of projects, and one project's
 //! page with its name and what it sets instead of the server's settings.
 
+mod account;
 mod actions;
 mod checkouts;
 mod files;
@@ -654,75 +655,80 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
         set(rules::SUBMODULES),
     );
 
-    card(
-        look,
-        vec![
-            model,
+    let mut rows = vec![
+        model,
+        setting(
+            look,
+            "Workspace",
+            "Where new threads in this project start.",
+            row_of(rules::WORKSPACE, "default workspace"),
+            vec![workspace],
+        ),
+        setting(
+            look,
+            "Permissions",
+            "Permissions for new threads in this project.",
+            row_of(rules::ACCESS, "default permissions"),
+            vec![permissions],
+        ),
+    ];
+    rows.extend(account::account(look, main, layer, project));
+    // Each keyed, the first by `around`: the account row above comes and goes.
+    rows.extend([
+        around(
+            look,
+            main,
+            "automatic-pull",
             setting(
                 look,
-                "Workspace",
-                "Where new threads in this project start.",
-                row_of(rules::WORKSPACE, "default workspace"),
-                vec![workspace],
-            ),
-            setting(
-                look,
-                "Permissions",
-                "Permissions for new threads in this project.",
-                row_of(rules::ACCESS, "default permissions"),
-                vec![permissions],
-            ),
-            around(
-                look,
-                main,
-                "automatic-pull",
-                setting(
-                    look,
-                    "Automatically pull",
-                    "Keep this project's default branch current when the checkout is clean.",
-                    row_of(rules::AUTO_PULL, "automatic pull"),
-                    vec![toggle(
-                        look,
-                        project,
-                        (
-                            rules::AUTO_PULL,
-                            "Automatically pull",
-                            "Default automatic pull",
-                        ),
-                        values.auto_pull,
-                    )],
-                ),
-            ),
-            setting(
-                look,
-                "Agent browser access",
-                "Allow agents in this project to use the shared browser.",
-                row_of(rules::BROWSER, "browser access"),
+                "Automatically pull",
+                "Keep this project's default branch current when the checkout is clean.",
+                row_of(rules::AUTO_PULL, "automatic pull"),
                 vec![toggle(
                     look,
                     project,
                     (
-                        rules::BROWSER,
-                        "Agent browser access",
-                        "Agent browser access",
+                        rules::AUTO_PULL,
+                        "Automatically pull",
+                        "Default automatic pull",
                     ),
-                    values.browser,
+                    values.auto_pull,
                 )],
             ),
-            setting(
+        ),
+        setting(
+            look,
+            "Agent browser access",
+            "Allow agents in this project to use the shared browser.",
+            row_of(rules::BROWSER, "browser access"),
+            vec![toggle(
                 look,
-                "Default merge method",
-                "Pull requests in this project start with this method.",
-                row_of(rules::MERGE_METHOD, "default merge method"),
-                vec![merge],
-            ),
-            setting(
-                look,
-                "Submodules",
-                "How new worktrees in this project populate git submodules.",
-                row_of(rules::SUBMODULES, "worktree submodules"),
-                vec![submodules],
-            ),
-        ],
-    )
+                project,
+                (
+                    rules::BROWSER,
+                    "Agent browser access",
+                    "Agent browser access",
+                ),
+                values.browser,
+            )],
+        )
+        .key("default-browser"),
+        setting(
+            look,
+            "Default merge method",
+            "Pull requests in this project start with this method.",
+            row_of(rules::MERGE_METHOD, "default merge method"),
+            vec![merge],
+        )
+        .key("default-merge"),
+        setting(
+            look,
+            "Submodules",
+            "How new worktrees in this project populate git submodules.",
+            row_of(rules::SUBMODULES, "worktree submodules"),
+            vec![submodules],
+        )
+        .key("default-submodules"),
+    ]);
+    card(look, rows)
 }
