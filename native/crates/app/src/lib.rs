@@ -282,6 +282,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     code_blocks_view::menu(app, main, dark, &mut menus);
+    browse_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
@@ -331,6 +332,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(issue_links_view::picker(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
+        .children(browse_view::overlay(app, main, dark))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
