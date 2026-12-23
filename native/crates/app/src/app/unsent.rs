@@ -251,6 +251,11 @@ impl Main {
             of(&mut all, &thread).editing = Some(edit);
         }
         self.unsent_rounds(&mut all);
+        for (thread, one) in &mut all {
+            if self.is_unread_link(thread, &one.written.text) {
+                one.written.text.clear();
+            }
+        }
         self.unsent_new_threads(&mut all);
         for (thread, outgoing) in &self.unsent.sending {
             of(&mut all, thread).sending.push(message(outgoing));

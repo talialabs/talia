@@ -49,6 +49,10 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if app.main().is_some_and(|main| main.palette().is_some()) {
         return shortcuts::press(app, event, tx, false);
     }
+    // A link has just taken the window elsewhere: these keys were meant for what was there.
+    if !event.mods.cmd && app.main().is_some_and(Main::just_moved) {
+        return true;
+    }
     workflows_view::keys::key(app, event, tx)
         || ask::key(app, event, tx)
         || surfaces::key(app, event, tx)

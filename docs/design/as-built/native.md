@@ -1624,7 +1624,7 @@ and browser.
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
-## Opening from outside (row 69, slice 1)
+## Opening from outside (row 69)
 
 - One app runs: who holds `running.lock` in the app's folder takes requests from
   `running.sock` beside it (0700 folder, 0600 socket, one line of JSON each way, 64 KiB
@@ -1632,27 +1632,66 @@ and browser.
   behind, and it is kept where no socket can be. `client/src/outside/socket.rs`.
 - `ok` means the window's thread took the request. After 10 s without, the second start
   fails with words and the request is dropped. Beside an app that quits, it starts.
-- `talia-native <folder | file.html | link>`: the folder's project (added if new, never
+- `talia-native <folders | files.html | links>`: the folder's project (added if new, never
   made on disk), the page in the thread's browser (else a new thread without a project,
   with the page beside it), or the thread. Links: the web app's forms only
-  (`client/tests/upstream/thread-links.mjs`); a paired server's link switches to it.
+  (`client/tests/upstream/thread-links.mjs`); a paired server's link named here switches
+  to it. Any other link is read as one from the system.
   Anything that begins with `scheme:` is a link; a file so named is written `./a:b`.
 - Options: only those for pictures and scripts, which run alone; any other is refused.
   Eight targets wait at most, one opened after the other, and no time counts while there
-  is no server.
+  is no server, except for `talia app`, whose command is waiting.
 - A folder or a page goes only to a server whose data is on this machine: beside the
   keybindings its configuration names lies its `environment-id` (`data_is_here`). If the
   one shown is not, a paired server at a loopback or own address is switched to. One
   paired by a name of this machine is not found that way while another is shown.
-- talia's server program has no `app` command, so nothing else speaks to this socket.
-  Upstream's `t3 app` sends `open-workspace` and expects the new thread's id in the
-  answer: a `talia app` would need both added here.
-- Missing: prompt links, pairing links, web links; taking `talia://` from the system
-  (`scripts/mac-app` would need `CFBundleURLTypes` and `CFBundleDocumentTypes`, the app
-  would need the system's open events, which a second start does not get on a Mac; Rune
-  has `on_open_url` and `on_open_files`; on Linux a `.desktop` file with
-  `MimeType=x-scheme-handler/talia;text/html`); unarchiving the project of an opened
-  folder; more than the first argument.
+- A link from the system has its own way in (`--link <link>`, `App::open_link`; on a Mac
+  Rune's `on_open_url`) and never reaches the code that reads paths. It is read by
+  `client/src/outside/link.rs` (`client/tests/upstream/outside-links.mjs`): `talia://pair`,
+  `talia://new`, `talia://threads/…`, the web app's forms, and web addresses.
+- Such a link shows a thread or starts a new one unasked (an empty new thread, else another
+  one, as "New thread" does, so a new thread's words stay). It asks before it switches to
+  another server, loads a web address, makes the folder for threads without a project,
+  writes over a draft (the question names the thread; "Replace draft" takes its pictures
+  and files too), or leaves Settings with something being written there. It sends nothing.
+  One question stands at a time.
+- A link's prompt never answers an agent's question: while one has the field, it goes to
+  the message beside it.
+- Beyond upstream, which gives the field the keyboard when a thread opens: after a link no
+  field has it, plain keys typed at that moment are swallowed, Return neither sends nor
+  approves until the message was clicked or changed, a dictation does not send them
+  either, a line under the field says the text came from a link, the words are not kept
+  for the next start until touched, and the buttons of a question about a link take no
+  press in its first half second.
+- A pairing link fills the pairing screen, says where it leads (also after the field is
+  changed) and takes no press on Connect for half a second, counted from the filling, not
+  from when the screen is drawn. It does not write over a link typed there. One that
+  starts the app waits for the screen of that start.
+- Registration: `scripts/mac-app` (`talia`, `http`, `https`, `.html`);
+  `scripts/release/talia-desktop.desktop` (`.html`) and `talia-desktop-url.desktop` (`talia`).
+- `talia app [folder]` (`client/src/outside/control.rs`, `control/unix.rs`, upstream's
+  `DesktopAppActivation.ts`): the app that runs listens at `<tmp>/talia-<uid>/<hash>.sock`,
+  hashed from `~/.talia/userdata`, one line each way, upstream's codes and sentences
+  (`client/tests/upstream/app-control.mjs`), 15 s. The folder goes through the function a
+  second start's folder goes through, and the answer names the project and the new thread.
+  It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
+  of this computer, on the pairing screen too. A request the command stopped waiting for is
+  not begun.
+- That socket gives access and asks nobody: whoever can connect adds a project for any
+  folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
+  not listen (another user who takes the name first only stops the command). What lies at
+  the address at start is replaced, a link as itself; later only an empty place is taken
+  again (looked at every second), and on quit only the own inode is removed. Another app
+  that starts takes the address over, as upstream's does. A caller has 5 s and 64 KiB,
+  eight are heard at once.
+- The command is not built here yet, so the two have not been tried against each other.
+  The real program was seen to bind the socket; answering it in a real window was not tried
+  (the build machine has no `libxkbcommon-x11`).
+- Missing: a `pr=` link; a web address of a pull request is loaded as a page, where
+  upstream first tries to open it as the pull request in the app
+  (`DesktopWebLinkCoordinator.tsx`); offering to clone the repository a link names; Linux as the
+  web browser; folders as a document type; unarchiving the project of an opened folder;
+  a Mac link that starts a program which is not the bundle. Not tried on a real desktop.
 
 ## Settings, and names in the tree
 
