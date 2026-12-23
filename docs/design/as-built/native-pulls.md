@@ -5,6 +5,9 @@ Upstream is `apps/web/src/components/pullRequest/*` at the pin. Paths are below
 The other parts of the page (summary, header, checks, merge box, guide, stacks)
 and the words and narrow layout of a row are other builders'.
 
+A field of the page finds its text by the pane it is drawn in, not by the pane with the keyboard:
+with two pages beside each other the words went to the other pull request (322).
+
 ## List
 
 | Upstream | Ours | State |

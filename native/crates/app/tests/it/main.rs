@@ -120,6 +120,7 @@ mod pull_branch;
 mod pull_checks;
 mod pull_code;
 mod pull_diff;
+mod pull_fields;
 mod pull_guide;
 mod pull_guide_real;
 mod pull_head;

@@ -8,7 +8,7 @@ use talia_native_client::reactions::Reaction;
 
 use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::git_actions::pull::{card, heading, quiet, waiting};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
@@ -28,36 +28,6 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-fn draft_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_draft_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
-fn reply_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_reply_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
-fn rewrite_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_rewriting_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 /// The open field of a comment, with what saves it and what drops it.
 fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> El {
     let page = main.pull_key().unwrap_or_default();
@@ -73,13 +43,14 @@ fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> 
             }
         }
     };
+    let pane = main.pane();
     let input = TextArea::new(field)
         .label("Edit comment")
         .width(None)
         .auto_grow(2, 12)
         .return_inserts_newline(true)
         .disabled(busy)
-        .on_edit(rewrite_field)
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_rewriting_mut(pane)))
         .on_submit({
             let save = save_with();
             // Over somebody else's words only by the button that says so.
@@ -135,26 +106,17 @@ fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> 
         .child(buttons)
 }
 
-fn gone_field(app: &mut App) -> &mut rune::TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.pull_gone_mut() {
-            Some(field) => field,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 /// The words written over a comment that has since been deleted, to be copied or discarded.
 fn gone(look: &Look, main: &Main) -> Option<El> {
     let (id, field) = main.pull_rewrite_gone()?;
     let (page, id) = (main.pull_key()?, id.to_owned());
+    let pane = main.pane();
     let input = TextArea::new(field)
         .label("Your words for the deleted comment")
         .width(None)
         .auto_grow(2, 12)
         .return_inserts_newline(true)
-        .on_edit(gone_field);
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_gone_mut(pane)));
     let input = comment_help_view::field(look, main, Field::Gone, "pull-comment-gone-field", input);
     let discard = Button::new("Discard")
         .variant(ButtonVariant::Ghost)
@@ -350,6 +312,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
             ),
         );
     }
+    let pane = main.pane();
     let field = replying.then(|| {
         let field = TextArea::new(main.pull_reply())
             .label("Reply")
@@ -359,7 +322,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
             // Return is a new line; with the command key it sends, as in the web app.
             .return_inserts_newline(true)
             .disabled(busy)
-            .on_edit(reply_field)
+            .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_reply_mut(pane)))
             .on_submit(reply(page.clone(), id.clone()));
         let field = comment_help_view::field(look, main, Field::Reply, REPLY, field);
         let field = opened_in_pane(field, REPLY);
@@ -402,19 +365,25 @@ pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detai
         Some(talk) => col()
             .gap(10.0)
             .children({ talk.items.iter().enumerate() }.map(|(index, item)| {
-                let said = match item {
+                let (key, said) = match item {
                     Item::Comment(one) => {
                         let key = if one.id.is_empty() {
                             index.to_string()
                         } else {
                             one.id.clone()
                         };
-                        remark(look, main, detail, one, &key)
+                        let said = remark(look, main, detail, one, &key);
+                        (key, said)
                     }
-                    Item::Thread(one) => thread(look, main, detail, one),
+                    Item::Thread(one) => (one.id.clone(), thread(look, main, detail, one)),
                 };
                 match crate::pull_ask_view::chat(look, main, detail, item) {
-                    Some(chat) => col().gap(4.0).child(said).child(chat),
+                    // Another one may be deleted before it.
+                    Some(chat) => col()
+                        .key(format!("pull-with-chat:{key}"))
+                        .gap(4.0)
+                        .child(said)
+                        .child(chat),
                     None => said,
                 }
             })),
@@ -491,6 +460,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         }
         _ => ("Review summary", "Summarize your review"),
     };
+    let pane = main.pane();
     let field = TextArea::new(main.pull_draft())
         .label(label)
         .placeholder(placeholder)
@@ -498,7 +468,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         .auto_grow(3, 10)
         .return_inserts_newline(true)
         .disabled(busy)
-        .on_edit(draft_field)
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_draft_mut(pane)))
         .on_submit({
             let send = send_with();
             move |app: &mut App, _: &mut Tx| send(app)

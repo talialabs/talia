@@ -9,7 +9,7 @@ use talia_native_client::pull_code::comments::{self, Held};
 
 use crate::app::comment_help::Field;
 use crate::app::pull_lines::{WRITING, Writing};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::opened::opened_in_pane;
 use crate::{comment_help_view, icons};
@@ -203,6 +203,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
     let place = writing.place();
     let said = format!("{place}{}", written_on(main, writing.head.as_deref()));
     let empty = writing.text.text.trim().is_empty();
+    let pane = main.pane();
     let area = TextArea::new(&writing.text)
         .label(format!("Comment on {place}"))
         .placeholder("Leave a comment")
@@ -218,13 +219,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
             }
             escape
         })
-        .on_edit(|app: &mut App| {
-            match &mut app.screen {
-                Screen::Main(main) => main.pull_writing_mut(),
-                Screen::Pairing(_) => None,
-            }
-            .unwrap_or(&mut app.nowhere)
-        });
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_writing_mut(pane)));
     let area = comment_help_view::field(look, main, Field::Line, FIELD, area);
     let area = opened_in_pane(area, FIELD);
     let add = button("Add to review", ButtonVariant::Contrast, empty)

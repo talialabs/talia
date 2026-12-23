@@ -84,13 +84,14 @@ impl Main {
     }
 
     pub(crate) fn help_edit_mut(&mut self, field: Field) -> Option<&mut TextEdit> {
+        let pane = self.pane();
         match field {
-            Field::Line => self.pull_writing_mut(),
-            Field::Draft => self.pull_draft_mut(),
-            Field::Reply => self.pull_reply_mut(),
-            Field::Rewrite => self.pull_rewriting_mut(),
-            Field::Gone => self.pull_gone_mut(),
-            Field::Body => self.pull_field_mut(Part::Body),
+            Field::Line => self.pull_writing_mut(pane),
+            Field::Draft => self.pull_draft_mut(pane),
+            Field::Reply => self.pull_reply_mut(pane),
+            Field::Rewrite => self.pull_rewriting_mut(pane),
+            Field::Gone => self.pull_gone_mut(pane),
+            Field::Body => self.pull_field_mut(pane, Part::Body),
             Field::Guide(id) => self.guide_field_mut(id),
         }
     }
