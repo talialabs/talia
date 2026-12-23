@@ -140,6 +140,17 @@ draft is kept as the words (`Main::draft_words`).
   left meanwhile gets the words in the chip's comment; a chip that is gone, in
   the message field. The live words stand under the field, not in it.
 
+## Chips for files and skills in the field
+
+A file chosen with `@` and a skill chosen with `$` are pills too: what is kept, copied and sent is the
+source (`Main::draft_words`). What counts as one is the web app's rule, ported in
+`client/src/composer_tokens.rs` (compared with its code by `tests/upstream/composer_tokens.mjs`).
+
+- A word the caret still stands in is not made a chip while it is typed, and nothing is after an undo
+  while a redo waits: either would take the undo away again.
+- Missing: a press on a file's chip does not open the file (the web app's does). Formulas between `$`
+  are told from skills only roughly. A skill in a side chat's restored draft is a chip once typed in.
+
 ## A path in code
 
 Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
