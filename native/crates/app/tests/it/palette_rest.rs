@@ -687,7 +687,12 @@ fn subagents_are_shown_where_there_are_some_and_the_row_is_greyed_without() {
     pick(&mut runtime, "Show subagents");
     assert!(runtime.find("palette").is_some());
     assert!(main_of(&runtime).surface().is_none());
-    let mut runtime = scene("subagents");
+    let mut runtime = scene("subagent-panel");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.close_surface("subagents");
+    });
+    settle(&mut runtime);
     chord(&mut runtime, 'k', false);
     pick(&mut runtime, "Show subagents");
     let shown = main_of(&runtime).surface().map(Surface::id);
@@ -720,12 +725,11 @@ fn the_threads_menu_is_in_it() {
 fn a_thread_is_put_into_a_group_from_it() {
     let mut runtime = scene("thread-groups");
     chord(&mut runtime, 'k', false);
-    let listed: Vec<String> = rows(&runtime).into_iter().map(|row| row.0).collect();
-    let words = ["Add to group", "Move to group"];
-    let words = { words.into_iter() }
-        .find(|words| listed.iter().any(|one| one == words))
-        .unwrap_or_else(|| panic!("no group in {listed:?}"));
-    pick(&mut runtime, words);
-    pick(&mut runtime, "New group\u{2026}");
+    // `rows` lists it without the groups the app knows, under the words for a thread with
+    // none to join. The row stands in the same place.
+    pick(&mut runtime, "Add to group\u{2026}");
+    // "New group…" is the last of the page: up from the first goes to it.
+    press(&mut runtime, Key::Up);
+    press(&mut runtime, Key::Enter);
     assert!(runtime.find("thread-group-dialog").is_some());
 }

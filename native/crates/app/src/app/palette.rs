@@ -18,7 +18,7 @@ use talia_native_client::shell::groups::{Group as Repository, Member};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::themes::{self, Mode};
 use talia_native_client::thread_groups::Group as ThreadGroup;
-use talia_native_client::thread_menu::{self as menu, Item};
+use talia_native_client::thread_menu::{self as menu, Item, Support};
 use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::{self, Preset};
@@ -574,7 +574,13 @@ impl Main {
             return Vec::new();
         };
         let mut offers = Vec::new();
-        for entry in menu::header(row, now, self.menu_support(row)) {
+        // Pin, Settle and Snooze are offered before the server has said what it can do, as
+        // the list of threads offers them.
+        let support = Support {
+            loaded: true,
+            ..self.menu_support(row)
+        };
+        for entry in menu::header(row, now, support) {
             let item = entry.item;
             let words = menu::words(item, row);
             let id = || row.id.clone();
