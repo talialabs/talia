@@ -350,8 +350,9 @@ fn hangs(runtime: &mut Runtime<App>, pane: PaneId, button: &str, list: &str) {
         "{list} at {left}, {wide} wide, and {button} at {x}"
     );
     let away = (top - y).max(y - top - high);
+    // The line of an issue's labels is two lines in a narrow pane, and its list is under both.
     assert!(
-        (0.0..40.0).contains(&away),
+        (0.0..64.0).contains(&away),
         "{list} at {top}, {high} high, and {button} at {y}"
     );
     // A press beside the list closes it, on the button too.
