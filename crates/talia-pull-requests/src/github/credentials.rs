@@ -12,6 +12,7 @@ use std::time::Duration;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use talia_prims::Clock;
+use talia_provider::Secret;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::sync::Semaphore;
@@ -129,6 +130,17 @@ pub fn environment_token(host: &str, env: &dyn Fn(&str) -> Option<String>) -> Op
     })
 }
 
+/// The entry of a settings table under `name`, which upstream's decoder
+/// lowercases: a host, an owner or a repository is one whatever its case.
+fn named<'a>(table: &'a Value, name: &str) -> Option<&'a Value> {
+    let entries = table.as_object()?;
+    entries.get(name).or_else(|| {
+        let mut entries = entries.iter();
+        let found = entries.find(|(key, _)| key.trim().to_lowercase() == name);
+        found.map(|(_, value)| value)
+    })
+}
+
 /// `hostAccountsFor`: the logins Settings choose for a repository, the most
 /// specific rule first.
 pub fn host_accounts_for(choice: &Value, repository: Option<&str>) -> Vec<String> {
@@ -137,7 +149,7 @@ pub fn host_accounts_for(choice: &Value, repository: Option<&str>) -> Vec<String
     let owner = key.and_then(|key| key.split('/').next());
     let pick = |table: &str, key: Option<&str>| {
         let key = key.filter(|key| !key.is_empty())?;
-        choice.get(table)?.get(key)?.as_str().map(str::to_owned)
+        named(choice.get(table)?, key)?.as_str().map(str::to_owned)
     };
     let mut chosen: Vec<String> = Vec::new();
     for account in [
@@ -219,7 +231,9 @@ impl Credentials {
     /// What Settings hold for `host` (`hosts[host]`), `Null` when nothing.
     fn choice(&self, host: &str) -> Value {
         let (settings, _) = self.settings.github();
-        settings["hosts"][host].clone()
+        named(&settings["hosts"], host)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub(super) fn settings(&self) -> &dyn HostSettings {
@@ -251,11 +265,12 @@ impl Credentials {
         }
         let (settings, providers) = self.settings.github();
         if settings["enabled"] == Value::Bool(false)
-            || settings["hosts"][&host]["enabled"] == Value::Bool(false)
+            || named(&settings["hosts"], &host)
+                .is_some_and(|choice| choice["enabled"] == Value::Bool(false))
         {
             return Err(CredentialError::HostDisabled { host });
         }
-        let value = &settings["tokens"][&host];
+        let value = named(&settings["tokens"], &host).unwrap_or(&Value::Null);
         // A reference to a secret provider still in place could not be read.
         if let Some(provider) = value.get("provider").and_then(Value::as_str) {
             let label = providers[provider]["label"].as_str().map(str::trim);
@@ -296,6 +311,27 @@ impl Credentials {
                 .as_ref()
                 .is_some_and(|account| host_accounts_for(&rules, repository).contains(account));
         Ok((credential, ruled))
+    }
+
+    /// The token an agent working on `repository` may be handed: that of the
+    /// `gh` login Settings chose for it, while `gh` still holds it.
+    pub(crate) async fn for_agent(&self, host: &str, repository: &str) -> Option<Secret> {
+        let host = normalize_host(host);
+        // An Enterprise Server keeps `gh`'s own login of the host.
+        if !is_github_host(&host) || !is_github_dot_com(&host) {
+            return None;
+        }
+        let chosen = host_accounts_for(&self.choice(&host), Some(repository));
+        if chosen.is_empty() {
+            return None;
+        }
+        let (credential, _) = self.get(&host, Some(repository)).await.ok()?;
+        let theirs = credential.source == Source::Gh
+            && credential
+                .account
+                .as_ref()
+                .is_some_and(|account| chosen.contains(account));
+        theirs.then(|| Secret::new(credential.token()))
     }
 
     pub(crate) fn invalidate(&self, host: &str) {

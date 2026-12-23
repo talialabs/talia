@@ -474,6 +474,20 @@ impl GitHub {
         self.own_credential(host, repository).await
     }
 
+    /// [`crate::AgentLogins`]'s token: never the app's sign-in.
+    pub(crate) async fn token_for_agent(
+        &self,
+        host: &str,
+        repository: &str,
+    ) -> Option<talia_provider::Secret> {
+        self.0.credentials.for_agent(host, repository).await
+    }
+
+    /// A variable of the server's environment, as `gh` is run with it.
+    pub(crate) fn variable(&self, name: &str) -> Option<String> {
+        self.0.credentials.env(name)
+    }
+
     /// The same without the app's sign-in.
     pub async fn own_credential(
         &self,

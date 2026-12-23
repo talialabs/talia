@@ -4,6 +4,7 @@
 mod account;
 mod act;
 mod activity;
+mod agent_env;
 mod around;
 mod branch;
 mod breakdown;
@@ -47,6 +48,7 @@ mod viewed;
 mod watch;
 
 pub use activity::reactions;
+pub use agent_env::AgentLogins;
 pub use branch::BranchLookup;
 pub use clone::Repositories;
 pub use discovery::{Claims, Discovery};
