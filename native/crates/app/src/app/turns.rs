@@ -15,6 +15,7 @@ use talia_native_client::timeline::Row;
 use talia_native_client::turns::compact::{self, Asking};
 use talia_native_client::turns::plan;
 use talia_native_client::turns::queue;
+use talia_native_client::unsent::Editing;
 use talia_native_client::writing;
 
 use super::Main;
@@ -167,6 +168,76 @@ impl Main {
         self.turns.edits.remove(thread);
     }
 
+    /// What this pane's edits of queued messages hold, by thread: to be kept on the disk.
+    pub(super) fn queued_edits(&self) -> Vec<(String, Editing)> {
+        let edits = self.turns.edits.iter().map(|(thread, edit)| {
+            let text = if self.selected.as_ref() == Some(thread) {
+                self.message_words()
+            } else {
+                edit.aside.clone()
+            };
+            let kept = Editing {
+                run: edit.run.clone(),
+                original: edit.original.clone(),
+                text,
+            };
+            (thread.clone(), kept)
+        });
+        edits.collect()
+    }
+
+    /// Another screen takes this one's place: the edits wait for it to have the queue, and the
+    /// field gets the thread's own words back.
+    pub(super) fn put_queued_edits_aside(&mut self) {
+        let edits = self.queued_edits();
+        self.end_queued_edit();
+        self.turns.edits.clear();
+        self.unsent.edits.extend(edits);
+    }
+
+    /// An edit that was kept comes back once the thread's queue is here: into the queued message
+    /// while that still waits, else into the field.
+    fn restore_queued_edit(&mut self) {
+        // A question has the field: its answer is not to be written over.
+        if self.asking.is_some() || self.queued_edit().is_some() {
+            return;
+        }
+        let Some(thread) = self.thread() else {
+            return;
+        };
+        if !thread.loaded || Some(thread.id.as_str()) != self.thread_id() {
+            return;
+        }
+        let id = thread.id.clone();
+        let Some(kept) = self.unsent.edits.get(&id) else {
+            return;
+        };
+        let mut queued = thread.queued.iter();
+        let queued = queued.find(|one| one.run == kept.run && one.editable);
+        // It says this already: the edit was saved.
+        let saved = queued.is_some_and(|one| one.text.trim() == kept.text.trim());
+        let waits = queued.is_some();
+        let Some(kept) = self.unsent.edits.remove(&id) else {
+            return;
+        };
+        if saved {
+            return;
+        }
+        if waits {
+            let edit = QueueEdit {
+                run: kept.run,
+                original: kept.original,
+                aside: self.draft_words(),
+                saving: false,
+            };
+            self.turns.edits.insert(id, edit);
+            self.set_draft_words(&kept.text);
+        } else if kept.text.trim() != kept.original.trim() {
+            self.put_back(&id, kept.text);
+            self.notice = Some("Your unsaved edit was kept in the composer.".to_owned());
+        }
+    }
+
     /// Takes a queued message's words into the field; the thread's own are kept aside.
     pub fn edit_queued(&mut self, run: &str) {
         if self.edit_blocked().is_some() || self.queued_edit().is_some_and(|e| e.saving) {
@@ -291,6 +362,7 @@ impl Main {
     /// The message started or was taken away from elsewhere: what was written anew is kept if
     /// the field has nothing of its own, and said to be lost if not.
     pub(super) fn watch_queued_edit(&mut self) {
+        self.restore_queued_edit();
         let gone = self.queued_edit().is_some_and(|edit| {
             let open = self.thread_id();
             let thread = self

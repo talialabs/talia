@@ -688,7 +688,7 @@ impl Main {
             // An answer in the field stays with its question; the message comes back.
             old.park();
             // A queued message being edited gives the field back to the thread's own words.
-            old.end_queued_edit();
+            old.put_queued_edits_aside();
             old.leave_quotes();
             if let Some(open) = old.selected.take()
                 && !old.draft.text.is_empty()
@@ -697,6 +697,10 @@ impl Main {
                 old.drafts.insert(open, words);
             }
         });
+        // A pane that shows something else has its edits beside it.
+        for pane in old.panes() {
+            old.in_pane(pane, Self::put_queued_edits_aside);
+        }
         self.take_over_files(&mut old);
         self.take_over_undos(&mut old);
         self.take_over_records(&mut old);
@@ -829,9 +833,16 @@ mod tests {
         old.draft.replace_text("my own words");
         old.edit_queued("run");
         assert_eq!(&*old.draft.text, "queued words");
+        old.set_draft_words("written anew");
+        let thread = old.view.thread.clone();
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);
         assert_eq!(new.draft_words(), "my own words");
+        // The queue is here again: the message is edited on.
+        new.view.thread = thread;
+        new.watch_queued_edit();
+        assert_eq!(new.editing_queued(), Some("run"));
+        assert_eq!(new.draft_words(), "written anew");
     }
 
     #[test]

@@ -156,11 +156,24 @@ impl Main {
         }
     }
 
-    /// Takes dropped or chosen files.
+    /// Takes dropped or chosen files. Every one that is refused is named, not only the last.
     pub fn attach_files(&mut self, paths: &[PathBuf]) {
+        let earlier = self.notice.take();
+        let mut said: Vec<String> = Vec::new();
         for path in paths {
             self.attach_path(path);
+            // Several beyond the most there may be are told so once.
+            if let Some(words) = self.notice.take()
+                && !said.contains(&words)
+            {
+                said.push(words);
+            }
         }
+        self.notice = if said.is_empty() {
+            earlier
+        } else {
+            Some(said.join("\n"))
+        };
     }
 
     pub fn detach(&mut self, index: usize) {
