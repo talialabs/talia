@@ -233,6 +233,12 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
     let server = one.held == Held::Server;
     // A row that hangs on its own key has its arrow on the row above.
     let changed = !preferences::is_default(one, &value) && one.with != Some(one.key);
+    // The writing style's arrow also stands for its own instructions, drawn under it.
+    let instructed = one.id == "source-control-writing-style" && {
+        let kept = main.setting_value(&preferences::INSTRUCTIONS);
+        !preferences::is_default(&preferences::INSTRUCTIONS, &kept)
+    };
+    let changed = changed || instructed;
     let settings = main.held_settings();
     let back = match main.settings_scope() {
         Some(project) if server && preferences::scoped(one.key) => {

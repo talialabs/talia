@@ -335,7 +335,11 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         (BODY, look.title)
     };
     let ink = if thread.retitling { look.faint } else { ink };
-    let corner = glance_view::corner(look, shown, when, now);
+    let corner = if thread.pending {
+        sidebar::waits_to_sync(look)
+    } else {
+        glance_view::corner(look, shown, when, now)
+    };
     let corner = match hint {
         Some(keys) => sidebar::jump_hint(look, corner, keys),
         None if held => corner.opacity(0.0),

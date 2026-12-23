@@ -1046,8 +1046,10 @@ fn card(
             .max_lines(2),
         None => text(thread.title.as_str()).font(font).color(ink).truncate(),
     };
-    // Over how the thread is doing: it is on its way out.
-    let corner = {
+    // Over how the thread is doing: it is on its way out, or it waits to be sent.
+    let corner = if thread.pending {
+        waits_to_sync(look)
+    } else {
         let corner = glance_view::corner(
             look,
             if when == DELETING {
@@ -1145,6 +1147,14 @@ fn folder_lines(
         buttons: None,
     };
     row_layout_view::folder_lines(look, layout, marks, pieces)
+}
+
+/// What a row says while a change of it waits for its server (`PendingSyncLabel`).
+pub(crate) fn waits_to_sync(look: &Look) -> El {
+    text("Pending")
+        .font(TINY_MEDIUM)
+        .color(look.muted)
+        .label("Waiting to sync with its environment")
 }
 
 /// The pen of a thread that something is written in.
@@ -1327,7 +1337,11 @@ fn slim(
                             .items_center()
                             .justify_end()
                             .group_opacity(1.0, 0.0)
-                            .child(text(when).font(TINY).color(look.faint)),
+                            .child(if thread.pending {
+                                waits_to_sync(look)
+                            } else {
+                                text(when).font(TINY).color(look.faint)
+                            }),
                     )
                     .child(
                         row()
@@ -1341,7 +1355,11 @@ fn slim(
                             .child(button),
                     ),
                 None => {
-                    let words = text(when).font(TINY).color(look.faint);
+                    let words = if thread.pending {
+                        waits_to_sync(look)
+                    } else {
+                        text(when).font(TINY).color(look.faint)
+                    };
                     match hint {
                         Some(keys) => jump_hint(look, words, keys),
                         None => words,

@@ -183,6 +183,10 @@ fn details(look: &Look, screen: &Main, it: &ThreadRow) -> El {
         .py(8.0)
         .gap(6.0)
         .child(title)
+        .children(
+            it.pending
+                .then(|| words(look, "Waiting to sync with its environment").color(look.title)),
+        )
         .children(project)
         .children(machine)
         .children(branch)
