@@ -221,7 +221,7 @@ pub fn view(look: &Look, main: &Main, can_save: bool) -> Option<El> {
             .child(pill(
                 look,
                 width,
-                main.page_recording_time(&tab.id).is_some(),
+                tab.is_some_and(|tab| main.page_recording_time(&tab.id).is_some()),
             )),
     )
 }
