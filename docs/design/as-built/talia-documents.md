@@ -40,11 +40,12 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   deeper than 1000 gives no text (`talia-json`'s limit). The formulas of one
   OpenDocument file together get the elements of one part, and past that show
   `[Formula left out]`.
-- Wired at upload, claim and the answer to a question (`talia-web`), before a
-  turn starts or is steered (`talia-sessions` asks `AttachmentTexts`, which
-  `talia-web` provides), and in the
-  `text extracted to:` of the prompt line (`talia-claude`, which the ACP and
-  Codex prompts share).
+- Wired at upload, claim and the answer to a question (`talia-web`), at the
+  claim of a launch's first message (`talia-launch`) and of an agent's message
+  with files (`talia-mcp`), before a turn starts or is steered
+  (`talia-sessions` asks `AttachmentTexts`, which `talia-web` provides), and in
+  the `text extracted to:` of the prompt line (`talia-claude`, which the ACP
+  and Codex prompts share).
 - `tests/it/cases/<kind>.zip`: the inputs of upstream's test and of our
   `tests/upstream/samples.py`, with what upstream's worker says of each.
   `tests/upstream/record.sh <private upstream copy>` records them again.
@@ -75,6 +76,5 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 
 ## What is missing
 
-- Upstream also extracts for attachments made by the MCP tools and guest
-  shares. talia does not, so such a file has no text until it is attached to a
-  message of a turn.
+- Upstream also extracts for the files of a guest share as it stores them.
+  talia has no guest shares yet.
