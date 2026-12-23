@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# Stands in for `ssh`: no network. The other machine is a folder of the test's own, what is run
+# there is run here with that folder as home, and the questions are those of `scenario.json`
+# beside this file.
+import json, os, select, socket, subprocess, sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+scenario = json.load(open(os.path.join(here, "scenario.json")))
+args = sys.argv[1:]
+with open(os.path.join(here, "calls"), "a") as calls:
+    calls.write(json.dumps(args) + "\n")
+
+master, control, forward, rest = False, None, None, []
+at = 0
+while at < len(args):
+    arg = args[at]
+    if arg == "--":
+        rest = args[at + 1 :]
+        break
+    if arg == "-M":
+        master = True
+    elif arg == "-S":
+        at += 1
+        control = args[at]
+    elif arg == "-W":
+        at += 1
+        forward = args[at]
+    elif arg in ("-F", "-o", "-p"):
+        at += 1
+    at += 1
+destination, command = rest[0], rest[1:]
+
+
+def there(command):
+    home = scenario["home"]
+    env = {"HOME": home, "SHELL": "/bin/sh", "PATH": "/usr/bin:/bin"}
+    os.chdir(home)
+    os.execve("/bin/sh", ["sh", "-c", " ".join(command)], env)
+
+
+if master:
+    if scenario.get("says"):
+        sys.stderr.write(scenario["says"])
+        sys.exit(255)
+    for words, expected in scenario.get("asks", []):
+        asked = subprocess.run(
+            [os.environ["SSH_ASKPASS"], words], capture_output=True, text=True
+        )
+        if asked.returncode != 0 or asked.stdout != expected + "\n":
+            sys.stderr.write(f"{destination}: Permission denied (publickey,password).\n")
+            sys.exit(255)
+    open(control, "w").close()
+    there(command)
+
+if not os.path.exists(control):
+    sys.exit(255)
+if forward is None:
+    there(command)
+
+host, port = forward.rsplit(":", 1)
+remote = socket.create_connection((host, int(port)))
+ends = {0: remote.fileno(), remote.fileno(): 1}
+while True:
+    ready, _, _ = select.select(list(ends), [], [])
+    for end in ready:
+        piece = os.read(end, 65536)
+        if not piece:
+            sys.exit(0)
+        while piece:
+            piece = piece[os.write(ends[end], piece) :]

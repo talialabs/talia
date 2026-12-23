@@ -25,3 +25,37 @@ Differs from the web app, or is missing:
   folder.
 - No "primary" or pinned machine: the list is by name.
 - A base branch carried over is not looked up on the destination beyond what its list holds.
+
+## Machines reached over SSH
+
+Upstream: `packages/ssh`, the desktop's `sshEnvironment.ts` and the web's "Add environment".
+Client: `client/src/ssh.rs` (targets, `ssh.json`), `ssh/hosts.rs` (suggestions from
+`~/.ssh/config` and `known_hosts`, held against upstream's code by `tests/upstream/ssh.mjs`),
+`ssh/link.rs` and `ssh/remote.sh` (the connection). App: `app/src/app/ssh.rs`, `ssh_view.rs`.
+
+What gives access, and how it is kept in:
+
+- The system's `ssh`, one master connection; everything else goes over it and cannot sign in by
+  itself (`BatchMode`, `ProxyCommand=false`). `StrictHostKeyChecking=ask` whatever the person's
+  settings say.
+- Questions come through `SSH_ASKPASS`: a script in a folder of mode 0700; the answer goes
+  through a pipe there. No answer is stored, logged or on a command line.
+- A name starting with `-` or with blanks is refused. Nothing the other machine prints becomes
+  part of a command; the port and the code are checked for their shape.
+- The app listens on `127.0.0.1` itself and runs `ssh -W` for each connection.
+- The sign-in is saved under `http://<hash>.ssh.invalid`, which resolves to nothing. The screen
+  connects to the door, which keeps its address while the app runs.
+- The server there is `talia serve --base-dir ~/.talia`, reused when one runs. Removing the
+  machine stops it when this app started it.
+
+Differs from the web app, or is missing:
+
+- talia has to be installed on the other machine (on `PATH` or in `~/.local/share/talia-app`):
+  upstream downloads its CLI there, and talia has no published release to download.
+- No `ssh -G` lookup: the machine is known by what was typed.
+- A connection that was given up or failed is tried again only by "Connect" in the list of
+  environments, not by itself.
+- The server stays running there when the app quits, and when an added machine is declined
+  because it would take a saved server's place.
+- Tried only with a scripted `ssh` and with an `sshd` of the tests' own on `127.0.0.1`; never
+  over a network, and not on a real Mac by hand.

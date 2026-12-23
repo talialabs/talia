@@ -1,0 +1,665 @@
+//! The connection to the other machine: the system's `ssh`, signed in once, over which the
+//! server there is started, asked for a pairing code and reached.
+//!
+//! - **The questions** of `ssh` (a password, a key's passphrase, a one-time code, a host key it
+//!   does not know) come to the app through `SSH_ASKPASS`: a small script, in a folder only its
+//!   owner can read, writes the words there and waits on a pipe for the answer. The answer goes
+//!   through that pipe, so it is in no file and on no command line. Nothing is remembered.
+//! - **One connection**: a second `ssh` goes over it (`-S`) and can sign in to nothing by
+//!   itself (`ProxyCommand=false`).
+//! - **The door**: the app itself listens on `127.0.0.1` and gives each connection to an
+//!   `ssh -W`. So no port is picked first and taken by another in between, and it keeps its
+//!   address when the connection behind it is made again.
+//! - **The end**: what `ssh` runs there reads from this app; when the app ends, however it ends,
+//!   the connection does.
+
+use std::collections::HashSet;
+use std::io::{self, BufRead as _, BufReader, Read, Write as _};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::os::fd::OwnedFd;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
+
+use super::{SshError, Target};
+use crate::wire::Environment;
+
+const SCRIPT: &str = include_str!("remote.sh");
+const READY: &str = "talia-ready";
+/// What runs there for as long as the connection is wanted.
+const HOLD: &str = "sh -c 'echo talia-ready; exec cat >/dev/null'";
+/// The most of what `ssh` or the other side says that is kept or shown.
+const MOST: usize = 4000;
+/// A socket's address has about a hundred bytes, and `ssh` adds its own letters to it.
+const LONGEST_FOLDER: usize = 70;
+
+/// Which `ssh`, and where its helpers go.
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub ssh: PathBuf,
+    /// A settings file instead of the person's. A test's.
+    pub config: Option<PathBuf>,
+    /// The folder for temporary files.
+    pub temp: PathBuf,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            ssh: PathBuf::from("ssh"),
+            config: None,
+            temp: std::env::temp_dir(),
+        }
+    }
+}
+
+/// What a question is for, from its words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Password,
+    Passphrase,
+    /// Anything else the server asks, as a one-time code.
+    Code,
+    /// Whether to trust a key that is not known. Answered with "yes".
+    HostKey,
+    /// Nothing to answer: as "touch your security key".
+    Notice,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Question {
+    pub id: u32,
+    pub kind: Kind,
+    /// As `ssh` wrote them. Part of them may be the server's: shown, never acted on.
+    pub words: String,
+}
+
+/// Where a connection that is being made stands.
+pub enum Step {
+    Waiting,
+    Asks(Question),
+    Ready(Link),
+    Failed(SshError),
+}
+
+/// The folder of one connection, removed with it.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(temp: &Path) -> io::Result<Self> {
+        let mut bytes = [0u8; 6];
+        getrandom::fill(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
+        let name: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        let name = format!("talia-ssh-{name}");
+        let mut path = temp.join(&name);
+        if path.as_os_str().len() > LONGEST_FOLDER {
+            path = Path::new("/tmp").join(&name);
+        }
+        // Fails when it is there already: nobody else's folder is used.
+        std::fs::DirBuilder::new().mode(0o700).create(&path)?;
+        Ok(Self(path))
+    }
+
+    fn socket(&self) -> PathBuf {
+        self.0.join("c")
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A word of a shell, whatever is in it.
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+fn askpass(folder: &Path, app: u32) -> Option<String> {
+    let folder = quoted(folder.to_str()?);
+    Some(format!(
+        r#"#!/bin/sh
+q={folder}/q.$$
+mkdir -m 700 "$q" || exit 1
+mkfifo -m 600 "$q/answer" || exit 1
+# Open for both before the question is seen, so the answer cannot be lost or waited for.
+exec 3<>"$q/answer" || exit 1
+printf '%s' "${{SSH_ASKPASS_PROMPT:-}}" >"$q/kind"
+printf '%s' "$1" >"$q/words.part" && mv "$q/words.part" "$q/words" || exit 1
+( while kill -0 {app} 2>/dev/null; do sleep 1; done; kill $$ ) >/dev/null 2>&1 3>&- &
+guard=$!
+IFS= read -r answer <&3 || answer=
+kill "$guard" 2>/dev/null
+rm -rf "$q"
+printf '%s\n' "$answer"
+"#
+    ))
+}
+
+/// What the words ask for.
+fn kind(prompt: &str, words: &str) -> Kind {
+    let lower = words.to_lowercase();
+    if prompt == "none" {
+        Kind::Notice
+    } else if words.contains("(yes/no") || lower.contains("'yes', 'no'") {
+        Kind::HostKey
+    } else if lower.contains("passphrase") {
+        Kind::Passphrase
+    } else if lower.contains("password") {
+        Kind::Password
+    } else {
+        Kind::Code
+    }
+}
+
+/// Words from elsewhere, safe to show: no control characters but the line's end, and not long.
+fn shown(text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    let keep = |c: &char| *c == '\n' || !c.is_control();
+    text.chars()
+        .filter(keep)
+        .take(MOST)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// Why `ssh` ended, in words (upstream's `describeSshHostKeyVerificationFailure`).
+fn trouble(target: &Target, said: &str) -> SshError {
+    let said = shown(said);
+    if said.contains("Host key verification failed") {
+        let destination = target.destination();
+        let port = target
+            .port
+            .map(|port| format!("-p {port} "))
+            .unwrap_or_default();
+        let command = format!("ssh {port}{destination}");
+        let guidance = if said.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
+            format!(
+                "The host key for {destination} has changed since it was trusted. Only if you \
+                 expect this change, remove the old key with the `ssh-keygen -R` command in the \
+                 output below, run `{command}` in a terminal, check that the new host key \
+                 fingerprint is the one you expect, then try again."
+            )
+        } else {
+            format!(
+                "SSH could not verify the host key for {destination}. Run `{command}` in a \
+                 terminal, check that the host key fingerprint is the one you expect, then try \
+                 again."
+            )
+        };
+        return SshError::Failed(format!("{guidance}\n\n{said}"));
+    }
+    SshError::Failed(if said.is_empty() {
+        "SSH ended without saying why.".to_owned()
+    } else {
+        said
+    })
+}
+
+fn failed(error: impl std::fmt::Display) -> SshError {
+    SshError::Failed(format!("Could not run ssh: {error}"))
+}
+
+/// Everything one end says, up to a measure; the rest is read and left.
+fn collect(from: impl Read + Send + 'static) -> (Arc<Mutex<Vec<u8>>>, JoinHandle<()>) {
+    let kept = Arc::new(Mutex::new(Vec::new()));
+    let into = Arc::clone(&kept);
+    let reading = std::thread::spawn(move || {
+        let mut from = from;
+        let mut piece = [0u8; 1024];
+        while let Ok(length @ 1..) = from.read(&mut piece) {
+            let mut kept = into.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.extend_from_slice(&piece[..length]);
+            // The end says why.
+            let over = kept.len().saturating_sub(MOST * 2);
+            kept.drain(..over);
+        }
+    });
+    (kept, reading)
+}
+
+/// A connection that is being made. Dropped, it is given up.
+pub struct Opening {
+    link: Option<Link>,
+    ready: Receiver<()>,
+    said: Arc<Mutex<Vec<u8>>>,
+    reading: Option<JoinHandle<()>>,
+    asked: HashSet<u32>,
+}
+
+impl Opening {
+    /// Starts `ssh`. [`Opening::step`] says how it goes.
+    ///
+    /// # Errors
+    /// When the program cannot be started.
+    pub fn start(options: &Options, target: &Target) -> Result<Self, SshError> {
+        let folder = Folder::new(&options.temp).map_err(failed)?;
+        let script = folder.0.join("askpass");
+        let words = askpass(&folder.0, std::process::id())
+            .ok_or_else(|| failed("the temporary folder's name is not text"))?;
+        let mut file = std::fs::File::options();
+        file.write(true).create_new(true).mode(0o700);
+        file.open(&script)
+            .and_then(|mut file| file.write_all(words.as_bytes()))
+            .map_err(failed)?;
+
+        let mut command = Command::new(&options.ssh);
+        if let Some(config) = &options.config {
+            command.arg("-F").arg(config);
+        }
+        command.arg("-M").arg("-S").arg(folder.socket());
+        for option in [
+            "ControlPersist=no",
+            "BatchMode=no",
+            // Whatever the person's settings say: an unknown key is asked about.
+            "StrictHostKeyChecking=ask",
+            "ClearAllForwardings=yes",
+            "RemoteCommand=none",
+            "RequestTTY=no",
+            "PermitLocalCommand=no",
+            "ConnectTimeout=20",
+            "ServerAliveInterval=15",
+            "ServerAliveCountMax=3",
+        ] {
+            command.arg("-o").arg(option);
+        }
+        command.arg("-T");
+        if let Some(port) = target.port {
+            command.arg("-p").arg(port.to_string());
+        }
+        command.arg("--").arg(target.destination()).arg(HOLD);
+        command
+            .env("SSH_ASKPASS", &script)
+            .env("SSH_ASKPASS_REQUIRE", "force")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        // An older ssh asks the program only where there is a display.
+        if std::env::var_os("DISPLAY").is_none() {
+            command.env("DISPLAY", "talia");
+        }
+        let mut child = command.spawn().map_err(failed)?;
+        let (out, err) = (child.stdout.take(), child.stderr.take());
+        let (Some(out), Some(err)) = (out, err) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(failed("it gave no pipes"));
+        };
+        let (tell, ready) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if line.trim() == READY {
+                    let _ = tell.send(());
+                }
+            }
+        });
+        let (said, reading) = collect(err);
+        Ok(Self {
+            link: Some(Link {
+                ssh: options.ssh.clone(),
+                target: target.clone(),
+                folder,
+                master: Mutex::new(child),
+            }),
+            ready,
+            said,
+            reading: Some(reading),
+            asked: HashSet::new(),
+        })
+    }
+
+    /// Without waiting: connected, a question, the end, or nothing new. After `Ready` or
+    /// `Failed` it is over.
+    pub fn step(&mut self) -> Step {
+        let Some(link) = &self.link else {
+            return Step::Waiting;
+        };
+        let ready = self.ready.try_recv();
+        if ready.is_ok() {
+            return self.link.take().map_or(Step::Waiting, Step::Ready);
+        }
+        let folder = link.folder.0.clone();
+        if let Some(question) = self.question(&folder) {
+            return Step::Asks(question);
+        }
+        let Some(link) = &self.link else {
+            return Step::Waiting;
+        };
+        let ended = !link.alive();
+        // The pipe's end without the line: it is ending.
+        if ended && matches!(ready, Err(TryRecvError::Disconnected | TryRecvError::Empty)) {
+            if let Some(reading) = self.reading.take() {
+                let _ = reading.join();
+            }
+            let said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
+            let error = trouble(&link.target, &String::from_utf8_lossy(&said));
+            drop(said);
+            self.link = None;
+            return Step::Failed(error);
+        }
+        Step::Waiting
+    }
+
+    /// A question that was not given out yet.
+    fn question(&mut self, folder: &Path) -> Option<Question> {
+        for entry in std::fs::read_dir(folder).ok()?.flatten() {
+            let name = entry.file_name();
+            let Some(id) = name.to_str().and_then(|name| name.strip_prefix("q.")) else {
+                continue;
+            };
+            let Ok(id) = id.parse::<u32>() else {
+                continue;
+            };
+            if self.asked.contains(&id) {
+                continue;
+            }
+            let Ok(words) = std::fs::read(entry.path().join("words")) else {
+                continue;
+            };
+            let prompt = std::fs::read_to_string(entry.path().join("kind")).unwrap_or_default();
+            self.asked.insert(id);
+            let words = shown(&String::from_utf8_lossy(&words));
+            return Some(Question {
+                id,
+                kind: kind(&prompt, &words),
+                words,
+            });
+        }
+        None
+    }
+
+    /// Gives `ssh` the answer to a question. It is kept nowhere here.
+    ///
+    /// # Errors
+    /// When the question is over.
+    pub fn answer(&mut self, id: u32, answer: &str) -> Result<(), SshError> {
+        let over = || SshError::Failed("That question is over. Try connecting again.".to_owned());
+        let link = self.link.as_ref().ok_or_else(over)?;
+        let pipe = link.folder.0.join(format!("q.{id}/answer"));
+        // Both ways, which does not wait for the other end.
+        let mut pipe = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .open(pipe)
+            .map_err(|_| over())?;
+        let line = answer.split(['\n', '\r']).next().unwrap_or("");
+        pipe.write_all(format!("{line}\n").as_bytes())
+            .map_err(|_| over())
+    }
+}
+
+/// A signed-in connection. Dropped, it ends, and with it every door through it.
+pub struct Link {
+    ssh: PathBuf,
+    target: Target,
+    folder: Folder,
+    master: Mutex<Child>,
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        let master = self
+            .master
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner);
+        let _ = master.kill();
+        let _ = master.wait();
+    }
+}
+
+/// An `ssh` over a connection that is there. It reads no settings and cannot make one of its own.
+fn over(ssh: &Path, socket: &Path) -> Command {
+    let mut command = Command::new(ssh);
+    command.args(["-F", "none", "-S"]).arg(socket);
+    for option in ["BatchMode=yes", "ProxyCommand=false"] {
+        command.arg("-o").arg(option);
+    }
+    command.arg("-T");
+    command
+}
+
+impl Link {
+    #[must_use]
+    pub fn target(&self) -> &Target {
+        &self.target
+    }
+
+    /// Whether the connection is still there.
+    #[must_use]
+    pub fn alive(&self) -> bool {
+        let mut master = self.master.lock().unwrap_or_else(PoisonError::into_inner);
+        matches!(master.try_wait(), Ok(None))
+    }
+
+    /// Runs the script there. `launcher` and `mode` are words of this app's: nothing from the
+    /// other side is ever part of a command.
+    fn run(&self, launcher: &str, mode: &str) -> Result<String, SshError> {
+        if launcher.is_empty() || !launcher.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(SshError::Failed("This app has no name yet.".to_owned()));
+        }
+        // Through the shell the person signs in with, where `talia` may be on the path only.
+        let args = format!("{launcher} {mode}");
+        let command = format!(
+            "sh -c 'case \"${{SHELL##*/}}\" in bash|zsh|ksh|fish|nu) exec \"$SHELL\" -l -c \
+             \"exec sh -s -- {args}\" ;; *) exec sh -l -s -- {args} ;; esac'"
+        );
+        let mut child = over(&self.ssh, &self.folder.socket())
+            .arg("--")
+            .arg(self.target.destination())
+            .arg(command)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(failed)?;
+        if let Some(mut input) = child.stdin.take() {
+            // A shell that ended early says why below.
+            let _ = input.write_all(SCRIPT.as_bytes());
+        }
+        let output = child.wait_with_output().map_err(failed)?;
+        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+        if printed.lines().any(|line| line == "talia-missing") {
+            return Err(SshError::NoProgram(self.target.destination()));
+        }
+        if !output.status.success() {
+            return Err(trouble(
+                &self.target,
+                &String::from_utf8_lossy(&output.stderr),
+            ));
+        }
+        Ok(printed)
+    }
+
+    /// The port of the server there, which is started when none runs. `fresh`: the one on
+    /// record did not answer.
+    ///
+    /// # Errors
+    /// When talia is not installed there or its server does not start.
+    pub fn server(&self, launcher: &str, fresh: bool) -> Result<u16, SshError> {
+        let printed = self.run(launcher, if fresh { "fresh" } else { "keep" })?;
+        let port = printed
+            .lines()
+            .find_map(|line| line.strip_prefix("talia-port "))
+            .and_then(|port| port.trim().parse::<u16>().ok())
+            .filter(|port| *port > 0);
+        port.ok_or_else(|| {
+            let log = printed
+                .lines()
+                .filter_map(|line| line.strip_prefix("talia-log "));
+            let log = crate::first_run::shown_lines(log).join("\n");
+            SshError::Failed(shown(&format!(
+                "talia's server did not start on {}.\n{log}",
+                self.target.destination()
+            )))
+        })
+    }
+
+    /// A new pairing code of the server there. It works once and is a secret.
+    ///
+    /// # Errors
+    /// When the server there makes none.
+    pub fn code(&self, launcher: &str) -> Result<String, SshError> {
+        let printed = self.run(launcher, "pair")?;
+        let code = printed
+            .lines()
+            .find_map(|line| line.strip_prefix("talia-code "))
+            .map(str::trim)
+            .filter(|code| !code.is_empty() && code.bytes().all(|byte| byte.is_ascii_graphic()));
+        code.map(str::to_owned).ok_or_else(|| {
+            SshError::Failed(format!(
+                "talia on {} gave no pairing code.",
+                self.target.destination()
+            ))
+        })
+    }
+
+    /// Stops the server there, when this app started it.
+    ///
+    /// # Errors
+    /// When the other side cannot be told.
+    pub fn stop_server(&self, launcher: &str) -> Result<(), SshError> {
+        self.run(launcher, "stop").map(|_| ())
+    }
+
+    /// Starts the server there when none runs, and asks it through a door who it is. Its port
+    /// there, and that. Waits: not for the window's thread.
+    ///
+    /// # Errors
+    /// When it does not start or does not answer through the door.
+    pub fn reach(&self, launcher: &str) -> Result<(u16, Environment), SshError> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(failed)?;
+        let try_it = |fresh| {
+            let port = self.server(launcher, fresh)?;
+            let door = self.door(port)?;
+            let answered = runtime.block_on(crate::http::environment(&door.origin()));
+            answered
+                .map(|environment| (port, environment))
+                .map_err(|error| SshError::Failed(error.to_string()))
+        };
+        // A server on record that does not answer is none: one is started.
+        match try_it(false) {
+            Err(SshError::Failed(_)) => try_it(true),
+            other => other,
+        }
+    }
+
+    /// A new door of this computer that leads to `port` there.
+    ///
+    /// # Errors
+    /// When no port can be listened on.
+    pub fn door(&self, port: u16) -> Result<Door, SshError> {
+        let door = Door::open()?;
+        self.lead(&door, port);
+        Ok(door)
+    }
+
+    /// Makes a door that is open lead here, so that its address stays over a new connection.
+    pub fn lead(&self, door: &Door, port: u16) {
+        let way = Way {
+            ssh: self.ssh.clone(),
+            socket: self.folder.socket(),
+            destination: self.target.destination(),
+            port,
+        };
+        *door.way.lock().unwrap_or_else(PoisonError::into_inner) = Some(way);
+    }
+}
+
+/// Where a door leads.
+struct Way {
+    ssh: PathBuf,
+    socket: PathBuf,
+    destination: String,
+    port: u16,
+}
+
+impl Way {
+    /// ssh reads and writes the connection itself. When the connection to the machine has ended,
+    /// this cannot make one and ends at once.
+    fn take(&self, connection: TcpStream) -> Option<Child> {
+        let other = connection.try_clone().ok()?;
+        over(&self.ssh, &self.socket)
+            .arg("-W")
+            .arg(format!("127.0.0.1:{}", self.port))
+            .arg("--")
+            .arg(&self.destination)
+            .stdin(Stdio::from(OwnedFd::from(connection)))
+            .stdout(Stdio::from(OwnedFd::from(other)))
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()
+    }
+}
+
+/// A listener on `127.0.0.1` that leads to the other machine, while it leads anywhere: else a
+/// connection is closed at once. Dropped, it is shut.
+pub struct Door {
+    address: SocketAddr,
+    way: Arc<Mutex<Option<Way>>>,
+    closed: Arc<AtomicBool>,
+    serving: Option<JoinHandle<()>>,
+}
+
+impl Door {
+    /// A door that leads nowhere yet.
+    ///
+    /// # Errors
+    /// When no port can be listened on.
+    pub fn open() -> Result<Self, SshError> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(failed)?;
+        let address = listener.local_addr().map_err(failed)?;
+        let way: Arc<Mutex<Option<Way>>> = Arc::default();
+        let closed = Arc::new(AtomicBool::new(false));
+        let (leads, stop) = (Arc::clone(&way), Arc::clone(&closed));
+        let serving = std::thread::spawn(move || {
+            let mut open: Vec<Child> = Vec::new();
+            for connection in listener.incoming() {
+                if stop.load(Ordering::SeqCst) {
+                    break;
+                }
+                open.retain_mut(|child| matches!(child.try_wait(), Ok(None)));
+                let Ok(connection) = connection else {
+                    continue;
+                };
+                let leads = leads.lock().unwrap_or_else(PoisonError::into_inner);
+                open.extend(leads.as_ref().and_then(|way| way.take(connection)));
+            }
+            for mut child in open {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        });
+        Ok(Self {
+            address,
+            way,
+            closed,
+            serving: Some(serving),
+        })
+    }
+
+    #[must_use]
+    pub fn origin(&self) -> String {
+        format!("http://{}", self.address)
+    }
+}
+
+impl Drop for Door {
+    fn drop(&mut self) {
+        self.closed.store(true, Ordering::SeqCst);
+        // Wakes the wait for the next connection.
+        if TcpStream::connect(self.address).is_ok()
+            && let Some(serving) = self.serving.take()
+        {
+            let _ = serving.join();
+        }
+    }
+}

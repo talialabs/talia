@@ -8,6 +8,7 @@ mod merged;
 mod order;
 mod returns;
 mod spread;
+mod ssh;
 mod tls;
 
 use std::cell::Cell;

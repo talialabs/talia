@@ -554,8 +554,12 @@ impl App {
             return;
         }
         match std::mem::take(&mut pairing.phase) {
-            Phase::Replace { session, .. } if replace => self.take_session(*session),
-            Phase::Replace { .. } => **pairing = Pairing::default(),
+            Phase::Replace { session, .. } => {
+                **pairing = Pairing::default();
+                if !self.ssh_replace(&session, replace) && replace {
+                    self.take_session(*session);
+                }
+            }
             other => pairing.phase = other,
         }
     }
@@ -619,6 +623,7 @@ impl App {
             self.let_go_unkept();
         }
         drop(self.machines.take(environment_id));
+        self.ssh_drop(environment_id);
         sweep_copies(&self.store);
         let shown = self.machines.current.as_deref() == Some(environment_id);
         let asked_about = matches!(&self.screen, Screen::Pairing(pairing)

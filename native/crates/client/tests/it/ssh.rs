@@ -1,0 +1,471 @@
+//! A machine over SSH. No test makes a real connection to any machine and none reads the
+//! person's `~/.ssh`: the hosts come from temporary folders, `ssh` is `fake_ssh.py`, and the one
+//! test of the real program talks to an `sshd` of its own on `127.0.0.1` with keys made for it.
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use talia_native_client::pairing::Pairing;
+use talia_native_client::ssh::{
+    From, Kind, Link, Opening, Options, Saved, SshError, Step, Target, discover, over_ssh,
+};
+use talia_native_client::{Store, http};
+use talia_native_testing::{PATIENCE, server_program};
+
+fn expected() -> Value {
+    serde_json::from_str(include_str!("../upstream/expected/ssh.json")).expect("the answers")
+}
+
+#[test]
+fn the_hosts_are_those_upstream_finds() {
+    for case in expected()["hosts"].as_array().expect("cases") {
+        let home = tempfile::tempdir().expect("a folder");
+        for (name, text) in case["files"].as_object().expect("files") {
+            let path = home.path().join(".ssh").join(name);
+            std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+            std::fs::write(path, text.as_str().expect("text")).expect("a file");
+        }
+        let found: Vec<Value> = discover(home.path())
+            .into_iter()
+            .map(|host| {
+                json!({
+                    "alias": host.alias,
+                    "hostname": host.hostname,
+                    "username": null,
+                    "port": host.port,
+                    "source": match host.from {
+                        From::Config => "ssh-config",
+                        From::Known => "known-hosts",
+                    },
+                })
+            })
+            .collect();
+        assert_eq!(Value::from(found), case["found"], "{}", case["files"]);
+    }
+}
+
+#[test]
+fn what_is_typed_is_read_as_upstream_reads_it() {
+    for case in expected()["typed"].as_array().expect("cases") {
+        let text = |name: &str| case[name].as_str().expect("text");
+        let read = Target::typed(text("host"), text("username"), text("port"));
+        match read {
+            Ok(target) => assert_eq!(
+                json!({
+                    "alias": target.alias,
+                    "hostname": target.hostname,
+                    "username": target.username,
+                    "port": target.port,
+                }),
+                case["target"],
+                "{case}"
+            ),
+            Err(error) => assert_eq!(error.to_string(), case["error"], "{case}"),
+        }
+    }
+}
+
+#[test]
+fn a_name_that_reads_as_an_option_is_refused() {
+    for (host, user) in [
+        ("-oProxyCommand=true", ""),
+        ("host", "-l"),
+        ("a host", ""),
+        ("host", "a\nb"),
+        ("ssh://%2Doption@host", ""),
+    ] {
+        let read = Target::typed(host, user, "");
+        assert!(
+            matches!(read, Err(SshError::Name(_))),
+            "{host} {user}: {read:?}"
+        );
+    }
+}
+
+#[test]
+fn a_machine_is_saved_under_no_address_and_without_a_secret() {
+    let target = Target::typed("me@devbox", "", "2222").expect("a target");
+    let origin = target.saved_origin();
+    assert!(over_ssh(&origin), "{origin}");
+    assert!(!over_ssh("http://127.0.0.1:4773"));
+
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().join("store"));
+    let name = Saved::launcher(&store).expect("a name");
+    assert_eq!(name.len(), 32);
+    Saved::change(&store, |saved| {
+        saved
+            .machines
+            .insert("environment".to_owned(), target.clone());
+    })
+    .expect("kept");
+    assert_eq!(Saved::launcher(&store).expect("a name"), name);
+    assert_eq!(Saved::read(&store).machines["environment"], target);
+    let file = folder.path().join("store/ssh.json");
+    let mode = std::fs::metadata(file)
+        .expect("the file")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+/// The scripted `ssh`, and the folder that is the other machine.
+struct Scripted {
+    folder: tempfile::TempDir,
+}
+
+impl Scripted {
+    fn new(scenario: Value) -> Self {
+        let folder = tempfile::tempdir().expect("a folder");
+        let home = folder.path().join("there");
+        std::fs::create_dir_all(home.join(".local/share/talia-app")).expect("a folder");
+        std::fs::create_dir_all(folder.path().join("temp")).expect("a folder");
+        let ssh = folder.path().join("ssh");
+        std::fs::write(&ssh, include_str!("fake_ssh.py")).expect("the script");
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).expect("a program");
+        let mut scenario = scenario;
+        scenario["home"] = json!(home);
+        std::fs::write(folder.path().join("scenario.json"), scenario.to_string())
+            .expect("the scenario");
+        Self { folder }
+    }
+
+    fn there(&self) -> PathBuf {
+        self.folder.path().join("there")
+    }
+
+    fn installed(self) -> Self {
+        let link = self.there().join(".local/share/talia-app/talia");
+        std::os::unix::fs::symlink(server_program(), link).expect("a link");
+        self
+    }
+
+    fn options(&self) -> Options {
+        Options {
+            ssh: self.folder.path().join("ssh"),
+            config: None,
+            temp: self.folder.path().join("temp"),
+        }
+    }
+
+    fn calls(&self) -> String {
+        std::fs::read_to_string(self.folder.path().join("calls")).unwrap_or_default()
+    }
+}
+
+/// No server of a test outlives it.
+impl Drop for Scripted {
+    fn drop(&mut self) {
+        stop_recorded(&self.there());
+    }
+}
+
+fn stop_recorded(home: &Path) {
+    let base = home.join(".talia");
+    if let Some(record) = talia_native_client::first_run::record(&base) {
+        let _ = std::process::Command::new("kill")
+            .arg(record.pid.to_string())
+            .status();
+    }
+}
+
+/// Goes on until it is connected or not, answering each question with what `answer` says.
+fn connect(
+    options: &Options,
+    target: &Target,
+    mut answer: impl FnMut(Kind, &str) -> String,
+) -> Result<Link, SshError> {
+    let mut opening = Opening::start(options, target)?;
+    let started = Instant::now();
+    loop {
+        assert!(started.elapsed() < PATIENCE, "no end of connecting");
+        match opening.step() {
+            Step::Waiting => std::thread::sleep(Duration::from_millis(5)),
+            Step::Asks(question) => {
+                let said = answer(question.kind, &question.words);
+                opening.answer(question.id, &said)?;
+            }
+            Step::Ready(link) => return Ok(link),
+            Step::Failed(error) => return Err(error),
+        }
+    }
+}
+
+const HOST_KEY: &str = "The authenticity of host 'devbox' can't be established.\n\
+    ED25519 key fingerprint is SHA256:abc.\n\
+    Are you sure you want to continue connecting (yes/no/[fingerprint])?";
+const PASSWORD: &str = "me@devbox's password: ";
+const SECRET: &str = "it's \"$HOME\" `true` \\ secret";
+
+fn folder_is_empty(folder: &Path) -> bool {
+    std::fs::read_dir(folder)
+        .expect("a folder")
+        .next()
+        .is_none()
+}
+
+#[test]
+fn signed_in_the_server_there_is_started_paired_with_and_stopped() {
+    let scripted = Scripted::new(json!({ "asks": [
+        [HOST_KEY, "yes"],
+        [PASSWORD, SECRET],
+        ["(me@devbox) Verification code: ", "123456"],
+    ]}))
+    .installed();
+    let target = Target::typed("me@devbox", "", "").expect("a target");
+    let mut asked = Vec::new();
+    let link = connect(&scripted.options(), &target, |kind, words| {
+        asked.push(kind);
+        match kind {
+            Kind::HostKey => {
+                assert!(words.contains("SHA256:abc"), "{words}");
+                "yes".to_owned()
+            }
+            Kind::Password => SECRET.to_owned(),
+            _ => "123456".to_owned(),
+        }
+    })
+    .expect("connected");
+    assert_eq!(asked, [Kind::HostKey, Kind::Password, Kind::Code]);
+    assert!(link.alive());
+
+    let launcher = "0123456789abcdef";
+    let port = link.server(launcher, false).expect("a server");
+    let door = link.door(port).expect("a door");
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let environment = runtime
+        .block_on(http::environment(&door.origin()))
+        .expect("the server, through the door");
+    let code = link.code(launcher).expect("a code");
+    let session = http::pair_blocking(&Pairing {
+        origin: door.origin(),
+        code,
+    })
+    .expect("paired through the door");
+    assert_eq!(session.environment_id, environment.environment_id);
+    // The one that runs is used again.
+    assert_eq!(link.server(launcher, false).expect("the same"), port);
+
+    // Another app's name stops nothing.
+    link.stop_server("ffff").expect("asked");
+    runtime
+        .block_on(http::environment(&door.origin()))
+        .expect("still there");
+    link.stop_server(launcher).expect("stopped");
+    let base = scripted.there().join(".talia");
+    let started = Instant::now();
+    while talia_native_client::first_run::record(&base).is_some() {
+        assert!(started.elapsed() < PATIENCE, "the server did not end");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    // Nothing that was answered went onto a command line or stays in a file.
+    assert!(!scripted.calls().contains("secret"), "{}", scripted.calls());
+    let address = door.origin().replace("http://", "");
+    drop(door);
+    assert!(
+        std::net::TcpStream::connect(address).is_err(),
+        "the door is shut"
+    );
+    drop(link);
+    assert!(folder_is_empty(&scripted.folder.path().join("temp")));
+}
+
+#[test]
+fn a_wrong_password_a_key_that_changed_and_a_machine_without_talia_are_said() {
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let scripted = Scripted::new(json!({ "asks": [[PASSWORD, "right"]] }));
+    let wrong = connect(&scripted.options(), &target, |_, _| "wrong".to_owned());
+    let Err(SshError::Failed(said)) = wrong else {
+        panic!("not refused");
+    };
+    assert!(said.contains("Permission denied"), "{said}");
+
+    let changed = Scripted::new(json!({ "says":
+        "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.\n" }));
+    let Err(SshError::Failed(said)) = connect(&changed.options(), &target, |_, _| String::new())
+    else {
+        panic!("connected");
+    };
+    assert!(
+        said.starts_with("The host key for devbox has changed"),
+        "{said}"
+    );
+
+    let bare = Scripted::new(json!({}));
+    let link = connect(&bare.options(), &target, |_, _| String::new()).expect("connected");
+    assert_eq!(
+        link.server("ab", false),
+        Err(SshError::NoProgram("devbox".to_owned()))
+    );
+}
+
+#[test]
+fn given_up_at_a_question_nothing_is_left() {
+    let scripted = Scripted::new(json!({ "asks": [[PASSWORD, "right"]] }));
+    let target = Target::typed("devbox", "", "").expect("a target");
+    let mut opening = Opening::start(&scripted.options(), &target).expect("started");
+    let started = Instant::now();
+    loop {
+        assert!(started.elapsed() < PATIENCE, "no question");
+        if let Step::Asks(question) = opening.step() {
+            assert_eq!(question.kind, Kind::Password);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(opening);
+    assert!(folder_is_empty(&scripted.folder.path().join("temp")));
+}
+
+/// An `sshd` of this test's own, for the real `ssh`. It listens on `127.0.0.1` only.
+struct Sshd {
+    folder: tempfile::TempDir,
+    server: std::process::Child,
+    port: u16,
+}
+
+impl Drop for Sshd {
+    fn drop(&mut self) {
+        let _ = self.server.kill();
+        let _ = self.server.wait();
+        stop_recorded(&self.folder.path().join("there"));
+    }
+}
+
+const PHRASE: &str = "a phrase of the test";
+
+impl Sshd {
+    /// None where there is no `sshd`.
+    fn start() -> Option<Self> {
+        let program = Path::new("/usr/sbin/sshd");
+        if !program.exists() {
+            eprintln!("no sshd here: the real ssh is not tried");
+            return None;
+        }
+        let folder = tempfile::tempdir().expect("a folder");
+        let at = |name: &str| folder.path().join(name);
+        std::fs::create_dir_all(at("there/.local/share/talia-app")).expect("a folder");
+        std::fs::create_dir_all(at("temp")).expect("a folder");
+        std::os::unix::fs::symlink(server_program(), at("there/.local/share/talia-app/talia"))
+            .expect("a link");
+        for (name, phrase) in [("host", ""), ("user", PHRASE)] {
+            let made = std::process::Command::new("ssh-keygen")
+                .args(["-q", "-t", "ed25519", "-N", phrase, "-f"])
+                .arg(at(name))
+                .status()
+                .expect("ssh-keygen");
+            assert!(made.success());
+        }
+        // What would be run there is run with a home of the test's.
+        let shell = at("forced");
+        let there = at("there");
+        std::fs::write(
+            &shell,
+            format!(
+                "#!/bin/sh\ncd '{0}' && HOME='{0}' SHELL=/bin/sh PATH=/usr/bin:/bin \
+                 exec /bin/sh -c \"$SSH_ORIGINAL_COMMAND\"\n",
+                there.display()
+            ),
+        )
+        .expect("a script");
+        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o700))
+            .expect("a program");
+        let free = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = free.local_addr().expect("a port").port();
+        drop(free);
+        let user_key = std::fs::read(at("user.pub")).expect("the key");
+        std::fs::write(at("authorized"), user_key).expect("the keys");
+        let settings = format!(
+            "ListenAddress 127.0.0.1\nPort {port}\nHostKey {host}\nPidFile {pid}\n\
+             AuthorizedKeysFile {keys}\nStrictModes no\nUsePAM no\nPasswordAuthentication no\n\
+             KbdInteractiveAuthentication no\nForceCommand {forced}\n",
+            host = at("host").display(),
+            pid = at("pid").display(),
+            keys = at("authorized").display(),
+            forced = shell.display(),
+        );
+        std::fs::write(at("sshd_config"), settings).expect("the settings");
+        let settings = format!(
+            "Host testbox\n HostName 127.0.0.1\n Port {port}\n IdentityFile {key}\n \
+             IdentitiesOnly yes\n IdentityAgent none\n UserKnownHostsFile {known}\n \
+             GlobalKnownHostsFile /dev/null\n",
+            key = at("user").display(),
+            known = at("known_hosts").display(),
+        );
+        std::fs::write(at("ssh_config"), settings).expect("the settings");
+        let server = std::process::Command::new(program)
+            .args(["-D", "-e", "-f"])
+            .arg(at("sshd_config"))
+            .stderr(std::fs::File::create(at("sshd.log")).expect("a log"))
+            .spawn()
+            .expect("sshd");
+        let sshd = Self {
+            folder,
+            server,
+            port,
+        };
+        let started = Instant::now();
+        while std::net::TcpStream::connect(("127.0.0.1", sshd.port)).is_err() {
+            assert!(started.elapsed() < PATIENCE, "sshd does not listen");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Some(sshd)
+    }
+
+    fn options(&self) -> Options {
+        Options {
+            config: Some(self.folder.path().join("ssh_config")),
+            temp: self.folder.path().join("temp"),
+            ..Options::default()
+        }
+    }
+}
+
+#[test]
+fn the_real_ssh_asks_about_the_key_and_the_phrase_and_leads_to_the_server() {
+    let Some(sshd) = Sshd::start() else {
+        return;
+    };
+    let target = Target::typed("testbox", "", "").expect("a target");
+
+    // Not trusted: nothing is connected and nothing is written down.
+    let refused = connect(&sshd.options(), &target, |kind, _| {
+        assert_eq!(kind, Kind::HostKey);
+        "no".to_owned()
+    });
+    let Err(SshError::Failed(said)) = refused else {
+        panic!("connected to a key that was not trusted");
+    };
+    assert!(said.contains("Host key verification failed"), "{said}");
+    let known = sshd.folder.path().join("known_hosts");
+    assert!(
+        std::fs::read_to_string(&known)
+            .unwrap_or_default()
+            .is_empty()
+    );
+
+    let mut asked = Vec::new();
+    let link = connect(&sshd.options(), &target, |kind, _| {
+        asked.push(kind);
+        match kind {
+            Kind::HostKey => "yes".to_owned(),
+            _ => PHRASE.to_owned(),
+        }
+    })
+    .expect("connected");
+    assert_eq!(asked, [Kind::HostKey, Kind::Passphrase]);
+    let launcher = "0123456789abcdef";
+    let port = link.server(launcher, false).expect("a server");
+    let door = link.door(port).expect("a door");
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    runtime
+        .block_on(http::environment(&door.origin()))
+        .expect("the server, through the door");
+    link.stop_server(launcher).expect("stopped");
+    drop(door);
+    drop(link);
+    assert!(folder_is_empty(&sshd.folder.path().join("temp")));
+}
