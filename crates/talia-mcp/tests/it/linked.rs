@@ -20,7 +20,7 @@ use talia_prims::DateTimeUtc;
 use tokio::sync::watch;
 
 use crate::support::Answer;
-use crate::threads::{Stage, stage};
+use crate::threads::{Stage, importing_stage, stage};
 
 const UNTIL: &str = "2026-03-03T00:00:00.000Z";
 
@@ -406,6 +406,27 @@ async fn a_client_outside_gets_links_it_can_open_and_a_link_those_of_an_agent() 
         "{link}"
     );
     assert!(link.ends_with(&format!("/{id})")), "{link}");
+}
+
+/// The link has full access, the new thread does not.
+#[tokio::test]
+async fn an_imported_thread_takes_no_mode_of_its_agent_beyond_its_own() {
+    let settings = json!({});
+    let stage = importing_stage("wire/linked-callers.json", settings).await;
+    let arguments = json!({
+        "source": { "environmentId": "here", "threadId": "thread-1", "handoffId": "h" },
+        "title": "Moved", "messages": [], "projectId": "project-1",
+        "runtimeMode": "approval-required",
+        "modelSelection": { "instanceId": "claudeAgent", "model": "m", "options": [
+            { "id": "_t3/session-mode", "value": "yolo" },
+        ] },
+    });
+    let answer = stage.call(&[FULL], "t3_thread_import", arguments).await;
+    let (_, failed) = outcome(&answer);
+    assert!(
+        failed.is_some_and(|it| it.contains("runtime_mode_escalation_denied")),
+        "{answer}"
+    );
 }
 
 #[tokio::test]
