@@ -9,7 +9,9 @@ use alacritty_terminal::index::{Column, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term, TermMode};
-use alacritty_terminal::vte::ansi::{Color as Ansi, CursorShape, NamedColor, Processor, Rgb};
+use alacritty_terminal::vte::ansi::{
+    Color as Ansi, CursorShape, CursorStyle, NamedColor, Processor, Rgb,
+};
 
 mod links;
 
@@ -131,6 +133,8 @@ pub struct Cursor {
     pub col: u16,
     pub row: u16,
     pub shape: Shape,
+    /// The program has not asked for a steady one.
+    pub blinks: bool,
 }
 
 /// A match of a search: its row, counted from the oldest line kept, and which of the row's it is.
@@ -264,6 +268,11 @@ impl Vt {
         let replies = Replies::default();
         let config = Config {
             scrolling_history: HISTORY,
+            // Upstream's cursor blinks unless the program asks for a steady one.
+            default_cursor_style: CursorStyle {
+                shape: CursorShape::Block,
+                blinking: true,
+            },
             ..Config::default()
         };
         Self {
@@ -732,7 +741,12 @@ impl Vt {
             .filter(|row| *row < self.size.rows)
             .zip(u16::try_from(cursor.point.column.0).ok())
             .zip(shape)
-            .map(|((row, col), shape)| Cursor { col, row, shape });
+            .map(|((row, col), shape)| Cursor {
+                col,
+                row,
+                shape,
+                blinks: self.term.cursor_style().blinking,
+            });
         Screen {
             size: self.size,
             rows,
@@ -1073,5 +1087,22 @@ mod tests {
         let kept = vt.selected().unwrap_or_default();
         assert!(kept.starts_with("one two"), "{kept:?}");
         assert!(kept.contains("six seven"), "{kept:?}");
+    }
+
+    #[test]
+    fn the_cursor_blinks_until_the_program_asks_for_a_steady_one() {
+        let mut vt = Vt::new(Size { cols: 10, rows: 3 });
+        let mut after = |bytes: &str| {
+            let _ = vt.feed(bytes);
+            vt.screen().cursor.expect("a cursor").blinks
+        };
+        assert!(after(""));
+        assert!(!after("\x1b[2 q"));
+        assert!(after("\x1b[5 q"));
+        assert!(!after("\x1b[6 q"));
+        // DECSCUSR 0 is the terminal's own again.
+        assert!(after("\x1b[0 q"));
+        assert!(!after("\x1b[?12l"));
+        assert!(after("\x1b[?12h"));
     }
 }

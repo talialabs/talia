@@ -191,7 +191,9 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   a Mac it stays the shell's); the tab's words say "Process running", "Last
   command failed" or "Idle". "Add to chat" leaves out concealed text (SGR 8),
   unlike a copy.
-- Not there: a blinking cursor; scrolling on while a drag rests past an edge.
+- The cursor of the terminal that has the keyboard blinks (500 ms) unless the program asked for a
+steady one (DECSCUSR, mode 12); it stands under reduced motion and in a window that is left. A selection
+held above or below the grid scrolls on every 80 ms, 1 to 15 lines the further out.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser

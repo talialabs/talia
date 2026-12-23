@@ -307,6 +307,8 @@ pub struct App {
     pub(crate) groups: thread_groups::Groups,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
+    /// The system asks for less motion, as the last frame was told.
+    pub(crate) still: std::cell::Cell<bool>,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -711,6 +713,7 @@ impl App {
             outside: outside::Waiting::default(),
             tidy: tidy::Shared::default(),
             away: false,
+            still: std::cell::Cell::new(false),
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -1296,6 +1299,18 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     app.reveal_across();
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
+    }
+    let still = app.still.get() || app.away;
+    if let Some(main) = app.main_mut() {
+        let mut next: Option<Millis> = None;
+        main.every_pane(|main| {
+            let (drawn, due) = main.terminal_tick(now, still);
+            changed |= drawn;
+            next = next.into_iter().chain(due).min();
+        });
+        if let Some(due) = next {
+            tx.wake_at_unix_key(crate::terminal_view::WAKE, due);
+        }
     }
     if let Some(main) = app.main_mut() {
         let mut due: Option<Millis> = None;
