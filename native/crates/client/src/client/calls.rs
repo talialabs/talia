@@ -116,6 +116,22 @@ impl Call {
         self.again
     }
 
+    /// The same call with another payload, for another machine to answer.
+    #[must_use]
+    pub fn to(&self, payload: Value) -> Self {
+        Self {
+            payload,
+            ..self.clone()
+        }
+    }
+
+    /// Sent once, whatever was said before: what changes something is never sent again.
+    #[must_use]
+    pub fn once(mut self) -> Self {
+        self.again = false;
+        self
+    }
+
     /// Waits this long for the answer instead of a minute.
     #[must_use]
     pub fn within(mut self, timeout: Duration) -> Self {
