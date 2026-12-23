@@ -5,8 +5,9 @@
 use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use talia_native::app::App;
 
+use crate::appearance::click;
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{SIZE, scene, scene_with, settle};
 
 const SPACE: PhysicalKeyCode = PhysicalKeyCode::Space;
 const ENTER: PhysicalKeyCode = PhysicalKeyCode::Enter;
@@ -61,9 +62,16 @@ fn sent(runtime: &Runtime<App>) -> usize {
     actions(runtime).iter().filter(used).count()
 }
 
+/// A credit that is sent is written down, so each of these has a folder of its own.
+fn usage(folder: &tempfile::TempDir) -> Runtime<App> {
+    let clock = || talia_native::scenes::NOW;
+    scene_with(folder.path().to_owned(), "usage-limits", SIZE, clock)
+}
+
 #[test]
 fn a_held_or_second_key_does_not_use_a_credit() {
-    let mut runtime = scene("usage-limits");
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = usage(&folder);
     tab_to(&mut runtime, "use-credit:0");
     stroke(&mut runtime, SPACE, false);
     assert!(asked(&runtime));
@@ -91,7 +99,8 @@ fn a_held_or_second_key_does_not_use_a_credit() {
 
 #[test]
 fn a_double_click_does_not_use_a_credit() {
-    let mut runtime = scene("usage-limits");
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = usage(&folder);
     let (x, y) = runtime.find("use-credit:0").expect("the button");
     for _ in 0..3 {
         runtime.pointer_down(x, y);
@@ -99,4 +108,140 @@ fn a_double_click_does_not_use_a_credit() {
         settle(&mut runtime);
         assert!(asked(&runtime) && sent(&runtime) == 0);
     }
+}
+
+/// Asks with the keyboard at `opener`, then presses the same key once more: the question has
+/// the keyboard on `no`, so it is gone and `yes` was never pressed.
+fn asks_and_says_no(runtime: &mut Runtime<App>, opener: &str, no: &str, yes: &str) {
+    for code in [SPACE, ENTER] {
+        tab_to(runtime, opener);
+        stroke(runtime, SPACE, false);
+        assert!(has_the_keyboard(runtime, no), "{no}");
+        stroke(runtime, code, true);
+        assert!(runtime.find(yes).is_some(), "{yes}");
+        stroke(runtime, code, false);
+        assert!(runtime.find(yes).is_none(), "{yes}");
+    }
+}
+
+fn commands(runtime: &Runtime<App>) -> usize {
+    let changes = |one: &&talia_native_client::Action| {
+        !matches!(one, talia_native_client::Action::Call { call, .. }
+            if call.method.contains("get") || call.method.contains("list"))
+    };
+    actions(runtime).iter().filter(changes).count()
+}
+
+#[test]
+fn a_second_key_does_not_switch_the_branch() {
+    let mut runtime = scene("banners");
+    let before = commands(&runtime);
+    asks_and_says_no(
+        &mut runtime,
+        "restore-branch",
+        "cancel-switch",
+        "confirm-switch",
+    );
+    assert_eq!(commands(&runtime), before);
+}
+
+#[test]
+fn a_double_click_does_not_switch_the_branch() {
+    let mut runtime = scene("banners");
+    let switched = |runtime: &Runtime<App>| {
+        actions(runtime)
+            .iter()
+            .any(|one| matches!(one, talia_native_client::Action::Switch { .. }))
+    };
+    let (x, y) = runtime.find("restore-branch").expect("the button");
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    // A tenth of a second, as between the presses of a double click: `settle` would let more
+    // time pass than that.
+    runtime.frame(0.1);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert!(!switched(&runtime), "a double click switched");
+    assert!(runtime.find("confirm-switch").is_some(), "no question left");
+    // A press that is meant, a moment later, switches.
+    runtime.frame(1.0);
+    click(&mut runtime, "confirm-switch");
+    assert!(switched(&runtime));
+}
+
+#[test]
+fn a_fresh_return_switches_the_branch_at_once() {
+    let mut runtime = scene("banners");
+    tab_to(&mut runtime, "restore-branch");
+    stroke(&mut runtime, SPACE, false);
+    tab_to(&mut runtime, "confirm-switch");
+    stroke(&mut runtime, ENTER, false);
+    let switched = |one: &talia_native_client::Action| {
+        matches!(one, talia_native_client::Action::Switch { .. })
+    };
+    assert!(actions(&runtime).iter().any(switched));
+}
+
+#[test]
+fn a_second_key_does_not_delete_a_side_chat() {
+    let mut runtime = crate::forks::side_faults::side_scene("tools");
+    let before = commands(&runtime);
+    asks_and_says_no(
+        &mut runtime,
+        "delete-side",
+        "keep-side",
+        "delete-side-confirm",
+    );
+    assert_eq!(commands(&runtime), before);
+}
+
+#[test]
+fn a_second_key_does_not_remove_a_machine() {
+    let mut runtime = scene("environments");
+    if runtime.find("environment-list").is_none() {
+        click(&mut runtime, "environments");
+    }
+    let elements = runtime.elements();
+    let opener = elements.iter().find_map(|one| {
+        let last = one.path.rsplit('/').next().unwrap_or_default();
+        last.starts_with("remove-environment:")
+            .then(|| last.to_owned())
+    });
+    let opener = opener.expect("a machine that can go");
+    asks_and_says_no(&mut runtime, &opener, "remove-cancel", "remove-confirm");
+    assert!(runtime.find(&opener).is_some());
+}
+
+#[test]
+fn a_second_key_does_not_remove_a_theme() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-bring");
+    click(&mut runtime, "theme-pasted");
+    let file = r##"{"version":1,"name":"Sea","appearance":"dark","colors":{"canvas":"#001020"}}"##;
+    for letter in file.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "theme-add");
+    asks_and_says_no(
+        &mut runtime,
+        "theme-remove-sea",
+        "theme-remove-no-sea",
+        "theme-remove-yes-sea",
+    );
+    assert!(runtime.find("theme-remove-sea").is_some());
+}
+
+#[test]
+fn a_held_return_does_not_answer_a_workflows_question() {
+    let mut runtime = scene("workflows");
+    click(&mut runtime, "workflows-needs-you");
+    runtime.key(KeyEvent::from(Key::Text("1".into())));
+    settle(&mut runtime);
+    let before = actions(&runtime).len();
+    stroke(&mut runtime, ENTER, true);
+    assert_eq!(actions(&runtime).len(), before);
+    stroke(&mut runtime, ENTER, false);
+    assert!(actions(&runtime).len() > before);
 }

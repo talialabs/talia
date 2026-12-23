@@ -136,6 +136,7 @@ pub struct Talk {
     pub posted: Vec<Posted>,
     /// No thread and no reply was left out, so a review without line comments posted none.
     pub threads_complete: bool,
+    pub reviewed: crate::pull_checks::Reviewed,
 }
 
 fn remark(comment: Comment) -> Remark {
@@ -161,6 +162,7 @@ fn remark(comment: Comment) -> Remark {
 /// without words and without a verdict stay out.
 #[must_use]
 pub fn read(activity: &Value) -> Talk {
+    let reviewed = crate::pull_checks::reviewed(activity);
     let activity = Activity::deserialize(activity).unwrap_or_default();
     let posted: Vec<Posted> = { activity.review_threads.iter() }
         .flat_map(|thread| {
@@ -239,6 +241,7 @@ pub fn read(activity: &Value) -> Talk {
         items,
         posted,
         threads_complete,
+        reviewed,
     }
 }
 

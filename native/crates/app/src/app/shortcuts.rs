@@ -176,7 +176,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         browse_view::find_in_file(main, tx) || navigate_view::find_in_thread(main, tx)
     }),
     ("thread.copyReference", Reach::Thread, |main, tx| {
-        let target = main.reference();
+        // The page of pull requests copies the one that stands beside its list.
+        let target = main.pull_beside_reference().or_else(|| main.reference());
         if let Some(target) = &target {
             tx.copy(target.value.clone());
             main.copied_reference(target.done, &target.value);
@@ -402,8 +403,9 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::Thread,
         surfaces::toggle_fill,
     ),
-    ("sidebar.toggle", Reach::Everywhere, |main, _| {
+    ("sidebar.toggle", Reach::Everywhere, |main, tx| {
         main.sidebar_hidden = !main.sidebar_hidden;
+        main.move_panels(tx);
         true
     }),
     ("layout.fill", Reach::List, tabs_view::fill),
@@ -487,7 +489,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         commands::steer_queued(main)
     }),
     ("thread.stop", Reach::Thread, |main, _| commands::stop(main)),
-    ("threadPanel.toggle", Reach::Thread, |main, _| {
+    ("threadPanel.toggle", Reach::Thread, |main, tx| {
+        main.move_panels(tx);
         commands::toggle_details(main)
     }),
     ("usage.cost", Reach::List, |main, tx| {
@@ -935,7 +938,11 @@ impl Main {
         match reach {
             Reach::Everywhere => true,
             Reach::List => list,
-            Reach::Thread => list && self.page().is_none(),
+            Reach::Thread => {
+                let beside =
+                    || name == "thread.copyReference" && self.pull_beside_reference().is_some();
+                list && (self.page().is_none() || beside())
+            }
         }
     }
 

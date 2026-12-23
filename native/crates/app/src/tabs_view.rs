@@ -41,6 +41,8 @@ fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
 
 /// The keyboard goes where the shown tab wants it.
 pub fn focus(main: &Main, tx: &mut Tx) {
+    // Every change of the panes comes through here.
+    main.move_panels(tx);
     if main.beside.behind {
         return;
     }

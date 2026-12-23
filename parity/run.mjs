@@ -12,6 +12,7 @@ const { createRoot, createSandbox, removeRoot, withScopes } = await import("./li
 const { killEverything } = await import("./lib/run/server.mjs");
 const { withoutAdded, withoutFeedback, withoutRaces, withoutRacingRefs } = await import("./lib/run/racing.mjs");
 const { uncounted } = await import("./lib/run/uncounted.mjs");
+const { withoutSecondEnds } = await import("./lib/run/twice.mjs");
 const { derived } = await import("./lib/run/derived.mjs");
 const { runSide } = await import("./lib/run/side.mjs");
 const { collect, httpRouter, judge } = await import("./lib/run/verdict.mjs");
@@ -157,7 +158,8 @@ async function play(scenario) {
     // A scenario that does not work against upstream says nothing about the target.
     if (reference.error) return { error: `against upstream itself: ${reference.error.message}`, steps: [] };
     const compared = (side) => {
-      const raced = withoutRacingRefs(withoutRaces(withoutFeedback(side), scenario.racing), scenario.racingRefs);
+      const once = scenario.endedTwice ? withoutSecondEnds(side, scenario.endedTwice) : side;
+      const raced = withoutRacingRefs(withoutRaces(withoutFeedback(once), scenario.racing), scenario.racingRefs);
       // The capabilities a scenario names are of what talia has not built yet.
       const settled = scenario.unbuilt ? withoutAdded(raced, scenario.unbuilt) : raced;
       const counted = scenario.uncounted ? uncounted(settled) : settled;
