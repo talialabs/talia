@@ -26,6 +26,8 @@ pub struct State {
     /// Where "Cite" shows, for its shortcut: the comment opens there.
     pub at: std::cell::Cell<[f32; 2]>,
     pub editor: Option<Editor>,
+    /// The chip of a comment on lines whose card is open, and where it was pressed.
+    pub peek: Option<(String, [f32; 2])>,
 }
 
 /// The comment of one chip, while it is written.
@@ -77,12 +79,16 @@ fn place(path: &str, item: &str, text: &str) -> Vec<usize> {
         return Vec::new();
     };
     // An answer with tables is drawn in parts that count their blocks anew.
-    let before: usize = match rest.strip_prefix(':').and_then(|part| part.parse().ok()) {
-        Some(part) => (crate::tables::parts(text).iter().take(part))
-            .map(|one| quotes::blocks(one.words))
-            .sum(),
-        None => 0,
-    };
+    let part = rest
+        .strip_prefix(':')
+        .and_then(|part| part.parse::<usize>().ok());
+    let before = part
+        .and_then(|part| crate::answer::texts(text).get(part).copied())
+        .map_or(0, |words| {
+            // The part is a slice of the answer: what stands before it is counted as one text.
+            let at = words.as_ptr() as usize - text.as_ptr() as usize;
+            quotes::blocks(&text[..at])
+        });
     let number = |step: &str, kind: &str| step.strip_prefix(kind)?.parse::<usize>().ok();
     let Some(block) = steps.by_ref().find_map(|step| number(step, "b")) else {
         return Vec::new();
@@ -275,9 +281,10 @@ impl Main {
     /// A press on a quote's chip opens its comment. False for a chip of something else.
     pub fn open_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
         let Some(found) = quotes::collect(link).into_iter().next() else {
-            return false;
+            return self.peek_line_comment(link, at);
         };
         self.close_comment();
+        self.quotes.peek = None;
         let said = found.quote.comment.clone().unwrap_or_default();
         let mut comment = TextEdit::new(said.as_str());
         comment.set_caret(said.len());
@@ -377,6 +384,7 @@ impl Main {
         self.close_comment();
         self.quotes.editor = None;
         self.quotes.cited = None;
+        self.quotes.peek = None;
     }
 
     /// "Save and send".

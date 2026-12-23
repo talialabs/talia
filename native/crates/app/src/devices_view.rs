@@ -5,7 +5,7 @@ use rune::{
     Cursor, Drag, El, Icon, Key, KeyEvent, Phase, SurfaceFit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
-use talia_native_client::devices::input::{self, Key as Press, Touch};
+use talia_native_client::devices::input::{self, Held, Key as Press, Touch};
 use talia_native_client::devices::words;
 use talia_native_client::devices::{
     Configure, Device, Host, HostKind, Platform, Service, Status, Target,
@@ -1022,7 +1022,8 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
     };
     let slow = live.slow.as_deref();
     let slow = slow.map(|why| format!("One picture a second: {why}."));
-    room.child(screen)
+    let frames = devices_tools_view::overlay(look, main, wide - 8.0, high - 8.0);
+    room.child(screen.children(frames))
         .children(match (&live.error, lost, slow) {
             (Some(error), ..) => Some(over(error.clone(), Some(reconnect(look)))),
             (None, Some(lost), _) => Some(over(lost, None)),
@@ -1062,7 +1063,8 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
-    if event.is_command('v') {
+    let mods = event.mods;
+    if event.is_command('v') || mods.shift && event.key == Key::Insert {
         tx.read_clipboard(|app: &mut App, content, _| {
             if let Some(main) = app.main_mut() {
                 main.device_paste(content.text());
@@ -1070,12 +1072,22 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         });
         return true;
     }
-    let mods = event.mods;
-    if mods.ctrl || mods.cmd || mods.alt {
-        return false;
-    }
+    let mac = cfg!(target_os = "macos");
+    // Off macOS Rune reports Control as `cmd` too.
+    let held = Held {
+        control: mods.ctrl || !mac && mods.cmd,
+        shift: mods.shift,
+        alt: mods.alt,
+        meta: mods.logo || mac && mods.cmd,
+        alt_graph: tx.key_modifier_state().alt_graph(),
+    };
+    let code = tx.physical_key().map(|code| format!("{code:?}"));
+    // Rune's name for the Super keys is not the web's.
+    let code = code.map(|code| code.replace("Super", "Meta"));
     let key = match &event.key {
         Key::Text(text) => Press::Text(text.clone()),
+        // A letter typed with ⌘ or Control.
+        Key::Command(letter) => Press::Text(letter.to_string()),
         Key::Enter => Press::Enter,
         Key::Escape => Press::Escape,
         Key::Backspace => Press::Backspace,
@@ -1091,7 +1103,7 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Key::PageDown => Press::PageDown,
         _ => return false,
     };
-    main.device_key(&key)
+    main.device_key(&key, code.as_deref(), held)
 }
 
 /// The buttons beside the screen.
