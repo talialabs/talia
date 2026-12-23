@@ -641,6 +641,9 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
         Some(service) => service.installed()?,
         None => None,
     };
+    if let (Some(service), Some(options)) = (&service, &options) {
+        service.check_update(options).await?;
+    }
     if options.is_none()
         && let Some(service) = &service
         && service.manager.is_without_file().await

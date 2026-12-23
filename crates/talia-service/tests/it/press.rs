@@ -933,6 +933,38 @@ async fn a_file_that_changed_while_it_waited_is_not_installed_and_fetched_again(
 }
 
 #[tokio::test]
+async fn nobody_stops_the_service_while_an_update_is_at_work() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    let id = pressed(&machine, &server).await;
+    leave(&machine, "installed", None);
+    let calls = machine.calls().len();
+    for command in [
+        Command::Stop,
+        Command::Restart,
+        Command::Uninstall,
+        Command::RemoveAll { yes: true },
+        machine.install(),
+    ] {
+        let what = format!("{command:?}");
+        let why = machine.run(command).await.unwrap_err().to_string();
+        assert!(
+            why.starts_with("talia 0.2.0 is being installed"),
+            "{what}: {why}"
+        );
+    }
+    let changes = |call: &String| !call.contains("show");
+    assert!(!machine.calls()[calls..].iter().any(changes));
+
+    // One that systemd has given up holds nobody up.
+    is_over(&machine);
+    machine.run(Command::Uninstall).await.unwrap();
+    let said = finish(&machine, &id).await.unwrap();
+    assert!(said.starts_with("talia is not installed as a service"));
+}
+
+#[tokio::test]
 async fn a_server_with_other_data_than_the_service_updates_nothing() {
     let machine = machine().await;
     let server = Server::of(&machine).await;

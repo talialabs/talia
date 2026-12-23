@@ -474,6 +474,23 @@ impl Service<'_> {
         ))
     }
 
+    /// Refuses while the update that somebody pressed for is at work, which
+    /// would take a stop for a new version that does not start.
+    pub(crate) async fn check_update(&self, options: &Install) -> Result<(), Refused> {
+        let record = journal::read(&journal::path(&options.base_dir));
+        let Some(record) = record.filter(|record| record.status.is_open()) else {
+            return Ok(());
+        };
+        if !self.manager.has_handed_over().await? {
+            return Ok(());
+        }
+        Err(Refused(format!(
+            "talia {} is being installed, because somebody pressed for it in a client. Try \
+             again when that is done, in half an hour at most.",
+            record.release
+        )))
+    }
+
     /// The server with this record is the service's.
     fn of_service(state: &State, running: &server::Running) -> bool {
         state.pid == Some(running.pid)
@@ -697,6 +714,7 @@ impl Service<'_> {
         {
             return Err(self.other_folder(before, options, "service install"));
         }
+        self.check_update(options).await?;
         let state = self.manager.state().await?;
         let ours = before.as_ref().filter(|_| state.is_up());
         self.check_free(options, &state, ours)?;
@@ -979,6 +997,7 @@ impl Service<'_> {
 
     async fn restart(&self) -> Result<String, Refused> {
         let options = self.installed()?.ok_or_else(|| self.not_installed())?;
+        self.check_update(&options).await?;
         // Before anything stops: a server that runs is better than none.
         self.check_files(&options)?;
         let state = self.manager.state().await?;
@@ -1006,7 +1025,7 @@ impl Service<'_> {
     }
 
     async fn stop(&self) -> Result<String, Refused> {
-        if self.installed()?.is_none() {
+        let Some(options) = self.installed()? else {
             if self.manager.is_without_file().await {
                 self.manager.stop().await?;
                 return Ok(
@@ -1016,7 +1035,8 @@ impl Service<'_> {
                 );
             }
             return Err(self.not_installed());
-        }
+        };
+        self.check_update(&options).await?;
         let was = self.manager.state().await?.is_up();
         if was {
             (self.around.progress)("Stopping talia ...");
@@ -1073,6 +1093,7 @@ impl Service<'_> {
             }
             return Ok("talia is not installed as a service. Nothing was changed.\n".to_owned());
         };
+        self.check_update(&options).await?;
         self.take_out(&options).await?;
         let protected = match self.is_protected() {
             true => format!(
