@@ -12,6 +12,7 @@ use talia_native_client::browser::stream::Watch;
 use talia_native_client::client::Call;
 use talia_native_client::mcp_frame::{self, Ask, Download, Host, Out, Refusal, Shown};
 use talia_native_client::send::Outgoing;
+use talia_native_client::thread::Kind;
 use talia_native_client::{Action, html};
 
 use super::browser::painter;
@@ -92,6 +93,15 @@ pub struct View {
     /// It asked to be closed.
     pub closed: bool,
     visible: bool,
+    /// Its element is in the window.
+    mounted: bool,
+}
+
+/// The app that fills the window.
+struct Full {
+    number: u64,
+    /// What its pane showed: the app does not stay over another thread.
+    thread: Option<String>,
 }
 
 #[derive(Default)]
@@ -99,9 +109,23 @@ pub struct State {
     views: HashMap<(Spot, String), View>,
     /// Messages of apps on their way, with the app and its request.
     sends: Vec<(String, Outgoing, u64, u32)>,
+    full: Option<Full>,
 }
 
 impl State {
+    /// A running page is closed.
+    pub(super) fn closed(&mut self, number: u64) {
+        if self.is_full(number) {
+            self.full = None;
+        }
+    }
+
+    /// Whether this app fills the window.
+    #[must_use]
+    pub fn is_full(&self, number: u64) -> bool {
+        self.full.as_ref().is_some_and(|full| full.number == number)
+    }
+
     #[must_use]
     pub fn view(&self, spot: Spot, attachment: &str) -> Option<&View> {
         self.views.get(&(spot, attachment.to_owned()))
@@ -123,17 +147,20 @@ pub(crate) fn page(app: &Shown, height: u32) -> html::Page {
 }
 
 /// `McpAppHostContext`.
-fn context(view: &View, tool: Option<&Value>) -> Value {
+fn context(view: &View, tool: Option<&Value>, full: Option<(u32, u32)>) -> Value {
     let size = view.size;
     let mut context = json!({
         "theme": if size.is_some_and(|size| !size.dark) { "light" } else { "dark" },
         "styles": { "variables": view.variables },
-        "displayMode": "inline",
-        "availableDisplayModes": ["inline"],
-        "containerDimensions": {
-            "width": size.map_or(0, |size| size.width),
-            "maxHeight": mcp_frame::HEIGHTS.1,
-        },
+        "displayMode": if full.is_some() { "fullscreen" } else { "inline" },
+        "availableDisplayModes": ["inline", "fullscreen"],
+        "containerDimensions": full.map_or_else(
+            || json!({
+                "width": size.map_or(0, |size| size.width),
+                "maxHeight": mcp_frame::HEIGHTS.1,
+            }),
+            |(width, height)| json!({ "width": width, "height": height }),
+        ),
         "platform": "desktop",
         "userAgent": format!("t3-code/{}", env!("CARGO_PKG_VERSION")),
         "deviceCapabilities": { "touch": false, "hover": true },
@@ -153,6 +180,7 @@ impl Main {
         views.retain(|(spot, _), _| self.pane_ref(spot.pane).is_some());
         self.mcp_frame.views = views;
         let view = self.mcp_frame.views.entry(key(spot, app)).or_default();
+        view.mounted = true;
         if view.size == Some(size) && view.variables == variables {
             return;
         }
@@ -186,9 +214,13 @@ impl Main {
     pub fn app_gone(&mut self, spot: Spot, attachment: &str) {
         if let Some(view) = self.mcp_frame.views.get_mut(&(spot, attachment.to_owned())) {
             view.visible = false;
+            view.mounted = false;
         }
         if let Some(number) = self.html.live.get(spot, attachment).map(|live| live.number) {
-            self.close_live(number);
+            // Full screen, the app outlasts the row that scrolled out from under it.
+            if self.full_app() != Some(number) {
+                self.close_live(number);
+            }
         }
         self.left_page(spot, attachment);
     }
@@ -288,13 +320,15 @@ impl Main {
             return;
         };
         let spot = live.spot;
+        let size = (live.size.width, live.height);
+        let full = self.mcp_frame.is_full(number).then_some(size);
         let Some(running) = live.app.as_deref_mut() else {
             return;
         };
         let Some(view) = self.mcp_frame.views.get(&key(spot, &running.app)) else {
             return;
         };
-        let context = context(view, running.tool.as_ref());
+        let context = context(view, running.tool.as_ref(), full);
         let out = run(&mut running.host, context);
         self.perform(number, out);
     }
@@ -314,8 +348,112 @@ impl Main {
         let Some(number) = self.html.live.get(spot, attachment).map(|live| live.number) else {
             return;
         };
-        self.resize_app(number, size.width, None);
+        // Full screen, the row's width is for later.
+        if !self.mcp_frame.is_full(number) {
+            self.resize_app(number, size.width, None);
+        }
         self.app_context(number);
+    }
+
+    /// The app that fills the window, while its pane shows the same thread.
+    #[must_use]
+    pub fn full_app(&self) -> Option<u64> {
+        let full = self.mcp_frame.full.as_ref()?;
+        let live = self
+            .html
+            .live
+            .all()
+            .iter()
+            .find(|one| one.number == full.number)?;
+        let shows = self.pane_ref(live.spot.pane)?.thread().map(str::to_owned);
+        (shows == full.thread).then_some(full.number)
+    }
+
+    /// Something in the app's thread waits for the person.
+    fn app_awaits_person(&self, spot: Spot, side: Option<&str>) -> bool {
+        let pane = self.with_pane(spot.pane, |main| {
+            main.approvals().next().is_some() || main.question().is_some()
+        });
+        let waits = |kind: &Kind| matches!(kind, Kind::Approval(one) if one.waiting.pending);
+        pane == Some(true)
+            || side.is_some_and(|side| {
+                self.side_asked(side).is_some() || self.side_items(side).any(waits)
+            })
+    }
+
+    /// Full screen, if nothing speaks against it: nothing waits for the person, and no other app
+    /// is there.
+    fn app_fill(&mut self, number: u64) -> bool {
+        if self.mcp_frame.is_full(number) {
+            return true;
+        }
+        let Some(live) = self.html.live.number(number) else {
+            return false;
+        };
+        let spot = live.spot;
+        let Some(run) = live.app.as_deref() else {
+            return false;
+        };
+        let (asked, side) = (!run.questions.is_empty(), run.app.side.clone());
+        if asked || self.full_app().is_some() || self.app_awaits_person(spot, side.as_deref()) {
+            return false;
+        }
+        let shows = self.pane_ref(spot.pane).and_then(|pane| pane.thread());
+        self.mcp_frame.full = Some(Full {
+            number,
+            thread: shows.map(str::to_owned),
+        });
+        self.html.version += 1;
+        true
+    }
+
+    /// Back into the answer.
+    pub fn leave_full(&mut self) {
+        let Some(full) = self.mcp_frame.full.take() else {
+            return;
+        };
+        self.html.version += 1;
+        let Some(live) = self.html.live.number(full.number) else {
+            return;
+        };
+        let (spot, attachment) = (live.spot, live.page.attachment.clone());
+        let view = self.mcp_frame.views.get(&(spot, attachment));
+        let Some(view) = view.filter(|view| view.mounted) else {
+            self.close_live(full.number);
+            return;
+        };
+        let height = view.height.unwrap_or(mcp_frame::DEFAULT_HEIGHT);
+        if let Some(size) = view.size {
+            self.resize_app(full.number, size.width, Some(height));
+        }
+        self.app_context(full.number);
+    }
+
+    /// The full screen was laid out, with so much room for the app.
+    pub fn app_full_laid_out(&mut self, number: u64, width: u32, height: u32) {
+        if !self.mcp_frame.is_full(number) {
+            return;
+        }
+        let width = width.clamp(html::WIDTHS.0, html::WIDTHS.1);
+        let height = height.clamp(mcp_frame::HEIGHTS.0, mcp_frame::HEIGHTS.1);
+        self.resize_app(number, width, Some(height));
+        self.app_context(number);
+    }
+
+    /// A question of the thread, a closed app or another thread in the pane ends full screen.
+    pub(super) fn sync_full(&mut self) {
+        let Some(number) = self.mcp_frame.full.as_ref().map(|full| full.number) else {
+            return;
+        };
+        let spot = self.html.live.number(number).map(|live| {
+            let side = live.app.as_ref().and_then(|run| run.app.side.clone());
+            (live.spot, side)
+        });
+        let stays = self.full_app().is_some()
+            && spot.is_some_and(|(spot, side)| !self.app_awaits_person(spot, side.as_deref()));
+        if !stays {
+            self.leave_full();
+        }
     }
 
     fn resize_app(&mut self, number: u64, width: u32, height: Option<u32>) {
@@ -380,9 +518,14 @@ impl Main {
             return;
         };
         let (spot, width) = (live.spot, live.size.width);
+        let full = self.mcp_frame.is_full(number);
         let Some(run) = live.app.as_deref_mut() else {
             return;
         };
+        // Full screen has the height of the window.
+        if full {
+            return;
+        }
         // What stands under the app must not move away from under the pointer.
         if !run.questions.is_empty() {
             run.wanted = Some(said);
@@ -444,6 +587,10 @@ impl Main {
         detail: String,
         then: Allowed,
     ) {
+        // A question stands under the app, in the answer.
+        if self.mcp_frame.is_full(number) {
+            self.leave_full();
+        }
         let Some(run) = self.app_run(number) else {
             return;
         };
@@ -468,7 +615,8 @@ impl Main {
         let Some(shown) = live.app.as_ref().map(|run| run.app.clone()) else {
             return;
         };
-        let pressed = matches!(ask, Ask::OpenLink { .. }) && self.html.live.pressed(number);
+        let wants_press = matches!(ask, Ask::OpenLink { .. } | Ask::Fullscreen { on: true });
+        let pressed = wants_press && self.html.live.pressed(number);
         let target = json!({ "threadId": shown.thread, "itemId": shown.item });
         let with = |key: &str, value: Value| {
             let mut payload = target.clone();
@@ -498,15 +646,17 @@ impl Main {
                 content,
                 structured,
             } => {
-                // A side chat's row may be its parent's: the note would go to the parent.
-                if spot.place == Place::Side {
+                // A side chat's row may be its parent's: the note goes to the side chat.
+                let conversation = if spot.place == Place::Side {
+                    shown.side.clone()
+                } else {
+                    self.with_pane(spot.pane, |main| main.thread_id().map(str::to_owned))
+                        .flatten()
+                };
+                let Some(conversation) = conversation else {
                     self.app_refuse(number, token, "Context notes are not available here.");
                     return;
-                }
-                let pane = self
-                    .with_pane(spot.pane, |main| main.thread_id().map(str::to_owned))
-                    .flatten();
-                let conversation = pane.unwrap_or_else(|| shown.thread.clone());
+                };
                 let mut payload = with("conversationThreadId", json!(conversation));
                 if let Some(content) = content {
                     payload["content"] = content;
@@ -523,9 +673,15 @@ impl Main {
                 self.ask_person(number, token, words, text, then);
             }
             Ask::Download(files) => self.ask_save(number, token, &shown.app.server, files),
-            // Only offered display modes are asked for.
-            Ask::Fullscreen { .. } => {
-                self.app_answer(number, token, Ok(json!("inline")));
+            Ask::Fullscreen { on } => {
+                // Only a press that was just made in the app fills the window.
+                let full = on && pressed && self.app_fill(number);
+                if !on && self.mcp_frame.is_full(number) {
+                    self.leave_full();
+                }
+                let mode = if full { "fullscreen" } else { "inline" };
+                self.app_answer(number, token, Ok(json!(mode)));
+                self.app_context(number);
             }
         }
     }
@@ -669,21 +825,23 @@ impl Main {
         }
     }
 
-    /// The app's words as a message of the person in the thread it is shown in.
+    /// The app's words as a message of the person in the thread or side chat it is shown in.
     fn app_send(&mut self, number: u64, token: u32, text: String) {
-        let Some(spot) = self.html.live.number(number).map(|live| live.spot) else {
+        let Some(live) = self.html.live.number(number) else {
             return;
         };
-        // The pane's thread is not the one a side chat is of.
-        if spot.place == Place::Side {
-            self.app_refuse(number, token, "Messages are not available here.");
-            return;
-        }
+        let spot = live.spot;
+        let side = live.app.as_ref().and_then(|run| run.app.side.clone());
         let sent = self.in_pane(spot.pane, |main| {
-            let thread = main.thread_id().map(str::to_owned)?;
-            if main.handoff_closes_composer() || main.new_draft().is_some() {
-                return None;
-            }
+            // The pane's thread is not the one a side chat in it is of.
+            let thread = if spot.place == Place::Side {
+                side.filter(|side| !main.side_deleting(side))?
+            } else {
+                if main.handoff_closes_composer() || main.new_draft().is_some() {
+                    return None;
+                }
+                main.thread_id().map(str::to_owned)?
+            };
             let row = main.view.shell.thread(&thread).cloned();
             // Queued, and with no records attached, whatever the words say.
             let message = Outgoing {

@@ -1,7 +1,7 @@
 //! An app of an MCP server in the answer: what runs, what it may ask for and what waits for the
 //! person. The server is scripted; what the app posts is made up.
 
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::cell::Cell;
 
 use rune::Runtime;
 use serde_json::{Value, json};
@@ -143,16 +143,17 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
-static LATER: AtomicI64 = AtomicI64::new(0);
+// Each test has its own time: they run at once.
+thread_local!(static LATER: Cell<i64> = const { Cell::new(0) });
 
 fn clock() -> i64 {
-    scenes::NOW + LATER.load(Ordering::Relaxed)
+    scenes::NOW + LATER.get()
 }
 
 /// A new question takes no press at once.
 fn wait(runtime: &mut Runtime<App>) {
     settle(runtime);
-    LATER.fetch_add(1_000, Ordering::Relaxed);
+    LATER.set(LATER.get() + 1_000);
 }
 
 #[test]
@@ -446,4 +447,101 @@ fn one_allow_saves_only_so_many_files() {
     }
     assert_eq!(saved, ["0.txt", "1.txt", "2.txt", "3.txt", "4.txt"]);
     assert!(says(&runtime, "Save 5.txt, 6.txt from harbour?"));
+}
+
+/// Asks for a display mode, and what the app is told.
+fn mode(runtime: &mut Runtime<App>, asked: &mut Asked, number: u64, mode: &str) -> Value {
+    let params = json!({ "mode": mode });
+    posts(
+        runtime,
+        number,
+        request(9, "ui/request-display-mode", params),
+    );
+    let posted = asked.posted(runtime);
+    let answer = posted.iter().find(|one| one["id"] == 9).expect("an answer");
+    answer["result"]["mode"].clone()
+}
+
+fn full(runtime: &mut Runtime<App>) -> bool {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.full_app().is_some()
+}
+
+#[test]
+fn an_app_fills_the_window_after_a_press_and_until_a_question() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    assert_eq!(
+        mode(&mut runtime, &mut asked, number, "fullscreen"),
+        "inline"
+    );
+    assert!(!full(&mut runtime), "not without a press in the app");
+
+    let app = format!("live-page-{number}");
+    press(&mut runtime, &app);
+    assert_eq!(
+        mode(&mut runtime, &mut asked, number, "fullscreen"),
+        "fullscreen"
+    );
+    assert!(full(&mut runtime));
+    assert!(says(&runtime, "Shown full screen"));
+    assert!(rect(&runtime, &app)[3] > 500.0, "as high as the window");
+
+    press(&mut runtime, "leave-full");
+    assert!(!full(&mut runtime));
+    let posted = asked.posted(&mut runtime);
+    let back = posted
+        .iter()
+        .any(|one| one["params"]["displayMode"] == "inline");
+    assert!(back, "{posted:?}");
+    assert!(rect(&runtime, &app)[3] < 500.0, "the height it had");
+
+    wait(&mut runtime);
+    press(&mut runtime, &app);
+    mode(&mut runtime, &mut asked, number, "fullscreen");
+    assert!(full(&mut runtime));
+    let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
+    posts(&mut runtime, number, request(2, "ui/message", words));
+    assert!(!full(&mut runtime), "the question is in the answer");
+    assert!(says(&runtime, "Send this message from harbour?"));
+    press(&mut runtime, &app);
+    assert_eq!(
+        mode(&mut runtime, &mut asked, number, "fullscreen"),
+        "inline"
+    );
+}
+
+#[test]
+fn an_app_in_a_side_chat_writes_to_the_side_chat() {
+    let mut runtime = scene_timed("mcp-app-side", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
+    posts(&mut runtime, number, request(2, "ui/message", words));
+    wait(&mut runtime);
+    press(&mut runtime, "allow");
+    let (thread, message) = sent(&mut asked, &mut runtime).expect("sent");
+    assert_eq!(thread, "aside");
+    assert!(message.queue);
+    heard(
+        &mut runtime,
+        Event::Sent {
+            thread,
+            message,
+            sequence: 3,
+        },
+    );
+    let posted = asked.posted(&mut runtime);
+    assert_eq!(posted[0]["id"], 2);
+    assert!(posted[0]["result"].is_object(), "{posted:?}");
+
+    let note = json!({ "content": [{ "type": "text", "text": "noted" }] });
+    let update = request(3, "ui/update-model-context", note);
+    posts(&mut runtime, number, update);
+    let (_, payload) = asked
+        .call(&mut runtime, "mcpApps.updateModelContext")
+        .expect("the note");
+    assert_eq!(payload["conversationThreadId"], "aside");
+    assert_eq!(payload["threadId"], "scene");
 }

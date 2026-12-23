@@ -5,10 +5,10 @@ use serde_json::Value;
 use talia_native_client::html;
 use talia_native_client::mcp_frame::{self, Shown};
 
-use crate::app::App;
 use crate::app::html::{Size, Spot};
 use crate::app::live_html::State as Live;
 use crate::app::mcp_frame::{Question, State};
+use crate::app::{App, Main};
 use crate::live_html_view;
 use crate::look::{Look, SMALL};
 
@@ -41,6 +41,10 @@ fn variables(look: &Look) -> Value {
         })
     })
 }
+
+/// The widest page the server draws.
+#[expect(clippy::cast_precision_loss, reason = "a small width")]
+const WIDEST: f32 = html::WIDTHS.1 as f32;
 
 fn button(key: &str, label: &str, look: &Look) -> El {
     el().key(key.to_owned())
@@ -214,6 +218,12 @@ pub fn row_of(
     #[expect(clippy::cast_precision_loss, reason = "a height up to 2000")]
     let room = height as f32;
     match running {
+        Some(running) if state.is_full(running.number) => {
+            // The row keeps its height: nothing below it moves.
+            let words = text("Shown full screen").font(SMALL).color(look.muted);
+            let away = col().key("away").w_full().h(room).center().child(words);
+            frame = frame.child(away);
+        }
         Some(running) if running.ready => {
             let title = crate::app::mcp_frame::page(shown, height);
             // The pictures of a page lie on top of what holds them: here they get their own
@@ -261,4 +271,71 @@ pub fn row_of(
         card = card.child(question(look, running.number, first));
     }
     card
+}
+
+/// The app that fills the window, with its way back.
+#[must_use]
+pub fn full(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El> {
+    let number = main.full_app()?;
+    let live = main
+        .html
+        .live
+        .all()
+        .iter()
+        .find(|one| one.number == number)?;
+    let shown = &live.app.as_ref()?.app;
+    let look = app.look(dark);
+    let width = (window.0 - 32.0).clamp(1.0, WIDEST);
+    let height = (window.1 - 70.0).max(80.0);
+    let back = button("leave-full", "Exit full screen", look).on_press(leave);
+    let server = text(shown.app.server.clone()).font(SMALL).color(look.text);
+    let head = row()
+        .key("head")
+        .w(width)
+        .h(28.0)
+        .items_center()
+        .child(server.grow(1.0).min_w(0.0))
+        .child(back);
+    let title = crate::app::mcp_frame::page(shown, live.height);
+    let mut body = col()
+        .key("body")
+        .w(width)
+        .h(height)
+        .clip_rounded(8.0)
+        .on_layout_tx(move |app: &mut App, rect: [f32; 4], _: &mut Tx| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "points of a window"
+            )]
+            let (width, height) = (rect[2].max(0.0) as u32, rect[3].max(0.0) as u32);
+            if let Some(main) = app.main_mut() {
+                main.app_full_laid_out(number, width, height);
+            }
+        });
+    if live.ready {
+        body = body.child(live_html_view::running(look, &title, live));
+    }
+    Some(
+        col()
+            .key("app-full")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .py(16.0)
+            .gap(10.0)
+            .items_center()
+            .fill(look.panel)
+            .role("dialog")
+            .label(format!("{} app, full screen", shown.app.server))
+            .modal(true, leave)
+            .child(head)
+            .child(body),
+    )
+}
+
+fn leave(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.leave_full();
+    }
 }

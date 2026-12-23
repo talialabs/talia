@@ -1487,6 +1487,8 @@ impl Main {
                 self.each_pane(Self::refold);
             }
         }
+        // What it said may wait for the person, under a full screen.
+        self.sync_full();
     }
 
     #[must_use]

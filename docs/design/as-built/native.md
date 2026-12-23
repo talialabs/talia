@@ -1993,13 +1993,14 @@ app, in room the app cannot draw in. While one waits the app keeps its height; a
 press for 600 ms after it appears or moves; a long one is shown whole before it can be allowed.
 One "Allow" saves five files and 25 MB at most. A message is queued, with no records attached,
 and the app hears whether the server took it. A link opens only just after a press in the app.
-`resources/read` and the context note go to the server without asking, as in the web (a side
-chat sends no note). An app with something unanswered is not closed to make room, and one that
-asks for its document again is stopped.
+`resources/read` and the context note go to the server without asking, as in the web. In a side
+chat both the message and the note are the side chat's. An app may ask for full screen just after
+a press in it; a question of its own or of its thread brings it back. The server draws at most
+1144 points wide, so a wider window has a margin. An app with something unanswered is not closed
+to make room, and one that asks for its document again is stopped.
 
-Missing, against the web: full screen (only `inline` is offered); no camera, microphone, place or
-clipboard permission whatever the server declared; an app stops after five minutes without input
-(the server's limit) and when its row is gone, and starts afresh; the app is not told locale or
-time zone; an approval is shown under the app, not as a dialog; an app in a side chat cannot send
-a message. Tried only with a scripted server and a made-up document: no
-real MCP server.
+Missing, against the web: no camera, microphone, place or clipboard permission whatever the server
+declared; an app stops after five minutes without input (the server's limit) and when its row is
+gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
+app, not as a dialog. Tried only with a scripted server and a made-up document: no real MCP
+server.

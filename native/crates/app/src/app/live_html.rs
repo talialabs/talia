@@ -270,6 +270,7 @@ impl Main {
             return;
         };
         pages.remove(at);
+        self.mcp_frame.closed(number);
         self.html.version += 1;
         self.act(Action::Unwatch { number });
     }

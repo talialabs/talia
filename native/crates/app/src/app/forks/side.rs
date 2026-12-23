@@ -511,7 +511,7 @@ impl Main {
         Some(thread.items.iter().chain(side))
     }
 
-    fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {
+    pub(crate) fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {
         let view = self.side_chat(thread).and_then(|chat| chat.view.as_ref());
         view.into_iter()
             .flat_map(|view| view.items.iter().map(|item| &item.kind))

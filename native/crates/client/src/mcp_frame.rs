@@ -67,6 +67,8 @@ pub struct Shown {
     /// The thread the call is of; a fork shows its source's.
     pub thread: String,
     pub item: String,
+    /// The side chat it is shown in, set where it is drawn.
+    pub side: Option<String>,
 }
 
 /// The app a tool call shows, if it shows one (`mcpAppFromToolItem`): its output names one, and the

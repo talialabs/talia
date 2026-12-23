@@ -311,7 +311,9 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 place: shown.place,
             };
             let (apps, live) = (shown.apps, &shown.html.live);
-            crate::mcp_frame_view::row_of(look, app, apps, live, spot, shown.dark)
+            let mut app = (**app).clone();
+            app.side = shown.beside.map(str::to_owned);
+            crate::mcp_frame_view::row_of(look, &app, apps, live, spot, shown.dark)
         }
         Kind::Wake(wake) => events_view::woken(item, wake, shown),
         Kind::Compaction { words, failure, .. } => {

@@ -377,6 +377,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("mcp-app", |app| mcp_frame_scenes::app(app, false)),
     ("mcp-app-dark", |app| mcp_frame_scenes::app(app, true)),
     ("mcp-app-asks", mcp_frame_scenes::asks),
+    ("mcp-app-full", mcp_frame_scenes::full),
+    ("mcp-app-side", mcp_frame_scenes::side),
     ("pulls", |app| pulls_scenes::page(app, false)),
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),

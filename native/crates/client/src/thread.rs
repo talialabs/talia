@@ -698,6 +698,7 @@ fn shown_app(item: &TurnItem) -> Option<crate::mcp_frame::Shown> {
         app: crate::mcp_frame::of(name, &item.output)?,
         thread: item.thread_id.clone(),
         item: item.id.clone(),
+        side: None,
     })
 }
 

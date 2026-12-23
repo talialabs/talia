@@ -1,12 +1,15 @@
 //! A made-up app of a made-up MCP server in an answer, for pictures and tests.
 
-use serde_json::json;
+use std::sync::Arc;
+
+use serde_json::{Value, json};
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::browser::{Act, Button};
 use talia_native_client::mcp_frame::{App as McpApp, Shown};
 use talia_native_client::thread::{Kind, RunStatus, Status};
 
-use crate::app::App;
 use crate::app::html::{Place, Size, Spot};
+use crate::app::{App, Main};
 use crate::scenes;
 
 pub const ATTACHMENT: &str = "scene-0f8fad5b-d9cb-469f-a165-70867728950e-html";
@@ -23,7 +26,61 @@ fn shown() -> Shown {
         },
         thread: "scene".to_owned(),
         item: "call".to_owned(),
+        side: None,
     }
+}
+
+const ASIDE: &str = "aside";
+
+/// The app, running and filling the window.
+pub fn full(app: &mut App) {
+    let Some(number) = running(app) else {
+        return;
+    };
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let now = scenes::NOW;
+    // As if the picture had been laid out: a press before that goes nowhere.
+    main.page_laid_out(number, 600.0);
+    for act in [Act::Down, Act::Up] {
+        main.page_mouse(number, act, (10.0, 10.0), Button::Left, 1, 0, now);
+    }
+    says(main, number, 1, "ui/initialize", json!({}));
+    let params = json!({ "mode": "fullscreen" });
+    says(main, number, 3, "ui/request-display-mode", params);
+}
+
+/// The app in a side chat that has it from its parent's history.
+pub fn side(app: &mut App) {
+    scenes::show(app, false, scenes::thread_of(Vec::new(), &[]));
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let Some(parent) = main.thread_id().map(str::to_owned) else {
+        return;
+    };
+    let mut view = main.view.clone();
+    let shell = Arc::make_mut(&mut view.shell);
+    let Some(mut row) = shell.thread(&parent).map(|row| (**row).clone()) else {
+        return;
+    };
+    ASIDE.clone_into(&mut row.id);
+    "About the tides".clone_into(&mut row.title);
+    row.kin.side_chat = true;
+    row.kin.parent = Some(parent);
+    shell.threads.push(Arc::new(row));
+    main.show_at_once(view);
+    let items = vec![scenes::item(
+        "mcp-app:call",
+        "r1",
+        Status::Done,
+        Kind::App(Box::new(shown())),
+    )];
+    let mut thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
+    ASIDE.clone_into(&mut thread.id);
+    main.open_side_chat(ASIDE);
+    main.hold_side_view(ASIDE, thread);
 }
 
 /// A conversation with an app in it, not yet run.
@@ -43,13 +100,11 @@ pub fn app(app: &mut App, dark: bool) {
     scenes::show(app, dark, thread);
 }
 
-/// The same, running and asking to send a long message. Its picture is one loud colour: where
+/// Runs the app of [`app`] as if the server had drawn it. Its picture is one loud colour: where
 /// that shows, the app may draw.
-pub fn asks(app: &mut App) {
+fn running(app: &mut App) -> Option<u64> {
     self::app(app, false);
-    let Some(main) = app.main_mut() else {
-        return;
-    };
+    let main = app.main_mut()?;
     let spot = Spot {
         pane: main.pane(),
         place: Place::Conversation,
@@ -62,18 +117,31 @@ pub fn asks(app: &mut App) {
     };
     main.app_laid_out(spot, &shown(), size, json!({}));
     main.app_seen(spot, &shown(), true);
-    let Some(number) = main.html.live.all().first().map(|live| live.number) else {
-        return;
-    };
+    let number = main.html.live.all().first().map(|live| live.number)?;
     main.page_socket(number, &Seen::Open);
     main.page_socket(number, &Seen::Size(600, 320));
     if let Some(live) = main.html.live.all().first() {
         let loud = [220, 30, 160, 255].repeat(600 * 320);
         live.picture.set(600, 320, loud);
     }
-    let text = "Raise the north gate by two notches.\n".repeat(12);
-    let params = json!({ "role": "user", "content": [{ "type": "text", "text": text }] });
-    let data = json!({ "jsonrpc": "2.0", "id": 2, "method": "ui/message", "params": params });
+    Some(number)
+}
+
+fn says(main: &mut Main, number: u64, id: u32, method: &str, params: Value) {
+    let data = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
     let message = json!({ "type": "app", "data": data });
     main.page_socket(number, &Seen::Said(message));
+}
+
+/// The same, asking to send a long message.
+pub fn asks(app: &mut App) {
+    let Some(number) = running(app) else {
+        return;
+    };
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let text = "Raise the north gate by two notches.\n".repeat(12);
+    let params = json!({ "role": "user", "content": [{ "type": "text", "text": text }] });
+    says(main, number, 2, "ui/message", params);
 }

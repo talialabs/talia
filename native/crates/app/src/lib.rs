@@ -615,6 +615,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
+        .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
