@@ -1993,8 +1993,37 @@ and browser.
   changed) and takes no press on Connect for half a second, counted from the filling, not
   from when the screen is drawn. It does not write over a link typed there. One that
   starts the app waits for the screen of that start.
+- A pull request's web address, given by the system or the command line, opens the app's
+  pull request page (`app/src/app/outside/web.rs`, upstream's
+  `DesktopWebLinkCoordinator.tsx`) where `pullRequestLinksOpenInApp` is set and a project
+  has the repository; else it is a web page like any other. It only shows: a server or a
+  request that cannot be read says so on that page.
+- A pull request by `talia://new?pr=` (`owner/name#N` or a forge's address;
+  `app/src/app/outside/pull.rs`, upstream's `NewThreadLinkView.tsx`) opens the latest
+  listed thread that shows it, else one the projects' server knows
+  (`pullRequests.linkedThreads`), with the prompt. Else it asks "Check out" (a new
+  worktree, where the server runs the project's setup script: nothing before that press),
+  or offers the clone. Only the server shown is looked at; upstream searches every one it
+  knows.
+- A new thread waits for one checkout, the last one asked for it (upstream's
+  `trackPendingDraftCheckout`): a send waits with it and does not go if the words change,
+  the checkout fails or its message is put away; a thread that goes to another project or
+  machine gets nothing, and says that the message was not sent. The link's task comes after
+  what was written meanwhile. It applies to the checkout dialog's answer too.
+- A question with a long name, address or folder says its start and its end. With several
+  paired servers it names the machine.
+- A repository that no project has, of `repo=` or `pr=`: "Clone {name}" or "Use without
+  project", both on a press; the question names the address and the folder, which is the
+  server's for new projects and never the link's. Only a host whose kind the app knows is
+  cloned from (`forge_of_host`), over https. After a `pr=` clone the link is opened again,
+  as upstream. An archived project does not count, as upstream; a folder opened from
+  outside does bring one back.
+- Stricter than upstream: an address with a user, a password or a token in it is not read.
 - Registration: `scripts/mac-app` (`talia`, `http`, `https`, `.html`);
   `scripts/release/talia-desktop.desktop` (`.html`) and `talia-desktop-url.desktop` (`talia`).
+  Folders are no document type: upstream registers web pages and links only
+  (`scripts/build-desktop-artifact.ts`), and where a Linux desktop has no default for
+  folders, a program that claims them can become it.
 - `talia app [folder]` (`client/src/outside/control.rs`, `control/unix.rs`, upstream's
   `DesktopAppActivation.ts`): the app that runs listens at `<tmp>/talia-<uid>/<hash>.sock`,
   hashed from `~/.talia/userdata`, one line each way, upstream's codes and sentences
@@ -2013,11 +2042,9 @@ and browser.
 - The command is not built here yet, so the two have not been tried against each other.
   The real program was seen to bind the socket; answering it in a real window was not tried
   (the build machine has no `libxkbcommon-x11`).
-- Missing: a `pr=` link; a web address of a pull request is loaded as a page, where
-  upstream first tries to open it as the pull request in the app
-  (`DesktopWebLinkCoordinator.tsx`); offering to clone the repository a link names; Linux as the
-  web browser; folders as a document type; unarchiving the project of an opened folder;
-  a Mac link that starts a program which is not the bundle. Not tried on a real desktop.
+- Missing: Linux as the web browser; a Mac link that starts a program which is not the
+  bundle. Not tried on a real desktop, and no clone or checkout of a link was run against a
+  real host.
 
 ## Settings, and names in the tree
 
