@@ -5,6 +5,7 @@ use talia_native::app::App;
 use talia_native::app::pages::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::threads::actions::RowAction;
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server};
 
@@ -195,6 +196,27 @@ fn the_tab_beside_a_settled_thread_takes_its_place() {
     answer_last(&mut runtime);
     assert_eq!(tabs(&runtime).len(), 2);
     assert_eq!(tabs(&runtime)[0], format!("[{two}]"));
+}
+
+#[test]
+fn a_new_thread_takes_the_place_of_the_only_tab_when_its_thread_is_settled() {
+    let mut runtime = scene("tools");
+    let project = main_of(&runtime).thread_row().unwrap().project_id.clone();
+    runtime.update(|app, _| {
+        // Nothing else is there to go to.
+        let main = app.main_mut().unwrap();
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        shell.threads.retain(|row| row.id == "t1");
+        view.shell = shell.into();
+        main.show_at_once(view);
+        main.row_action("t1", RowAction::Settle);
+    });
+    answer_last(&mut runtime);
+    assert_eq!(tabs(&runtime), ["[New thread]"]);
+    let main = main_of(&runtime);
+    assert!(main.new_draft().is_some());
+    assert_eq!(main.thread_row().unwrap().project_id, project);
 }
 
 #[test]

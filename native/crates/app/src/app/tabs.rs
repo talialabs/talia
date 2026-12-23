@@ -266,8 +266,16 @@ impl Main {
         self.pages.open = page;
     }
 
+    /// Of the shown workspace: the layout always has an empty one in reserve.
     fn is_only_tab(&self, tab: &str) -> bool {
-        { self.tabs.layout.as_ref() }.is_some_and(|layout| layout.tabs().all(|one| one.id == tab))
+        let layout = self.tabs.layout.as_ref();
+        layout.is_some_and(|layout| layout.workspace().tabs().all(|one| one.id == tab))
+    }
+
+    /// The tab gives way to the next thread that is opened, and looks like it.
+    #[must_use]
+    pub fn shows_ghost(&self, tab: &str) -> bool {
+        { self.tabs.layout.as_ref() }.is_some_and(|layout| layout.shows_ghost(tab))
     }
 
     /// The thread has left the user's sight for good. If it was the open one, the tab beside it is

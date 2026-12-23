@@ -102,7 +102,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             })
             .child(icon(&icons::CLOSE, 12.0).color(look.muted))
     });
-    let font: TextStyle = if tab.is_ghost() {
+    let font: TextStyle = if main.shows_ghost(&tab.id) {
         SMALL_MEDIUM.italic()
     } else {
         SMALL_MEDIUM

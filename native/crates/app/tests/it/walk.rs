@@ -112,11 +112,16 @@ fn open_already(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         return false;
     }
     let row = element.accessible_name.as_deref().unwrap_or_default();
+    // Its tab stands where the heading would.
+    let tab = { runtime.elements().into_iter() }
+        .find(|one| one.role == "tab" && one.path.contains("/thread-tab:") && chosen(runtime, one))
+        .and_then(|one| one.accessible_name);
     { runtime.elements().into_iter() }
         .filter(|one| one.role == "heading")
         .filter_map(|one| one.accessible_name)
         // The heading's name begins with the project's sign.
         .filter_map(|name| name.split_once(' ').map(|(_, title)| title.to_owned()))
+        .chain(tab)
         .any(|title| row.starts_with(&title))
 }
 
