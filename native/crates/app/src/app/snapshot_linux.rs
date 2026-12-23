@@ -18,6 +18,7 @@ pub struct State {
     /// How SnapShots stand on this desktop; none: it is not Linux, or nobody has looked yet.
     pub desktop: Option<setup::State>,
     /// How the shortcut stands, as whoever holds it last said.
+    #[cfg(all(unix, not(target_os = "macos")))]
     told: setup::Shortcut,
     /// The change to the config that is shown, or why there is none.
     pub preview: Option<Result<Preview, String>>,

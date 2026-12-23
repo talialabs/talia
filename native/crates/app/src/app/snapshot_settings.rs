@@ -140,12 +140,13 @@ pub fn unfit(chord: &Shortcut, rules: &[Rule]) -> Option<String> {
         };
         key.strip_prefix("arrow").unwrap_or(key).to_owned()
     };
-    // `mod` is ⌘ on the Mac and Ctrl elsewhere.
-    let mac = cfg!(target_os = "macos");
+    // `mod` is ⌘ on the Mac; elsewhere it is Ctrl, and Super is kept clear as well.
+    let elsewhere = !cfg!(target_os = "macos");
     let taken = rules.iter().find(|rule| {
         let binding = &rule.shortcut;
-        (binding.meta || mac && binding.primary) == meta
-            && (binding.ctrl || !mac && binding.primary) == held.ctrl
+        let as_super = (binding.meta || binding.primary) == meta && binding.ctrl == held.ctrl;
+        let as_ctrl = binding.meta == meta && (binding.ctrl || binding.primary) == held.ctrl;
+        (as_super || elsewhere && as_ctrl)
             && binding.alt == held.alt
             && binding.shift == held.shift
             && plain(&binding.key) == plain(key)
