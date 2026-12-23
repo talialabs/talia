@@ -248,6 +248,15 @@ of a shared lookup whose first reader gave up.
 - `observedAt` is the time before the host was asked (upstream's `observeRead`), so a slow answer
   is not taken for newer than what was read after it was asked for. An answer that is held or
   shared keeps the time of its own read, and one put together from several the oldest of them.
+- Every read of a repository asks as the login that Settings choose for it
+  (`Repository::context`; upstream's `withRepositoryAccount`). A listing is read by account:
+  a viewer, a search and a request for counts for each login, a host usable when one of its
+  accounts is. As upstream, these stay on the host's own login: a pull request's artifacts,
+  the star, the app's access, discovery, whose name a bare repository to clone is under, and all
+  of talia-issues. Proof: `tests/it/logins.rs` against `record.sh logins`, and every recorded read
+  in `against_recording` looks at who asked. Two differences: the number of a repository
+  (`branch/ids.rs`) is asked as the repository's login, upstream asks as the host's; and a project
+  that could not be read does not name the account that was used (upstream's `accessHint`).
 - Every answer is held under the login that read it, named by the token's fingerprint as
   upstream's `credentialScope` is: pages, listings, line counts, the viewer, summaries. A routed
   read names the login it is kept to. A change of the source control accounts in Settings drops

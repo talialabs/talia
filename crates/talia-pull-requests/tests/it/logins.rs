@@ -107,16 +107,36 @@ fn timeless(mut answer: Value) -> Value {
     answer
 }
 
+fn recorded() -> anyhow::Result<Vec<Value>> {
+    let recorded = include_str!("../upstream/expected/logins.json");
+    Ok(serde_json::from_str(recorded)?)
+}
+
 #[tokio::test]
 async fn a_repository_is_read_as_the_login_chosen_for_it() -> anyhow::Result<()> {
-    let recorded: Vec<Value> =
-        serde_json::from_str(include_str!("../upstream/expected/logins.json"))?;
+    compare(&recorded()?, false).await
+}
+
+/// The list and the counts while the choice changes and one server runs on: as
+/// a login each, one for both, one for the first alone, and a login each again.
+#[tokio::test]
+async fn what_one_login_read_is_not_shown_to_another() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let mut runs = recorded.split(|step| step["step"] == "start");
+    let _nothing = runs.next();
+    let runs: Vec<&[Value]> = runs.take(3).collect();
+    compare(&[runs.concat(), runs[0].to_vec()].concat(), true).await
+}
+
+/// Makes the steps, on one server after another as recorded or on a single one,
+/// and compares who asked what and what was answered.
+async fn compare(steps: &[Value], single: bool) -> anyhow::Result<()> {
     let fake = Fake::start().await?;
     let chosen = Chosen::default();
     let mut listing = started(&fake, &chosen)?;
     let mut before: Vec<String> = Vec::new();
     let mut wrong = Vec::new();
-    for step in &recorded {
+    for step in steps {
         match step["step"].as_str() {
             Some("start") => {
                 listing = started(&fake, &chosen)?;
@@ -145,10 +165,14 @@ async fn a_repository_is_read_as_the_login_chosen_for_it() -> anyhow::Result<()>
         }));
         // What is asked a second time may be held here and not upstream, or the
         // other way about; it is never asked as somebody else.
-        let right = match name.ends_with("again") {
-            true => ours
-                .iter()
-                .all(|one| theirs.contains(one) || before.contains(one)),
+        let again = name.ends_with("again");
+        let new = |one: &&String| !before.contains(one);
+        let right = match single || again {
+            true => {
+                ours.iter()
+                    .all(|one| theirs.contains(one) || (again && !new(&one)))
+                    && theirs.iter().filter(new).all(|one| ours.contains(one))
+            }
             false => ours == theirs,
         };
         if !right {
@@ -166,5 +190,26 @@ async fn a_repository_is_read_as_the_login_chosen_for_it() -> anyhow::Result<()>
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// The watcher's short look at a pull request, which no page asks for.
+#[tokio::test]
+async fn a_pull_request_is_watched_as_the_login_chosen_for_it() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let chosen = Chosen::default();
+    chosen.choose(json!({ "acme/app": "worker" }));
+    let listing = started(&fake, &chosen)?;
+    fake.server
+        .handle(|_| Some(Answer::ok(&json!({ "data": { "repository": null } }))));
+    for (project, repository) in [("app", "Acme/App"), ("tool", "Acme/Tool")] {
+        let of = json!({ "projectId": project, "repository": repository, "number": 7 });
+        // Only who asks is looked at.
+        let _nothing = listing.watch_fingerprint(&of).await;
+    }
+    let seen = fake.server.take_seen();
+    let asked: Vec<_> = seen.iter().map(|s| (s.login(), s.operation())).collect();
+    let what = "PullRequestWatchFingerprint";
+    assert_eq!(asked, [("worker", what), ("octo", what)]);
     Ok(())
 }
