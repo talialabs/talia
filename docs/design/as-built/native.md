@@ -289,10 +289,10 @@ task).
 - An ended command opens to its output only when the message that woke the
   agent carries it (codex), as in the web app.
 - A command's words are coloured (`printed::shell_words`), in its open row and
-  here. A script handed to a shell, Python or Node with `-c` or `-e` has its own
+  here. A script handed to a shell, Python or Node with `-c`, `-e` or a heredoc has its own
   (`client/src/inline_scripts.rs`, compared with the web app's `embeddedScripts`,
   `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
-  reads words and quotes only, so a heredoc, a script with a `\` in double quotes,
+  reads words, quotes and heredocs only, so a script with a `\` in double quotes,
   a command with `$(…)` beside it and the web app's other programs keep the
   shell's colours. PowerShell is told only by how a command starts. The row that tells of an
   ended subagent has "Open subagent" (`events_view::woken`).
@@ -325,11 +325,15 @@ task).
   footer of counts. A row opens the subagent's tab, which leads back ("Back to
   subagents"). Its rows are `thread/panel.rs` in the client, held against the
   web app's own functions on 400 made-up threads
-  (`tests/upstream/subagents_panel.mjs`). Missing: a workflow's phases and
-  agents under its row, subagents on a linked machine, the model of one without
-  a thread, its branch and hover card, the thread's last message where a record
-  says nothing, the time of a later run of its thread that is already over, and
-  the way back on the side chat's tab.
+  (`tests/upstream/subagents_panel.mjs`). The second line of a row has the model
+  (also of one without a thread), the thread's branch where it is not the one
+  above (cut at the end, where the web app cuts the middle), and the preview;
+  a record that says nothing gives way to the thread's last message, and a
+  later run of its thread to that run's times. Under the pointer: the web app's
+  card, as lines. A side chat's tab has no way back, as in the web app.
+  Missing: a workflow's phases and agents under its row, subagents on a linked
+  machine, and the relative time of the last change. talia's server sends no
+  `latestVisibleMessage`, so that preview shows only with other servers.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -2340,8 +2344,8 @@ are picked in the page's header. Details are in
   their Markdown is made, the words of a message and the answers of a question
   card as plain text. A row whose hit may be folded inside it (a long message,
   what an agent or a task sent, an answered question) is opened for the hit and
-  stays open; a long plan shows whole while there are words in the field. The
-  script at the head of a workflow's thread is not opened for a hit.
+  stays open, the script of a workflow's thread too; a long plan shows whole
+  while there are words in the field.
 
 ## Settings: source control and issues
 

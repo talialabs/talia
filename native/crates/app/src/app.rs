@@ -35,7 +35,7 @@ pub mod drawing;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
-mod fold;
+pub(crate) mod fold;
 pub mod forges;
 pub mod forks;
 pub mod forwards;
