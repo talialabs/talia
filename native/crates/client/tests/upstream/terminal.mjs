@@ -1,6 +1,7 @@
 // Writes expected/terminal.json: what the redesigned web app's own code makes of a selection in a
-// terminal ("Add to chat": the record and the link in the message), and where its search finds a
-// query in a line.
+// terminal ("Add to chat": the record and the link in the message), where its search finds a
+// query in a line, what its package takes for links in a line (the lines of the web app's own tests
+// of that) and where a path of them points.
 // Needs `. scripts/upstream-env.sh`, then `node terminal.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -35,10 +36,18 @@ const QUERIES = [
   "lead", " lead", "x y", "", "é", "(",
 ];
 
+const MORE = [
+  "see https://example.com/a_(b). and http://localhost:3000/x?y=1#z, then src/main.rs:12:5",
+  "  --> crates/client/src/terminal.rs:88:13", "cat ./README.md ../other/file ~/notes.txt /etc/hosts",
+  "[label](https://example.com) (see docs/guide.md)", "open file:///tmp/a%20b.txt:3 now", "no links in these plain words",
+  "線性 https://example.com/線 。 src/線.rs:1", 'File "app/main.py", line 3, in <module>', "**src/a.ts** and *b/c.ts:4*",
+];
+const MORE_PATHS = ["a:3", "./a/b:3:9", "././x", "~/y:2", "/z:1-4", "w", "//host/share", "dir/", "a:0", "file:///tmp/q%23r#L4C2"];
+
 const dir = mkdtempSync(join(tmpdir(), "terminal-"));
 try {
   const tar = join(dir, "source.tar");
-  git("archive", "-o", tar, WEB, "packages/shared/src", "packages/contracts/src");
+  git("archive", "-o", tar, WEB, "packages/shared/src", "packages/contracts/src", "packages/terminal-ghostty/src/links.ts");
   execFileSync("tar", ["-xf", tar, "-C", dir]);
   for (const name of ["shared", "contracts"]) {
     symlinkSync(join(upstream, `packages/${name}/node_modules`), join(dir, `packages/${name}/node_modules`));
@@ -59,6 +68,7 @@ try {
     }
   };
   localise("packages/shared/src");
+  localise("packages/terminal-ghostty/src");
 
   // The web app's own functions, cut out of their files: the files import the whole app.
   const cut = (file, name) => {
@@ -81,6 +91,13 @@ try {
     cut("lib/terminalContext.ts", "formatTerminalContextReference"),
     cut("lib/composerContextRecords.ts", "clampContextText"),
     cut("lib/composerContextRecords.ts", "terminalContextRecord"),
+    'import { joinPath, parseFileUrlHref, resolvePathLinkTarget, splitFilePathPosition } from "./fileLinks.ts";',
+    'import { isAbsolutePath, isNetworkPath, isWindowsAbsolutePath, normalizeFileMetadataPath } from "./path.ts";',
+    'import { safeDecodeURIComponent } from "./markdownLinks.ts";',
+    'const FILESYSTEM_METADATA_PATH_MAX_LENGTH = 4096;',
+    // What the server is asked about, without the asking.
+    'const projectEnvironment = { fileMetadata: ({ input }) => input.path };',
+    cut("hooks/useFileMetadata.ts", "getFileMetadataQueryAtom"),
   ].join("\n"));
   const app = await import(web);
   const search = await import(join(dir, "packages/shared/src/threadSearch.ts"));
@@ -112,6 +129,45 @@ try {
       found.push({ line, query, found: offsets.map((at, i) => [letters(at), letters(at + lengths[i])]) });
     }
   }
+  const links = await import(join(dir, "packages/terminal-ghostty/src/links.ts"));
+  // Every string of the web app's tests of links is a line; so are these.
+  const tests = git("show", `${WEB}:apps/web/src/terminal-links.test.ts`).toString();
+  const literals = tests.match(/\/\/.*$|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/gm)
+    .filter((one) => !one.startsWith("/") && !(one.startsWith("`") && one.includes("${")))
+    .map((one) => Function(`return ${one}`)());
+  const lines = [...new Set([...literals, ...MORE].flatMap((one) => one.split("\n")))]
+    .filter((line) => line.length > 0 && line.length <= 1000);
+  const folders = literals.filter((one) => /^(\/|[A-Za-z]:\\)[^\n:]* [^\n:]*$/.test(one) && !one.includes("(") && one.length < 80);
+  const shaped = (line, link) => {
+    const letters = (units) => Array.from(line.slice(0, units)).length;
+    return {
+      kind: link.kind,
+      text: link.text,
+      start: letters(link.start),
+      end: letters(link.end),
+      ...(link.fallback ? { fallback: { text: link.fallback.text, end: letters(link.fallback.end) } } : {}),
+      ...(link.inner?.length ? { inner: link.inner.map((one) => shaped(line, one)) } : {}),
+    };
+  };
+  const linked = [];
+  const paths = new Set(MORE_PATHS);
+  for (const line of lines) {
+    // A half of a surrogate pair cannot be written down.
+    if (!line.isWellFormed()) continue;
+    const inside = folders.filter((folder) => line.includes(folder.replace(/[\\/]+$/, "")) && line !== folder);
+    for (const folder of [null, ...inside.slice(0, 1)]) {
+      const found = links.extractTerminalLinks(line, folder ?? undefined);
+      for (const link of found) if (link.kind === "path") paths.add(link.text);
+      linked.push({ line, ...(folder ? { folder } : {}), links: found.map((link) => shaped(line, link)) });
+    }
+  }
+  // Every other one from a folder outside a home, with the home named.
+  const targets = [...paths].map((text, at) => {
+    const [cwd, home] = at % 2 ? ["/srv/app", "/var/home"] : ["/home/someone/project", undefined];
+    const target = links.resolveTerminalLinkTarget(text, cwd, "box", home);
+    return { text, cwd, ...(home ? { home } : {}), target, asked: app.getFileMetadataQueryAtom("here", target, cwd) };
+  });
+
   const out = new URL("expected/terminal.json", import.meta.url);
   // Runs of one letter are written as such: two cases are as long as the server takes.
   const short = (_, value) => {
@@ -123,7 +179,10 @@ try {
     }
     return { runs };
   };
-  writeFileSync(out, `${JSON.stringify({ records, found }, short, 1)}\n`);
+  // The many cases of links are one line each.
+  const rows = (cases) => `[\n${cases.map((one) => JSON.stringify(one)).join(",\n")}\n]`;
+  const rest = JSON.stringify({ records, found }, short, 1).slice(0, -2);
+  writeFileSync(out, `${rest},\n "links": ${rows(linked)},\n "targets": ${rows(targets)}\n}\n`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

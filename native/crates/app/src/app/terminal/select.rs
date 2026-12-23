@@ -2,7 +2,7 @@
 //! chat" (`ThreadTerminalDrawer.tsx`).
 
 use rune::{PointerPress, TextEdit};
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native_client::terminal::{Match, context};
 
 use super::Id;
@@ -273,6 +273,21 @@ impl Main {
         self.insert_reference(&link, &label);
         self.with_term(terminal, |term| term.vt.clear_selection());
         true
+    }
+
+    /// The `context` of a message with these words: the comments on a diff and the terminal's
+    /// lines that they link to.
+    pub(crate) fn message_context(&self, thread: &str, words: &str) -> Option<Value> {
+        let comments = self.review_context(thread, words);
+        let lines = self.context_records(words);
+        if lines.is_empty() {
+            return comments;
+        }
+        let mut context = comments.unwrap_or_else(|| json!({"version": 1, "records": []}));
+        if let Some(records) = context["records"].as_array_mut() {
+            records.extend(lines);
+        }
+        Some(context)
     }
 
     /// The records of what `words` has a link to, to go with them.

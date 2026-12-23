@@ -9,6 +9,7 @@ use rune::{ElementInfo, Env, Key, KeyEvent, Mods, QuitReason, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::commands::{self, Delivery};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server, call};
@@ -119,6 +120,7 @@ impl Day {
                 self.screen()
             );
             self.runtime.frame(FRAME);
+            crate::still::watch(&self.runtime);
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -308,6 +310,19 @@ impl Day {
             .join(".local/share/talia-desktop")
     }
 
+    /// The copies of the thread list, which are written half a second after it changes.
+    fn kept_list(&self) -> String {
+        let mut text = String::new();
+        let servers = std::fs::read_dir(self.disk().join("servers"));
+        for server in servers.into_iter().flatten().flatten() {
+            let copies = std::fs::read_dir(server.path());
+            for copy in copies.into_iter().flatten().flatten() {
+                text += &std::fs::read_to_string(copy.path().join("list.json")).unwrap_or_default();
+            }
+        }
+        text
+    }
+
     /// Every draft file, one after another.
     fn saved(&self) -> String {
         let mut text = String::new();
@@ -480,10 +495,21 @@ fn the_server_restarts_in_the_middle_of_an_answer() {
     let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
     day.pair();
     day.say("stream Half of it| and the rest.");
-    day.sees("Half of it");
+    // The answer, and not the message that asks for it: a message whose turn has not begun is held
+    // by the server that comes back, as upstream's does.
+    let answered = |day: &Day| {
+        { day.runtime.elements().into_iter() }
+            .filter_map(|element| element.text)
+            .any(|text| text.trim_start().starts_with("Half of it"))
+    };
+    day.until("the first half", answered);
     day.restart();
+    day.until("the connection", |day| {
+        let main = day.runtime.state.main().expect("the main screen");
+        matches!(main.view.connection, Connection::Connected { .. })
+    });
     day.rests();
-    assert!(day.reads("Half of it"), "{}", day.screen());
+    assert!(answered(&day), "{}", day.screen());
     day.say("Are you back?");
     day.sees("You said: Are you back?");
     day.rests();
@@ -911,24 +937,39 @@ fn a_launch_that_was_not_answered_is_neither_lost_nor_started_twice_nor_sent_by_
         day.press("button", "New thread");
         day.press("textbox", "Message");
         day.until("the models", |day| day.shows("button", "Model:"));
+        // Without a server the app has its own copy of the list to show, once that is written.
+        day.until("the list on disk", |day| {
+            day.kept_list().contains("First thread")
+        });
         day.server.as_ref().expect("a server").freeze();
         enter(&mut day.runtime, "count the buoys");
         day.until("the request on disk", |day| {
             day.saved()
                 .contains("\"asked\":{\"text\":\"count the buoys\"")
         });
+        if reaches {
+            // The disk can have the request before the socket does.
+            day.linger(Duration::from_secs(1));
+        }
         let folder = day.dies();
         if reaches {
-            day.server.as_ref().expect("a server").go_on();
+            let server = day.server.as_ref().expect("a server");
+            server.go_on();
             // It reads what was sent to it and starts the thread.
             day.linger(Duration::from_secs(2));
-        } else {
-            day.restart();
-        }
-        day.runtime = opened_in(&folder);
-        if reaches {
+            day.runtime = opened_in(&folder);
             day.until("the thread", |day| day.rows(title) == 1);
         } else {
+            // With the server away the words are there, and cannot be sent yet.
+            let server = day.server.take().expect("a server");
+            let port = server.port();
+            day.tokio.block_on(server.kill());
+            day.runtime = opened_in(&folder);
+            day.until("the copy of the list", |day| day.rows("First thread") == 1);
+            day.press("button", "New thread");
+            day.sees("count the buoys");
+            day.sees("Waiting for the server to say whether this was started.");
+            day.server = Some(day.tokio.block_on(Server::start(&day.home, port)));
             day.sees("Not sent. talia was closed before the server answered.");
             day.linger(Duration::from_secs(1));
             assert_eq!(day.rows(title), 0, "{}", day.screen());
@@ -975,7 +1016,11 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     day.restart();
     day.open("First thread");
     day.until("the message", |day| day.written() == "ring the bell");
-    day.sees("Not sent. talia was closed before the server answered.");
+    // The server may have had it.
+    day.sees(
+        "It is not known whether the message was sent. talia was closed before the server \
+         answered. Look at the thread before you send it again.",
+    );
     day.press("button", "New thread");
     day.until("the new thread's draft", |day| {
         day.written() == "count the boats"

@@ -427,7 +427,9 @@ fn a_selection_goes_into_the_message_with_its_record() {
             _ => None,
         })
         .expect("the message is sent");
-    assert_eq!(sent.records.len(), 1, "{}", sent.text);
+    let context = sent.context.expect("a context");
+    let records = context["records"].as_array().expect("records");
+    assert_eq!(records.len(), 1, "{}", sent.text);
 }
 
 #[test]
@@ -582,6 +584,7 @@ fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) ->
     while !done(runtime) {
         assert!(start.elapsed() < PATIENCE, "{what} did not happen");
         runtime.frame(FRAME);
+        crate::still::watch(runtime);
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -664,6 +667,7 @@ impl Real {
                 self.shown()
             );
             self.runtime.frame(FRAME);
+            crate::still::watch(&self.runtime);
             std::thread::sleep(Duration::from_millis(5));
         }
     }

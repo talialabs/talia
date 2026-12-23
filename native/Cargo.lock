@@ -1416,6 +1416,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "regex"
+version = "1.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
 name = "regex-automata"
 version = "0.4.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2659,11 +2671,13 @@ dependencies = [
  "icu_properties",
  "jiff",
  "rcgen",
+ "regex",
  "regress",
  "ring",
  "rune-markdown",
  "rustls",
  "rustls-platform-verifier",
+ "security-framework",
  "serde",
  "serde_json",
  "talia-contracts-rpc",
@@ -2700,6 +2714,7 @@ dependencies = [
  "getrandom 0.4.4",
  "icu_collator",
  "jiff",
+ "rustix",
  "serde",
  "sha2",
  "talia-json",

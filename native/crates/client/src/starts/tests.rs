@@ -131,7 +131,7 @@ fn a_launch_works_in_the_folder_the_web_apps_would() {
                 access: "full-access".into(),
                 workspace,
                 files: Vec::new(),
-                records: Vec::new(),
+                context: None,
             };
             launch.payload("c", "Light the lamp", json!([]))["workspaceStrategy"].clone()
         });

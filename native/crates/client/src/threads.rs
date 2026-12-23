@@ -285,8 +285,8 @@ pub struct Launch {
     pub workspace: Workspace,
     /// Files that are not pictures, which the server has by now.
     pub files: Vec<File>,
-    /// The records of what the words have a link to.
-    pub records: Vec<Value>,
+    /// The records that the words point at with their links.
+    pub context: Option<Value>,
 }
 
 impl Launch {
@@ -311,8 +311,8 @@ impl Launch {
                 "attachments": files::with(attachments, &self.files),
             },
         });
-        if !self.records.is_empty() {
-            payload["initialMessage"]["context"] = crate::send::context(&self.records);
+        if let Some(context) = &self.context {
+            payload["initialMessage"]["context"] = context.clone();
         }
         payload
     }
@@ -494,7 +494,7 @@ mod tests {
                 from_origin: true,
             },
             files: Vec::new(),
-            records: Vec::new(),
+            context: None,
         };
         let payload = launch.payload("command:1", "Fix the lamp", json!([]));
         assert_eq!(

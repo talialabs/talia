@@ -16,8 +16,6 @@ futures-util.workspace = true
 http-body-util.workspace = true
 hmac.workspace = true
 hyper.workspace = true
-hyper-rustls.workspace = true
-hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 indexmap.workspace = true
 process-wrap.workspace = true
 psl.workspace = true
@@ -36,6 +34,7 @@ talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
@@ -46,6 +45,7 @@ talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 talia-timeline = { path = "../talia-timeline" }
+talia-tls = { path = "../talia-tls" }
 talia-web = { path = "../talia-web" }
 talia-widgets = { path = "../talia-widgets" }
 thiserror.workspace = true

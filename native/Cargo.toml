@@ -27,6 +27,8 @@ ring = "0.17"
 # compiler that links, on macOS and on Linux.
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
+# The Keychain of a Mac. Already compiled there for the certificates.
+security-framework = "3"
 rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 base64 = "0.22.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
@@ -40,6 +42,7 @@ talia-prims = { path = "../crates/talia-prims" }
 hyper = { version = "1.13.1", features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 jiff = "1.1.0"
+regex = "1.13"
 # Rune is a pre-release and changes its interface without notice: all of its crates are pinned to one
 # commit. No default features: they add video players, spelling dictionaries and image formats that
 # this app does not use, and each of them is compiled. `audio-decode` (which brings Rune's media
