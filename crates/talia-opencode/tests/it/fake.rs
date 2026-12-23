@@ -317,6 +317,7 @@ pub async fn open_session(
         continuations,
         background_compaction: Arc::new(move || read.load(Ordering::Relaxed)),
         scopes: Default::default(),
+        snapshots: talia_app::Want::absent(),
     });
     let config = json!({"driver": "opencode", "config": {"serverUrl": url}});
     let adapter = factory.adapter(&from(json!("opencode")), &config).unwrap();

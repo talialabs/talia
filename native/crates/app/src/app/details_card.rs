@@ -278,6 +278,12 @@ impl Main {
         };
     }
 
+    /// The server has said what this session may do, and changing threads is not part of it.
+    #[must_use]
+    pub fn session_denies_operate(&self) -> bool {
+        self.details_card.session.is_some() && !self.may_operate()
+    }
+
     /// The session may run and pause them.
     #[must_use]
     pub fn may_operate(&self) -> bool {

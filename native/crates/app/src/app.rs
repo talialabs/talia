@@ -32,10 +32,11 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+pub mod favicons;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
-mod fold;
+pub(crate) mod fold;
 pub mod forges;
 pub mod forks;
 pub mod forwards;
@@ -93,6 +94,7 @@ pub mod right;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
 pub mod settings;
@@ -175,8 +177,12 @@ const LOAD: WakeKey = WakeKey::new(94);
 const ADVANCE_AFTER: Millis = 200;
 
 pub struct App {
+    /// The icons of projects, which the looks draw.
+    pub(crate) icons: favicons::Icons,
     pub screen: Screen,
     pub looks: [Look; 2],
+    /// The theme that is being made or changed; the app wears it meanwhile.
+    pub theme_editor: Option<appearance::Editor>,
     /// Light or dark; none follows the system.
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
@@ -235,6 +241,8 @@ pub struct App {
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
     pub(crate) dragging: drag::State,
+    /// Projects being added to another machine, which spans two servers.
+    pub second: second_machine::State,
     /// New threads spread by load.
     spread: spread::State,
     pub ssh: ssh::State,
@@ -544,6 +552,7 @@ impl Pairing {
 impl App {
     #[must_use]
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
+        let icons = favicons::Icons::kept_in(store.icons_file());
         Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
@@ -557,7 +566,9 @@ impl App {
             microphone: None,
             microphones: None,
             speaker: None,
-            looks: Look::both(&store.device()),
+            looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
+            icons,
+            theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             no_diff: rune_kit::diff::DiffState::default(),
@@ -581,6 +592,7 @@ impl App {
             away: false,
             network: None,
             dragging: drag::State::default(),
+            second: second_machine::State::default(),
         }
     }
 
@@ -592,7 +604,14 @@ impl App {
 
     /// The colours anew, after a choice of this device.
     pub(crate) fn restyle(&mut self, device: &Device) {
-        self.looks = Look::both(device);
+        let looks = match &self.theme_editor {
+            Some(editor) => {
+                let (colors, only) = editor.preview();
+                Look::preview(device, colors, only)
+            }
+            None => Look::both(device),
+        };
+        self.looks = looks.map(|look| look.with_icons(&self.icons));
     }
 
     #[must_use]
@@ -840,6 +859,7 @@ impl App {
                 .chain(main.turn_stop_due(self.now))
                 .chain(background)
                 .chain(main.workflows_changes_at(self.now))
+                .chain(main.subagents_change_at(self.now))
                 .min()
         });
         let pages = main.of_all_panes(|main| main.browser_due());
@@ -852,6 +872,7 @@ impl App {
             .chain(main.side_advance_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
+            .chain(main.icons_due())
             .chain(note)
             .chain(main.access_changes_at(self.now))
             .min()
@@ -992,6 +1013,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
+    app.icons.set_waker(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -1012,6 +1034,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
     changed |= app.hear_parked();
+    changed |= app.icons_tick(app.time());
     app.sync_forwards();
     changed |= app.math.changed();
     changed |= app.hear_here();
@@ -1027,6 +1050,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();
+    changed |= app.relay_adoptions();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();
@@ -1170,6 +1194,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= app.step_adding();
+    if let Some(due) = app.adding_due() {
+        tx.wake_at_unix_key(second_machine::WAKE, due);
+    }
     changed |= updates::tick(app, now, tx);
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
@@ -1320,6 +1348,9 @@ impl Main {
     fn window_is(&mut self, focused: bool, now: Millis) {
         self.set_viewing(focused);
         self.notices_focus(focused, now);
+        if !focused {
+            self.dictation_unheld(now);
+        }
     }
 
     pub fn act(&mut self, action: Action) {
@@ -1435,6 +1466,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.handoff.connections += 1;
         }
         self.forget_started();
         self.bring_back_waiting();
@@ -1468,6 +1500,7 @@ impl Main {
         self.each_pane(|main| {
             main.name_relatives();
             main.load_card_pull();
+            main.see_workflow_rows();
         });
         self.every_pane(Self::follow_checkout);
         self.close_gone_tabs(&before);

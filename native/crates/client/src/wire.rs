@@ -166,6 +166,8 @@ pub struct Thread {
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
     pub latest_run_completed_at: Option<String>,
+    /// `{role, text, …}` of the newest message a reader sees.
+    pub latest_visible_message: Value,
     /// The issues it is linked to.
     pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,
@@ -674,6 +676,8 @@ pub struct TurnItem {
     // A thread the agent asks to move (`handoff_request`).
     pub handoff_status: Option<String>,
     pub accepted_label: Option<String>,
+    #[serde(default)]
+    pub continuation_prompt: Value,
     pub environment_id: Option<String>,
     pub project_id: Option<String>,
 

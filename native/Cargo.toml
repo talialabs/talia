@@ -73,6 +73,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "desktop-shell",
     "embedded-fonts",
     "gif",
+    # Most sites' and many projects' favicons.
+    "ico",
     "icons",
     "jpeg",
     "jpeg-encode",

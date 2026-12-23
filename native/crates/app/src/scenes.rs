@@ -43,6 +43,7 @@ use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
 use crate::events_scenes;
+use crate::favicons_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
@@ -341,6 +342,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
+    ("site-icons", |app| favicons_scenes::sites(app, false)),
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-pull", |app| links_scenes::pull(app, false)),
@@ -509,6 +511,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("handoff-card-projects", |app| {
         handoff_request_scenes::projects(app, false)
     }),
+    ("handoff-card-named", |app| {
+        handoff_request_scenes::named(app, false)
+    }),
     ("link", |app| link_scenes::asked(app, false)),
     ("link-dialog", |app| link_scenes::dialog(app, false)),
     ("link-dialog-dark", |app| link_scenes::dialog(app, true)),
@@ -667,6 +672,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagent-panel", |app| subagent_scenes::panel(app, false)),
     ("subagent-panel-dark", |app| {
         subagent_scenes::panel(app, true)
+    }),
+    ("subagent-panel-workflow", |app| {
+        subagent_scenes::panel_workflow(app, false)
+    }),
+    ("subagent-panel-workflow-dark", |app| {
+        subagent_scenes::panel_workflow(app, true)
     }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {

@@ -594,6 +594,8 @@ impl<'a> Keys<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Told {
     Unpin,
+    Unsettle,
+    Unsnooze,
     Settle,
     Pin(Option<String>),
     PinnedKey(String),
@@ -609,6 +611,8 @@ pub struct Drop {
     pub section: Section,
     pub group: Option<String>,
     pub steps: Vec<(String, Told)>,
+    /// The Pinned and then the Active rows as the drop leaves them.
+    pub order: Vec<String>,
 }
 
 /// The drop of the row or heading `dragged` over the entry `over` (`planDrop`). `members` are a
@@ -662,6 +666,7 @@ pub fn drop(world: &World, dragged: &str, over: &str, now: Millis) -> Option<Dro
             section: target.section,
             group: Some(group.clone()),
             steps: writes.map(key_step).collect(),
+            order: [target.pinned, target.active].concat(),
         });
     }
     let row = world.rows.get(dragged)?;
@@ -720,8 +725,16 @@ pub fn drop(world: &World, dragged: &str, over: &str, now: Millis) -> Option<Dro
                 steps.push((name, Told::Pin(key)));
                 steps.extend(writes.into_iter().map(key_step));
             } else {
-                if !pinned && row.pinned {
-                    steps.push((name, Told::Unpin));
+                if !pinned {
+                    if row.pinned {
+                        steps.push((name.clone(), Told::Unpin));
+                    }
+                    if row.settled {
+                        steps.push((name.clone(), Told::Unsettle));
+                    }
+                    if source == Section::Snoozed {
+                        steps.push((name, Told::Unsnooze));
+                    }
                 }
                 steps.extend(writes.into_iter().map(key_step));
             }
@@ -737,6 +750,7 @@ pub fn drop(world: &World, dragged: &str, over: &str, now: Millis) -> Option<Dro
         section: target.section,
         group: target.group,
         steps,
+        order: [target.pinned, target.active].concat(),
     })
 }
 
@@ -749,7 +763,7 @@ fn moves(source: Section, target: &Target, order: &[String], current: &[String])
         || target.section == Section::Settled
 }
 
-/// A row of the Pinned or the Active list as the screen shows it.
+/// A row of the list, or of a shelf under it, as the screen shows it.
 #[derive(Clone, Copy, Debug)]
 pub struct Shown<'a> {
     pub placed: Placed<'a>,
@@ -764,19 +778,17 @@ pub fn row_name(server: &str, thread: &str) -> String {
     format!("{server}:{thread}")
 }
 
+/// What a marker goes by.
+#[must_use]
+pub fn marker_name(marker: Marker) -> String {
+    format!("marker {marker:?}")
+}
+
 /// What a heading goes by.
 #[must_use]
 pub fn heading_name(pinned: bool, group: &str) -> String {
     let part = if pinned { "pinned" } else { "active" };
     format!("heading {part} {group}")
-}
-
-fn part_of(pinned: bool) -> Section {
-    if pinned {
-        Section::Pinned
-    } else {
-        Section::Active
-    }
 }
 
 /// A row's group, where its server has groups on.
@@ -788,8 +800,8 @@ fn group_in<'a>(grouping: &HashSet<&str>) -> impl Fn(&Placed<'a>) -> Option<&'a 
     }
 }
 
-/// The list to drag in. `shown` are its pinned and active rows in order, `every` all rows of
-/// every server. `closed` says whether a heading is closed, `open` whether a row is the open
+/// The list to drag in. `shown` are its rows from the top, those of the shelves among them,
+/// `every` all rows of every server. `closed` says whether a heading is closed, `open` whether a row is the open
 /// thread's, `grouping` and `writable` whether a server has groups on and can be told now.
 #[must_use]
 pub fn world(
@@ -821,7 +833,7 @@ pub fn world(
     }
     // What the Active threads are sorted by, the keys of groups' members among them.
     let active: Vec<Placed<'_>> = { shown.iter() }
-        .filter(|it| !it.pinned)
+        .filter(|it| !it.pinned && it.placed.row.section == Lists::Active)
         .map(|it| it.placed)
         .collect();
     let context: Vec<Placed<'_>> = (every.iter())
@@ -840,20 +852,46 @@ pub fn world(
             row.active_key = Some(key);
         }
     }
-    world.items.push(Item::Marker {
-        id: "marker pinned".to_owned(),
-        marker: Marker::PinnedHeader,
-    });
-    for pinned in [true, false] {
-        if !pinned {
-            world.items.push(Item::Marker {
-                id: "marker divider".to_owned(),
-                marker: Marker::PinnedDivider,
-            });
+    let marker = |marker: Marker| Item::Marker {
+        id: marker_name(marker),
+        marker,
+    };
+    let lists = |it: &Shown<'_>| match it.placed.row.section {
+        _ if it.pinned => Section::Pinned,
+        Lists::Working => Section::Working,
+        Lists::Snoozed => Section::Snoozed,
+        Lists::Settled => Section::Settled,
+        _ => Section::Active,
+    };
+    for section in [
+        Section::Pinned,
+        Section::Active,
+        Section::Working,
+        Section::Snoozed,
+        Section::Settled,
+    ] {
+        let mut here = shown.iter().filter(|it| lists(it) == section).peekable();
+        match section {
+            Section::Pinned => world.items.push(marker(Marker::PinnedHeader)),
+            Section::Active => {
+                world.items.push(marker(Marker::PinnedDivider));
+                world.items.push(marker(Marker::ActivePlaceholder));
+            }
+            Section::Working if here.peek().is_some() => {
+                world.items.push(marker(Marker::WorkingHeader));
+            }
+            Section::Snoozed if here.peek().is_some() => {
+                world.items.push(marker(Marker::SnoozedHeader));
+            }
+            // The web app has its place also where nothing is settled.
+            Section::Settled => {
+                world.items.push(marker(Marker::SettledHeader));
+                world.items.push(marker(Marker::SettledPlaceholder));
+            }
+            _ => {}
         }
-        let section = part_of(pinned);
         let mut headed = HashSet::new();
-        for it in shown.iter().filter(|it| it.pinned == pinned) {
+        for it in here {
             let name = row_name(it.placed.server, &it.placed.row.id);
             let group = it.group.map(str::to_owned);
             let shut = it.group.is_some_and(|group| closed(section, group));
@@ -861,7 +899,11 @@ pub fn world(
                 && headed.insert(group)
             {
                 world.items.push(Item::Heading {
-                    id: heading_name(pinned, group),
+                    id: match section {
+                        Section::Pinned => heading_name(true, group),
+                        Section::Active => heading_name(false, group),
+                        _ => format!("heading {section:?} {group}"),
+                    },
                     section,
                     group: group.to_owned(),
                     closed: shut,
@@ -870,10 +912,10 @@ pub fn world(
             if let Some(row) = world.rows.get_mut(&name) {
                 row.listed = Some(section);
             }
-            if pinned {
-                world.pinned.push(name.clone());
-            } else {
-                world.active.push(name.clone());
+            match section {
+                Section::Pinned => world.pinned.push(name.clone()),
+                Section::Active => world.active.push(name.clone()),
+                _ => {}
             }
             world.items.push(Item::Thread {
                 id: name,
@@ -910,6 +952,8 @@ pub fn steps(drop: &Drop, every: &[(&str, &[Arc<ThreadRow>])]) -> Vec<order::Ste
         let &(server, row) = rows.get(name)?;
         let told = match told {
             Told::Unpin => order::Told::Unpin,
+            Told::Unsettle => order::Told::Unsettle,
+            Told::Unsnooze => order::Told::Unsnooze,
             Told::Pin(Some(key)) => order::Told::Pin(key.clone()),
             Told::Pin(None) => order::Told::PinTop,
             Told::PinnedKey(key) => order::Told::PinnedKey(key.clone()),
@@ -918,8 +962,7 @@ pub fn steps(drop: &Drop, every: &[(&str, &[Arc<ThreadRow>])]) -> Vec<order::Ste
                 to.as_deref().and_then(|id| group_named(every, id)),
                 row.group.as_deref().map(|member| member.group.clone()),
             ))),
-            // The list drags nothing to the settled threads.
-            Told::Settle => return None,
+            Told::Settle => order::Told::Settle,
         };
         Some(order::Step {
             server: server.to_owned(),
@@ -938,6 +981,9 @@ struct Change {
     /// The key it had, the one it gets, and when its old one was written.
     active_key: Option<(Option<String>, String, Option<Millis>)>,
     group: Option<(Option<String>, Option<Group>)>,
+    /// It goes to the settled threads, or comes from them.
+    settled: Option<bool>,
+    wakes: bool,
 }
 
 /// A drop among headings the servers have not caught up with: the rows are shown as it leaves
@@ -945,6 +991,7 @@ struct Change {
 #[derive(Clone, Debug)]
 pub struct Pending {
     changes: HashMap<(String, String), Change>,
+    order: Vec<String>,
     at: Millis,
 }
 
@@ -954,7 +1001,12 @@ fn group_id(row: &ThreadRow) -> Option<&str> {
 
 impl Pending {
     #[must_use]
-    pub fn new(steps: &[order::Step], every: &[(&str, &[Arc<ThreadRow>])], at: Millis) -> Self {
+    pub fn new(
+        steps: &[order::Step],
+        order: Vec<String>,
+        every: &[(&str, &[Arc<ThreadRow>])],
+        at: Millis,
+    ) -> Self {
         let mut changes: HashMap<(String, String), Change> = HashMap::new();
         for step in steps {
             let row = find(every, &step.server, &step.thread);
@@ -964,6 +1016,9 @@ impl Pending {
             let had_pin = || row.and_then(|row| row.pin_key.clone());
             match &step.told {
                 order::Told::Unpin => change.pinned = Some(false),
+                order::Told::Settle => change.settled = Some(true),
+                order::Told::Unsettle => change.settled = Some(false),
+                order::Told::Unsnooze => change.wakes = true,
                 order::Told::PinTop => change.pinned = Some(true),
                 order::Told::Pin(key) => {
                     change.pinned = Some(true);
@@ -982,10 +1037,10 @@ impl Pending {
                 }
             }
         }
-        Self { changes, at }
+        Self { changes, order, at }
     }
 
-    /// Shows each row as it is to be. The list is put in order afterwards.
+    /// Shows each row as it is to be, in the part and at the place the drop gives it.
     pub fn apply(&self, listed: &mut [(Arc<str>, Arc<ThreadRow>)]) {
         for (server, row) in listed.iter_mut() {
             let name = (server.to_string(), row.id.clone());
@@ -993,6 +1048,18 @@ impl Pending {
                 continue;
             };
             let row = Arc::make_mut(row);
+            // What is dragged out of a shelf is in the list; what is settled leaves it.
+            row.section = match change.settled {
+                Some(true) => Lists::Settled,
+                _ => Lists::Active,
+            };
+            if let Some(settled) = change.settled {
+                row.settled = settled;
+                row.pinned &= !settled;
+            }
+            if change.wakes || change.settled == Some(true) || change.pinned == Some(true) {
+                row.snooze = None;
+            }
             if let Some(pinned) = change.pinned {
                 row.pinned = pinned;
             }
@@ -1017,6 +1084,13 @@ impl Pending {
                 }
             }
         }
+        let places: HashMap<&str, usize> = (self.order.iter().enumerate())
+            .map(|(at, name)| (name.as_str(), at))
+            .collect();
+        listed.sort_by_cached_key(|(server, row)| {
+            let place = places.get(row_name(server, &row.id).as_str());
+            (row.section != Lists::Active, place.copied())
+        });
     }
 
     /// Whether the servers' rows say enough to be shown as they are: all has landed, or another's
@@ -1028,6 +1102,11 @@ impl Pending {
             let Some(row) = find(every, server, thread) else {
                 return true;
             };
+            if change.settled.is_some_and(|settled| row.settled != settled)
+                || (change.wakes && row.snooze.is_some())
+            {
+                landed = false;
+            }
             if change.pinned.is_some_and(|pinned| row.pinned != pinned) {
                 landed = false;
             }

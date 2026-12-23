@@ -22,6 +22,41 @@ impl Main {
         self.save_upkeep(settings::patch("keepAwakeWhileAgentsWork", on.into()));
     }
 
+    /// `autoUpdateProviders`, off unless the server says otherwise.
+    #[must_use]
+    pub fn auto_updates_providers(&self) -> bool {
+        self.upkeep_settings()["autoUpdateProviders"] == true
+    }
+
+    pub fn set_auto_updates_providers(&mut self, on: bool) {
+        if self.may_manage_providers() {
+            self.save_upkeep(settings::patch("autoUpdateProviders", on.into()));
+        }
+    }
+
+    /// Whether the health check's interval is another than its profile's.
+    #[must_use]
+    pub fn health_interval_changed(&self) -> bool {
+        let health = Interval::ProviderHealth;
+        let profiles = background::default_seconds(&self.upkeep_settings(), health);
+        self.background_activity().seconds(health) != profiles
+    }
+
+    pub fn reset_provider_health_interval(&mut self) {
+        if !self.may_write_settings() {
+            return;
+        }
+        let health = Interval::ProviderHealth;
+        self.upkeep.drafts[Field::Interval(health).at()].typed = false;
+        let payload = background::reset_interval(&self.upkeep_settings(), health);
+        self.save_upkeep(payload);
+    }
+
+    /// A typed interval of the health check is sent when its page goes without a click.
+    pub(in super::super) fn commit_health_interval(&mut self) {
+        self.upkeep_commit(Field::Interval(Interval::ProviderHealth));
+    }
+
     pub fn choose_background_profile(&mut self, profile: Profile) {
         self.save_upkeep(background::choose(profile));
     }
