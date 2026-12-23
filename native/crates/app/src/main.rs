@@ -4,6 +4,11 @@
 use talia_native::app::updater;
 
 fn main() -> std::process::ExitCode {
+    // The process that reads a PDF for the running app: only as the whole command line.
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|first| first == "--pdf-worker") && args.next().is_none() {
+        return talia_native::pdf::worker::run();
+    }
     let installed = updater::installed();
     if let Some(code) = updater::no_app(installed.as_ref()) {
         return code;

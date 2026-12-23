@@ -113,10 +113,11 @@ impl Main {
         self.code_blocks.version += 1;
     }
 
-    /// The setting "Word wrap" is now `on`, for code blocks and for the diff panel.
+    /// The setting "Word wrap" is now `on`, for code blocks, the diff panel and files.
     pub fn apply_word_wrap(&mut self, on: bool) {
         self.code_blocks.run_on = !on;
         self.code_blocks.version += 1;
+        self.browse.file.unwrapped = !on;
         if self.changes.unwrapped == on {
             self.toggle_wrap();
         }

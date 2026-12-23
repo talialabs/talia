@@ -17,6 +17,7 @@ workspace = true
 testing = []
 
 [dependencies]
+socket2.workspace = true
 rusty_h264-common.workspace = true
 rusty_h264-decoder.workspace = true
 alacritty_terminal.workspace = true
@@ -34,7 +35,6 @@ regex.workspace = true
 regress.workspace = true
 ring.workspace = true
 rune-markdown.workspace = true
-rustix.workspace = true
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
 serde.workspace = true
@@ -47,6 +47,9 @@ tokio.workspace = true
 tokio-rustls.workspace = true
 tokio-tungstenite.workspace = true
 url.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework.workspace = true

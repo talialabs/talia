@@ -1341,6 +1341,12 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
 async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
+        Source::Reach => {
+            if !keys.reachable().await {
+                return Err(calls::not_reached("The server cannot be reached now."));
+            }
+            Arc::default()
+        }
         // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
         Source::Web(address) => match http::foreign(&address, keys.trust()).await {
             Ok(bytes) => bytes.into(),
@@ -1360,7 +1366,7 @@ async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Ref
             match http::file(keys, &path).await {
                 Ok(bytes) => bytes.into(),
                 // Only the server's "no" is one; everything else can be tried again.
-                Err(error @ HttpError::SignInRefused) => {
+                Err(error @ (HttpError::SignInRefused | HttpError::Forbidden)) => {
                     return Err(Refusal {
                         tag: String::new(),
                         text: error.to_string(),

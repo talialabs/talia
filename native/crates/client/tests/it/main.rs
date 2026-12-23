@@ -12,6 +12,7 @@ mod merged;
 mod order;
 mod returns;
 mod spread;
+mod ssh;
 mod thread_groups;
 mod tls;
 mod updater;

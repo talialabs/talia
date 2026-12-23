@@ -1,5 +1,5 @@
 //! `sourceControl.publishRepository`: a local project becomes a repository on
-//! GitHub or GitLab, added as a remote and pushed (upstream
+//! GitHub, GitLab, Forgejo or Bitbucket, added as a remote and pushed (upstream
 //! `SourceControlRepositoryService.publishRepository` and those providers'
 //! `createRepository`).
 
@@ -10,8 +10,10 @@ use serde_json::{Value, json};
 use talia_git::{Error as GitError, GitFailureReason, Invoke, LocalStatusOptions};
 
 use crate::clone::{Failure, Repositories, refused};
+use crate::forgejo::Unpublished;
 use crate::github::{Context, RestRequest};
 use crate::gitlab::Unmade;
+use crate::hosted::bitbucket_slug;
 use crate::remote;
 use crate::repository;
 
@@ -23,6 +25,9 @@ const UNNAMED: &str = "Which GitLab this would be published to could not be told
      created. Create the project on the one you mean, then add it as a remote.";
 const UNSHOWN: &str = "Which GitLab you meant could not be told, so nothing was created. Use \
      Publish repository in the Git menu, which names the host.";
+const ELSEWHERE: &str = "Which Forgejo or Gitea server you meant could not be told, so nothing \
+     was created. Enter the repository's full server URL.";
+const UNLOCATED: &str = "Bitbucket repositories must be specified as workspace/repository.";
 const NOT_BUILT: &str = "Publishing to this provider is not built yet. Create the repository on \
      it, then add it as a remote.";
 
@@ -57,6 +62,8 @@ impl Repositories {
                 self.create_project(cwd, &host, text("repository"), text("visibility"))
                     .await
             }
+            "forgejo" => self.create_on_forge(cwd, text("repository"), private).await,
+            "bitbucket" => self.create_on_bitbucket(text("repository"), private).await,
             _ => return Err(failed(NOT_BUILT)),
         };
         let created = created.map_err(|detail| failed(&detail))?;
@@ -75,7 +82,15 @@ impl Repositories {
                 &remote::normalize_url,
             )
             .await
-            .map_err(|_| failed(UNFINISHED))?;
+            // Upstream says only that it could not finish, and publishing
+            // again would find the name taken.
+            .map_err(|_| {
+                failed(&format!(
+                    "The repository was made at {}, but it could not be added as a remote here. \
+                     Add it with `git remote add`; publishing again would find the name taken.",
+                    created.url
+                ))
+            })?;
         let repository = json!({
             "provider": provider,
             "nameWithOwner": created.name_with_owner,
@@ -198,6 +213,49 @@ impl Repositories {
             name_with_owner,
             url: urls.https,
             ssh_url: urls.ssh,
+        })
+    }
+
+    /// Forgejo's `createRepository`. An error is what the reader is told.
+    async fn create_on_forge(
+        &self,
+        cwd: &Path,
+        asked: &str,
+        private: bool,
+    ) -> Result<Created, String> {
+        let hosted = self.hosted.as_ref().ok_or_else(|| UNFINISHED.to_owned())?;
+        let cwd = cwd.to_string_lossy();
+        let made = hosted.create_on_forgejo(&self.cwd, &cwd, asked, private);
+        let urls = made.await.map_err(|why| match why {
+            Unpublished::Refused => UNFINISHED.to_owned(),
+            Unpublished::Elsewhere => ELSEWHERE.to_owned(),
+            Unpublished::Unsure(host) => format!(
+                "Forgejo gave no clear answer. The repository may already have been made on \
+                 {host}; look there before trying again."
+            ),
+        })?;
+        Ok(Created {
+            name_with_owner: urls.name_with_owner,
+            url: urls.url,
+            ssh_url: urls.ssh_url,
+        })
+    }
+
+    /// Bitbucket's `createRepository`. An error is what the reader is told.
+    async fn create_on_bitbucket(&self, asked: &str, private: bool) -> Result<Created, String> {
+        let hosted = self.hosted.as_ref().ok_or_else(|| UNFINISHED.to_owned())?;
+        let (workspace, name) = bitbucket_slug(asked).ok_or_else(|| UNLOCATED.to_owned())?;
+        let made = hosted.create_on_bitbucket(workspace, name, private);
+        let urls = made.await.map_err(|why| match why {
+            Unmade::Refused => UNFINISHED.to_owned(),
+            Unmade::Unsure => "Bitbucket gave no clear answer. The repository may already have \
+                 been made; look there before trying again."
+                .to_owned(),
+        })?;
+        Ok(Created {
+            name_with_owner: urls.name_with_owner,
+            url: urls.url,
+            ssh_url: urls.ssh_url,
         })
     }
 

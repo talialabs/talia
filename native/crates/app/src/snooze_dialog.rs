@@ -1,5 +1,4 @@
-//! The dialog of "Custom…" in a thread's snooze times (`CustomSnoozeDialog`). Its link to the
-//! settings of the listed times is left out: there is no such page here.
+//! The dialog of "Custom…" in a thread's snooze times (`CustomSnoozeDialog`).
 
 use std::sync::Arc;
 
@@ -10,6 +9,7 @@ use talia_native_client::threads::snooze;
 use crate::app::threads::snooze_form::{Field, Form};
 use crate::app::{App, Main};
 use crate::composer;
+use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 
 fn submit(server: &Arc<str>) -> impl Fn(&mut App, &mut Tx) + 'static {
@@ -57,6 +57,7 @@ fn input(look: &Look, server: &Arc<str>, form: &Form, field: Field) -> El {
 
 pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     crate::thread_menu_view::dialog(app, main, dark, layer);
+    let shown = main;
     // The form is of the server whose thread it snoozes, shown or not.
     let Some((server, main)) = app.screen_with(main, |screen| screen.snooze_form().is_some())
     else {
@@ -100,6 +101,22 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             |length| snooze::returns(app.now.saturating_add(length), app.now),
         );
         text(said).font(SMALL).color(look.text).wrap()
+    });
+    // The settings are those of the server that is shown.
+    let edit = std::ptr::eq(main, shown).then(|| {
+        let edited = Arc::clone(&server);
+        Button::new("Edit snooze options")
+            .icon(&icons::SETTINGS)
+            .variant(ButtonVariant::Ghost)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.server_mut(&edited) {
+                    main.close_snooze_form();
+                    main.open_setting("snooze-options", tx);
+                }
+            })
+            .build(&look.kit)
+            .key("snooze-edit-options")
+            .press_on_return()
     });
     let cancel = Button::new("Cancel")
         .variant(ButtonVariant::Neutral)
@@ -160,6 +177,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             row()
                 .key("snooze-actions")
                 .gap(8.0)
+                .children(edit)
                 .child(el().grow(1.0))
                 .child(cancel)
                 .child(confirm),

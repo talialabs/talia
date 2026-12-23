@@ -60,6 +60,18 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         _ => None,
     };
     let said = app.machines.said.as_deref().map(|words| alert(look, words));
+    // Connect is the person's answer to a link, so where it leads is said.
+    let linked = pairing.filled.as_ref().and_then(|_| {
+        // Of what the field holds now, which may have been changed since.
+        let origin = talia_native_client::Pairing::parse(&pairing.link.text)
+            .ok()?
+            .origin;
+        let words = format!(
+            "A link filled this in. Connect pairs this app with {origin}; press it only if you \
+             asked for that."
+        );
+        Some(alert(look, &words))
+    });
     let unsaved = app.machines.unsaved_words().map(|words| {
         col()
             .key("unkept")
@@ -89,6 +101,12 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
     });
     // The question has its own way out.
     let connect_shown = connect.is_some();
+    let ssh = connect_shown.then(|| {
+        col()
+            .key("ssh")
+            .gap(12.0)
+            .child(crate::ssh_view::form(app, look))
+    });
     col()
         .w_full()
         .h_full()
@@ -116,9 +134,11 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .children(said)
                 .children(unsaved)
                 .child(field)
+                .children(linked)
                 .children(problem)
                 .children(question)
                 .children(connect)
+                .children(ssh)
                 .children((cancel && connect_shown).then(|| {
                     Button::new("Cancel")
                         .variant(ButtonVariant::Ghost)
@@ -182,6 +202,7 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
 /// Asked before the address of a saved server is replaced.
 fn replace(app: &App, dark: bool, was: &str, now: &str) -> El {
     let look = app.look(dark);
+    let (was, now) = (crate::ssh_view::address(was), crate::ssh_view::address(now));
     let words = format!(
         "The server at {now} says it is the one saved with the address {was}. Replace that address only if you know that your server moved."
     );

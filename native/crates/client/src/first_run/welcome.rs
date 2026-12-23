@@ -157,6 +157,8 @@ pub struct Agent {
     pub signs_in: bool,
     /// Its version is known not to work: an update is what helps.
     pub broken: bool,
+    /// The server can install its program.
+    pub installs: bool,
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -226,6 +228,7 @@ pub fn agents(config: &Value) -> (Vec<Agent>, Vec<Agent>) {
             state: state(one, settings),
             signs_in: signs_in(one),
             broken: broken(one),
+            installs: one["setup"]["canInstall"] == true,
             message: text(&one["message"]),
             instance,
             driver,
@@ -330,8 +333,11 @@ pub fn turn_on(config: &Config, instance: &str, driver: &str) -> Call {
 #[must_use]
 pub fn to_set_up(config: &Value) -> Vec<Agent> {
     let (mut first, _) = agents(config);
-    first.retain(|one| {
-        one.state == State::Off || one.state == State::SignIn && one.signs_in && !one.broken
+    first.retain(|one| match one.state {
+        State::Off => true,
+        State::Install => one.installs,
+        State::SignIn => one.signs_in && !one.broken,
+        State::Checking | State::Ready | State::Attention => false,
     });
     first
 }

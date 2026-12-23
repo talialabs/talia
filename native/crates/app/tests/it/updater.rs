@@ -116,8 +116,10 @@ mod restart {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
-    use rune::{Key, Shell};
+    use rune::{Env, Key, Shell};
     use talia_native::app::updater::Installed;
+    use talia_native::{SIZE, host_with, scenes};
+    use talia_native_client::Store;
     use talia_native_client::first_run::Local;
     use talia_native_client::updater::place::Folder;
     use talia_native_client::updater::{LINUX, Ready, unpack};
@@ -237,7 +239,10 @@ mod restart {
     /// The version before may come back until then, and has to find its data as they were.
     #[test]
     fn a_new_version_starts_its_server_only_after_it_has_shown_that_it_runs() {
-        let (mut runtime, copy) = ready();
+        let (_, copy) = ready();
+        // An app of nobody yet, which looks after a server here.
+        let host = host_with(Store::new(copy.home.path().join("own")), || scenes::NOW);
+        let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
         let installed = Installed {
             package: LINUX,
             app: copy.app.clone(),
