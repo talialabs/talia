@@ -13,6 +13,7 @@ use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
 use talia_store::{StateDir, Store};
 use talia_tailscale::serve::Publication;
 use talia_tailscale::{Serving, Tailscale};
+use talia_web::BrowserSpans;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -79,6 +80,8 @@ pub(crate) struct Assembled {
     pairing: Option<Arc<dyn StartupPairing>>,
     /// Takes what the trace file gets.
     exports: Exports,
+    /// The web app's own spans, for the trace file and the collector.
+    spans: BrowserSpans,
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
@@ -101,6 +104,7 @@ pub(crate) fn assemble(
     let sessions = registry.needs::<dyn SessionCheck>();
     let pairing = (!test_session).then(|| registry.needs::<dyn StartupPairing>());
     let exports = registry.slot::<Exports>().clone();
+    let spans = registry.slot::<BrowserSpans>().clone();
     let app = registry.finish()?;
     let misfits = app.rpc.misfits();
     if !misfits.is_empty() {
@@ -111,6 +115,7 @@ pub(crate) fn assemble(
         sessions: Arc::clone(sessions.get()),
         pairing: pairing.map(|pairing| Arc::clone(pairing.get())),
         exports,
+        spans,
     })
 }
 
@@ -414,16 +419,24 @@ impl Running {
             sessions,
             pairing,
             exports,
+            spans,
         } = assemble(&features, is_test)?;
         let start = std::mem::take(&mut app.start);
         let rpc = std::mem::take(&mut app.rpc);
         let traces = Traces::open(&self.server.state_dir, self.env.clone())
             .inspect_err(|error| tracing::warn!(%error, "could not open the trace file"))
             .ok()
-            .map(|traces| Arc::new(traces.exporting(exports)));
+            .map(|traces| Arc::new(traces.exporting(exports.clone())));
         if let Some(traces) = &traces {
             self.recorder.attach(traces);
         }
+        let file = traces.clone();
+        spans.attach(move |batch| {
+            let records = exports.browser(batch);
+            if let Some(file) = &file {
+                file.browser(records);
+            }
+        });
         let socket = Socket {
             methods: Arc::new(
                 methods::router(rpc, Arc::clone(&sessions), Arc::clone(&self.log), traces)

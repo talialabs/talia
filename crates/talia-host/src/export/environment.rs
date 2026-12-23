@@ -73,6 +73,8 @@ pub(crate) struct Endpoint {
 /// `None` for a signal that is not exported.
 pub(crate) struct Resolved {
     pub endpoints: [Option<Endpoint>; 3],
+    /// What `T3CODE_OTLP_PROTOCOL` says, for a signal that is not exported.
+    pub protocol: Protocol,
     pub warnings: Vec<String>,
     /// `OTEL_RESOURCE_ATTRIBUTES`.
     pub attributes: BTreeMap<String, String>,
@@ -357,6 +359,65 @@ fn add(warnings: &mut Vec<String>, warning: Option<&String>) {
     }
 }
 
+/// What the three settings of talia's own say of every signal whose address one
+/// of its variables names (`cli/config.ts:96-110`).
+struct Own {
+    protocol: Protocol,
+    headers: Vec<(String, String)>,
+    interval_ms: u64,
+}
+
+/// `Config.Int`, as `Number` reads the text: a sign and an exponent are fine,
+/// spaces, a dot at the end and another base are not. A time that has passed
+/// waits for nothing, so one below a millisecond is one.
+fn milliseconds(raw: &str) -> Option<u64> {
+    const SAFE: f64 = 9_007_199_254_740_991.0;
+    let written = raw
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || b"+-.eE".contains(&byte));
+    let dots = raw
+        .match_indices('.')
+        .all(|(at, _)| raw[at + 1..].starts_with(|next: char| next.is_ascii_digit()));
+    let number: f64 = raw.parse().ok().filter(|_| written && dots)?;
+    (number.fract() == 0.0 && number.abs() <= SAFE).then(|| (number as u64).max(1))
+}
+
+/// Reads the settings upstream does not start without reading; an empty one is
+/// unset. The error names no value: the headers are secrets.
+fn own(var: &dyn Fn(&str) -> Option<String>) -> Result<Own, &'static str> {
+    let set = |name: &str| var(name).filter(|value| !value.is_empty());
+    let protocol = match set("T3CODE_OTLP_PROTOCOL").as_deref() {
+        None | Some("http/json") => Protocol::Json,
+        Some("http/protobuf") => Protocol::Protobuf,
+        Some(_) => return Err("T3CODE_OTLP_PROTOCOL is not http/json or http/protobuf"),
+    };
+    let headers = match set("T3CODE_OTLP_HEADERS") {
+        None => Vec::new(),
+        Some(raw) => header_list(&raw).ok_or(
+            "T3CODE_OTLP_HEADERS is not a list of key=value pairs with percent-encoded values",
+        )?,
+    };
+    let interval_ms = match set("T3CODE_OTLP_EXPORT_INTERVAL_MS") {
+        None => 10_000,
+        Some(raw) => milliseconds(&raw)
+            .ok_or("T3CODE_OTLP_EXPORT_INTERVAL_MS is not a whole number of milliseconds")?,
+    };
+    Ok(Own {
+        protocol,
+        headers,
+        interval_ms,
+    })
+}
+
+/// Why the server does not start with these variables, if it does not.
+///
+/// # Errors
+///
+/// What is wrong with a `T3CODE_OTLP_*` setting, without its value.
+pub fn check_export_environment(var: &dyn Fn(&str) -> Option<String>) -> Result<(), &'static str> {
+    own(var).map(drop)
+}
+
 /// `resolveServerConfig`'s part about export.
 pub(crate) fn resolve(var: &dyn Fn(&str) -> Option<String>, saved: &Saved<'_>) -> Resolved {
     let env = Variables(var);
@@ -404,27 +465,30 @@ pub(crate) fn resolve(var: &dyn Fn(&str) -> Option<String>, saved: &Saved<'_>) -
         );
         return Resolved {
             endpoints: [None, None, None],
+            protocol: own(var).map_or(Protocol::Json, |own| own.protocol),
             warnings,
             attributes,
         };
     }
 
-    let interval_ms = env
-        .get("T3CODE_OTLP_EXPORT_INTERVAL_MS")
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(10_000);
-    // Upstream does not start with one of these it cannot read.
-    let protocol = env.read("T3CODE_OTLP_PROTOCOL", protocol_named, |_| {
-        "T3CODE_OTLP_PROTOCOL is not http/protobuf or http/json".to_owned()
-    });
-    let headers = env.read("T3CODE_OTLP_HEADERS", header_list, |_| {
-        "T3CODE_OTLP_HEADERS is not a list of key=value pairs".to_owned()
-    });
-    add(&mut warnings, protocol.warning.as_ref());
-    add(&mut warnings, headers.warning.as_ref());
-    let readable = protocol.warning.is_none() && headers.warning.is_none();
-    let protocol = protocol.value.unwrap_or(Protocol::Json);
-    let headers = headers.value.unwrap_or_default();
+    // The server has refused to start with one that cannot be read.
+    let (own, readable) = match own(var) {
+        Ok(own) => (own, true),
+        Err(why) => {
+            warnings.push(why.to_owned());
+            let unset = Own {
+                protocol: Protocol::Json,
+                headers: Vec::new(),
+                interval_ms: 10_000,
+            };
+            (unset, false)
+        }
+    };
+    let Own {
+        protocol,
+        headers,
+        interval_ms,
+    } = own;
 
     let generic = group(&env, "OTEL_EXPORTER_OTLP_");
     let endpoints = Signal::ALL.map(|signal| {
@@ -466,6 +530,7 @@ pub(crate) fn resolve(var: &dyn Fn(&str) -> Option<String>, saved: &Saved<'_>) -
 
     Resolved {
         endpoints,
+        protocol,
         warnings,
         attributes,
     }

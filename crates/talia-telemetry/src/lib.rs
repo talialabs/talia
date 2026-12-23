@@ -19,9 +19,11 @@ mod signal;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
-use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest};
-use talia_contracts_rpc::ClientActivityReportInput;
-use talia_kernel::{AgentServers, Env, ModelApis, SettingsReader};
+use talia_app::{
+    EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError, RpcRequest, Want,
+};
+use talia_contracts_rpc::{ClientActivityReportInput, OtlpEndpointCheckInput};
+use talia_kernel::{AgentServers, Env, Exporting, ModelApis, SettingsReader};
 
 use activity::{Leases, Policy};
 use generators::{Generators, Writing};
@@ -109,6 +111,7 @@ fn register_checks(
     app: &mut Registry,
     env: &Need<Env>,
     settings: &Need<dyn SettingsReader>,
+    exporting: Want<dyn Exporting>,
     releases: Releases,
 ) {
     let (releases, clock) = (Arc::new(releases), env.clone());
@@ -124,10 +127,16 @@ fn register_checks(
     let (env, settings) = (env.clone(), settings.clone());
     app.unary("server.checkOtlpEndpoint", move |request: RpcRequest| {
         let (env, settings) = (env.clone(), settings.clone());
+        let exporting = exporting.clone();
         async move {
-            let input = serde_json::from_value(request.payload).map_err(die)?;
+            let input: OtlpEndpointCheckInput =
+                serde_json::from_value(request.payload).map_err(die)?;
             let settings = settings.get().current();
-            Ok(otlp::check(env.get().clock.as_ref(), &settings, input).await)
+            let running = exporting
+                .get()
+                .map(|exporting| exporting.signal(otlp::name(input.signal)));
+            let clock = env.get().clock.as_ref();
+            Ok(otlp::check(clock, &settings, running, input).await)
         }
     });
 }
@@ -217,9 +226,15 @@ impl Feature for TelemetryFeature {
         };
         let monitor = Monitor::new(env.clone(), machine.server_pid, sampler);
         register_monitor(app, &monitor);
+        let grouped = Arc::clone(&monitor);
+        app.on_start(Phase::Background, move |stop| {
+            tokio::spawn(monitor::export_groups_until(Arc::clone(&grouped), stop));
+            async { Ok(()) }
+        });
         register_signal(app, &monitor, Arc::clone(&machine.signal_process));
         let releases = Releases::new(machine.programs.clone(), machine.registry.clone());
-        register_checks(app, &env, &settings, releases);
+        let exporting = app.wants();
+        register_checks(app, &env, &settings, exporting, releases);
         register_generators(app, &env, &settings);
         let (terminals, stops) = (app.wants(), app.wants());
         let servers = LocalServers::new(env.clone(), terminals, stops, policy, machine);

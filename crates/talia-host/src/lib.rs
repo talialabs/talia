@@ -59,7 +59,7 @@ impl Machine {
 
 pub struct HostFeature(pub Machine);
 
-pub use export::Exports;
+pub use export::{BrowserRecords, Exports, check_export_environment};
 
 impl Default for HostFeature {
     fn default() -> Self {

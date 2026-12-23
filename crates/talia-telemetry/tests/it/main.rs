@@ -26,7 +26,8 @@ use talia_app::{
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    AgentServers, CommandStops, Env, RunningShell, SettingsReader, TerminalActivity,
+    AgentServers, CommandStops, Env, Exporting, RunningShell, SettingsReader, SignalExport,
+    TerminalActivity,
 };
 use talia_prims::ManualClock;
 use talia_telemetry::{ClaudePlaces, Machine, TelemetryFeature};
@@ -97,8 +98,28 @@ impl CommandStops for Told {
     }
 }
 
+/// What a case says the server exports.
+struct Running(Value);
+
+impl Exporting for Running {
+    fn signal(&self, signal: &str) -> SignalExport {
+        let headers = self.0["headers"].as_object();
+        let text = |value: &Value| value.as_str().map(str::to_owned);
+        SignalExport {
+            url: text(&self.0["urls"][signal]),
+            headers: headers
+                .into_iter()
+                .flatten()
+                .filter_map(|(name, value)| Some((name.clone(), text(value)?)))
+                .collect(),
+            protobuf: self.0["protocol"] == "http/protobuf",
+        }
+    }
+}
+
 /// What the rest of the server provides.
 struct Around {
+    running: Value,
     clock: ManualClock,
     settings: Arc<ServerSettings>,
     shells: Arc<Shells>,
@@ -120,6 +141,9 @@ impl Feature for Around {
         app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
         app.provides::<dyn TerminalActivity>(Arc::clone(&self.shells) as _);
         app.provides::<dyn CommandStops>(Arc::clone(&self.told) as _);
+        if !self.running.is_null() {
+            app.provides::<dyn Exporting>(Arc::new(Running(self.running.clone())));
+        }
         let _ = self.agents.set(app.wants::<dyn AgentServers>());
     }
 }
@@ -142,6 +166,11 @@ impl Server {
 
     /// The same, with these settings besides.
     fn with_settings(machine: Machine, more: Value) -> Result<Self> {
+        Self::exporting(machine, more, Value::Null)
+    }
+
+    /// The same, in a server that exports `running`.
+    fn exporting(machine: Machine, more: Value, running: Value) -> Result<Self> {
         let home = tempfile::tempdir()?;
         let root = home.path().canonicalize()?;
         let recorded = recorded();
@@ -163,6 +192,7 @@ impl Server {
         let shells = Arc::new(Shells::default());
         let told = Arc::new(Told::default());
         let around = Around {
+            running,
             told: Arc::clone(&told),
             clock: clock.clone(),
             settings: Arc::new(settings),

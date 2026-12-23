@@ -18,6 +18,7 @@ use talia_contracts::{
 };
 use talia_kernel::RecordFilter;
 use talia_model::{CommandId, RecordField, RunId, RunStatus, ThreadId, TurnItemId};
+use talia_prims::meter;
 use talia_prims::{clock, ids, js};
 use talia_provider::{McpCapability, Secret};
 
@@ -267,6 +268,7 @@ impl RequestSecret {
             let file = file
                 .await
                 .map_err(|error| failure("orchestration_error", error.to_string()))?;
+            meter::count(&meter::SECRET_REQUESTS, &[("status", "saved_pasted")]);
             let saved = json!({ "status": "saved", "file": file.to_string_lossy() });
             return Ok(output(NAME, &saved));
         }
@@ -327,6 +329,7 @@ impl RequestSecret {
                 }
             }
         };
+        meter::count(&meter::SECRET_REQUESTS, &[("status", status)]);
         if status != "saved" {
             return Ok(unsaved(status));
         }

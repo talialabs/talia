@@ -10,6 +10,7 @@ pub mod datetime;
 pub mod duration;
 pub mod ids;
 pub mod js;
+pub mod meter;
 pub mod random;
 pub mod schedule;
 pub mod uuid;

@@ -580,6 +580,8 @@ pub fn parse(
         return Ok(Command::Version);
     }
     refuse_unbuilt(around.env)?;
+    // Upstream does not start with an export setting it cannot read.
+    talia_host::check_export_environment(around.env).map_err(|why| UsageError(why.to_owned()))?;
     // The option, else the variable, and the name to blame for a bad value.
     // An empty variable is not set, as upstream reads it; an empty option is
     // what it says (`--host ""` is every address).
@@ -724,6 +726,21 @@ mod tests {
             Ok(Command::Service(_)) => Err("service".to_owned()),
             Err(error) => Err(error.to_string()),
         }
+    }
+
+    #[test]
+    fn an_export_setting_that_cannot_be_read_stops_the_start() {
+        for (name, value) in [
+            ("T3CODE_OTLP_PROTOCOL", "grpc"),
+            ("T3CODE_OTLP_HEADERS", "a-key-without-a-name"),
+            ("T3CODE_OTLP_EXPORT_INTERVAL_MS", "soon"),
+        ] {
+            let error = read("--base-dir t", &[(name, value)]).unwrap_err();
+            assert!(error.starts_with(name), "{error}");
+            assert!(!error.contains(value), "{error}");
+        }
+        // An empty one is not set.
+        assert!(read("--base-dir t", &[("T3CODE_OTLP_PROTOCOL", "")]).is_ok());
     }
 
     #[test]

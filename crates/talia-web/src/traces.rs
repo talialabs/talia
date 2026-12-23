@@ -1,10 +1,10 @@
 //! `POST /api/observability/v1/traces`, where the web app sends its own spans.
 //! Only a signed-in client that may operate gets to send them, and a batch is
 //! answered as upstream's route and its decompression middleware answer it
-//! (`http.ts:755-812`). What becomes of it is [`arrived`]'s.
+//! (`http.ts:755-812`). What becomes of it is [`BrowserSpans`]'s.
 
 use std::io::Read as _;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axum::body::Body;
 use axum::http::request::Parts;
@@ -14,6 +14,7 @@ use flate2::bufread::{GzDecoder, ZlibDecoder};
 use serde::de::IgnoredAny;
 use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
+use tokio::sync::Mutex;
 
 use crate::reply;
 
@@ -79,12 +80,46 @@ async fn batch(codings: &[Coding], body: Body) -> Result<Vec<u8>, StatusCode> {
     Ok(text)
 }
 
-/// Where a batch of spans arrives: OTLP trace data as the app wrote it, which
-/// may be any JSON, or nothing. talia keeps and forwards none of it yet.
-fn arrived(_batch: &[u8]) {}
+type Take = Arc<dyn Fn(&[u8]) + Send + Sync>;
+
+#[derive(Default)]
+struct Taker {
+    take: OnceLock<Take>,
+    /// Batches are taken one at a time: those that wait hold their bytes, not
+    /// all that is read from them.
+    turn: Mutex<()>,
+}
+
+/// Who takes the spans the app sends of itself. The server sets it once; a
+/// clone is the same one.
+#[derive(Clone, Default)]
+pub struct BrowserSpans(Arc<Taker>);
+
+impl BrowserSpans {
+    /// `take` gets each batch: OTLP trace data as the app wrote it, which may
+    /// be any JSON, or nothing. It may take its time: it runs on a thread for
+    /// blocking work, within the runtime.
+    pub fn attach(&self, take: impl Fn(&[u8]) + Send + Sync + 'static) {
+        let _ = self.0.take.set(Arc::new(take));
+    }
+
+    async fn arrived(&self, batch: Vec<u8>) {
+        let Some(take) = self.0.take.get().map(Arc::clone) else {
+            return;
+        };
+        let _turn = self.0.turn.lock().await;
+        // A batch that brought the work down is still answered as taken.
+        let _ = tokio::task::spawn_blocking(move || take(&batch)).await;
+    }
+}
 
 /// Without sign-in on this server nobody may.
-async fn taken(auth: Option<&Arc<dyn SessionCheck>>, parts: &Parts, body: Body) -> Response {
+async fn taken(
+    auth: Option<&Arc<dyn SessionCheck>>,
+    spans: &BrowserSpans,
+    parts: &Parts,
+    body: Body,
+) -> Response {
     let Some(codings) = codings(&parts.headers) else {
         let mut response = StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
         let known = HeaderValue::from_static("gzip, deflate");
@@ -104,7 +139,7 @@ async fn taken(auth: Option<&Arc<dyn SessionCheck>>, parts: &Parts, body: Body) 
     }
     match batch(&codings, body).await {
         Ok(batch) => {
-            arrived(&batch);
+            spans.arrived(batch).await;
             StatusCode::NO_CONTENT.into_response()
         }
         Err(status) => status.into_response(),
@@ -113,10 +148,11 @@ async fn taken(auth: Option<&Arc<dyn SessionCheck>>, parts: &Parts, body: Body) 
 
 pub(crate) async fn receive(
     auth: Option<&Arc<dyn SessionCheck>>,
+    spans: &BrowserSpans,
     parts: &Parts,
     body: Body,
 ) -> Response {
-    let mut response = taken(auth, parts, body).await;
+    let mut response = taken(auth, spans, parts, body).await;
     reply::add_cors(response.headers_mut());
     response
 }

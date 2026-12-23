@@ -214,12 +214,43 @@ impl Traces {
         }));
     }
 
+    /// The records of one batch of the web app's spans, without secrets. A
+    /// batch writes no more than one file of the trace holds: the rest of a
+    /// larger one would only push out everything else.
+    pub(crate) fn browser(&self, records: impl Iterator<Item = Value>) {
+        let mut written = 0;
+        for mut record in records {
+            self.redact(&mut record);
+            written += self.append(&record);
+            if written > MAX_BYTES {
+                tracing::warn!("a batch of browser spans was too large to record whole");
+                return;
+            }
+        }
+    }
+
+    /// Cuts secrets out of every text of a record somebody else made.
+    fn redact(&self, value: &mut Value) {
+        match value {
+            Value::String(text) => *text = self.redactor.clean(text),
+            Value::Array(items) => items.iter_mut().for_each(|item| self.redact(item)),
+            Value::Object(fields) => fields.values_mut().for_each(|field| self.redact(field)),
+            _ => {}
+        }
+    }
+
     fn write(&self, record: &Value) {
         self.exports.span(record);
+        self.append(record);
+    }
+
+    /// Writes one line and says how long it is.
+    fn append(&self, record: &Value) -> u64 {
         let line = format!("{}\n", talia_json::stringify(record));
         let mut file = self.file.lock().unwrap_or_else(PoisonError::into_inner);
         // A full disk must not stop the server.
         let _ = file.write(line.as_bytes());
+        line.len() as u64
     }
 }
 

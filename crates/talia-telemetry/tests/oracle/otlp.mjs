@@ -38,7 +38,9 @@ const closed = await listen(spare);
 await new Promise((done) => spare.close(done));
 const fill = (text) => text.replaceAll("{port}", String(port)).replaceAll("{closed}", String(closed));
 
-const run = async ({ signal = "traces", url, saved = {} }) => {
+// `running` is what the server exports: its addresses by signal, and the headers
+// and protocol every signal shares.
+const run = async ({ signal = "traces", url, saved = {}, running }) => {
   received = [];
   const observability = Object.fromEntries(
     ["traces", "metrics", "logs"].map((name) => [
@@ -46,12 +48,20 @@ const run = async ({ signal = "traces", url, saved = {} }) => {
       saved[name] === undefined ? "" : fill(saved[name]),
     ]),
   );
-  const off = { protocol: "http/json", headers: undefined, exportIntervalMs: 1000 };
+  const exported = {
+    protocol: running?.protocol ?? "http/json",
+    headers: running?.headers,
+    exportIntervalMs: 1000,
+  };
+  const at = (name) => running?.urls?.[name] && fill(running.urls[name]);
   const around = Layer.mergeAll(
     Layer.succeed(Config.ServerConfig, {
-      otlpTracesExport: off,
-      otlpMetricsExport: off,
-      otlpLogsExport: off,
+      otlpTracesUrl: at("traces"),
+      otlpMetricsUrl: at("metrics"),
+      otlpLogsUrl: at("logs"),
+      otlpTracesExport: exported,
+      otlpMetricsExport: exported,
+      otlpLogsExport: exported,
     }),
     Layer.succeed(Settings.ServerSettingsService, { getSettings: Effect.succeed({ observability }) }),
     FetchHttpClient.layer,
@@ -62,10 +72,11 @@ const run = async ({ signal = "traces", url, saved = {} }) => {
     ),
   );
   if ("latencyMs" in answer) answer.latencyMs = 0;
-  return { signal, url, saved, answer, received };
+  return { signal, url, saved, running, answer, received };
 };
 
 const at = (path) => `http://127.0.0.1:{port}${path}`;
+const headers = { authorization: "Bearer made-up" };
 const cases = [];
 for (const each of [
   { url: at("/ok") },
@@ -80,6 +91,32 @@ for (const each of [
   { url: at("/ok?key=other"), saved: { traces: at("/ok?key=secret") } },
   { url: "http://REDACTED:REDACTED@127.0.0.1:{port}/ok", saved: { traces: "http://name:secret@127.0.0.1:{port}/ok" } },
   { url: at("/silent") },
+  // The running address, with its headers.
+  { url: at("/ok"), running: { urls: { traces: at("/ok") }, headers } },
+  // Shown redacted.
+  { url: at("/ok?key=REDACTED"), running: { urls: { traces: at("/ok?key=secret") }, headers } },
+  // Saved with other credentials since the start: the saved one, without headers.
+  {
+    url: at("/ok?key=REDACTED"),
+    saved: { traces: at("/ok?key=new") },
+    running: { urls: { traces: at("/ok?key=old") }, headers },
+  },
+  // Saved and running are the same.
+  {
+    url: at("/ok?key=REDACTED"),
+    saved: { traces: at("/ok?key=secret") },
+    running: { urls: { traces: at("/ok?key=secret") }, headers },
+  },
+  // Another address, and another signal's: no headers.
+  { url: at("/other"), running: { urls: { traces: at("/ok") }, headers } },
+  { url: at("/ok"), signal: "logs", running: { urls: { traces: at("/ok") }, headers } },
+  // In protobuf, running or not.
+  {
+    url: at("/ok"),
+    signal: "metrics",
+    running: { urls: { metrics: at("/ok") }, headers, protocol: "http/protobuf" },
+  },
+  { url: at("/ok"), signal: "logs", running: { protocol: "http/protobuf" } },
 ]) {
   cases.push(await run(each));
 }

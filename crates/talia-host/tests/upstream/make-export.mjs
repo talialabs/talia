@@ -1,6 +1,7 @@
-// Records what upstream makes of the environments and documents in
+// Records what upstream makes of the environments, settings and documents in
 // export.json, into expected/export.json: where each signal is exported
-// (`shared/otelEnvironment.ts`) and effect's `http/protobuf` bytes.
+// (`shared/otelEnvironment.ts`), effect's `http/protobuf` bytes, and what the
+// trace file records of the web app's spans (`shared/observability.ts`).
 //
 //   . scripts/upstream-env.sh
 //   env -u XDG_RUNTIME_DIR node crates/talia-host/tests/upstream/make-export.mjs
@@ -67,6 +68,30 @@ async function environment({ env, saved }) {
   return { signals, warnings: otel.warnings, attributes: otel.resourceAttributes };
 }
 
+// Whether upstream starts with one of its own settings, and what it reads. The
+// three definitions are those of `EnvServerConfig` in `cli/config.ts`, which
+// does not export it.
+const Config = await dependency("effect/Config");
+const own = {
+  T3CODE_OTLP_PROTOCOL: Config.schema(Observability.OtlpProtocol, "T3CODE_OTLP_PROTOCOL").pipe(
+    Config.withDefault("http/json"),
+  ),
+  T3CODE_OTLP_HEADERS: Config.schema(
+    Observability.OtlpHeadersFromString,
+    "T3CODE_OTLP_HEADERS",
+  ).pipe(Config.option, Config.map(Option.getOrUndefined)),
+  T3CODE_OTLP_EXPORT_INTERVAL_MS: Config.Int("T3CODE_OTLP_EXPORT_INTERVAL_MS").pipe(
+    Config.withDefault(10_000),
+  ),
+};
+async function setting([name, value]) {
+  const provider = ConfigProvider.fromEnv({ env: { [name]: value } });
+  const exit = await Effect.runPromise(
+    Effect.exit(own[name].pipe(Effect.provide(ConfigProvider.layer(provider)))),
+  );
+  return exit._tag === "Success" ? { read: exit.value ?? null } : { refused: true };
+}
+
 const environments = {};
 for (const one of made.environments) environments[one.name] = await environment(one);
 
@@ -77,10 +102,25 @@ const encoders = {
 };
 const protobuf = {};
 for (const [name, data] of Object.entries(made.protobuf)) {
-  protobuf[name] = Buffer.from(encoders[name](data)).toString("hex");
+  protobuf[name] = Buffer.from(encoders[name.split(" ")[0]](data)).toString("hex");
 }
+
+// `null` where upstream cannot read the batch: it records nothing of it.
+const browser = made.browser.map(({ name, batch }) => {
+  try {
+    const records = Observability.decodeOtlpTraceRecords(batch).filter(
+      (record) => !Observability.isDroppableRoutineOtlpRecord(record),
+    );
+    return { name, records: JSON.parse(JSON.stringify(records)) };
+  } catch {
+    return { name, records: null };
+  }
+});
+
+const settings = [];
+for (const one of made.settings) settings.push(await setting(one));
 
 NodeFS.writeFileSync(
   NodePath.join(here, "expected/export.json"),
-  `${JSON.stringify({ environments, protobuf }, null, 1)}\n`,
+  `${JSON.stringify({ environments, settings, protobuf, browser }, null, 1)}\n`,
 );

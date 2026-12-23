@@ -60,6 +60,7 @@ pub use assets::content_disposition;
 pub use environment::{HostFacts, SERVER_VERSION};
 pub use intake::IntakeFeature;
 pub use room::FreeDisk;
+pub use traces::BrowserSpans;
 
 use crate::environment::Descriptor;
 use crate::reply::{Kept, Reply};
@@ -144,6 +145,7 @@ struct Web {
     reads: Want<dyn Reads>,
     host_media: Want<dyn HostMedia>,
     auth: Want<dyn SessionCheck>,
+    spans: traces::BrowserSpans,
     documents: std::sync::OnceLock<DocumentText>,
     /// What large uploads in progress hold of the disk.
     room: room::Room,
@@ -215,7 +217,7 @@ impl Web {
             return reply::preflight();
         }
         if parts.method == Method::POST && parts.uri.path() == traces::PATH {
-            return traces::receive(self.auth.get(), &parts, body).await;
+            return traces::receive(self.auth.get(), &self.spans, &parts, body).await;
         }
         let reply = self.route(&parts, body).await;
         reply.send(&parts.method, &parts.headers, &self.kept).await
@@ -348,6 +350,7 @@ impl Feature for WebFeature {
             reads: app.wants::<dyn Reads>(),
             host_media: app.wants::<dyn HostMedia>(),
             auth: app.wants::<dyn SessionCheck>(),
+            spans: app.slot::<traces::BrowserSpans>().clone(),
             documents: std::sync::OnceLock::new(),
             room: room::Room::new(self.free_disk.clone()),
             uploads: upload::Uploads::default(),
