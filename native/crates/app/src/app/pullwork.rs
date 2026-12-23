@@ -164,22 +164,19 @@ impl Main {
             ),
             Task::Resolve => (pullwork::resolve_prompt(&pull), None),
         };
-        if !self.takes_quote() {
-            let notice = Notice::warning("The composer is not ready");
-            self.notify(notice.text(
-                "Try again after the connection or pending input is resolved. Nothing was added.",
-            ));
-            return;
-        }
-        let words = pullwork::handed(&self.draft_words(), &prompt, record.as_ref());
+        let words = pullwork::handed(&self.own_words(), &prompt, record.as_ref());
         if let Some(record) = record {
             self.keep_line_comment(&thread, record);
         }
-        self.set_draft_words(&words);
-        self.notify(
-            Notice::success("Added to the composer")
-                .text("The task is in the composer. Read it over, then send."),
-        );
+        self.in_own_draft(|draft| crate::app::quotes::put(draft, &words));
+        if self.words_aside().is_some() {
+            self.say_kept_aside();
+        } else {
+            self.notify(
+                Notice::success("Added to the composer")
+                    .text("The task is in the composer. Read it over, then send."),
+            );
+        }
     }
 
     /// Whether "Ready" was pressed and not yet answered.
@@ -191,6 +188,9 @@ impl Main {
 
     /// Marks a draft ready for review. One press, one request.
     pub fn mark_ready(&mut self, at: At) {
+        if !self.pull_may_write() {
+            return;
+        }
         let Some(shown) = self.pullwork_shown(at) else {
             return;
         };

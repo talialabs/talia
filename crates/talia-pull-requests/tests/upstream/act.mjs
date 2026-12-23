@@ -65,11 +65,19 @@ const merged = {
   stackEntry: null,
 };
 
+/** One answer after another, the last one for good. */
+const inTurn = (...answers) => {
+  let next = 0;
+  return () => answers[Math.min(next++, answers.length - 1)];
+};
+
 /** GitHub for one case: what the pull request is, and what a mutation says. */
-const github = ({ pull = {}, repo = {}, fail = {}, replies = {}, waiting = [] } = {}) => (request) => {
-  if (replies[named(request.body)]) return graphql(replies[named(request.body)]);
+const github = ({ pull = {}, repo = {}, fail = {}, replies = {}, waiting = [], problems = [] } = {}) => (request) => {
+  const reply = replies[named(request.body)];
+  if (reply) return graphql(typeof reply === "function" ? reply() : reply);
   if (request.path.includes("status=action_required")) {
-    return { body: { total_count: waiting.length, workflow_runs: waiting } };
+    const runs = typeof waiting === "function" ? waiting() : waiting;
+    return { body: { total_count: runs.length, workflow_runs: runs } };
   }
   if (request.path === "/user") return { body: { id: 1, login: "octo" } };
   if (request.path.includes("/actions/runs")) return { body: { total_count: 0, workflow_runs: [] } };
@@ -77,7 +85,8 @@ const github = ({ pull = {}, repo = {}, fail = {}, replies = {}, waiting = [] } 
   const name = named(request.body);
   if (fail[name]) return { body: { data: null, errors: [{ type: "UNPROCESSABLE", message: fail[name] }] } };
   if (name === "ViewerPermissions" || name === "PullRequestViewerAccess" || name === "PullRequestActionState" || name === "ViewerAccess") {
-    return graphql({ repository: repository(state(pull), repo) });
+    const answer = graphql({ repository: repository(state(pull), repo) });
+    return problems.length && name === "PullRequestActionState" ? { body: { ...answer.body, errors: problems } } : answer;
   }
   if (name === "PullRequestCore") return graphql({ repository: fixtures.repository(fixtures.pull()) });
   if (request.path.includes("/actions/runs")) return { body: { total_count: 0, workflow_runs: [] } };
@@ -90,6 +99,22 @@ const github = ({ pull = {}, repo = {}, fail = {}, replies = {}, waiting = [] } 
 };
 
 const action = (action, over = {}) => ["runAction", { action, ...over }];
+
+/** How GitHub answers where it has no `refs/pull/7/head`. */
+const noRef = { type: "NOT_FOUND", path: ["repository", "pullRequest", "baseRef", "compare"], message: "Could not resolve to a Ref with the name refs/pull/7/head." };
+const uncompared = { baseRef: { compare: null, rules: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }, refUpdateRule: null } };
+
+/** A page of the rules of one branch. */
+const rules = (nodes, endCursor = null) => ({ nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } });
+const squashOnly = { type: "PULL_REQUEST", parameters: { __typename: "PullRequestParameters", allowedMergeMethods: ["SQUASH"] } };
+const branchRules = (page) => ({ repository: { mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: false, ref: { refUpdateRule: null, rules: page } } });
+/** A layer of a stack that lands on `main`, merged without it: no rules of its own base. */
+const layer = { baseRefName: "feature/zero", stack: { baseRefName: "main" } };
+
+const heads = { PullRequestHeads: { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ number: 7, headRefOid: sha, isCrossRepository: false, headRepositoryOwner: { __typename: "Organization", login: "Acme" } }] } } } };
+const run = (id) => ({ id, name: "CI", html_url: `https://github.com/Acme/App/actions/runs/${id}`, status: "completed", conclusion: "action_required", head_sha: sha, head_branch: "feature/one", head_repository: { owner: { login: "Acme" } }, event: "pull_request", pull_requests: [{ number: 7 }] });
+const core = (over) => ({ repository: fixtures.repository(fixtures.pull(over)) });
+
 const cases = [
   ["merged by squash", action("merge", { mergeMethod: "squash" }), github()],
   ["merged with the method GitHub offers", action("merge"), github({ repo: { mergeCommitAllowed: false } })],
@@ -128,6 +153,33 @@ const cases = [
     github({
       replies: { PullRequestHeads: { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ number: 7, headRefOid: sha, isCrossRepository: false, headRepositoryOwner: { __typename: "Organization", login: "Acme" } }] } } } },
       waiting: [{ id: 21, name: "CI", html_url: "https://github.com/Acme/App/actions/runs/21", status: "completed", conclusion: "action_required", head_sha: sha, head_branch: "feature/one", head_repository: { owner: { login: "Acme" } }, event: "pull_request", pull_requests: [{ number: 7 }] }],
+    }),
+  ],
+  [
+    "workflows are not approved once the head has moved",
+    action("approve-workflows"),
+    github({
+      replies: { ...heads, PullRequestCore: inTurn(core(), core(), core({ headRefOid: "2222222222222222222222222222222222222222" })) },
+      waiting: [run(21), run(22)],
+    }),
+  ],
+  [
+    "a run that stopped waiting is left alone",
+    action("approve-workflows"),
+    github({ replies: heads, waiting: inTurn([run(21), run(22)], [run(21), run(22)], []) }),
+  ],
+  ["merged where GitHub has no ref for the head", action("merge", { mergeMethod: "squash", expectedHeadSha: sha }), github({ pull: uncompared, problems: [noRef] })],
+  ["auto-merge where GitHub has no ref for the head", action("enable-auto-merge", { mergeMethod: "merge" }), github({ pull: { ...uncompared, mergeStateStatus: "BLOCKED" }, problems: [noRef] })],
+  ["updated where GitHub has no ref for the head", action("update-branch"), github({ pull: uncompared, problems: [noRef] })],
+  ["another problem beside the missing ref", action("merge"), github({ pull: uncompared, problems: [noRef, { type: "FORBIDDEN", path: ["repository", "autoMergeAllowed"], message: "Resource not accessible by integration" }] })],
+  ["a layer merged alone takes the rules under its stack", action("merge"), github({ pull: layer, replies: { PullRequestBaseMergeRules: branchRules(rules([squashOnly])) } })],
+  ["a method the branch under the stack refuses", action("merge", { mergeMethod: "merge" }), github({ pull: layer, replies: { PullRequestBaseMergeRules: branchRules(rules([squashOnly])) } })],
+  [
+    "the rules of a second page hold",
+    action("merge"),
+    github({
+      pull: { baseRef: { compare: { behindBy: 2 }, rules: rules([], "page-2"), refUpdateRule: null } },
+      replies: { PullRequestBaseMergeRules: branchRules(rules([squashOnly])) },
     }),
   ],
   ["refused without write access", action("merge"), github({ repo: { viewerPermission: "READ" } })],

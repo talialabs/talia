@@ -166,7 +166,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Side(_) => &icons::MESSAGES,
         Surface::Diff => &icons::DIFF,
         Surface::Terminal(_) => &icons::TERMINAL,
-        Surface::File(_) => &icons::FILE,
+        Surface::File(_) | Surface::Attachment { .. } => &icons::FILE,
         Surface::Files => &icons::FOLDER_TREE,
         Surface::PullRequest { .. } => &icons::PULL_REQUEST,
         Surface::Issue { .. } => &icons::CIRCLE_DOT,
@@ -263,12 +263,13 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Terminal(_) => el(),
         Surface::File(path) => crate::browse_view::file_tab(app, main, dark, path, wide),
         Surface::Files => crate::browse_view::panel(app, main, dark),
+        Surface::Attachment { id, name } => crate::attached_view::view(app, main, dark, id, name),
         Surface::Browser(tab) => {
             crate::browser_view::view(look, main, tab, app.downloads.is_some())
         }
         Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
-        Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
+        Surface::PullRequest { .. } => crate::pull_code_view::page(app, main, dark, wide),
         Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
     }
 }

@@ -51,7 +51,7 @@ impl Handoff {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Project {
     pub id: String,
@@ -59,6 +59,98 @@ pub struct Project {
     pub title: String,
     #[serde(deserialize_with = "text")]
     pub workspace_root: String,
+}
+
+/// An agent's ask that the user move its thread (`handoff_request`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Asked {
+    /// The thread that asked: a fork shows its source's asks, and only that one can move.
+    pub thread: String,
+    /// `pending`, `accepted`, `declined` or `cancelled`.
+    pub status: String,
+    /// The machine and the project there the agent suggested.
+    pub environment_id: Option<String>,
+    pub project_id: Option<String>,
+    pub accepted_label: Option<String>,
+    /// What the agent wants sent there as the first message.
+    pub then: Option<String>,
+}
+
+impl Asked {
+    pub(crate) fn of(item: &crate::wire::TurnItem) -> Self {
+        let said = |value: &Value| value.as_str().map(str::to_owned);
+        Self {
+            thread: item.thread_id.clone().unwrap_or_default(),
+            status: said(&item.handoff_status).unwrap_or_default(),
+            environment_id: said(&item.environment_id),
+            project_id: said(&item.project_id),
+            accepted_label: said(&item.accepted_label),
+            then: said(&item.continuation_prompt),
+        }
+    }
+
+    /// What stands beside its title once it is answered (`handoffRequestDisplay`).
+    #[must_use]
+    pub fn answered(&self) -> String {
+        match self.status.as_str() {
+            "accepted" => match &self.accepted_label {
+                Some(machine) => format!("Accepted for {machine}"),
+                None => "Accepted".to_owned(),
+            },
+            "declined" => "Declined".to_owned(),
+            _ => "Closed".to_owned(),
+        }
+    }
+}
+
+/// The machine the card starts on: the user's pick, else the agent's suggestion, while it can
+/// take the thread. With neither the choice is blank (`handoffRequestTarget`).
+#[must_use]
+pub fn suggested<'a>(targets: &'a [Target], wanted: Option<&str>) -> Option<&'a Target> {
+    targets.iter().find(|target| {
+        Some(target.environment_id.as_str()) == wanted
+            && (target.reason.is_none() || target.project_selection_required)
+    })
+}
+
+/// Who of a linked machine started a thread here.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct LinkOrigin {
+    #[serde(deserialize_with = "text")]
+    pub label: String,
+    pub access: Option<String>,
+    pub adopted: Option<bool>,
+}
+
+/// The machine a thread was moved from over a link below full access, while nobody here has
+/// taken it over: its agent may change only what that link started (`threadAwaitsAdoption`).
+#[must_use]
+pub fn awaits_adoption<'a>(thread: &str, origin: Option<&'a LinkOrigin>) -> Option<&'a str> {
+    let origin = origin?;
+    let fenced = origin.access.as_deref() != Some("full-access") && origin.adopted != Some(true);
+    (thread.starts_with("thread:import:") && fenced).then_some(origin.label.as_str())
+}
+
+/// The user takes a moved thread over as a normal one of this machine.
+#[must_use]
+pub fn adopt(thread: &str) -> Call {
+    Call::change("threadHandoff.adopt", json!({ "threadId": thread }))
+}
+
+/// [`start`] as the answer to an agent's ask.
+#[must_use]
+pub fn start_asked(thread: &str, environment: &str, project: Option<&str>, item: &str) -> Call {
+    let mut call = start(thread, environment, project);
+    call.payload["turnItemId"] = item.into();
+    call
+}
+
+/// "Not now" to an agent's ask.
+#[must_use]
+pub fn decline(thread: &str, item: &str) -> Call {
+    let payload = json!({"threadId": thread, "turnItemId": item});
+    Call::change("threadHandoff.cancel", payload)
 }
 
 /// A linked machine the thread could go to.
@@ -274,6 +366,29 @@ pub fn links(answer: &Value) -> Result<Vec<Link>, String> {
         .map_err(|_| "The list of linked machines could not be read.".to_owned())
 }
 
+#[must_use]
+pub fn linked_names() -> Call {
+    Call::read("peerLinks.names", json!({})).within(ASKING)
+}
+
+/// The answer of [`linked_names`] (`linkedEnvironmentNames`): each machine once, where it first
+/// stood, under its last name.
+#[must_use]
+pub fn names(answer: &Value) -> Vec<(String, String)> {
+    let mut names: Vec<(String, String)> = Vec::new();
+    for link in answer["links"].as_array().into_iter().flatten() {
+        let (Some(id), Some(label)) = (link["environmentId"].as_str(), link["label"].as_str())
+        else {
+            continue;
+        };
+        match names.iter_mut().find(|(known, _)| known == id) {
+            Some((_, name)) => label.clone_into(name),
+            None => names.push((id.to_owned(), label.to_owned())),
+        }
+    }
+    names
+}
+
 /// Whether this session may move threads (`canMoveThreadsAtom`), of `/api/auth/session`.
 #[must_use]
 pub fn may_move(session: &Value) -> bool {
@@ -355,6 +470,21 @@ mod tests {
         assert!(session("scopes", "orchestration:operate"));
         assert!(session("permissions", "orchestration:operate"));
         assert!(!session("scopes", "orchestration:read"));
+    }
+
+    #[test]
+    fn only_a_moved_thread_of_a_limited_link_waits_to_be_taken_over() {
+        let origin = |access: &str, adopted| LinkOrigin {
+            label: "Desk".into(),
+            access: Some(access.into()),
+            adopted,
+        };
+        let awaits = |id: &str, origin: &LinkOrigin| awaits_adoption(id, Some(origin)).is_some();
+        assert!(awaits("thread:import:a", &origin("auto", None)));
+        assert!(!awaits("thread:import:a", &origin("full-access", None)));
+        assert!(!awaits("thread:import:a", &origin("auto", Some(true))));
+        assert!(!awaits("thread:local", &origin("auto", None)));
+        assert!(!adopt("t").asks_again() && !decline("t", "i").asks_again());
     }
 
     #[test]

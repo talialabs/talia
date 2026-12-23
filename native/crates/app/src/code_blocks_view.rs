@@ -78,7 +78,7 @@ pub fn picture(look: &Look, main: &Main) -> Option<El> {
             .padding(16.0)
             .fill(look.panel)
             .child(
-                Markdown::new(source)
+                look.typeset(Markdown::new(source), source)
                     .style(look.markdown.clone())
                     .build(&look.kit),
             ),
@@ -114,7 +114,10 @@ fn copy_picture(table: String, tx: &mut Tx) {
             }
             Err(error) => {
                 if let Some(main) = app.main_mut() {
-                    main.notice = Some(format!("The table cannot be copied as a picture: {error}"));
+                    main.say(
+                        None,
+                        format!("The table cannot be copied as a picture: {error}"),
+                    );
                 }
             }
         }

@@ -8,6 +8,7 @@ mod keys;
 mod merged;
 mod order;
 mod returns;
+mod thread_groups;
 mod tls;
 
 use std::cell::Cell;

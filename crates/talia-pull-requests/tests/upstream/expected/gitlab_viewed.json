@@ -1,0 +1,493 @@
+[
+ {
+  "method": "filesViewed",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "files": [],
+    "truncated": false
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   }
+  ],
+  "rows": []
+ },
+ {
+  "method": "setFilesViewed",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4,
+   "files": [
+    {
+     "path": "a.ts",
+     "viewed": true
+    }
+   ]
+  },
+  "answer": {
+   "ok": null
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "changes_count": "1"
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $ref: String!, $paths: [String!]!) {\\n  project(fullPath: $fullPath) {\\n    repository {\\n      blobs(ref: $ref, paths: $paths) {\\n        nodes { path oid }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"ref\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"paths\":[\"a.ts\"]}}",
+    "reply": {
+     "data": {
+      "project": {
+       "repository": {
+        "blobs": {
+         "nodes": [
+          {
+           "path": "a.ts",
+           "oid": "oid-of-a.ts"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "rows": [
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "a.ts",
+    "revision": "oid-of-a.ts"
+   }
+  ]
+ },
+ {
+  "method": "setFilesViewed",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4,
+   "files": [
+    {
+     "path": "b.ts",
+     "viewed": true,
+     "revision": "seen-earlier"
+    },
+    {
+     "path": "gone.ts",
+     "viewed": true
+    }
+   ]
+  },
+  "answer": {
+   "ok": null
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "changes_count": "1"
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $ref: String!, $paths: [String!]!) {\\n  project(fullPath: $fullPath) {\\n    repository {\\n      blobs(ref: $ref, paths: $paths) {\\n        nodes { path oid }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"ref\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"paths\":[\"gone.ts\"]}}",
+    "reply": {
+     "data": {
+      "project": {
+       "repository": {
+        "blobs": {
+         "nodes": []
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "rows": [
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "a.ts",
+    "revision": "oid-of-a.ts"
+   },
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "b.ts",
+    "revision": "seen-earlier"
+   },
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "gone.ts",
+    "revision": ""
+   }
+  ]
+ },
+ {
+  "method": "filesViewed",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "files": [
+     {
+      "path": "a.ts",
+      "state": "viewed"
+     },
+     {
+      "path": "b.ts",
+      "state": "dismissed"
+     },
+     {
+      "path": "gone.ts",
+      "state": "viewed"
+     }
+    ],
+    "truncated": false
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests/4"
+    ],
+    "reply": {
+     "id": 104,
+     "iid": 4,
+     "title": "Change 4",
+     "description": "What change 4 does.",
+     "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+     "author": {
+      "id": 2,
+      "username": "author-one",
+      "name": "Author One",
+      "avatar_url": "https://example.test/a.png"
+     },
+     "source_branch": "feature/4",
+     "target_branch": "main",
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "state": "opened",
+     "draft": false,
+     "has_conflicts": false,
+     "merge_status": "can_be_merged",
+     "detailed_merge_status": "mergeable",
+     "created_at": "2026-01-01T00:00:00.000Z",
+     "updated_at": "2026-01-02T00:00:04.000Z",
+     "merged_at": null,
+     "closed_at": null,
+     "labels": [],
+     "reviewers": [],
+     "assignees": [],
+     "source_project_id": 7,
+     "target_project_id": 7,
+     "project_id": 7,
+     "diff_refs": {
+      "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "user_notes_count": 1,
+     "references": {
+      "full": "acme/group/app!4"
+     },
+     "changes_count": "1"
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $ref: String!, $paths: [String!]!) {\\n  project(fullPath: $fullPath) {\\n    repository {\\n      blobs(ref: $ref, paths: $paths) {\\n        nodes { path oid }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"ref\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"paths\":[\"a.ts\",\"b.ts\",\"gone.ts\"]}}",
+    "reply": {
+     "data": {
+      "project": {
+       "repository": {
+        "blobs": {
+         "nodes": [
+          {
+           "path": "a.ts",
+           "oid": "oid-of-a.ts"
+          },
+          {
+           "path": "b.ts",
+           "oid": "oid-of-b.ts"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "rows": [
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "a.ts",
+    "revision": "oid-of-a.ts"
+   },
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "b.ts",
+    "revision": "seen-earlier"
+   },
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "gone.ts",
+    "revision": ""
+   }
+  ]
+ },
+ {
+  "method": "setFilesViewed",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4,
+   "files": [
+    {
+     "path": "a.ts",
+     "viewed": false
+    }
+   ]
+  },
+  "answer": {
+   "ok": null
+  },
+  "asked": [],
+  "rows": [
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "b.ts",
+    "revision": "seen-earlier"
+   },
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "gone.ts",
+    "revision": ""
+   }
+  ]
+ },
+ {
+  "method": "filesViewed",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "projectId": "app",
+   "repository": "acme/group/app",
+   "number": 4
+  },
+  "answer": {
+   "ok": {
+    "files": [
+     {
+      "path": "b.ts",
+      "state": "dismissed"
+     },
+     {
+      "path": "gone.ts",
+      "state": "viewed"
+     }
+    ],
+    "truncated": false
+   }
+  },
+  "asked": [],
+  "rows": [
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "b.ts",
+    "revision": "seen-earlier"
+   },
+   {
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "repository": "gitlab.com/acme/group/app",
+    "number": 4,
+    "viewer": "octo",
+    "path": "gone.ts",
+    "revision": ""
+   }
+  ]
+ }
+]

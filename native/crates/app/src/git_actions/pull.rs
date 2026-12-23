@@ -3,7 +3,7 @@
 use crate::app::notices::Notice;
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
-use talia_native_client::commits::pulls::{self, Check, Detail, PullRef, Said};
+use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
 
 use crate::app::commits::pulls::{Page, Stack};
 use crate::app::{App, Main};
@@ -27,6 +27,7 @@ fn web(url: &str) -> bool {
 
 /// `#12: Title`, which opens the page.
 pub fn card_row(look: &Look, pull: &PullRef) -> El {
+    let url = pull.url.clone();
     let label = pull.label();
     row()
         .key("thread-pull")
@@ -48,9 +49,14 @@ pub fn card_row(look: &Look, pull: &PullRef) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else { return };
+            if main.opens_pulls_here() {
                 main.open_pull();
+            } else if !crate::links_view::open_web(app, &url, tx)
+                && let Some(main) = app.main_mut()
+            {
+                main.notify(Notice::error("Unable to open link").text(url.clone()));
             }
         })
 }
@@ -67,13 +73,13 @@ fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&
         .key(key.to_owned())
 }
 
-fn markdown(look: &Look, key: String, words: &str) -> El {
-    Markdown::new(words)
+pub(crate) fn markdown(look: &Look, key: String, words: &str) -> El {
+    look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
         .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-            if !(web(url) && tx.open_url(url).is_ok())
+            if !(web(url) && crate::links_view::open_web(app, url, tx))
                 && let Some(main) = app.main_mut()
             {
                 main.notify(Notice::error("Unable to open link").text(url.to_string()));
@@ -84,7 +90,7 @@ fn markdown(look: &Look, key: String, words: &str) -> El {
         .selection_group(false)
 }
 
-fn card(look: &Look) -> El {
+pub(crate) fn card(look: &Look) -> El {
     col()
         .w_full()
         .radius(12.0)
@@ -94,15 +100,15 @@ fn card(look: &Look) -> El {
         .gap(6.0)
 }
 
-fn heading(look: &Look, words: &str) -> El {
+pub(crate) fn heading(look: &Look, words: &str) -> El {
     text(words.to_owned()).font(SMALL_MEDIUM).color(look.title)
 }
 
-fn quiet(look: &Look, words: String) -> El {
+pub(crate) fn quiet(look: &Look, words: String) -> El {
     text(words).font(TINY).color(look.muted).wrap()
 }
 
-fn waiting(look: &Look, words: &str) -> El {
+pub(crate) fn waiting(look: &Look, words: &str) -> El {
     row()
         .gap(8.0)
         .items_center()
@@ -215,14 +221,17 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
             format!("+{} −{} · {files}", detail.additions, detail.deletions),
         ));
 
-    let description =
-        card(look)
-            .child(heading(look, "Description"))
-            .child(if detail.body.trim().is_empty() {
-                quiet(look, "No description provided.".to_owned())
-            } else {
-                markdown(look, "pull-body".to_owned(), &detail.body)
-            });
+    let description = card(look)
+        .child(heading(look, "Description"))
+        .child(if detail.body.trim().is_empty() {
+            quiet(look, "No description provided.".to_owned())
+        } else {
+            markdown(look, "pull-body".to_owned(), &detail.body)
+        })
+        .children(page.talk.as_ref().and_then(|talk| {
+            let can = detail.capabilities.reactions == Some(true) && main.pull_may_write();
+            crate::pull_talk_view::reactions(look, main, "", &talk.reactions, can)
+        }));
 
     // A read that failed leaves what was read before, which may no longer be so.
     let error = page.error.clone().map(|error| {
@@ -239,18 +248,45 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         .children(error)
         .child(head.key("pull-head"))
         // By key: each of these appears above the ones below it.
-        .children(page.pushed.then(|| {
-            text("New commits were pushed.")
-                .key("pull-pushed")
-                .font(SMALL)
-                .color(look.waiting)
-                .wrap()
-                .role("status")
-        }))
+        .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
         .child(checks(look, &detail.checks).key("pull-checks"))
         .child(description.key("pull-description"))
-        .child(conversation(look, page))
+        .child(crate::pull_talk_view::conversation(
+            look, main, page, detail,
+        ))
+        .children(crate::pull_talk_view::composer(look, main, detail))
+}
+
+/// Says that there are commits a merge or a review does not apply to, and takes them.
+fn pushed(look: &Look, main: &Main, page: &Page) -> Option<El> {
+    let head = page.unseen_head()?.to_owned();
+    let seen = page.seen_head()?;
+    let short = seen.get(..7).unwrap_or(seen);
+    let words = format!("New commits were pushed. A merge or review still applies to {short}.");
+    let key = main.shown_pull()?.key;
+    let load = Button::new("Load new commits")
+        .variant(ButtonVariant::Neutral)
+        .disabled(page.reading || page.merging)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.load_pull_commits(&key, &head);
+            }
+        })
+        .build(&look.kit)
+        .key("pull-load");
+    let words = text(words)
+        .font(SMALL)
+        .color(look.waiting)
+        .wrap()
+        .role("status");
+    Some(
+        col()
+            .key("pull-pushed")
+            .gap(6.0)
+            .child(words)
+            .child(row().child(load)),
+    )
 }
 
 /// Whether it can be merged, and the button that does it.
@@ -273,7 +309,7 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
     if let Some(words) = detail.waiting_words() {
         return Some(card.child(heading(look, &words)));
     }
-    let Some(chosen) = main.merge_method() else {
+    let Some(chosen) = main.merge_method().filter(|_| main.pull_may_write()) else {
         return Some(card);
     };
     if !page.offers_merge() && !page.merging {
@@ -409,53 +445,4 @@ fn checks(look: &Look, checks: &[Check]) -> El {
         .key("pull-checks")
         .child(heading(look, &pulls::checks_words(checks)))
         .children((!checks.is_empty()).then(|| col().children(lines)))
-}
-
-fn conversation(look: &Look, page: &Page) -> El {
-    let title = heading(look, "Conversation");
-    let body = match (&page.said, &page.said_error) {
-        (_, Some(error)) => col().child(quiet(look, error.clone()).color(look.failed)),
-        (None, None) => col().child(waiting(look, "Loading comments…")),
-        (Some(said), None) if said.is_empty() => {
-            col().child(quiet(look, "No comments yet.".to_owned()))
-        }
-        (Some(said), None) => col().gap(10.0).children(
-            said.iter()
-                .enumerate()
-                .map(|(index, said)| comment(look, index, said)),
-        ),
-    };
-    card(look).key("pull-conversation").child(title).child(body)
-}
-
-fn comment(look: &Look, index: usize, said: &Said) -> El {
-    let did = match said.review.as_deref().map(str::to_lowercase).as_deref() {
-        Some("approved") => " approved",
-        Some("changes_requested" | "changes-requested") => " requested changes",
-        _ => "",
-    };
-    let day = said.at.split('T').next().unwrap_or_default();
-    col()
-        .key(format!("comment:{index}"))
-        .gap(4.0)
-        .child(
-            row()
-                .gap(6.0)
-                .items_center()
-                .child(
-                    text(format!("{}{did}", said.author))
-                        .font(TINY_MEDIUM)
-                        .color(look.title),
-                )
-                .child(text(day.to_owned()).font(TINY).color(look.faint)),
-        )
-        .children(
-            said.path
-                .clone()
-                .map(|path| text(path).font(TINY.mono()).color(look.muted).truncate()),
-        )
-        .children(
-            (!said.body.trim().is_empty())
-                .then(|| markdown(look, format!("comment-body:{index}"), &said.body)),
-        )
 }

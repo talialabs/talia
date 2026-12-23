@@ -18,7 +18,8 @@ const TEXTS = [
   "/", "/mod", "/model now", "say /co", "  /compact", "/src/a.ts", "/usr/bin", "//", "/a\\b",
   "$", "$rev", "use $re", "$5", "$9.99", "$10k", "$10bn", "$10mn.", "$1,000+", "$5+tax", "$20/month",
   "$3/1M", "$8/user/month", "$5-10", "$5-", "$20/", "$5e3", "$5e", "($5)", "€rev", "€40", "$.5",
-  "$5%", "$10k…", "$1.2bn)", "#12", "#fix", "a#1", "请用，$review", "a$b", "\n@x", "a\t/b", "line\n$sk",
+  "$5%", "$10k…", "$1.2bn)", "#12", "#fix", "a#1", "#", "see #", "(#12", "x(#12", "((#a", "#-x", "#_x", "#a_b-c", "#é1", "#12.",
+  "##1", "a##1", "请看，#12", "#1#2", "$#1", "@#1", "[#3", "{#3", "（#3", "\"#3", "#한글", "/a #3", "#a/b", "请用，$review", "a$b", "\n@x", "a\t/b", "line\n$sk",
   "@a b", "@a\u00a0b", "word", "@@x", "$$x", "@$x", "$@x",
 ];
 
@@ -160,8 +161,8 @@ try {
   const bytes = (text, units) => Buffer.byteLength(text.slice(0, units), "utf8");
   const triggers = cases.map(({ text, cursor }) => {
     const found = trigger.detectComposerTrigger(text, cursor);
-    // Offsets as Rust counts them. Pull requests and `:name` are not offered natively.
-    const kept = found && found.kind !== "pull-request" && text[found.rangeStart] !== ":";
+    // Offsets as Rust counts them. `:name` is not offered natively.
+    const kept = found && text[found.rangeStart] !== ":";
     return {
       text,
       cursor: bytes(text, cursor),

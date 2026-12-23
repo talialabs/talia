@@ -259,6 +259,15 @@ impl Host {
         }
     }
 
+    /// Writes `line` to the running host as it is, as a fault in what is sent
+    /// would.
+    #[cfg(test)]
+    pub(crate) async fn write(&self, line: &str) {
+        let process = self.process.lock().await;
+        let lines = &process.as_ref().expect("a host").lines;
+        lines.send(format!("{line}\n")).expect("a host that reads");
+    }
+
     /// The process ends, as one that crashed does.
     #[cfg(test)]
     pub(crate) async fn crash(&self) {
@@ -273,7 +282,11 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 fn send_line(lines: &Lines, message: Map<String, Value>) -> bool {
-    let mut line = talia_json::stringify(&Value::Object(message));
+    // `JSON.stringify` writes these two as they are, and some readers of lines
+    // end one there. They only stand inside strings, where the escape is the same.
+    let mut line = talia_json::stringify(&Value::Object(message))
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
     line.push('\n');
     lines.send(line).is_ok()
 }

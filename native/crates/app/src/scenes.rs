@@ -86,6 +86,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::glance_scenes::ALL,
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
+    crate::thread_groups_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
     crate::appearance_scenes::ALL,
@@ -103,6 +104,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
+    crate::codex_setup_scenes::ALL,
     crate::model_picker_scenes::ALL,
     crate::many_scenes::ALL,
     crate::project_setup_scenes::ALL,
@@ -111,6 +113,8 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::tools_scenes::ALL,
     crate::secrets_page_scenes::ALL,
     crate::upkeep_scenes::ALL,
+    crate::pull_code_scenes::ALL,
+    crate::pull_timeline_scenes::ALL,
     crate::pull_review_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
@@ -265,6 +269,10 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
     ("speech-models", |app| dictation_scenes::models(app, false)),
+    ("dictate-comment", |app| {
+        dictation_scenes::comment(app, false)
+    }),
+    ("voice-device", |app| dictation_scenes::devices(app, false)),
     ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
     ("read-aloud-dark", |app| {
         read_aloud_scenes::reading(app, true)
@@ -326,9 +334,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-pull", |app| links_scenes::pull(app, false)),
+    ("links-comment", |app| links_scenes::comment(app, false)),
+    ("links-commit", |app| links_scenes::commit(app, true)),
     ("links-issue", |app| links_scenes::issue(app, false)),
+    ("links-linear", |app| links_scenes::linear(app, false)),
     ("links-thread", |app| links_scenes::thread(app, true)),
     ("links-details", |app| links_scenes::folded(app, false)),
+    ("links-math", |app| links_scenes::math(app, false)),
+    ("links-forges", |app| links_scenes::forges(app, false)),
+    ("links-forges-dark", |app| links_scenes::forges(app, true)),
     ("links-menu", |app| {
         let at = rune::PointerPress { x: 560.0, y: 330.0 };
         links_scenes::menu(app, false, links_scenes::PAGE, at);
@@ -360,6 +374,17 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("handoff", |app| handoff_scenes::question(app, false)),
     ("handoff-dark", |app| handoff_scenes::question(app, true)),
+    ("handoff-asked", |app| handoff_scenes::asked(app, false)),
+    ("handoff-asked-named", |app| {
+        handoff_scenes::asked_named(app, false);
+    }),
+    ("handoff-asked-fork", |app| {
+        handoff_scenes::asked_elsewhere(app, false);
+    }),
+    ("handoff-asked-done", |app| {
+        handoff_scenes::asked_answered(app, false);
+    }),
+    ("handoff-adopt", |app| handoff_scenes::adoptable(app, false)),
     ("handoff-moved", |app| {
         handoff_scenes::moved(app, false, "departed")
     }),
@@ -405,6 +430,9 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("source-control-token", |app| {
         trackers_scenes::host(app, false)
+    }),
+    ("source-control-fields", |app| {
+        trackers_scenes::fields(app, false)
     }),
     ("source-control-remove", |app| {
         trackers_scenes::removal(app, false)
@@ -478,6 +506,14 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events", |app| events_scenes::happened(app, false)),
     ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-files", |app| events_scenes::files(app, false)),
+    ("events-files-dark", |app| events_scenes::files(app, true)),
+    ("events-file-open", |app| {
+        events_scenes::file_open(app, false)
+    }),
+    ("events-file-open-dark", |app| {
+        events_scenes::file_open(app, true)
+    }),
     ("events-running", |app| events_scenes::running(app, false)),
     ("events-running-dark", |app| {
         events_scenes::running(app, true)
@@ -513,6 +549,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("terminal-menu", |app| terminal_scenes::menu(app, false)),
     ("terminal-menu-dark", |app| terminal_scenes::menu(app, true)),
     ("terminal-chat", |app| terminal_scenes::chat(app, false)),
+    ("terminal-split", |app| {
+        terminal_scenes::split(app, false, false)
+    }),
+    ("terminal-split-dark", |app| {
+        terminal_scenes::split(app, true, false)
+    }),
+    ("terminal-stacked", |app| {
+        terminal_scenes::split(app, false, true)
+    }),
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
@@ -704,6 +749,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),
     ("files-dark", |app| mentions(app, true, "Look at @sig")),
+    ("at", |app| mentions(app, false, "Look at @")),
+    ("at-dark", |app| mentions(app, true, "Look at @")),
+    ("references", |app| references(app, false)),
+    ("references-dark", |app| references(app, true)),
     ("commands", |app| mentions(app, false, "/")),
     ("skills", |app| mentions(app, false, "$")),
     ("attached", |app| attached(app, false)),
@@ -906,11 +955,7 @@ fn pull(app: &mut App, dark: bool) {
 }
 
 /// Answers the page's two reads, which a scene's server never does.
-pub(crate) fn answer_pull(
-    main: &mut Main,
-    detail: &serde_json::Value,
-    activity: &serde_json::Value,
-) {
+pub fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde_json::Value) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -1280,6 +1325,42 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
         ]}));
         main.heard(Event::Answered { number, answer });
     }
+}
+
+/// `#` in the message field: the project's pull requests, then the threads.
+fn references(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut shell = (*main.view.shell).clone();
+    for project in &mut shell.projects {
+        if project.id == "p1" {
+            let identity = crate::app::links::identity("github", "github.com/harbour/lighthouse");
+            Arc::make_mut(project).repository_identity = Some(identity);
+        }
+    }
+    main.view.shell = Arc::new(shell);
+    main.draft = TextEdit::new("Follow on from #");
+    main.draft.focused = true;
+    main.typed(NOW);
+    let pull = |number: u32, title: &str, state: &str, draft: bool| {
+        serde_json::json!({
+            "projectId": "p1", "host": "github.com", "repository": "harbour/lighthouse",
+            "number": number, "title": title, "state": state, "isDraft": draft,
+            "url": format!("https://github.com/harbour/lighthouse/pull/{number}"),
+            "headBranch": "feat/lamp", "baseBranch": "main",
+            "updatedAt": format!("2026-03-{:02}T10:00:00.000Z", number % 28),
+        })
+    };
+    let entries = [
+        pull(44, "Keep the lamp's state on disk", "open", false),
+        pull(41, "Count the fog signal in seconds", "open", true),
+        pull(38, "Start the signal on time", "merged", false),
+        pull(35, "A second lamp", "closed", false),
+    ];
+    let listing = serde_json::json!({"entries": entries, "providers": []});
+    answer_call(main, "pullRequests.list", listing);
 }
 
 /// The dialog that adds a project: where from, or a folder being browsed.
