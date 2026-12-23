@@ -28,6 +28,8 @@ use super::right::Surface;
 pub const WATCHES: u64 = 1 << 32;
 /// A second press of Home within this opens the app switcher.
 const DOUBLE_HOME: Millis = 400;
+/// The list's "Float over chat": a device that is opened goes over the chat. The web app's key.
+pub const FLOAT_OVER: &str = "t3code:devices:float-over-chat";
 /// A picture is read no larger than this.
 const DECODE: u32 = 2_800;
 
@@ -135,8 +137,8 @@ pub struct State {
     pub checking: bool,
     /// The host whose tools were asked to start again.
     pub retrying: Option<String>,
-    /// The list's "Float over chat": a device that is opened goes over the chat.
-    pub float_over: bool,
+    /// A device's tab whose name is being written over.
+    pub renaming: Option<super::devices_rename::Renaming>,
     pub menu: Option<MenuOf>,
     /// The devices were asked for again since they were last looked at.
     probed: bool,
@@ -571,7 +573,7 @@ impl Main {
                 platform: device.platform,
                 name: device.name.clone(),
             };
-            if main.devices.float_over && main.thread_id() == Some(thread.as_str()) {
+            if main.device().on(FLOAT_OVER) && main.thread_id() == Some(thread.as_str()) {
                 main.float_device(tab);
                 return;
             }

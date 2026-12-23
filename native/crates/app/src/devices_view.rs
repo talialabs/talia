@@ -12,7 +12,7 @@ use talia_native_client::devices::{
     Configure, Device, Host, HostKind, Platform, Service, Status, Target,
 };
 
-use crate::app::devices::{DeviceTab, Live, MenuOf};
+use crate::app::devices::{DeviceTab, FLOAT_OVER, Live, MenuOf};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
@@ -536,9 +536,9 @@ fn list(look: &Look, main: &Main, service: &Service, layer: &mut Vec<El>) -> El 
     let groups = service.groups(shown.map(|host| host.id.as_str()));
     let (ready, busy) = service.readiness();
     let mut children = notices(look, main, service);
-    let on = main.devices.float_over;
+    let on = main.device().on(FLOAT_OVER);
     let float = switch(look, "Float over chat", on, false, move |main| {
-        main.devices.float_over = !on;
+        main.change_preference(FLOAT_OVER, |_| (!on).into());
     });
     children.push(
         row()
