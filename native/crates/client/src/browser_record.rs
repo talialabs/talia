@@ -483,4 +483,49 @@ mod tests {
         assert!(tap.stop().unwrap().take().is_err());
         assert!(!path.exists());
     }
+
+    #[test]
+    fn what_happens_on_the_page_is_drawn_into_the_movie_as_it_fades() {
+        let folder = tempfile::tempdir().unwrap();
+        let tap = Tap::default();
+        let now = Arc::new(AtomicI64::new(0));
+        let drawn: Arc<Mutex<Vec<Vec<Mark>>>> = Arc::default();
+        let stamp: Stamp = {
+            let drawn = drawn.clone();
+            Arc::new(move |_, _, marks| drawn.lock().unwrap().push(marks.to_vec()))
+        };
+        tap.seen(&[10]);
+        tap.input(Input::Page(64.0, 48.0));
+        let over = Over {
+            options: Options {
+                keys: true,
+                mouse: true,
+            },
+            stamp,
+        };
+        let path = folder.path().join("over.mp4");
+        tap.start_over(&path, decode(), 10, at(&now), Some(over))
+            .unwrap();
+        now.store(1_000, Ordering::SeqCst);
+        tap.input(Input::Down(8.0, 8.0));
+        now.store(1_020, Ordering::SeqCst);
+        tap.input(Input::Up(8.0, 8.0));
+        now.store(3_000, Ordering::SeqCst);
+        let (_, written) = tap.stop().unwrap().take().unwrap();
+        assert_eq!(written.milliseconds, 3_000);
+        let drawn = drawn.lock().unwrap();
+        let ring = |marks: &[Mark]| {
+            marks.iter().find_map(|mark| match mark {
+                Mark::Ring { opacity, .. } => Some(*opacity),
+                _ => None,
+            })
+        };
+        // The press, then a picture every tenth of a second while the ring fades: the page's
+        // picture did not change.
+        let rings: Vec<f64> = drawn.iter().filter_map(|marks| ring(marks)).collect();
+        assert_eq!(rings.len(), 7, "{rings:?}");
+        assert!(rings.windows(2).all(|two| two[0] >= two[1]), "{rings:?}");
+        // The last is the pointer alone, where it stays.
+        assert!(ring(drawn.last().unwrap()).is_none());
+    }
 }

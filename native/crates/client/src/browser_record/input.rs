@@ -241,7 +241,7 @@ pub struct Overlay {
     page: Option<(f64, f64)>,
     controller: Controller,
     /// Where this person's pointer was, and whether it is drawn.
-    pointer: (f64, f64),
+    pointer: Option<(f64, f64)>,
     shown: bool,
     agent: Option<Agent>,
     pressing: bool,
@@ -269,7 +269,7 @@ impl Overlay {
                 self.controller = *controller;
                 match controller {
                     Controller::Agent => self.shown = false,
-                    Controller::Human if self.pointer != (0.0, 0.0) => self.shown = true,
+                    Controller::Human if self.pointer.is_some() => self.shown = true,
                     _ => {}
                 }
                 let rest = self.rest();
@@ -333,7 +333,7 @@ impl Overlay {
 
     fn human(&mut self, at: (f64, f64)) {
         if self.controller != Controller::Agent {
-            self.pointer = at;
+            self.pointer = Some(at);
             self.shown = true;
         }
     }
@@ -441,9 +441,9 @@ impl Overlay {
         let (across, down) = (f64::from(size.0) / wide, f64::from(size.1) / high);
         let place = |(x, y): (f64, f64)| (x * across, y * down);
         let mut marks = Vec::new();
-        if self.shown {
+        if let Some(pointer) = self.pointer.filter(|_| self.shown) {
             marks.push(Mark::Cursor {
-                at: place(self.pointer),
+                at: place(pointer),
                 scale: across,
             });
         }
@@ -478,5 +478,220 @@ impl Overlay {
             });
         }
         marks
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+
+    /// What the web app's code did, by `tests/upstream/recording_input.mjs`.
+    fn upstream() -> Value {
+        let text = include_str!("../../tests/upstream/expected/recording_input.json");
+        serde_json::from_str(text).unwrap()
+    }
+
+    fn pressed(one: &Value) -> Pressed<'_> {
+        Pressed {
+            key: one["key"].as_str().unwrap(),
+            meta: one["meta"] == true,
+            ctrl: one["ctrl"] == true,
+            alt: one["alt"] == true,
+            shift: one["shift"] == true,
+        }
+    }
+
+    #[test]
+    fn a_key_reads_as_it_does_in_the_web_app() {
+        for one in upstream()["labels"].as_array().unwrap() {
+            for (mac, field) in [(true, "mac"), (false, "other")] {
+                let ours = key_label(pressed(one), mac);
+                assert_eq!(ours.as_deref(), one[field].as_str(), "{one}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_letter_digit_sign_or_space_that_is_typed_is_ever_shown() {
+        let code = |key: &str| match key {
+            " " => "Space".to_owned(),
+            _ => String::new(),
+        };
+        for key in ["a", "Z", "7", "@", " ", "é", "ß", "hunter2", "Enter", "Tab"] {
+            for bits in 0..16_u8 {
+                let one = Pressed {
+                    key,
+                    alt: bits & 1 != 0,
+                    ctrl: bits & 2 != 0,
+                    meta: bits & 4 != 0,
+                    shift: bits & 8 != 0,
+                };
+                // "Enter" and "Tab" here are words put in at once, not the keys.
+                let shown = shown_key(one, &code(key), false);
+                let chord = one.meta || one.ctrl && !one.alt;
+                if !chord || key.chars().count() > 1 {
+                    assert_eq!(shown, None, "{key:?} with {bits:04b}");
+                }
+            }
+        }
+        let plain = |key, code| {
+            let one = Pressed {
+                key,
+                meta: false,
+                ctrl: false,
+                alt: false,
+                shift: false,
+            };
+            shown_key(one, code, false)
+        };
+        assert_eq!(plain("Enter", "Enter").as_deref(), Some("↵"));
+        assert_eq!(plain("PageDown", "PageDown").as_deref(), Some("PageDown"));
+    }
+
+    fn rounded(numbers: &[f64]) -> Vec<i64> {
+        numbers
+            .iter()
+            .map(|one| (one * 1e6).round() as i64)
+            .collect()
+    }
+
+    fn expected(value: &Value) -> Option<Vec<i64>> {
+        let numbers: Vec<f64> = value.as_array()?.iter().filter_map(Value::as_f64).collect();
+        Some(rounded(&numbers))
+    }
+
+    /// The marks in the shape the script writes down.
+    fn seen(marks: &[Mark], size: (u32, u32), at: &Value, name: &str) {
+        let [mut cursor, mut agent, mut ring] = [None, None, None];
+        let mut key = None;
+        for mark in marks {
+            match mark {
+                Mark::Cursor { at, scale } => {
+                    assert!((scale - 2.0).abs() < 1e-9);
+                    cursor = Some(rounded(&[at.0, at.1]));
+                }
+                Mark::Agent { at, opacity, .. } => {
+                    agent = Some(rounded(&[at.0, at.1, *opacity]));
+                }
+                Mark::Ring {
+                    center,
+                    radius,
+                    line,
+                    opacity,
+                } => {
+                    ring = Some(rounded(&[
+                        center.0,
+                        center.1,
+                        radius.0,
+                        radius.1,
+                        *line,
+                        opacity * 0.15,
+                        *opacity,
+                    ]));
+                }
+                Mark::Key { label, scale } => {
+                    // The script's letters are ten pixels a unit.
+                    let words = 10.0 * label.encode_utf16().count() as f64;
+                    let rect = rounded(&badge(size, *scale, words));
+                    key = Some((rect, label.as_str()));
+                }
+            }
+        }
+        let when = format!("{name} at {}", at["t"]);
+        assert_eq!(cursor, expected(&at["cursor"]), "{when}: the pointer");
+        assert_eq!(agent, expected(&at["agent"]), "{when}: the agent's");
+        assert_eq!(ring, expected(&at["ring"]), "{when}: the ring");
+        let label = at["badge"].as_array().and_then(|badge| badge[5].as_str());
+        assert_eq!(key.as_ref().map(|key| key.1), label, "{when}: the key");
+        assert_eq!(key.map(|key| key.0), expected(&at["badge"]), "{when}");
+    }
+
+    fn input(event: &Value) -> Input {
+        let number = |name: &str| event[name].as_f64().unwrap();
+        let words = |name: &str| event[name].as_str().unwrap().to_owned();
+        let code = || match words("code") {
+            code if code.is_empty() => words("key"),
+            code => code,
+        };
+        match event["kind"].as_str().unwrap() {
+            "move" => Input::Move(number("x"), number("y")),
+            "down" => Input::Down(number("x"), number("y")),
+            "up" => Input::Up(number("x"), number("y")),
+            "agent" => Input::Agent {
+                x: number("x"),
+                y: number("y"),
+                click: event["click"] == true,
+            },
+            "controller" => Input::Control(match event["controller"].as_str().unwrap() {
+                "human" => Controller::Human,
+                "agent" => Controller::Agent,
+                _ => Controller::Nobody,
+            }),
+            "key" => Input::KeyDown {
+                code: code(),
+                label: shown_key(pressed(event), event["code"].as_str().unwrap(), false),
+                held: true,
+            },
+            "keyup" => Input::KeyUp { code: code() },
+            "leave" => Input::Left,
+            kind => panic!("{kind}"),
+        }
+    }
+
+    #[test]
+    fn what_is_seen_after_a_row_of_events_is_what_the_web_app_draws() {
+        let upstream = upstream();
+        let page = &upstream["page"];
+        let (wide, high) = (page[0].as_f64().unwrap(), page[1].as_f64().unwrap());
+        let size = (wide as u32 * 2, high as u32 * 2);
+        for scenario in upstream["scenarios"].as_array().unwrap() {
+            let mut overlay = Overlay::new(Options {
+                keys: scenario["options"]["showKeyPresses"] == true,
+                mouse: scenario["options"]["showMousePresses"] == true,
+            });
+            overlay.apply(&Input::Page(wide, high), 0);
+            let mut events = scenario["events"].as_array().unwrap().iter().peekable();
+            for at in scenario["seen"].as_array().unwrap() {
+                let time = at["t"].as_u64().unwrap();
+                while let Some(event) = events.next_if(|event| event["t"].as_u64() <= Some(time)) {
+                    overlay.apply(&input(event), event["t"].as_u64().unwrap());
+                }
+                overlay.advance(time);
+                let name = scenario["name"].as_str().unwrap();
+                seen(&overlay.marks(size, time), size, at, name);
+            }
+        }
+    }
+
+    #[test]
+    fn what_moves_by_itself_asks_for_pictures_until_it_stands() {
+        let mut overlay = Overlay::new(Options {
+            keys: true,
+            mouse: true,
+        });
+        overlay.apply(&Input::Page(100.0, 100.0), 0);
+        assert_eq!(overlay.next_change(0, 33), None);
+        overlay.apply(&Input::Down(1.0, 1.0), 0);
+        assert_eq!(overlay.next_change(0, 33), None);
+        overlay.apply(&Input::Up(1.0, 1.0), 100);
+        assert_eq!(overlay.next_change(100, 33), Some(133));
+        assert_eq!(overlay.next_change(690, 33), Some(700));
+        assert_eq!(overlay.next_change(700, 33), None);
+        let code = "Enter".to_owned();
+        let label = Some("↵".to_owned());
+        overlay.apply(
+            &Input::KeyDown {
+                code: code.clone(),
+                label,
+                held: true,
+            },
+            1_000,
+        );
+        assert_eq!(overlay.next_change(1_000, 33), None);
+        overlay.apply(&Input::KeyUp { code }, 1_100);
+        assert_eq!(overlay.next_change(1_100, 33), Some(2_000));
+        assert_eq!(overlay.next_change(2_000, 33), None);
     }
 }

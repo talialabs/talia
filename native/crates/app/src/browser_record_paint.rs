@@ -238,3 +238,96 @@ pub fn stamp(primary: Color, background: Color) -> Stamp {
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIZE: (u32, u32) = (400, 300);
+
+    fn painted(marks: &[Mark]) -> Vec<u8> {
+        let mut rgba = vec![255; (SIZE.0 * SIZE.1 * 4) as usize];
+        let stamp = stamp(Color::srgb_u8(0x25, 0x63, 0xeb), Color::WHITE);
+        stamp(&mut rgba, SIZE, marks);
+        rgba
+    }
+
+    fn pixel(rgba: &[u8], x: u32, y: u32) -> [u8; 3] {
+        let at = ((y * SIZE.0 + x) * 4) as usize;
+        [rgba[at], rgba[at + 1], rgba[at + 2]]
+    }
+
+    #[test]
+    fn the_pointers_the_ring_and_the_key_are_where_they_are_said_to_be() {
+        let picture = painted(&[
+            Mark::Cursor {
+                at: (20.0, 20.0),
+                scale: 2.0,
+            },
+            Mark::Agent {
+                at: (100.0, 30.0),
+                scale: 2.0,
+                opacity: 1.0,
+            },
+            Mark::Ring {
+                center: (250.0, 80.0),
+                radius: (40.0, 40.0),
+                line: 4.0,
+                opacity: 0.9,
+            },
+            Mark::Key {
+                label: "Ctrl + ⌫".into(),
+                scale: 2.0,
+            },
+        ]);
+        // Inside the black arrow, and inside the agent's white one by its blue edge.
+        assert!(pixel(&picture, 26, 34).iter().all(|one| *one < 60));
+        let blue = |[red, _, blue]: [u8; 3]| blue > 150 && red < 120;
+        let near = (96..130).flat_map(|x| (26..60).map(move |y| (x, y)));
+        assert!(near.filter(|(x, y)| blue(pixel(&picture, *x, *y))).count() > 20);
+        // The ring: its edge is blue, its middle barely.
+        assert!(
+            blue(pixel(&picture, 210, 80)),
+            "{:?}",
+            pixel(&picture, 210, 80)
+        );
+        let middle = pixel(&picture, 250, 80);
+        assert!(middle[0] > 200 && middle[0] < 250, "{middle:?}");
+        // The key's box stands 48 pixels above the bottom, dark, with white letters.
+        assert!(pixel(&picture, 200, 150) == [255; 3]);
+        let inside = (150..250).flat_map(|x| (145..252).map(move |y| (x, y)));
+        let (mut dark, mut white) = (0, 0);
+        for (x, y) in inside {
+            let [red, ..] = pixel(&picture, x, y);
+            dark += u32::from(red < 80);
+            white += u32::from(red > 230 && (185..235).contains(&y));
+        }
+        assert!(dark > 3_000 && white > 100, "{dark} {white}");
+        assert_eq!(pixel(&picture, 200, 260), [255; 3]);
+        if let Some(to) = std::env::var_os("TALIA_MARKS_PICTURE") {
+            let file = rune::image::encode_png_rgba8(SIZE.0, SIZE.1, &picture).unwrap();
+            std::fs::write(to, file).unwrap();
+        }
+    }
+
+    #[test]
+    fn marks_over_the_edge_are_cut_off() {
+        let picture = painted(&[
+            Mark::Cursor {
+                at: (399.0, 299.0),
+                scale: 2.0,
+            },
+            Mark::Ring {
+                center: (-5.0, -5.0),
+                radius: (40.0, 40.0),
+                line: 4.0,
+                opacity: 0.9,
+            },
+            Mark::Key {
+                label: "x".repeat(200),
+                scale: 2.0,
+            },
+        ]);
+        assert_eq!(picture.len(), (SIZE.0 * SIZE.1 * 4) as usize);
+    }
+}

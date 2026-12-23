@@ -97,6 +97,14 @@ fn base36(mut number: u64) -> String {
     digits.iter().rev().collect()
 }
 
+fn mover(moving: Moving) -> Controller {
+    match moving {
+        Moving::You => Controller::Human,
+        Moving::Agent => Controller::Agent,
+        Moving::Another | Moving::Nobody => Controller::Nobody,
+    }
+}
+
 /// The key's place, or its name where no place is known.
 fn key_code(key: &str, code: &str) -> String {
     if code.is_empty() { key } else { code }.to_owned()
@@ -239,6 +247,16 @@ impl Main {
             over,
         ) {
             Ok(()) => {
+                // What the page is like already, for the marks of this movie.
+                let live = self.page.live.as_ref();
+                if let Some(live) = live.filter(|live| live.thread == thread && live.tab == tab) {
+                    if let Some((width, height)) = live.page {
+                        tap.input(Happened::Page(width, height));
+                    }
+                    if let Some(control) = &live.control {
+                        tap.input(Happened::Control(mover(control.controller)));
+                    }
+                }
                 let records = &mut self.browser.records;
                 records.running.insert((thread.to_owned(), tab.to_owned()));
                 records.now = now;
@@ -331,11 +349,7 @@ impl Main {
         match browser::said(value) {
             Some(Said::Viewport(width, height)) => tap.input(Happened::Page(width, height)),
             Some(Said::Control(control)) => {
-                tap.input(Happened::Control(match control.controller {
-                    Moving::You => Controller::Human,
-                    Moving::Agent => Controller::Agent,
-                    Moving::Another | Moving::Nobody => Controller::Nobody,
-                }));
+                tap.input(Happened::Control(mover(control.controller)));
             }
             Some(Said::Pointer { x, y, click, .. }) => {
                 tap.input(Happened::Agent { x, y, click });

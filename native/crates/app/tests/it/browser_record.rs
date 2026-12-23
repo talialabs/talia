@@ -237,3 +237,88 @@ fn a_device_screen_is_recorded_and_saved_when_it_is_no_longer_watched() {
     }
     panic!("{:?}", saved(folder.path()));
 }
+
+/// What is done on the page while it is recorded.
+#[derive(Clone, Copy)]
+enum Done {
+    Nothing,
+    /// Letters, a capital, digits, a space and a sign.
+    Secret,
+    Enter,
+    Press,
+}
+
+/// The movie of the same two pictures at the same times, with `done` in between.
+fn movie_of(done: Done, clock: &'static AtomicI64, read: fn() -> i64) -> Vec<u8> {
+    clock.store(scenes::NOW, Ordering::SeqCst);
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene_timed("browser", read);
+    for key in [
+        "browserRecordingShowKeyPresses",
+        "browserRecordingShowMousePresses",
+    ] {
+        let setting = talia_native_client::preferences::setting(key).expect("a setting");
+        runtime.update(|app, _| app.set_setting(setting, true.into()));
+    }
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    picture(&runtime, 40);
+    // The page has the keyboard before the recording: the press is not in the movie.
+    runtime.click("browser-page");
+    settle(&mut runtime);
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    runtime.click("browser-page");
+    settle(&mut runtime);
+    clock.fetch_add(500, Ordering::SeqCst);
+    let key = |runtime: &mut Runtime<App>, key: Key, shift: bool| {
+        let mods = Mods {
+            shift,
+            ..Mods::default()
+        };
+        runtime.key(KeyEvent {
+            key: key.clone(),
+            mods,
+        });
+        runtime.key_up(KeyEvent { key, mods });
+    };
+    match done {
+        Done::Nothing => {}
+        Done::Secret => {
+            for (one, shift) in [
+                ("h", false),
+                ("U", true),
+                ("7", false),
+                (" ", false),
+                ("@", true),
+            ] {
+                key(&mut runtime, Key::Text(one.into()), shift);
+            }
+        }
+        Done::Enter => key(&mut runtime, Key::Enter, false),
+        Done::Press => runtime.click("browser-page"),
+    }
+    settle(&mut runtime);
+    clock.fetch_add(2_000, Ordering::SeqCst);
+    picture(&runtime, 200);
+    runtime.click("browser-record");
+    finished(&mut runtime, clock, "Recording saved");
+    let files = saved(folder.path());
+    let [file] = files.as_slice() else {
+        panic!("one file: {files:?}");
+    };
+    std::fs::read(file).expect("the movie")
+}
+
+#[test]
+fn what_is_typed_never_reaches_the_movie_and_other_keys_and_presses_do() {
+    static CLOCK: AtomicI64 = AtomicI64::new(0);
+    let of = |done| movie_of(done, &CLOCK, || CLOCK.load(Ordering::SeqCst));
+    // The clock stops moving once the movie is written, so the same pictures give the same file.
+    let plain = of(Done::Nothing);
+    assert_eq!(of(Done::Nothing), plain);
+    assert!(of(Done::Secret) == plain, "a typed key changed the movie");
+    assert!(of(Done::Enter) != plain, "Enter is not in the movie");
+    assert!(of(Done::Press) != plain, "a press is not in the movie");
+}
