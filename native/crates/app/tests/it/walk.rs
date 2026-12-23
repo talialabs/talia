@@ -287,6 +287,10 @@ const EXPECTED: [(&str, &str); 4] = [
         "the question ignores a press for half a second, so that a double click does not answer it",
     ),
     (
+        "button \"Allow retry\" after button \"Open thread\"",
+        "its question stands already in the scene of it",
+    ),
+    (
         "menuitem \"Snooze\"",
         "its times stand beside it already in the scene of them, and a press leaves them open, as in \
          the web app",

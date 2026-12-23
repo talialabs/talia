@@ -27,11 +27,11 @@ fn press(runtime: &mut Runtime<App>, key: Key, mods: Mods) {
     settle(runtime);
 }
 
-fn letter(runtime: &mut Runtime<App>, letter: char) {
+pub(crate) fn letter(runtime: &mut Runtime<App>, letter: char) {
     press(runtime, Key::Command(letter), primary());
 }
 
-fn step(runtime: &mut Runtime<App>, back: bool) {
+pub(crate) fn step(runtime: &mut Runtime<App>, back: bool) {
     let mods = Mods {
         shift: true,
         ..primary()
@@ -113,6 +113,11 @@ fn a_number_opens_the_thread_in_that_place_and_a_folded_shelf_is_not_counted() {
     }
 }
 
+/// The result of the search that Return opens.
+fn found(runtime: &Runtime<App>) -> Option<String> {
+    runtime.state.found_result(main_of(runtime))
+}
+
 #[test]
 fn the_arrows_choose_a_result_of_the_search() {
     let mut runtime = scene("tools");
@@ -126,12 +131,12 @@ fn the_arrows_choose_a_result_of_the_search() {
     for letter in "harbour".chars() {
         press(&mut runtime, Key::Text(letter.to_string()), Mods::default());
     }
-    let first = main_of(&runtime).found_thread().expect("a result");
+    let first = found(&runtime).expect("a result");
     press(&mut runtime, Key::Down, Mods::default());
-    let second = main_of(&runtime).found_thread().expect("a result");
+    let second = found(&runtime).expect("a result");
     assert_ne!(first, second);
     press(&mut runtime, Key::Up, Mods::default());
-    assert_eq!(main_of(&runtime).found_thread(), Some(first));
+    assert_eq!(found(&runtime), Some(first));
     press(&mut runtime, Key::Down, Mods::default());
     press(&mut runtime, Key::Enter, Mods::default());
     assert_eq!(open(&runtime), second);

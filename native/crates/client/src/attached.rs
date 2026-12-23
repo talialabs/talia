@@ -42,6 +42,8 @@ pub enum Source {
     Path(String),
     /// Of the server's, asked for with the session's token: what it says about this session.
     Own(String),
+    /// Of the web, by its address: a picture an answer names.
+    Web(String),
     /// It is here already.
     File(Arc<[u8]>),
 }

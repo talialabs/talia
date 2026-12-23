@@ -78,6 +78,11 @@ class Hub(BaseHTTPRequestHandler):
             self.answer(b"ok", "text/plain")
         elif path == "/api/devices":
             self.answer({"simulators": [], "emulators": [DEVICE]})
+        elif path == "/vendor/serve-emu/api/accessibility":
+            root = {"bounds": {"left": 0, "top": 0, "right": 90, "bottom": 200}}
+            lamp = {"bounds": {"left": 9, "top": 20, "right": 45, "bottom": 60}, "id": 1,
+                    "text": "Lamp", "className": "android.widget.Button"}
+            self.answer({"nodes": [root, lamp]})
         elif path == "/vendor/serve-emu/health":
             self.answer({"ok": True, "status": "streaming"})
         else:

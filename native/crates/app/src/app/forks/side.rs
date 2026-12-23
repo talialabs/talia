@@ -1,5 +1,5 @@
-//! A side chat beside its thread: a tab of the right panel, with a stream of its own that is
-//! followed while it is shown (`SideThreadPane`).
+//! A side chat or a subagent beside its thread: a tab of the right panel, with a stream of its
+//! own that is followed while it is shown (`SideThreadPane`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -66,9 +66,17 @@ pub struct Chat {
     steps: HashMap<String, (String, Arc<Detail>)>,
     /// A message has been sent from this pane, whether or not the server shows it yet.
     wrote: bool,
+    /// It is a subagent and no side chat, kept for a thread that has left the list.
+    agent: bool,
 }
 
 impl Chat {
+    /// The thread a row of the side chat is one of, where that is another one.
+    pub(crate) fn source(&self, item: &str) -> Option<&str> {
+        let view = self.view.as_ref()?;
+        view.origins.inherited.get(item).map(String::as_str)
+    }
+
     fn new(thread: &str) -> Self {
         Self {
             fold: ThreadFold::new(thread),
@@ -78,6 +86,7 @@ impl Chat {
             ask: None,
             steps: HashMap::new(),
             wrote: false,
+            agent: false,
         }
     }
 
@@ -120,6 +129,9 @@ impl Main {
     #[must_use]
     pub fn side_aside(&self, thread: &str, row: &Row) -> Aside {
         let mut aside = Aside::default();
+        if let Row::Item(item) | Row::Member(item) | Row::Card { item, .. } = row {
+            aside.events = self.told_events(item);
+        }
         let (Row::Item(item) | Row::Member(item)) = row else {
             return aside;
         };
@@ -147,6 +159,34 @@ impl Main {
 
     pub fn open_side_chat(&mut self, thread: &str) {
         self.open_surface(Surface::Side(thread.to_owned()));
+    }
+
+    /// Opens the thread a row or a card of the shown one tells of: a subagent or side chat
+    /// beside it, anything else and the thread it hangs on in its place (`onOpenRelatedThread`).
+    /// With the other key down it is the other way round.
+    pub fn open_related(&mut self, thread: &str) {
+        let beside = self.thread_id().is_some_and(|current| {
+            let parent =
+                { self.view.shell.thread(current) }.and_then(|row| row.kin.parent.as_deref());
+            let row = self.view.shell.thread(thread);
+            current != thread
+                && parent != Some(thread)
+                && row.is_some_and(|row| row.kin.agent || row.kin.side_chat)
+        });
+        if beside && !self.alternate_held {
+            self.open_surface(Surface::Side(thread.to_owned()));
+        } else {
+            self.open_thread(thread);
+        }
+    }
+
+    /// The tab of `thread` shows a subagent.
+    #[must_use]
+    pub fn side_is_agent(&self, thread: &str) -> bool {
+        match self.view.shell.thread(thread) {
+            Some(row) => row.kin.agent,
+            None => self.side_chat(thread).is_some_and(|chat| chat.agent),
+        }
     }
 
     /// The server has side chats, and there is a thread to start one from.
@@ -442,10 +482,12 @@ impl Main {
     /// Follows the side chat that is shown, and makes its rows.
     pub(crate) fn refold_side(&mut self) {
         self.open_made();
-        let shown = match self.surface() {
+        // A thread beside a workflow's run is read as a side chat is, and no panel is in sight.
+        let beside = self.workflow_beside_thread().map(str::to_owned);
+        let shown = beside.or_else(|| match self.surface() {
             Some(Surface::Side(thread)) => Some(thread.clone()),
             _ => None,
-        };
+        });
         let followed = { self.forks.side.following.as_ref() }.map(|(_, thread)| thread.clone());
         if followed != shown {
             if let Some((number, _)) = self.forks.side.following.take() {
@@ -459,6 +501,10 @@ impl Main {
         self.settle_side_ask(&thread);
         let asks = { self.view.shell.thread(&thread) }
             .is_some_and(|row| row.state == talia_native_client::shell::ThreadState::NeedsInput);
+        let agent = self.side_is_agent(&thread);
+        if let Some(chat) = self.forks.side.chats.get_mut(&thread) {
+            chat.agent = agent;
+        }
         let Some(chat) = self.forks.side.chats.get(&thread) else {
             return;
         };

@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use rune::{
-    El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el, icon,
-    memo, row, text,
+    Drag, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el,
+    icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
@@ -15,7 +15,9 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
 
+use crate::app::drag::{DISTANCE, Line};
 use crate::app::glance::Marks;
+use crate::app::one_list::Listed;
 use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::drafts_view;
@@ -26,6 +28,7 @@ use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
+use crate::release_view;
 use crate::updates_view;
 
 pub const WIDTH: f32 = 256.0;
@@ -35,14 +38,16 @@ pub const RENAME: &str = "rename";
 pub const RAIL: f32 = 80.0;
 const CARD: f32 = 78.0;
 /// A card and the space around it.
-const PITCH: f32 = 83.0;
+pub(crate) const PITCH: f32 = 83.0;
+/// The part of that space above the card.
+pub(crate) const CARD_TOP: f32 = 4.0;
 /// A settled thread is one line.
 const SLIM: f32 = 36.0;
 const SLIM_PITCH: f32 = 40.0;
 /// An open shelf shows this much of itself and scrolls.
 const SHELF: f32 = 4.0 * PITCH;
 
-type Threads = Arc<[Arc<ThreadRow>]>;
+type Threads = Arc<[Listed]>;
 
 /// What it takes of the window's width now.
 #[must_use]
@@ -55,14 +60,9 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     if main.sidebar_hidden {
         return rail(main, look);
     }
-    let all: Vec<&Arc<ThreadRow>> = { main.view.shell.threads.iter() }
-        .filter(|row| row.section != Section::Unlisted && main.in_scope(&row.project_id))
-        .collect();
+    let all = app.one_list(main);
     let these = |keep: &dyn Fn(&ThreadRow) -> bool| -> Threads {
-        all.iter()
-            .filter(|row| keep(row))
-            .map(|row| Arc::clone(row))
-            .collect()
+        all.iter().filter(|it| keep(&it.row)).cloned().collect()
     };
     let searching = !main.thread_query().is_empty();
     let shelved = main.device().on("sidebarWorkingShelfEnabled");
@@ -82,12 +82,12 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
         && drafts.is_empty()
-        && all.iter().all(|row| row.section == Section::Settled)
-        && (all.is_empty() || !main.scoped_projects().is_empty());
+        && all.iter().all(|it| it.row.section == Section::Settled)
+        && (all.is_empty() || app.narrowed(main));
     let list = if searching {
         find_view::results(app, main, dark).key("found")
     } else if none {
-        find_view::no_threads(look, main).key("none")
+        find_view::no_threads(app, look, main)
     } else {
         cards("threads", listed, dark)
     };
@@ -114,7 +114,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         .role("navigation")
         .label("Threads")
         .child(header(look, main))
-        .child(search(look, main))
+        .child(search(app, look, main))
         .child(
             col()
                 .key("thread-list")
@@ -131,7 +131,11 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         .children(shelves)
         .children(updates_view::sidebar(look, main))
         .child(environments::switcher(app, main, dark).key("machines"))
-        .child(pages_view::footer(look, main).key("footer"))
+        .child(
+            pages_view::footer(look, main)
+                .key("footer")
+                .children(release_view::sign(app, main, look)),
+        )
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -231,7 +235,7 @@ fn tool(
     }
 }
 
-fn search(look: &Look, main: &Main) -> El {
+fn search(app: &App, look: &Look, main: &Main) -> El {
     let field = TextInput::new(&main.search)
         .label("Search threads")
         .placeholder("Search")
@@ -264,7 +268,7 @@ fn search(look: &Look, main: &Main) -> El {
             }
         },
     );
-    let projects = find_view::scope_button(look, main);
+    let projects = find_view::scope_button(app, look, main);
     row()
         .px(8.0)
         .pt(4.0)
@@ -279,7 +283,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
     // The shelves of those that rest have a line for each.
     let one_line = threads
         .iter()
-        .all(|row| matches!(row.section, Section::Snoozed | Section::Settled));
+        .all(|it| matches!(it.row.section, Section::Snoozed | Section::Settled));
     let keys = Arc::clone(&threads);
     col()
         .key(key)
@@ -289,15 +293,19 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
             threads.len(),
             if one_line { SLIM_PITCH } else { PITCH },
             move |_: &App, index| {
-                let id = keys.get(index).map(|row| row.id.clone());
-                id.unwrap_or_default().into()
+                let key = keys.get(index).map(|it| it.key.clone());
+                key.unwrap_or_default().into()
             },
             move |app: &App, index| {
-                let (Some(main), Some(thread)) = (app.main(), threads.get(index)) else {
+                let Some(it) = threads.get(index) else {
                     return el();
                 };
+                let Some(main) = app.server_screen(&it.server) else {
+                    return el();
+                };
+                let (thread, server) = (&it.row, &it.server);
                 let look = app.look(dark);
-                let chosen = main.thread_id() == Some(&thread.id);
+                let chosen = !it.there && main.thread_id() == Some(&thread.id);
                 let shown = glance::shown(thread, Link::of(&main.view.connection));
                 // How long the word of the row has been so.
                 let counted = shown.since.map(|since| working(app.now - since));
@@ -312,6 +320,17 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
                 let draft = main.unsent_mark(&thread.id);
+                // Only the pinned and active rows are arranged.
+                let active = thread.section == Section::Active;
+                let (lifted, line) = if active {
+                    app.dragged(server, &thread.id, index)
+                } else {
+                    (false, None)
+                };
+                let arranges = active
+                    && app.can_drag()
+                    && main.can_arrange()
+                    && main.renaming().is_none_or(|it| it.thread != thread.id);
                 let version = (
                     (
                         &thread.title,
@@ -326,54 +345,109 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
                         thread.section as u8,
                         thread.pinned,
-                        (thread.settled, thread.retitling, snoozable, held),
+                        (
+                            thread.settled,
+                            thread.retitling,
+                            snoozable,
+                            held,
+                            glance::woke(thread),
+                        ),
+                        it.server.as_ref(),
                         (one_line, draft),
                         chosen,
                         dark,
                     ),
+                    (lifted, line.map(|line| (line.after, line.verb)), arranges),
                 );
                 // A title that is being written is drawn anew with each letter.
                 let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
                 let title = match renaming {
-                    Some(rename) => title_field(look, &rename.text),
+                    Some(rename) => title_field(look, server, &rename.text),
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
                     if one_line {
-                        col().h(SLIM_PITCH).py(2.0).child(slim(
-                            look,
+                        let row = Row {
                             thread,
+                            server,
                             shown,
-                            &when,
-                            &marks,
-                            (chosen, draft),
-                            title,
-                        ))
+                            chosen,
+                            draft,
+                        };
+                        col()
+                            .h(SLIM_PITCH)
+                            .py(2.0)
+                            .child(slim(look, row, &when, &marks, title))
                     } else {
-                        col().h(PITCH).pt(4.0).child(card(
+                        let row = Row {
+                            thread,
+                            server,
+                            shown,
+                            chosen,
+                            draft,
+                        };
+                        let card = card(
                             look,
                             &main.environment,
-                            thread,
-                            shown,
+                            row,
                             &when,
                             &marks,
                             app.now,
-                            chosen,
                             title,
-                            Buttons {
-                                snoozable,
-                                held,
-                                draft,
-                            },
-                        ))
+                            Buttons { snoozable, held },
+                        );
+                        // A card being dragged keeps what hears the drag, and is fainter.
+                        let card = if arranges || lifted {
+                            dragged(card, server, &thread.id)
+                        } else {
+                            card
+                        };
+                        let card = if lifted { card.opacity(0.5) } else { card };
+                        col()
+                            .h(PITCH)
+                            .pt(CARD_TOP)
+                            .child(card)
+                            .children(line.map(|line| drop_line(look, line)))
                     }
                 };
                 match renaming {
                     Some(_) => draw(Some(title)),
-                    None => memo(&thread.id, version, || draw(None)),
+                    None => memo(&it.key, version, || draw(None)),
                 }
             },
         )
+}
+
+/// The card, which the pointer can take to another place.
+fn dragged(card: El, server: &Arc<str>, thread: &str) -> El {
+    let (server, thread) = (Arc::clone(server), thread.to_owned());
+    card.click_slop(DISTANCE)
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            app.drag_row(&server, &thread, drag);
+        })
+}
+
+/// Between two cards, where the dragged one goes.
+fn drop_line(look: &Look, line: Line) -> El {
+    let top = if line.after { PITCH - 2.0 } else { 0.0 };
+    let verb = line.verb.map(|verb| {
+        el().px(6.0)
+            .radius(6.0)
+            .fill(look.raised)
+            .child(text(verb).font(TINY_MEDIUM).color(look.link))
+    });
+    row()
+        .key("drop-line")
+        .absolute(0.0, top - 7.0)
+        .w_full()
+        .h(16.0)
+        .items_center()
+        .label(match line.verb {
+            Some(verb) => format!("{verb} here"),
+            None => "Move here".to_owned(),
+        })
+        .child(el().h(2.0).grow(1.0).radius(1.0).fill(look.link))
+        .children(verb)
 }
 
 /// What a row says while its thread is being deleted.
@@ -408,7 +482,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
     };
     let chosen = threads
         .iter()
-        .any(|row| main.thread_id() == Some(row.id.as_str()));
+        .any(|it| !it.there && main.thread_id() == Some(it.row.id.as_str()));
     let open = asked.unwrap_or(chosen);
     let count = threads.len();
     let press: fn(&mut App, &mut Tx) = match (which, open) {
@@ -468,15 +542,26 @@ fn set_shelf(app: &mut App, which: Shelf, open: bool) {
     }
 }
 
-fn surface(
-    look: &Look,
-    row: El,
-    thread: &ThreadRow,
+/// A thread as its row shows it.
+#[derive(Clone, Copy)]
+struct Row<'a> {
+    thread: &'a ThreadRow,
+    /// Its server, on whose screen everything done to the row is done.
+    server: &'a Arc<str>,
     shown: Shown,
     chosen: bool,
+    /// Something of it is written and not sent.
     draft: bool,
-) -> El {
-    let id = thread.id.clone();
+}
+
+fn surface(look: &Look, row: El, it: Row) -> El {
+    let Row {
+        thread,
+        server,
+        shown,
+        chosen,
+        draft,
+    } = it;
     let (fill, hover) = if chosen {
         (look.card, look.card)
     } else if draft {
@@ -497,31 +582,8 @@ fn surface(
         .hover_group()
         .radius(8.0)
         .fill(fill)
-        .hover_fill(hover)
-        .on_secondary_press({
-            let id = id.clone();
-            move |app: &mut App, at: PointerPress, _: &mut Tx| {
-                let now = app.now;
-                if let Some(main) = app.main_mut() {
-                    main.open_row_menu(&id, at, now);
-                }
-            }
-        })
-        .on_middle_press({
-            let id = id.clone();
-            move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.open_in_tab(&id);
-                    composer::focus(main, tx);
-                }
-            }
-        })
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.open_row(&id);
-                composer::focus(main, tx);
-            }
-        });
+        .hover_fill(hover);
+    let row = presses(row, server, &thread.id);
     if chosen {
         row.box_shadow(look.raised_shadow)
     } else {
@@ -529,39 +591,58 @@ fn surface(
     }
 }
 
+/// What a press does on a row, on the screen of its server.
+fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
+    let one = || (Arc::clone(server), thread.to_owned());
+    let (of, id) = one();
+    let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+        app.row_menu_on(&of, |main, now| main.open_row_menu(&id, at, now));
+    });
+    let (of, id) = one();
+    let row = row.on_middle_press(move |app: &mut App, tx: &mut Tx| {
+        app.open_there(&of, tx, |main| main.open_in_tab(&id));
+        composer::focus_shown(app, tx);
+    });
+    let (of, id) = one();
+    row.on_press(move |app: &mut App, tx: &mut Tx| {
+        app.open_there(&of, tx, |main| main.open_row(&id));
+        composer::focus_shown(app, tx);
+    })
+}
+
 /// Project and status, title, and where it runs with which agent.
 /// The title as a field, while the thread is being renamed: Return and leaving it keep the words,
 /// Escape drops them.
-fn title_field(look: &Look, title: &TextEdit) -> El {
+fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
+    let (edited, sent, dropped, left) = (
+        Arc::clone(server),
+        Arc::clone(server),
+        Arc::clone(server),
+        Arc::clone(server),
+    );
     TextInput::new(title)
         .label("Thread title")
         .width(None)
         .height(22.0)
         .text_style(SMALL)
         .select_all_on_focus(true)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.renaming_text() {
-                Some(text) => text,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
-        .on_submit(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_edit(move |app: &mut App| app.text_on(&edited, Main::renaming_text))
+        .on_submit(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.server_mut(&sent) {
                 main.commit_rename();
-                composer::focus(main, tx);
+                composer::focus_shown(app, tx);
             }
         })
-        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let escape = event.key == Key::Escape;
-            if escape && let Some(main) = app.main_mut() {
+            if escape && let Some(main) = app.server_mut(&dropped) {
                 main.cancel_rename();
-                composer::focus(main, tx);
+                composer::focus_shown(app, tx);
             }
             escape
         })
-        .on_blur(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_blur(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.server_mut(&left) {
                 main.commit_rename();
             }
         })
@@ -578,27 +659,26 @@ struct Buttons {
     snoozable: bool,
     /// They stay without the pointer.
     held: bool,
-    /// Something of the thread is not sent.
-    draft: bool,
 }
 
 #[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
 fn card(
     look: &Look,
     environment: &str,
-    thread: &ThreadRow,
-    shown: Shown,
+    it: Row,
     when: &str,
     marks: &Marks,
     now: Millis,
-    chosen: bool,
     field: Option<El>,
-    Buttons {
-        snoozable,
-        held,
-        draft,
-    }: Buttons,
+    Buttons { snoozable, held }: Buttons,
 ) -> El {
+    let Row {
+        thread,
+        server,
+        shown,
+        chosen,
+        draft,
+    } = it;
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
     let (font, ink) = if receded {
@@ -620,7 +700,7 @@ fn card(
                 .grow(1.0)
                 .truncate(),
         )
-        .children(thread.pinned.then(|| unpin(look, &thread.id)))
+        .children(thread.pinned.then(|| unpin(look, server, &thread.id)))
         // Over how the thread is doing: it is on its way out.
         .child({
             let corner = glance_view::corner(
@@ -653,7 +733,7 @@ fn card(
                 .w_full()
                 .h(20.0)
                 .justify_end()
-                .child(actions(look, thread, snoozable, draft));
+                .child(actions(look, server, thread, snoozable, draft));
             if held {
                 buttons
             } else {
@@ -708,7 +788,7 @@ fn card(
                 ))
                 .child(agent),
         );
-    surface(look, body, thread, shown, chosen, draft)
+    surface(look, body, it)
 }
 
 /// The pen of a thread that something is written in.
@@ -720,34 +800,37 @@ fn unsent(look: &Look) -> El {
 }
 
 /// "Discard draft" on a thread's row.
-fn discard(look: &Look, thread: &str) -> El {
-    let id = thread.to_owned();
+fn discard(look: &Look, server: &Arc<str>, thread: &str) -> El {
+    let (server, id) = (Arc::clone(server), thread.to_owned());
     small(look, "row-discard", "Discard draft")
         .w(20.0)
         .child(icon(&icons::CLOSE, 12.0).color(look.muted))
         .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = app.server_mut(&server) {
                 main.discard_draft(&id);
             }
         })
 }
 
 /// "Snooze thread" and "Settle" on a card (`SidebarThreadRow`).
-fn actions(look: &Look, thread: &ThreadRow, snoozable: bool, draft: bool) -> El {
-    let id = thread.id.clone();
+fn actions(look: &Look, server: &Arc<str>, thread: &ThreadRow, snoozable: bool, draft: bool) -> El {
+    let (id, of) = (thread.id.clone(), Arc::clone(server));
     let snooze = snoozable.then(|| {
-        small(look, "row-snooze", "Snooze thread")
+        // While it says that it woke, the clock is the alarm, and its menu puts that away.
+        let (words, sign, color) = if glance::woke(thread) {
+            ("Woke from snooze", &icons::ALARM, look.working)
+        } else {
+            ("Snooze thread", &icons::CLOCK, look.muted)
+        };
+        small(look, "row-snooze", words)
             .w(20.0)
-            .child(icon(&icons::CLOCK, 12.0).color(look.muted))
+            .child(icon(sign, 12.0).color(color))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 // From the keyboard there is no point to open at: beside the list's head.
                 let at = tx
                     .press_point()
                     .map_or((24.0, 120.0), |point| (point.window_x, point.window_y));
-                let now = app.now;
-                if let Some(main) = app.main_mut() {
-                    main.open_snooze_menu(&id, at, now);
-                }
+                app.row_menu_on(&of, |main, now| main.open_snooze_menu(&id, at, now));
             })
     });
     let settle = (!thread.settled).then(|| {
@@ -756,19 +839,19 @@ fn actions(look: &Look, thread: &ThreadRow, snoozable: bool, draft: bool) -> El 
             .px(6.0)
             .child(icon(&icons::CHECK, 12.0).color(look.muted))
             .child(text("Settle").font(TINY).color(look.muted))
-            .on_press(row_entry(&thread.id, RowAction::Settle))
+            .on_press(row_entry(server, &thread.id, RowAction::Settle))
     });
     row()
         .gap(2.0)
         .radius(6.0)
         .fill(look.raised)
-        .children(draft.then(|| discard(look, &thread.id)))
+        .children(draft.then(|| discard(look, server, &thread.id)))
         .children(snooze)
         .children(settle)
 }
 
 /// "Un-settle thread" or "Wake thread now", where a line says how old or how long asleep.
-fn slim_action(look: &Look, thread: &ThreadRow) -> Option<El> {
+fn slim_action(look: &Look, server: &Arc<str>, thread: &ThreadRow) -> Option<El> {
     let (words, sign, action) = match thread.section {
         Section::Snoozed => ("Wake thread now", &icons::ALARM_OFF, RowAction::Wake),
         Section::Settled => ("Un-settle thread", &icons::UNDO, RowAction::Unsettle),
@@ -778,7 +861,7 @@ fn slim_action(look: &Look, thread: &ThreadRow) -> Option<El> {
         .w(20.0)
         .fill(look.raised)
         .child(icon(sign, 14.0).color(look.muted))
-        .on_press(row_entry(&thread.id, action));
+        .on_press(row_entry(server, &thread.id, action));
     Some(button)
 }
 
@@ -794,18 +877,18 @@ pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
         .hover_fill(look.hover)
 }
 
-fn row_entry(thread: &str, action: RowAction) -> impl Fn(&mut App) + 'static {
-    let id = thread.to_owned();
+fn row_entry(server: &Arc<str>, thread: &str, action: RowAction) -> impl Fn(&mut App) + 'static {
+    let (server, id) = (Arc::clone(server), thread.to_owned());
     move |app: &mut App| {
-        if let Some(main) = app.main_mut() {
+        if let Some(main) = app.server_mut(&server) {
             main.row_action(&id, action);
         }
     }
 }
 
 /// The mark of a pinned thread, which takes it off again (`SidebarThreadRow`).
-fn unpin(look: &Look, thread: &str) -> El {
-    let id = thread.to_owned();
+fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
+    let entry = row_entry(server, thread, RowAction::Unpin);
     row()
         .key("unpin")
         .role("button")
@@ -817,24 +900,26 @@ fn unpin(look: &Look, thread: &str) -> El {
         .radius(4.0)
         .hover_fill(look.hover)
         .child(icon(&icons::PIN, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.row_action(&id, RowAction::Unpin);
-            }
-        })
+        .on_press(entry)
 }
 
-fn slim(
-    look: &Look,
-    thread: &ThreadRow,
-    shown: Shown,
-    when: &str,
-    marks: &Marks,
-    (chosen, draft): (bool, bool),
-    field: Option<El>,
-) -> El {
+fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> El {
+    let Row {
+        thread,
+        server,
+        shown,
+        chosen,
+        draft,
+    } = it;
+    // One that asks for an answer keeps its title bright, also where a subagent asks.
+    let asks = matches!(
+        shown.mark,
+        Some(Mark::Input | Mark::NeedsYou | Mark::Request)
+    );
     let (font, ink) = if chosen {
         (TITLE, look.title)
+    } else if asks {
+        (BODY, look.title)
     } else {
         (BODY, look.muted)
     };
@@ -855,7 +940,7 @@ fn slim(
         })
         .children(glance_view::marks(look, &thread.id, marks, 0))
         .child(
-            match slim_action(look, thread).filter(|_| when != DELETING) {
+            match slim_action(look, server, thread).filter(|_| when != DELETING) {
                 Some(button) => el()
                     .min_w(20.0)
                     .child(
@@ -872,13 +957,15 @@ fn slim(
                             .w_full()
                             .justify_end()
                             .group_opacity(0.0, 1.0)
-                            .children(draft.then(|| discard(look, &thread.id).fill(look.raised)))
+                            .children(
+                                draft.then(|| discard(look, server, &thread.id).fill(look.raised)),
+                            )
                             .child(button),
                     ),
                 None => text(when).font(TINY).color(look.faint),
             },
         );
-    surface(look, line, thread, shown, chosen, draft)
+    surface(look, line, it)
 }
 
 /// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).

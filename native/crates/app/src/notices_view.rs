@@ -244,41 +244,58 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
             );
         }
     }
-    let pressed = |(one, other): (&Option<(String, Option<_>)>, bool)| {
-        let (label, _) = one.as_ref()?;
-        let button = row()
+    let mut buttons = Vec::new();
+    for (at, (label, _)) in notice.kept.iter().enumerate() {
+        let kept = action(look, label, false)
+            .key(format!("action:{label}"))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.press_kept(id, at);
+                }
+            });
+        buttons.push(kept);
+    }
+    for (button, other) in [(&notice.other, true), (&notice.button, false)] {
+        let Some((label, _)) = button else { continue };
+        let button = action(look, label, !other)
             .key(if other { "other" } else { "action" })
-            .role("button")
-            .focusable(true)
-            .label(label.clone())
-            .h(26.0)
-            .px(10.0)
-            .radius(7.0)
-            .items_center()
-            .child(text(label.clone()).font(TINY_MEDIUM).color(if other {
-                look.text
-            } else {
-                look.raised
-            }))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.press_notice(id, other, tx);
                 }
             });
-        Some(if other {
-            button.border(1.0, look.line).hover_fill(look.hover)
-        } else {
-            button.fill(look.text)
-        })
-    };
-    let buttons: Vec<El> = [(&notice.other, true), (&notice.button, false)]
-        .into_iter()
-        .filter_map(pressed)
-        .collect();
+        buttons.push(button);
+    }
     if !buttons.is_empty() {
-        words = words.child(row().key("actions").pt(6.0).gap(8.0).children(buttons));
+        words = words.child(
+            row()
+                .key("actions")
+                .pt(6.0)
+                .gap(8.0)
+                .wrap()
+                .children(buttons),
+        );
     }
     words
+}
+
+/// A button below what a message says; the one that closes it is the dark one.
+fn action(look: &Look, label: &str, main: bool) -> El {
+    let (fill, ink) = if main {
+        (look.text, look.raised)
+    } else {
+        (look.hover, look.text)
+    };
+    row()
+        .role("button")
+        .focusable(true)
+        .label(label.to_owned())
+        .h(26.0)
+        .px(10.0)
+        .radius(7.0)
+        .items_center()
+        .fill(fill)
+        .child(text(label.to_owned()).font(TINY_MEDIUM).color(ink))
 }
 
 fn small_button(look: &Look, key: &str, label: &str, sign: &'static Icon) -> El {

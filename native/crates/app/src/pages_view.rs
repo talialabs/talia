@@ -40,15 +40,20 @@ fn available(main: &Main, page: Page) -> bool {
     }
 }
 
-/// The bottom row of the sidebar.
-pub fn footer(look: &Look, main: &Main) -> El {
+/// Whether the foot of the sidebar is only the way back from a page.
+pub(crate) fn covered(main: &Main) -> bool {
     // A page that covers the whole window leaves the sidebar as it is, and so does a new tab.
     let stays = |page| matches!(page, Page::Usage | Page::NewTab);
-    if main.page().is_some_and(|page| !stays(page)) {
+    main.page().is_some_and(|page| !stays(page))
+}
+
+/// The bottom row of the sidebar.
+pub fn footer(look: &Look, main: &Main) -> El {
+    if covered(main) {
         return back(look).children(notices_view::undo(look, main));
     }
     let pages = ENTRIES.iter().filter(|&&page| available(main, page));
-    settings_page::footer(look)
+    settings_page::footer(look, main.mcp_failing() > 0)
         .children(pages.map(|&page| entry(look, page)))
         .children(notices_view::undo(look, main))
 }
