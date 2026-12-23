@@ -347,6 +347,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
     ("site-icons", |app| favicons_scenes::sites(app, false)),
+    ("agent-icons", |app| favicons_scenes::listed(app, false)),
+    ("agent-icons-dark", |app| favicons_scenes::listed(app, true)),
+    ("agent-icons-card", |app| favicons_scenes::card(app, false)),
+    ("agent-icons-models", |app| {
+        favicons_scenes::models(app, false)
+    }),
+    ("agent-icons-models-dark", |app| {
+        favicons_scenes::models(app, true)
+    }),
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-icons", |app| links_scenes::icons(app, false)),
