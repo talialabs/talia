@@ -116,7 +116,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     // How the app looks can be changed wherever one is.
     let looks = matches!(
         command,
-        Command::Appearance(_) | Command::Theme(_) | Command::ThemeEditor
+        Command::Appearance(_) | Command::Theme(_) | Command::ThemeEditor | Command::Folders(_)
     );
     if !looks && main.page() == Some(Shown::Usage) {
         main.close_page();
@@ -191,6 +191,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::ContinueElsewhere(thread) => main.ask_move(&thread),
         Command::CopyOf(thread, what) => main.copy_of_thread(&thread, what, tx),
         Command::PinProject(project, pinned) => main.pin_project(&project, pinned),
+        Command::Folders(on) => main.keep_preference(crate::app::folders::ON, on.into()),
         Command::Setting(id) => main.open_setting(id, tx),
         // Taken below: it needs the system's way, which the app holds.
         Command::TakeSnapShot
@@ -331,7 +332,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         },
         Command::Settings(_) => &icons::SETTINGS,
         Command::Ports(_) => &icons::PLUG,
-        Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
+        Command::Folders(_) | Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
         Command::Copy { .. } => &icons::LINK,
         Command::LinkPull | Command::LinkedItems => &icons::PULL_REQUEST,
         Command::SplitTerminal(_) => &icons::TERMINAL,
