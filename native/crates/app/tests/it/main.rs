@@ -32,6 +32,7 @@ mod first_run;
 mod forges;
 mod forks;
 mod glance;
+mod handoff;
 mod issue_links;
 mod issues;
 mod keyboard;

@@ -271,6 +271,11 @@ impl Main {
         self.commits.pulls.now = now;
     }
 
+    /// The time last noted.
+    pub(crate) fn time_noted(&self) -> Millis {
+        self.commits.pulls.now
+    }
+
     /// Reads the shown pull request, unless it is read or being read.
     pub fn load_shown_pull(&mut self) {
         let Some(shown) = self.shown_pull() else {
