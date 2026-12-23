@@ -4894,6 +4894,140 @@ async function linkMachine(walk) {
   await closeSettings(walk);
 }
 
+/** What the app keeps of the servers it added: the key-bound token and when it ends. */
+function keptCredential(page, change) {
+  return page.evaluate(
+    (change) =>
+      new Promise((resolve, reject) => {
+        const opening = indexedDB.open("t3code:connection-runtime");
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const database = opening.result;
+          const transaction = database.transaction("catalog", change ? "readwrite" : "readonly");
+          const store = transaction.objectStore("catalog");
+          const reading = store.get("document");
+          let found;
+          reading.onsuccess = () => {
+            const kept = reading.result;
+            const text = typeof kept === "string" ? kept : JSON.stringify(kept ?? null);
+            const token = /"accessToken":"([^"]+)"/.exec(text)?.[1];
+            const ends = Number(/"expiresAtEpochMs":(\d+)/.exec(text)?.[1]);
+            found = token && { token, ends };
+            if (!change) return;
+            const past = text.replace(/"expiresAtEpochMs":\d+/g, '"expiresAtEpochMs":0');
+            store.put(typeof kept === "string" ? past : JSON.parse(past), "document");
+          };
+          transaction.oncomplete = () => {
+            database.close();
+            resolve(found);
+          };
+          transaction.onerror = () => reject(transaction.error);
+        };
+      }),
+    change,
+  );
+}
+
+/**
+ * A server added by the code of its pairing link: the app makes a key of its own, the session is
+ * bound to it, is renewed once its token has run out, and ends when the server revokes it.
+ */
+async function pairedServer(walk) {
+  const other = await walk.another("paired machine");
+  const json = { "content-type": "application/json", origin: other.origin };
+  const signedIn = await fetch(`${other.origin}/api/auth/browser-session`, {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ credential: other.token }),
+  });
+  assert.ok(signedIn.ok, `a session there: ${signedIn.status}`);
+  const cookie = signedIn.headers.getSetCookie()[0].split(";")[0];
+  const owner = async (path, body) => {
+    const response = await fetch(`${other.origin}${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { ...json, cookie },
+      body: body && JSON.stringify(body),
+    });
+    assert.ok(response.ok, `${path} there: ${response.status}`);
+    return response.json();
+  };
+  // The list of clients goes over the socket; its rows are read where the server keeps them.
+  const bound = () => {
+    const file = join(other.sandbox.base, "userdata", "statev2.sqlite");
+    const database = new DatabaseSync(file, { readOnly: true });
+    try {
+      return database
+        .prepare(
+          "SELECT session_id, expires_at, last_connected_at FROM auth_sessions WHERE method = 'dpop-access-token' AND revoked_at IS NULL",
+        )
+        .all();
+    } finally {
+      database.close();
+    }
+  };
+  /** Until the app has opened a socket there since `since`. */
+  const connected = (since) =>
+    waitUntil(
+      () => Date.parse(bound()[0]?.last_connected_at) >= since,
+      "it is connected there",
+      30_000,
+    );
+
+  // A page of its own, so what it keeps of the other server ends with the step.
+  const page = await walk.open(await walk.page.context().cookies());
+  try {
+    await page.context().route((url) => url.origin === other.origin, (route) => route.continue());
+    await page.goto(walk.origin);
+    await openSettings({ ...walk, page }, "Environments");
+    await page.getByRole("button", { name: "Add environment" }).first().click();
+    const { credential } = await owner("/api/auth/pairing-token", {});
+    await page.getByPlaceholder("backend.example.com").fill(other.origin);
+    await page.getByPlaceholder("PAIRCODE").fill(credential);
+    await walk.shoot("adding", page);
+    let since = Date.now();
+    await page
+      .getByRole("dialog")
+      .filter({ has: page.getByPlaceholder("PAIRCODE") })
+      .last()
+      .getByRole("button", { name: "Add environment" })
+      .click();
+    await connected(since);
+    const [session, ...more] = bound();
+    assert.equal(more.length, 0, "one session for one device");
+    await walk.settle();
+    await walk.shoot("added", page);
+
+    since = Date.now();
+    await other.restart();
+    await page.reload();
+    await connected(since);
+
+    const before = await keptCredential(page, true);
+    assert.ok(before, "the app keeps a token bound to its key");
+    assert.ok(before.ends - Date.now() <= 60 * 60_000, "the token lasts an hour");
+    since = Date.now();
+    await page.reload();
+    await waitUntil(async () => (await keptCredential(page))?.token !== before.token, "a renewed token", 30_000);
+    await connected(since);
+    const [renewed, ...others] = bound();
+    assert.equal(others.length, 0, "still one session");
+    assert.equal(renewed.session_id, session.session_id, "the same session");
+    assert.ok(renewed.expires_at > session.expires_at, "its thirty days start again");
+    await walk.settle();
+    await walk.shoot("renewed", page);
+
+    await owner("/api/auth/clients/revoke", { sessionId: session.session_id });
+    const revoked = await keptCredential(page, true);
+    await page.reload();
+    await walk.settle();
+    assert.equal((await keptCredential(page))?.token, revoked.token, "no renewal once revoked");
+    assert.equal(bound().length, 0);
+    await walk.shoot("revoked", page);
+  } finally {
+    await page.context().close();
+  }
+}
+
 /**
  * An agent from outside signs in: it registers and opens the sign-in page, a
  * person approves it there, and its token calls a tool. The settings list it
@@ -5408,6 +5542,111 @@ async function pullRequestParts(walk) {
   }
 }
 
+/**
+ * A stack of two pull requests is rebased from the page of the lower one: the
+ * branches move on the remote. A layer that conflicts then is named, and stays.
+ */
+async function stackRebase(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" }).trim();
+  const github = join(sandbox.dir, "github-stack");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  writeNoSsh(sandbox.bin);
+  if (git(sandbox.project, "remote").includes("origin")) git(sandbox.project, "remote", "remove", "origin");
+  git(sandbox.project, "remote", "add", "origin", "git@github.com:Acme/App.git");
+  // The repository the branches are fetched from and pushed to is a folder. An
+  // address of the configuration's own is refused, so a `git` in front of the
+  // real one says it.
+  const remote = join(github, "app.git");
+  const work = join(github, "work");
+  const real = execFileSync("sh", ["-c", "command -v git"], { env: sandbox.env, encoding: "utf8" }).trim();
+  const front = join(sandbox.bin, "git");
+  assert.notEqual(real, front, "no step before this one left a git of its own");
+  git(github, "init", "-q", "--bare", "-b", "main", remote);
+  git(github, "init", "-q", "-b", "main", work);
+  const commit = (branch, file, text) => {
+    git(work, "switch", "-q", branch);
+    writeFileSync(join(work, file), text);
+    git(work, "add", "-A");
+    git(work, "commit", "-q", "-m", `${branch}: ${file}`);
+  };
+  git(work, "commit", "-q", "--allow-empty", "-m", "Start");
+  git(work, "branch", "step-7");
+  commit("step-7", "seven.txt", "seven\n");
+  git(work, "branch", "step-8");
+  commit("step-8", "eight.txt", "eight\n");
+  commit("main", "ahead.txt", "ahead\n");
+  git(work, "push", "-q", remote, "main", "step-7", "step-8");
+  writeFileSync(
+    front,
+    `#!/bin/sh
+case " $* " in
+*/talia-stack-rebase-*' fetch '* | */talia-stack-rebase-*' push '* | */talia-stack-rebase-*' ls-remote '*)
+  for word; do
+    shift
+    [ "$word" != origin ] || word='file://${remote}'
+    set -- "$@" "$word"
+  done ;;
+esac
+exec '${real}' "$@"
+`,
+    { mode: 0o755 },
+  );
+  const at = (name) => git(remote, "rev-parse", name);
+  const layer = (number, title) => ({
+    number, title, state: "open", draft: false, merged_at: null, head: { ref: `step-${number}`, sha: at(`step-${number}`) },
+  });
+  const stack = () => ({
+    id: 91, number: 3, url: "https://api.github.com/repos/Acme/App/stacks/3", base: { ref: "main" },
+    pull_requests: [layer(7, "The lower step"), layer(8, "The upper step")],
+  });
+  const fake = await servePage(socket, (name, body) => {
+    if (name === "GET /repos/Acme/App/stacks") return [stack()];
+    if (name === "GET /repos/Acme/App/stacks/3") return stack();
+    if (name !== "PullRequestBranchAccess") return undefined;
+    const access = { maintainerCanModify: false, headRepository: { nameWithOwner: "Acme/App", viewerPermission: "WRITE" } };
+    const asked = [...body.query.matchAll(/(\w+)\s*:\s*repository\s*\(/g)].map(([, alias]) => alias);
+    return { data: Object.fromEntries(asked.map((alias) => [alias, { defaultBranchRef: { name: "main" }, pullRequest: access }])) };
+  });
+  const rebase = async () => {
+    await page.getByRole("button", { name: /^Stack 3, layer 1 of 2/ }).click();
+    await page.getByRole("menuitem", { name: "Rebase stack" }).click();
+    const dialog = page.getByRole("dialog", { name: "Rebase 2 pull requests?" });
+    await dialog.getByText("The upper step").waitFor();
+    await dialog.getByRole("button", { name: "Rebase stack" }).click();
+  };
+  try {
+    await walk.restart();
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(PAGE.row, { exact: true }).first().click();
+    await page.getByText(PAGE.title, { exact: true }).first().waitFor();
+    await rebase();
+    await page.getByText("Stack rebased", { exact: true }).waitFor();
+    assert.equal(at("step-7~1"), at("main"), "the lower layer is on the base");
+    assert.equal(at("step-8~1"), at("step-7"), "the upper layer is on the lower one");
+    await settle();
+    await shoot("stack-rebased");
+
+    const upper = at("step-8");
+    commit("main", "eight.txt", "of main\n");
+    git(work, "push", "-q", remote, "main");
+    await rebase();
+    await page.getByText("Could not rebase the stack", { exact: true }).waitFor();
+    await page.getByText(/PR #8 conflicts with the layer below it\. 1 layers were rebased/).waitFor();
+    assert.equal(at("step-7~1"), at("main"), "the lower layer moved again");
+    assert.equal(at("step-8"), upper, "the layer that conflicts is as it was");
+    await settle();
+    await shoot("stack-conflict");
+    await page.keyboard.press("Escape");
+    await newThread(walk);
+  } finally {
+    rmSync(front);
+    fake.close();
+  }
+}
+
 /** An MCP server of one tool, named after the word its variable holds. */
 const WALK_SERVER = `
 import { createInterface } from "node:readline";
@@ -5546,8 +5785,8 @@ async function secretProvider(walk) {
   await page.context().close();
 }
 
-/** A tool with an app: its card shows in the thread, gets the call's result and
- * asks the server again. */
+/** A tool with an app, in a thread of Claude and in one of Codex: its card shows
+ * in the thread, gets the call's result and asks the server again. */
 async function mcpApp(walk) {
   const { page, origin, settle, shoot } = walk;
   await page.goto(`${origin}/settings/tools`);
@@ -5569,6 +5808,27 @@ async function mcpApp(walk) {
   await app.getByText("mcp__app-walk__refresh answered the app.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("mcp-app");
+
+  // A thread of Codex shows the app of a server Codex has, and the app asks it.
+  const codexBin = join(walk.sandbox.bin, "codex");
+  const hadCodex = existsSync(codexBin);
+  addCodex(walk.sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY APP");
+  await said(page, "Shown.").waitFor({ timeout: 30_000 });
+  await app.getByText("The card, as it was called.").waitFor({ timeout: 30_000 });
+  await app.getByText("refresh answered the app.", { exact: true }).waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("mcp-app-codex");
+  // The steps after this one have the providers they had.
+  if (!hadCodex) {
+    rmSync(codexBin);
+    await walk.restart();
+  }
 
   await page.goto(`${origin}/settings/tools`);
   await page.getByRole("button", { name: "Remove app-walk from T3 Code" }).click();
@@ -6807,6 +7067,7 @@ const STEPS = [
   { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
   { name: "an agent from outside signed in", run: agentSignIn, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  { name: "another server added by its pairing link stays signed in", run: pairedServer, needs: ["add a project"] },
   // Upstream's server runs from its sources, which hold no built web app for a second page.
   { name: "a machine that other devices reach", run: otherDevices, ours: true },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
@@ -6820,6 +7081,7 @@ const STEPS = [
   { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a stack of pull requests rebased", run: stackRebase, needs: ["add a project"] },
   { name: "a secret kept in 1Password", run: secretProvider, ours: true },
   { name: "a review guide of a pull request", run: reviewGuide, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },

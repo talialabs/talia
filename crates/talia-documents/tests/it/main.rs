@@ -2,4 +2,5 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod child;
 mod service;

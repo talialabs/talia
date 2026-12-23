@@ -651,10 +651,14 @@ async fn what_the_server_moved_is_named_beside_every_worktree() -> Result<()> {
     let mut expected = Vec::new();
     for (index, root) in roots.iter().enumerate() {
         let used = format!("{root}/deep/er/one-two");
+        // All that is left when only the new checkout had files of its own.
+        let changed = "deep/er/.replaced-one-two-7";
         server.sh(&format!(
             "git -C repo worktree add -q --detach {used}; cd {root}; mkdir -p repo; \
              for it in repo/.replaced-one-two-0a1b2c3d deep/er/.replaced-one-two-9; do \
              mkdir -p $it/folder; echo x > $it/folder/x; printf thread > $it/thread; done; \
+             mkdir -p {changed}/changed/node_modules; printf thread > {changed}/thread; \
+             echo x > {changed}/changed/node_modules/x; \
              mkdir deep/er/.replaced-by-hand-1 repo/.replaced-by-hand-1 \
              deep/er/one-two.removing-0a1b2c; \
              find . -type d -exec touch -d '2 days ago' {{}} +"
@@ -663,11 +667,25 @@ async fn what_the_server_moved_is_named_beside_every_worktree() -> Result<()> {
         server
             .thread(&thread, "project", Some(&used), "completed")
             .await?;
+        expected.push((format!("{root}/{changed}"), true));
         expected.push((format!("{root}/deep/er/.replaced-one-two-9"), true));
         expected.push((format!("{root}/deep/er/one-two.removing-0a1b2c"), true));
         expected.push((format!("{root}/repo/.replaced-by-hand-1"), false));
         expected.push((format!("{root}/repo/.replaced-one-two-0a1b2c3d"), true));
     }
+    // Of the server that the data was imported from only what lies beside a worktree
+    // of a thread here: an undo works there too.
+    let other = format!("{}/other/worktrees", server.root);
+    server.sh(&format!(
+        "mkdir -p {other}/repo; cd {other}/repo; git -C {}/repo worktree add -q --detach $PWD/one-two; \
+         mkdir -p .replaced-one-two-7/kept its/folder; printf thread > .replaced-one-two-7/thread; \
+         find .. -type d -exec touch -d '2 days ago' {{}} +",
+        server.root
+    ))?;
+    let used = format!("{other}/repo/one-two");
+    let thread = server.thread("thread-other", "project", Some(&used), "completed");
+    thread.await?;
+    expected.push((format!("{other}/repo/.replaced-one-two-7"), true));
     let found = server.cleanup.unused().await;
     let found = found.map_err(|error| anyhow!("{error}"))?.into_iter();
     let is_kept = |reason: &str| reason.contains(" moved these files ");
@@ -676,6 +694,10 @@ async fn what_the_server_moved_is_named_beside_every_worktree() -> Result<()> {
             assert_eq!(
                 is_kept(&it.reason) && !it.path.contains(".removing-"),
                 it.reason.starts_with("An undo ")
+            );
+            assert!(
+                !it.path.ends_with("er/.replaced-one-two-7") || it.bytes.is_some(),
+                "its size"
             );
             (it.path, is_kept(&it.reason))
         })
