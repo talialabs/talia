@@ -677,7 +677,9 @@ impl Main {
     fn reaches(&self, name: &str, reach: Reach) -> bool {
         let palette = name == "commandPalette.toggle";
         // The palette has the keyboard to itself, and so have the dialogs.
-        let asked = self.places.adding.is_some() || self.asking_delete().is_some();
+        let asked = self.places.adding.is_some()
+            || self.asking_delete().is_some()
+            || self.add_secret_dialog().is_some();
         if self.palette().is_some() && !palette || palette && asked {
             return false;
         }

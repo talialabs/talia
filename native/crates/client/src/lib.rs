@@ -75,6 +75,7 @@ pub mod pages;
 pub mod pairing;
 pub mod palette;
 pub mod palette_rest;
+pub mod pasted;
 pub mod pictures;
 pub mod places;
 pub mod preferences;

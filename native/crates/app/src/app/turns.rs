@@ -154,8 +154,11 @@ impl Main {
     /// Why queued messages cannot be edited now, in the web app's words.
     #[must_use]
     pub fn edit_blocked(&self) -> Option<&'static str> {
-        let asked = self.question().is_some();
-        asked.then_some("Answer the question to edit queued messages")
+        if self.question().is_some() {
+            return Some("Answer the question to edit queued messages");
+        }
+        // The field stays while a key in it is saved.
+        self.keys_block().filter(|_| self.is_saving_keys())
     }
 
     /// Of a thread that is gone.
@@ -193,7 +196,7 @@ impl Main {
 
     /// Leaves the message as it was and puts the thread's own words back.
     pub fn cancel_queued_edit(&mut self) {
-        if self.queued_edit().is_none_or(|edit| edit.saving) {
+        if self.queued_edit().is_none_or(|edit| edit.saving) || self.is_saving_keys() {
             return;
         }
         if let Some(edit) = self.take_queued_edit() {
@@ -262,7 +265,7 @@ impl Main {
                     main.notice = Some(said.to_owned());
                 }
             } else if shown {
-                main.cancel_queued_edit();
+                main.end_queued_edit();
             } else {
                 // Saved while another thread is open: its own words are still in the drafts.
                 main.turns.edits.remove(&thread);

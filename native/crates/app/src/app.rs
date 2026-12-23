@@ -62,6 +62,7 @@ pub mod pages;
 pub mod palette;
 mod palette_rest;
 mod pane;
+pub mod pasted;
 pub mod places;
 pub mod preferences;
 pub mod project;
@@ -304,6 +305,7 @@ pub struct Main {
     /// The pictures of the pages an agent showed.
     pub html: html::State,
     pub palette: palette::State,
+    pub pasted: pasted::State,
     pub usage: usage::State,
     viewer: viewer::State,
     pub workflows: workflows::State,
@@ -1098,6 +1100,7 @@ impl Main {
             pages: pages::State::default(),
             html: html::State::default(),
             palette: palette::State::default(),
+            pasted: pasted::State::default(),
             usage: usage::State::default(),
             viewer: viewer::State::default(),
             workflows: workflows::State::default(),

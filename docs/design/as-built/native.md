@@ -672,6 +672,33 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   seen. Tab does not indent an item. Return on a line that opens a block only
   starts a new line. No bigger field: the web's desktop app has no such control.
 
+## A pasted key
+
+`client/src/pasted.rs` recognises a key as the web app does
+(`tests/upstream/pasted.mjs`). `app/src/app/pasted.rs` holds the ones that wait,
+`app/src/pasted_view.rs` shows them and "Add a secret" (the attach menu and
+`/secret`).
+
+- A recognised key is taken out at the paste (`Main::paste_text`), before it can
+  be in the field, so no draft, undo step or file of the message holds it. It is
+  in memory only, in `Key::value`, which nothing prints. What the server says of
+  a refusal to save it is not shown.
+- "Paste as plain text" and "Paste as is" put the key into the words, as in the
+  web app. A dropped or dragged text is not looked at.
+- A key belongs to the field it was pasted into (`Place`): a thread's message,
+  or the field of its side chat or subagent, where it is offered in the same way.
+  While one waits, neither a message nor an answer goes, and the prompt is not
+  stashed. "Add a secret" and `/secret` are the thread's field only.
+- While keys are being saved, the field they go into is not swapped by editing a
+  queued message or going back a question. A question that arrives or is
+  withdrawn meanwhile still swaps it, and the reference lands in what is shown.
+- The reference goes in as an edit: the caret and undo stay. In a sent message it
+  shows as a chip with the key's name (without the web app's key icon).
+- Different: while the server's settings are not loaded, a pasted key is held
+  aside; the web app pastes it.
+- Missing: one pasted key does not fill an agent's open secret request, and the
+  secret providers and their references are not offered.
+
 ## Places: the message field's menus, attachments and projects
 
 `client/src/places/` (the rules, checked against upstream's answers from

@@ -214,6 +214,14 @@ pub(crate) fn show(runtime: &mut Runtime<App>, thread: &str) {
     });
 }
 
+/// "Files…" of the attach button, which offers a secret too on this server.
+fn choose_files(runtime: &mut Runtime<App>) {
+    let pane = runtime.state.main().expect("the main screen").pane();
+    runtime.click(&format!("attach-{pane:?}-trigger"));
+    runtime.frame(FRAME);
+    runtime.click("attach-files");
+}
+
 fn attached(runtime: &Runtime<App>) -> (usize, usize) {
     let main = runtime.state.main().expect("a server is shown");
     (main.pictures().len(), main.files().len())
@@ -239,7 +247,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     show(&mut runtime, "one");
 
     // Files chosen for a thread that is not open any more go nowhere.
-    runtime.click("attach");
+    choose_files(&mut runtime);
     show(&mut runtime, "two");
     runtime
         .resolve_file_dialog_files(Some(vec![chosen.clone()]))
@@ -248,7 +256,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     assert_eq!(attached(&runtime), (0, 0));
     show(&mut runtime, "one");
     assert_eq!(attached(&runtime), (0, 0));
-    runtime.click("attach");
+    choose_files(&mut runtime);
     runtime
         .resolve_file_dialog_files(Some(vec![chosen]))
         .expect("the chooser is open");
@@ -257,6 +265,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
         main.is_some_and(|main| main.files().len() == 1 && main.files_ready())
     });
     write(&mut runtime, "half written");
+    crate::pasted::paste(&mut runtime, &crate::pasted::invented());
 
     // The same server again: what was written for it is still there.
     runtime.click("environments");
@@ -269,6 +278,8 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     show(&mut runtime, "one");
     assert_eq!(draft(&runtime), "half written");
     assert_eq!(attached(&runtime), (0, 1));
+    // The key that waited still does.
+    assert!(runtime.find("pasted-keys").is_some());
 
     // Under another address it is given its place only after the question.
     let was = store.load().expect("a session").origin;

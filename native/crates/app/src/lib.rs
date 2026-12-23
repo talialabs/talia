@@ -137,6 +137,8 @@ mod palette_scenes;
 pub mod palette_view;
 mod pane_view;
 pub mod panel;
+mod pasted_scenes;
+mod pasted_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
@@ -541,6 +543,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     links_view::card(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
+    pasted_view::layers(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
@@ -597,6 +600,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(handoff_view::dialog(app, main, dark))
+        .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))

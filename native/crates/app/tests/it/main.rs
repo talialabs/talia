@@ -63,6 +63,7 @@ mod pages;
 mod palette;
 mod palette_rest;
 mod panes;
+mod pasted;
 mod places;
 mod preferences;
 mod project_setup;
