@@ -43,6 +43,9 @@ pub enum Step {
     Worktree { along: Vec<String> },
     /// "Delete 3 threads?"
     Several { count: usize, whose: Option<String> },
+    /// "Archive thread?". It removes nothing, and is asked in the same way only where the user
+    /// wants to be asked.
+    Archive,
     /// "Unpin thread?", of one or of the `count` selected. It removes nothing, and is asked in
     /// the same way only where the user wants to be asked.
     Unpin { count: Option<usize> },
@@ -95,6 +98,22 @@ impl Main {
                 *also = count;
             }
         });
+    }
+
+    pub(in crate::app) fn ask_archive(&mut self, row: Arc<ThreadRow>) {
+        self.threads.asking = Some(Asking::new(row, Step::Archive));
+    }
+
+    /// The button of "Archive thread?".
+    pub fn archive_confirmed(&mut self) {
+        if let Some(Asking {
+            row,
+            step: Step::Archive,
+            ..
+        }) = self.threads.asking.take()
+        {
+            self.archive_asked(&row.id);
+        }
     }
 
     #[must_use]

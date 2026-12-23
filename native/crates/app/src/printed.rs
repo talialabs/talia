@@ -58,24 +58,32 @@ fn mono(look: &Look, words: &str) -> El {
         .selectable(true)
 }
 
-/// A command in the colours of its words (`ShellCommandBlock`), and a script that it hands to a
-/// shell, Python or Node in the colours of that.
+/// A command in the colours of its words (`ShellCommandBlock`), and a script that it hands to
+/// another program in the colours of that language.
 pub(crate) fn shell_words(look: &Look, command: &str) -> El {
-    let spans = |language: &str, code: &str, at: usize| {
+    mono(look, command).spans(command_colours(look, command))
+}
+
+fn command_colours(look: &Look, command: &str) -> Vec<Span> {
+    let words = |language: &str, code: &str| {
         let words = Highlighter::builtin().highlight(Some(language), code);
-        look.syntax_theme().spans(&words, at)
+        look.syntax_theme().spans(&words, 0)
     };
     let language = command_language(command);
-    let mut colours = spans(language, command, 0);
+    let mut colours = words(language, command);
     let shell = language == command_language("");
-    for (range, inner) in shell.then(|| inline_scripts(command)).into_iter().flatten() {
-        let inner = if matches!(inner, "shellscript" | "zsh") {
-            language
-        } else {
-            inner
+    for script in shell.then(|| inline_scripts(command)).into_iter().flatten() {
+        let inner = match script.language {
+            "shellscript" | "zsh" => language,
+            other => other,
         };
+        // A language with no grammar keeps the colours it has in the shell.
+        if !rune_kit::syntax::known(inner) {
+            continue;
+        }
         // The script has its own colours in place of those it had as a string.
-        let (from, to) = (range.start as u32, range.end as u32);
+        let covers = script.covers();
+        let (from, to) = (covers.start as u32, covers.end as u32);
         let mut kept = Vec::with_capacity(colours.len());
         for span in colours {
             let outside = [
@@ -88,12 +96,18 @@ pub(crate) fn shell_words(look: &Look, command: &str) -> El {
                 }
             }
         }
-        let at = range.start;
-        kept.extend(spans(inner, &command[range], at));
+        kept.extend(words(inner, script.text()).into_iter().map(|span| {
+            let at = script.place(span.start as usize..span.end as usize);
+            Span {
+                start: at.start as u32,
+                end: at.end as u32,
+                ..span
+            }
+        }));
         kept.sort_by_key(|span| span.start);
         colours = kept;
     }
-    mono(look, command).spans(colours)
+    colours
 }
 
 fn quiet(look: &Look, words: &str) -> El {
@@ -372,4 +386,49 @@ fn styled(look: &Look, words: &Styled) -> El {
         .font(CODE)
         .wrap_anywhere()
         .selectable(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune_kit::syntax::known;
+    use talia_native_client::preferences::Device;
+
+    #[test]
+    fn a_script_of_every_language_has_colours() {
+        // What a program's arguments or a heredoc's delimiter can name.
+        let named = "sh fish javascript typescript python ruby perl applescript powershell sql \
+                     json yaml toml html css markdown xml diff";
+        for language in named.split_whitespace() {
+            assert!(known(language), "{language}");
+        }
+        // What a written file's ending can name, but for those the app has no colours for.
+        let endings = include_str!("../../client/src/inline_scripts/endings.txt");
+        let mut plain: Vec<&str> = (endings.lines())
+            .filter_map(|line| line.split_once(' '))
+            .map(|(_, language)| language)
+            .filter(|language| !known(language))
+            .collect();
+        plain.sort_unstable();
+        plain.dedup();
+        assert_eq!(plain, ["asciidoc", "imba", "marko", "rst"]);
+    }
+
+    /// An escape inside a script shifts nothing: its words are coloured where they stand.
+    #[test]
+    fn an_escaped_script_is_coloured_where_it_stands() {
+        let [look, _] = Look::both(&Device::default());
+        let ink = |command: &str, word: &str| {
+            let at = command.find(word).map(|at| at as u32);
+            (command_colours(&look, command).into_iter())
+                .find(|span| Some(span.start) == at)
+                .map(|span| (span.end - span.start, span.color))
+        };
+        // `return` is a keyword to Python and a letter of a string to the shell.
+        let python = "python3 -c \"x = \\\"é\\\"; return\"";
+        let shell = "echo \"x = \\\"é\\\"; return\"";
+        let coloured = ink(python, "return");
+        assert_eq!(coloured.map(|(length, _)| length), Some(6), "{coloured:?}");
+        assert_ne!(coloured, ink(shell, "return"));
+    }
 }

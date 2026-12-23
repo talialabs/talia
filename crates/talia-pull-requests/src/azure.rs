@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use regex::Regex;
 use serde_json::Value;
-use talia_git::{GitDriver, Invoke};
+use talia_git::{GitDriver, Invoke, Output};
 use talia_prims::Clock;
 use tempfile::TempDir;
 use url::Url;
@@ -81,6 +81,8 @@ static LABEL: LazyLock<Option<Regex>> =
     LazyLock::new(|| pattern(r"^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"));
 static REMOTE_LINE: LazyLock<Option<Regex>> =
     LazyLock::new(|| pattern(r"^(\S+)\t(\S+(?: +\S+)*?) \((fetch|push)\)(?: \[[^\[\]]+\])?$"));
+/// How a refusal of Azure DevOps itself starts.
+static SERVICE_CODE: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"\b(?:TF|VS)\d{5,6}"));
 static SIGN_IN: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"please run '?az login'?"));
 
 /// What a remote says of its repository (`scopeFromRemoteUrl`).
@@ -225,6 +227,41 @@ fn classify(stderr: &str) -> AzError {
     }
 }
 
+/// Why `az` made no repository.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unmade {
+    Refused,
+    /// `az` knows of no organization or project to make it in.
+    Placeless,
+    /// The request that makes it got no clear answer, so it may be there.
+    Unsure,
+}
+
+/// What a failed `az repos create` says of the repository. Only what `az` finds
+/// wrong before it asks, and an answer with a code of Azure DevOps
+/// ("TF400948: A Git repository with the name … already exists."), says that
+/// none was made. A code beside a timeout or an internal error does not.
+fn unmade(code: Option<i32>, stderr: &str) -> Unmade {
+    // The words of the extension's `resolve_instance_and_project`.
+    let placeless = [
+        "--organization must be specified",
+        "--project must be specified",
+    ];
+    if placeless.iter().any(|words| stderr.contains(words)) {
+        return Unmade::Placeless;
+    }
+    let said = stderr.to_lowercase();
+    let unclear = ["internal error", "timeout", "timed out"];
+    let answered = SERVICE_CODE.as_ref().is_some_and(|it| it.is_match(stderr))
+        && !unclear.iter().any(|words| said.contains(words));
+    let unsent = code == Some(2); // Arguments that `az` does not take.
+    match classify(stderr) {
+        AzError::Auth | AzError::RateLimit => Unmade::Refused,
+        _ if answered || unsent => Unmade::Refused,
+        _ => Unmade::Unsure,
+    }
+}
+
 /// The options that every command whose output is read ends with.
 pub(crate) const AS_JSON: [&str; 3] = ["--only-show-errors", "--output", "json"];
 
@@ -248,17 +285,37 @@ impl Az {
         }
     }
 
-    /// What `az` with `args` printed, trimmed. It is scoped to the Azure remote
-    /// of `cwd`, or to `remote`, where it would look for itself: a Windows `az`
-    /// in WSL cannot read the server's checkout.
+    /// What `az` with `args` printed, trimmed.
     pub(crate) async fn run(
+        &self,
+        cwd: &str,
+        remote: Option<&str>,
+        args: Vec<String>,
+        stdin: Option<&str>,
+        max_bytes: usize,
+    ) -> Result<String, AzError> {
+        let output = self.output(cwd, remote, args, stdin, max_bytes).await;
+        let output = output.map_err(|unrun| match unrun {
+            Unrun::Missing => AzError::Missing,
+            Unrun::TooMuch | Unrun::Unstarted | Unrun::Failed => AzError::Failed,
+        })?;
+        if output.code != Some(0) {
+            return Err(classify(&output.stderr));
+        }
+        Ok(talia_prims::js::trim(&output.stdout).to_owned())
+    }
+
+    /// How `az` with `args` ended. It is scoped to the Azure remote of `cwd`, or
+    /// to `remote`, where it would look for itself: a Windows `az` in WSL cannot
+    /// read the server's checkout.
+    async fn output(
         &self,
         cwd: &str,
         remote: Option<&str>,
         mut args: Vec<String>,
         stdin: Option<&str>,
         max_bytes: usize,
-    ) -> Result<String, AzError> {
+    ) -> Result<Output, Unrun> {
         let detects = args.iter().position(|arg| arg == "--detect");
         let detects = detects.filter(|at| {
             args.first().is_some_and(|first| first != "account")
@@ -303,15 +360,27 @@ impl Az {
             timeout: TIMEOUT,
             max_bytes,
         };
-        let output = tool.run(self.clock.as_ref()).await;
-        let output = output.map_err(|unrun| match unrun {
-            Unrun::Missing => AzError::Missing,
-            Unrun::TooMuch | Unrun::Failed => AzError::Failed,
-        })?;
-        if output.code != Some(0) {
-            return Err(classify(&output.stderr));
+        tool.run(self.clock.as_ref()).await
+    }
+
+    /// Runs a command that makes a repository, asked for JSON.
+    pub(crate) async fn make(
+        &self,
+        cwd: &str,
+        mut args: Vec<String>,
+        stdin: Option<&str>,
+        max_bytes: usize,
+    ) -> Result<String, Unmade> {
+        args.extend(AS_JSON.map(str::to_owned));
+        let output = match self.output(cwd, None, args, stdin, max_bytes).await {
+            Ok(output) => output,
+            Err(Unrun::Missing | Unrun::Unstarted) => return Err(Unmade::Refused),
+            Err(Unrun::TooMuch | Unrun::Failed) => return Err(Unmade::Unsure),
+        };
+        match output.code {
+            Some(0) => Ok(output.stdout),
+            code => Err(unmade(code, &output.stderr)),
         }
-        Ok(talia_prims::js::trim(&output.stdout).to_owned())
     }
 
     /// The same, asked for JSON.

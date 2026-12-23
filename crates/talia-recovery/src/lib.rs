@@ -20,7 +20,7 @@ mod work;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use talia_app::{Feature, Phase, Registry};
+use talia_app::{EnvironmentCapabilities, Feature, Phase, Registry};
 use talia_kernel::{
     CancelEffects, Cause, CommandCommit, DelegationHooks, Dispatcher, EffectRequest, Env,
     EventSink, ImportedWork, OrchestrationRegistry, Outbox, Reads, RecordFilter, Sessions,
@@ -321,6 +321,9 @@ impl Feature for RecoveryFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        // `continueThreadsAfterServerUpdate` is obeyed.
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["threadRestartContinuation"]);
         let env = app.needs::<Env>();
         let reads = app.needs::<dyn Reads>();
         let sink = app.needs::<dyn EventSink>();
