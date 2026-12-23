@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# Tries sign-mac with stand-ins for Apple's programs, `gh` and `sleep`: no Mac, key or network needed.
+#
+#   native/scripts/sign-mac-test
+#
+# What the stand-ins cannot show: that Apple's programs print and take what these do.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(mktemp -d)
+trap 'rm -rf "$top"' EXIT
+mkdir "$top/bin"
+stand_in() { cat >"$top/bin/$1"; chmod +x "$top/bin/$1"; }
+# Each call of a program that signs or asks Apple is a line of $STATE/calls.
+stand_in uname <<<$'#!/bin/sh\necho Darwin'
+stand_in sleep <<<$'#!/bin/sh\necho "sleep $1" >>"$STATE/calls"'
+stand_in security <<<$'#!/bin/sh\necho \'  1) ABC "Developer ID Application: Somebody (ABCDE12345)"\''
+stand_in PlistBuddy <<<$'#!/bin/sh\necho dev.talialabs.talia.native'
+stand_in codesign <<<$'#!/bin/sh\necho "codesign $*" >>"$STATE/calls"; echo "Authority=Somebody"'
+stand_in spctl <<<$'#!/bin/sh\necho "spctl $*" >>"$STATE/calls"'
+stand_in ditto <<'S'
+#!/usr/bin/env bash
+set -eu
+case $1 in
+  -x) mkdir -p "$4"; tar -xf "$3" -C "$4" ;;
+  -c) tar -cf "$5" -C "$(dirname "$4")" "$(basename "$4")" ;;
+  *) cp -R "$1" "$2" ;;
+esac
+S
+stand_in hdiutil <<'S'
+#!/usr/bin/env bash
+set -eu
+what=$1; for last; do :; done
+case $what in
+  create) while [ "$1" != -srcfolder ]; do shift; done; tar -cf "$last" -C "$2" . ;;
+  verify) [ -f "$last" ] ;;
+  attach) while [ "$1" != -mountpoint ]; do shift; done; tar -xf "$last" -C "$2" ;;
+  detach) find "$last" -mindepth 1 -delete ;;
+esac
+S
+stand_in gh <<'S'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+  *head_repository*) echo ".github/workflows/release.yml workflow_dispatch talialabs/talia main success" ;;
+  *head_sha) echo 0123abc ;;
+  *compare/*) echo behind ;;
+  *store.rs*) echo 'pub(crate) const TEAM: &str = "ABCDE12345";' ;;
+  *SHA256SUMS*) for to; do :; done; mkdir -p "$to"; (cd "$STATE" && shasum -a 256 talia-mac-app-arm64.zip) >"$to/SHA256SUMS" ;;
+  *"run download"*) for to; do :; done; mkdir -p "$to"; cp "$STATE/talia-mac-app-arm64.zip" "$to/" ;;
+  *) echo "gh $*?" >&2; exit 1 ;;
+esac
+S
+# $STATE/upload: what `submit` comes to; $STATE/answers: one line for each time `info` is asked, the
+# last one again and again; $STATE/late: how often `stapler` finds no ticket yet.
+stand_in xcrun <<'S'
+#!/usr/bin/env bash
+set -eu
+echo "$1 $2" >>"$STATE/calls"
+id=11111111-2222-3333-4444-555555555555
+case "$1 $2" in
+  "notarytool submit")
+    printf 'Submission ID received\n  id: %s\n' $id
+    if [ -f "$STATE/upload" ]; then cat "$STATE/upload"; exit 1; fi
+    printf 'Successfully uploaded file\n  id: %s\n  path: %s\n' $id "$3" ;;
+  "notarytool info")
+    [ "$3" = $id ] || { echo "Submission does not exist" >&2; exit 1; }
+    answer=$(head -1 "$STATE/answers")
+    [ "$(wc -l <"$STATE/answers")" -le 1 ] || { sed 1d "$STATE/answers" >"$STATE/rest"; mv "$STATE/rest" "$STATE/answers"; }
+    case $answer in
+      nothing) exit 1 ;;
+      network) echo 'Error: The operation couldn’t be completed. (NSURLErrorDomain error -1001.)' >&2; exit 1 ;;
+      *) printf 'Successfully received submission info\n  createdDate: 2026-12-23T19:00:00.000Z\n  id: %s\n  name: x.dmg\n  status: %s\n' $id "$answer" ;;
+    esac ;;
+  "notarytool log") echo '{ "statusSummary": "the made up reason" }' ;;
+  "stapler staple")
+    late=$(cat "$STATE/late" 2>/dev/null || echo 0)
+    [ "$late" = 0 ] || { echo $((late - 1)) >"$STATE/late"; echo "Record not found" >&2; exit 65; }
+    [ ! -d "$3" ] || echo ticket >"$3/Contents/CodeResources" ;;
+  "stapler validate") [ ! -d "$3" ] || [ -f "$3/Contents/CodeResources" ] ;;
+esac
+S
+
+count=0
+wrong() { echo "sign-mac-test: $test: $*" >&2; sed 's/^/  | /' "$STATE/said" >&2; exit 1; }
+# begin <what is tried> <answers of the notary service…>
+begin() {
+  test=$1; shift
+  count=$((count + 1))
+  export STATE=$top/$count
+  mkdir -p "$STATE/new/talia-mac-app-arm64/talia.app/Contents/MacOS" "$STATE/a place"
+  cd "$STATE/a place"
+  (
+    cd "$STATE/new/talia-mac-app-arm64"
+    echo program >talia.app/Contents/MacOS/talia
+    printf 'release 0.1.0\ntalia 0123abc\n' >VERSION
+    echo read >README.md
+    tar -cf "$STATE/talia-mac-app-arm64.zip" -C .. talia-mac-app-arm64
+  )
+  printf '%s\n' "$@" >"$STATE/answers"
+  : >"$STATE/calls"
+  kept="$STATE/a place/signed/run-7"
+}
+# ends <exit code> <arguments…>
+ends() {
+  local wanted=$1 code=0; shift
+  PATH=$top/bin:$PATH "$BASH" "$here/sign-mac" "$@" >"$STATE/said" 2>&1 || code=$?
+  [ "$code" = "$wanted" ] || wrong "ended with $code, not $wanted: $*"
+}
+says() { grep -qF -- "$1" "$STATE/said" || wrong "does not say: $1"; }
+called() { # <how often> <beginning of the call>
+  local times; times=$(grep -c -- "^$2" "$STATE/calls") || true
+  [ "$times" = "$1" ] || wrong "called '$2' $times times, not $1"
+}
+whole() {
+  says "sign-mac: done, signed and notarized"
+  called 1 "notarytool submit"
+  called 3 "codesign --force"
+  tar -tf "$kept/talia-mac-app-arm64.zip" | grep -q '^talia-mac-app-arm64/talia.app/Contents/CodeResources$' ||
+    wrong "the app in the zip has no ticket"
+}
+
+begin "answers that do not come are asked for again" "In Progress" network nothing network "In Progress" Accepted
+ends 0 7 "Developer ID Application: Somebody"
+says "NSURLErrorDomain error -1001"
+called 6 "notarytool info"
+whole
+
+begin "undecided: all is kept, and gone on with later" "In Progress"
+ends 4 --wait 1 7 Somebody
+says "NOT DECIDED"
+says "--resume"
+called 0 "stapler"
+[ -d "$kept/talia-mac-app-arm64/talia.app" ] && [ -f "$kept/talia-mac-app-arm64.dmg" ] || wrong "not kept"
+[ "$(cat "$kept/submission")" = 11111111-2222-3333-4444-555555555555 ] || wrong "the id is not kept"
+ends 4 --wait 0 --resume "$kept"
+echo network >"$STATE/answers"
+ends 4 --wait 0 --resume "$kept"
+echo Accepted >"$STATE/answers"
+ends 0 --resume signed/run-7
+whole
+ends 0 --resume "$kept"
+whole
+
+for refusal in Invalid Rejected; do
+  begin "refused: $refusal" "In Progress" $refusal
+  ends 3 7 Somebody
+  says "REFUSED"
+  says "the made up reason"
+  called 0 "stapler"
+  [ -f "$kept/talia-mac-app-arm64.dmg" ] && [ -s "$kept/notary-log.json" ] || wrong "not kept"
+done
+
+begin "an upload that broke off is sent again" Accepted
+echo "Error: the network connection was lost" >"$STATE/upload"
+ends 1 7 Somebody
+says "Apple does not have the disk image"
+says "--resume"
+called 0 "notarytool info"
+rm "$STATE/upload"
+: >"$STATE/calls.before"; grep -v '^notarytool submit' "$STATE/calls" >"$STATE/calls.before"; mv "$STATE/calls.before" "$STATE/calls"
+ends 0 --resume "$kept"
+whole
+
+begin "killed right after the upload: not sent again" "In Progress"
+ends 4 --wait 0 7 Somebody
+rm "$kept/submission"
+echo Accepted >"$STATE/answers"
+ends 0 --resume "$kept"
+whole
+
+begin "a ticket that comes late, and one that does not come" Accepted
+echo 3 >"$STATE/late"
+ends 0 7 Somebody
+whole
+rm "$kept/talia-mac-app-arm64/talia.app/Contents/CodeResources"
+echo 9 >"$STATE/late"
+ends 1 --resume "$kept"
+says "there is no ticket for"
+says "everything is kept"
+echo 0 >"$STATE/late"
+ends 0 --resume "$kept"
+whole
+
+begin "without Apple, and with it later" Accepted
+ends 0 --no-notarize 7 Somebody
+says "NOT NOTARIZED"
+called 0 "notarytool"
+called 0 "stapler"
+[ ! -e "$kept/talia-mac-app-arm64.zip" ] || wrong "there is a zip, which is for publishing"
+ends 0 --resume "$kept"
+whole
+
+begin "what is there is not signed over" Accepted
+ends 0 --no-notarize 7 Somebody
+: >"$STATE/calls"
+ends 1 7 Somebody
+says "is there already"
+called 0 "codesign"
+
+begin "an app that is not the one in the image" Accepted
+ends 0 --no-notarize 7 Somebody
+echo other >"$kept/talia-mac-app-arm64/talia.app/Contents/more"
+ends 1 --resume "$kept"
+says "the app in the image is not the one in"
+[ ! -e "$kept/talia-mac-app-arm64.zip" ] || wrong "there is a zip"
+
+begin "wrong arguments" Accepted
+ends 2
+ends 2 7
+ends 2 --wait soon 7 Somebody
+ends 2 --resume "$STATE" 7
+ends 2 --no-notarize --resume "$STATE"
+ends 1 --resume "$STATE"
+says "is not a folder that sign-mac kept"
+[ ! -s "$STATE/calls" ] || wrong "something was called"
+
+echo "sign-mac-test: $count passed"

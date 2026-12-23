@@ -1,3 +1,5 @@
 /target
+# what native/scripts/sign-mac keeps
+/signed
 *.snap.new
 .DS_Store
