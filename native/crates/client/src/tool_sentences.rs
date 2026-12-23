@@ -697,7 +697,8 @@ mod tests {
         };
         Arc::new(Item {
             id: "call".into(),
-            run: asked["run"].as_str().map(str::to_owned),
+            // The script asks for turn "r" where it names none.
+            run: Some(asked["run"].as_str().unwrap_or("r").to_owned()),
             status: match status {
                 "completed" => Status::Done,
                 "failed" => Status::Failed,
