@@ -9,7 +9,7 @@ use crate::text::{cjk_search_pairs, readable_search_text, strip_item_image_bytes
 
 /// A text column as Node reads it: bytes that are not UTF-8, which SQLite
 /// makes of a lone surrogate, read as U+FFFD.
-fn text(row: &Row, column: usize) -> rusqlite::Result<Option<String>> {
+pub(super) fn text(row: &Row, column: usize) -> rusqlite::Result<Option<String>> {
     Ok(match row.get_ref(column)? {
         ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
             Some(String::from_utf8_lossy(bytes).into_owned())

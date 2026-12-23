@@ -64,17 +64,17 @@ moves. Upstream writes some in JavaScript:
 | 133 | strips image bytes from tool results | ported |
 | 134 | `search_text` for link labels | ported |
 | 163 | CJK letter pairs | ported |
-| 50 | linked pull requests of V1 threads (before 10-02) | refused if there are rows |
-| 64 | pull request links of V2 threads (10-18) | refused if there are rows |
-| 66 | times of swept settlements (before 09-05) | refused if there are any |
+| 50 | linked pull requests of V1 threads (before 10-02) | ported |
+| 64 | pull request links of V2 threads (10-18) | ported |
+| 66 | times of swept settlements (before 09-05) | ported |
 
-A refusal writes nothing and says to start upstream's server once. A V1 user who
-still has rows for 50 or 66 gets it.
+50, 64 and 66 are in `migrations/repairs.rs`. 50 and 64 keep the rule for pull
+request addresses as it was when they were written, not the one of today.
 
 ## Proof
 
 `cargo test` compares with what upstream recorded: schema, ledger, every row and
-the search index words, for a fresh database and for databases stopped at thirteen
+the search index words, for a fresh database and for databases stopped at sixteen
 earlier migrations with rows in them (`upstream/make-fixtures.mjs`), and the text
 ports on about 3,500 inputs (`upstream/make-text-fixtures.mjs`).
 `upstream/check-interop.mjs` needs Node: each side opens the other's files, and
