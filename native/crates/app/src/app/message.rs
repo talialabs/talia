@@ -90,6 +90,7 @@ impl Main {
             model,
             access,
         };
+        self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
     }
 

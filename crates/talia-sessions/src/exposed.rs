@@ -169,6 +169,10 @@ impl Exposed {
     }
 
     fn agent_feedback(&self) -> String {
+        // An agent that is offered no tool is told of none.
+        if !talia_kernel::AGENT_FEEDBACK_OFFERED {
+            return "off".to_owned();
+        }
         let settings = self.inner.deps.settings.get();
         let mode = settings.map(|settings| settings.current().agent_feedback.mode);
         mode.map_or("off", |mode| mode.as_str()).to_owned()

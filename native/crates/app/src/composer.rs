@@ -70,6 +70,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .radius(18.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
+        .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
         .children(crate::sign_in_view::notice(look, main))
@@ -81,6 +82,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(notice)
         .child(
             row()
+                // The banner over it comes and goes.
+                .key("write-row")
                 .pl(6.0)
                 .pr(8.0)
                 .py(8.0)
@@ -249,7 +252,7 @@ fn action(look: &Look, main: &Main) -> El {
     let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty());
     let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
-    if main.is_running() && !has_text && !editing {
+    if main.is_running() && connected && !has_text && !editing {
         return round(look, "stop", "Stop", &icons::STOP, true).on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.stop();
@@ -260,7 +263,7 @@ fn action(look: &Look, main: &Main) -> El {
     let held = main.open_clone().and_then(ProjectClone::holds_back);
     let can = has_text && connected && main.files_ready() && held.is_none();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
-    let queues = !editing && main.follow_up_queues(false);
+    let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
         ("Update queued message", &icons::CHECK)
     } else if queues {
@@ -273,10 +276,12 @@ fn action(look: &Look, main: &Main) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match held {
         Some(why) => send.help(why),
-        None if queues => send.help("Ctrl or ⌘ with Return steers instead"),
-        None if main.is_running() && !editing => {
-            send.help("Ctrl or ⌘ with Return queues it instead")
+        None if !connected => {
+            send.help("Reconnecting to the environment. Try again once it is connected.")
         }
+        None if editing => send,
+        None if queues => send.help("Ctrl or ⌘ with Return steers instead"),
+        None if main.is_running() => send.help("Ctrl or ⌘ with Return queues it instead"),
         None => send,
     };
     if can {

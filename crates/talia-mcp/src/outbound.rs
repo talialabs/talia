@@ -113,16 +113,6 @@ impl Outbound {
         self.0.get_or_init(|| connect(clock)).as_ref()
     }
 
-    /// A plain GET. The caller bounds how long it takes and how much it reads.
-    pub(crate) async fn get(
-        &self,
-        url: &Url,
-        clock: &Arc<dyn Clock>,
-    ) -> Option<Response<Incoming>> {
-        let request = Request::builder().uri(url.as_str()).body(Full::default());
-        self.pool(clock)?.request(request.ok()?).await.ok()
-    }
-
     /// A request as the caller made it. No redirect is followed. The caller
     /// bounds the wait between two pieces of the body ([`BODY_WAIT`]).
     pub(crate) async fn send(
@@ -197,7 +187,8 @@ mod tests {
         let injected: Arc<dyn Clock> = Arc::new(clock.clone());
         let url = Url::parse(&format!("https://127.0.0.1:{port}/")).unwrap();
         let outbound = Outbound::default();
-        let mut answer = std::pin::pin!(outbound.get(&url, &injected));
+        let request = Request::builder().uri(url.as_str()).body(Full::default());
+        let mut answer = std::pin::pin!(outbound.send(request.unwrap(), &injected));
         let _held = tokio::select! {
             accepted = listener.accept() => accepted?,
             _ = &mut answer => panic!("answered"),
