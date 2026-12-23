@@ -160,6 +160,11 @@ impl Main {
         true
     }
 
+    /// The next look at the tab that is shown reads its pictures again.
+    pub(super) fn read_pictures_again(&mut self) {
+        self.file_tools.shown = None;
+    }
+
     fn load_file_picture(&mut self, key: Key) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;

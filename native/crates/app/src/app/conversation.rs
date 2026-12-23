@@ -319,14 +319,25 @@ impl Main {
 
     /// Shows a file of the folder `cwd` in the panel, at the line it is named with.
     pub(super) fn open_file(&mut self, cwd: String, target: Target) {
-        // Read again: the agent may have changed it since.
-        self.conversation.files.remove(&(cwd, target.path.clone()));
-        match target.line {
-            Some(line) => self.conversation.lines.insert(target.path.clone(), line),
-            None => self.conversation.lines.remove(&target.path),
-        };
-        self.conversation.jump = target.line;
+        self.reread_in(Some(cwd), &target.path, target.line);
         self.open_surface(Surface::File(target.path));
+    }
+
+    /// Before a file is opened: it is read again (the agent may have changed it), and shown at
+    /// `line`.
+    pub(super) fn reread_at(&mut self, path: &str, line: Option<u32>) {
+        self.reread_in(self.folder(), path, line);
+    }
+
+    fn reread_in(&mut self, cwd: Option<String>, path: &str, line: Option<u32>) {
+        if let Some(cwd) = cwd {
+            self.conversation.files.remove(&(cwd, path.to_owned()));
+        }
+        match line {
+            Some(line) => self.conversation.lines.insert(path.to_owned(), line),
+            None => self.conversation.lines.remove(path),
+        };
+        self.conversation.jump = line;
     }
 
     /// Reads the file of the tab that is shown, if it is not here.
