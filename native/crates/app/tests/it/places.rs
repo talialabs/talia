@@ -925,9 +925,8 @@ fn a_removal_without_a_connection_says_that_nothing_was_done() {
         text: NOT_CONNECTED.to_owned(),
     };
     reply(&mut runtime, number, Err(offline));
-    let editing = main_of(&runtime).places.editing.as_ref();
-    let said = editing.and_then(|editing| editing.error.as_deref());
-    assert_eq!(said, Some("Not connected; the project was not removed"));
+    let why = "Not connected; the project was not removed";
+    assert_eq!(said(&runtime).last().map(String::as_str), Some(why));
 }
 
 #[test]

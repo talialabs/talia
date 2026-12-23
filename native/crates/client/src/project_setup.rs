@@ -1,9 +1,9 @@
 //! Setting up a project: what it sets instead of the server's settings, and the change that says
 //! so. The web app's project scope of `useScopedSettings` and `scopedSettings.ts`, for one server.
 
-pub mod offered;
 pub mod folders;
 pub mod icon;
+pub mod offered;
 
 use serde_json::{Map, Value, json};
 

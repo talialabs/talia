@@ -243,7 +243,10 @@ fn a_folder_is_added_from_the_listing_and_taken_out_again() {
     runtime.click("add-folder");
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "filesystem.browse");
-    let beside = payload["partialPath"].as_str().expect("a folder").to_owned();
+    let beside = payload["partialPath"]
+        .as_str()
+        .expect("a folder")
+        .to_owned();
     assert!(beside.ends_with('/'), "{beside}");
     let listed = json!({"parentPath": beside, "entries": [
         {"name": "lenses", "fullPath": format!("{beside}lenses")},
@@ -264,9 +267,13 @@ fn a_folder_is_added_from_the_listing_and_taken_out_again() {
     assert!(runtime.find("folder-path").is_none(), "the dialog stayed");
     answer(&mut runtime, number, json!({}));
 
-    reply_to(&mut runtime, "workspace.listFolders", json!({"folders": [
-        {"path": "/srv/optics", "name": "optics", "state": "plain"},
-    ]}));
+    reply_to(
+        &mut runtime,
+        "workspace.listFolders",
+        json!({"folders": [
+            {"path": "/srv/optics", "name": "optics", "state": "plain"},
+        ]}),
+    );
     runtime.click("untrack-/srv/optics");
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "projects.mutate");
@@ -295,7 +302,10 @@ fn a_command_is_approved_as_it_reads_and_the_approval_taken_back() {
     runtime.click("approve-create");
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "workspace.approveLayoutCommands");
-    assert_eq!(payload["approvals"], json!([{"kind": "create", "command": null}]));
+    assert_eq!(
+        payload["approvals"],
+        json!([{"kind": "create", "command": null}])
+    );
 }
 
 /// What the server keeps, which is what the web app reads.
@@ -398,7 +408,8 @@ fn a_new_thread_takes_what_the_project_was_set_to() {
     runtime.click("folder-optics");
     until(&mut runtime, "a folder to add", |runtime| {
         let main = main_of(runtime);
-        main.adding_folder().is_some_and(|one| one.shown().is_some())
+        main.adding_folder()
+            .is_some_and(|one| one.shown().is_some())
     });
     runtime.click("folder-add");
     until(&mut runtime, "the folder in the list", |runtime| {

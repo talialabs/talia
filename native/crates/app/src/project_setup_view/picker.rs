@@ -2,8 +2,8 @@
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, TextInput};
-use talia_native_client::project_setup::offered::{COLORS, EMOJI_CATEGORIES, ICON_CATEGORIES};
 use talia_native_client::project_setup::icon::{self as rules, Chosen};
+use talia_native_client::project_setup::offered::{COLORS, EMOJI_CATEGORIES, ICON_CATEGORIES};
 
 use super::icon::{chosen, drawing, names, shade};
 use crate::app::project_setup::picker::{Picker, Tab};

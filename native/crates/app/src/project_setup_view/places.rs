@@ -227,7 +227,12 @@ fn folder_row(look: &Look, key: String, name: &str, path: String) -> El {
         .radius(6.0)
         .hover_fill(look.hover)
         .child(icon(&icons::FOLDER, 14.0).color(look.muted))
-        .child(text(name.to_owned()).font(SMALL).color(look.text).truncate())
+        .child(
+            text(name.to_owned())
+                .font(SMALL)
+                .color(look.text)
+                .truncate(),
+        )
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.set_addable(path.clone());

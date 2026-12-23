@@ -24,7 +24,8 @@ pub fn dialog(look: &Look, main: &Main) -> Option<El> {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
+        // A press beside it does not answer it: the second press of a double click lands there.
+        .modal(false, |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.keep_project();
             }

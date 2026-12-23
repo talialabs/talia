@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use rune::{Color, El, Icon, TextStyle, col, el, icon, text};
-use talia_native_client::project_setup::offered::COLORS;
 use talia_native_client::project_setup::icon::{self, Chosen};
+use talia_native_client::project_setup::offered::COLORS;
 
 use super::lucide::{ALIASES, ICONS};
 use crate::app::Main;

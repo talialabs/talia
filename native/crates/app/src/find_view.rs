@@ -9,9 +9,9 @@ use talia_native_client::wire::Project;
 
 use crate::app::find::Found;
 use crate::app::{App, Main, Screen};
+use crate::icons;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::project_setup_view::icon;
-use crate::icons;
 
 /// The button of the project filter.
 pub const SCOPE: &str = "project-list";
