@@ -6,7 +6,7 @@ use talia_native::app::{App, PaneId};
 use talia_native_client::Action;
 
 use crate::threads::choose;
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, stops_of};
 use crate::{scene, settle};
 
 fn key(runtime: &mut Runtime<App>, key: Key, alt: bool, shift: bool) {
@@ -23,6 +23,20 @@ fn key(runtime: &mut Runtime<App>, key: Key, alt: bool, shift: bool) {
 
 fn types(runtime: &mut Runtime<App>, words: &str) {
     runtime.key(KeyEvent::from(Key::Text(words.to_owned())));
+    settle(runtime);
+}
+
+/// `layout.focusLeft` and the others: ⌥⌘ and an arrow on a Mac, Alt, Shift and it elsewhere.
+fn go(runtime: &mut Runtime<App>, key: Key) {
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: mac,
+        logo: mac,
+        shift: !mac,
+        alt: true,
+        ctrl: false,
+    };
+    runtime.key(KeyEvent { key, mods });
     settle(runtime);
 }
 
@@ -129,20 +143,7 @@ fn the_keyboard_goes_from_pane_to_pane_and_stays_at_the_edge() {
         (Key::Left, left),
         (Key::Left, left),
     ] {
-        // ⌥⌘ on a Mac, and Alt and Shift elsewhere (`layout.focusRight` and the others).
-        let mac = cfg!(target_os = "macos");
-        let mods = Mods {
-            cmd: mac,
-            logo: mac,
-            shift: !mac,
-            alt: true,
-            ctrl: false,
-        };
-        runtime.key(KeyEvent {
-            key: direction.clone(),
-            mods,
-        });
-        settle(&mut runtime);
+        go(&mut runtime, direction.clone());
         assert_eq!(main_of(&runtime).pane(), there, "{direction:?}");
         assert!(has_focus(&runtime, there), "{direction:?}");
     }
@@ -160,11 +161,7 @@ fn a_press_in_a_pane_gives_it_the_keyboard_and_still_does_its_work() {
     assert_ne!(main_of(&runtime).pane(), right);
     click(&mut runtime, right, "stop");
     assert_eq!(main_of(&runtime).pane(), right);
-    let last = actions(&runtime).iter().rev();
-    let stops: Vec<_> = last
-        .filter(|action| matches!(action, Action::Stop { thread } if thread == "t3"))
-        .collect();
-    assert_eq!(stops.len(), 1);
+    assert_eq!(stops_of(&runtime, "t3").len(), 1);
 }
 
 #[test]
@@ -294,11 +291,11 @@ fn a_pane_fills_the_window_until_every_pane_is_asked_for() {
     let [_, _, whole, _] = rect(&runtime, &inside(&runtime, front, "message"));
     assert!(whole > half, "{whole} > {half}");
     // The other pane has not filled anything: the keyboard goes there, and both are shown.
-    key(&mut runtime, Key::Right, true, false);
+    go(&mut runtime, Key::Right);
     assert_ne!(main_of(&runtime).pane(), front);
     assert_eq!(fields(&runtime), 2);
     // Back in the one that fills.
-    key(&mut runtime, Key::Left, true, false);
+    go(&mut runtime, Key::Left);
     assert_eq!(fields(&runtime), 1);
     tab_menu(&mut runtime, "Show every pane");
     assert_eq!(fields(&runtime), 2);
@@ -314,7 +311,7 @@ fn behind_a_page_the_keyboard_stays_in_its_pane() {
     let front = main_of(&runtime).pane();
     runtime.update(|app, _| app.main_mut().expect("main").open_page(Page::Issues));
     settle(&mut runtime);
-    key(&mut runtime, Key::Right, true, false);
+    go(&mut runtime, Key::Right);
     key(&mut runtime, Key::Text("f".to_owned()), true, false);
     let main = main_of(&runtime);
     assert_eq!((main.pane(), main.page()), (front, Some(Page::Issues)));

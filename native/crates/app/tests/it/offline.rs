@@ -3,12 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
-use rune::{Env, Key, KeyEvent, Runtime};
-use talia_native::app::App;
+use rune::{Env, Key, KeyEvent, NetworkKind, NetworkStatus, Runtime};
+use talia_native::app::{App, Server as Screen};
 use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
+use talia_native_client::{Action, Store, Wake};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};
@@ -284,4 +284,36 @@ fn the_banner_says_why_and_when() {
         banner.headline.as_deref(),
         Some("talia on Workshop did not accept this device")
     );
+}
+
+fn wakes(runtime: &Runtime<App>) -> Vec<Wake> {
+    let main = runtime.state.main().expect("the main screen");
+    let Screen::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    { actions.iter() }
+        .filter_map(|action| match action {
+            Action::Wake(wake) => Some(*wake),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_window_seen_again_and_another_network_wake_the_connection() {
+    let mut runtime = scene("tools");
+    runtime.window_focus(false);
+    assert_eq!(wakes(&runtime), []);
+    runtime.window_focus(true);
+    assert_eq!(wakes(&runtime), [Wake::Seen]);
+    let wifi = NetworkStatus::new(true, false, false, NetworkKind::Wifi);
+    let metered = NetworkStatus::new(true, true, false, NetworkKind::Wifi);
+    // The first word, the same words again (another network), and another estimate.
+    for status in [wifi, wifi, metered] {
+        runtime.state.network_changed(status);
+    }
+    assert_eq!(wakes(&runtime), [Wake::Seen, Wake::Network, Wake::Network]);
+    runtime.state.network_changed(NetworkStatus::OFFLINE);
+    runtime.state.network_changed(wifi);
+    assert_eq!(wakes(&runtime).len(), 5);
 }

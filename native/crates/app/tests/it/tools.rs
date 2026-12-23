@@ -623,7 +623,7 @@ fn a_projects_own_server_is_signed_in_to_and_removed_in_its_project() {
     click(&mut runtime, "mcp-p1-logbook/actions/mcp-sign-in");
     let calls = sent(&runtime);
     let (_, call) = calls.last().expect("the start");
-    assert_eq!(call.method, "mcpGateway.signInStart");
+    assert_eq!(call.method, "mcpGateway.signIn.start");
     assert_eq!(
         call.payload,
         json!({"server": "logbook", "projectId": "p1"})
@@ -651,6 +651,13 @@ fn a_projects_own_server_is_signed_in_to_and_removed_in_its_project() {
 }
 
 // ---- the real server ----
+
+/// Not by its button: the message that a save was made lies over it for some seconds.
+fn close_settings(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_settings();
+    settle(runtime);
+}
 
 /// An MCP server of the test's own: it answers the first request and ends. It says back what it was
 /// given, so that the test sees what reached it.
@@ -841,7 +848,7 @@ fn a_server_added_here_is_used_by_the_next_run() {
     live.until("the new row", |runtime| there(runtime, "mcp-beacon"));
     assert!(!there(&live.runtime, "mcp-name"), "the dialog closed");
     live.assert_not_written(SECRET);
-    click(&mut live.runtime, "close-settings");
+    close_settings(&mut live.runtime);
 
     // An agent that already runs keeps what it started with.
     live.send("one", "still");
@@ -865,7 +872,7 @@ fn a_server_added_here_is_used_by_the_next_run() {
     args.replace_text(format!("{}\n--again", args.text));
     click(&mut live.runtime, "mcp-save");
     live.until("the edit", |runtime| !there(runtime, "mcp-name"));
-    click(&mut live.runtime, "close-settings");
+    close_settings(&mut live.runtime);
     live.send("three", "edited");
     let greeted = given(&seen).pop().expect("servers were given");
     assert_eq!(greeted["beacon"]["key"], SECRET);
@@ -880,7 +887,7 @@ fn a_server_added_here_is_used_by_the_next_run() {
     live.until("the switch", |runtime| {
         said(runtime).contains("Turn beacon back on for agents in talia")
     });
-    click(&mut live.runtime, "close-settings");
+    close_settings(&mut live.runtime);
     live.send("four", "off");
     assert_eq!(given(&seen).last(), Some(&json!({})));
 
@@ -1049,4 +1056,46 @@ fn signing_in_at_a_server_that_asks_for_it() {
         there(runtime, "mcp-tracker/actions/mcp-sign-in")
     });
     live.stop();
+}
+
+// ---- what Codex was told to always allow ----
+
+#[test]
+fn a_remembered_approval_is_taken_back_alone_or_all_at_once() {
+    const LAUNCH: &str = "approval-p1-codex-t3-code-thread_launch";
+    const PREVIEW: &str = "approval-p2-codex_work-t3-code-direct-preview_open";
+    let mut runtime = scene("settings-tools-approvals");
+    let words = said(&runtime);
+    assert!(words.contains("2 always allowed"), "{words}");
+    assert!(
+        words.contains("Revoke approval for preview_open, "),
+        "{words}"
+    );
+    assert!(words.contains(", Work"), "{words}");
+    click(&mut runtime, "approvals-head");
+    assert!(!there(&runtime, LAUNCH) && !there(&runtime, "approvals-reset"));
+    click(&mut runtime, "approvals-head");
+    let held = settings_now(&runtime)["codexMcpToolApprovals"].clone();
+
+    click(&mut runtime, &format!("{PREVIEW}/approval-revoke"));
+    let call = sent(&runtime).pop().expect("a call").1;
+    assert_eq!(call.method, "server.updateSettings");
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"revokeCodexMcpToolApprovals": [held[1]]}})
+    );
+    let mut settings = settings_now(&runtime);
+    settings["codexMcpToolApprovals"] = json!([held[0]]);
+    answer(&mut runtime, Ok(settings.clone()));
+    assert!(there(&runtime, LAUNCH) && !there(&runtime, PREVIEW));
+
+    click(&mut runtime, "approvals-reset");
+    let call = sent(&runtime).pop().expect("a call").1;
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"revokeCodexMcpToolApprovals": [held[0]]}})
+    );
+    settings["codexMcpToolApprovals"] = json!([]);
+    answer(&mut runtime, Ok(settings));
+    assert!(!there(&runtime, "approvals-head"));
 }

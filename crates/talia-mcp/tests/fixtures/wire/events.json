@@ -1,0 +1,4886 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "startedAt": "2026-01-01T00:00:00.000Z",
+  "steps": [
+    {
+      "op": "call",
+      "label": "events/list",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "events/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              "thread.run_settled",
+              "thread.needs_input",
+              "thread.input_resolved",
+              "thread.guest_request",
+              "thread.guest_request_resolved",
+              "pr.watch_wake",
+              "workflow.run_started",
+              "workflow.needs_input",
+              "workflow.input_resolved",
+              "workflow.run_paused",
+              "workflow.run_resumed",
+              "workflow.run_ended"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/list, an agent of a thread",
+      "caller": "thread-claude",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "events/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "events/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": []
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/list with a cursor",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "method": "events/list",
+          "params": {
+            "cursor": "x",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "error": {
+            "code": -32602,
+            "message": "Unknown cursor"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "server/discover",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "server/discover",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 4,
+          "method": "server/discover",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 4,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "ttlMs": 0,
+            "cacheScope": "private",
+            "supportedVersions": [
+              "2025-06-18",
+              "2026-07-28"
+            ],
+            "capabilities": {
+              "logging": {},
+              "completions": {},
+              "tools": {
+                "listChanged": true
+              },
+              "extensions": {
+                "io.modelcontextprotocol/events": {}
+              },
+              "events": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/list without Workflows",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 5,
+          "method": "events/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 5,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              "thread.run_settled",
+              "thread.needs_input",
+              "thread.input_resolved",
+              "thread.guest_request",
+              "thread.guest_request_resolved",
+              "pr.watch_wake"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll of a workflow event without Workflows",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_started"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 6,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_started",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 6,
+          "error": {
+            "code": -32023,
+            "message": "Event 'workflow.run_started' not found",
+            "data": {
+              "kind": "event"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll before anything, from now",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 7,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 7,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [],
+            "cursor": "mjuohs00.0",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "thread.run_settled:run:1",
+        "occurredAt": "2026-01-01T00:00:00.001Z",
+        "projectId": "project:one",
+        "threadId": "thread:parent",
+        "parentThreadId": null,
+        "actor": {
+          "type": "agent",
+          "id": "codex"
+        },
+        "isSubagentChild": false,
+        "type": "thread.run_settled",
+        "runId": "run:1",
+        "outcome": "completed"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "thread.run_settled:run:2",
+        "occurredAt": "2026-01-01T00:00:00.002Z",
+        "projectId": "project:one",
+        "threadId": "thread:child",
+        "parentThreadId": "thread:parent",
+        "actor": {
+          "type": "agent",
+          "id": "codex"
+        },
+        "isSubagentChild": true,
+        "type": "thread.run_settled",
+        "runId": "run:2",
+        "outcome": "completed"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "thread.run_settled:run:3",
+        "occurredAt": "2026-01-01T00:00:00.003Z",
+        "projectId": "project:two",
+        "threadId": "thread:fork",
+        "parentThreadId": null,
+        "actor": {
+          "type": "agent",
+          "id": "codex"
+        },
+        "isSubagentChild": false,
+        "type": "thread.run_settled",
+        "runId": "run:3",
+        "outcome": "completed"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "thread.needs_input:request:1",
+        "occurredAt": "2026-01-01T00:00:00.004Z",
+        "projectId": "project:one",
+        "threadId": "thread:parent",
+        "parentThreadId": null,
+        "actor": {
+          "type": "agent"
+        },
+        "isSubagentChild": false,
+        "workflowRunId": "workflow-run:a",
+        "type": "thread.needs_input",
+        "requestId": "request:1",
+        "kind": "approval"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "thread.input_resolved:request:1",
+        "occurredAt": "2026-01-01T00:00:00.005Z",
+        "projectId": "project:one",
+        "threadId": "thread:parent",
+        "parentThreadId": null,
+        "actor": {
+          "type": "user"
+        },
+        "isSubagentChild": false,
+        "type": "thread.input_resolved",
+        "requestId": "request:1",
+        "kind": "approval",
+        "resolution": "resolved"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "workflow.run_started:workflow-run:a",
+        "occurredAt": "2026-01-01T00:00:00.006Z",
+        "projectId": null,
+        "threadId": null,
+        "parentThreadId": null,
+        "actor": {
+          "type": "system"
+        },
+        "isSubagentChild": false,
+        "workflowRunId": "workflow-run:a",
+        "workflow": "review",
+        "runTitle": "review #7",
+        "parentWorkflowRunId": null,
+        "type": "workflow.run_started"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "workflow.needs_input:workflow-run:a:approve",
+        "occurredAt": "2026-01-01T00:00:00.007Z",
+        "projectId": null,
+        "threadId": null,
+        "parentThreadId": null,
+        "actor": {
+          "type": "system"
+        },
+        "isSubagentChild": false,
+        "workflowRunId": "workflow-run:a",
+        "workflow": "review",
+        "runTitle": "review #7",
+        "parentWorkflowRunId": null,
+        "type": "workflow.needs_input",
+        "step": "approve",
+        "question": "Ship it?"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "workflow.input_resolved:workflow-run:a:approve",
+        "occurredAt": "2026-01-01T00:00:00.008Z",
+        "projectId": null,
+        "threadId": null,
+        "parentThreadId": null,
+        "actor": {
+          "type": "system"
+        },
+        "isSubagentChild": false,
+        "workflowRunId": "workflow-run:a",
+        "workflow": "review",
+        "runTitle": "review #7",
+        "parentWorkflowRunId": null,
+        "type": "workflow.input_resolved",
+        "step": "approve",
+        "resolution": "answered"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "workflow.run_paused:workflow-run:a",
+        "occurredAt": "2026-01-01T00:00:00.009Z",
+        "projectId": null,
+        "threadId": null,
+        "parentThreadId": null,
+        "actor": {
+          "type": "system"
+        },
+        "isSubagentChild": false,
+        "workflowRunId": "workflow-run:a",
+        "workflow": "review",
+        "runTitle": "review #7",
+        "parentWorkflowRunId": null,
+        "type": "workflow.run_paused",
+        "reason": "A step failed."
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "workflow.run_resumed:workflow-run:a",
+        "occurredAt": "2026-01-01T00:00:00.010Z",
+        "projectId": null,
+        "threadId": null,
+        "parentThreadId": null,
+        "actor": {
+          "type": "system"
+        },
+        "isSubagentChild": false,
+        "workflowRunId": "workflow-run:a",
+        "workflow": "review",
+        "runTitle": "review #7",
+        "parentWorkflowRunId": null,
+        "type": "workflow.run_resumed"
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "workflow.run_ended:workflow-run:a",
+        "occurredAt": "2026-01-01T00:00:00.011Z",
+        "projectId": null,
+        "threadId": null,
+        "parentThreadId": null,
+        "actor": {
+          "type": "system"
+        },
+        "isSubagentChild": false,
+        "workflowRunId": "workflow-run:a",
+        "workflow": "review",
+        "runTitle": "review #7",
+        "parentWorkflowRunId": null,
+        "type": "workflow.run_ended",
+        "outcome": "completed",
+        "detail": null
+      }
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "workflow.run_started:workflow-run:b",
+        "occurredAt": "2026-01-01T00:00:00.012Z",
+        "projectId": null,
+        "threadId": null,
+        "parentThreadId": null,
+        "actor": {
+          "type": "system"
+        },
+        "isSubagentChild": true,
+        "workflowRunId": "workflow-run:b",
+        "workflow": "triage",
+        "runTitle": "review #7",
+        "parentWorkflowRunId": "workflow-run:a",
+        "type": "workflow.run_started"
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll thread.run_settled",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 8,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 8,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_ZAeAyhMNS9UgQPCN95dI5_",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.001Z",
+                "data": {
+                  "id": "thread.run_settled:run:1",
+                  "occurredAt": "2026-01-01T00:00:00.001Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:1",
+                  "outcome": "completed"
+                }
+              },
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll thread.run_settled with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 9,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 9,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_ZAeAyhMNS9UgQPCN95dI5_",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.001Z",
+                "data": {
+                  "id": "thread.run_settled:run:1",
+                  "occurredAt": "2026-01-01T00:00:00.001Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:1",
+                  "outcome": "completed"
+                }
+              },
+              {
+                "eventId": "evt_WTSLg2lyidBjb42TuaBFyx",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.002Z",
+                "data": {
+                  "id": "thread.run_settled:run:2",
+                  "occurredAt": "2026-01-01T00:00:00.002Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:child",
+                  "parentThreadId": "thread:parent",
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": true,
+                  "type": "thread.run_settled",
+                  "runId": "run:2",
+                  "outcome": "completed"
+                }
+              },
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll thread.needs_input",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.needs_input"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 10,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.needs_input",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 10,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_dpBVgvyODwHknHdGiqjqj9",
+                "name": "thread.needs_input",
+                "timestamp": "2026-01-01T00:00:00.004Z",
+                "data": {
+                  "id": "thread.needs_input:request:1",
+                  "occurredAt": "2026-01-01T00:00:00.004Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "type": "thread.needs_input",
+                  "requestId": "request:1",
+                  "kind": "approval"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll thread.needs_input with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.needs_input"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 11,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.needs_input",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 11,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_dpBVgvyODwHknHdGiqjqj9",
+                "name": "thread.needs_input",
+                "timestamp": "2026-01-01T00:00:00.004Z",
+                "data": {
+                  "id": "thread.needs_input:request:1",
+                  "occurredAt": "2026-01-01T00:00:00.004Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "type": "thread.needs_input",
+                  "requestId": "request:1",
+                  "kind": "approval"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll thread.input_resolved",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.input_resolved"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 12,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.input_resolved",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 12,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_yepXZjjX5UXeTUNx-a8Hkz",
+                "name": "thread.input_resolved",
+                "timestamp": "2026-01-01T00:00:00.005Z",
+                "data": {
+                  "id": "thread.input_resolved:request:1",
+                  "occurredAt": "2026-01-01T00:00:00.005Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "user"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.input_resolved",
+                  "requestId": "request:1",
+                  "kind": "approval",
+                  "resolution": "resolved"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll thread.input_resolved with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.input_resolved"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 13,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.input_resolved",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 13,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_yepXZjjX5UXeTUNx-a8Hkz",
+                "name": "thread.input_resolved",
+                "timestamp": "2026-01-01T00:00:00.005Z",
+                "data": {
+                  "id": "thread.input_resolved:request:1",
+                  "occurredAt": "2026-01-01T00:00:00.005Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "user"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.input_resolved",
+                  "requestId": "request:1",
+                  "kind": "approval",
+                  "resolution": "resolved"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.run_started",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_started"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 14,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_started",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 14,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_a2SGm4l6Gqlq2hCEVpnutk",
+                "name": "workflow.run_started",
+                "timestamp": "2026-01-01T00:00:00.006Z",
+                "data": {
+                  "id": "workflow.run_started:workflow-run:a",
+                  "occurredAt": "2026-01-01T00:00:00.006Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.run_started"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.run_started with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_started"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 15,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_started",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 15,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_a2SGm4l6Gqlq2hCEVpnutk",
+                "name": "workflow.run_started",
+                "timestamp": "2026-01-01T00:00:00.006Z",
+                "data": {
+                  "id": "workflow.run_started:workflow-run:a",
+                  "occurredAt": "2026-01-01T00:00:00.006Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.run_started"
+                }
+              },
+              {
+                "eventId": "evt_FeLeoAgY0nvdoiPFybvB7z",
+                "name": "workflow.run_started",
+                "timestamp": "2026-01-01T00:00:00.012Z",
+                "data": {
+                  "id": "workflow.run_started:workflow-run:b",
+                  "occurredAt": "2026-01-01T00:00:00.012Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": true,
+                  "workflowRunId": "workflow-run:b",
+                  "workflow": "triage",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": "workflow-run:a",
+                  "type": "workflow.run_started"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.needs_input",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.needs_input"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 16,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.needs_input",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 16,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_YaenvEopnr-du-GS6pon6J",
+                "name": "workflow.needs_input",
+                "timestamp": "2026-01-01T00:00:00.007Z",
+                "data": {
+                  "id": "workflow.needs_input:workflow-run:a:approve",
+                  "occurredAt": "2026-01-01T00:00:00.007Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.needs_input",
+                  "step": "approve",
+                  "question": "Ship it?"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.needs_input with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.needs_input"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 17,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.needs_input",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 17,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_YaenvEopnr-du-GS6pon6J",
+                "name": "workflow.needs_input",
+                "timestamp": "2026-01-01T00:00:00.007Z",
+                "data": {
+                  "id": "workflow.needs_input:workflow-run:a:approve",
+                  "occurredAt": "2026-01-01T00:00:00.007Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.needs_input",
+                  "step": "approve",
+                  "question": "Ship it?"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.input_resolved",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.input_resolved"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 18,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.input_resolved",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 18,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_UHgaLDdVVUHTqGk7t6Lwkh",
+                "name": "workflow.input_resolved",
+                "timestamp": "2026-01-01T00:00:00.008Z",
+                "data": {
+                  "id": "workflow.input_resolved:workflow-run:a:approve",
+                  "occurredAt": "2026-01-01T00:00:00.008Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.input_resolved",
+                  "step": "approve",
+                  "resolution": "answered"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.input_resolved with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.input_resolved"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 19,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.input_resolved",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 19,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_UHgaLDdVVUHTqGk7t6Lwkh",
+                "name": "workflow.input_resolved",
+                "timestamp": "2026-01-01T00:00:00.008Z",
+                "data": {
+                  "id": "workflow.input_resolved:workflow-run:a:approve",
+                  "occurredAt": "2026-01-01T00:00:00.008Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.input_resolved",
+                  "step": "approve",
+                  "resolution": "answered"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.run_paused",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_paused"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 20,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_paused",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 20,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_RSRd-gFKNTc_yaJ8QXizXp",
+                "name": "workflow.run_paused",
+                "timestamp": "2026-01-01T00:00:00.009Z",
+                "data": {
+                  "id": "workflow.run_paused:workflow-run:a",
+                  "occurredAt": "2026-01-01T00:00:00.009Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.run_paused",
+                  "reason": "A step failed."
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.run_paused with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_paused"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 21,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_paused",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 21,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_RSRd-gFKNTc_yaJ8QXizXp",
+                "name": "workflow.run_paused",
+                "timestamp": "2026-01-01T00:00:00.009Z",
+                "data": {
+                  "id": "workflow.run_paused:workflow-run:a",
+                  "occurredAt": "2026-01-01T00:00:00.009Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.run_paused",
+                  "reason": "A step failed."
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.run_resumed",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_resumed"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 22,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_resumed",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 22,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_8dplL3Og3EQ_B2K56tNiTq",
+                "name": "workflow.run_resumed",
+                "timestamp": "2026-01-01T00:00:00.010Z",
+                "data": {
+                  "id": "workflow.run_resumed:workflow-run:a",
+                  "occurredAt": "2026-01-01T00:00:00.010Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.run_resumed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.run_resumed with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_resumed"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 23,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_resumed",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 23,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_8dplL3Og3EQ_B2K56tNiTq",
+                "name": "workflow.run_resumed",
+                "timestamp": "2026-01-01T00:00:00.010Z",
+                "data": {
+                  "id": "workflow.run_resumed:workflow-run:a",
+                  "occurredAt": "2026-01-01T00:00:00.010Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.run_resumed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.run_ended",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_ended"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 24,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_ended",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 24,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_PXYMTwjEdoBwk459Y9XMe_",
+                "name": "workflow.run_ended",
+                "timestamp": "2026-01-01T00:00:00.011Z",
+                "data": {
+                  "id": "workflow.run_ended:workflow-run:a",
+                  "occurredAt": "2026-01-01T00:00:00.011Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.run_ended",
+                  "outcome": "completed",
+                  "detail": null
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflow.run_ended with children",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_ended"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 25,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_ended",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 25,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_PXYMTwjEdoBwk459Y9XMe_",
+                "name": "workflow.run_ended",
+                "timestamp": "2026-01-01T00:00:00.011Z",
+                "data": {
+                  "id": "workflow.run_ended:workflow-run:a",
+                  "occurredAt": "2026-01-01T00:00:00.011Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.run_ended",
+                  "outcome": "completed",
+                  "detail": null
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "from now",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 26,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": null,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 26,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "without a cursor",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 27,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 27,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "a cursor of another server",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 28,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "x.1",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 28,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_ZAeAyhMNS9UgQPCN95dI5_",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.001Z",
+                "data": {
+                  "id": "thread.run_settled:run:1",
+                  "occurredAt": "2026-01-01T00:00:00.001Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:1",
+                  "outcome": "completed"
+                }
+              },
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": true,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "one at a time",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 29,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "maxEvents": 1,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 29,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_ZAeAyhMNS9UgQPCN95dI5_",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.001Z",
+                "data": {
+                  "id": "thread.run_settled:run:1",
+                  "occurredAt": "2026-01-01T00:00:00.001Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:1",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.1",
+            "truncated": false,
+            "hasMore": true,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "from the first one's cursor",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 30,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.1",
+            "maxEvents": 1,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 30,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "more than the hub keeps",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 31,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "maxEvents": 5000,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 31,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_ZAeAyhMNS9UgQPCN95dI5_",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.001Z",
+                "data": {
+                  "id": "thread.run_settled:run:1",
+                  "occurredAt": "2026-01-01T00:00:00.001Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:1",
+                  "outcome": "completed"
+                }
+              },
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "advance",
+      "ms": 10000
+    },
+    {
+      "op": "call",
+      "label": "only the young",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 32,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "maxAgeMs": 9998,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 32,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": true,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "none young enough",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 33,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "maxAgeMs": 0,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 33,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [],
+            "cursor": "mjuohs00.12",
+            "truncated": true,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "projects",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 34,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "projectIds": [
+                "project:two"
+              ]
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 34,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "threads",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 35,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "threadIds": [
+                "thread:parent"
+              ]
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 35,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_ZAeAyhMNS9UgQPCN95dI5_",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.001Z",
+                "data": {
+                  "id": "thread.run_settled:run:1",
+                  "occurredAt": "2026-01-01T00:00:00.001Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:1",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "no threads",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 36,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "threadIds": []
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 36,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "workflow runs",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 37,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "workflowRunIds": [
+                "workflow-run:a"
+              ]
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 37,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "a padded id",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 38,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "projectIds": [
+                " project:two "
+              ]
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 38,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll of a workflow event by project",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_started"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 39,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_started",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "projectIds": [
+                "project:two"
+              ],
+              "threadIds": [
+                "x"
+              ]
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 39,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_a2SGm4l6Gqlq2hCEVpnutk",
+                "name": "workflow.run_started",
+                "timestamp": "2026-01-01T00:00:00.006Z",
+                "data": {
+                  "id": "workflow.run_started:workflow-run:a",
+                  "occurredAt": "2026-01-01T00:00:00.006Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": false,
+                  "workflowRunId": "workflow-run:a",
+                  "workflow": "review",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": null,
+                  "type": "workflow.run_started"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll workflows by name",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_started"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 40,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_started",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "workflows": [
+                "triage"
+              ],
+              "includeSubagentChildren": true
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 40,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_FeLeoAgY0nvdoiPFybvB7z",
+                "name": "workflow.run_started",
+                "timestamp": "2026-01-01T00:00:00.012Z",
+                "data": {
+                  "id": "workflow.run_started:workflow-run:b",
+                  "occurredAt": "2026-01-01T00:00:00.012Z",
+                  "projectId": null,
+                  "threadId": null,
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "system"
+                  },
+                  "isSubagentChild": true,
+                  "workflowRunId": "workflow-run:b",
+                  "workflow": "triage",
+                  "runTitle": "review #7",
+                  "parentWorkflowRunId": "workflow-run:a",
+                  "type": "workflow.run_started"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "an argument nobody has",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 41,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "nobody": 1
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 41,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_ZAeAyhMNS9UgQPCN95dI5_",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.001Z",
+                "data": {
+                  "id": "thread.run_settled:run:1",
+                  "occurredAt": "2026-01-01T00:00:00.001Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:1",
+                  "outcome": "completed"
+                }
+              },
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "workflows of a thread event",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 42,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "workflows": [
+                "x"
+              ]
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 42,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_ZAeAyhMNS9UgQPCN95dI5_",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.001Z",
+                "data": {
+                  "id": "thread.run_settled:run:1",
+                  "occurredAt": "2026-01-01T00:00:00.001Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:1",
+                  "outcome": "completed"
+                }
+              },
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "arguments null",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 43,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": null,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 43,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "projectIds is text",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 44,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "projectIds": "x"
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 44,
+          "error": {
+            "code": -32602,
+            "message": "Expected array | null\n  at [\"projectIds\"]"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "projectIds holds nothing",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 45,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "projectIds": [
+                ""
+              ]
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 45,
+          "error": {
+            "code": -32602,
+            "message": "Expected a non-blank string\n  at [\"projectIds\"][0]"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "projectIds holds spaces",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 46,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "projectIds": [
+                "  "
+              ]
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 46,
+          "error": {
+            "code": -32602,
+            "message": "Expected a non-blank string\n  at [\"projectIds\"][0]"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "threadIds holds a number",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 47,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "threadIds": [
+                5
+              ]
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 47,
+          "error": {
+            "code": -32602,
+            "message": "Expected string\n  at [\"threadIds\"][0]"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "threadIds is null",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 48,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "threadIds": null
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 48,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": [
+              {
+                "eventId": "evt_ZAeAyhMNS9UgQPCN95dI5_",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.001Z",
+                "data": {
+                  "id": "thread.run_settled:run:1",
+                  "occurredAt": "2026-01-01T00:00:00.001Z",
+                  "projectId": "project:one",
+                  "threadId": "thread:parent",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:1",
+                  "outcome": "completed"
+                }
+              },
+              {
+                "eventId": "evt_SzDKv6Y3sp3b1xtyryonud",
+                "name": "thread.run_settled",
+                "timestamp": "2026-01-01T00:00:00.003Z",
+                "data": {
+                  "id": "thread.run_settled:run:3",
+                  "occurredAt": "2026-01-01T00:00:00.003Z",
+                  "projectId": "project:two",
+                  "threadId": "thread:fork",
+                  "parentThreadId": null,
+                  "actor": {
+                    "type": "agent",
+                    "id": "codex"
+                  },
+                  "isSubagentChild": false,
+                  "type": "thread.run_settled",
+                  "runId": "run:3",
+                  "outcome": "completed"
+                }
+              }
+            ],
+            "cursor": "mjuohs00.12",
+            "truncated": false,
+            "hasMore": false,
+            "nextPollMs": 30000
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "includeSubagentChildren is text",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 49,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "includeSubagentChildren": "yes"
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 49,
+          "error": {
+            "code": -32602,
+            "message": "Expected boolean | null\n  at [\"includeSubagentChildren\"]"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "workflowRunIds is a number",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 50,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "workflowRunIds": 5
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 50,
+          "error": {
+            "code": -32602,
+            "message": "Expected array | null\n  at [\"workflowRunIds\"]"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "two wrong",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 51,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "arguments": {
+              "projectIds": 5,
+              "threadIds": 6
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 51,
+          "error": {
+            "code": -32602,
+            "message": "Expected array | null\n  at [\"projectIds\"]"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll, workflows holds nothing",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "workflow.run_started"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 52,
+          "method": "events/poll",
+          "params": {
+            "name": "workflow.run_started",
+            "arguments": {
+              "workflows": [
+                ""
+              ]
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 52,
+          "error": {
+            "code": -32602,
+            "message": "Expected a non-blank string\n  at [\"workflows\"][0]"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "arguments is a list",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 53,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "arguments": [],
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 53,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "arguments is text",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 54,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "arguments": "x",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 54,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "maxEvents is zero",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 55,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "maxEvents": 0,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 55,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "maxEvents is a fraction",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 56,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "maxEvents": 1.5,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 56,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "maxEvents is text",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 57,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "maxEvents": "1",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 57,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "maxEvents is null",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 58,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "maxEvents": null,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 58,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "maxAgeMs is negative",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 59,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "maxAgeMs": -1,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 59,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "maxAgeMs is null",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 60,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "maxAgeMs": null,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 60,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "cursor is a number",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 61,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": 5,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 61,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll without a name",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 62,
+          "method": "events/poll",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 62,
+          "error": {
+            "code": -32020,
+            "message": "Mcp-Name header does not match request parameters"
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/poll of an unknown event",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.nothing"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 63,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.nothing",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 63,
+          "error": {
+            "code": -32023,
+            "message": "Event 'thread.nothing' not found",
+            "data": {
+              "kind": "event"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "an agent of a thread",
+      "caller": "thread-claude",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "events/poll",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 64,
+          "method": "events/poll",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.0",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 64,
+          "error": {
+            "code": -32023,
+            "message": "Event 'thread.run_settled' not found",
+            "data": {
+              "kind": "event"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "call",
+      "label": "events/subscribe by an agent",
+      "caller": "thread-claude",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "events/subscribe",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 65,
+          "method": "events/subscribe",
+          "params": {
+            "name": "thread.run_settled",
+            "delivery": {
+              "url": "https://example.com/hook"
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 65,
+          "error": {
+            "code": -32023,
+            "message": "Event 'thread.run_settled' not found",
+            "data": {
+              "kind": "event"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "stream",
+      "label": "from now",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 66,
+          "method": "events/stream",
+          "params": {
+            "name": "thread.run_settled",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "headers": [
+        "content-type"
+      ]
+    },
+    {
+      "op": "took",
+      "label": "from now",
+      "blocks": [
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":66},\"cursor\":\"mjuohs00.12\",\"truncated\":false,\"heartbeatMs\":30000}}"
+      ]
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "thread.run_settled:run:20",
+        "occurredAt": "2026-01-01T00:00:00.020Z",
+        "projectId": "project:one",
+        "threadId": "thread:parent",
+        "parentThreadId": null,
+        "actor": {
+          "type": "agent",
+          "id": "codex"
+        },
+        "isSubagentChild": false,
+        "type": "thread.run_settled",
+        "runId": "run:20",
+        "outcome": "completed"
+      }
+    },
+    {
+      "op": "took",
+      "label": "from now",
+      "blocks": [
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/event\",\"params\":{\"eventId\":\"evt_0aEyN2F1dN8JBu4gGgHmIT\",\"name\":\"thread.run_settled\",\"timestamp\":\"2026-01-01T00:00:00.020Z\",\"data\":{\"id\":\"thread.run_settled:run:20\",\"occurredAt\":\"2026-01-01T00:00:00.020Z\",\"projectId\":\"project:one\",\"threadId\":\"thread:parent\",\"parentThreadId\":null,\"actor\":{\"type\":\"agent\",\"id\":\"codex\"},\"isSubagentChild\":false,\"type\":\"thread.run_settled\",\"runId\":\"run:20\",\"outcome\":\"completed\"},\"cursor\":\"mjuohs00.13\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":66}}}"
+      ]
+    },
+    {
+      "op": "publish",
+      "event": {
+        "id": "workflow.run_resumed:workflow-run:c",
+        "occurredAt": "2026-01-01T00:00:00.021Z",
+        "projectId": null,
+        "threadId": null,
+        "parentThreadId": null,
+        "actor": {
+          "type": "system"
+        },
+        "isSubagentChild": false,
+        "workflowRunId": "workflow-run:c",
+        "workflow": "review",
+        "runTitle": "review #7",
+        "parentWorkflowRunId": null,
+        "type": "workflow.run_resumed"
+      }
+    },
+    {
+      "op": "advance",
+      "ms": 30000
+    },
+    {
+      "op": "took",
+      "label": "from now",
+      "blocks": [
+        ": keepalive",
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/heartbeat\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":66},\"cursor\":\"mjuohs00.14\"}}",
+        ": keepalive"
+      ]
+    },
+    {
+      "op": "stream",
+      "label": "replay",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 67,
+          "method": "events/stream",
+          "params": {
+            "name": "thread.run_settled",
+            "cursor": "mjuohs00.1",
+            "arguments": {
+              "threadIds": [
+                "thread:parent"
+              ]
+            },
+            "heartbeatMs": 5,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "headers": [
+        "content-type"
+      ]
+    },
+    {
+      "op": "took",
+      "label": "replay",
+      "blocks": [
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":67},\"cursor\":\"mjuohs00.12\",\"truncated\":false,\"heartbeatMs\":1000}}",
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/event\",\"params\":{\"eventId\":\"evt_0aEyN2F1dN8JBu4gGgHmIT\",\"name\":\"thread.run_settled\",\"timestamp\":\"2026-01-01T00:00:00.020Z\",\"data\":{\"id\":\"thread.run_settled:run:20\",\"occurredAt\":\"2026-01-01T00:00:00.020Z\",\"projectId\":\"project:one\",\"threadId\":\"thread:parent\",\"parentThreadId\":null,\"actor\":{\"type\":\"agent\",\"id\":\"codex\"},\"isSubagentChild\":false,\"type\":\"thread.run_settled\",\"runId\":\"run:20\",\"outcome\":\"completed\"},\"cursor\":\"mjuohs00.13\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":67}}}"
+      ]
+    },
+    {
+      "op": "stream",
+      "label": "a cursor of another server",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.needs_input"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 68,
+          "method": "events/stream",
+          "params": {
+            "name": "thread.needs_input",
+            "cursor": "x.1",
+            "heartbeatMs": 10000000,
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "headers": [
+        "content-type"
+      ]
+    },
+    {
+      "op": "took",
+      "label": "a cursor of another server",
+      "blocks": [
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":68},\"cursor\":\"mjuohs00.3\",\"truncated\":true,\"heartbeatMs\":300000}}",
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/event\",\"params\":{\"eventId\":\"evt_dpBVgvyODwHknHdGiqjqj9\",\"name\":\"thread.needs_input\",\"timestamp\":\"2026-01-01T00:00:00.004Z\",\"data\":{\"id\":\"thread.needs_input:request:1\",\"occurredAt\":\"2026-01-01T00:00:00.004Z\",\"projectId\":\"project:one\",\"threadId\":\"thread:parent\",\"parentThreadId\":null,\"actor\":{\"type\":\"agent\"},\"isSubagentChild\":false,\"workflowRunId\":\"workflow-run:a\",\"type\":\"thread.needs_input\",\"requestId\":\"request:1\",\"kind\":\"approval\"},\"cursor\":\"mjuohs00.4\",\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":68}}}"
+      ]
+    },
+    {
+      "op": "stream",
+      "label": "an unknown event",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.nothing"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 69,
+          "method": "events/stream",
+          "params": {
+            "name": "thread.nothing",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "headers": [
+        "content-type"
+      ]
+    },
+    {
+      "op": "ended",
+      "label": "an unknown event",
+      "blocks": [
+        "data: {\"jsonrpc\":\"2.0\",\"id\":69,\"error\":{\"code\":-32023,\"message\":\"Event 'thread.nothing' not found\",\"data\":{\"kind\":\"event\"}}}"
+      ],
+      "done": true
+    },
+    {
+      "op": "stream",
+      "label": "wrong arguments",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 70,
+          "method": "events/stream",
+          "params": {
+            "name": "thread.run_settled",
+            "arguments": {
+              "projectIds": 5
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "headers": [
+        "content-type"
+      ]
+    },
+    {
+      "op": "ended",
+      "label": "wrong arguments",
+      "blocks": [
+        "data: {\"jsonrpc\":\"2.0\",\"id\":70,\"error\":{\"code\":-32602,\"message\":\"Expected array | null\\n  at [\\\"projectIds\\\"]\"}}"
+      ],
+      "done": true
+    },
+    {
+      "op": "stream",
+      "label": "heartbeatMs is text",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 71,
+          "method": "events/stream",
+          "params": {
+            "name": "thread.run_settled",
+            "heartbeatMs": "1",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "headers": [
+        "content-type"
+      ]
+    },
+    {
+      "op": "ended",
+      "label": "heartbeatMs is text",
+      "blocks": [
+        "data: {\"jsonrpc\":\"2.0\",\"id\":71,\"error\":{\"code\":-32602,\"message\":\"Invalid method parameters\"}}"
+      ],
+      "done": true
+    },
+    {
+      "op": "stream",
+      "label": "an agent of a thread",
+      "caller": "thread-claude",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "events/stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 72,
+          "method": "events/stream",
+          "params": {
+            "name": "thread.run_settled",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "headers": [
+        "content-type"
+      ]
+    },
+    {
+      "op": "ended",
+      "label": "an agent of a thread",
+      "blocks": [
+        "data: {\"jsonrpc\":\"2.0\",\"id\":72,\"error\":{\"code\":-32023,\"message\":\"Event 'thread.run_settled' not found\",\"data\":{\"kind\":\"event\"}}}"
+      ],
+      "done": true
+    },
+    {
+      "op": "stream",
+      "label": "revoked",
+      "caller": "outside-client",
+      "request": {
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "mcp-method": "events/stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "thread.run_settled"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 73,
+          "method": "events/stream",
+          "params": {
+            "name": "thread.run_settled",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "headers": [
+        "content-type"
+      ]
+    },
+    {
+      "op": "took",
+      "label": "revoked",
+      "blocks": [
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/active\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":73},\"cursor\":\"mjuohs00.14\",\"truncated\":false,\"heartbeatMs\":30000}}"
+      ]
+    },
+    {
+      "op": "revoke"
+    },
+    {
+      "op": "ended",
+      "label": "revoked",
+      "blocks": [
+        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/events/terminated\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":73},\"error\":{\"code\":-32024,\"message\":\"Access revoked\",\"data\":{\"reason\":\"Access revoked\"}}}}",
+        "data: {\"jsonrpc\":\"2.0\",\"id\":73,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"},\"io.modelcontextprotocol/subscriptionId\":73},\"resultType\":\"complete\"}}"
+      ],
+      "done": true
+    },
+    {
+      "op": "sessions",
+      "initialize": {
+        "jsonrpc": "2.0",
+        "id": 74,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {
+            "logging": {},
+            "tools": {
+              "listChanged": true
+            },
+            "completions": {}
+          },
+          "serverInfo": {
+            "name": "T3 Code",
+            "version": "0.1.17"
+          }
+        }
+      },
+      "list": {
+        "jsonrpc": "2.0",
+        "id": 75,
+        "error": {
+          "code": -32601,
+          "message": "Method not found: events/list"
+        }
+      }
+    }
+  ]
+}

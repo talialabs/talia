@@ -331,6 +331,13 @@ impl Main {
         self.unsent.sending.push(sending);
     }
 
+    /// The words of the thread's messages that are on their way.
+    pub(super) fn sending_words<'a>(&'a self, thread: &'a str) -> impl Iterator<Item = &'a str> {
+        let sending = self.unsent.sending.iter();
+        let of_it = sending.filter(move |(one, _)| one == thread);
+        of_it.map(|(_, message)| message.text.as_str())
+    }
+
     /// The server has the message, or it has come back.
     pub(super) fn sending_ended(&mut self, thread: &str, message: &Outgoing) {
         let mut sending = self.unsent.sending.iter();
@@ -339,8 +346,18 @@ impl Main {
         }
     }
 
+    /// Sends a file that the server does not have, now or once it can be reached.
+    pub(super) fn upload_when_connected(&mut self, thread: String, tag: u64) {
+        if matches!(self.view.connection, Connection::Connected { .. }) {
+            self.upload_file(thread, tag);
+        } else {
+            self.unsent.uploads.push((thread, tag));
+        }
+    }
+
     /// Throws away what was written for a thread that is gone.
     pub(super) fn forget_unsent(&mut self, thread: &str) {
+        self.each_pane(|main| main.forget_queued_edit(thread));
         if let Some(pane) = self.pane_of(thread) {
             self.in_pane(pane, |main| {
                 main.park();
@@ -352,6 +369,7 @@ impl Main {
         self.drafts.remove(thread);
         self.doubts.remove(thread);
         self.forget_line_comments(thread);
+        self.forget_keys(thread);
         self.field.forget(thread);
         self.field.take(thread);
         self.take_files(thread);

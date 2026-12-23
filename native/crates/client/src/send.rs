@@ -7,6 +7,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
+use crate::browser_draw;
 use crate::commands::{self, Delivery};
 use crate::places::files::{self, File};
 use crate::turns::plan;
@@ -154,6 +155,9 @@ impl Sending {
         }
         if let Some(context) = &self.message.context {
             payload["context"] = context.clone();
+        }
+        if let Some(stored) = &self.stored {
+            browser_draw::bind_pictures(&mut payload["context"], &self.message.pictures, stored);
         }
         (dispatch, payload)
     }

@@ -13,10 +13,10 @@ use crate::server::{now, until};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
-const ASIDE: &str = "thread-aside";
+pub(crate) const ASIDE: &str = "thread-aside";
 
 /// A scene with a side chat of its thread in the panel, which the test then says what is in.
-fn side_scene(name: &str) -> Runtime<App> {
+pub(crate) fn side_scene(name: &str) -> Runtime<App> {
     let mut runtime = scene(name);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
@@ -37,7 +37,7 @@ fn side_scene(name: &str) -> Runtime<App> {
 }
 
 /// The server says what is in the side chat.
-fn hear(runtime: &mut Runtime<App>, items: &[Value], requests: &Value) {
+pub(crate) fn hear(runtime: &mut Runtime<App>, items: &[Value], requests: &Value) {
     let number = actions(runtime)
         .iter()
         .rev()
@@ -81,7 +81,7 @@ fn said_again(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-fn item(id: &str, kind: &str, more: Value) -> Value {
+pub(crate) fn item(id: &str, kind: &str, more: Value) -> Value {
     let mut item = json!({"id": id, "type": kind, "runId": "run", "nodeId": "node",
         "ordinal": 1, "status": "running"});
     for (key, value) in more.as_object().expect("an object") {
@@ -96,7 +96,7 @@ fn request(id: &str, kind: &str, status: &str) -> Value {
 }
 
 /// A question of the side chat, with one part for each pair of choices.
-fn asked(parts: &[(&str, [&str; 2])]) -> Value {
+pub(crate) fn asked(parts: &[(&str, [&str; 2])]) -> Value {
     let questions: Vec<Value> = (parts.iter())
         .map(|(id, choices)| {
             let options = choices.map(|label| json!({"label": label, "description": ""}));
@@ -111,7 +111,7 @@ fn asked(parts: &[(&str, [&str; 2])]) -> Value {
     )
 }
 
-fn waits() -> Value {
+pub(crate) fn waits() -> Value {
     json!([request("ask", "user_input", "pending")])
 }
 

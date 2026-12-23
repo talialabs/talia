@@ -195,6 +195,14 @@ impl Main {
         wire::label(terminal, listed)
     }
 
+    /// The name of the first terminal of a thread that the server lists
+    /// (`useTerminalLabelsByThreadKey`).
+    pub(super) fn terminal_label(&self, thread: &str) -> Option<String> {
+        let mut listed = self.terminal.listed.iter();
+        let first = listed.find(|one| one.thread_id == thread)?;
+        Some(wire::label(&first.terminal_id, Some(first)))
+    }
+
     /// The terminals of a thread that run something.
     pub(super) fn running_terminals<'a>(
         &'a self,
@@ -620,9 +628,9 @@ impl Main {
         self.send_input(id, Input::Typed(data));
     }
 
-    /// A key while the terminal has the keyboard. All keys are the program's, also those the app
-    /// uses elsewhere; with ⌘ they stay the app's, but for copy, paste and the web app's editing
-    /// keys.
+    /// A key while the terminal has the keyboard, but for those `shortcuts::press` took for the
+    /// app. All others are the program's; with ⌘ they stay the app's, but for copy, paste and the
+    /// web app's editing keys.
     pub fn terminal_key(&mut self, terminal: &str, event: &KeyEvent) -> Pressed {
         let Some(id) = self.term_id(terminal) else {
             return Pressed::No;

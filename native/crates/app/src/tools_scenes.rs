@@ -12,6 +12,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-tools-dark", |app| page(app, true)),
     ("settings-tools-attention", |app| attention(app, false)),
     ("settings-tools-attention-dark", |app| attention(app, true)),
+    ("settings-tools-approvals", |app| approvals(app, false)),
+    ("settings-tools-approvals-dark", |app| approvals(app, true)),
     ("settings-tools-off", |app| gateway_off(app, false)),
     ("settings-tools-add", |app| add(app, false)),
     ("settings-tools-add-dark", |app| add(app, true)),
@@ -156,6 +158,24 @@ fn attention(app: &mut App, dark: bool) {
         main.set_config(&troubled());
         main.set_project_servers("p1", &project_servers("p1"));
         main.set_project_servers("p2", &project_servers("p2"));
+    }
+}
+
+/// Two tools Codex was told to always allow, unfolded.
+fn approvals(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        let mut config = config(true);
+        config["settings"]["providerInstances"]["codex_work"] =
+            json!({"driver": "codex", "enabled": true, "displayName": "Work"});
+        config["settings"]["codexMcpToolApprovals"] = json!([
+            {"projectId": "p1", "instanceId": "codex", "server": "t3-code",
+             "tool": "thread_launch"},
+            {"projectId": "p2", "instanceId": "codex_work", "server": "t3-code-direct",
+             "tool": "preview_open"},
+        ]);
+        main.set_config(&config);
+        main.toggle_codex_approvals();
     }
 }
 

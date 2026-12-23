@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use super::motion::Motion;
 use super::sign_in::DialogAnswer;
 use super::tab::Tab;
 use super::text;
@@ -61,6 +62,7 @@ struct State {
     /// One arrived while another waited, so Chromium may have left the last
     /// change of a burst out.
     may_have_dropped: bool,
+    motion: Motion,
     /// The picture sent last.
     last: Vec<u8>,
     /// The guarded `<select>` under a held left press.
@@ -281,20 +283,21 @@ impl Viewer {
         let frames = Arc::clone(&viewer);
         let page = Arc::clone(tab);
         tokio::spawn(async move {
+            // When the page counts as resting: this long after its last picture.
+            let mut settle: Option<Duration> = None;
             loop {
-                let dropped = frames.lock().may_have_dropped;
+                let wait = settle.map(|at| at.saturating_sub(page.clock.monotonic()));
                 tokio::select! {
                     event = events.recv() => {
                         let Some(event) = event else { return };
                         if event.method == "Page.screencastFrame" {
-                            frames.frame(&page, &event.params);
+                            frames.frame(&page, &event.params, &mut settle);
                         }
                     }
                     () = frames.closed.cancelled() => return,
-                    // Starts again with every event, so this is after the last.
-                    () = page.clock.sleep(SETTLE), if dropped => {
-                        frames.lock().may_have_dropped = false;
-                        frames.still(&page).await;
+                    () = page.clock.sleep(wait.unwrap_or_default()), if wait.is_some() => {
+                        settle = None;
+                        frames.rest(&page).await;
                     }
                 }
             }
@@ -306,26 +309,63 @@ impl Viewer {
         Ok((attachment, receiver))
     }
 
-    fn frame(&self, tab: &Tab, params: &Value) {
+    fn frame(self: &Arc<Self>, tab: &Arc<Tab>, params: &Value, settle: &mut Option<Duration>) {
         let ack = params["sessionId"].as_i64();
         let Ok(data) = STANDARD.decode(params["data"].as_str().unwrap_or_default()) else {
             return;
         };
-        let skip = {
+        let now = tab.clock.monotonic();
+        let (skip, resize) = {
             let mut state = self.lock();
-            state.live += 1;
-            state.may_have_dropped |= state.in_flight > 0;
+            let waiting = state.in_flight > 0;
             state.in_flight += 1;
-            let skip = state.paused || state.last == data;
-            if !skip {
-                state.last.clone_from(&data);
+            if state.paused {
+                (true, false)
+            } else {
+                state.live += 1;
+                state.may_have_dropped |= waiting;
+                let same = state.last == data;
+                // One that repeats itself must not put off the end of motion.
+                if !same || !state.motion.active() || settle.is_none() {
+                    *settle = Some(now + SETTLE);
+                }
+                if !same {
+                    state.last.clone_from(&data);
+                }
+                (same, !same && state.motion.arrived(now))
             }
-            skip
         };
+        if resize {
+            let (viewer, tab) = (Arc::clone(self), Arc::clone(tab));
+            tokio::spawn(async move {
+                let _turn = viewer.casting.lock().await;
+                viewer.screencast(&tab).await;
+            });
+        }
         if skip {
             self.ack_now(tab, ack);
         } else {
             self.push(Output::Frame { data, ack });
+        }
+    }
+
+    /// The page stopped moving: full size again, and a sharp picture of what
+    /// Chromium may have left out.
+    async fn rest(&self, tab: &Tab) {
+        let was_moving = {
+            let mut state = self.lock();
+            let moving = state.motion.active();
+            if !moving && !state.may_have_dropped {
+                return;
+            }
+            state.may_have_dropped = false;
+            state.motion.stop();
+            moving
+        };
+        if was_moving {
+            self.cast(tab).await;
+        } else {
+            self.still(tab).await;
         }
     }
 
@@ -365,15 +405,25 @@ impl Viewer {
         });
     }
 
-    /// Starts the screencast afresh at the viewer's size.
+    /// Starts the screencast afresh and sends a picture of the page as it is.
     async fn cast(&self, tab: &Tab) {
         let _turn = self.casting.lock().await;
-        let (width, height, was_casting) = {
+        if self.screencast(tab).await {
+            // An idle page does not paint again for a new screencast.
+            self.still(tab).await;
+        }
+    }
+
+    /// Starts the screencast afresh at the viewer's size, or half of it during
+    /// motion. The caller holds `casting`.
+    async fn screencast(&self, tab: &Tab) -> bool {
+        let (quality, width, height, was_casting) = {
             let state = self.lock();
             if state.paused {
-                return;
+                return false;
             }
-            (state.max.0, state.max.1, state.screencasting)
+            let (quality, width, height) = state.motion.cast_size(self.quality, state.max);
+            (quality, width, height, state.screencasting)
         };
         if was_casting {
             let _ = self.call(tab, "Page.stopScreencast", json!({})).await;
@@ -384,15 +434,14 @@ impl Viewer {
                 "Page.startScreencast",
                 json!({
                     "format": "jpeg",
-                    "quality": self.quality,
+                    "quality": quality,
                     "maxWidth": width,
                     "maxHeight": height,
                 }),
             )
             .await;
         self.lock().screencasting = started.is_ok();
-        // An idle page does not paint again for a new screencast.
-        self.still(tab).await;
+        true
     }
 
     /// One picture of the page as it is now.
@@ -463,6 +512,8 @@ impl Viewer {
             state.paused = paused;
             // A picture resumed to must be sent even if it is the one before.
             state.last.clear();
+            state.motion.stop();
+            state.may_have_dropped = false;
         }
         if paused {
             let _ = self.call(tab, "Page.stopScreencast", json!({})).await;
@@ -712,6 +763,8 @@ impl Viewer {
         match message["type"].as_str().unwrap_or_default() {
             "mouse" => self.mouse(tab, message).await?,
             "wheel" => {
+                let now = tab.clock.monotonic();
+                self.lock().motion.scrolled(now);
                 // The offered options sit where the select was; a scroll moves
                 // it away from them.
                 self.withdraw_select_menu(tab);

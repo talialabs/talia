@@ -89,6 +89,16 @@ impl Main {
         self.view.shell.thread(id).is_some() || self.threads.row(id).is_some()
     }
 
+    /// "Open draft" of a message over the window, which can outlive the draft. A thread that is
+    /// in no list takes no words: nothing would lead to them.
+    pub(super) fn open_draft(&mut self, id: &str) {
+        if self.has_thread(id) {
+            self.open_thread(id);
+        } else {
+            self.say(None, "The draft was discarded.");
+        }
+    }
+
     /// Leaves the open thread; what was being written stays with it.
     pub(super) fn put_away(&mut self) {
         self.dictation_leaves();
@@ -99,6 +109,7 @@ impl Main {
         self.leave_quotes();
         let draft = self.draft_words();
         let old = self.selected.take();
+        self.leave_keys(old.as_deref());
         if let Some(confirm) = &self.rewind.confirm
             && Some(&confirm.thread) == old.as_ref()
         {
@@ -113,6 +124,10 @@ impl Main {
         self.notice = None;
         self.open.clear();
         self.cards.clear();
+        self.secrets.clear();
+        self.mcp.leave();
+        self.handoff_cards.clear();
+        self.link_cards.clear();
         self.advance_at = None;
         self.followed.clear();
         if self.is_front() {

@@ -32,6 +32,7 @@ mod guests;
 mod installed;
 mod launch_slots;
 mod limits;
+mod provider_logs;
 mod pull_request;
 mod restarts;
 mod resumes;

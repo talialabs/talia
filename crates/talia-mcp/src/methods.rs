@@ -7,10 +7,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use talia_milestones::Hub;
 use talia_provider::McpSessions;
 
 use crate::caller::Caller;
 use crate::catalogue::{DEFINITIONS, Definition};
+use crate::events;
 use crate::exposure::{Loaded, Mode, TOOL_CALL, TOOL_SEARCH};
 use crate::kept;
 use crate::rpc::{INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, RpcFailure};
@@ -91,7 +93,7 @@ pub fn is_stateless_method(method: &str) -> bool {
     STATELESS_METHODS.contains(&method)
 }
 
-fn server_info(version: &str) -> Value {
+pub(crate) fn server_info(version: &str) -> Value {
     json!({ "name": SERVER_NAME, "version": version })
 }
 
@@ -106,6 +108,8 @@ pub struct Methods<'a> {
     /// Set when a search listed more tools to the caller.
     pub list_changed: AtomicBool,
     pub server_version: &'a str,
+    /// What `events/*` reads. Without it there are no events.
+    pub hub: Option<&'a Arc<Hub>>,
 }
 
 /// Why a call of a tool has no result.
@@ -293,9 +297,17 @@ impl Methods<'_> {
                     "Resource subscriptions are not supported",
                 ))
             }
-            // The events upstream has are not for agents of threads.
             "events/list" if self.protocol == Protocol::Stateless => {
-                Ok(format!("{{{},\"events\":[]}}", self.complete()))
+                no_cursor(params)?;
+                let types = events::listed(self.hub.map(Arc::as_ref), self.caller);
+                Ok(format!("{{{},\"events\":[{types}]}}", self.complete()))
+            }
+            "events/poll" if self.protocol == Protocol::Stateless => {
+                let polled = events::poll(self.hub, self.caller, params)?;
+                Ok(format!("{{{},{polled}}}", self.complete()))
+            }
+            "events/subscribe" | "events/unsubscribe" if self.protocol == Protocol::Stateless => {
+                Err(events::webhook(self.hub, self.caller, params))
             }
             _ => Err(RpcFailure::method_not_found(method)),
         }

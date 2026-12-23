@@ -176,6 +176,45 @@ fn a_failed_commit_says_why_and_keeps_its_message() {
 }
 
 #[test]
+fn the_message_of_a_failed_commit_stays_with_its_folder() {
+    // The open thread works in another folder from now on.
+    fn in_folder(runtime: &mut Runtime<App>, cwd: &'static str) {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            let mut shell = (*view.shell).clone();
+            let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+            std::sync::Arc::make_mut(row.expect("t1")).cwd = cwd.into();
+            view.shell = std::sync::Arc::new(shell);
+            main.show_at_once(view);
+        });
+        status(runtime, on_main(true, 0));
+    }
+    fn offered(runtime: &mut Runtime<App>) -> String {
+        click(runtime, "git-options");
+        click(runtime, "git-commit");
+        let main = runtime.state.main().expect("the main screen");
+        let dialog = main.commits.dialog.as_ref().expect("the dialog");
+        let message = dialog.message.text.to_string();
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.close_commit_dialog();
+        settle(runtime);
+        message
+    }
+    let mut runtime = scene("commit");
+    click(&mut runtime, "commit-message");
+    runtime.key(rune::KeyEvent::from(rune::Key::Text("Horn".to_owned())));
+    settle(&mut runtime);
+    click(&mut runtime, "commit-submit");
+    let (number, _) = started(&runtime);
+    hear(&mut runtime, number, News::Ended(None));
+    in_folder(&mut runtime, "/work/harbour-map");
+    assert_eq!(offered(&mut runtime), "");
+    in_folder(&mut runtime, "/work/lighthouse");
+    assert_eq!(offered(&mut runtime), "Horn");
+}
+
+#[test]
 fn a_push_of_the_default_branch_asks_first() {
     let mut runtime = scene("git");
     status(&mut runtime, on_main(false, 2));
@@ -231,12 +270,21 @@ fn a_key_commits_and_pushes() {
     assert_eq!(payload["action"], "commit_push");
     let done = json!({"kind": "action_finished", "result": {
         "commit": {"status": "created"}, "branch": {"status": "skipped_not_requested"},
-        "pr": {"status": "skipped_not_requested"}, "toast": {"title": "Pushed abc1234"}}});
+        "pr": {"status": "skipped_not_requested"}, "toast": {"title": "Pushed abc1234",
+            "cta": {"kind": "run_action", "label": "Create PR",
+                "action": {"kind": "create_pr"}}}}});
     hear(&mut runtime, number, News::Values(vec![done]));
     hear(&mut runtime, number, News::Ended(None));
     let main = runtime.state.main().expect("the main screen");
     assert!(main.git_success().is_none());
     assert!(says(&runtime, "Pushed abc1234"));
+    // The message offers what comes next, which asks as its button does.
+    click(&mut runtime, "actions/action");
+    let (last, _) = started(&runtime);
+    assert_eq!(last, number);
+    click(&mut runtime, "question-continue");
+    let (_, payload) = started(&runtime);
+    assert_eq!(payload["action"], "create_pr");
 }
 
 /// The payload of the last request to open something in an editor.

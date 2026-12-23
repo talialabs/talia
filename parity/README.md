@@ -156,6 +156,11 @@ Upstream's writer keeps one of two writes of a thing that wait for it together.
 A scenario where that happens says why in `uncounted`: the state at the end and
 the kinds of events are then compared, not their number (`lib/run/uncounted.mjs`).
 
+A delegated task's thread is named by chance, so the ids of its runs, nodes and
+provider threads, which are hashes of that name, differ. A scenario with such a
+task says why in `derived`, and those hashes are then paired up like any id
+(`lib/run/derived.mjs`).
+
 Where talia writes a key that the pinned upstream does not have, on purpose, the scenario
 names it with the reason in `adds` (`adds: { retryOfRunId: "why" }`): the key is taken out of
 talia's side, everything else is compared as ever.

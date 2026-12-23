@@ -13,12 +13,13 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header, request};
 use axum::response::Response;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use futures_util::{StreamExt as _, stream};
+use futures_util::{FutureExt as _, StreamExt as _, stream};
 use http_body_util::LengthLimitError;
 use serde_json::{Map, Value, json};
 use talia_app::{BodyDeadline, Need, Want};
 use talia_auth::LinkSessions;
 use talia_kernel::{AgentFeedback, Env, SettingsReader};
+use talia_milestones::Hub;
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -26,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 use crate::caller::{Caller, FEEDBACK_COMMAND, Who};
 use crate::client_input::{self, Ask, ClientInput, Requests};
 use crate::credentials::Credentials;
+use crate::events;
 use crate::exposure::{Exposure, Loaded};
 use crate::linked;
 use crate::methods::{self, Methods, Protocol, VERSIONS};
@@ -59,9 +61,15 @@ pub struct Endpoint {
     /// Tells the open subscriptions that somebody's list of tools changed.
     pub list_changed: broadcast::Sender<()>,
     pub server_version: &'static str,
+    /// What `events/*` reads.
+    pub hub: Want<Hub>,
     /// Ends the open streams.
     pub stop: CancellationToken,
 }
+
+/// Marks a stream that watches the client's session itself.
+#[derive(Clone)]
+struct EndsItself;
 
 /// An answer given before a method is run.
 struct Refused(Box<Response>);
@@ -397,7 +405,8 @@ impl Endpoint {
     /// Ends a stream when the session of the client it goes to is revoked or
     /// expires: who may read it was only checked once (`endWithSession`).
     fn while_signed_in(&self, response: Response, caller: &Caller) -> Response {
-        let streams = text(response.headers(), "content-type") == Some(rpc::EVENT_STREAM);
+        let streams = text(response.headers(), "content-type") == Some(rpc::EVENT_STREAM)
+            && response.extensions().get::<EndsItself>().is_none();
         let (true, Some(client), Some(links)) = (streams, caller.outside(), self.links.get())
         else {
             return response;
@@ -447,6 +456,9 @@ impl Endpoint {
             thread_groups: settings
                 .as_ref()
                 .is_some_and(|settings| settings.thread_groups_enabled),
+            workflows: settings
+                .as_ref()
+                .is_some_and(|settings| settings.workflows_enabled),
             agent_feedback: match offered {
                 true => allowed,
                 false => command,
@@ -669,6 +681,7 @@ impl Endpoint {
             sessions: self.credentials.sessions(),
             list_changed: AtomicBool::new(false),
             server_version: self.server_version,
+            hub: self.hub.get(),
         }
     }
 
@@ -774,6 +787,9 @@ impl Endpoint {
         if method == "subscriptions/listen" {
             return Ok(self.listen(&id, &message.params));
         }
+        if method == "events/stream" {
+            return Ok(self.events_stream(caller, &id, &message.params));
+        }
         let methods = self.methods(Protocol::Stateless, caller);
         let answer = methods.answer(method, &message.params).await;
         self.announce(&methods);
@@ -787,6 +803,28 @@ impl Endpoint {
                 rpc::json(status, rpc::failure(&id, &error))
             }
         })
+    }
+
+    /// `events/stream` ends itself when the client's session does, so that it
+    /// can say so first.
+    fn events_stream(&self, caller: &Caller, id: &Value, params: &Value) -> Response {
+        let revoked = match (caller.outside(), self.links.get()) {
+            (Some(client), Some(links)) => {
+                let (links, session) = (Arc::clone(links), client.session_id.clone());
+                async move { links.ended(&session).await }.boxed()
+            }
+            _ => std::future::pending().boxed(),
+        };
+        let around = events::Surroundings {
+            clock: Arc::clone(&self.env.get().clock),
+            stop: self.stop.clone(),
+            revoked,
+            server_info: methods::server_info(self.server_version),
+            keepalive: KEEPALIVE,
+        };
+        let mut response = events::stream(self.hub.get(), caller, id, params, around);
+        response.extensions_mut().insert(EndsItself);
+        response
     }
 
     /// `subscriptions/listen`: a stream that stays open and says when somebody's
