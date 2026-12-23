@@ -82,7 +82,7 @@ static LABEL: LazyLock<Option<Regex>> =
 static REMOTE_LINE: LazyLock<Option<Regex>> =
     LazyLock::new(|| pattern(r"^(\S+)\t(\S+(?: +\S+)*?) \((fetch|push)\)(?: \[[^\[\]]+\])?$"));
 /// How a refusal of Azure DevOps itself starts.
-static SERVICE_CODE: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"\b(?:TF|VS)\d{6}"));
+static SERVICE_CODE: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"\b(?:TF|VS)\d{5,6}"));
 static SIGN_IN: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"please run '?az login'?"));
 
 /// What a remote says of its repository (`scopeFromRemoteUrl`).
@@ -240,7 +240,7 @@ pub(crate) enum Unmade {
 /// What a failed `az repos create` says of the repository. Only what `az` finds
 /// wrong before it asks, and an answer with a code of Azure DevOps
 /// ("TF400948: A Git repository with the name … already exists."), says that
-/// none was made.
+/// none was made. A code beside a timeout or an internal error does not.
 fn unmade(code: Option<i32>, stderr: &str) -> Unmade {
     // The words of the extension's `resolve_instance_and_project`.
     let placeless = [
@@ -250,8 +250,10 @@ fn unmade(code: Option<i32>, stderr: &str) -> Unmade {
     if placeless.iter().any(|words| stderr.contains(words)) {
         return Unmade::Placeless;
     }
+    let said = stderr.to_lowercase();
+    let unclear = ["internal error", "timeout", "timed out"];
     let answered = SERVICE_CODE.as_ref().is_some_and(|it| it.is_match(stderr))
-        && !stderr.to_lowercase().contains("internal error");
+        && !unclear.iter().any(|words| said.contains(words));
     let unsent = code == Some(2); // Arguments that `az` does not take.
     match classify(stderr) {
         AzError::Auth | AzError::RateLimit => Unmade::Refused,
@@ -295,7 +297,7 @@ impl Az {
         let output = self.output(cwd, remote, args, stdin, max_bytes).await;
         let output = output.map_err(|unrun| match unrun {
             Unrun::Missing => AzError::Missing,
-            Unrun::TooMuch | Unrun::Failed => AzError::Failed,
+            Unrun::TooMuch | Unrun::Unstarted | Unrun::Failed => AzError::Failed,
         })?;
         if output.code != Some(0) {
             return Err(classify(&output.stderr));
@@ -372,7 +374,7 @@ impl Az {
         args.extend(AS_JSON.map(str::to_owned));
         let output = match self.output(cwd, None, args, stdin, max_bytes).await {
             Ok(output) => output,
-            Err(Unrun::Missing) => return Err(Unmade::Refused),
+            Err(Unrun::Missing | Unrun::Unstarted) => return Err(Unmade::Refused),
             Err(Unrun::TooMuch | Unrun::Failed) => return Err(Unmade::Unsure),
         };
         match output.code {

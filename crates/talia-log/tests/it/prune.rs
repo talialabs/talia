@@ -2,8 +2,10 @@
 //! maintenance (`tests/upstream/prune.mjs`): the same rows at the same times,
 //! the same rows left. Then each condition that keeps a row by itself.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
@@ -12,7 +14,8 @@ use talia_kernel::testing::CountingUuids;
 use talia_kernel::{Env, EventSink, Subscription};
 use talia_log::{Log, LogFeature, Pruned};
 use talia_model::Timestamp;
-use talia_prims::ManualClock;
+use talia_prims::clock::Sleep;
+use talia_prims::{Clock, ManualClock};
 use talia_store::rusqlite::params_from_iter;
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
@@ -72,7 +75,7 @@ async fn replay(interrupted: bool) {
     let delete = "DELETE FROM orchestration_v2_projection_metadata";
     execute(&store, delete, vec![]).await;
     let clock = ManualClock::at(START);
-    let log = Log::new(store.clone(), env_at(&clock));
+    let mut log = Log::new(store.clone(), env_at(&clock));
     let mut expected: Map<String, Value> = dump(&store, tables).await;
     let mut broken = 0;
 
@@ -92,6 +95,8 @@ async fn replay(interrupted: bool) {
                 break_at(&store, gone[gone.len() / 2].as_i64().unwrap()).await;
                 log.prune().await.unwrap_err();
                 execute(&store, "DROP TRIGGER broken", vec![]).await;
+                // As after a restart: nothing of the pass is remembered.
+                log = Log::new(store.clone(), env_at(&clock));
             }
             let before = dump(&store, tables).await;
             let counted = log.count_prunable().await.unwrap();
@@ -367,6 +372,62 @@ async fn a_prompt_that_is_borrowed_meanwhile_stays() {
     assert_eq!(old.number(MARK).await, [json!(121)]);
 }
 
+/// An event of the thread that cannot be read, written while the pass runs:
+/// what it may borrow from stays from then on.
+const UNREADABLE: &str = "INSERT INTO orchestration_events (event_id, aggregate_kind,
+    stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json,
+    metadata_json, application_event_version)
+  VALUES ('unreadable', 'thread', 'thread:a', 999, 'subagent.updated', '', 'server', '{oh',
+    '{}', 2);";
+
+#[tokio::test]
+async fn an_event_that_cannot_be_read_and_is_written_meanwhile_keeps_its_thread() {
+    let old = Old::new((0..120).map(|_| plain()).collect(), vec![], None).await;
+    let sql = format!(
+        "CREATE TRIGGER meanwhile AFTER DELETE ON orchestration_events
+        WHEN old.sequence = 100 BEGIN {UNREADABLE} END"
+    );
+    execute(&old.store, &sql, vec![]).await;
+    old.log.prune().await.unwrap();
+    // The first page went before anybody could know; nothing older does.
+    let stay: Vec<Value> = (1..=70).chain([120, 121]).map(Value::from).collect();
+    assert_eq!(old.left().await, stay);
+}
+
+/// What is written between the start of a pass and its first delete counts too.
+#[tokio::test]
+async fn what_is_written_before_the_first_delete_keeps_what_it_needs() {
+    let borrower = "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id,
+        stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json,
+        application_event_version)
+      VALUES ('borrower', 'thread', 'thread:a', 999, 'subagent.updated', '', 'server',
+        '{\"prompt\":\"\",\"promptSequence\":1}', '{}', 2);";
+    // The thread goes on after it: the last event of each thread is looked at
+    // for what it borrows, whenever it was written.
+    let later = "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id,
+        stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json,
+        application_event_version)
+      VALUES ('later', 'thread', 'thread:a', 1000, 'message.updated', '', 'server', '{}',
+        '{}', 2);";
+    for (written, stay) in [
+        (borrower, vec![1, 121, 122]),
+        (UNREADABLE, (1..=122).collect()),
+    ] {
+        let mut events = vec![holder()];
+        events.extend((0..119).map(|_| plain()));
+        let old = Old::new(events, vec![], None).await;
+        // The boundary is the first thing a pass writes, before it reads.
+        let sql = format!(
+            "CREATE TRIGGER meanwhile AFTER INSERT ON orchestration_v2_projection_metadata
+            WHEN new.projection_name = 'event-log-pruned-through' BEGIN {written} {later} END"
+        );
+        execute(&old.store, &sql, vec![]).await;
+        old.log.prune().await.unwrap();
+        let stay: Vec<Value> = stay.into_iter().map(Value::from).collect();
+        assert_eq!(old.left().await, stay);
+    }
+}
+
 /// Clients trust the boundary, so it is written before the first event goes.
 #[tokio::test]
 async fn a_pass_that_was_cut_short_has_said_how_far_it_deletes() {
@@ -456,6 +517,13 @@ async fn what_cannot_be_read_stays() {
     let old = Old::new(events, vec![], Some((4, NOW - 2 * DAY))).await;
     old.log.prune().await.unwrap();
     assert_eq!(old.left().await, [1, 2, 4, 5, 6].map(Value::from));
+
+    // And what is newer of such a thread, however many pages that is.
+    let mut events = vec![holder(), unread()];
+    events.extend((0..120).map(|_| plain()));
+    events.extend([other(), other()]);
+    let stay: Vec<Value> = (1..=122).chain([124]).map(Value::from).collect();
+    assert_eq!(left(events).await, stay);
 
     let old = Old::new(vec![plain(), plain()], vec![], None).await;
     let undated = "UPDATE orchestration_v2_projection_metadata SET updated_at = 'soon'";
@@ -566,6 +634,325 @@ async fn the_log_goes_on_after_a_pass() {
     assert_eq!(sequences, [3, 4]);
     let versions = "SELECT stream_version FROM orchestration_events ORDER BY sequence";
     assert_eq!(harness.column(versions).await, ["2", "3"]);
+}
+
+/// What a pass kept for another row is walked again by a later one.
+#[tokio::test]
+async fn what_was_kept_goes_by_a_later_pass_when_it_may() {
+    // The thread's last event shows the prompt of the first one.
+    let events = vec![holder(), plain(), borrower("turn-item.updated", 1)];
+    let old = Old::new(events, vec![], None).await;
+    old.log.prune().await.unwrap();
+    assert_eq!(old.left().await, [json!(1), json!(3)]);
+
+    // The thread goes on: neither is needed any more.
+    let mut next = plain();
+    next[1]["sequence"] = json!(4);
+    next[1]["event_id"] = json!("event:next");
+    next[1]["stream_version"] = json!(4);
+    insert(&old.store, &json!([next])).await;
+    let projected = "UPDATE orchestration_v2_projection_metadata SET last_sequence = 4
+        WHERE projection_name = 'thread-projections'";
+    execute(&old.store, projected, vec![]).await;
+    let later = Log::new(old.store.clone(), env_at(&ManualClock::at(NOW + DAY)));
+    assert_eq!(later.prune().await.unwrap().events, 2);
+    assert_eq!(old.left().await, [json!(4)]);
+}
+
+/// A clock for a running server's passes that never makes a test wait: each
+/// look at it is `STEP` later. The first pass starts at once and no second one
+/// does. It ends `rests` rests at once; the one after never, which is where
+/// the server is stopped.
+struct Hurried {
+    rested: Mutex<Vec<Duration>>,
+    looks: AtomicU32,
+    rests: AtomicU32,
+    stuck: AtomicBool,
+}
+
+const STEP: Duration = Duration::from_secs(59);
+
+impl Hurried {
+    fn new(rests: u32) -> Arc<Self> {
+        Arc::new(Self {
+            rested: Mutex::default(),
+            looks: AtomicU32::new(0),
+            rests: AtomicU32::new(rests),
+            stuck: AtomicBool::new(false),
+        })
+    }
+}
+
+impl Clock for Hurried {
+    fn now_millis(&self) -> i64 {
+        NOW
+    }
+
+    fn monotonic(&self) -> Duration {
+        STEP * self.looks.fetch_add(1, Ordering::SeqCst)
+    }
+
+    fn sleep(&self, duration: Duration) -> Sleep {
+        match duration.as_secs() {
+            60 => Box::pin(std::future::ready(())),
+            3600 | 21_600 => Box::pin(std::future::pending()),
+            _ => {
+                self.rested.lock().unwrap().push(duration);
+                let one_less = |left: u32| left.checked_sub(1);
+                let left = &self.rests;
+                match left.try_update(Ordering::SeqCst, Ordering::SeqCst, one_less) {
+                    Ok(_) => Box::pin(std::future::ready(())),
+                    Err(_) => {
+                        self.stuck.store(true, Ordering::SeqCst);
+                        Box::pin(std::future::pending())
+                    }
+                }
+            }
+        }
+    }
+}
+
+thread_local! {
+    static LOGGED: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+struct Lines;
+
+impl std::io::Write for Lines {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        LOGGED.with(|logged| logged.borrow_mut().extend_from_slice(bytes));
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Keeps what this thread logs from now on, which is where a test's server
+/// runs.
+fn listen() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::INFO)
+            .with_writer(|| Lines)
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).unwrap();
+    });
+    LOGGED.with(|logged| logged.borrow_mut().clear());
+}
+
+fn said() -> Vec<String> {
+    let logged = LOGGED.with(|logged| logged.take());
+    let logged = String::from_utf8(logged).unwrap();
+    let ours = logged.lines().filter(|line| line.contains("talia_log"));
+    ours.map(str::to_owned).collect()
+}
+
+async fn serve(store: &Store, clock: Arc<Hurried>) -> CancellationToken {
+    let host = Host {
+        store: store.clone(),
+        env: Env {
+            clock,
+            uuids: Arc::new(CountingUuids::default()),
+        },
+        effects: Mutex::default(),
+    };
+    let app = assemble(&[&LogFeature, &host]).unwrap();
+    let stop = CancellationToken::new();
+    for (phase, _, hook) in &app.start {
+        if *phase == Phase::Background {
+            hook(stop.clone()).await.unwrap();
+        }
+    }
+    stop
+}
+
+impl Old {
+    /// The note that a pass leaves when it is through.
+    fn passed(&self) -> bool {
+        self._directory.path().join("compacted-at-v2").exists()
+    }
+
+    /// Runs a server on the database until its first pass is through.
+    async fn serve_a_pass(&self) {
+        let stop = serve(&self.store, Hurried::new(u32::MAX)).await;
+        while !self.passed() {
+            tokio::task::yield_now().await;
+        }
+        stop.cancel();
+    }
+}
+
+/// A thousand old events of one thread.
+async fn long() -> Old {
+    Old::new((0..1000).map(|_| plain()).collect(), vec![], None).await
+}
+
+#[tokio::test]
+async fn a_long_pass_says_that_it_begins_how_far_it_is_and_what_it_did() {
+    let old = long().await;
+    listen();
+    old.serve_a_pass().await;
+    let lines = said();
+    assert_eq!(old.left().await, [json!(1000)]);
+    let (first, rest) = lines.split_first().unwrap();
+    let (last, between) = rest.split_last().unwrap();
+    assert!(
+        first.contains("deleting what the log no longer needs what=\"old events\""),
+        "{first}"
+    );
+    // Every few minutes, which is not every one of the twenty pages.
+    assert!(!between.is_empty() && between.len() < 12, "{lines:#?}");
+    for line in between {
+        assert!(line.contains("still going through the log"), "{line}");
+        assert!(line.contains(" percent="), "{line}");
+        assert!(line.contains(" deleted="), "{line}");
+    }
+    assert!(
+        last.contains("deleted what the log no longer needs what=\"old events\" rows=999 seconds="),
+        "{last}"
+    );
+}
+
+#[tokio::test]
+async fn a_pass_with_nothing_to_do_says_nothing() {
+    // One page: a few looks at the clock, which is under five minutes of it.
+    let events = (0..20)
+        .map(|n| row(&format!("thread:{n}"), "thread", 2, "message.updated", "{}"))
+        .collect();
+    let old = Old::new(events, vec![], None).await;
+    listen();
+    old.serve_a_pass().await;
+    assert_eq!(said(), Vec::<String>::new());
+    assert_eq!(old.left().await.len(), 20);
+}
+
+/// Each write is rested for as long as it took, which here is one step of the
+/// clock. What was only read is not.
+#[tokio::test]
+async fn a_pass_rests_as_long_as_it_wrote() {
+    let old = long().await;
+    let clock = Hurried::new(u32::MAX);
+    let stop = serve(&old.store, Arc::clone(&clock)).await;
+    while !old.passed() {
+        tokio::task::yield_now().await;
+    }
+    stop.cancel();
+    // A thousand events, fifty a write.
+    assert_eq!(*clock.rested.lock().unwrap(), vec![STEP; 20]);
+}
+
+/// The sweep of deleted threads rests for every one of its writes too.
+#[tokio::test]
+async fn a_sweep_of_deleted_threads_rests_for_each_write() {
+    let deleted = json!(["orchestration_v2_projection_threads", {
+        "thread_id": "thread:gone", "project_id": "project", "title": "Its title",
+        "deleted_at": iso(START), "created_at": iso(START), "updated_at": iso(START),
+        "default_provider": "codex", "runtime_mode": "full-access", "interaction_mode": "default",
+        "payload_json": "{}",
+    }]);
+    let old = Old::new(vec![plain()], vec![deleted], None).await;
+    let clock = Hurried::new(u32::MAX);
+    let stop = serve(&old.store, Arc::clone(&clock)).await;
+    while !old.passed() {
+        tokio::task::yield_now().await;
+    }
+    stop.cancel();
+    // Two tombstones of events, a batch of each of eleven tables and of the
+    // events, two of effects, the imported marker and two titles.
+    let rested: Duration = clock.rested.lock().unwrap().iter().sum();
+    assert_eq!(rested, STEP * 19);
+}
+
+/// A pass that takes minutes to find nothing is not silent about it.
+#[tokio::test]
+async fn a_long_pass_says_how_far_it_is_before_any_row_goes() {
+    let events = (0..1000)
+        .map(|n| row(&format!("thread:{n}"), "thread", 2, "message.updated", "{}"))
+        .collect();
+    let old = Old::new(events, vec![], None).await;
+    listen();
+    old.serve_a_pass().await;
+    let lines = said();
+    assert_eq!(old.left().await.len(), 1000);
+    let (last, between) = lines.split_last().unwrap();
+    assert!(!between.is_empty(), "{lines:#?}");
+    for line in between {
+        assert!(line.contains("what=\"old events\""), "{line}");
+        assert!(line.contains("still "), "{line}");
+    }
+    assert!(
+        last.contains("what=\"old events\" rows=0 seconds="),
+        "{last}"
+    );
+}
+
+/// Old events of every kind, old receipts and old events of an imported
+/// thread.
+async fn mixed() -> Old {
+    let mut events = vec![holder(), event("thread.created", "{}")];
+    events.extend((0..400).map(|n| {
+        let stream = format!("thread:{}", n % 3);
+        row(&stream, "thread", 2, "message.updated", "{}")
+    }));
+    events.extend((0..200).map(|_| row("imported", "thread", 1, "thread.message-appended", "{}")));
+    events.push(borrower("turn-item.updated", 1));
+    let mut more: Vec<Value> = (0..200)
+        .map(|n| {
+            json!(["orchestration_command_receipts", {
+                "command_id": format!("command:{n}"), "aggregate_kind": "thread",
+                "aggregate_id": "imported", "command_type": "legacy",
+                "accepted_at": iso(START), "result_sequence": 1, "status": "accepted",
+            }])
+        })
+        .collect();
+    more.push(json!(["orchestration_v2_legacy_imports", {
+        "thread_id": "imported", "transcript_imported_at": iso(START),
+        "source_updated_at": "", "shell_imported_at": "",
+    }]));
+    Old::new(events, more, None).await
+}
+
+async fn everything(old: &Old) -> [Vec<Value>; 3] {
+    [
+        old.left().await,
+        old.first("SELECT command_id FROM orchestration_command_receipts ORDER BY rowid")
+            .await,
+        old.first(
+            "SELECT projection_name || ' ' || last_sequence
+            FROM orchestration_v2_projection_metadata ORDER BY projection_name",
+        )
+        .await,
+    ]
+}
+
+#[tokio::test]
+async fn a_pass_that_a_restart_cut_short_ends_as_one_that_was_not() {
+    let uncut = mixed().await;
+    uncut.serve_a_pass().await;
+    let whole = everything(&uncut).await;
+    // Events 1 and 603 and the three threads' last.
+    assert!(whole[0].len() < 10 && whole[1].is_empty(), "{whole:?}");
+
+    // Stopped among the old events, among those of the imported thread and
+    // among its receipts.
+    for rests in [0, 3, 10, 14] {
+        let old = mixed().await;
+        let clock = Hurried::new(rests);
+        let stop = serve(&old.store, Arc::clone(&clock)).await;
+        while !clock.stuck.load(Ordering::SeqCst) {
+            assert!(!old.passed(), "through after {rests} rests");
+            tokio::task::yield_now().await;
+        }
+        stop.cancel();
+        let half = everything(&old).await;
+        assert!(half != whole, "after {rests} rests");
+        old.serve_a_pass().await;
+        assert_eq!(everything(&old).await, whole, "after {rests} rests");
+    }
 }
 
 /// A minute after the start, then every six hours, also over a restart.

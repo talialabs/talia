@@ -8,6 +8,7 @@
 //! its group along within its block, the web app's rule is kept as it is: what it is let go over,
 //! and from which side it came, says where it lands (`thread_groups::drag`).
 
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -16,13 +17,14 @@ use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::across::Placed;
 use talia_native_client::shell::order::{Held, Spot, Step, drop_at};
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Part, drag as groups};
 
 use super::notices::Notice;
 use super::one_list::Listed;
-use super::{App, Main, Screen};
+use super::tidy::working_shelf;
+use super::{App, Main, PaneId, Screen};
 use crate::sidebar::{PITCH, ThreadDrag};
 
 /// The row of the list the pointer is over, and how far below its top.
@@ -92,11 +94,17 @@ impl Default for State {
 }
 
 impl State {
-    /// Puts the rows as the held drop leaves them.
-    pub(super) fn arrange(&self, listed: &mut [(Arc<str>, Arc<ThreadRow>)]) {
+    /// Puts the rows as the held drop leaves them. Without a Working section what runs is among
+    /// the active ones.
+    pub(super) fn arrange(&self, listed: &mut [(Arc<str>, Arc<ThreadRow>)], shelved: bool) {
         match &self.held {
             Some((_, Ahead::List(held))) => {
-                let active = listed.partition_point(|(_, row)| row.section == Section::Active);
+                let last = if shelved {
+                    Section::Active
+                } else {
+                    Section::Working
+                };
+                let active = listed.partition_point(|(_, row)| row.section <= last);
                 held.apply(&mut listed[..active]);
             }
             // The list with headings is put in order after this.
@@ -135,7 +143,53 @@ impl Main {
     }
 }
 
+/// A server and its rows.
+type Rows<'a> = (&'a str, Cow<'a, [Arc<ThreadRow>]>);
+
+fn borrowed<'a>(every: &'a [Rows<'_>]) -> Vec<(&'a str, &'a [Arc<ThreadRow>])> {
+    { every.iter() }
+        .map(|(server, rows)| (*server, &**rows))
+        .collect()
+}
+
 impl App {
+    /// The rows of the list and its shelves, as they stand there. Without a Working section what
+    /// runs is one of the active.
+    fn arranged(&self, main: &Main) -> Vec<Listed> {
+        let mut all = self.one_list(main);
+        all.retain(|it| it.row.section != Section::Unlisted);
+        if working_shelf(main) {
+            return all;
+        }
+        let (mut rows, rest): (Vec<Listed>, Vec<Listed>) = { all.into_iter() }
+            .partition(|it| matches!(it.row.section, Section::Active | Section::Working));
+        // Among headings they stand in their order already.
+        if rows.iter().all(|it| it.group.is_none()) {
+            rows = shell::without_shelf(rows);
+        }
+        for it in &mut rows {
+            it.row = shell::unshelved(&it.row);
+        }
+        rows.extend(rest);
+        rows
+    }
+
+    /// Every row of every server, each in the section it is listed in.
+    fn every_row<'a>(&'a self, main: &'a Main) -> Vec<Rows<'a>> {
+        let shelved = working_shelf(main);
+        self.every_screen(main)
+            .map(|(server, screen)| {
+                let rows = &screen.view.shell.threads;
+                let rows = if shelved {
+                    Cow::Borrowed(&rows[..])
+                } else {
+                    Cow::Owned(rows.iter().map(shell::unshelved).collect())
+                };
+                (server, rows)
+            })
+            .collect()
+    }
+
     /// Whether a drag can begin.
     pub(crate) fn can_drag(&self) -> bool {
         self.dragging.held.is_none() && self.dragging.telling.is_none()
@@ -163,11 +217,10 @@ impl App {
     /// joins the active ones when there are none, and the settled ones when there are none.
     pub(crate) fn drop_places(&self, main: &Main) -> Vec<Marker> {
         let moving = { self.dragging.moving.as_ref() }.filter(|it| it.heading.is_none());
-        let shelved = main.device().on("sidebarWorkingShelfEnabled");
-        let Some(moving) = moving.filter(|_| shelved) else {
+        let Some(moving) = moving else {
             return Vec::new();
         };
-        let all = self.one_list(main);
+        let all = self.arranged(main);
         let others = || {
             { all.iter() }.filter(|it| *it.server != *moving.server || it.row.id != moving.thread)
         };
@@ -251,10 +304,13 @@ impl App {
     /// The drag ended, wherever it was let go.
     pub(crate) fn end_drag(&mut self) {
         self.dragging.moving = None;
+        if let Some(main) = self.main_mut() {
+            main.give_up_drag();
+        }
     }
 
-    /// A row was let go over a message field, `into` being the thread of that pane.
-    pub(crate) fn drop_on_message(&mut self, row: &ThreadDrag, into: Option<&str>) {
+    /// A row was let go over the message field of a pane.
+    pub(crate) fn drop_on_message(&mut self, row: &ThreadDrag, into: PaneId) {
         if row.heading.is_some() {
             return;
         }
@@ -275,8 +331,7 @@ impl App {
         let Screen::Main(main) = &self.screen else {
             return None;
         };
-        let mut rows = self.one_list(main);
-        rows.retain(|it| it.row.section != Section::Unlisted);
+        let mut rows = self.arranged(main);
         let active = |server: &str, thread: &str| {
             rows.iter().any(|it| {
                 *it.server == *server && it.row.id == thread && it.row.section == Section::Active
@@ -323,9 +378,8 @@ impl App {
             let of = placed.iter().filter(|it| it.row.pinned == pinned);
             of.copied().collect()
         };
-        let every: Vec<(&str, &[Arc<ThreadRow>])> = { self.every_screen(main) }
-            .map(|(server, screen)| (server, &screen.view.shell.threads[..]))
-            .collect();
+        let every = self.every_row(main);
+        let every = borrowed(&every);
         let steps = drop_at(
             &block(true),
             &block(false),
@@ -364,9 +418,8 @@ impl App {
                 pinned: it.pinned,
             })
             .collect();
-        let every: Vec<(&str, &[Arc<ThreadRow>])> = { self.every_screen(main) }
-            .map(|(server, screen)| (server, &screen.view.shell.threads[..]))
-            .collect();
+        let every = self.every_row(main);
+        let every = borrowed(&every);
         let current = self.shown_server();
         let toggled = self.toggled_groups();
         let world = groups::world(
@@ -386,6 +439,7 @@ impl App {
                     .is_some_and(|screen| thread_groups::enabled(screen.server_config().value()))
             },
             |server| self.server_screen(server).is_some_and(Main::can_arrange),
+            working_shelf(main),
         );
         let name = |server: &str, thread: &str, heading: Option<(Part, &str)>| match heading {
             Some((part, group)) => groups::heading_name(part == Part::Pinned, group),
@@ -479,9 +533,8 @@ impl App {
             return changed;
         };
         if let Some((_, held)) = &self.dragging.held {
-            let every: Vec<(&str, &[Arc<ThreadRow>])> = { self.every_screen(main) }
-                .map(|(server, screen)| (server, &screen.view.shell.threads[..]))
-                .collect();
+            let every = self.every_row(main);
+            let every = borrowed(&every);
             let landed = match held {
                 Ahead::List(held) => held.over(&every),
                 Ahead::Headings(pending) => pending.over(&every),

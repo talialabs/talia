@@ -279,7 +279,7 @@ impl Repositories {
         // As JavaScript trims, which also takes a byte order mark away.
         let asked = talia_prims::js::trim(asked);
         let made = match provider {
-            "azure-devops" => hosted.create_on_azure(&cwd, asked).await,
+            "azure-devops" => hosted.create_on_azure(&cwd, asked, private).await,
             _ => hosted.origin.create(&cwd, asked, private).await,
         };
         let urls = made.map_err(|why| why.told.unwrap_or_else(|| UNFINISHED.to_owned()))?;

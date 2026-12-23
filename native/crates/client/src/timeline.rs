@@ -587,6 +587,7 @@ fn segment_rows(
                 | Kind::Compaction { .. }
                 | Kind::Wake(_)
                 | Kind::Page(_)
+                | Kind::App(_)
                 | Kind::Secret(_)
                 | Kind::McpSignIn(_)
                 | Kind::Handoff(_)
