@@ -2,7 +2,7 @@
 // parent, over pipes: talia is not Node. Only the channel is ours; what the
 // worker does is upstream's (`upstream-*.mjs`, see build.mjs).
 //
-//   node host.mjs <upstream script> <url of the binding's entry, if it has one>
+//   node host.mjs <upstream script>
 //
 // A message is two lengths (little endian, 32 bits), JSON, and bytes. Bytes
 // stand in the message where its `$bytes` says, as the array `$type` names.
@@ -66,6 +66,15 @@ const words = async ({ kind, text, words, dictionary }) => {
   process.send({ type: "t3-speech-reply", ok: true, ...answer });
 };
 
+// A function the script offers besides its worker.
+const answer = (ask, message) => {
+  try {
+    process.send({ type: "t3-speech-reply", ok: true, ...ask(message) });
+  } catch (error) {
+    process.send({ type: "t3-speech-reply", ok: false, error: String(error) });
+  }
+};
+
 const deliver = (json, bytes) => {
   const message = JSON.parse(json.toString("utf8"));
   if (message.$bytes !== undefined) {
@@ -77,11 +86,13 @@ const deliver = (json, bytes) => {
     const key = path.pop();
     path.reduce((object, part) => object[part], message)[key] = new Samples(copy);
   }
+  const ask = module.asks?.[message.kind];
   if (message.kind === "correct" || message.kind === "words") void words(message);
+  else if (ask) answer(ask, message);
   else for (const worker of workers) void worker(message);
 };
 
-await import(pathToFileURL(join(import.meta.dirname, script)).href);
+const module = await import(pathToFileURL(join(import.meta.dirname, script)).href);
 
 let chunks = [];
 let held = 0;

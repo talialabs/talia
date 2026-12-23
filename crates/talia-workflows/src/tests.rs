@@ -28,6 +28,7 @@ mod milestones;
 mod opened;
 mod pools;
 mod prune;
+mod separators;
 mod steps;
 mod triggers;
 mod waiting;
@@ -402,6 +403,32 @@ async fn a_group_without_the_mark_is_left_alone() {
     exec.end_left();
     let ended = tokio::time::timeout(Duration::from_millis(300), other.wait()).await;
     assert!(ended.is_err(), "it was not ours to end: {ended:?}");
+}
+
+/// The way a Mac is asked, tried on Linux: a Mac hides the environment of the
+/// programs this test starts.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_mark_is_found_without_proc() {
+    let home = tempfile::tempdir().unwrap();
+    let exec = program(&home, "exec sleep 30");
+    let mut host = exec.start("marker", "its-mark").unwrap();
+    let group = |child: &tokio::process::Child| {
+        let id = i32::try_from(child.id().unwrap()).unwrap();
+        rustix::process::Pid::from_raw(id).unwrap()
+    };
+    let mut other = tokio::process::Command::new("sleep")
+        .arg("30")
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let marked = crate::exec::marked_without_proc;
+    assert!(marked(group(&host), "TALIA_WORKFLOW_HOST=its-mark"));
+    assert!(!marked(group(&host), "TALIA_WORKFLOW_HOST=another"));
+    assert!(!marked(group(&other), "TALIA_WORKFLOW_HOST=its-mark"));
+    host.kill().await.unwrap();
+    other.kill().await.unwrap();
 }
 
 /// The queries behind `t3_workflow`; no Node.js is needed.
