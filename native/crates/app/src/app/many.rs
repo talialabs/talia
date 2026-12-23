@@ -106,7 +106,7 @@ impl Main {
         let writing = self
             .new_draft()
             .is_some_and(|draft| draft.stage == Stage::Writing);
-        writing && many::offered(self.server_config().value())
+        writing && self.menu_of().is_none() && many::offered(self.server_config().value())
     }
 
     /// The models of the open new thread, while its message goes to several.
@@ -120,7 +120,7 @@ impl Main {
     }
 
     pub(crate) fn several_has(&self, instance: &str, slug: &str) -> Option<bool> {
-        let several = self.several_models()?;
+        let several = self.several_models().filter(|_| self.menu_of().is_none())?;
         let mut models = several.iter();
         Some(models.any(|one| one.instance_id == instance && one.model == slug))
     }

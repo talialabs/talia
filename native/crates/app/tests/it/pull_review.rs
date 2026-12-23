@@ -833,3 +833,123 @@ fn read_talk(runtime: &mut Runtime<App>, activity: Value) {
     answered(runtime, "pullRequests.invalidate", Ok(Value::Null));
     answered(runtime, "pullRequests.activity", Ok(activity));
 }
+
+/// The rewriting of a comment that somebody else has changed, after the newer text was shown.
+fn rewrite_over_theirs() -> Runtime<App> {
+    let mut runtime = timed();
+    reach(&mut runtime, "pull-edit:c1");
+    typed(&mut runtime, "pull-comment-edit", " Mine.");
+    reach(&mut runtime, "pull-comment-save");
+    read_talk(&mut runtime, theirs());
+    read_again(&mut runtime);
+    runtime
+}
+
+fn theirs() -> Value {
+    let mut activity = talk_activity();
+    activity["comments"][0]["body"] = json!("Somebody else wrote this.");
+    activity
+}
+
+fn reads(runtime: &Runtime<App>) -> usize {
+    asked(runtime, "pullRequests.invalidate").len()
+}
+
+#[test]
+fn save_over_it_takes_no_early_press_and_no_return_on_a_comment() {
+    let mut runtime = rewrite_over_theirs();
+    let before = reads(&runtime);
+    pass(&mut runtime, 100);
+    reach(&mut runtime, "pull-comment-save");
+    assert_eq!(reads(&runtime), before);
+    pass(&mut runtime, 500);
+    reach(&mut runtime, "pull-comment-edit");
+    returns(&mut runtime, command());
+    assert_eq!(reads(&runtime), before);
+    reach(&mut runtime, "pull-comment-save");
+    assert_eq!(reads(&runtime), before + 1);
+}
+
+#[test]
+fn return_does_not_save_over_a_changed_title_or_description() {
+    for (name, field, save, mods) in [
+        (
+            "title",
+            "pull-title-field",
+            "pull-title-save",
+            Mods::default(),
+        ),
+        ("body", "pull-body-field", "pull-body-save", command()),
+    ] {
+        let mut runtime = timed_scene("pull-rewrite");
+        typed(&mut runtime, field, " Mine.");
+        reach(&mut runtime, save);
+        let mut theirs = talk_detail();
+        theirs[name] = json!("Somebody else wrote this.");
+        read_first(&mut runtime, theirs);
+        read_again(&mut runtime);
+        pass(&mut runtime, 500);
+        let before = reads(&runtime);
+        reach(&mut runtime, field);
+        returns(&mut runtime, mods);
+        assert_eq!(reads(&runtime), before, "{name}");
+        reach(&mut runtime, save);
+        assert_eq!(reads(&runtime), before + 1, "{name}");
+    }
+}
+
+#[test]
+fn a_comment_being_saved_is_written_once() {
+    let mut runtime = scene("pull-talk");
+    reach(&mut runtime, "pull-edit:c1");
+    typed(&mut runtime, "pull-comment-edit", " Once.");
+    let again = |runtime: &mut Runtime<App>| {
+        reach(runtime, "pull-comment-save");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let page = main.pull_key().expect("a page");
+        main.save_pull_rewrite(&page, "c1", "issue-comment", i64::MAX);
+        settle(runtime);
+    };
+    again(&mut runtime);
+    again(&mut runtime);
+    assert_eq!(reads(&runtime), 1);
+    read_talk(&mut runtime, talk_activity());
+    again(&mut runtime);
+    assert_eq!(asked(&runtime, "pullRequests.updateComment").len(), 1);
+}
+
+#[test]
+fn a_save_that_found_newer_text_out_of_sight_is_said() {
+    let mut runtime = scene("pull-talk");
+    reach(&mut runtime, "pull-edit:c1");
+    typed(&mut runtime, "pull-comment-edit", " Mine.");
+    reach(&mut runtime, "pull-comment-save");
+    turn_to(&mut runtime, 40);
+    read_talk(&mut runtime, theirs());
+    let (_, title, words) = newest(&runtime);
+    assert_eq!(title, "Could not save the comment");
+    assert!(words.expect("words").contains("Nothing was sent"));
+}
+
+#[test]
+fn words_for_a_deleted_comment_stay_to_be_copied() {
+    let mut runtime = scene("pull-talk");
+    reach(&mut runtime, "pull-edit:c1");
+    typed(&mut runtime, "pull-comment-edit", " Mine.");
+    reach(&mut runtime, "pull-comment-save");
+    let mut without = talk_activity();
+    without["comments"]
+        .as_array_mut()
+        .expect("comments")
+        .remove(0);
+    read_talk(&mut runtime, without.clone());
+    answered(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    answered(&mut runtime, "pullRequests.detail", Ok(talk_detail()));
+    answered(&mut runtime, "pullRequests.activity", Ok(without));
+    assert!(asked(&runtime, "pullRequests.updateComment").is_empty());
+    assert!(runtime.find("pull-comment-gone").is_some());
+    let (_, words) = main_of(&runtime).pull_rewrite_gone().expect("the words");
+    assert!(words.text.contains("Mine."), "{}", words.text);
+    reach(&mut runtime, "pull-comment-discard");
+    assert!(runtime.find("pull-comment-gone").is_none());
+}

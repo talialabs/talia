@@ -33,7 +33,8 @@ fn config() -> Value {
         provider(
             "antigravity",
             "Antigravity",
-            json!({"installed": false, "status": "error"})
+            json!({"installed": false, "status": "error",
+            "setup": {"canAuthenticate": true, "canInstall": true}})
         ),
         provider("pi", "Pi", json!({"enabled": false, "status": "disabled"})),
     ]);
