@@ -8,6 +8,7 @@ use talia_native_client::Beside;
 use talia_native_client::tabs::Direction;
 
 use crate::app::App;
+use crate::events_scenes;
 use crate::link_scenes;
 use crate::scenes::{self, Scene};
 
@@ -26,6 +27,14 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("beside-question", |app| {
         beside(app, false, scenes::question, None);
+    }),
+    ("beside-warnings", |app| {
+        beside(
+            app,
+            false,
+            events_scenes::running,
+            Some(events_scenes::running),
+        );
     }),
     ("beside-streaming", |app| {
         beside(app, false, scenes::streaming, None);
@@ -75,6 +84,7 @@ pub(crate) fn beside(app: &mut App, dark: bool, right: Other, below: Option<Othe
         let one = Beside {
             thread,
             changes: None,
+            no_repository: false,
             details: Arc::default(),
         };
         shown.insert(id.to_owned(), one);

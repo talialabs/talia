@@ -46,4 +46,5 @@ if [ $# -lt 2 ]; then
   done
   env HOME="$home" node "$here/themes.record.mjs" "$upstream" "$here/../../data" "$out"
   env HOME="$home" node "$here/thread_links.mjs" "$upstream" "$out"
+  env HOME="$home" node "$here/pull_request_urls.mjs" "$upstream" "$out"
 fi

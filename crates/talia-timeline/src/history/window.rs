@@ -56,10 +56,18 @@ impl Below {
 impl Window {
     /// Whether the cursor's own row is here.
     pub fn holds(&self, cursor: &Cursor) -> bool {
-        self.rows.iter().any(|row| {
-            row.source_thread_id.as_str() == cursor.source_thread_id
-                && row.source_item_id.as_str() == cursor.source_item_id
-        })
+        self.rows.iter().any(|row| cursor.names(row))
+    }
+
+    /// Whether a person's turn starts before the cursor's row, here or further
+    /// down.
+    pub fn has_user_turn_before(&self, cursor: &Cursor) -> bool {
+        self.below.as_ref().is_some_and(|below| below.user_turn)
+            || self
+                .rows
+                .iter()
+                .take_while(|row| !cursor.names(row))
+                .any(|row| item::is_user_turn(&row.item))
     }
 }
 
@@ -85,22 +93,30 @@ pub(super) fn cursor_ordinal(
         .map(|(_, ordinal)| ordinal))
 }
 
-/// The rows from `step` rows under `upper` up to it.
-pub(super) fn read(
+/// The ordinal of the row `count` rows under `upper`, when there are so many.
+pub(super) fn rows_below(
     conn: &Connection,
     thread_id: &ThreadId,
     upper: i64,
-    step: i64,
-) -> Result<Window> {
-    let lower: Option<i64> = conn
+    count: i64,
+) -> Result<Option<i64>> {
+    Ok(conn
         .prepare_cached(
             "SELECT ordinal FROM orchestration_v2_projection_turn_items
              WHERE thread_id = ?1 AND ordinal < ?2
              ORDER BY ordinal DESC LIMIT 1 OFFSET ?3",
         )?
-        .query_row((thread_id.as_str(), upper, step - 1), |row| row.get(0))
-        .optional()?;
+        .query_row((thread_id.as_str(), upper, count - 1), |row| row.get(0))
+        .optional()?)
+}
 
+/// The rows from `lower` on, or from the thread's first, up to `upper`.
+pub(super) fn read(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    lower: Option<i64>,
+    upper: i64,
+) -> Result<Window> {
     let params = [(":thread", Sql::Text(thread_id.as_str().to_owned()))];
     let runs: Vec<Run> = named_all(
         conn,

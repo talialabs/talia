@@ -32,6 +32,18 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
   50 MiB), behind `SessionCheck`. CORS and compression are the
   server's `talia_web::around_routes`, as for every feature route.
   `threadSnapshotPagination` is advertised.
+- Folded work and turns when a client asks: `deferWork=1` and `deferTurns=1` on
+  `/bounded` and `/history`, `view=work` for the page that opens a fold, and
+  `acceptDeferredWork` and `acceptDeferredTurns` for the snapshot in
+  `subscribeThread`. Live events never fold, as upstream. A linked environment
+  (`shared.rs`, `talia-peers`) gets everything whole: upstream folds nothing there,
+  and its client sends a cursor alone. How it folds is in `talia-timeline.md`.
+  `tests/it/fold.rs` puts each recorded thread together again from its folded
+  opening, its folds and its older pages. The recordings of folds are packed.
+  The world `kinds` has every kind of row a fold can hold or must keep, rows
+  without a run, a side chat and a promoted run; a thread marked as imported
+  (`historyOrigin`) is not recorded. The walk step "a thread of finished work,
+  folded" opens folds in the web app, also with the line cut.
 - The scripts in `upstream/` record what upstream's own code answers;
   `tests/it` compares values, key order and, for the routes, bytes, status and
   headers. The sessions in the route recordings are ones upstream issued.
@@ -40,16 +52,6 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
 
 ## Missing
 
-- Deferred work (`deferWork`, `deferTurns`, `view=work`). The web app asks for
-  it: `deferWork=1` and `deferTurns=1` on every `/bounded` and `/history`
-  request, `acceptDeferredWork` and `acceptDeferredTurns` on `subscribeThread`,
-  and `view=work` only when it opens a fold the server sent. talia does not
-  look at them, so work comes in full and no fold is ever sent. A port needs
-  upstream's `threadHistoryPaging.ts` 284-1000 and `shared/turnFoldReplies.ts`,
-  and in `ProjectionStore.ts` the window (4250-4950) and the history read
-  (10704-11602). `inline_work_output` is already maintained. Run status, the
-  latest attempt of a row's root node, and the subagent's `workflow` are the
-  other facts the fold needs.
 - The search route.
 - Nothing sends `AdapterEvent::CommandOutput` yet: `talia-claude` has no
   `tailClaudeTaskOutput`, so a Claude command shows its output when it ends.
