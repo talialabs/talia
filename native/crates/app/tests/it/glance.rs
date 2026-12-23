@@ -1077,3 +1077,91 @@ fn the_card_of_a_row_says_what_its_thread_was_handed_off_from() {
     assert_eq!(said.len(), 1);
     assert!(said[0].ends_with(", gone"), "{}", said[0]);
 }
+
+/// How wide the card being arranged and the samples are drawn.
+fn sample_widths(runtime: &Runtime<App>) -> [f32; 2] {
+    let elements = runtime.elements();
+    ["row-stage", "row-samples"].map(|id| {
+        let found = { elements.iter() }.find(|one| one.path.ends_with(id));
+        found.unwrap_or_else(|| panic!("no {id}")).rect[2].round()
+    })
+}
+
+fn edge_key(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+/// Takes the samples' right edge and holds it this far from where it was taken.
+fn pull_edge(runtime: &mut Runtime<App>, by: f32) -> [f32; 2] {
+    let [x, y] = point(runtime, "row-samples-edge", 0.5);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    settle(runtime);
+    for x in [x + by / 2.0, x + by] {
+        runtime.pointer_move(x, y);
+        settle(runtime);
+    }
+    [x + by, y]
+}
+
+#[test]
+fn the_samples_edge_is_dragged_wider_and_narrower_within_its_limits() {
+    let mut runtime = editor();
+    // As wide as the thread list.
+    assert_eq!(sample_widths(&runtime), [256.0, 256.0]);
+    let drag = |runtime: &mut Runtime<App>, by: f32| {
+        let to = pull_edge(runtime, by);
+        let_go(runtime, to);
+        sample_widths(runtime)
+    };
+    assert_eq!(drag(&mut runtime, 40.0), [296.0, 296.0]);
+    assert_eq!(drag(&mut runtime, -60.0), [236.0, 236.0]);
+    assert_eq!(drag(&mut runtime, 500.0), [352.0, 352.0]);
+    assert_eq!(drag(&mut runtime, -500.0), [208.0, 208.0]);
+    // A long name gives way in the narrow row: nothing of a card leaves it.
+    each_card_holds_its_marks(&runtime);
+    // Past a limit and back again, the edge is where the pointer is.
+    let [x, y] = pull_edge(&mut runtime, 400.0);
+    runtime.pointer_move(x - 370.0, y);
+    settle(&mut runtime);
+    assert_eq!(sample_widths(&runtime), [238.0, 238.0]);
+    let_go(&mut runtime, [x - 370.0, y]);
+    // Escape gives back the width from before the drag.
+    let to = pull_edge(&mut runtime, 60.0);
+    assert_eq!(sample_widths(&runtime), [298.0, 298.0]);
+    edge_key(&mut runtime, Key::Escape);
+    assert_eq!(sample_widths(&runtime), [238.0, 238.0]);
+    let_go(&mut runtime, to);
+    assert_eq!(sample_widths(&runtime), [238.0, 238.0]);
+    // Pressed twice it is as wide as the list again.
+    runtime.click("row-samples-edge");
+    runtime.click("row-samples-edge");
+    settle(&mut runtime);
+    assert_eq!(sample_widths(&runtime), [256.0, 256.0]);
+}
+
+#[test]
+fn the_samples_edge_steps_by_the_arrow_keys_and_starts_over_with_the_editor() {
+    let mut runtime = editor();
+    // A press gives it the keyboard and changes nothing.
+    runtime.click("row-samples-edge");
+    settle(&mut runtime);
+    assert_eq!(sample_widths(&runtime), [256.0, 256.0]);
+    edge_key(&mut runtime, Key::Right);
+    assert_eq!(sample_widths(&runtime), [272.0, 272.0]);
+    for _ in 0..10 {
+        edge_key(&mut runtime, Key::Right);
+    }
+    assert_eq!(sample_widths(&runtime), [352.0, 352.0]);
+    for _ in 0..12 {
+        edge_key(&mut runtime, Key::Left);
+    }
+    assert_eq!(sample_widths(&runtime), [208.0, 208.0]);
+    // It is not kept.
+    runtime.click("row-customize");
+    settle(&mut runtime);
+    runtime.click("row-customize");
+    settle(&mut runtime);
+    assert_eq!(sample_widths(&runtime), [256.0, 256.0]);
+}

@@ -230,6 +230,7 @@ pub struct App {
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
+    pub(crate) caret_left: Option<crate::pane_view::Left>,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
@@ -656,6 +657,7 @@ impl App {
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
+            caret_left: None,
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
@@ -1353,6 +1355,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= app.tell_keys();
+    changed |= crate::pane_view::settle_caret(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1658,10 +1661,16 @@ impl Main {
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
+            // What was asked before there was a connection failed, and is asked again.
+            self.each_pane(|main| {
+                main.forget_linked_issues();
+                main.forget_unread_names();
+            });
         }
         self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
+        self.follow_drafts();
         self.each_pane(|main| {
             main.watch_setup();
             main.watch_queued_edit();
