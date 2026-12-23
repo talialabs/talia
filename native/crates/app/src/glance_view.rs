@@ -5,13 +5,16 @@ use std::sync::Arc;
 use rune::{Color, Cycle, El, Icon, Tx, el, hex, icon, row, text};
 use talia_native_client::glance::marks::{IssueTone, State};
 use talia_native_client::glance::{Mark, Shown};
+use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
 use talia_native_client::time::{Millis, working};
 
 use crate::app::glance::Marks;
+use crate::app::glance::card::Part;
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::composer;
+use crate::glance_card_view::pointed;
 use crate::icons;
 use crate::look::{Look, TINY, TINY_MEDIUM};
 
@@ -77,12 +80,34 @@ pub(crate) fn corner(look: &Look, shown: Shown, rest: &str, now: Millis) -> El {
 /// What stands for a thread beside its agent: its running terminals, its subagents, its pull
 /// request and its issues (`SidebarThreadRow`). A settled or snoozed line has no subagents. A
 /// press is done on the screen of the row's server, which is then shown.
+pub(crate) struct Signs {
+    pub terminal: Option<El>,
+    pub subagents: Option<El>,
+    pub pull: Option<El>,
+    pub issues: Option<El>,
+}
+
+impl Signs {
+    /// Those the layout does not hide, in the order of a line.
+    pub(crate) fn shown(self, layout: &Layout) -> impl Iterator<Item = El> {
+        let kept = |item, sign: Option<El>| sign.filter(|_| !layout.hides(item));
+        [
+            kept(Item::Terminals, self.terminal),
+            kept(Item::Subagents, self.subagents),
+            kept(Item::PullRequest, self.pull),
+            kept(Item::Issues, self.issues),
+        ]
+        .into_iter()
+        .flatten()
+    }
+}
+
 pub(crate) fn marks(
     look: &Look,
     (server, thread): (&Arc<str>, &str),
     marks: &Marks,
     subagents: u64,
-) -> Vec<El> {
+) -> Signs {
     let terminal = (marks.terminals > 0).then(|| {
         let count = marks.terminals;
         let es = if count == 1 { "" } else { "es" };
@@ -144,6 +169,7 @@ pub(crate) fn marks(
         .child(icon(picture, 12.0).color(color))
         .child(text(badge.text.clone()).font(TINY).color(ink))
     });
+    let pull = pull.map(|el| pointed(el, server, thread, Part::Pulls));
     let issues = marks.issues.as_ref().map(|badge| {
         let (picture, color) = match badge.tone {
             IssueTone::Unknown => (&icons::CIRCLE_DOT, look.muted),
@@ -161,10 +187,13 @@ pub(crate) fn marks(
         .child(icon(picture, 12.0).color(color))
         .child(text(badge.text.clone()).font(TINY).color(look.muted))
     });
-    [terminal, subagents, pull, issues]
-        .into_iter()
-        .flatten()
-        .collect()
+    let issues = issues.map(|el| pointed(el, server, thread, Part::Issues));
+    Signs {
+        terminal,
+        subagents,
+        pull,
+        issues,
+    }
 }
 
 /// The sign of the server's machine, before its name on a card (`EnvironmentMachineIcon`).
@@ -183,7 +212,7 @@ pub(crate) fn machine(look: &Look, kind: Machine) -> El {
 }
 
 /// The web app's colour of what was merged or done.
-fn merged(look: &Look) -> Color {
+pub(crate) fn merged(look: &Look) -> Color {
     let tone = if look.kit.dark { "#a78bfa" } else { "#7c3aed" };
     hex(tone).unwrap_or(look.done)
 }

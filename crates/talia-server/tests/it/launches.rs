@@ -71,7 +71,14 @@ impl Play {
             .output()
             .expect("bash");
         assert!(done.status.success(), "{line}: {done:?}");
-        String::from_utf8_lossy(&done.stdout).into_owned()
+        let said = String::from_utf8_lossy(&done.stdout);
+        // A Mac's `wc` pads its count.
+        let lines = said.split('\n').map(|line| {
+            let count = line.trim_start();
+            let is_count = !count.is_empty() && count.bytes().all(|it| it.is_ascii_digit());
+            if is_count { count } else { line }
+        });
+        lines.collect::<Vec<_>>().join("\n")
     }
 
     /// Command, type and payload of what is stored, in order.
@@ -347,9 +354,17 @@ async fn plays(name: &str) {
     let git =
         "[user]\n\tname = Parity\n\temail = parity@localhost\n[init]\n\tdefaultBranch = main\n";
     std::fs::write(home.path().join("home/.gitconfig"), git).expect("a file");
+    // A Mac's bash is 3.2, whose line editor breaks an echoed line where it
+    // wraps, so that pieces of what was typed count as output. Its dash has
+    // no line editor.
+    let shell = if cfg!(target_os = "macos") {
+        "/bin/dash"
+    } else {
+        "/bin/bash"
+    };
     let mut program = command(&home);
     program
-        .env("SHELL", "/bin/bash")
+        .env("SHELL", shell)
         .env("TERM", "xterm-256color")
         .env("LANG", "C.UTF-8")
         .env("GIT_CONFIG_NOSYSTEM", "1");

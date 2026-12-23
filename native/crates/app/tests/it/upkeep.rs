@@ -6,6 +6,7 @@ use std::process::Command;
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
+use talia_native::app::upkeep::Field;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::{File, Source};
@@ -897,4 +898,88 @@ fn no_key_reaches_beneath_the_question_of_an_update() {
     });
     settle(&mut runtime);
     holds_the_keys(&mut runtime, "update-question");
+}
+
+fn manage(runtime: &mut Runtime<App>, locked: &[&str]) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["managedPolicy"] = json!({"organization": "Example Corp", "lockedSettings": locked});
+    main.set_config(&config);
+    settle(runtime);
+}
+
+/// Whether what has this key takes no press, and says who decides.
+fn is_locked(runtime: &Runtime<App>, key: &str) -> bool {
+    let elements = runtime.elements();
+    let one = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("no {key}"));
+    // The reason is on what wraps the control, so its own help is not asked for.
+    let why = Some("Managed by Example Corp.");
+    one.disabled && elements.iter().any(|one| one.help.as_deref() == why)
+}
+
+#[test]
+fn a_policy_locks_the_settings_of_these_pages() {
+    let mut runtime = scene("settings-maintenance");
+    let all = [
+        "storageCleanup.worktreeOnMerge",
+        "storageCleanup.browserArtifactsAfterDays",
+        "enableProviderUpdateChecks",
+        "keepAwakeWhileAgentsWork",
+    ];
+    manage(&mut runtime, &all);
+    for key in [
+        "upkeep-worktreeOnMerge",
+        "age-artifacts-trigger",
+        "provider-checks",
+        "keep-awake",
+    ] {
+        assert!(is_locked(&runtime, key), "{key}");
+        click(&mut runtime, key);
+    }
+    assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
+    assert!(runtime.find("age-artifacts-list").is_none());
+    // Only what is named: the rest is changed as before.
+    for key in [
+        "upkeep-worktreeOnDelete",
+        "age-logs-trigger",
+        "continue-threads",
+    ] {
+        assert!(!is_locked(&runtime, key), "{key}");
+    }
+    click(&mut runtime, "continue-threads");
+    assert_eq!(asked(&runtime).len(), 1);
+    // A lock on a project's rules locks the machine's too, as in the web app.
+    manage(&mut runtime, &["worktreeCleanup"]);
+    for key in ["upkeep-worktreeOnDelete", "age-inactive-trigger"] {
+        assert!(is_locked(&runtime, key), "{key}");
+    }
+    assert!(!is_locked(&runtime, "age-logs-trigger"));
+}
+
+#[test]
+fn a_locked_field_takes_no_typing_and_has_no_way_back() {
+    let mut runtime = scene("settings-worktrees");
+    assert!(runtime.find("reset-branch-prefix").is_none());
+    click(&mut runtime, "branch-prefix");
+    type_in(&mut runtime, "x");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let before = asked(&runtime).len();
+    assert_eq!(before, 1, "{:?}", asked(&runtime));
+
+    manage(&mut runtime, &["branchNamePrefix", "branchNamingMode"]);
+    let field = |runtime: &Runtime<App>| main_of(runtime).upkeep_field(Field::Prefix).text.clone();
+    let held = field(&runtime);
+    assert!(is_locked(&runtime, "branch-naming-trigger"));
+    // The setting was changed above, and the arrow that takes that back is gone.
+    assert!(runtime.find("reset-branch-prefix").is_none());
+    click(&mut runtime, "branch-prefix");
+    type_in(&mut runtime, "y");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(field(&runtime), held);
+    assert_eq!(asked(&runtime).len(), before, "{:?}", asked(&runtime));
 }

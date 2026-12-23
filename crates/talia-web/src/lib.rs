@@ -19,7 +19,7 @@ mod host_media;
 mod images;
 mod input;
 mod intake;
-mod mcp_app;
+pub mod mcp_app;
 mod mime;
 mod packed;
 mod pending;

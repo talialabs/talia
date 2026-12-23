@@ -11,7 +11,7 @@ use crate::list::Repository;
 const MARKED: usize = 2_048;
 
 /// The pull request an answer is about, and the project it was read for.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) struct About {
     pub project: String,
     pub host: String,

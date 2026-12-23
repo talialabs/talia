@@ -180,6 +180,72 @@ pub fn picture_path(
     )
 }
 
+/// Whether the server saw the page move when it drew the picture (a `taMv` chunk after `taHt`),
+/// so that it is run without being pointed at.
+#[must_use]
+pub fn moves(picture: &[u8]) -> bool {
+    page_height(picture).is_some() && picture.get(53..57) == Some(b"taMv")
+}
+
+/// The tallest page the server runs, in CSS pixels. A taller one stays a picture.
+pub const LIVE_HEIGHT: u32 = 4000;
+
+/// The path of the socket that runs `page`, `width` by `height` points on a window of `scale`.
+#[must_use]
+pub fn live_path(
+    page: &Page,
+    (width, height): (u32, u32),
+    scale: u32,
+    dark: bool,
+    background: u32,
+) -> String {
+    format!(
+        "/api/talia/page-live?thread={}&page={}&width={}&height={}&scale={}&appearance={}&background={:06x}",
+        encode(&page.thread),
+        encode(&page.attachment),
+        width.clamp(WIDTHS.0, WIDTHS.1),
+        height.clamp(1, LIVE_HEIGHT),
+        scale.clamp(1, 2),
+        if dark { "dark" } else { "light" },
+        background & 0x00ff_ffff,
+    )
+}
+
+/// What a run page's socket says besides what a tab of the preview browser says.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Told {
+    /// A person pressed a link to the web, with one of the keys held or not.
+    Link { url: String, held: bool },
+    /// Nothing in the page took a scroll of this much, down for positive numbers.
+    Chain(f64),
+    /// The CSS cursor under the pointer.
+    Cursor(String),
+}
+
+#[must_use]
+pub fn told(message: &Value) -> Option<Told> {
+    Some(match message["type"].as_str()? {
+        "link" => {
+            let url = message["url"].as_str()?;
+            // The web app's own check (`readHtmlRenderLinkRequest`).
+            let web = |scheme: &str| {
+                url.get(..scheme.len())
+                    .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+            };
+            if !web("http://") && !web("https://") {
+                return None;
+            }
+            Told::Link {
+                url: url.to_owned(),
+                held: message["held"] == true,
+            }
+        }
+        "chain" => Told::Chain(message["dy"].as_f64().filter(|by| by.is_finite())?),
+        "cursor" => Told::Cursor(message["cursor"].as_str()?.to_owned()),
+        _ => return None,
+    })
+}
+
 /// Why there is no picture, told from what the fetch said.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Why {
@@ -187,6 +253,8 @@ pub enum Why {
     NoSuchRoute,
     /// The server has the route and not the page.
     Gone,
+    /// The page ends above the strip asked for: it came back shorter than it was.
+    Ended,
     /// The server says why it did not draw it. It can be asked again.
     Said(String),
     /// Not drawn, or not reached: it can be asked again.
@@ -202,6 +270,7 @@ pub fn why(refusal: &str) -> Why {
     match answer.get(..3) {
         Some("404") => Why::NoSuchRoute,
         Some("410") => Why::Gone,
+        Some("416") => Why::Ended,
         Some("503") => match answer.split_once(": ") {
             Some((_, words)) => Why::Said(words.trim().to_owned()),
             None => Why::Failed,
@@ -279,6 +348,10 @@ mod tests {
             Why::NoSuchRoute
         );
         assert_eq!(why("The server answered with 410 Gone."), Why::Gone);
+        assert_eq!(
+            why("The server answered with 416 Range Not Satisfiable."),
+            Why::Ended
+        );
         assert_eq!(why("The server did not answer in time."), Why::Failed);
         assert_eq!(
             why("http://127.0.0.1:4104 cannot be reached: refused"),
@@ -292,6 +365,30 @@ mod tests {
             why("The server answered with 503 Service Unavailable."),
             Why::Failed
         );
+    }
+
+    #[test]
+    fn a_run_page_is_named_and_tells_only_what_it_may() {
+        let page = of("html_render", &output(Value::Null), "completed", "t").unwrap();
+        assert_eq!(
+            live_path(&page, (9000, 9000), 3, false, 0xff_ffff),
+            "/api/talia/page-live?thread=t&page=a-html&width=1144&height=4000&scale=2&appearance=light&background=ffffff"
+        );
+        let link = |url: &str| told(&json!({"type": "link", "url": url}));
+        assert!(link("HTTPS://example.org").is_some());
+        for url in [
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "//example.org",
+            "",
+        ] {
+            assert_eq!(link(url), None, "{url}");
+        }
+        assert_eq!(
+            told(&json!({"type": "chain", "dy": -3})),
+            Some(Told::Chain(-3.0))
+        );
+        assert_eq!(told(&json!({"type": "viewport"})), None);
     }
 
     #[test]

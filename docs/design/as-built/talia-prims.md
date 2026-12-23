@@ -25,6 +25,10 @@ in stored data, and the injected sources of time and chance.
 - `descriptors`: how many files the process may open. `raise` lifts the soft
   limit, `give_back` returns the old one to a program that was just started
   (Linux; elsewhere it keeps the larger one).
+- `stack`: `runtime` builds every tokio runtime of the program with 8 MiB
+  (`THREAD_STACK`) on the workers and the `spawn_blocking` threads; the store's
+  threads have the same. A debug build aborted on a stack overflow with the
+  2 MiB a thread has by itself.
 
 ## What is missing
 

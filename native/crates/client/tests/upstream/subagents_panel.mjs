@@ -1,8 +1,8 @@
 // Writes expected/subagents-panel.json: the rows the redesigned web app's panel "Subagents" makes
 // of made-up records and threads (its own `deriveThreadSubagentsOverview`, stop target, title,
 // preview and footer). expected/subagents-workflows.json: the same with workflows, their phases and
-// agents and what hangs under an agent's thread. No linked environments, which the native panel
-// does not have.
+// agents and what hangs under an agent's thread. expected/subagents-linked.json: the same with
+// tasks whose thread is on a linked environment, and what a connected one says of that thread.
 // Needs `. scripts/upstream-env.sh`, then `node subagents_panel.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -80,7 +80,25 @@ const code = [
   ),
   "export { deriveThreadSubagentsOverview, summarizeSubagentStatuses, formatSubagentDisplayTitle, subagentDetailPreview, promptTitle, nonEmptyTitle, formatCompactPreview, subagentCardDetail, deriveSubagentElapsedMs, formatCompactElapsedSeconds, formatElapsedSeconds, phaseElapsed, phaseStatusLabel, threadRelationshipStatusLabel, isTerminalSubagentStatus };",
 ].join("\n");
-const plain = stripTypeScriptTypes(code).replace(/^export (?!\{)/gm, "");
+// The web app's own loop of `useReopenedRemoteTasks`, taken out of the atom it is in.
+const entities = source("apps/web/src/state/entities.ts");
+const loop = entities.slice(
+  entities.indexOf("    for (const task of tasks.toReversed()) {"),
+  entities.indexOf("    const next = reopened.size === 0"),
+);
+const reopenedCode = `
+function reopenedTasks(tasks, shellOf) {
+  const reopened = new Set();
+  const seen = new Set();
+  const get = (value) => value;
+  const environmentThreadShells = { quietThreadShellAtom: shellOf };
+  const threadKey = (child) => child.environmentId + ":" + child.threadId;
+  const delegatedChildIsWorking = (source) => source.working;
+${loop}
+  return reopened;
+}
+export { reopenedTasks };`;
+const plain = stripTypeScriptTypes(`${code}\n${reopenedCode}`).replace(/^export (?!\{)/gm, "");
 const web = await import(`data:text/javascript,${encodeURIComponent(plain)}`);
 
 // A seeded generator, so that a run says the same as the last one.
@@ -188,15 +206,23 @@ const agentRow = (member) => ({
   ),
 });
 
-const rowsOf = (made, all) =>
+const rowsOf = (made, all, elsewhere = {}) =>
   all.map((row) => {
     const { subagent, childShell, workflowGroup } = row;
+    const remote = subagent?.remoteChild;
+    // `RemoteSubagentRow` names a row by the thread there or the task.
     const title = web.formatSubagentDisplayTitle(
-      web.nonEmptyTitle(workflowGroup?.workflow.workflowName) ??
-        web.nonEmptyTitle(childShell?.title) ??
-        web.nonEmptyTitle(subagent?.title) ??
-        (subagent && subagent.prompt.trim().length > 0 ? web.promptTitle(subagent.prompt) : null) ??
-        "Subagent",
+      remote
+        ? (web.nonEmptyTitle(elsewhere[`${remote.environmentId}:${remote.threadId}`]?.title) ??
+            web.nonEmptyTitle(subagent.title) ??
+            "Subagent")
+        : (web.nonEmptyTitle(workflowGroup?.workflow.workflowName) ??
+            web.nonEmptyTitle(childShell?.title) ??
+            web.nonEmptyTitle(subagent?.title) ??
+            (subagent && subagent.prompt.trim().length > 0
+              ? web.promptTitle(subagent.prompt)
+              : null) ??
+            "Subagent"),
     );
     const stop = row.stopTarget;
     return {
@@ -281,7 +307,7 @@ const plan = () => ({
 });
 
 // The web app's rows of these records and threads, with what both were.
-const rowsFrom = (subagents, shells) => {
+const rowsFrom = (subagents, shells, elsewhere = {}) => {
   const rolledBack = roll(4) === 0 ? ["r2"] : [];
   const runs = ["r1", "r2"].map((id, ordinal) => ({
     id,
@@ -294,8 +320,12 @@ const rowsFrom = (subagents, shells) => {
     projection: { runs, subagents },
     shells,
     childShellsComplete: true,
+    reopenedRemoteTaskIds: web.reopenedTasks(subagents, (child) => {
+      const there = elsewhere[`${child.environmentId}:${child.threadId}`];
+      return there && { connectionPhase: "connected", source: there };
+    }),
   });
-  const rows = rowsOf(made, made.rows);
+  const rows = rowsOf(made, made.rows, elsewhere);
   return {
     records: subagents.map((each) => ({
       ...each,
@@ -319,6 +349,7 @@ const rowsFrom = (subagents, shells) => {
       provider: each.creationSource === "provider",
     })),
     rows,
+    ...(Object.keys(elsewhere).length > 0 ? { elsewhere } : {}),
     summary: web.summarizeSubagentStatuses(made.statuses),
     total: made.totalCount,
   };
@@ -356,7 +387,36 @@ for (let index = 0; index < 200; index += 1) {
   }
   workflows.push(rowsFrom(subagents, shells));
 }
+// Tasks that went to linked environments, several of them to one thread.
+const ENVIRONMENTS = ["east", "west"];
+const remoteRecord = (id, used) => ({
+  ...record(id, used),
+  childThreadId: null,
+  origin: "app_owned",
+  runId: one(["r1", "r2"]),
+  remoteChild: {
+    environmentId: one(ENVIRONMENTS),
+    threadId: one(["t1", "t2"]),
+    label: "Reef",
+  },
+});
+const linked = [];
+for (let index = 0; index < 200; index += 1) {
+  const ids = NODES.slice(0, 1 + roll(5));
+  const subagents = ids.map((id, at) =>
+    roll(3) > 0 ? remoteRecord(id, ids.slice(0, at)) : record(id, ids.slice(0, at)),
+  );
+  const elsewhere = {};
+  for (const environment of ENVIRONMENTS) {
+    for (const thread of ["t1", "t2"]) {
+      if (roll(2) === 0) continue;
+      elsewhere[`${environment}:${thread}`] = { title: one(TITLES), working: roll(2) === 0 };
+    }
+  }
+  linked.push(rowsFrom(subagents, shellsFor(subagents), elsewhere));
+}
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 const lines = (all) => `[\n${all.map((each) => JSON.stringify(each)).join(",\n")}\n]\n`;
 writeFileSync(new URL("expected/subagents-panel.json", import.meta.url), lines(cases));
 writeFileSync(new URL("expected/subagents-workflows.json", import.meta.url), lines(workflows));
+writeFileSync(new URL("expected/subagents-linked.json", import.meta.url), lines(linked));
