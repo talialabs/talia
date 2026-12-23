@@ -1269,12 +1269,12 @@ impl Shared {
                 encoded(name),
                 encoded(directory)
             );
-            let body = json!({
+            let body = json!({ "config": {
                 "type": "remote",
                 "url": session.endpoint,
                 "headers": { "Authorization": credential },
                 "oauth": false,
-            });
+            }});
             let add = self.call(Method::PUT, &path, Some(body));
             let added = timeout(&*self.instance.host.env.clock, INVENTORY, add).await;
             available = matches!(added, Some(Ok(_)));
