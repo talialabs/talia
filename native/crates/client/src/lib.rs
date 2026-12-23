@@ -129,6 +129,7 @@ pub mod trackers;
 pub mod transport;
 pub mod turns;
 pub mod unsent;
+pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
