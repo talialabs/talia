@@ -22,10 +22,11 @@ use talia_prims::Clock;
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::watch;
 
-/// fd 4 is the gate. The end of fd 3 is the end of the group.
+/// fd 4 is the gate. The end of fd 3 is the end of the group. The part that
+/// watches is no child of the command, which may wait for all it has.
 const GROUP_WATCH: &str = r#"read -r _ <&4 || exit 1
 exec 4<&-
-{ trap '' TERM; PATH=/usr/bin:/bin${PATH:+:$PATH}; read -r _ <&3; kill -TERM 0; sleep 5; kill -KILL 0; } </dev/null >/dev/null 2>&1 &
+( { trap '' TERM; PATH=/usr/bin:/bin${PATH:+:$PATH}; read -r _ <&3; kill -TERM 0; sleep 5; kill -KILL 0; } </dev/null >/dev/null 2>&1 & )
 exec "$@" 3<&-"#;
 /// `$0` of the script, by which its watching half is told from the command.
 const WATCH_NAME: &str = "talia-terminal";
@@ -254,8 +255,8 @@ impl Drop for Process {
 }
 
 /// The processes that carry the mark, without the script that watches them.
-/// Looks in `/proc`; where there is none, nothing is found and the group is all
-/// that is ended.
+/// Looks in `/proc`; where there is none, nothing is found and only the group
+/// is given time to end. `kill_marked` finds the others there too.
 fn marked(mark: &str) -> Vec<Pid> {
     let wanted = format!("{PROCESS_MARKER}={mark}").into_bytes();
     let Ok(entries) = std::fs::read_dir("/proc") else {

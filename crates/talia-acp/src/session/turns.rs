@@ -1411,13 +1411,22 @@ impl Shared {
     }
 
     /// Stop after the turn ended: what still works runs in the agent's process,
-    /// so that is ended (`clearSettledBackgroundWork`).
+    /// so that is ended (`clearSettledBackgroundWork`). What talia runs for the
+    /// agent is ended also without that, and nothing begins before the next turn.
     async fn stop_settled(self: &Arc<Self>) {
         let mut follows = false;
         let runtime = self.update(|state, out, now| {
-            if state.turn.is_some() || !state.has_background_work() {
+            if state.turn.is_some() {
                 return None;
             }
+            if !state.has_background_work() {
+                if state.offered_terminals {
+                    state.quarantine(out, now);
+                    self.stop_terminals();
+                }
+                return None;
+            }
+            self.stop_terminals();
             follows = state.work.follows;
             state.quarantine(out, now);
             state.restart = true;

@@ -210,6 +210,17 @@ async fn a_whole_tree_ends_with_its_terminal() {
     }
 }
 
+/// What stands before a command and watches over it is none of its children.
+#[tokio::test]
+async fn a_program_that_waits_for_all_its_children_ends() {
+    let (terminals, clock) = usual();
+    let command =
+        "exec perl -e '$| = 1; if (!fork) { exit 0 } 1 while wait() != -1; print \"ready\"'";
+    let (at, _) = started(&terminals, command).await;
+    let ended = pass(&clock, terminals.wait_for_exit(&at)).await.unwrap();
+    assert_eq!(ended, json!({"exitCode": 0, "signal": null}));
+}
+
 #[tokio::test]
 async fn a_command_that_was_allowed_before_a_stop_does_not_begin() {
     let folder = tempfile::tempdir().unwrap();

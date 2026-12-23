@@ -70,6 +70,13 @@ impl Shared {
         });
     }
 
+    /// The terminals, if the agent that runs was offered them. One of version 2
+    /// has terminals of its own, with ids of its own.
+    fn offered(&self) -> Option<Arc<Terminals>> {
+        let offered = self.lock().offered_terminals;
+        self.terminals.get().filter(|_| offered).cloned()
+    }
+
     /// Takes up a `terminal/*` request. `false`: the agent was offered none.
     pub(super) fn terminal(
         self: &Arc<Self>,
@@ -86,7 +93,7 @@ impl Shared {
                 | "terminal/kill"
                 | "terminal/release"
         );
-        let Some(terminals) = self.terminals.get().filter(|_| known).cloned() else {
+        let Some(terminals) = known.then(|| self.offered()).flatten() else {
             return false;
         };
         // Decided as the request comes, and in the order it came: the command
@@ -154,10 +161,10 @@ impl Shared {
 
     /// Shows what the terminals of a tool call wrote in their place.
     pub(super) fn resolve_terminals(&self, params: &mut Object) {
-        let Some(terminals) = self.terminals.get() else {
+        let Some(terminals) = self.offered() else {
             return;
         };
-        let Some(lines) = resolve_embedded(params, terminals) else {
+        let Some(lines) = resolve_embedded(params, &terminals) else {
             return;
         };
         let call = params.get("update").and_then(|it| it.get("toolCallId"));

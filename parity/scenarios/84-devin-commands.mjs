@@ -2,12 +2,7 @@
 // a thread that asks, one is allowed, refused, not asked for and stopped, and in
 // one with full access they run.
 import { openThread, sendMessage, turnEnds, createThread, watchThread } from "./shared/flows.mjs";
-
-const DEVIN = {
-  driver: "acpRegistry",
-  enabled: true,
-  config: { source: "registry", agentId: "devin", commandPath: "devin" },
-};
+import { DEVIN, runCompletes } from "./shared/devin.mjs";
 
 const itemIs = (type, status, seen = new Set()) => (item) =>
   item.kind === "event" &&
@@ -40,18 +35,15 @@ export default {
     };
 
     await sendMessage(t, threadId, "rush", "PARITY RUSH");
-    await turnEnds(thread, "completed", 1);
-    await t.settle();
+    await runCompletes(t, thread, 1);
     for (const [index, decision] of ["decline", "accept"].entries()) {
       await sendMessage(t, threadId, decision, "PARITY RUN");
       await answer(decision, decision);
-      await turnEnds(thread, "completed", index + 2);
-      await t.settle();
+      await runCompletes(t, thread, index + 2);
     }
     // That was for its turn alone.
     await sendMessage(t, threadId, "rush-again", "PARITY RUSH");
-    await turnEnds(thread, "completed", 4);
-    await t.settle();
+    await runCompletes(t, thread, 4);
 
     await sendMessage(t, threadId, "hold", "PARITY HOLD");
     await answer("allow it", "accept");
@@ -84,8 +76,7 @@ export default {
     const free = await watchThread(t, freeId, "free thread");
     for (const [index, name] of ["RUSH", "RUN", "PLAN"].entries()) {
       await sendMessage(t, freeId, `free-${name.toLowerCase()}`, `PARITY ${name}`);
-      await turnEnds(free, "completed", index + 1);
-      await t.settle();
+      await runCompletes(t, free, index + 1);
     }
     await free.close();
     for (const id of [threadId, freeId]) {
