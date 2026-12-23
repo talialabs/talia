@@ -34,6 +34,9 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   check cannot be made. talia installs
   no service, so doctor stops none. talia prunes no old events yet (`talia-log.md`), so the repair
   only rewrites the file. In a terminal it asks about each repair; upstream shows one list to pick from.
+- `feedback` and `feedback list`: the server's `t3_feedback` and the database. Nothing is sent and
+  agents are offered no such tool (`talia-feedback.md`), so unlike upstream's both work whatever the
+  Agent feedback setting says, and `--help` says where a report goes.
 - `environment name`, `link`, `list`, `unlink` (`links.rs`): the links are `talia-peers`', run on
   the database itself as upstream's commands do: beside a running server, else holding the data's
   owner lock. The id and name they sign in with are `talia_web::environment_beside`'s. Unlike

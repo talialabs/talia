@@ -12,7 +12,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::{now, until};
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
 const SUBSCRIBE: &str = "scheduledTasks.subscribe";
@@ -204,10 +204,9 @@ fn a_refusal_after_the_page_closed_is_a_notice_with_the_tasks_title() {
         text: "The task is running.".to_owned(),
     });
     heard(&mut runtime, Event::Answered { number, answer });
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("\"Nightly flaky test run\": Could not update scheduled task: The task is running.")
-    );
+    let why = "\"Nightly flaky test run\": The task is running.";
+    let said = toast("Could not update scheduled task", why);
+    assert_eq!(toasted(&runtime), said);
 }
 
 #[test]
@@ -374,6 +373,54 @@ fn an_edit_keeps_the_dialog_when_the_server_refuses() {
     assert_eq!(disabled(&runtime, "task-form-save"), Some(true));
     click(&mut runtime, "task-form-cancel");
     assert!(runtime.find("task-form").is_none());
+}
+
+#[test]
+fn a_save_without_an_answer_may_have_been_made() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-dependencies-trigger");
+    click(&mut runtime, "task-edit");
+    click(&mut runtime, "task-form-save");
+    let number = asked(&runtime)[0].0;
+    let answer = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection closed.".to_owned(),
+    });
+    heard(&mut runtime, Event::Answered { number, answer });
+    let said = said(&runtime);
+    assert!(said.contains("it may have been saved"), "{said}");
+    assert!(!said.contains("Could not save"), "{said}");
+}
+
+#[test]
+fn a_save_refused_after_the_dialog_closed_is_a_notice() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-dependencies-trigger");
+    click(&mut runtime, "task-edit");
+    click(&mut runtime, "task-form-save");
+    let number = asked(&runtime)[0].0;
+    let title = asked(&runtime)[0].2["title"]
+        .as_str()
+        .expect("a title")
+        .to_owned();
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("task-form").is_none());
+    // Another dialog, which the answer is not about.
+    click(&mut runtime, "new-task");
+    let answer = Err(Refusal {
+        tag: "ScheduledTaskError".to_owned(),
+        text: "The disk is full.".to_owned(),
+    });
+    heard(&mut runtime, Event::Answered { number, answer });
+    let words = format!("\"{title}\": Could not save scheduled task: The disk is full.");
+    assert_eq!(toasted(&runtime), toast(&words, ""));
+    // The message over the window says it; the form that is open now does not.
+    let in_form = runtime.elements().into_iter().any(|element| {
+        let words = element.text.or(element.accessible_name).unwrap_or_default();
+        element.path.contains("task-form") && words.contains("The disk is full.")
+    });
+    assert!(!in_form);
 }
 
 #[test]

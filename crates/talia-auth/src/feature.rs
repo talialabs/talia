@@ -2,7 +2,8 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::{Map, Value};
 use talia_app::{
-    ClientSession, ConfigPart, ConfigParts, Feature, HookError, Phase, Registry, ServerOptions,
+    ClientSession, ConfigPart, ConfigParts, Feature, HookError, Phase, Refusals, Registry,
+    ServerOptions,
 };
 use talia_kernel::Env;
 use talia_prims::{Random, SystemRandom};
@@ -140,5 +141,7 @@ pub(crate) fn core(
         descriptor,
         changes: Changes::default(),
         revocations: Default::default(),
+        refused: Refusals::new("Rejected authenticated session credential."),
+        unpaired: Refusals::new("Refused a pairing code."),
     })
 }

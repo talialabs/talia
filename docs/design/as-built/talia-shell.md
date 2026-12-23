@@ -65,3 +65,7 @@ events with and without deltas and compact form.
 - Rows upstream writes for a thread can change nothing the client sees, and then
   nothing (or a bare `cursor`) is sent. The stream test ends every batch with a
   removed made-up project, so that "nothing" can be asserted without waiting.
+
+## What the redesigned web app reads
+
+- The archived threads carry `messageCount`.
