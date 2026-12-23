@@ -10,14 +10,17 @@ mod carried;
 mod emit;
 mod history;
 mod open;
-mod pages;
+mod recovery;
 mod requests;
+mod roster;
 mod selection;
 mod subagents;
 mod text;
+mod transcripts;
 mod turn;
 mod turns;
 mod updates;
+mod watch;
 mod words;
 
 use std::collections::HashMap;
@@ -28,7 +31,7 @@ use std::time::Duration;
 use indexmap::IndexMap;
 use serde_json::Value;
 use talia_agent_scope::AgentScopes;
-use talia_claude_cli::Spawner;
+use talia_claude_cli::{Command, Spawner};
 use talia_model::*;
 use talia_prims::Random;
 use talia_provider::{
@@ -73,6 +76,7 @@ impl AcpAdapter {
     #[must_use]
     pub fn new(id: ProviderInstanceId, flavor: SharedFlavor, host: Host) -> Arc<Self> {
         let driver = ProviderDriverKind::try_from(flavor.driver().to_owned());
+        host.mcp.recovers_tool_result_images(&id);
         Arc::new(Self {
             id,
             driver: driver.expect("a driver has a name"),
@@ -151,6 +155,8 @@ struct State {
     runtime: Option<Arc<Runtime>>,
     /// The next turn starts the agent anew.
     restart: bool,
+    /// When the agent's process was started.
+    launched: i64,
     /// The native session the agent has open.
     active: Option<String>,
     /// The one being reopened: what the agent repeats of it is its history.
@@ -167,6 +173,8 @@ struct State {
     turn: Option<Turn>,
     /// What the agent does beside and between the turns.
     background: background::Background,
+    /// What is followed of the records of the subagents.
+    transcripts: transcripts::Followers,
     /// Subagents that work on after their turn.
     carried: Vec<subagents::Subagent>,
     /// Cancelled when the running turn is over.
@@ -206,6 +214,9 @@ struct Shared {
     transitions: tokio::sync::Mutex<()>,
     /// Serialises the looks at the agent's records of its subagents.
     looking: tokio::sync::Mutex<()>,
+    /// One reading of the subagents' records at a time: an older one never
+    /// overwrites what a newer one wrote.
+    draining: tokio::sync::Mutex<()>,
     /// Never locked while `state` is.
     rewrite: Mutex<Option<Box<dyn Rewrite>>>,
     /// The timer has to look again.
@@ -235,10 +246,26 @@ impl<F: FnOnce()> Drop for Undo<F> {
     }
 }
 
-/// The session as its agent sees it.
-struct Ear(Weak<Shared>);
+/// The session as its agent sees it, and the agent's own command: the runtime
+/// is started with one that may have a scope around it.
+struct Ear(Weak<Shared>, Command);
 
 impl Listener for Ear {
+    fn sign_in_method(&self, configured: &str, initialized: &Value) -> String {
+        match self.0.upgrade() {
+            Some(shared) => shared
+                .adapter
+                .flavor
+                .sign_in_method(configured, initialized),
+            None => configured.to_owned(),
+        }
+    }
+
+    fn refusal(&self, initialized: &Value, _started: &Command) -> Option<String> {
+        let shared = self.0.upgrade()?;
+        shared.adapter.flavor.refusal(initialized, &self.1)
+    }
+
     fn update(&self, runtime: &Arc<Runtime>, mut params: Object) -> Option<Later> {
         let shared = self.0.upgrade()?;
         let kept = shared
@@ -278,32 +305,58 @@ impl Listener for Ear {
     }
 
     fn closed(&self, runtime: &Arc<Runtime>, error: &AcpError) {
-        if let Some(shared) = self.0.upgrade() {
-            tracing::warn!(%error, "an ACP agent's process ended");
-            shared.update(|state, out, now| {
-                if state
-                    .runtime
-                    .as_ref()
-                    .is_some_and(|live| Arc::ptr_eq(live, runtime))
-                {
-                    state.runtime = None;
-                    state.active = None;
-                    state.configured = None;
-                    state.restart = true;
-                    let fails = Shared::fails_held(state, &shared.adapter.flavor);
-                    state.cancel_requests(out, now);
-                    if fails {
-                        state.fail_held(&shared, out, now);
-                    }
-                    // After the turn, which keeps what it left idle.
-                    state.end_released(out, now, "failed");
-                    state.forget_background(out, now);
-                    if state.turn.is_none() && state.session.startup_phase.is_none() {
-                        state.report_phase(None, out, now);
-                    }
-                }
-            });
+        let Some(shared) = self.0.upgrade() else {
+            return;
+        };
+        tracing::warn!(%error, "an ACP agent's process ended");
+        // A turn that this fails has its subagents' records read first.
+        let followed = shared.adapter.flavor.follows_subagents();
+        let failing = {
+            let mut state = shared.lock();
+            let fails = followed && Shared::fails_held(&mut state, &shared.adapter.flavor);
+            let turn = state.turn.as_ref().filter(|_| fails);
+            turn.filter(|turn| turn.has_working_subagents())
+                .map(|turn| turn.id.clone())
+        };
+        let runtime = Arc::clone(runtime);
+        match failing {
+            Some(turn) => {
+                tokio::spawn(async move {
+                    shared.close_transcripts(&turn).await;
+                    shared.gone(&runtime);
+                });
+            }
+            None => shared.gone(&runtime),
         }
+    }
+}
+
+impl Shared {
+    /// The process of `runtime` is no more.
+    fn gone(self: &Arc<Self>, runtime: &Arc<Runtime>) {
+        self.update(|state, out, now| {
+            if state
+                .runtime
+                .as_ref()
+                .is_some_and(|live| Arc::ptr_eq(live, runtime))
+            {
+                state.runtime = None;
+                state.active = None;
+                state.configured = None;
+                state.restart = true;
+                let fails = Shared::fails_held(state, &self.adapter.flavor);
+                state.cancel_requests(out, now);
+                if fails {
+                    state.fail_held(self, out, now);
+                }
+                // After the turn, which keeps what it left idle.
+                state.end_released(out, now, "failed");
+                state.forget_background(out, now);
+                if state.turn.is_none() && state.session.startup_phase.is_none() {
+                    state.report_phase(None, out, now);
+                }
+            }
+        });
     }
 }
 
@@ -366,7 +419,11 @@ impl Shared {
         let result = {
             let mut state = self.lock();
             let mut out = Vec::new();
-            let result = change(&mut state, &mut out, self.adapter.host.env.now());
+            let now = self.adapter.host.env.now();
+            let result = change(&mut state, &mut out, now);
+            if self.adapter.flavor.follows_subagents() {
+                state.follow_subagents(now.epoch_millis());
+            }
             for event in out {
                 state.send(event);
             }
@@ -434,7 +491,8 @@ async fn timer(shared: Weak<Shared>, changed: Arc<Notify>, ended: CancellationTo
                 let text = state.turn.as_ref().and_then(Turn::text_due);
                 let text = text.map(|due| due.epoch_millis());
                 let other = state.next_background_due(&shared.adapter.flavor);
-                [text, other].into_iter().flatten().min()
+                let records = state.transcripts.due();
+                [text, other, records].into_iter().flatten().min()
             };
             let clock = &shared.adapter.host.env.clock;
             due.map(|due| {

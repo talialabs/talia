@@ -17,8 +17,9 @@ uses two scripts (`src/scripted.sh`) in a folder that is the whole `PATH`.
   `talia-<agent>-<8 hex>.scope` and `app-talia-agents-<12 hex>.slice` (`names::may_end`, `tests/it/names.rs`).
 - Every agent that serves a thread starts through it: Claude, Codex and OpenCode (each one process for many
   threads: `shared`, no thread), Pi, Muse, and as `acp` the agents of `talia-acp` (fx, Kiro, Antigravity, the ACP
-  registry), wrapped in `talia-acp/src/session/open.rs`. Short-lived starts are not wrapped, as upstream has
-  them: versions, models and sign-in states, and the text generation of ACP agents, Pi, Kiro and Muse.
+  registry), wrapped in `talia-acp/src/session/open.rs`. Short-lived starts are not wrapped:
+  versions, models and sign-in states, and text generation. For Pi and Muse upstream has it so too; its short
+  starts of ACP agents, Kiro's among them, are in scopes without a thread, and here have no memory limit.
 - Terminals (`terminal`, no thread) and the preview's browser (`preview-browser`), as upstream. Nothing stops a
   terminal's scope: it ends with its last process. It lies in `app-talia-agents.slice` itself, not in the slice of
   the state directory, so the clean-up at the next start cannot reach it, and no thread owns it, so a force stop

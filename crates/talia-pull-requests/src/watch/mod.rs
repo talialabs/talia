@@ -10,7 +10,7 @@ mod source;
 pub(crate) mod watcher;
 
 pub(crate) use source::{Follow, StoreThreads};
-pub use watcher::{Fingerprint, WatchHost, WatchedThreads, Watcher};
+pub use watcher::{Feeds, Fingerprint, WatchHost, WatchedThreads, Watcher};
 
 #[cfg(test)]
 mod tests;

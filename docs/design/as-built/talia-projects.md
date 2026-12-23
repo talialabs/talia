@@ -153,3 +153,9 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
 - Upstream deletes a project's threads without cascading; `thread.delete` takes
   side chats and subagents along, so a later delete in the same cascade may find
   its thread gone and skips it.
+
+## What the redesigned web app reads
+
+- `agentSessions.importWithProgress` and the capability
+  `agentSessionImportProgress`. The method is in
+  `talia_contracts::ADDED_METHODS`, without types of its own.

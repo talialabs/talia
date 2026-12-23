@@ -1,4 +1,185 @@
 {
+ "cloneNames": [
+  {
+   "repository": null,
+   "destinationPath": "/home/u/code/beacon",
+   "name": "beacon"
+  },
+  {
+   "repository": {
+    "nameWithOwner": "acme/beacon"
+   },
+   "destinationPath": "/x/y",
+   "name": "acme/beacon"
+  },
+  {
+   "repository": null,
+   "destinationPath": "/a/b//",
+   "name": "b"
+  },
+  {
+   "repository": null,
+   "destinationPath": "C:\\code\\beacon",
+   "name": "beacon"
+  },
+  {
+   "repository": null,
+   "destinationPath": "\\\\host\\share\\repo",
+   "name": "repo"
+  },
+  {
+   "repository": null,
+   "destinationPath": "/a/back\\slash",
+   "name": "back\\slash"
+  },
+  {
+   "repository": null,
+   "destinationPath": "/",
+   "name": "/"
+  }
+ ],
+ "cloneProgress": [
+  {
+   "stage": "connecting",
+   "stalled": false,
+   "percent": null,
+   "detail": null,
+   "summary": "Connecting"
+  },
+  {
+   "stage": "connecting",
+   "stalled": false,
+   "percent": 0,
+   "detail": "",
+   "summary": "Connecting · 0%"
+  },
+  {
+   "stage": "connecting",
+   "stalled": false,
+   "percent": 42,
+   "detail": "1.20 MiB | 3.00 MiB/s",
+   "summary": "Connecting · 42% · 1.20 MiB | 3.00 MiB/s"
+  },
+  {
+   "stage": "connecting",
+   "stalled": true,
+   "percent": 100,
+   "detail": "3.00 MiB/s",
+   "summary": "Connecting · 100% · Stalled"
+  },
+  {
+   "stage": "counting",
+   "stalled": false,
+   "percent": null,
+   "detail": null,
+   "summary": "Counting objects"
+  },
+  {
+   "stage": "counting",
+   "stalled": false,
+   "percent": 0,
+   "detail": "",
+   "summary": "Counting objects · 0%"
+  },
+  {
+   "stage": "counting",
+   "stalled": false,
+   "percent": 42,
+   "detail": "1.20 MiB | 3.00 MiB/s",
+   "summary": "Counting objects · 42% · 1.20 MiB | 3.00 MiB/s"
+  },
+  {
+   "stage": "counting",
+   "stalled": true,
+   "percent": 100,
+   "detail": "3.00 MiB/s",
+   "summary": "Counting objects · 100% · Stalled"
+  },
+  {
+   "stage": "receiving",
+   "stalled": false,
+   "percent": null,
+   "detail": null,
+   "summary": "Receiving objects"
+  },
+  {
+   "stage": "receiving",
+   "stalled": false,
+   "percent": 0,
+   "detail": "",
+   "summary": "Receiving objects · 0%"
+  },
+  {
+   "stage": "receiving",
+   "stalled": false,
+   "percent": 42,
+   "detail": "1.20 MiB | 3.00 MiB/s",
+   "summary": "Receiving objects · 42% · 1.20 MiB | 3.00 MiB/s"
+  },
+  {
+   "stage": "receiving",
+   "stalled": true,
+   "percent": 100,
+   "detail": "3.00 MiB/s",
+   "summary": "Receiving objects · 100% · Stalled"
+  },
+  {
+   "stage": "resolving",
+   "stalled": false,
+   "percent": null,
+   "detail": null,
+   "summary": "Resolving deltas"
+  },
+  {
+   "stage": "resolving",
+   "stalled": false,
+   "percent": 0,
+   "detail": "",
+   "summary": "Resolving deltas · 0%"
+  },
+  {
+   "stage": "resolving",
+   "stalled": false,
+   "percent": 42,
+   "detail": "1.20 MiB | 3.00 MiB/s",
+   "summary": "Resolving deltas · 42% · 1.20 MiB | 3.00 MiB/s"
+  },
+  {
+   "stage": "resolving",
+   "stalled": true,
+   "percent": 100,
+   "detail": "3.00 MiB/s",
+   "summary": "Resolving deltas · 100% · Stalled"
+  },
+  {
+   "stage": "checkout",
+   "stalled": false,
+   "percent": null,
+   "detail": null,
+   "summary": "Checking out files"
+  },
+  {
+   "stage": "checkout",
+   "stalled": false,
+   "percent": 0,
+   "detail": "",
+   "summary": "Checking out files · 0%"
+  },
+  {
+   "stage": "checkout",
+   "stalled": false,
+   "percent": 42,
+   "detail": "1.20 MiB | 3.00 MiB/s",
+   "summary": "Checking out files · 42% · 1.20 MiB | 3.00 MiB/s"
+  },
+  {
+   "stage": "checkout",
+   "stalled": true,
+   "percent": 100,
+   "detail": "3.00 MiB/s",
+   "summary": "Checking out files · 100% · Stalled"
+  }
+ ],
  "triggers": [
   {
    "text": "",
@@ -1889,6 +2070,4404 @@
    "names": [
     "cost"
    ]
+  }
+ ],
+ "scripts": [
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "everyone",
+     "name": "everyone",
+     "command": "run everyone",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "legacy",
+     "name": "legacy",
+     "command": "run legacy",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "legacy",
+     "name": "legacy",
+     "command": "run legacy",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "legacy",
+     "name": "legacy",
+     "command": "run legacy",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {},
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "legacy",
+     "name": "legacy",
+     "command": "run legacy",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": []
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": []
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": true,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {}
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": null
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": []
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  },
+  {
+   "settings": {
+    "defaultProjectScripts": [
+     {
+      "id": "everyone",
+      "name": "everyone",
+      "command": "run everyone",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+     }
+    ],
+    "projectSettingsFolded": false,
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultProjectScripts": [
+       {
+        "id": "set",
+        "name": "set",
+        "command": "run set",
+        "icon": "play",
+        "runOnWorktreeCreate": false
+       }
+      ]
+     }
+    },
+    "projectScriptOverrides": {
+     "p": [
+      {
+       "id": "legacy",
+       "name": "legacy",
+       "command": "run legacy",
+       "icon": "play",
+       "runOnWorktreeCreate": false
+      }
+     ]
+    }
+   },
+   "own": [
+    {
+     "id": "o",
+     "name": "o",
+     "command": "run o",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "shown": [
+    {
+     "id": "set",
+     "name": "set",
+     "command": "run set",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ]
+  }
+ ],
+ "projectFiles": [
+  {
+   "text": "{}",
+   "scripts": []
+  },
+  {
+   "text": "[]",
+   "scripts": null
+  },
+  {
+   "text": "",
+   "scripts": null
+  },
+  {
+   "text": "{",
+   "scripts": null
+  },
+  {
+   "text": "null",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": []}",
+   "scripts": []
+  },
+  {
+   "text": "{\"scripts\": null}",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": {}}",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"Test\", \"command\": \"cargo test\"}]}",
+   "scripts": [
+    [
+     "Test",
+     "cargo test",
+     "play"
+    ]
+   ]
+  },
+  {
+   "text": "﻿{\"scripts\": [{\"name\": \" padded \", \"command\": \"  c  \", \"icon\": \"lint\"}]}",
+   "scripts": [
+    [
+     "padded",
+     "c",
+     "lint"
+    ]
+   ]
+  },
+  {
+   "text": "{// one\n\"scripts\": [/* two */ {\"name\": \"a\", \"command\": \"echo // not a comment /* nor */\",},],}",
+   "scripts": [
+    [
+     "a",
+     "echo // not a comment /* nor */",
+     "play"
+    ]
+   ]
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"a\", \"command\": \"b\"}] /* never closed",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": [,]}",
+   "scripts": null
+  },
+  {
+   "text": "{,}",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"a\", \"command\": \"b\"},,]}",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"a,]\", \"command\": \"\\\"}\"}]}",
+   "scripts": [
+    [
+     "a,]",
+     "\"}",
+     "play"
+    ]
+   ]
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"a\"}]}",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"  \", \"command\": \"b\"}]}",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"a\", \"command\": \"\"}]}",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"a\", \"command\": \"b\", \"icon\": \"rocket\"}]}",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"a\", \"command\": \"b\", \"async\": \"no\"}]}",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"a\", \"command\": \"b\", \"previewUrl\": \"\"}]}",
+   "scripts": null
+  },
+  {
+   "text": "{\"scripts\": [{\"name\": \"a\", \"command\": \"b\", \"extra\": 1}]}",
+   "scripts": [
+    [
+     "a",
+     "b",
+     "play"
+    ]
+   ]
+  },
+  {
+   "text": "{\"extra\": true, \"scripts\": [{\"name\": \"a\", \"command\": \"b\", \"runOnSettle\": true}]}",
+   "scripts": [
+    [
+     "a",
+     "b",
+     "play"
+    ]
+   ]
+  },
+  {
+   "text": "{\"scripts\": [{\"name\":\"n0\",\"command\":\"c\"},{\"name\":\"n1\",\"command\":\"c\"},{\"name\":\"n2\",\"command\":\"c\"},{\"name\":\"n3\",\"command\":\"c\"},{\"name\":\"n4\",\"command\":\"c\"},{\"name\":\"n5\",\"command\":\"c\"},{\"name\":\"n6\",\"command\":\"c\"},{\"name\":\"n7\",\"command\":\"c\"},{\"name\":\"n8\",\"command\":\"c\"},{\"name\":\"n9\",\"command\":\"c\"},{\"name\":\"n10\",\"command\":\"c\"},{\"name\":\"n11\",\"command\":\"c\"},{\"name\":\"n12\",\"command\":\"c\"},{\"name\":\"n13\",\"command\":\"c\"},{\"name\":\"n14\",\"command\":\"c\"},{\"name\":\"n15\",\"command\":\"c\"},{\"name\":\"n16\",\"command\":\"c\"},{\"name\":\"n17\",\"command\":\"c\"},{\"name\":\"n18\",\"command\":\"c\"},{\"name\":\"n19\",\"command\":\"c\"},{\"name\":\"n20\",\"command\":\"c\"},{\"name\":\"n21\",\"command\":\"c\"},{\"name\":\"n22\",\"command\":\"c\"},{\"name\":\"n23\",\"command\":\"c\"},{\"name\":\"n24\",\"command\":\"c\"},{\"name\":\"n25\",\"command\":\"c\"},{\"name\":\"n26\",\"command\":\"c\"},{\"name\":\"n27\",\"command\":\"c\"},{\"name\":\"n28\",\"command\":\"c\"},{\"name\":\"n29\",\"command\":\"c\"},{\"name\":\"n30\",\"command\":\"c\"},{\"name\":\"n31\",\"command\":\"c\"},{\"name\":\"n32\",\"command\":\"c\"},{\"name\":\"n33\",\"command\":\"c\"},{\"name\":\"n34\",\"command\":\"c\"},{\"name\":\"n35\",\"command\":\"c\"},{\"name\":\"n36\",\"command\":\"c\"},{\"name\":\"n37\",\"command\":\"c\"},{\"name\":\"n38\",\"command\":\"c\"},{\"name\":\"n39\",\"command\":\"c\"},{\"name\":\"n40\",\"command\":\"c\"},{\"name\":\"n41\",\"command\":\"c\"},{\"name\":\"n42\",\"command\":\"c\"},{\"name\":\"n43\",\"command\":\"c\"},{\"name\":\"n44\",\"command\":\"c\"},{\"name\":\"n45\",\"command\":\"c\"},{\"name\":\"n46\",\"command\":\"c\"},{\"name\":\"n47\",\"command\":\"c\"},{\"name\":\"n48\",\"command\":\"c\"},{\"name\":\"n49\",\"command\":\"c\"},{\"name\":\"n50\",\"command\":\"c\"}]}",
+   "scripts": null
+  }
+ ],
+ "claimed": [
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": false
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": false
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": false
+   }
+  },
+  {
+   "script": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   },
+   "saved": {
+    "id": "saved",
+    "name": "saved",
+    "command": "run saved",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   },
+   "left": {
+    "id": "there",
+    "name": "there",
+    "command": "run there",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": false
+   }
+  }
+ ],
+ "menus": [
+  {
+   "scripts": [],
+   "labels": [],
+   "primary": null
+  },
+  {
+   "scripts": [
+    {
+     "id": "k0",
+     "name": "k0",
+     "command": "run k0",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "labels": [
+    "k0"
+   ],
+   "primary": "k0"
+  },
+  {
+   "scripts": [
+    {
+     "id": "k1",
+     "name": "k1",
+     "command": "run k1",
+     "icon": "play",
+     "runOnWorktreeCreate": true
+    }
+   ],
+   "labels": [
+    "k1 (setup)"
+   ],
+   "primary": "k1"
+  },
+  {
+   "scripts": [
+    {
+     "id": "k2",
+     "name": "k2",
+     "command": "run k2",
+     "icon": "play",
+     "runOnWorktreeCreate": false,
+     "runOnSettle": true
+    }
+   ],
+   "labels": [
+    "k2 (on settle)"
+   ],
+   "primary": null
+  },
+  {
+   "scripts": [
+    {
+     "id": "k3",
+     "name": "k3",
+     "command": "run k3",
+     "icon": "play",
+     "runOnWorktreeCreate": true,
+     "runOnSettle": true
+    }
+   ],
+   "labels": [
+    "k3 (setup, on settle)"
+   ],
+   "primary": null
+  },
+  {
+   "scripts": [
+    {
+     "id": "k2",
+     "name": "k2",
+     "command": "run k2",
+     "icon": "play",
+     "runOnWorktreeCreate": false,
+     "runOnSettle": true
+    },
+    {
+     "id": "k1",
+     "name": "k1",
+     "command": "run k1",
+     "icon": "play",
+     "runOnWorktreeCreate": true
+    },
+    {
+     "id": "k0",
+     "name": "k0",
+     "command": "run k0",
+     "icon": "play",
+     "runOnWorktreeCreate": false
+    }
+   ],
+   "labels": [
+    "k2 (on settle)",
+    "k1 (setup)",
+    "k0"
+   ],
+   "primary": "k0"
+  },
+  {
+   "scripts": [
+    {
+     "id": "k2",
+     "name": "k2",
+     "command": "run k2",
+     "icon": "play",
+     "runOnWorktreeCreate": false,
+     "runOnSettle": true
+    },
+    {
+     "id": "k1",
+     "name": "k1",
+     "command": "run k1",
+     "icon": "play",
+     "runOnWorktreeCreate": true
+    }
+   ],
+   "labels": [
+    "k2 (on settle)",
+    "k1 (setup)"
+   ],
+   "primary": "k1"
+  },
+  {
+   "scripts": [
+    {
+     "id": "k1",
+     "name": "k1",
+     "command": "run k1",
+     "icon": "play",
+     "runOnWorktreeCreate": true
+    },
+    {
+     "id": "k2",
+     "name": "k2",
+     "command": "run k2",
+     "icon": "play",
+     "runOnWorktreeCreate": false,
+     "runOnSettle": true
+    },
+    {
+     "id": "k3",
+     "name": "k3",
+     "command": "run k3",
+     "icon": "play",
+     "runOnWorktreeCreate": true,
+     "runOnSettle": true
+    }
+   ],
+   "labels": [
+    "k1 (setup)",
+    "k2 (on settle)",
+    "k3 (setup, on settle)"
+   ],
+   "primary": "k1"
+  }
+ ],
+ "addresses": [
+  {
+   "written": "",
+   "opened": null,
+   "refused": "empty"
+  },
+  {
+   "written": "   ",
+   "opened": null,
+   "refused": "empty"
+  },
+  {
+   "written": "localhost:5173",
+   "opened": "http://localhost:5173/",
+   "refused": null
+  },
+  {
+   "written": " http://localhost:5173 ",
+   "opened": "http://localhost:5173/",
+   "refused": null
+  },
+  {
+   "written": "LOCALHOST:3000/a?b#c",
+   "opened": "http://localhost:3000/a?b#c",
+   "refused": null
+  },
+  {
+   "written": "localhost",
+   "opened": "http://localhost/",
+   "refused": null
+  },
+  {
+   "written": "127.0.0.1:8080/x",
+   "opened": "http://127.0.0.1:8080/x",
+   "refused": null
+  },
+  {
+   "written": "0.0.0.0:8000",
+   "opened": "http://0.0.0.0:8000/",
+   "refused": null
+  },
+  {
+   "written": "[::1]:4000",
+   "opened": "http://[::1]:4000/",
+   "refused": null
+  },
+  {
+   "written": "[::]:4000",
+   "opened": "http://[::]:4000/",
+   "refused": null
+  },
+  {
+   "written": "app.localhost:3000",
+   "opened": "http://app.localhost:3000/",
+   "refused": null
+  },
+  {
+   "written": "app.localhost.",
+   "opened": "http://app.localhost./",
+   "refused": null
+  },
+  {
+   "written": "127.1:80",
+   "opened": "http://127.0.0.1/",
+   "refused": null
+  },
+  {
+   "written": "example.com",
+   "opened": "https://example.com/",
+   "refused": null
+  },
+  {
+   "written": "example.com:8443/path",
+   "opened": "https://example.com:8443/path",
+   "refused": null
+  },
+  {
+   "written": "http:example.com",
+   "opened": "http://example.com/",
+   "refused": null
+  },
+  {
+   "written": "https:/example.com",
+   "opened": "https://example.com/",
+   "refused": null
+  },
+  {
+   "written": "http://[fd00::1]:5",
+   "opened": "http://[fd00::1]:5/",
+   "refused": null
+  },
+  {
+   "written": "file:///etc/hosts",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "FILE:/etc/hosts",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "javascript:alert(1)",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "data:text/html,x",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "about:blank",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "mailto:a@b.co",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "ssh://host",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "ws://localhost:1",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "myapp://open",
+   "opened": null,
+   "refused": "unsupported-protocol"
+  },
+  {
+   "written": "std::vector",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "re:invent",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "//localhost:1",
+   "opened": "http://localhost:1/",
+   "refused": null
+  },
+  {
+   "written": "a b",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "http://",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "localhost:99999",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "host:80",
+   "opened": "https://host:80/",
+   "refused": null
+  },
+  {
+   "written": "192.168.1.4:3000",
+   "opened": "https://192.168.1.4:3000/",
+   "refused": null
+  },
+  {
+   "written": "https://user:pw@example.com/a",
+   "opened": "https://user:pw@example.com/a",
+   "refused": null
+  },
+  {
+   "written": "HTTP://EXAMPLE.COM/A",
+   "opened": "http://example.com/A",
+   "refused": null
+  },
+  {
+   "written": "xn--nxasmq6b.example",
+   "opened": "https://xn--nxasmq6b.example/",
+   "refused": null
+  },
+  {
+   "written": "bücher.example:80",
+   "opened": "https://xn--bcher-kva.example:80/",
+   "refused": null
+  },
+  {
+   "written": "localhost.:5",
+   "opened": "http://localhost.:5/",
+   "refused": null
+  },
+  {
+   "written": "::1",
+   "opened": null,
+   "refused": "parse"
+  },
+  {
+   "written": "5173",
+   "opened": "https://0.0.20.53/",
+   "refused": null
+  }
+ ],
+ "hosts": [
+  {
+   "host": "localhost",
+   "private": true
+  },
+  {
+   "host": "LocalHost.",
+   "private": true
+  },
+  {
+   "host": "127.0.0.1",
+   "private": true
+  },
+  {
+   "host": "127.9.9.9",
+   "private": true
+  },
+  {
+   "host": "10.0.0.1",
+   "private": true
+  },
+  {
+   "host": "100.64.0.1",
+   "private": true
+  },
+  {
+   "host": "100.128.0.1",
+   "private": false
+  },
+  {
+   "host": "172.16.0.1",
+   "private": true
+  },
+  {
+   "host": "172.32.0.1",
+   "private": false
+  },
+  {
+   "host": "192.168.0.9",
+   "private": true
+  },
+  {
+   "host": "169.254.1.1",
+   "private": true
+  },
+  {
+   "host": "198.18.0.1",
+   "private": true
+  },
+  {
+   "host": "8.8.8.8",
+   "private": false
+  },
+  {
+   "host": "0.0.0.0",
+   "private": true
+  },
+  {
+   "host": "::",
+   "private": true
+  },
+  {
+   "host": "::1",
+   "private": true
+  },
+  {
+   "host": "[::1]",
+   "private": true
+  },
+  {
+   "host": "fd00::1",
+   "private": true
+  },
+  {
+   "host": "fe80::1",
+   "private": true
+  },
+  {
+   "host": "2001:db8::1",
+   "private": false
+  },
+  {
+   "host": "::ffff:10.0.0.1",
+   "private": true
+  },
+  {
+   "host": "::ffff:8.8.8.8",
+   "private": false
+  },
+  {
+   "host": "box",
+   "private": true
+  },
+  {
+   "host": "box.local",
+   "private": true
+  },
+  {
+   "host": "home.arpa",
+   "private": true
+  },
+  {
+   "host": "nas.home.arpa",
+   "private": true
+  },
+  {
+   "host": "box.tail.ts.net",
+   "private": true
+  },
+  {
+   "host": "example.com",
+   "private": false
+  },
+  {
+   "host": "app.localhost",
+   "private": true
+  }
+ ],
+ "served": [
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "icon": "test",
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "test",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "icon": "build",
+    "previewUrl": "http://localhost:5173",
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "build",
+    "runOnWorktreeCreate": false,
+    "previewUrl": "http://localhost:5173",
+    "autoOpenPreview": false
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "icon": "debug",
+    "previewUrl": "localhost:3000",
+    "autoOpenPreview": true
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "debug",
+    "runOnWorktreeCreate": false,
+    "previewUrl": "localhost:3000",
+    "autoOpenPreview": true
+   }
+  }
+ ],
+ "built": [
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": true,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": false,
+    "runOnSettle": true,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": true,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": true,
+    "runOnSettle": false,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": true,
+    "runOnSettle": true,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "waitForSetup": true,
+    "runOnSettle": true,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": false,
+    "runOnSettle": true,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": false,
+    "runOnSettle": false,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": false,
+    "runOnSettle": true,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": false,
+    "runOnSettle": true,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "runOnSettle": true,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": true,
+    "runOnSettle": false,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "async": false
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": true,
+    "runOnSettle": false,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "async": false,
+    "stopOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": true,
+    "runOnSettle": true,
+    "stopOnSettle": false,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "async": false,
+    "runOnSettle": true
+   }
+  },
+  {
+   "input": {
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "waitForSetup": true,
+    "runOnSettle": true,
+    "stopOnSettle": true,
+    "previewUrl": null,
+    "autoOpenPreview": false
+   },
+   "script": {
+    "id": "i",
+    "name": "n",
+    "command": "c",
+    "icon": "play",
+    "runOnWorktreeCreate": true,
+    "async": false,
+    "runOnSettle": true,
+    "stopOnSettle": true
+   }
   }
  ]
 }

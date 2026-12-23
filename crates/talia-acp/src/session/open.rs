@@ -74,6 +74,7 @@ pub(super) async fn open(
         open: false,
         runtime: None,
         restart: false,
+        launched: 0,
         active: None,
         loading: None,
         unprompted: None,
@@ -83,6 +84,7 @@ pub(super) async fn open(
         policy: policy_of(&input.runtime_policy),
         turn: None,
         background: Default::default(),
+        transcripts: Default::default(),
         carried: Vec::new(),
         turn_over: CancellationToken::new(),
         usage: HashMap::new(),
@@ -102,6 +104,7 @@ pub(super) async fn open(
         state: Mutex::new(state),
         transitions: tokio::sync::Mutex::new(()),
         looking: tokio::sync::Mutex::new(()),
+        draining: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
         rewrite: Mutex::new(None),
         ended: CancellationToken::new(),
@@ -220,6 +223,7 @@ impl Shared {
         }
         let (mcp_servers, bridges) = self.mcp_servers(session, program).await?;
         let workspace = self.input.runtime_policy.workspace.as_ref();
+        let own = start.command.clone();
         let launched = host.scopes.wrap(talia_agent_scope::Launch {
             command: &start.command.program,
             args: &start.command.args,
@@ -249,14 +253,20 @@ impl Shared {
                 .map(|it| it.extra_roots.clone())
                 .unwrap_or_default(),
         };
-        let ear = Arc::new(Ear(Arc::downgrade(self)));
+        let ear = Arc::new(Ear(Arc::downgrade(self), own));
         let clock = Arc::clone(&host.env.clock);
         *self.rewrite.lock().unwrap_or_else(PoisonError::into_inner) = flavor.rewrite();
+        let startup = flavor.startup(&launch.command);
+        // Before the process is there: what it starts is its own.
+        let launched = clock.now_millis();
         let runtime = Runtime::start(&spawner, launch, clock, ear).await?;
         if !flavor.accepts_http_mcp() {
             runtime.require_advertised_http_mcp();
         }
         runtime.bridge_mcp(bridges, flavor.mcp_over_http());
+        if let Some(startup) = startup {
+            runtime.hold_first_prompt(startup);
+        }
         {
             let mut state = self.lock();
             // Looked at under the lock `end` cancels under: it either finds
@@ -264,6 +274,7 @@ impl Shared {
             if !self.ended.is_cancelled() {
                 state.runtime = Some(runtime);
                 state.restart = false;
+                state.launched = launched;
                 state.active = None;
                 state.unprompted = None;
                 state.configured = None;

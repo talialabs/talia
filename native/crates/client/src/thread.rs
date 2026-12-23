@@ -1,19 +1,30 @@
 //! One thread: upstream's `state/orchestrationV2Projection.ts`, reduced to what is drawn.
 
+pub mod agent;
+
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::Value;
 
+use self::agent::Agent;
+use crate::background::{self, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
+use crate::forks;
+use crate::forks::lineage;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
+use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
 use crate::time::{Millis, optional};
+use crate::turns::banners::{self, Interrupt, RunStop};
+use crate::turns::compact;
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
     RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
+use crate::workflows::tool::Workflow;
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
 #[derive(Clone, Debug)]
@@ -31,8 +42,18 @@ pub struct ThreadView {
     pub queued: Arc<[Queued]>,
     /// How full the agent's context is, once it has said.
     pub context: Option<ContextUsage>,
+    /// The workflows the agent runs itself, in the order they started.
+    pub workflows: Arc<[Arc<Workflow>]>,
     /// What the turns changed.
     pub turns: Arc<[changes::Turn]>,
+    /// What editing an earlier message looks at.
+    pub rewind: Arc<Facts>,
+    /// What can still run after its turn. [`Work::derive`] makes the list of it.
+    pub work: Arc<Work>,
+    /// What a fork from an answer needs to know beside it. See [`crate::forks::point`].
+    pub origins: Arc<forks::Origins>,
+    /// The Stop the provider has not finished yet.
+    pub stop: Option<RunStop>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +61,8 @@ pub struct Queued {
     pub run: String,
     pub text: String,
     pub attachments: usize,
+    /// A guest's message the owner can take away, not rewrite.
+    pub editable: bool,
 }
 
 /// The turns before those that are loaded.
@@ -86,6 +109,8 @@ pub struct Item {
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
     pub kind: Kind,
+    /// Of a user's or the agent's message.
+    pub message: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -114,6 +139,8 @@ pub enum Kind {
         streaming: bool,
     },
     Tool(Tool),
+    /// A subagent the agent started.
+    Agent(Box<Agent>),
     Approval(Approval),
     Question(Asked),
     Todo(Vec<(String, Status)>),
@@ -121,6 +148,24 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    /// Something this client has no screen for: a card, or a kind it does not know. The agent may
+    /// wait for it while the item runs.
+    Unshown,
+    Wake(Wake),
+    /// The context was compacted, or could not be.
+    Compaction {
+        /// What stands on its line.
+        words: String,
+        /// The provider's reason, when it failed and gave one.
+        failure: Option<String>,
+        /// It is under way: the working line says so, and no line of its own shows yet.
+        running: bool,
+    },
+    /// Where a fork was made: the other thread, and whether this one comes from it.
+    Fork {
+        thread: String,
+        from: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -150,7 +195,6 @@ pub enum ToolKind {
     Edit,
     Search,
     Web,
-    Agent,
     Other,
 }
 
@@ -221,7 +265,7 @@ impl Status {
     }
 }
 
-/// None for items that have no row: checkpoints, and what this client does not know.
+/// None for items that have no row, all of which ask the user nothing.
 fn kind(item: &mut TurnItem) -> Option<Kind> {
     let text = |field: &mut Option<String>| field.take().unwrap_or_default();
     let streaming = item.streaming;
@@ -297,17 +341,23 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             None,
             None,
         ),
-        "subagent" => {
-            let subject = item.title.take().or_else(|| item.prompt.take());
-            tool(
-                ToolKind::Agent,
-                "Subagent",
-                subject.unwrap_or_default(),
-                cut(text(&mut item.result)),
-                None,
-                None,
-            )
-        }
+        "subagent" => Some(Kind::Agent(Box::new(Agent {
+            id: text(&mut item.subagent_id),
+            thread: item.child_thread_id.take(),
+            title: agent::title(
+                item.title
+                    .as_deref()
+                    .filter(|one| !one.is_empty())
+                    .unwrap_or("Subagent"),
+            ),
+            result: agent::head(&text(&mut item.result)),
+            progress: agent::head(&text(&mut item.progress)),
+            instance: text(&mut item.provider_instance_id),
+            driver: text(&mut item.driver),
+            model: String::new(),
+            turn: item.provider_turn_id.clone(),
+            state: agent::State::read(&item.status),
+        }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
             Some(Kind::Tool(Tool {
@@ -337,13 +387,45 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             ))
         }
         "run_interrupt_result" => Some(Kind::Stopped(text(&mut item.message))),
-        "error" => Some(Kind::Error(
-            item.failure
-                .take()
-                .map_or_else(String::new, |it| it.message),
-        )),
+        "error" => {
+            let said = item.failure.get("message").and_then(Value::as_str);
+            Some(Kind::Error(said.unwrap_or_default().to_owned()))
+        }
         "system_notice" => Some(Kind::Notice(text(&mut item.message))),
-        "compaction" => Some(Kind::Notice("The context was compacted.".to_owned())),
+        // Upstream's `V2LifecycleRow`: a turn of another thread began this one, or else this is
+        // the thread a fork of the agent's conversation went to.
+        "fork" => {
+            let source = item.source.take()?;
+            let from = source.kind == "run";
+            let other = if from {
+                Some(source.thread_id)
+            } else {
+                item.target_thread_id.take()
+            };
+            Some(Kind::Fork {
+                thread: other?,
+                from,
+            })
+        }
+        "compaction" => {
+            let summary = item.summary.take().map(|words| words.trim().to_owned());
+            let failed = item.status == "failed";
+            Some(Kind::Compaction {
+                words: compact::words(
+                    &item.status,
+                    item.before_token_count,
+                    item.after_token_count,
+                ),
+                failure: summary.filter(|words| failed && !words.is_empty()),
+                running: compact::is_active(&item.status),
+            })
+        }
+        "notification" => Some(Kind::Wake(Wake::of(
+            item.source.as_ref().map_or("", |source| &source.work),
+            item.outcome.as_str().unwrap_or_default(),
+            item.summary.as_deref().unwrap_or_default(),
+            item.detail.as_str(),
+        ))),
         "approval_request" => Some(Kind::Approval(Approval {
             request: text(&mut item.request_id),
             what: text(&mut item.request_kind),
@@ -364,7 +446,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 waiting: Waiting::default(),
             }))
         }
-        _ => None,
+        "checkpoint" | "run_interrupt_request" | "handoff" | "thread_created" => None,
+        // A card it has no screen for yet, or a kind that is newer than it.
+        _ => Some(Kind::Unshown),
     }
 }
 
@@ -374,8 +458,12 @@ struct Entry {
     ordinal: i64,
     /// False for a row that a fork has from its source.
     local: bool,
+    /// The thread such a row is of.
+    source: Option<String>,
     wire: Wire,
     item: Option<Arc<Item>>,
+    /// Of an item that can go on after its turn.
+    piece: Option<Arc<Piece>>,
 }
 
 /// What upstream's rules of visibility look at.
@@ -387,10 +475,17 @@ struct Wire {
     run: Option<String>,
     node: Option<String>,
     queued: bool,
+    /// The message began its turn.
+    starts: bool,
+    /// The agent's thread that wrote it.
+    agent: Option<String>,
     /// The provider's own item, which an approval and its file changes share.
     native: Option<Native>,
     /// What a file change changes.
     files: Vec<File>,
+    /// Of a request to stop: when it was asked, and whether it went unanswered.
+    asked: Option<Millis>,
+    unresponsive: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -443,20 +538,34 @@ fn files(item: &TurnItem) -> Vec<File> {
 impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
+        let piece = Piece::of(&item).map(Arc::new);
         let kind = kind(&mut item);
+        let message = item.message_id.take();
+        let interrupt = item.kind == "run_interrupt_request";
+        let asked = item.started_at.as_ref().or(item.updated_at.as_ref());
         let wire = Wire {
+            asked: asked
+                .filter(|_| interrupt)
+                .and_then(|at| crate::time::millis(at)),
+            unresponsive: interrupt && item.unresponsive_at.is_some(),
             id: item.id.clone(),
             kind: item.kind,
             status: item.status,
             run: item.run_id,
             node: item.node_id,
             queued: item.input_intent.as_deref() == Some("queued_turn"),
+            starts: matches!(
+                item.input_intent.as_deref(),
+                Some("turn_start" | "queued_turn")
+            ),
+            agent: item.provider_thread_id,
             native,
             files,
         };
         Self {
             ordinal: item.ordinal,
             local,
+            source: None,
             item: kind.map(|kind| {
                 Arc::new(Item {
                     id: item.id,
@@ -465,9 +574,11 @@ impl Entry {
                     started: optional(item.started_at.as_ref()),
                     completed: optional(item.completed_at.as_ref()),
                     kind,
+                    message,
                 })
             }),
             wire,
+            piece,
         }
     }
 }
@@ -486,18 +597,39 @@ pub(crate) struct Fetchable {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gap(pub String);
 
+/// What the queue needs of a message.
+struct Said {
+    text: String,
+    attachments: usize,
+    editable: bool,
+}
+
 pub struct ThreadFold {
     id: String,
+    /// What is here came from the copy on this computer.
+    copied: bool,
     sequence: Option<i64>,
     entries: Vec<Entry>,
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
     agents: Vec<ProviderThread>,
+    active_agent: Option<String>,
+    sessions: Vec<forks::Session>,
+    transfers: Vec<lineage::Transfer>,
     turns: Vec<ProviderTurn>,
     checkpoints: Vec<Checkpoint>,
+    record: ThreadRecord,
+    scopes: Vec<Scope>,
+    /// What a rewind looks at, until something of it changes.
+    facts: OnceCell<Arc<Facts>>,
     requests: HashMap<String, RuntimeRequest>,
+    workflows: Vec<Arc<Workflow>>,
+    subagents: HashMap<String, agent::Record>,
     /// The user's messages: their text and how many pictures, by id.
-    said: HashMap<String, (String, usize)>,
+    /// The user's messages, without what tasks and watches send by themselves.
+    said: HashMap<String, Said>,
+    /// What woke the agent with a command's last output, by turn and the server's line.
+    tails: HashMap<(String, String), String>,
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
@@ -508,15 +640,25 @@ impl ThreadFold {
     pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
+            copied: false,
             sequence: None,
             entries: Vec::new(),
             runs: Vec::new(),
             said: HashMap::new(),
+            tails: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
+            active_agent: None,
+            sessions: Vec::new(),
+            transfers: Vec::new(),
             turns: Vec::new(),
             checkpoints: Vec::new(),
+            record: ThreadRecord::default(),
+            scopes: Vec::new(),
+            facts: OnceCell::new(),
             requests: HashMap::new(),
+            workflows: Vec::new(),
+            subagents: HashMap::new(),
             cursor: None,
             older: Older::None,
             problem: None,
@@ -550,9 +692,33 @@ impl ThreadFold {
         })
     }
 
+    /// Nothing is known of it yet.
+    pub(crate) fn is_untouched(&self) -> bool {
+        self.sequence.is_none() && self.entries.is_empty() && self.problem.is_none()
+    }
+
+    /// No turn is being started or run (`shouldPersistThread`).
+    pub(crate) fn is_settled(&self) -> bool {
+        { self.runs.iter() }
+            .all(|run| !matches!(run.status.as_str(), "preparing" | "starting" | "running"))
+    }
+
     /// The next stream starts with a snapshot.
     pub fn forget_place(&mut self) {
         self.sequence = None;
+    }
+
+    /// After a kept thread was put in: it is shown, and the next subscription asks for all of it.
+    pub(crate) fn set_copied(&mut self) {
+        self.copied = true;
+        self.forget_place();
+    }
+
+    /// Empties a fold that holds the copy, where the server does not send the thread.
+    pub(crate) fn drop_copy(&mut self) {
+        if self.copied {
+            *self = Self::new(std::mem::take(&mut self.id));
+        }
     }
 
     pub fn set_problem(&mut self, problem: String) {
@@ -564,6 +730,10 @@ impl ThreadFold {
     /// # Errors
     /// [`Gap`] when the thread has to be read anew.
     pub fn apply(&mut self, item: ThreadItem) -> Result<bool, Gap> {
+        // Text that comes in changes nothing that a rewind looks at.
+        if !matches!(item, ThreadItem::TextDelta(_)) {
+            self.facts.take();
+        }
         match item {
             ThreadItem::Snapshot(snapshot) => {
                 self.restore(*snapshot);
@@ -601,16 +771,31 @@ impl ThreadFold {
             has_more_history,
         } = snapshot;
         self.sequence = Some(snapshot_sequence);
+        self.copied = false;
         self.problem = None;
         self.runs = projection.runs;
         self.said.clear();
+        self.tails.clear();
         for message in projection.messages {
             self.hear(message);
         }
         self.attempts = projection.attempts;
         self.agents = projection.provider_threads;
+        self.active_agent = projection.thread.active_provider_thread_id.clone();
+        self.sessions = projection.provider_sessions;
+        self.transfers = projection.context_transfers;
         self.turns = projection.provider_turns;
+        self.workflows = (projection.subagents.iter())
+            .filter_map(Workflow::read)
+            .map(Arc::new)
+            .collect();
         self.checkpoints = projection.checkpoints;
+        self.record = projection.thread;
+        self.scopes = projection.checkpoint_scopes;
+        self.subagents.clear();
+        let records = (projection.subagents.iter())
+            .filter_map(|value| agent::Record::deserialize(value).ok());
+        self.note(records.collect());
         self.requests = projection
             .runtime_requests
             .into_iter()
@@ -636,7 +821,14 @@ impl ThreadFold {
         self.join();
     }
 
-    /// Puts into each approval and question where its request stands.
+    fn note(&mut self, records: Vec<agent::Record>) {
+        let records = records.into_iter();
+        self.subagents
+            .extend(records.map(|record| (record.id.clone(), record)));
+    }
+
+    /// Puts into each approval and question where its request stands, and into each subagent's
+    /// row what its record says.
     fn join(&mut self) {
         for index in 0..self.entries.len() {
             let Some(item) = &self.entries[index].item else {
@@ -660,6 +852,11 @@ impl ThreadFold {
                         })
                     })
                 }
+                Kind::Agent(agent) => self.subagents.get(&agent.id).and_then(|record| {
+                    let mut new = agent.clone();
+                    new.told(record);
+                    (new != *agent).then_some(Kind::Agent(new))
+                }),
                 _ => None,
             };
             if let (Some(kind), Some(item)) = (kind, &mut self.entries[index].item) {
@@ -723,7 +920,7 @@ impl ThreadFold {
                 let item = read::<TurnItem>(payload)?;
                 let joins = matches!(
                     item.kind.as_str(),
-                    "approval_request" | "user_input_request" | "file_change"
+                    "approval_request" | "user_input_request" | "file_change" | "subagent"
                 );
                 let known = self
                     .entries
@@ -749,6 +946,20 @@ impl ThreadFold {
                 }
                 Ok(true)
             }
+            "subagent.updated" => {
+                // Read twice: a row's record, and the workflow where it is one.
+                let workflow = Workflow::read(&payload).map(Arc::new);
+                let record = read::<agent::Record>(payload)?;
+                self.note(vec![record]);
+                self.join();
+                if let Some(workflow) = workflow {
+                    match self.workflows.iter_mut().find(|old| old.id == workflow.id) {
+                        Some(old) => *old = workflow,
+                        None => self.workflows.push(workflow),
+                    }
+                }
+                Ok(true)
+            }
             "runtime-request.updated" => {
                 let request = read::<RuntimeRequest>(payload)?;
                 self.requests.insert(request.id.clone(), request);
@@ -768,11 +979,57 @@ impl ThreadFold {
                 self.hear(message);
                 Ok(true)
             }
+            // Each carries the whole record.
+            "thread.created"
+            | "thread.metadata-updated"
+            | "thread.runtime-mode-updated"
+            | "thread.interaction-mode-updated"
+            | "thread.model-selection-updated"
+            | "thread.provider-switched" => {
+                self.record = read::<ThreadRecord>(payload)?;
+                self.active_agent = self.record.active_provider_thread_id.clone();
+                Ok(true)
+            }
+            "checkpoint-scope.created" => {
+                let scope = read::<Scope>(payload)?;
+                match self.scopes.iter().position(|old| old.id == scope.id) {
+                    Some(index) => self.scopes[index] = scope,
+                    None => self.scopes.push(scope),
+                }
+                Ok(true)
+            }
             "provider-thread.updated" => {
                 let agent = read::<ProviderThread>(payload)?;
+                // A conversation of this thread's own becomes the one it goes on with; one that a
+                // queued message only holds a place for does not.
+                let held = agent.status.as_deref() == Some("not_loaded")
+                    && agent.first_run_ordinal.is_none()
+                    && agent.native_thread_ref.is_none()
+                    && agent.provider_session_id.is_none();
+                if agent.app_thread_id.as_ref() == Some(&self.id) && !held {
+                    self.record.active_provider_thread_id = Some(agent.id.clone());
+                }
                 match self.agents.iter().position(|old| old.id == agent.id) {
                     Some(index) => self.agents[index] = agent,
                     None => self.agents.push(agent),
+                }
+                Ok(true)
+            }
+            "provider-session.attached" | "provider-session.updated" => {
+                self.learn(read::<forks::Session>(payload)?);
+                Ok(true)
+            }
+            "provider-session.detached" => {
+                let id = payload["providerSessionId"].as_str().unwrap_or_default();
+                let known = self.sessions.len();
+                self.sessions.retain(|session| session.id != id);
+                Ok(self.sessions.len() != known)
+            }
+            "context-transfer.created" | "context-transfer.updated" => {
+                let transfer = read::<lineage::Transfer>(payload)?;
+                match self.transfers.iter().position(|old| old.id == transfer.id) {
+                    Some(index) => self.transfers[index] = transfer,
+                    None => self.transfers.push(transfer),
                 }
                 Ok(true)
             }
@@ -801,7 +1058,17 @@ impl ThreadFold {
                 }
                 Ok(true)
             }
-            _ => Ok(false),
+            _ => {
+                // An event of the thread itself can move it to another agent.
+                let agent = payload.get("activeProviderThreadId");
+                match agent.filter(|_| kind.starts_with("thread.")) {
+                    Some(agent) => {
+                        self.active_agent = agent.as_str().map(str::to_owned);
+                        Ok(true)
+                    }
+                    None => Ok(false),
+                }
+            }
         }
     }
 
@@ -881,6 +1148,8 @@ impl ThreadFold {
         older.retain(|new| !self.entries.iter().any(|old| old.wire.id == new.wire.id));
         older.append(&mut self.entries);
         self.entries = older;
+        self.facts.take();
+        self.note(page.subagents);
         self.cursor = page.next_cursor.filter(|_| page.has_more_history);
         self.older = if self.cursor.is_some() {
             Older::More
@@ -944,21 +1213,97 @@ impl ThreadFold {
     fn queued(&self, starting: Option<&str>) -> Arc<[Queued]> {
         let waiting = { self.runs.iter() }
             .filter(|run| run.status == "queued" && starting != Some(run.id.as_str()));
-        let listed = waiting.filter_map(|run| {
-            let id = run.user_message_id.as_ref()?;
-            let (text, attachments) = self.said.get(id)?;
+        let mut waiting: Vec<&Run> = waiting.collect();
+        waiting.sort_by_key(|run| (run.queue_position.unwrap_or(run.ordinal), run.ordinal));
+        let listed = waiting.into_iter().filter_map(|run| {
+            let said = self.said.get(run.user_message_id.as_ref()?)?;
             Some(Queued {
                 run: run.id.clone(),
-                text: text.clone(),
-                attachments: *attachments,
+                text: said.text.clone(),
+                attachments: said.attachments,
+                editable: said.editable,
             })
         });
         listed.collect()
     }
 
+    fn learn(&mut self, session: forks::Session) {
+        match self.sessions.iter().position(|old| old.id == session.id) {
+            Some(index) => self.sessions[index] = session,
+            None => self.sessions.push(session),
+        }
+    }
+
+    fn lineage_sessions(&self) -> lineage::Sessions {
+        let at_work = self.runs.iter().rfind(|run| {
+            matches!(
+                run.status.as_str(),
+                "preparing" | "starting" | "running" | "waiting"
+            )
+        });
+        lineage::Sessions {
+            at_work: at_work.and_then(|run| run.provider_thread_id.clone()),
+            agents: { self.agents.iter() }
+                .map(|agent| {
+                    let session = agent.provider_session_id.clone();
+                    (agent.id.clone(), agent.app_thread_id.clone(), session)
+                })
+                .collect(),
+            sessions: { self.sessions.iter() }
+                .map(|session| (session.id.clone(), session.status.clone()))
+                .collect(),
+        }
+    }
+
+    /// Of an answer whose session is not known, the server decides.
+    fn origins(&self) -> forks::Origins {
+        let mut origins = forks::Origins {
+            transfers: self.transfers.clone(),
+            merge_run: lineage::merge_run(&self.runs).map(str::to_owned),
+            sessions: self.lineage_sessions(),
+            ..forks::Origins::default()
+        };
+        for entry in &self.entries {
+            if entry.wire.kind != "assistant_message" {
+                continue;
+            }
+            if !entry.local {
+                if let Some(source) = &entry.source {
+                    origins
+                        .inherited
+                        .insert(entry.wire.id.clone(), source.clone());
+                }
+                continue;
+            }
+            let session = entry.wire.agent.as_ref().and_then(|agent| {
+                let agent = self.agents.iter().find(|known| known.id == *agent)?;
+                agent.provider_session_id.as_ref()
+            });
+            let session = session.and_then(|id| self.sessions.iter().find(|one| one.id == *id));
+            let capabilities = session.and_then(|session| session.capabilities.as_ref());
+            if capabilities.is_some_and(|capabilities| !capabilities.can_fork()) {
+                origins.unforkable.insert(entry.wire.id.clone());
+            }
+        }
+        origins
+    }
+
     fn hear(&mut self, message: Sent) {
-        if message.role == "user" {
-            let said = (message.text, message.attachments.len());
+        // `wakeMessageBody`: only a command's message is shown, and only with its output.
+        if let (Some(run), Some(summary)) =
+            (&message.run_id, message.notification["summary"].as_str())
+            && message.text.contains("\nOutput tail:\n")
+        {
+            let body = message.text.trim().to_owned();
+            self.tails.insert((run.clone(), summary.to_owned()), body);
+        }
+        let by_itself = !message.delegated_completion.is_null() || !message.notification.is_null();
+        if message.role == "user" && !by_itself {
+            let said = Said {
+                editable: message.context["guest"].is_null(),
+                text: message.text,
+                attachments: message.attachments.len(),
+            };
             self.said.insert(message.id, said);
         }
     }
@@ -968,7 +1313,8 @@ impl ThreadFold {
         let starting = self.starting();
         let items = self.entries.iter().filter_map(|entry| {
             let item = entry.item.as_ref()?;
-            self.is_visible(entry, starting).then(|| Arc::clone(item))
+            self.is_visible(entry, starting)
+                .then(|| self.with_tail(item))
         });
         ThreadView {
             id: self.id.clone(),
@@ -979,7 +1325,105 @@ impl ThreadFold {
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),
             context: self.context(),
+            workflows: self.workflows.clone().into(),
             turns: changes::turns(&self.checkpoints).into(),
+            rewind: Arc::clone(self.facts.get_or_init(|| Arc::new(self.rewind_facts()))),
+            work: Arc::new(self.work()),
+            origins: Arc::new(self.origins()),
+            stop: self.run_stop(),
+        }
+    }
+
+    fn rewind_facts(&self) -> Facts {
+        let mut facts = Facts {
+            thread: self.record.clone(),
+            scopes: self.scopes.clone(),
+            marks: self.checkpoints.iter().map(Mark::of).collect(),
+            agents: self.agents.clone(),
+            turns: self.turns.clone(),
+            attempts: self.attempts.clone(),
+            runs: self.runs.clone(),
+            ..Facts::default()
+        };
+        let starting = self.starting();
+        facts.starting = starting.is_some();
+        facts.sequence = self.sequence.unwrap_or_default();
+        let said = { self.entries.iter() }
+            .filter(|entry| entry.local && self.is_visible(entry, starting))
+            .filter_map(|entry| {
+                // A turn that a notification woke has no message of the user, and counts as one
+                // all the same. A reply that was taken back does not.
+                let by_user = match entry.item.as_ref().map(|item| &item.kind) {
+                    Some(Kind::User { .. }) => true,
+                    Some(Kind::Assistant { text, .. })
+                        if !(text.is_empty() && entry.wire.status == "cancelled") =>
+                    {
+                        false
+                    }
+                    _ if entry.wire.kind == "notification" => false,
+                    _ => return None,
+                };
+                Some(rewind::Said {
+                    item: &entry.wire.id,
+                    run: entry.wire.run.as_deref()?,
+                    by_user,
+                    starts: entry.wire.starts,
+                })
+            });
+        let said: Vec<rewind::Said> = said.collect();
+        facts.targets = rewind::targets(&facts, &said, self.cursor.is_some());
+        facts
+    }
+
+    /// An ended command's row opens to the output it was told with.
+    fn with_tail(&self, item: &Arc<Item>) -> Arc<Item> {
+        if let (Kind::Wake(wake), Some(run)) = (&item.kind, &item.run)
+            && wake.source == "command"
+            && let Some(body) = self.tails.get(&(run.clone(), wake.summary.clone()))
+        {
+            let mut item = Item::clone(item);
+            item.kind = Kind::Wake(Wake {
+                body: body.clone(),
+                ..wake.clone()
+            });
+            return Arc::new(item);
+        }
+        Arc::clone(item)
+    }
+
+    fn run_stop(&self) -> Option<RunStop> {
+        let items = self.entries.iter().filter(|entry| entry.local);
+        banners::run_stop(
+            &self.runs,
+            items.map(|entry| Interrupt {
+                kind: &entry.wire.kind,
+                status: &entry.wire.status,
+                run: entry.wire.run.as_deref(),
+                asked: entry.wire.asked,
+                unresponsive: entry.wire.unresponsive,
+            }),
+        )
+    }
+
+    fn work(&self) -> Work {
+        let agents = self.agents.iter().filter_map(|agent| {
+            let tasks = background::roster(&agent.pending_background_tasks);
+            (!tasks.is_empty()).then(|| (agent.id.clone(), tasks))
+        });
+        Work {
+            pieces: { self.entries.iter() }
+                .filter(|entry| entry.local)
+                .filter_map(|entry| entry.piece.clone())
+                .collect(),
+            agents: agents.collect(),
+            active_agent: self.active_agent.clone(),
+            runs: { self.runs.iter() }
+                .map(|run| RunState {
+                    id: run.id.clone(),
+                    ordinal: run.ordinal,
+                    status: run.status.clone(),
+                })
+                .collect(),
         }
     }
 
@@ -1001,7 +1445,9 @@ impl ThreadFold {
 
 fn visible(row: VisibleItem) -> Entry {
     let local = row.visibility == "local";
-    Entry::new(row.item, local)
+    let mut entry = Entry::new(row.item, local);
+    entry.source = row.source_thread_id.filter(|_| !local);
+    entry
 }
 
 fn run_status(run: &Run) -> RunStatus {

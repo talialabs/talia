@@ -1,6 +1,7 @@
 //! How far the folder of the open thread is, while a new worktree is made and set up
 //! (`useWorktreeSetup`).
 
+use crate::app::notices::Notice;
 use std::collections::HashSet;
 
 use talia_native_client::shell::ThreadState;
@@ -140,7 +141,7 @@ impl Main {
         let call = Call::change("vcs.cancelWorktreeSetup", start::cancel_setup(&thread));
         self.call(call, |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(refusal.text);
+                main.notify(Notice::error(refusal.text));
             }
         });
     }

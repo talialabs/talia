@@ -58,13 +58,30 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 
 `native/looks/looks` draws the redesigned web app and this one from the same server and invented threads, lists what differs and writes pages (see `native/looks/README.md`). `native/looks/numbers.json` holds, per scene, the share of differing pixels outside text and the number of texts more than 1 point off; a run that makes one worse fails. The web app is right wherever they differ. What still differs:
 
-- The sidebar has no folder or new-thread button and none of the pages at its bottom (settings, pull requests, usage). Its search looks in titles and project names, not in messages.
+- The sidebar has no folder or new-thread button and none of the pages at its bottom (settings, pull requests, usage). Its search also finds words in messages, but matches titles by whole words (the web matches loosely), keeps no list of recent searches and does not mark the words inside the opened thread; the row it leads to is tinted.
 - The details panel has no Limits and cannot compact the context. A project action can be added and run, not edited or removed; actions that come from the server's settings or a `t3.json` are not listed, and the terminal of a run shows its output under the row and takes no typing.
-- A code block has a copy button but no wrap switch (it always wraps) and no sign of its language. A table's button copies Markdown and offers no other form, and under an answer there are only copy and the time, without fork, reply and read aloud. A link has no sign of where it leads.
+- The wrap switch is one block's and is forgotten with the app, as in the web app; the file view does not follow "Word wrap". Of the sites a link leads to only GitHub has its mark, and a link to a file has no chip. Under an answer there is no reply and no read aloud.
+- "Lineage" in the card has the parent, forks and context transfers, "Merge back" and "Disconnect agent session". It has no subagent rows or side chats, leaves out archived forks, and is folded only until the app closes. There is no `/fork` command.
 - No "Run failed" strip. Tool calls are not grouped.
 - The message field sends, steers, queues, takes pictures and chooses model, effort and access; the branch is switched in the details card, and under the field while the card is away. A picture has a name and no thumbnail; only pictures can be attached; the model list holds the thread's provider only; the lists stand inside the field's card.
 - Approvals, questions and the output of an open row are there, with these differences: what the web keeps under "More" stands in the row of buttons; struck-through text in output is not drawn; a changed file's diff opens in its row, the web opens its panel; the approval of a push hook, "Why am I being asked this?" and previews of a question's choices are not built; output cannot be dragged larger.
 - Code is highlighted by Rune, which knows fewer kinds of words than the web app's highlighter: `self` and constants take the colour of numbers.
+- The command palette (⌘K) lists threads, projects, settings pages, words in messages and the actions that exist here, ranked by upstream's own rules. It does not mark the matched words in titles, shows no status or pull request on a thread's row, and what is picked from a search is not remembered for the next ranking.
+
+## The Keychain
+
+Only a Mac app signed with talia's Developer ID keeps its tokens in the login Keychain (service `dev.talialabs.talia.native`, one entry a server, named by its id and address). Every other build keeps them in `sessions.json`, readable by its owner. The app looks at its own signature (`client/src/store.rs`), and where that fails it makes no Keychain call at all. **The team id is not known yet:** until it is written into `TEAM` there, no build uses the Keychain.
+
+`cargo test` uses a vault in memory. Nothing has run against a real Keychain. **The user's checks**, on a signed app, in a macOS account made for this (not the one in daily use):
+
+1. Install signed build 1 and pair two servers. `sessions.json` has empty tokens; Keychain Access shows two entries in "login", with only talia under Access Control.
+2. Restart, then install signed build 2: no question from the system either time.
+3. Lock the login keychain, start, wait, press Deny: the window still moves, the message names the Keychain, "Try again" works after unlocking.
+4. Press Deny while pairing, switching and removing: nothing is lost and the list is true.
+5. Start an ad-hoc build on the same home: no question, "Its token is in the Keychain of the signed talia." The signed one opens both again.
+6. Remove both servers: no entry of `dev.talialabs.talia.native` is left.
+7. Start with an old `session.json`: the token moves and the old file goes.
+8. With a temporary `HOME` an ad-hoc build makes no Keychain call. (A temporary `HOME` alone is not known to move a signed app's Keychain.)
 
 ## Missing, in pieces for one worker each
 
@@ -73,7 +90,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 3. Sent pictures shown in the conversation; links to files open in the editor.
 4. Changed files and diffs per turn, with Rune's `DiffView`.
 5. The sidebar's rest: settle, rename, archive, snooze, pins, groups, keyboard.
-6. Several servers, the session in the Keychain, a list of paired machines.
+6. The Keychain in use: a Developer ID certificate, its team id in `TEAM`, and the checks above.
 7. What makes it a Mac app: menu, notifications, badge, signing, updates.
 
 Small things known: sending is refused while offline and the text stays in the field, a plan is text without buttons, a subagent is one row, the socket is not compressed.

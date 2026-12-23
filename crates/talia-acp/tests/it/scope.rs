@@ -114,6 +114,7 @@ async fn an_agent_runs_in_a_scope_that_ends_after_it() {
     let launch = calls.iter().find(|call| call.last().unwrap() == "--acp");
     let policy = "--property=OOMPolicy=stop";
     assert!(launch.unwrap().iter().any(|word| word == policy));
+    assert!(world.scopes.kill("thread-1").await);
     opened.runtime.close().await;
     world.scopes.close().await;
     assert!(world.was_stopped(&unit));

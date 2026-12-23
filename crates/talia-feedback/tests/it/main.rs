@@ -157,7 +157,12 @@ struct Server {
 }
 
 impl Server {
+    /// As upstream has it, with feedback offered.
     async fn new(recorded: &Value) -> Self {
+        Self::offering(recorded, true).await
+    }
+
+    async fn offering(recorded: &Value, offered: bool) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let store = Store::open(Options::new(StateDir::new(directory.path())));
         let world = World {
@@ -172,7 +177,7 @@ impl Server {
             &ReadsFeature,
             &Fold,
             &engine,
-            &FeedbackFeature,
+            &FeedbackFeature { offered },
         ];
         let app = talia_app::assemble(&features).expect("they fit");
         let (dispatcher, sink) = world.services.lock().unwrap().take().unwrap();
@@ -266,4 +271,33 @@ async fn two_answers_at_once_settle_a_card_once() {
         (sent.is_ok() && declined == refused) || (declined.is_ok() && sent == refused),
         "{sent:?} {declined:?}"
     );
+}
+
+/// talia offers agents no feedback. A card that is still open in imported data
+/// can be closed, and Send keeps the report whatever the setting says.
+#[tokio::test]
+async fn an_old_card_is_answered_while_feedback_is_not_offered() {
+    let recorded: Value = serde_json::from_str(include_str!("../answers.json")).unwrap();
+    let step = &recorded["steps"][1];
+    for (given, kept, status) in [("send", true, "cancelled"), ("decline", false, "declined")] {
+        let server = Server::offering(&recorded, false).await;
+        let card: InternalCommand = serde_json::from_value(step["record"].clone()).unwrap();
+        let shown = server
+            .dispatcher
+            .dispatch(Command::from(card), Default::default());
+        shown.await.unwrap();
+        *server.world.settings.0.lock().unwrap() = json!({ "agentFeedback": { "mode": "off" } });
+        let item = &step["record"]["turnItemId"];
+        let input = json!({ "threadId": THREAD, "turnItemId": item, "answer": given });
+        assert_eq!(
+            answer(&server.app, &input).await,
+            Ok(Value::Null),
+            "{given}"
+        );
+        let report = last_report(&server.world.store).await;
+        assert_eq!(!report.is_null(), kept, "{given}: {report}");
+        let mut sequence = 0;
+        let told = events(&server.world.store, &mut sequence).await.to_string();
+        assert!(told.contains(status), "{given}: {told}");
+    }
 }

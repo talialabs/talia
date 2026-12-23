@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use talia_app::{RpcError, Want};
+use talia_app::{RpcError, RpcSink, Want};
 use talia_contracts_rpc::AgentSessionSource as Source;
 use talia_kernel::{
     DeletedContent, Dispatcher, EventSink, Reads, RecordFilter, SettingsReader, Write,
@@ -780,8 +780,56 @@ SET runtime_payload_json = (
 )
 WHERE thread_id = ?1";
 
+/// How often an import says how far it is.
+const PROGRESS_EVERY_MS: i64 = 250;
+
+/// The conversations an import has handled, told to the client that watches
+/// it.
+struct Progress<'a> {
+    sink: &'a mut dyn RpcSink,
+    told_at: Option<i64>,
+}
+
+impl Progress<'_> {
+    /// A client that went away ends the import.
+    async fn report(&mut self, handled: u64, now: i64) -> Result<(), RpcError> {
+        if self.told_at.is_some_and(|at| now - at < PROGRESS_EVERY_MS) {
+            return Ok(());
+        }
+        self.told_at = Some(now);
+        let event = json!({"type": "progress", "processedCount": handled});
+        let sent = self.sink.send(vec![event]).await;
+        sent.map_err(|_| RpcError::Interrupted)
+    }
+}
+
+/// `agentSessions.importWithProgress`: the same import, told as it goes, its
+/// counts last.
+pub(crate) async fn stream(
+    ports: Ports,
+    payload: Value,
+    sink: &mut dyn RpcSink,
+) -> Result<(), RpcError> {
+    let mut progress = Progress {
+        sink,
+        told_at: None,
+    };
+    let result = run(ports, payload, Some(&mut progress)).await?;
+    let event = json!({"type": "complete", "result": result});
+    let sent = progress.sink.send(vec![event]).await;
+    sent.map_err(|_| RpcError::Interrupted)
+}
+
 /// `agentSessions.import`.
 pub(crate) async fn answer(ports: Ports, payload: Value) -> Result<Value, RpcError> {
+    run(ports, payload, None).await
+}
+
+async fn run(
+    ports: Ports,
+    payload: Value,
+    mut progress: Option<&mut Progress<'_>>,
+) -> Result<Value, RpcError> {
     let wanted = payload["projectId"].as_str().unwrap_or_default().to_owned();
     let active = ports.projects.store().read(rows::active).await;
     let active = active.map_err(|error| unread("read-projects", error))?;
@@ -840,6 +888,11 @@ pub(crate) async fn answer(ports: Ports, payload: Value) -> Result<Value, RpcErr
         sessions = left;
         let Some(outcome) = outcome else { break };
         import.outcome(outcome).await;
+        if let Some(progress) = &mut progress {
+            let handled = import.count + import.skipped;
+            let now = import.ports.projects.env().clock.now_millis();
+            progress.report(handled, now).await?;
+        }
     }
     Ok(json!({ "importedCount": import.count, "skippedCount": import.skipped }))
 }

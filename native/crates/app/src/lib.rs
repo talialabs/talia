@@ -9,30 +9,74 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
+use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
+mod access_scenes;
+mod access_view;
 pub mod actions;
+pub mod actions_scenes;
 pub mod add_project;
+mod alerts_scenes;
+mod alerts_view;
 pub mod app;
+mod appearance_scenes;
+mod appearance_view;
 pub mod approval;
+pub mod archive_scenes;
+mod archive_view;
 pub mod ask;
 pub mod attachments;
+pub mod background_scenes;
+pub mod background_view;
+mod banners_view;
+mod browse_scenes;
+mod browse_view;
+pub mod browser_scenes;
+mod browser_view;
 pub mod choose;
 pub mod clipboard;
+mod clone_banner;
+mod code_blocks_scenes;
+mod code_blocks_view;
+pub mod compaction;
 pub mod composer;
 mod delete_dialog;
+mod details_card_scenes;
+mod details_card_view;
+pub mod devices_scenes;
+mod devices_view;
 mod diff_base;
+mod diff_comments;
 mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+pub mod environments;
 pub mod failed;
 pub mod field;
+mod file_icons;
+mod file_tools_scenes;
+mod file_tools_view;
 mod file_view;
+mod find_scenes;
+pub mod find_view;
+mod first_run_scenes;
+mod first_run_view;
+mod forges_scenes;
+mod forges_view;
+mod forks_scenes;
+mod forks_view;
 pub mod git_actions;
+mod glance_scenes;
+mod glance_view;
 pub mod icons;
+mod issue_links_scenes;
+pub mod issue_links_view;
+pub mod issues_scenes;
+pub mod issues_view;
+pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
@@ -41,14 +85,37 @@ mod media;
 pub mod mentions;
 pub mod menu;
 pub mod new_thread;
+mod notices_scenes;
+mod notices_view;
+mod offline_scenes;
+mod offline_view;
+mod outside_scenes;
+mod outside_view;
+pub mod pages_view;
 pub mod pairing;
+mod palette_scenes;
+pub mod palette_view;
 pub mod panel;
 pub mod plan;
+mod preferences_scenes;
+mod preferences_view;
 pub mod printed;
 pub mod project_menu;
+mod project_setup_scenes;
+mod project_setup_view;
+mod providers_scenes;
+mod providers_view;
+pub mod pulls_scenes;
+pub mod pulls_view;
+mod queue_view;
+mod quotes_scenes;
+pub mod quotes_view;
+pub mod rewind_scenes;
+mod rewind_view;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
+mod saved_views_view;
 pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
@@ -56,15 +123,46 @@ mod scheduled_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
+mod shortcuts_scenes;
+mod shortcuts_view;
 pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
+mod snooze_dialog;
+mod starts_scenes;
+mod starts_view;
+pub mod subagent;
+mod subagent_scenes;
 mod tables;
+mod tabs_scenes;
+mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 pub mod thread;
+mod thread_menu_scenes;
+mod thread_menu_view;
+mod thread_pulls_scenes;
+pub mod thread_pulls_view;
 mod threads_scenes;
+mod tidy_scenes;
+mod tidy_view;
+mod tools_scenes;
+mod tools_view;
 pub mod turns_scenes;
+mod updates_scenes;
+mod updates_view;
+mod upkeep_scenes;
+mod upkeep_view;
+mod usage_chart;
+mod usage_limits_view;
+mod usage_model_view;
+pub mod usage_scenes;
+pub mod usage_view;
+mod waits_scenes;
+mod window_frame_scenes;
+mod window_frame_view;
+pub mod workflows_scenes;
+mod workflows_view;
 
 use app::{App, Screen};
 
@@ -83,17 +181,23 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 #[must_use]
 pub fn host() -> Host<App> {
     let home = home();
-    host_in(Store::in_home(&home), clock, Some(home.join("Downloads")))
+    let downloads = Some(home.join("Downloads"));
+    host_in(Store::of_user(&home), clock, downloads, true)
 }
 
 /// The app with another home and another clock.
 #[must_use]
 pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
-    host_in(store, clock, None)
+    host_in(store, clock, None, false)
 }
 
-/// `downloads`: where a file that is downloaded goes.
-fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> Host<App> {
+/// `downloads`: where a file that is downloaded goes. `notify`: the system is told of threads.
+fn host_in(
+    store: Store,
+    clock: fn() -> Millis,
+    downloads: Option<PathBuf>,
+    notify: bool,
+) -> Host<App> {
     let spec = AppSpec {
         min_size: Some((640.0, 420.0)),
         scenes: scenes::ALL,
@@ -108,11 +212,17 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
         app.downloads = downloads;
         app
     })
+    .on_key_capture(keyboard_view::capture)
+    .on_quit_request(app::quit_requested)
+    .on_close_request(app::close_requested)
+    .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
-        menu::items().into_iter().fold(standard, Host::menu_item)
+        menu::items(false)
+            .into_iter()
+            .fold(standard, Host::menu_item)
     } else {
         host
     };
@@ -120,10 +230,23 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
     #[cfg(feature = "tooling")]
     let host = host.settle_ready(std::time::Duration::from_secs(20), loaded);
     let handle = host.handle();
+    if notify {
+        app::alerts::listen(handle.clone());
+    }
+    let menus = handle.clone();
     // Reading the session and connecting wait until there is something to look at.
-    host.on_ready(move |_| {
+    host.on_ready(move |window| {
+        let system = notify.then(|| app::alerts::System::new(window.clone(), handle.clone()));
+        let menus = menus.clone();
         handle.update(|app, tx| {
             tx.instant();
+            app.notices.system = system;
+            if cfg!(target_os = "macos") {
+                app.menu_bar = Some(Box::new(move |paired| {
+                    // Where the menu bar cannot be changed it stays as it is.
+                    let _ = menus.set_menu(menu::items(paired));
+                }));
+            }
             app.resume();
         });
     })
@@ -154,33 +277,44 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     let look = app.look(dark);
     let main = match &app.screen {
-        Screen::Pairing(form) => return pairing::view(app, form, dark),
+        Screen::Pairing(form) => {
+            let pairing = pairing::view(app, form, dark);
+            return match workflows_view::parting(app, look, cx.window_size()) {
+                None => pairing,
+                Some(dialog) => col().w_full().h_full().child(pairing).child(dialog),
+            };
+        }
         Screen::Main(main) => main,
     };
     let width = cx.window_size().0;
     let new = main.new_draft();
-    let listed = new.is_none() && main.thread_row().is_some();
+    let page = pages_view::view(app, main, dark, width);
+    let listed = page.is_none() && new.is_none() && main.thread_row().is_some();
     let open = listed && main.panel_tabs().is_some();
     // The panel takes the details card's place.
     let offered = !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
-    let thread = match new {
-        Some(draft) => new_thread::view(app, main, draft, dark),
-        None => thread::view(app, main, dark, details || open),
-    };
+    let thread = page.unwrap_or_else(|| match new {
+        // Keyed, as the columns beside it are: they come and go.
+        Some(draft) => new_thread::view(app, main, draft, dark).key("main-column"),
+        None => thread::view(app, main, dark, details || open).key("main-column"),
+    });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    thread_pulls_view::menus(app, main, dark, &mut menus);
+    code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
+    browse_view::menu(app, main, dark, &mut menus);
+    if details {
+        issue_links_view::hover_card(app, main, dark, &mut menus);
+    }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    actions::question(app, main, dark, &mut questions);
+    snooze_dialog::view(app, main, dark, &mut questions);
+    starts_view::dialog(app, main, dark, &mut questions);
     row()
-        .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                main.set_viewing(focused);
-                main.visit(now);
-            }
-        })
+        .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
         .fill(look.window)
@@ -192,17 +326,36 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             thread
         })
         .children(open.then(|| right_panel::handle(main, width)))
-        .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
-        .children(details.then(|| panel::column(app, main, dark)))
+        .children(right.map(|wide| right_panel::column(app, main, dark, wide).key("side-column")))
+        .children(details.then(|| panel::column(app, main, dark).key("details-column")))
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
+        .children(quotes_view::toolbar(look, main, cx))
+        .children(quotes_view::popover(look, main))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
-        .children(project_menu::menu(look, main))
+        .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
+        .children(rewind_view::overlay(look, main))
+        .children(saved_views_view::dialog::<app::issues::IssueViews>(
+            look, main,
+        ))
+        .children(saved_views_view::dialog::<app::pulls::PullViews>(
+            look, main,
+        ))
+        .children(issue_links_view::picker(app, main, dark))
+        .children(workflows_view::dialogs(look, main, cx.window_size()))
+        .children(thread_pulls_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .children(pages_view::overlay(app, main, dark, cx.window_size()))
+        .children(browse_view::overlay(app, main, dark))
+        .children(palette_view::overlay(app, main, dark))
+        .children(workflows_view::parting(app, look, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        .children(notices_view::view(app, main, dark, width))
+        // Last, so that it renames nothing when it comes and goes.
+        .children(code_blocks_view::picture(look, main))
 }

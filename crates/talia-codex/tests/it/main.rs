@@ -9,6 +9,7 @@ mod codex;
 mod goals;
 mod history;
 mod managed;
+mod own_questions;
 mod play;
 mod scope;
 mod sign_in;

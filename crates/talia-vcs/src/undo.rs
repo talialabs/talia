@@ -25,6 +25,7 @@ use talia_model::{Thread, ThreadId};
 use tokio_util::sync::CancellationToken;
 
 use crate::feature::{Services, Shared};
+use crate::launches::commands_for_link;
 use crate::restore_tasks::Again;
 
 const PREFIX: &str = ".replaced-";
@@ -408,7 +409,8 @@ impl Services {
         };
         if let MissingWorktree::OfTask { .. } = missing {
             if let Some(folder) = self.task_over(path.as_str()).await {
-                let made = self.restore_checkouts(&folder, branch, git, Again::ForUndo);
+                let commands = commands_for_link(thread);
+                let made = self.restore_checkouts(&folder, branch, commands, git, Again::ForUndo);
                 made.await.map_err(cause)?;
             }
             return Ok(None);

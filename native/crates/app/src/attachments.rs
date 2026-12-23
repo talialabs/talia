@@ -41,6 +41,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     });
     Some(
         col()
+            .key("attached")
             .px(14.0)
             .pt(12.0)
             .gap(8.0)

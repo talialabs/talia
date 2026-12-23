@@ -15,7 +15,7 @@ pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
     OrchestrationV2CommandMessageDispatch, OrchestrationV2MessageMediaSizes,
     OrchestrationV2RemoteTaskChild, OrchestrationV2ThreadHistoryOrigin, Project,
-    RepositoryIdentity,
+    RepositoryIdentity, SecretReference,
 };
 use talia_model::*;
 use talia_provider::{
@@ -85,6 +85,9 @@ pub struct DispatchOptions {
     /// `CanRememberProjectApproval`: the caller may change settings, so an
     /// answer of theirs may allow a tool for the whole project.
     pub can_remember_project_approval: bool,
+    /// What the caller waited to send was called off meanwhile: refuse it with
+    /// this as the cause, and record it as refused (`WorkspaceRetryStopped`).
+    pub called_off: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -457,6 +460,10 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// A person had this secret read once more and it could be
+    /// (`applySecretAndRefresh`): the instances that read it take the new value
+    /// and are checked.
+    async fn secret_checked(&self, _reference: &SecretReference, _value: &Secret) {}
     /// Reads the usage limits of one instance again (`refreshUsage`).
     async fn refresh_usage(&self, _instance: &ProviderInstanceId) {}
     /// Publishes what an instance has to add to its entry by now
@@ -474,6 +481,9 @@ pub trait ProviderSnapshots: Send + Sync {
     /// Reads `cwd` again for every instance that has read it or is reading it,
     /// after something wrote into it (`rescanWorkspace`). Does not wait.
     fn rescan_workspace(&self, _cwd: &str) {}
+    /// [`ProviderSnapshots::rescan_workspace`] for the one instance that says
+    /// its folder changed (`workspaceRescans`). Does not wait.
+    fn rescan_instance_workspace(&self, _instance: &ProviderInstanceId, _cwd: &str) {}
     /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
     /// what the other instances know of the folder (`fresh`).
     async fn rescan_folder(
@@ -502,6 +512,15 @@ pub trait ProviderSnapshots: Send + Sync {
 #[async_trait]
 pub trait AttachmentTexts: Send + Sync {
     async fn prepare(&self, attachments: &[ChatAttachment]);
+}
+
+/// Keeps a program that the model manifest rates broken from being run
+/// (`ProviderAdapterRegistry.ts`, `refuseBroken`). Always `wants`.
+/// `talia-providers`; `talia-sessions` asks before it opens a session.
+#[async_trait]
+pub trait BrokenRuntimes: Send + Sync {
+    /// Why no session of the instance is opened, written for the user.
+    async fn refusal(&self, instance: &ProviderInstanceId) -> Option<String>;
 }
 
 /// Keeps sessions from opening while the credentials they would use are being
@@ -557,7 +576,7 @@ pub trait MediaSizes: Send + Sync {
 
 /// When the accounts behind a hub can work again (`UsageLimitResetFallback`),
 /// for an agent that hit a limit there and does not say. Always `wants`.
-/// `talia-usage`; `talia-run` asks when a turn has failed.
+/// `talia-limit-sources`; `talia-run` asks when a turn has failed.
 #[async_trait]
 pub trait HubResets: Send + Sync {
     /// The first reset, in ISO, of the accounts that the hub at `endpoint` gives
@@ -812,6 +831,15 @@ pub trait RunPreparations: Send + Sync {
     async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
 }
 
+/// What waits to act on a thread and gives up when the thread is stopped
+/// (`stopWorkspaceRetries`). The engine tells it of every `thread.stop` it
+/// accepts, whoever sent it, while it still holds the thread's lock: so what
+/// takes that lock and then looks cannot miss a Stop. Always `wants`.
+/// `talia-web`, for the retries of a preparation.
+pub trait StopListener: Send + Sync {
+    fn stopped(&self, thread_id: &ThreadId);
+}
+
 /// Brings back the worktree of a thread whose folder is gone, say after a cleanup
 /// (`restoreMissingWorktree.ts`). Always `wants`: without it such a thread cannot
 /// go on. `talia-vcs`.
@@ -965,6 +993,8 @@ pub trait WorktreeCleanup: Send + Sync {
     async fn place(&self, worktree: &str) -> WorktreePlace;
     /// Removes the worktree or says why it stays. Goes on when dropped.
     async fn remove(&self, worktree: UnneededWorktree) -> WorktreeRemoval;
+    /// Finishes removals that ended half-way in an earlier sweep.
+    async fn finish(&self, dry_run: bool) -> Result<Vec<FinishedRemoval>, Cause>;
     /// The folders among this server's worktrees that no thread has, not even a
     /// deleted one. They are only reported.
     async fn unused(&self) -> Result<Vec<UnusedFolder>, Cause>;
@@ -1013,6 +1043,8 @@ pub struct UnneededWorktree {
     pub sweep: u64,
     /// Everything is looked at and nothing removed.
     pub dry_run: bool,
+    /// What the report says of it, for a later [`FinishedRemoval`].
+    pub entry: serde_json::Value,
     pub kept_since: KeptSince,
 }
 
@@ -1055,6 +1087,23 @@ pub enum WorktreeRemoval {
 pub struct RemovedCheckout {
     pub path: String,
     pub bytes: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Finishing {
+    /// In a dry run, it would be.
+    Removed,
+    Kept,
+    Failed,
+}
+
+/// What became of a removal that had ended half-way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FinishedRemoval {
+    /// [`UnneededWorktree::entry`] of then.
+    pub entry: serde_json::Value,
+    pub outcome: Finishing,
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1322,6 +1371,9 @@ pub trait CheckpointScopes: Send + Sync {
     /// is typing into it (`prepareProjectCheckpoint`). Nothing to wait for:
     /// a snapshot never waits for this, and it fails quietly.
     async fn prepare_project_checkpoint(&self, _cwd: &str) {}
+    /// Ends what git still does for later snapshots in the folder and below it,
+    /// which would stand in the way of its removal. Returns when it has ended.
+    async fn leave_folder(&self, _folder: &std::path::Path) {}
 }
 
 #[derive(Clone, Debug)]
@@ -1508,6 +1560,10 @@ pub trait Sessions: Send + Sync {
     }
     /// Releases the sessions of these instances that no turn runs on.
     async fn release_idle(&self, _instances: &[ProviderInstanceId]) {}
+    /// Looks again at what each agent was started with and deals with those
+    /// whose instance has other settings by now. A change of the settings does
+    /// this by itself; a rotated secret is none, so whoever reads it says so.
+    async fn release_reconfigured(&self) {}
     /// Whether a turn runs on an agent of one of these instances.
     async fn at_work(&self, _instances: &[ProviderInstanceId]) -> bool {
         false
@@ -2146,7 +2202,7 @@ pub struct FolderCatalog {
 
 /// One question to a model outside of any thread, answered in the form of
 /// `schema`.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct TextQuestion {
     /// The provider instance's entry in the settings, `null` for a built-in one.
     pub instance: serde_json::Value,
@@ -2160,6 +2216,19 @@ pub struct TextQuestion {
     pub schema: &'static str,
     /// Run in a folder kept for titles instead of `cwd`.
     pub for_title: bool,
+}
+
+/// Without the entry, which holds the secrets it names once they are read.
+impl std::fmt::Debug for TextQuestion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextQuestion")
+            .field("selection", &self.selection)
+            .field("project", &self.project)
+            .field("cwd", &self.cwd)
+            .field("schema", &self.schema)
+            .field("for_title", &self.for_title)
+            .finish_non_exhaustive()
+    }
 }
 
 /// `TextGenerationOperations.Runner`. Dropping the future stops the model.
@@ -2241,6 +2310,13 @@ pub trait BackgroundWork: Send + Sync {
     /// `shouldRunScopeWork` for the `vcs-status` of this folder, named as the
     /// client that reports it did.
     fn status_work(&self, cwd: &str) -> bool;
+
+    /// `shouldRunScopeWork` for `provider-status`: whether a client asks for
+    /// the periodic work on all providers, or on `instance` alone.
+    fn provider_work(&self, instance: Option<&str>) -> bool {
+        let _ = instance;
+        true
+    }
 }
 
 /// Whether a program still runs in one of a thread's terminals
@@ -2730,6 +2806,23 @@ pub trait WorkflowRuns: Send + Sync {
     ) -> Result<String, WorkflowRefusal>;
     async fn resume(&self, run_id: &str) -> Result<(), WorkflowRefusal>;
     async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), WorkflowRefusal>;
+    /// `Workflows.signal`. `address` is `{runId, wait}` or `{workflow, channel}`, the same
+    /// `id` is the same signal and `answered_by` is what the caller's client is called.
+    async fn signal(
+        &self,
+        address: serde_json::Value,
+        value: serde_json::Value,
+        id: &str,
+        answered_by: Option<String>,
+    ) -> Result<SignalDelivery, WorkflowRefusal>;
+    /// Closes an open question without an answer; `false` when none is open.
+    async fn withdraw(
+        &self,
+        run_id: &str,
+        wait: &str,
+        by: &str,
+        reason: Option<String>,
+    ) -> Result<bool, WorkflowRefusal>;
     /// What workflows keep under keys that start with `prefix`.
     async fn stored(&self, prefix: &str) -> Result<Vec<serde_json::Value>, WorkflowRefusal>;
     /// Keeps `value` under `key`; `None` removes the key.
@@ -2750,6 +2843,18 @@ pub struct WorkflowFilter {
     /// Only runs after the run with this id.
     pub before: Option<String>,
     pub limit: Option<u32>,
+}
+
+/// What became of a signal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalDelivery {
+    /// It ended a wait.
+    Delivered,
+    /// Nothing waits for it yet; it is kept.
+    Buffered,
+    /// A retry of one that already ended its wait. (A new signal to a question that has closed
+    /// is kept: only a person's answer is bound to one asking.)
+    AlreadyDelivered,
 }
 
 #[derive(Debug, Clone, thiserror::Error)]
@@ -2792,6 +2897,14 @@ pub trait ServerLaunches: Send + Sync {
         Err(AgentLaunchError::Unavailable)
     }
 
+    /// The new thread of a workflow's agent step (`WorkflowAgentThreads.start`):
+    /// from the system, its title chosen. A launch with the same ids as an
+    /// earlier one answers with that one's thread and starts nothing.
+    async fn launch_for_workflow(&self, launch: WorkflowLaunch) -> Result<ThreadId, String> {
+        let _ = launch;
+        Err("This server launches no threads for workflows.".to_owned())
+    }
+
     /// The registered git worktree of the repository at `root` that `path`
     /// is, as git names it.
     async fn registered_worktree(&self, root: &str, path: &str) -> Option<String> {
@@ -2806,6 +2919,17 @@ pub trait ServerLaunches: Send + Sync {
         let _ = root;
         None
     }
+}
+
+/// See [`ServerLaunches::launch_for_workflow`].
+#[derive(Debug, Clone)]
+pub struct WorkflowLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// The schema of the result the first message asks for.
+    pub output_schema: Option<serde_json::Value>,
+    /// The run and step the thread works for (`OrchestrationV2WorkflowOrigin`),
+    /// upstream's JSON.
+    pub origin: serde_json::Value,
 }
 
 /// See [`ServerLaunches::launch_for_agent`].
@@ -2909,6 +3033,11 @@ pub struct HookAnswer {
 #[async_trait]
 pub trait TaskHooks: Send + Sync {
     async fn deliver(&self, request: HookRequest) -> HookAnswer;
+
+    /// The answer to a request whose token does not open this hook, before its
+    /// body is read. `None` lets it go on to [`deliver`](Self::deliver), which
+    /// checks the token again.
+    async fn refused(&self, hook_id: &str, token: &str) -> Option<HookAnswer>;
 }
 
 /// A value the user entered for an agent, handed over once
@@ -3065,14 +3194,35 @@ pub struct AgentPullRequest {
 
 /// What a push for an agent may do with the repository's push hooks, which are
 /// its owner's code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PushHooks {
     Run,
-    /// They need a person's yes, which the caller's client can be asked for.
-    /// Nothing asks yet, so a push that would run one is refused.
-    NeedApproval,
-    /// They need a yes and nobody can be asked: they are left out.
+    /// Only what a person approved runs: the hooks this digest was taken of,
+    /// none yet for `None`. A push that finds others is refused and names them.
+    Approved(Option<String>),
+    /// Nobody can be asked: they are left out.
     Off,
+}
+
+/// Hooks a push would run and nobody has approved
+/// (`GitPushHooksUnapprovedError`). Nothing was pushed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnapprovedPushHooks {
+    pub branch: String,
+    /// The files the digest covers, by their full paths.
+    pub files: Vec<String>,
+    /// The hooks of git's configuration, by name and command.
+    pub commands: Vec<(String, String)>,
+    pub digest: String,
+}
+
+/// Why no pull request was opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentPullRequestError {
+    /// What the agent is told.
+    Failed(String),
+    /// A person has to be asked first.
+    Unapproved(Box<UnapprovedPushHooks>),
 }
 
 #[derive(Clone, Debug)]
@@ -3094,9 +3244,11 @@ pub struct OpenedForAgent {
 /// Implemented by `talia-git-actions`.
 #[async_trait]
 pub trait AgentPullRequests: Send + Sync {
-    /// Pushes the branch where it needs it and opens its pull request. `Err`
-    /// is what the agent is told.
-    async fn open_for_agent(&self, input: AgentPullRequest) -> Result<OpenedForAgent, String>;
+    /// Pushes the branch where it needs it and opens its pull request.
+    async fn open_for_agent(
+        &self,
+        input: AgentPullRequest,
+    ) -> Result<OpenedForAgent, AgentPullRequestError>;
 }
 
 /// A pull request that somebody named by its number, URL or branch.
@@ -3122,6 +3274,25 @@ pub struct NamedPullRequest {
 pub struct CloneUrls {
     pub https: String,
     pub ssh: String,
+}
+
+/// What a linked pull request or issue says (`SourceControlLinkSubject`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkSubject {
+    pub title: String,
+    pub body: Option<String>,
+}
+
+/// Reads the pull request or issue a link in a message names (`resolveLink`).
+/// Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait LinkSubjects: Send + Sync {
+    /// Whether `url`, an `https:` address without query and fragment, is one
+    /// that [`subject`](Self::subject) reads.
+    fn reads(&self, url: &str) -> bool;
+
+    /// Read with the checkout `cwd`'s tools. `None` when it could not be.
+    async fn subject(&self, cwd: &str, url: &str) -> Option<LinkSubject>;
 }
 
 /// What opening an existing pull request as a thread needs of GitHub.
@@ -3326,10 +3497,20 @@ pub enum ForceStopRefusal {
     Failed(String),
 }
 
+/// Whether agents are offered `t3_feedback`, and clients the capability
+/// `agentFeedback`. Off, because the web app's card asks whether to send the
+/// report to the T3 team and says it was sent, in words talia cannot change,
+/// and talia sends nothing to anybody. Switch it on once there is a place to
+/// send to.
+pub const AGENT_FEEDBACK_OFFERED: bool = false;
+
 /// Reports about the app that an agent writes (`FeedbackService.submit`), for
 /// `t3_feedback`. Implemented by `talia-feedback`.
 #[async_trait]
 pub trait AgentFeedback: Send + Sync {
+    /// [`AGENT_FEEDBACK_OFFERED`], unless a test switched it on.
+    fn offered(&self) -> bool;
+
     /// Upstream's answer: a stored report, or that a card waits for the user.
     async fn submit(&self, draft: FeedbackDraft) -> Result<serde_json::Value, FeedbackRefusal>;
 }
