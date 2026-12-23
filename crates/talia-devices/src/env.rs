@@ -170,7 +170,6 @@ impl HostEnv {
             on_stdout: None,
             on_stderr: None,
             on_spawn: None,
-            ends_group: false,
         })
         .await
     }

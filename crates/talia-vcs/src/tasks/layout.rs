@@ -301,9 +301,10 @@ impl Services {
         // The time limit is a stop too: the run comes back once all it started
         // has ended.
         let stop = cancel.child_token();
-        let run = talia_git::run(talia_git::Spec {
+        let args = ["-c".into(), command.into()];
+        let run = talia_git::run_with_all_it_starts(talia_git::Spec {
             program: Path::new("sh"),
-            args: &["-c".into(), command.into()],
+            args: &args,
             env: &env,
             cwd: Some(Path::new(&folder.project_root)),
             stdin: None,
@@ -316,7 +317,6 @@ impl Services {
             on_stdout: None,
             on_stderr: Some(&mut keep_tail),
             on_spawn: None,
-            ends_group: true,
         });
         let limit = async {
             self.env.clock.sleep(TIMEOUT).await;

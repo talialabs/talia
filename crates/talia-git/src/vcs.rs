@@ -383,7 +383,6 @@ impl VcsProcess {
                 Some(sink) => Some(&mut **sink),
                 None => None,
             },
-            ends_group: false,
             on_spawn: match invoke.on_spawn.as_mut() {
                 Some(hook) => Some(&mut **hook),
                 None => None,
