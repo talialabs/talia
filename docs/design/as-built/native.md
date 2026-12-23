@@ -320,8 +320,9 @@ task).
   thread too (`app/src/app/children.rs`, `client/src/shell/asking.rs`): under
   the subagent's row, else at the end. A question is answered where it was
   asked, as in the web app, so only a question stands in the line over the
-  message field. Missing: tasks delegated to a linked machine, and
-  the web app's "Subagent approval waiting" pill (there is no scroll pill).
+  message field. Missing: approvals of tasks delegated to a linked machine
+  here, and the web app's "Subagent approval waiting" pill (there is no scroll
+  pill).
 - A subagent or side chat opened from the conversation (its row, card or wake
   line, the lineage card, the background tray) comes up beside the thread, as
   a tab of its panel (`Main::open_related`); with Cmd or Ctrl down, by a middle
@@ -352,9 +353,15 @@ task).
   and under an agent the subagents it started. It starts open if the workflow is
   at work when first seen, and stays as it is. The card's "Workflows of this
   thread" has the same phases and agents, and its agents open beside.
-  Missing: subagents on a linked machine (their rows are those of one without a
-  thread). talia's server sends no `latestVisibleMessage`, so that preview
-  shows only with other servers.
+  talia's server sends no `latestVisibleMessage`, so that preview shows only
+  with other servers.
+- A task sent to a linked machine has its row, here and in the conversation,
+  with "on <machine>". Where this app is paired with that machine, its title and
+  whether it is at work (again, after it came back) are what that machine says,
+  and a press shows the thread there. Not built: the read-only view of a thread
+  on a machine only the thread's server is linked to (the web app reads it
+  through `peerLinks.subscribeThread`), so such a row does not open. Neither app
+  has a stop on such a row.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -1906,6 +1913,25 @@ runs its code), `app/src/pdf/` (the process that reads it), `app/src/app/pdf.rs`
   the limit it is opened. Text cannot be marked over a page break. A page whose text cannot be
   read is left out of a search, where the web app says it could not search.
 - Surprise: `hayro` draws only a whole page, so a large zoom is a large picture.
+
+## Settings of Chat and General on this device
+
+Image resizing, opening at the last message, tool calls in the chat, time format, usage shown as
+consumed and the question before archiving are rows of `preferences::TABLE`.
+`app/preferences.rs::apply_preferences` hands them out and folds every pane again;
+`tests/it/settings_chat.rs`.
+
+- The clock format and "used or left" are per UI thread (`client/time.rs::use_format`,
+  `client/limits.rs::use_consumed`), so whatever formats a time or a share follows.
+- "System default" reads, on macOS, the two `defaults` switches and then `AppleLocale` (an app
+  started from the Finder has no `LANG`); elsewhere `LC_ALL`/`LC_TIME`/`LANG`.
+- A picture that has to be written smaller is made on a thread of its own
+  (`app/settings_chat.rs::take_picture`): a send waits for it as for a file that is being
+  uploaded, and it lands in the thread it was given to. A window without a waker (scenes,
+  tests) does the work at once.
+- "Zen" tool calls show one line under "Working" taken from the answer; it approximates the web
+  app's live thought line.
+- The notice of a low limit stays in "left", as in the web app.
 
 ## Letting other devices in
 
