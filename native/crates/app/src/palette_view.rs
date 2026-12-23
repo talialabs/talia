@@ -2,7 +2,7 @@
 
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
-use talia_native_client::shortcuts::{Shortcut, rules};
+use talia_native_client::shortcuts::{self, Shortcut, rules};
 use talia_native_client::tabs::Direction;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
@@ -52,17 +52,26 @@ fn changed(app: &mut App, tx: &mut Tx) {
 
 /// The rows' commands, in the order shown.
 fn commands(app: &App) -> Vec<Command> {
-    let appearance = app.appearance();
     let Some(main) = app.main() else {
         return Vec::new();
     };
-    let listed = main.palette_listed(appearance, app.now);
+    let listed = app.palette_rows(main, app.now);
     let entries = listed.groups.into_iter().flat_map(|group| group.entries);
     entries.map(|entry| entry.command).collect()
 }
 
 /// Does what a row says.
 pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
+    if let Command::There(server, command) = command {
+        if let Some(main) = app.main_mut() {
+            close(main, tx);
+        }
+        app.open_there(&server, tx, |_| {});
+        if app.shown_server() == server {
+            run(app, tx, *command);
+        }
+        return;
+    }
     if let Command::Appearance(appearance) = command {
         app.set_appearance(appearance);
     }
@@ -145,7 +154,8 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::CopyOf(thread, what) => main.copy_of_thread(&thread, what, tx),
         Command::PinProject(project, pinned) => main.pin_project(&project, pinned),
         Command::Setting(id) => main.open_setting(id, tx),
-        Command::ChooseProject
+        Command::There(..)
+        | Command::ChooseProject
         | Command::ChooseAppearance
         | Command::ChooseBeside
         | Command::ChooseLayout
@@ -206,7 +216,18 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 fn label_of(shortcut: &Shortcut, mac: bool) -> String {
     let key = match shortcut.key.as_str() {
         " " => "Space".to_owned(),
-        key => key.to_uppercase(),
+        "escape" => "Esc".to_owned(),
+        "arrowup" => "Up".to_owned(),
+        "arrowdown" => "Down".to_owned(),
+        "arrowleft" => "Left".to_owned(),
+        "arrowright" => "Right".to_owned(),
+        "pageup" => "PageUp".to_owned(),
+        "pagedown" => "PageDown".to_owned(),
+        key => {
+            let mut letters = key.chars();
+            let first = letters.next().map(|one| one.to_uppercase().to_string());
+            first.unwrap_or_default() + letters.as_str()
+        }
     };
     let meta = shortcut.meta || shortcut.primary && mac;
     let ctrl = shortcut.ctrl || shortcut.primary && !mac;
@@ -228,8 +249,8 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
 /// The keys bound to `command`, the last rule winning.
 fn keys_of(main: &Main, command: &str) -> Option<String> {
     let all = rules(&main.server_config().value()["keybindings"]);
-    let rule = all.iter().rev().find(|rule| rule.command == command)?;
-    Some(label_of(&rule.shortcut, cfg!(target_os = "macos")))
+    let mac = cfg!(target_os = "macos");
+    Some(label_of(shortcuts::shown(&all, command, mac)?, mac))
 }
 
 fn sign_of(command: &Command) -> &'static Icon {
@@ -270,6 +291,7 @@ fn sign_of(command: &Command) -> &'static Icon {
             RowAction::CopyOther => &icons::COPY,
         },
         Command::Thread(..) => &icons::MESSAGE_SQUARE,
+        Command::There(_, command) => sign_of(command),
         Command::ChooseWorkspace => &icons::FOLDER,
         Command::ChooseBeside | Command::Beside(_) => &icons::COLUMNS,
         Command::ChooseLayout | Command::Layout(_) => &icons::COLUMNS,
@@ -451,7 +473,7 @@ pub(crate) fn hint(look: &Look, keys: &[&str], does: &str) -> El {
 pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
     let palette = main.palette()?;
     let look = app.look(dark);
-    let listed = main.palette_listed(app.appearance(), app.now);
+    let listed = app.palette_rows(main, app.now);
     let rows: usize = listed.groups.iter().map(|group| group.entries.len()).sum();
     let highlighted = main.palette_highlighted(rows);
     let deeper = palette.page != Page::Root;

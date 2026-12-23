@@ -1,7 +1,7 @@
 //! The tools of the shown device: their buttons beside the screen, and the panel of the web app's
 //! `DeviceToolsPanel`, beside the device where there is room and over it where there is not.
 
-use rune::{El, TextEdit, Tx, col, el, row, text};
+use rune::{El, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem, Select, SelectOption, TextInput};
 use talia_native_client::devices::tools::{self, Action, Decision, Named, Toggle};
 use talia_native_client::devices::{Device, HostKind, Platform, Service, Status};
@@ -101,8 +101,7 @@ pub(crate) fn rail(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>
         false,
         |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.device.tools.menu = None;
-                main.device.tools.panel = !main.device.tools.panel;
+                main.toggle_device_panel();
             }
         },
     )
@@ -281,10 +280,13 @@ pub(crate) fn panel(
     }
     let title = if ios { "Simulator" } else { "Emulator" };
     body.push(section(look, title, settings));
+    let frames = frames_switch(look, main);
+    body.push(section(look, "Accessibility", vec![frames]));
     body.push(location(look, main, device.platform, layer));
     body.push(rights(look, main, device.platform, layer));
     if ios {
         body.push(push(look, main));
+        body.push(log(look, main));
     }
 
     let mut head = row()
@@ -306,8 +308,7 @@ pub(crate) fn panel(
         false,
         |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.device.tools.panel = false;
-                main.device.tools.menu = None;
+                main.toggle_device_panel();
             }
         },
     );
@@ -473,6 +474,115 @@ fn button(
         })
         .build(&look.kit)
         .key(key)
+}
+
+fn frames_switch(look: &Look, main: &Main) -> El {
+    let name = "Overlay element frames";
+    let on = main.device.tools.overlay;
+    let switch = settings_page::switch(look, on)
+        .key("device-switch:frames")
+        .label(name)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_device_overlay();
+            }
+        });
+    line(look, name, switch)
+}
+
+/// The frames of the elements, over a screen of this size.
+pub(crate) fn overlay(look: &Look, main: &Main, wide: f32, high: f32) -> Option<El> {
+    let elements = &main.device.tools.elements;
+    if elements.is_empty() {
+        return None;
+    }
+    #[expect(clippy::cast_possible_truncation, reason = "parts of a screen")]
+    let frames = elements.iter().enumerate().map(|(index, one)| {
+        let (x, y) = (one.x as f32 * wide, one.y as f32 * high);
+        let (w, h) = (one.width as f32 * wide, one.height as f32 * high);
+        let name = if one.label.is_empty() {
+            &one.role
+        } else {
+            &one.label
+        };
+        let words = text(name.clone())
+            .font(TINY)
+            .color(look.window)
+            .truncate()
+            .px(2.0)
+            .fill(look.working);
+        el().key(format!("device-frame:{index}:{}", one.id))
+            .role("img")
+            .label(name.clone())
+            .absolute(x, y)
+            .size(w, h)
+            .radius(2.0)
+            .border(1.0, look.working)
+            .child(words.absolute(0.0, -14.0).max_w(w))
+    });
+    Some(el().absolute(0.0, 0.0).w(wide).h(high).children(frames))
+}
+
+fn log(look: &Look, main: &Main) -> El {
+    let open = main.device.tools.log_open;
+    let head = row()
+        .key("device-log")
+        .role("button")
+        .focusable(true)
+        .label("Event log")
+        .expanded(open)
+        .w_full()
+        .items_center()
+        .justify_between()
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_device_log();
+            }
+        })
+        .child(text("Event log").font(TITLE).color(look.section))
+        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted));
+    let mut body = col()
+        .key("device-section:Event log")
+        .w_full()
+        .gap(6.0)
+        .px(12.0)
+        .py(10.0)
+        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+        .child(head);
+    if !open {
+        return body;
+    }
+    let entries = &main.device.tools.log;
+    if entries.is_empty() {
+        let words = text("No events yet.").font(TINY).color(look.muted);
+        return body.child(words);
+    }
+    let lines = entries.iter().map(|entry| {
+        let time = entry.timestamp.get(11..19).unwrap_or_default();
+        row()
+            .key(format!("device-event:{}", entry.id))
+            .w_full()
+            .gap(8.0)
+            .child(text(time.to_owned()).font(TINY).color(look.muted))
+            .child(
+                text(entry.summary.clone())
+                    .font(TINY)
+                    .color(look.text)
+                    .truncate()
+                    .min_w(0.0),
+            )
+    });
+    let list = col()
+        .key("device-log-lines")
+        .w_full()
+        .max_h(256.0)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        })
+        .children(lines);
+    body = body.child(list);
+    body
 }
 
 fn app_section(look: &Look, main: &Main, ios: bool) -> El {

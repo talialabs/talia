@@ -28,6 +28,7 @@ use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::notices::Notice;
+use crate::app::one_list::Go;
 use crate::app::pages::Page;
 use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
@@ -35,8 +36,8 @@ use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, model_picker_view, palette_view, quotes_view, right_panel, tabs_view,
-    terminal_view,
+    browse_view, composer, model_picker_view, navigate_view, palette_view, quotes_view,
+    right_panel, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -68,8 +69,10 @@ type Run = fn(&mut Main, &mut Tx) -> bool;
 const DONE: &[(&str, Reach, Run)] = &[
     // Done in [`press`]: the appearance is the whole app's.
     ("appearance.cycle", Reach::Everywhere, |_, _| false),
-    // Over the file that is shown; there is no search in the conversation yet.
-    ("chat.find", Reach::Thread, browse_view::find_in_file),
+    // In the file that has the panel, or in the thread.
+    ("chat.find", Reach::Thread, |main, tx| {
+        browse_view::find_in_file(main, tx) || navigate_view::find_in_thread(main, tx)
+    }),
     ("thread.copyReference", Reach::Thread, |main, tx| {
         let target = main.reference();
         if let Some(target) = &target {
@@ -340,9 +343,15 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("thread.jump", Reach::List, |_, _| false),
     ("thread.next", Reach::List, |main, tx| step(main, tx, false)),
+    ("thread.nextTurn", Reach::Thread, |main, tx| {
+        navigate_view::turn(main, tx, true)
+    }),
     ("thread.pin", Reach::Thread, |main, _| main.thread_key("p")),
     ("thread.previous", Reach::List, |main, tx| {
         step(main, tx, true)
+    }),
+    ("thread.previousTurn", Reach::Thread, |main, tx| {
+        navigate_view::turn(main, tx, false)
     }),
     ("thread.settle", Reach::Thread, |main, _| {
         main.thread_key("s")
@@ -493,6 +502,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     {
         return false;
     }
+    let several = app.several_servers();
     let Some(main) = app.main_mut() else {
         return false;
     };
@@ -538,7 +548,22 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
     }
-    main.run_command(&command, now, tx)
+    let (name, number) = numbered(&command);
+    let to = match (name, number) {
+        ("thread.next", None) => Some(Go::Next { back: false }),
+        ("thread.previous", None) => Some(Go::Next { back: true }),
+        ("thread.jump", Some(number)) => Some(Go::Number(number)),
+        _ => None,
+    };
+    // With more than one server the list these go by is not one screen's.
+    let Some(to) = to.filter(|_| several) else {
+        return main.run_command(&command, now, tx);
+    };
+    if !main.reaches(name, Reach::List) {
+        return false;
+    }
+    // A held key runs a command once.
+    tx.key_repeat() || app.go_in_list(to, tx)
 }
 
 impl Main {
@@ -596,12 +621,8 @@ impl Main {
         }
     }
 
-    /// Does what a command says. False when it has no function, or nothing to do here.
-    pub fn run_command(&mut self, command: &str, now: Millis, tx: &mut Tx) -> bool {
-        let (name, number) = numbered(command);
-        let Some(&(_, reach, run)) = DONE.iter().find(|(of, ..)| *of == name) else {
-            return false;
-        };
+    /// Whether a command of this name and reach can be run where the app is.
+    fn reaches(&self, name: &str, reach: Reach) -> bool {
         let palette = name == "commandPalette.toggle";
         // The palette has the keyboard to itself, and so have the dialogs.
         let asked = self.places.adding.is_some() || self.asking_delete().is_some();
@@ -609,12 +630,21 @@ impl Main {
             return false;
         }
         let list = self.settings_page().is_none() && !asked;
-        let there = match reach {
+        match reach {
             Reach::Everywhere => true,
             Reach::List => list,
             Reach::Thread => list && self.page().is_none(),
+        }
+    }
+
+    /// Does what a command says. False when it has no function, or nothing to do here.
+    pub fn run_command(&mut self, command: &str, now: Millis, tx: &mut Tx) -> bool {
+        let (name, number) = numbered(command);
+        let Some(&(_, reach, run)) = DONE.iter().find(|(of, ..)| *of == name) else {
+            return false;
         };
-        if !there {
+        let palette = name == "commandPalette.toggle";
+        if !self.reaches(name, reach) {
             return false;
         }
         // A held key runs a command once.
@@ -711,8 +741,8 @@ mod tests {
             .iter()
             .map(|rule| numbered(&rule.command).0)
             .collect();
-        // It has no key until one is given to it.
-        commands.insert("git.commitPush");
+        // These have no key until one is given to them.
+        commands.extend(["git.commitPush", "thread.nextTurn", "thread.previousTurn"]);
         let done: BTreeSet<&str> = DONE.iter().map(|(name, ..)| *name).collect();
         let waiting: BTreeSet<&str> = WAITING.iter().copied().collect();
         assert_eq!(

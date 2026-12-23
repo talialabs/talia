@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, hash_map::DefaultHasher};
 use std::hash::{Hash as _, Hasher as _};
 
-use rune::{Color, El, Icon, PillStyle, Tx, col, icon, row, text};
+use rune::{Color, El, Icon, PillStyle, PointerPress, Tx, col, icon, row, text};
 use rune_kit::{HoverCard, Markdown, Placement};
 use talia_native_client::issues::{Actor, ago};
 use talia_native_client::links::{self as read, Preview};
@@ -30,7 +30,10 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         .filter(|link| main.thread_chip(link, None).1)
         .map(|link| link.thread.clone())
         .collect();
-    let markdown = markdown.on_link_tx(press).on_link_hover(hover);
+    let markdown = markdown
+        .on_link_tx(press)
+        .on_link_hover(hover)
+        .on_link_secondary(secondary);
     if !words.contains("t3-thread:")
         && !words.contains("/threads/")
         && !origins.iter().any(|origin| words.contains(origin))
@@ -71,6 +74,12 @@ pub(crate) fn press(app: &mut App, url: &str, tx: &mut Tx) {
     };
     if !opened {
         main.notify(Notice::error("Unable to open link").text(url.to_string()));
+    }
+}
+
+fn secondary(app: &mut App, url: &str, at: PointerPress, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.open_link_menu(url, at);
     }
 }
 
