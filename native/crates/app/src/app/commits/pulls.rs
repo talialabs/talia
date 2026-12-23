@@ -78,6 +78,8 @@ pub struct Page {
     pub stack_number: Option<u64>,
     /// The open pull request above it in its stack, whose base is its branch.
     pub above: Option<u64>,
+    /// A read of it got no connection to the server: [`Main::lost_on`].
+    lost: Option<u64>,
     /// The number of the last read: an answer to an earlier one is dropped.
     number: u64,
 }
@@ -370,10 +372,11 @@ impl Main {
     /// Reads it, or reads it again from the host, unless it is being read or merged.
     pub(crate) fn read_shown(&mut self, shown: Shown, again: bool) {
         let page = self.commits.pulls.pages.get(&shown.key);
-        if page.is_some_and(|page| !again || page.reading || page.merging) {
+        let lost = page.is_some_and(|page| self.reached_since(page.lost));
+        if page.is_some_and(|page| page.merging || (!lost && (!again || page.reading))) {
             return;
         }
-        self.read_pull(shown, again, Then::Show);
+        self.read_pull(shown, again || lost, Then::Show);
     }
 
     /// Reads it from the host after something was written on it, shown or not.
@@ -437,13 +440,16 @@ impl Main {
         let Some(shown) = self.shown_pull() else {
             return;
         };
-        if !self.commits.pulls.pages.contains_key(&shown.key) {
+        let page = self.commits.pulls.pages.get(&shown.key);
+        // One that was lost with the connection is read once more when it is shown.
+        let lost = page.is_some_and(|page| !page.merging && self.reached_since(page.lost));
+        if page.is_none() || lost {
             self.commits
                 .pulls
                 .pages
                 .entry(shown.key.clone())
                 .or_default();
-            self.read_pull(shown, false, Then::Show);
+            self.read_pull(shown, lost, Then::Show);
         }
     }
 
@@ -475,6 +481,7 @@ impl Main {
         page.armed = None;
         page.error = None;
         page.said_error = None;
+        page.lost = None;
         // Asked again for every read: what it was may be so no longer.
         page.stack = Stack::Unknown;
         page.stack_number = None;
@@ -497,9 +504,11 @@ impl Main {
                 && refusal.tag == NOT_REACHED
             {
                 let words = refusal_words(refusal);
+                let lost = main.lost_on(refusal);
                 if let Some(page) = main.read_page(&shown.key, number) {
                     page.fresh = false;
                     page.error = Some(words.clone());
+                    page.lost = lost;
                 }
                 let auto = matches!(&then, Then::Merge(asked) if asked.auto);
                 let words = not_merged(auto, shown.number, &words);
@@ -568,9 +577,11 @@ impl Main {
         let call = Call::read(pulls::ACTIVITY, shown.payload.clone());
         let key = shown.key.clone();
         self.call(call, move |main, answer| {
+            let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
             let Some(page) = main.read_page(&key, number) else {
                 return;
             };
+            page.lost = page.lost.or(lost);
             match answer {
                 Ok(answer) => {
                     page.talk = Some(pull_talk::read(&answer));
@@ -608,6 +619,7 @@ impl Main {
         answer: Result<Value, Refusal>,
         then: Then,
     ) {
+        let lost = answer.as_ref().err().and_then(|one| self.lost_on(one));
         if self.read_page(&shown.key, number).is_some() {
             // What a question was asked about may not be so any more.
             self.disarm_pull_branch_of(&shown.key);
@@ -617,6 +629,7 @@ impl Main {
         };
         page.reading = false;
         page.armed = None;
+        page.lost = page.lost.or(lost);
         let read = match answer {
             Ok(answer) => {
                 serde_json::from_value::<Detail>(answer).map_err(|error| error.to_string())
@@ -717,9 +730,11 @@ impl Main {
             Call::read(pulls::STACK, payload)
         };
         self.call(call, move |main, answer| {
+            let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
             let Some(page) = main.read_page(&shown.key, number) else {
                 return;
             };
+            page.lost = page.lost.or(lost);
             page.stack_number = answer.as_ref().ok().and_then(|one| one["number"].as_u64());
             let layers = answer
                 .as_ref()
