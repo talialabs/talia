@@ -2155,6 +2155,10 @@ server, that server's panes come to the window: `[all panes of A][all panes of B
 - `poll` hears and ticks every server on the window (`each_on_window`), at least once a second.
   What is done in `poll` for `app.main()` alone happens for the server with the keyboard only: a
   new tick goes into `Main::tick_first` or `Main::tick`, with its next time in `Wakes`.
+- The details card is one for the window: that of the server with the keyboard. It stands beside only
+  while the whole window has one column (`card_inline`, set for every server in `lib.rs` `view`); else it
+  floats, and `leave_front` closes it. The last server's upper right pane keeps room for its button
+  (`card_corner`).
 - One switch closes the whole thing: `SEVERAL` in `app/beside.rs`. While it is false no thread of
   another server opens to the side and the kept window is neither read nor written.
 - `Main` cannot change the window; it asks (`ask_window`), and `App::window_asks` does it
