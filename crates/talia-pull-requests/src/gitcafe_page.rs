@@ -586,9 +586,9 @@ impl Listing {
         let mut preview = json!({
             "projectId": repository.project_id,
             "repository": repository.name,
-            "number": number,
+            "number": pull["number"],
             "title": pull["title"],
-            "url": said::page_url(&repository.host, &repository.name, number),
+            "url": said::page_url(&repository.host, &repository.name, answered(&pull, number)),
             "author": said::actor(&pull["author"], &repository.host),
             "state": pull["state"],
             "isDraft": pull["draft"] == true,
@@ -601,27 +601,6 @@ impl Listing {
         let key = ref_key("preview", repository, number);
         self.hold_about(key, About::of(repository, number), preview.clone());
         Ok(preview)
-    }
-
-    /// The `state` and `checks` of a `GitCafe` pull request, read alone.
-    pub(crate) async fn gitcafe_checks(
-        &self,
-        api: &GitCafe,
-        repository: &Repository,
-        number: u64,
-    ) -> Result<Value, Value> {
-        let host = &repository.host;
-        let read = async {
-            let pull = api.pull(host, &repository.name, number).await?;
-            let (runs, _) = check_runs(api, repository, &pull).await?;
-            let state = match said::settled_merge(&pull) {
-                Some(_) => json!("merged"),
-                None => pull["state"].clone(),
-            };
-            Ok(json!({ "state": state, "checks": said::checks(&runs) }))
-        };
-        read.await
-            .map_err(|error: ApiError| unavailable(&error, "checks"))
     }
 
     /// `pullRequests.detail` of a `GitCafe` pull request.
@@ -685,18 +664,6 @@ impl Listing {
             Err(error) => return Err(error),
         };
         let checks = said::checks(&runs);
-        let checks_state = match pull["headOid"].is_string() && !more {
-            true => said::checks_state(&checks),
-            false => {
-                let count = |key: &str| status["checks"][key].as_u64().unwrap_or(0);
-                match () {
-                    () if count("total") == 0 => None,
-                    () if count("failing") > 0 => Some("failing"),
-                    () if count("pending") > 0 => Some("pending"),
-                    () => Some("passing"),
-                }
-            }
-        };
         let merging = merge["reasons"].as_array().is_some_and(|reasons| {
             reasons.iter().any(|reason| {
                 reason == "provider-merge-pending" || reason == "native-operation-pending"
@@ -728,8 +695,10 @@ impl Listing {
             "deletions": lines.1,
             "changedFiles": stats.map_or(0, |stats| stats.changed_files),
             "headBranch": pull["sourceBranch"],
-            "headSha": pull["headOid"],
         });
+        if pull["headOid"].is_string() {
+            detail["headSha"] = pull["headOid"].clone();
+        }
         let source = &pull["sourceRepo"];
         if let (Some(owner), Some(name)) = (source["owner"].as_str(), source["name"].as_str()) {
             detail["headRepositoryNameWithOwner"] = json!(format!("{owner}/{name}"));
@@ -746,7 +715,6 @@ impl Listing {
             "updatedAt": pull["updatedAt"],
             "observedAt": self.clock.now_millis(),
             "mergedAt": pull["mergedAt"],
-            "mergeCommitSha": merge_commit,
             "closedAt": pull["closedAt"],
             "reviewers": said::actors(&json!(reviewers), host),
             "labels": said::labels(&json!({ "labels": labels })),
@@ -755,8 +723,8 @@ impl Listing {
         if let (Some(detail), Value::Object(rest)) = (detail.as_object_mut(), rest) {
             detail.extend(rest);
         }
-        if let Some(state) = checks_state {
-            detail["checksState"] = json!(state);
+        if let Some(merge_commit) = merge_commit {
+            detail["mergeCommitSha"] = merge_commit.clone();
         }
         detail["mergeCapabilities"] = json!({
             "merge": open("merge"),
@@ -942,6 +910,11 @@ impl Listing {
 }
 
 /// The checks of the head of `pull`, and whether more follow.
+/// The number the host answered with, which a redirect may change.
+fn answered(pull: &Value, asked: u64) -> u64 {
+    pull["number"].as_u64().unwrap_or(asked)
+}
+
 async fn check_runs(
     api: &GitCafe,
     repository: &Repository,

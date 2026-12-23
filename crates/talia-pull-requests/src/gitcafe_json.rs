@@ -197,21 +197,6 @@ pub(crate) fn checks(runs: &[Value]) -> Vec<Value> {
     checks
 }
 
-pub(crate) fn checks_state(checks: &[Value]) -> Option<&'static str> {
-    let any = |wanted: &[&str]| {
-        checks
-            .iter()
-            .any(|check| wanted.iter().any(|status| check["status"] == *status))
-    };
-    if any(&["failure", "cancelled"]) {
-        Some("failing")
-    } else if any(&["pending", "action-required"]) {
-        Some("pending")
-    } else {
-        any(&["success"]).then_some("passing")
-    }
-}
-
 /// Whether a strategy may be used (`mergeStrategyOpen`).
 pub(crate) fn strategy_open(merge: &Value, strategy: &str) -> bool {
     merge["permitted"] != false

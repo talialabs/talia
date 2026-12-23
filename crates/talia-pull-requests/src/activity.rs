@@ -139,7 +139,7 @@ impl Listing {
 
     /// A pull request's `state` and `checks` read alone, for the watch of a
     /// host that sends no change events: GitLab, Forgejo, Bitbucket, Azure
-    /// DevOps and GitCafe.
+    /// DevOps.
     pub async fn watch_checks(&self, input: &Value) -> Result<Value, ReadFailure> {
         let number = input["number"].as_u64().unwrap_or_default();
         if let Some((glab, repository)) = self.on_gitlab(input).await {
@@ -151,8 +151,6 @@ impl Listing {
             self.bitbucket_checks(api, &repository, number).await
         } else if let Some((pages, repository)) = self.on_azure(input).await {
             self.azure_checks(pages, &repository, number).await
-        } else if let Some((api, repository)) = self.on_gitcafe(input).await {
-            self.gitcafe_checks(api, &repository, number).await
         } else {
             return Err(ReadFailure {
                 reason: Reason::Failed,

@@ -449,3 +449,17 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 
 `src/hosted/{login,api,http,cli,token,forge}.rs`, shared with talia-issues: `Logins` finds the token,
 `Api::request` sends it to the forge's own hosts only. `ApiError` carries the reason.
+
+## GitCafe's pages (`gitcafe.rs`, `gitcafe_json.rs`, `gitcafe_page.rs`, `gitcafe_write.rs`)
+
+Exists: the list with its filters and pages, preview, summary, detail with checks, the stack, the
+conversation, the diff (whole; a commit's is refused as upstream refuses it), file contents, linked
+pull requests' refresh and the agents' read tools, and comment, reply to a thread, resolve.
+Expectations: `tests/upstream/gitcafe.mjs`, checked by `tests/it/gitcafe.rs` against a stand-in for
+the network. No real host was asked.
+
+- Capabilities name only what is built: no actions, merge methods, verdicts, inline comments,
+  reviewers, labels, reactions or edits yet, where upstream's provider has them.
+- Upstream reads no checks alone for this host: `pullRequests.checks` answers null and the watch does
+  not poll running checks.
+- No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
