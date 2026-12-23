@@ -48,6 +48,7 @@ pub(crate) fn command(home: &Home, cwd: &Path, args: &[&str]) -> Command {
         .env_clear()
         .env("PATH", format!("{}:{}", opener(home).display(), path()))
         .env("HOME", home.path().join("home"))
+        .env(talia_agent_scope::SWITCH, "")
         // What `browser open` must take away from the machine's opener.
         .env("BROWSER", "talia browser open")
         .args(args)

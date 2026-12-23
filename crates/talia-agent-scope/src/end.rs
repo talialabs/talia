@@ -2,6 +2,7 @@
 //! through [`Ender::end`] and [`Ender::kill_group`], and both first look at the
 //! name: talia only ever ends what talia has named.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -128,9 +129,15 @@ impl Ender {
     /// `stopLeftoverAgents`: agents outlive a server that was killed, and this
     /// one goes on with their sessions, so two of one session would work in the
     /// same folder. Only the slice of this state directory is stopped, and only
-    /// when no other server can be using it. `owned` is that slice.
-    pub async fn leftovers(&self, owners: &Owners, owned: &str) {
-        let gone = match owners.earlier() {
+    /// when no other server can be using it. `owned` is that slice, `own` names
+    /// this server's record.
+    ///
+    /// Upstream also stops it when there is no record at all. The name of the
+    /// slice says no more than the path of the state directory: with no record,
+    /// its agents can be those of a living server whose folder was moved away,
+    /// or of one that sees other files at that path.
+    pub async fn leftovers(&self, owners: &Owners, own: &str, owned: &str) {
+        let gone = match owners.earlier(own) {
             Ok(gone) => gone,
             Err(why) => {
                 tracing::warn!(
@@ -165,6 +172,16 @@ impl Ender {
             gone.forget();
             return;
         }
+        if gone.is_empty() {
+            let left = self.groups.folder(group).map(agents_in);
+            tracing::warn!(
+                slice = owned,
+                left,
+                "Agents run here and no record says that their server is gone, so they are left. \
+                 To end them: systemctl --user stop {owned}"
+            );
+            return;
+        }
         tracing::warn!(slice = owned, "Stopping agents left by a previous server");
         let stopped = self.end(&["stop"], owned, LEFTOVERS_LIMIT).await;
         if stopped.as_ref().is_some_and(|stopped| stopped.ok) {
@@ -174,4 +191,12 @@ impl Ender {
             tracing::warn!(slice = owned, stderr, "Could not stop them");
         }
     }
+}
+
+/// How many scopes of agents the folder of a slice has.
+fn agents_in(folder: PathBuf) -> usize {
+    let folders = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    folders
+        .filter(|it| it.file_name().to_str().and_then(names::agent_of).is_some())
+        .count()
 }

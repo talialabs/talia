@@ -1,5 +1,6 @@
 //! Settings, limits, accounts and the servers this app knows: the state, and what changes it.
 
+use rune::ShortcutError;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -25,6 +26,7 @@ pub enum Page {
     Chat,
     Diffs,
     Keybindings,
+    SnapShots,
     Tools,
     Browser,
     Devices,
@@ -62,6 +64,7 @@ impl Page {
             Self::Chat => "chat",
             Self::Diffs => "diffs",
             Self::Keybindings => "keybindings",
+            Self::SnapShots => "snap-shot",
             Self::Tools => "tools",
             Self::Browser => "browser",
             Self::Devices => "devices",
@@ -92,6 +95,7 @@ impl Page {
             Self::Chat => "Chat",
             Self::Diffs => "Diffs & pull requests",
             Self::Keybindings => "Keybindings",
+            Self::SnapShots => "SnapShots",
             Self::Tools => "Tools",
             Self::Browser => "Browser",
             Self::Devices => "Devices",
@@ -135,6 +139,8 @@ pub enum Choice {
     WriterEffort,
     GuideModel,
     GuideEffort,
+    CleanupModel,
+    CleanupEffort,
     /// For which project the page is.
     Scope,
     /// A select of the settings' table, by the setting's id.
@@ -164,6 +170,9 @@ pub struct State {
     provider: Option<String>,
     /// Why the last change was not made.
     problem: Option<String>,
+    /// Why the SnapShot chord last recorded was not taken, while the one before it stands. It
+    /// goes with the page.
+    snapshot_refusal: Option<ShortcutError>,
 }
 
 impl State {
@@ -222,6 +231,19 @@ impl Main {
         self.settings.page
     }
 
+    #[must_use]
+    pub fn snapshot_refusal(&self) -> Option<&ShortcutError> {
+        self.settings.snapshot_refusal.as_ref()
+    }
+
+    pub(super) fn refuse_snapshot_shortcut(&mut self, error: ShortcutError) {
+        self.settings.snapshot_refusal = Some(error);
+    }
+
+    pub(super) fn forget_snapshot_refusal(&mut self) {
+        self.settings.snapshot_refusal = None;
+    }
+
     pub fn open_settings(&mut self, page: Page) {
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
@@ -232,6 +254,7 @@ impl Main {
         }
         self.settings.choosing = None;
         self.settings.problem = None;
+        self.settings.snapshot_refusal = None;
         // A folded section is met folded.
         self.sharing.unfolded = false;
         self.sharing.choosing = None;
@@ -269,6 +292,7 @@ impl Main {
         self.unmark_setting();
         self.leave_scope();
         self.settings.page = None;
+        self.settings.snapshot_refusal = None;
         self.layout_editor = super::layout_page::Editor::default();
         self.settings.choosing = None;
         self.links_left();
