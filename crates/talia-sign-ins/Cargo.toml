@@ -42,6 +42,7 @@ talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-providers = { path = "../talia-providers" }
+talia-terminal = { path = "../talia-terminal" }
 talia-tls = { path = "../talia-tls" }
 tempfile.workspace = true
 thiserror.workspace = true

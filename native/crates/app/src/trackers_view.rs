@@ -10,6 +10,7 @@ use crate::app::providers::SourceAt;
 use crate::app::trackers::{Form, Removal, Target};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::opened::opened;
 use crate::preferences_view::around;
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
@@ -339,7 +340,7 @@ fn token(look: &Look, label: &str, form: &Form) -> El {
         form.saving,
         Main::tracker_token_mut,
     );
-    labelled(look, label, field)
+    labelled(look, label, opened(field, "token"))
 }
 
 fn save(look: &Look, main: &Main, label: &str, form: &Form) -> El {

@@ -19,6 +19,7 @@ use crate::events::{self, Author, Failure};
 use crate::forks;
 use crate::forks::lineage;
 use crate::mcp_sign_in;
+use crate::other_tools;
 use crate::output::arguments;
 use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
@@ -26,6 +27,7 @@ use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
 use crate::secret;
 use crate::time::{Millis, optional};
 use crate::timeline::Stamp;
+use crate::tool_sentences;
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::turns::resume;
@@ -253,6 +255,10 @@ pub struct Tool {
     pub viewed: Option<String>,
     /// Of a file change that says more than the one file: see [`crate::work::changed`].
     pub changes: Vec<FileOperation>,
+    /// Of a tool of the server itself: see [`crate::tool_sentences`].
+    pub own: Option<Box<crate::tool_sentences::Call>>,
+    /// Of a tool of another server: see [`crate::other_tools`].
+    pub other: Option<Box<crate::other_tools::Another>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -354,6 +360,8 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            own: None,
+            other: None,
         }))
     };
     match item.kind.as_str() {
@@ -427,6 +435,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         ),
         "subagent" => Some(Kind::Agent(Box::new(Agent {
             id: text(&mut item.subagent_id),
+            app_owned: item.origin.as_deref() == Some("app_owned"),
             thread: item.child_thread_id.take(),
             title: agent::title(
                 item.title
@@ -447,7 +456,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             remote: item.remote_child.take(),
         }))),
         "dynamic_tool" => {
-            let name = item.tool_name.take().or_else(|| item.title.take());
+            let name = item.tool_name.take().or_else(|| item.title.clone());
             let shows = |name: &str| {
                 let thread = item.thread_id.as_str();
                 crate::html::of(name, &item.output, &item.status, thread)
@@ -467,7 +476,18 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 Some(_) => 0,
                 None => pictures::output_images(&item.output),
             };
+            let named = name.as_deref().filter(|name| !name.is_empty());
+            let named = named.or(item.title.as_deref());
+            let own = named.and_then(|name| {
+                let status = item.status.as_str();
+                tool_sentences::read(name, status, declined, &item.input, &item.output)
+            });
+            let other = named
+                .filter(|_| own.is_none())
+                .and_then(|name| other_tools::read(name, item.title.as_deref(), &item.tool_source));
             Some(Kind::Tool(Tool {
+                own,
+                other,
                 pictures,
                 viewed: viewed.map(str::to_owned),
                 kind: ToolKind::Other,
