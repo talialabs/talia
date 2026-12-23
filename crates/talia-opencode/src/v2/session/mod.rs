@@ -1,7 +1,8 @@
 //! A session on an OpenCode 2 server (`v2/adapter.ts`): threads, turns, what a
-//! turn streams and asks, Stop, compaction, foreground subagents, undo and
-//! fork. Steering and background work are not here yet.
+//! turn streams and asks, Stop, compaction, foreground subagents, undo, fork
+//! and steering. Work in the background is counted, and not followed yet.
 
+mod background;
 mod history;
 mod steer;
 mod subagents;
@@ -28,6 +29,7 @@ use talia_provider::{
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
+use self::background::Job;
 use self::history::HistoryError;
 use self::subagents::{Call, CallKey, Child};
 use self::turn::{End, Native, Pending, Turn};
@@ -142,6 +144,12 @@ struct Thread {
     starts: u64,
     /// Steers of an ended turn that OpenCode may still hold.
     stranded: IndexSet<String>,
+    /// What runs beside its turns.
+    jobs: IndexMap<String, Job>,
+    /// The reports of such work that wait in its inbox, and what each is of.
+    reports: IndexMap<String, String>,
+    /// The jobs and subagents that Stop ended: their reports wake nobody.
+    stopped: HashSet<String>,
     /// What it runs beside its turns was read from OpenCode rather than seen,
     /// until a turn begins (`sessionScopedBackground`).
     session_scoped: bool,
@@ -171,6 +179,9 @@ impl Thread {
             unsettled_started: false,
             starts: 0,
             stranded: IndexSet::new(),
+            jobs: IndexMap::new(),
+            reports: IndexMap::new(),
+            stopped: HashSet::new(),
             session_scoped: false,
             published: None,
             child: None,
@@ -194,6 +205,8 @@ struct State {
     clearing: HashMap<String, Option<oneshot::Sender<()>>>,
     /// Sessions that may still have a staged revert.
     staged: HashSet<String>,
+    /// Shells that ended before a tool said that they run.
+    ended_shells: IndexSet<String>,
 }
 
 struct Shared {
@@ -279,6 +292,7 @@ pub(crate) async fn open(
             announced: HashMap::new(),
             clearing: HashMap::new(),
             staged: HashSet::new(),
+            ended_shells: IndexSet::new(),
         }),
         models: Mutex::default(),
         gates: Mutex::default(),
@@ -392,8 +406,9 @@ impl State {
         let status = end.status();
         self.settle_calls_of(out, native, &turn.id, status);
         if child {
+            let answer = turn.answer.take();
             turn.finish(out, end.clone(), disposition);
-            self.child_turn_ended(out, native, &end);
+            self.child_turn_ended(out, native, &end, answer);
             return;
         }
         let terminal = turn.finish(out, end, disposition);
@@ -511,6 +526,7 @@ impl Shared {
                 let end = End::failed(LOST, FailureClass::TransportError);
                 state.finish_as(out, &native, end, Disposition::Broken);
             }
+            state.lose_background(out);
             state.status(out, "error", Some(LOST));
         });
         // Nothing more comes, so the session is opened anew for the next
@@ -521,6 +537,12 @@ impl Shared {
     fn handle(self: &Arc<Self>, event: &Value) {
         let kind = event["type"].as_str().unwrap_or_default();
         let data = &event["data"];
+        if matches!(kind, "shell.exited" | "shell.deleted") {
+            if let Some(id) = data["id"].as_str() {
+                self.update(|state, out| state.shell_ended(out, id));
+            }
+            return;
+        }
         let session = match kind {
             "form.created" => &data["form"]["sessionID"],
             _ => &data["sessionID"],
@@ -559,6 +581,26 @@ impl Shared {
                 if std::mem::take(&mut thread.unsettled) {
                     return;
                 }
+            }
+        }
+        if kind == "session.execution.started" && self.lock().reads_only_stopped(native) {
+            self.update(|state, out| state.sync_roster(out, native));
+            let shared = Arc::clone(self);
+            let path = format!("/api/session/{}/interrupt", encoded(native));
+            tokio::spawn(async move {
+                let stop = shared.call(Method::POST, &path, None);
+                let _ = timeout(&*shared.instance.host.env.clock, CONFIRM, stop).await;
+            });
+            return;
+        }
+        if let Some(inbox) = data["inboxID"].as_str() {
+            if kind == "session.inbox.enqueued" && data["item"]["type"] == "synthetic" {
+                let payload = &data["item"]["payload"];
+                self.update(|state, out| state.reported(out, native, inbox, payload));
+            } else if matches!(kind, "session.inbox.delivered" | "session.inbox.cancelled")
+                && let Some(thread) = self.lock().threads.get_mut(native)
+            {
+                thread.reports.shift_remove(inbox);
             }
         }
         match kind {
@@ -644,6 +686,10 @@ impl Shared {
             if turn.unsent && ended {
                 return None;
             }
+            // Read first: the turn forgets a tool that answered.
+            let answered = (kind == "session.tool.success")
+                .then(|| turn.tool_name(data["id"].as_str()?).map(str::to_owned))
+                .flatten();
             if let Some(end) = turn.event(out, kind, data, created) {
                 state.end_execution(out, native, end);
             } else if kind == "session.compaction.ended" {
@@ -655,6 +701,9 @@ impl Shared {
                     let patch = json!({ "contextUsage": null, "updatedAt": out.now });
                     state.thread(out, native, patch);
                 }
+            } else if let Some(tool) = answered {
+                state.job_launched(native, &tool, &data["metadata"]);
+                state.sync_roster(out, native);
             } else if kind.starts_with("session.tool.") {
                 return state.subagent_event(out, native, kind, data);
             }
@@ -1027,6 +1076,11 @@ impl Shared {
         let model = info["model"].is_object().then(|| info["model"].clone());
         let record = with_model(self.driver(), &self.instance.id, record, model.as_ref());
         let mut state = self.lock();
+        // A rewind that failed in a session of talia's that is gone: the next
+        // prompt would commit it. Upstream forgets it with its process.
+        if info["revert"].is_object() {
+            state.staged.insert(native.to_owned());
+        }
         let thread = state
             .threads
             .entry(native.to_owned())
@@ -1159,6 +1213,8 @@ impl Shared {
         let record = self.register(record, info, &directory, &policy)?;
         if !known {
             self.stop_leftovers(&native).await;
+            self.find_stranded(&native).await;
+            self.recover_background(&native).await;
             self.recover(&native).await;
         }
         let asked = |error: Failure| failed(error.to_string());
@@ -1181,7 +1237,7 @@ impl Shared {
     }
 
     /// What OpenCode keeps of a session that talia has to read when it loads
-    /// it: its goal, and that it runs nothing beside its turns.
+    /// it: its goal, and whether it runs something beside its turns.
     async fn recover(&self, native: &str) {
         let probed = self.instance.probed_version().unwrap_or_default();
         if version::native_goals(&probed) {
@@ -1669,7 +1725,7 @@ impl Shared {
         Ok(id)
     }
 
-    async fn interrupt(&self, input: &InterruptTurn) -> Result<(), AdapterError> {
+    async fn interrupt(self: &Arc<Self>, input: &InterruptTurn) -> Result<(), AdapterError> {
         let failed = |detail: String| AdapterError::Interrupt {
             driver: self.driver().clone(),
             thread: input.provider_thread.id.clone(),
@@ -1677,6 +1733,10 @@ impl Shared {
             cause: cause(Refused(detail)),
         };
         let native = self.native_id(&input.provider_thread)?;
+        // A person pressed Stop; talia's own interrupts leave it running.
+        if input.request_runtime_restart {
+            self.stop_background(&native).await;
+        }
         // Whether the turn's prompt is unsent, and whether it waits between
         // two executions.
         let mark = |interrupted: bool| {
@@ -2138,6 +2198,17 @@ impl SessionRuntime for Session {
                     cause,
                 })
         })
+    }
+
+    async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
+        let state = self.shared.lock();
+        match thread {
+            None => state.has_any_background(),
+            Some(thread) => {
+                let native = self.shared.native_id(thread);
+                native.is_ok_and(|native| state.has_background(&native))
+            }
+        }
     }
 
     async fn close(&self) {

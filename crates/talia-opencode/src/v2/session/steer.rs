@@ -9,9 +9,12 @@ use talia_prims::timeout;
 use talia_provider::{AdapterError, AdapterEvent, SteerStatus, SteerTurn};
 
 use super::turn::End;
-use super::{CLEAR_REJECTIONS, CONFIRM, Refused, Shared, State, cause, encoded};
+use super::{CLEAR_REJECTIONS, CONFIRM, INVENTORY, Refused, Shared, State, cause, encoded};
 use crate::session::Out;
 use crate::v2::api::Failure;
+
+/// What the inbox ids of steers begin with.
+const PREFIX: &str = "msg_t3_steer_";
 
 /// A message that waits to be read.
 #[derive(Clone)]
@@ -58,13 +61,16 @@ impl State {
         self.finish(out, native, end);
     }
 
-    /// `endIfSettled`
+    /// `endIfSettled`. A Stop asked for since the execution ended is how the
+    /// turn ended.
     fn end_if_settled(&mut self, out: &mut Out, native: &str) {
         if self.holds_turn(native) {
             return;
         }
         let turn = self.threads.get(native).and_then(|it| it.turn.as_ref());
-        if let Some(end) = turn.and_then(|it| it.held_end.clone()) {
+        let held = turn.and_then(|it| Some((it.held_end.clone()?, it.interrupted)));
+        if let Some((end, stopped)) = held {
+            let end = if stopped { End::Interrupted } else { end };
             self.finish(out, native, end);
         }
     }
@@ -100,7 +106,7 @@ impl Shared {
         let turn_id = &input.provider_turn_id;
         let inactive = || self.protocol(format!("OpenCode turn {turn_id} is not active"));
         // The same message asks for the same inbox entry, so a retry adds none.
-        let id = format!("msg_t3_steer_{native}:{}", input.message.message_id);
+        let id = format!("{PREFIX}{native}:{}", input.message.message_id);
         let steer = Steer {
             thread: input.thread_id.clone(),
             run: input.run_id.clone(),
@@ -118,6 +124,14 @@ impl Shared {
             turn.steers.insert(id.clone(), steer.clone());
             thread.stranded.shift_remove(&id)
         };
+        let mut submission = Submission {
+            shared: self,
+            native: &native,
+            turn: turn_id,
+            id: &id,
+            uncertain: retry,
+            over: false,
+        };
         let (text, files) = self.prompt(&input.message).await;
         // The turn may have gone, and an earlier attempt may have arrived,
         // while the files were read.
@@ -134,7 +148,6 @@ impl Shared {
                 return Ok(true);
             }
             if turn.interrupted {
-                release(state, out, &native, &id, retry);
                 return Err(inactive());
             }
             // OpenCode can deliver before the request returns.
@@ -144,6 +157,7 @@ impl Shared {
             Ok(false)
         })?;
         if settled {
+            submission.over = true;
             return Ok(());
         }
         let mut body = json!({ "id": id, "text": text, "delivery": "steer" });
@@ -151,7 +165,10 @@ impl Shared {
             body["files"] = Value::Array(files);
         }
         let path = format!("/api/session/{}/prompt", encoded(&native));
+        // Given up from here on, it may have arrived.
+        submission.uncertain = true;
         let Err(error) = self.call(Method::POST, &path, Some(body)).await else {
+            submission.over = true;
             return Ok(());
         };
         let refused = match &error {
@@ -162,13 +179,32 @@ impl Shared {
             _ => false,
         };
         // What may have been taken stays, for the worker's retry or Stop.
-        self.update(|state, out| release(state, out, &native, &id, retry || !refused));
+        submission.uncertain = retry || !refused;
+        drop(submission);
         Err(AdapterError::Steer {
             driver: self.driver().clone(),
             thread: input.provider_thread.id.clone(),
             turn: turn_id.clone(),
             cause: cause(Refused(error.to_string())),
         })
+    }
+
+    /// The steers that a session of talia's that is gone left in OpenCode's
+    /// inbox. Its turn failed, so what they said is sent again. Upstream keeps
+    /// them only as long as its process lives.
+    pub(super) async fn find_stranded(&self, native: &str) {
+        let path = format!("/api/session/{}/inbox", encoded(native));
+        let read = self.api().list(&path, None);
+        let read = timeout(&*self.instance.host.env.clock, INVENTORY, read).await;
+        let Some(Ok(waiting)) = read else {
+            tracing::warn!("could not read the inbox of an OpenCode session");
+            return;
+        };
+        let left = waiting.iter().filter_map(|it| it["id"].as_str());
+        let left = left.filter(|id| id.starts_with(PREFIX)).map(str::to_owned);
+        if let Some(thread) = self.lock().threads.get_mut(native) {
+            thread.stranded.extend(left);
+        }
     }
 
     /// Takes back what a turn that ended did not read: it would run before the
@@ -196,23 +232,41 @@ impl Shared {
     }
 }
 
-/// A submission is given up. `uncertain`: it may have arrived, so it is kept
-/// to be taken back, without holding the turn.
-fn release(state: &mut State, out: &mut Out, native: &str, id: &str, uncertain: bool) {
-    let Some(thread) = state.threads.get_mut(native) else {
-        return;
-    };
-    let Some(turn) = thread.turn.as_mut() else {
-        return;
-    };
-    if !turn.steers.contains_key(id) {
-        return;
+/// A steer on its way to OpenCode. Whatever ends the way before it was taken
+/// gives it up (`releaseSubmission`), also when nobody waits for it any more:
+/// it would hold the turn open for ever.
+struct Submission<'a> {
+    shared: &'a Shared,
+    native: &'a str,
+    turn: &'a ProviderTurnId,
+    id: &'a str,
+    /// It may have arrived, so it is kept to be taken back, without holding
+    /// the turn.
+    uncertain: bool,
+    /// It was taken, or read already.
+    over: bool,
+}
+
+impl Drop for Submission<'_> {
+    fn drop(&mut self) {
+        if self.over {
+            return;
+        }
+        self.shared.update(|state, out| {
+            let Some(thread) = state.threads.get_mut(self.native) else {
+                return;
+            };
+            let turn = thread.turn.as_mut().filter(|it| it.id == *self.turn);
+            let Some(turn) = turn.filter(|it| it.steers.contains_key(self.id)) else {
+                return;
+            };
+            if self.uncertain {
+                thread.stranded.insert(self.id.to_owned());
+            } else {
+                turn.steers.shift_remove(self.id);
+                thread.stranded.shift_remove(self.id);
+            }
+            state.end_if_settled(out, self.native);
+        });
     }
-    if uncertain {
-        thread.stranded.insert(id.to_owned());
-    } else {
-        turn.steers.shift_remove(id);
-        thread.stranded.shift_remove(id);
-    }
-    state.end_if_settled(out, native);
 }

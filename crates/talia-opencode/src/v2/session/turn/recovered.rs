@@ -50,7 +50,7 @@ impl Turn {
     /// made: that one must not repeat them.
     pub(super) fn sent_messages(&mut self, id: &str, result: &Value) -> Shown {
         let mut shown = Shown {
-            server: crate::v2::rules::mcp_server_name(self.thread.as_str()),
+            server: crate::v2::rules::mcp_server_name(self.tools_thread.as_str()),
             ..Shown::default()
         };
         for (index, input) in calls(&result["metadata"], &shown.server, SEND_TO_USER) {
@@ -60,7 +60,7 @@ impl Turn {
                 None => {
                     let taken = self
                         .mcp
-                        .take_tool_result(&self.thread, SEND_TO_USER, input, None)
+                        .take_tool_result(&self.tools_thread, SEND_TO_USER, input, None)
                         .and_then(|output| compact_own_output(&output, SEND_TO_USER))
                         .filter(|output| output.get("isError").is_none())
                         .and_then(|output| output["sentMessage"].as_str().map(str::to_owned));
@@ -106,7 +106,7 @@ impl Turn {
             if !self.taken_pages.insert(call.clone()) {
                 continue;
             }
-            let Some(page) = self.mcp.take_html_render(&self.thread, input, None) else {
+            let Some(page) = self.mcp.take_html_render(&self.tools_thread, input, None) else {
                 continue;
             };
             if page["attachmentId"].as_str() == returned.as_deref() {

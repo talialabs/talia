@@ -158,6 +158,19 @@ const keep = (session, message) => {
   (session.history ??= []).push({ time: { created: Date.now() }, ...message });
   save();
 };
+/** Cuts the history where a revert is staged. A prompt does it too, as OpenCode does. */
+const commit = (session) => {
+  if (!session.revert) return;
+  const from = (session.history ?? []).findIndex((it) => it.id === session.revert.messageID);
+  if (from >= 0) session.history = session.history.slice(0, from);
+  delete session.revert;
+  save();
+};
+/** Takes a message out of the inbox: the model read it, or it was taken back. */
+const leave = (session, id) => {
+  session.inbox = (session.inbox ?? []).filter((it) => it.id !== id);
+  save();
+};
 const agent = (id, name) => ({
   id,
   name,
@@ -213,6 +226,7 @@ async function turn(sessionID, inboxID, words) {
     tell(sessionID, `session.execution.${outcome}`, {});
   };
   await delay(30);
+  leave(session, inboxID);
   tell(sessionID, "session.inbox.delivered", { inboxID });
   tell(sessionID, "session.execution.started", {});
   step("session.step.started", { agent: session.agent ?? "build", model: session.model, started: Date.now() });
@@ -247,6 +261,7 @@ async function turn(sessionID, inboxID, words) {
       return;
     }
     await delay(30);
+    leave(session, more.id);
     tell(sessionID, "session.inbox.delivered", { inboxID: more.id });
     await delay(30);
     await text([`You said: ${more.text}`], 1);
@@ -368,6 +383,18 @@ async function delegate(parent, progress) {
   await asked(request);
   await delay(30);
   say("session.tool.success", { id, content: [{ type: "text", text: "README.md\n" }], metadata: { exit: 0 }, executed: false }, 2);
+  // It has T3's own tools of the thread that called it.
+  const shows = `call_parity_shows${messages}`;
+  const code = { code: "show()" };
+  say("session.tool.input.started", { id: shows, name: "execute" });
+  say("session.tool.input.ended", { id: shows, text: JSON.stringify(code) });
+  say("session.tool.called", { id: shows, input: code, executed: false });
+  await delay(150);
+  const toolCalls = await script([
+    ["send_to_user", { message: "Said by a subagent." }],
+    ["html_render", { title: "A subagent's page", html: "<p>Shown by a subagent.</p>", height: 120 }],
+  ]);
+  say("session.tool.success", { id: shows, content: [{ type: "text", text: "done" }], metadata: { toolCalls }, executed: false }, 2);
   say("session.text.started", { ordinal: 0 });
   say("session.text.delta", { ordinal: 0, delta: "A project with a README." });
   say("session.text.ended", { ordinal: 0, text: "A project with a README." });
@@ -494,10 +521,7 @@ function sessionRoute(method, path, body, query) {
     return { data: session.revert };
   }
   if (method === "POST" && rest === "/revert/commit") {
-    const from = history.findIndex((it) => it.id === session.revert?.messageID);
-    if (from >= 0) session.history = history.slice(0, from);
-    delete session.revert;
-    save();
+    commit(session);
     return null;
   }
   if (method === "POST" && rest === "/fork") {
@@ -516,6 +540,7 @@ function sessionRoute(method, path, body, query) {
     messages += 1;
     const words = `/${body.name} ${body.text ?? ""}`;
     const id = `msg_parity_command${messages}`;
+    commit(session);
     keep(session, { id, type: "user", text: words });
     return turn(sessionID, id, words).then(() => null);
   }
@@ -536,11 +561,19 @@ function sessionRoute(method, path, body, query) {
   const steer = steered.get(sessionID);
   if (method === "POST" && rest === "/prompt" && steer) {
     keep(session, { id: body.id, type: "user", text: body.text });
+    const item = { id: body.id, sessionID, time: { created: Date.now() }, type: "user", payload: { text: body.text }, delivery: "steer" };
+    (session.inbox ??= []).push(item);
+    save();
     delay(30).then(() => steer(body));
-    return { data: { id: body.id, sessionID, time: { created: Date.now() }, type: "user", payload: { text: body.text }, delivery: "steer" } };
+    return { data: item };
   }
-  if (method === "DELETE" && rest.startsWith("/inbox/")) return null;
+  if (method === "GET" && rest === "/inbox") return { data: session.inbox ?? [] };
+  if (method === "DELETE" && rest.startsWith("/inbox/")) {
+    leave(session, decodeURIComponent(rest.slice("/inbox/".length)));
+    return null;
+  }
   if (method === "POST" && rest === "/prompt") {
+    commit(session);
     keep(session, { id: body.id, type: "user", text: body.text });
     turn(sessionID, body.id, body.text);
     return admitted("user", { text: body.text });
@@ -582,6 +615,8 @@ function route(method, path, directory) {
   if (path === "/api/info") return { version: VERSION, pid: process.pid, urls: [`http://${hostname}:${port}`], paths: { tmp: sandbox } };
   if (path === "/api/model") return located(models(directory));
   if (path === "/api/model/default") return located(models(directory)[1]);
+  // Nothing outlasts a turn here.
+  if (path === "/api/experimental/job") return { data: [] };
   if (path === "/api/provider") return located(providers(directory));
   // Without it the server has no such route, as before OpenCode 2.1.
   if (path === "/api/experimental/usage/limits" && process.env.PARITY_CONSOLE) return located(consoleBudgets());

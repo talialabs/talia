@@ -112,6 +112,9 @@ pub(crate) struct Turn {
     pub awaiting_start: bool,
     /// What this server's own tools answered.
     mcp: Arc<McpSessions>,
+    /// The thread they were called for: a subagent has those of the one at the
+    /// top.
+    pub tools_thread: ThreadId,
     /// The sent messages a script's calls were looked up for, and its pages.
     taken_messages: HashMap<String, Option<String>>,
     taken_pages: HashSet<String>,
@@ -121,6 +124,8 @@ pub(crate) struct Turn {
     pub app_thread: Box<talia_model::Thread>,
     pub model: String,
     pub used_subagents: bool,
+    /// The last text it ended.
+    pub answer: Option<String>,
     /// Stop was asked for.
     pub interrupted: bool,
     /// The prompt is not sent yet.
@@ -150,6 +155,7 @@ impl Turn {
         model: String,
     ) -> Self {
         Self {
+            tools_thread: thread.clone(),
             thread,
             run,
             root,
@@ -180,6 +186,7 @@ impl Turn {
             app_thread,
             model,
             used_subagents: false,
+            answer: None,
             interrupted: false,
             unsent: false,
             steers: IndexMap::new(),
@@ -295,6 +302,9 @@ impl Turn {
         }
         let status = if ended { "completed" } else { "running" };
         let completed = ended.then_some(out.now);
+        if ended && kind == "text" {
+            self.answer = Some(text.to_owned());
+        }
         let node_kind = if kind == "text" {
             "assistant_message"
         } else {

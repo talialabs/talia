@@ -296,14 +296,14 @@ pub fn policy() -> RuntimePolicy {
     }
 }
 
-/// The driver on the configured server at `url`: a session with one thread.
-pub async fn open(
+/// A session of the driver on the configured server at `url`.
+pub async fn open_session(
     url: &str,
     home: &std::path::Path,
     switch: &Arc<AtomicBool>,
     continuations: Arc<Continuations>,
     mcp: Arc<McpSessions>,
-) -> (Arc<dyn SessionRuntime>, AdapterEvents, ProviderThread) {
+) -> (Arc<dyn SessionRuntime>, AdapterEvents) {
     let compacts = switch.load(Ordering::Relaxed);
     let read = Arc::clone(switch);
     let factory = OpenCodeFactory::new(Host {
@@ -334,8 +334,19 @@ pub async fn open(
         })
         .await
         .unwrap();
-    let thread = opened
-        .runtime
+    (opened.runtime, opened.events)
+}
+
+/// The same with one thread.
+pub async fn open(
+    url: &str,
+    home: &std::path::Path,
+    switch: &Arc<AtomicBool>,
+    continuations: Arc<Continuations>,
+    mcp: Arc<McpSessions>,
+) -> (Arc<dyn SessionRuntime>, AdapterEvents, ProviderThread) {
+    let (runtime, events) = open_session(url, home, switch, continuations, mcp).await;
+    let thread = runtime
         .ensure_thread(EnsureThread {
             thread_id: from(json!("thread")),
             title: None,
@@ -347,7 +358,7 @@ pub async fn open(
         })
         .await
         .unwrap();
-    (opened.runtime, opened.events, thread)
+    (runtime, events, thread)
 }
 
 /// The `run`th turn of the thread.
