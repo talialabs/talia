@@ -61,9 +61,11 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
     };
     let said = app.machines.said.as_deref().map(|words| alert(look, words));
     // Connect is the person's answer to a link, so where it leads is said.
-    let linked = pairing.filled.as_ref().and_then(|(link, _)| {
-        let filled = (*link == pairing.link.text).then_some(link)?;
-        let origin = talia_native_client::Pairing::parse(filled).ok()?.origin;
+    let linked = pairing.filled.as_ref().and_then(|_| {
+        // Of what the field holds now, which may have been changed since.
+        let origin = talia_native_client::Pairing::parse(&pairing.link.text)
+            .ok()?
+            .origin;
         let words = format!(
             "A link filled this in. Connect pairs this app with {origin}; press it only if you \
              asked for that."
