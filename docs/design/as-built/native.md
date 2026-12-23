@@ -628,7 +628,7 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   queued message or going back a question. A question that arrives or is
   withdrawn meanwhile still swaps it, and the reference lands in what is shown.
 - The reference goes in as an edit: the caret and undo stay. In a sent message it
-  reads as the key's name, not as a chip.
+  shows as a chip with the key's name (without the web app's key icon).
 - Different: while the server's settings are not loaded, a pasted key is held
   aside; the web app pastes it.
 - Missing: one pasted key does not fill an agent's open secret request, and the
