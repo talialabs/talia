@@ -300,7 +300,57 @@ const child = [
   providerThread(P3, "thread:child", S, { ownerNodeId: "node:child" }),
 ];
 
+// A client that follows a thread keeps the process of an agent that asks for it.
+const look = (thread = T1) => ({ do: "view", thread });
+const leave = (thread = T1) => ({ do: "unview", thread });
+// Only a thread that was loaded keeps the process.
+const ran = [open(), on("resume"), on("start"), on("terminal")];
+const viewed = [
+  {
+    name: "idle, somebody looks at the thread",
+    ...one,
+    steps: [...ran, look(), wait(2 * minute), wait(2 * minute), wait(4 * minute - 1), wait(1), wait(2 * minute)],
+  },
+  {
+    name: "idle, somebody looks and leaves",
+    ...one,
+    steps: [...ran, look(), wait(3 * minute), leave(), wait(minute - 1), wait(1), wait(2 * minute)],
+  },
+  {
+    name: "idle, somebody looks at one of two threads",
+    ...two,
+    steps: [
+      ...both,
+      on("resume"),
+      on("resume", second),
+      look(T2),
+      on("terminal", second),
+      wait(2 * minute),
+      wait(5 * minute),
+      wait(minute),
+      on("terminal"),
+      wait(2 * minute),
+    ],
+  },
+  {
+    name: "idle, somebody looks at a thread of an exclusive session",
+    ...alone,
+    steps: [...ran, look(), wait(2 * minute)],
+  },
+  {
+    name: "idle, somebody looks and nothing resumes",
+    ...one,
+    canResume: false,
+    steps: [...ran, look(), wait(8 * minute), wait(22 * minute - 1), wait(1)],
+  },
+  {
+    name: "idle, somebody looks at another thread",
+    ...one,
+    steps: [...ran, look(T2), wait(2 * minute)],
+  },
+];
 const idle = [
+  ...viewed,
   { name: "idle", ...alone, steps: [open(), wait(2 * minute - 1), wait(1)] },
   {
     name: "idle, an agent that forgets",

@@ -318,9 +318,6 @@ fn a_file_is_given_one_is_saved_and_a_password_lets_in() {
 
     go(&mut runtime, &format!("localhost:{port}/pick"), "Pick");
     runtime.click("browser-page");
-    let page = runtime.state.main().and_then(|main| main.browser.live.as_ref().map(|l| (l.page, l.size, l.control.clone())));
-    eprintln!("DIAG page {page:?} area {:?}", runtime.state.main().and_then(|m| m.browser.area.map(|a| (a.width, a.height))));
-    eprintln!("DIAG rect {:?}", runtime.find("browser-page").map(|e| e.rect));
     until(&mut runtime, "the picker", |runtime| {
         runtime.find("browser-files:choose").is_some()
     });

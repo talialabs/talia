@@ -385,6 +385,8 @@ pub struct Behaviour {
     pub driver: Option<&'static str>,
     /// The threads whose agent has a server that listens.
     pub servers: Vec<ThreadId>,
+    /// The threads somebody looks at.
+    pub viewed: Vec<ThreadId>,
     pub refuse_archive: bool,
     pub unload_hangs: bool,
     pub idle_timeout_ms: Option<u64>,
@@ -402,6 +404,15 @@ impl AgentServers for Servers {
     async fn listening(&self, threads: &[ThreadId]) -> bool {
         let behaviour = locked(&self.0);
         behaviour.servers.iter().any(|one| threads.contains(one))
+    }
+}
+
+/// Who looks at the threads of [`Behaviour::viewed`].
+struct Viewed(Arc<Mutex<Behaviour>>);
+
+impl ThreadViewers for Viewed {
+    fn is_viewed(&self, thread_id: &ThreadId) -> bool {
+        locked(&self.0).viewed.contains(thread_id)
     }
 }
 
@@ -468,6 +479,25 @@ impl SessionRuntime for Agent {
     }
     fn idle_timeout_ms(&self) -> Option<u64> {
         locked(&self.behaviour).idle_timeout_ms
+    }
+    /// Every agent here can copy a session and compact the copy.
+    async fn prepare_compaction(
+        &self,
+        _thread: &ProviderThread,
+        _selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        Ok(Some(PreparedCompaction {
+            native_thread_id: "copy".to_owned(),
+            source_native_thread_id: "source".to_owned(),
+            cut_point: "cut".to_owned(),
+            after_token_count: None,
+            tokens_at_cut: None,
+        }))
+    }
+    async fn discard_prepared_compaction(&self, _prepared: &PreparedCompaction) {}
+    /// Upstream's fake adapter has Codex's policy.
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        Some(8 * 60 * 1000)
     }
     async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
         let behaviour = locked(&self.behaviour);
@@ -937,6 +967,7 @@ impl World {
             attachment_texts: Want::absent(),
             mcp: Want::ready(Arc::clone(&credentials) as _),
             agent_servers: Want::ready(Arc::new(Servers(Arc::clone(&adapter.behaviour))) as _),
+            viewers: Want::ready(Arc::new(Viewed(Arc::clone(&adapter.behaviour))) as _),
         });
         Self {
             clock,

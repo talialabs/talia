@@ -304,7 +304,7 @@ pub fn toolbar(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
     let (lock_sign, lock_words) = if devices.locked() {
         (&icons::LINK, "Unlock viewport aspect ratio")
     } else {
-        (&icons::UNLINK, "Lock viewport aspect ratio")
+        (&icons::LINK_OPEN, "Lock viewport aspect ratio")
     };
     let of = |then: fn(&mut Main, &str)| {
         let tab = tab.id.clone();

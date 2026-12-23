@@ -119,6 +119,7 @@ mod tests {
                 context: json!([{"type": "quote", "text": "line 4182"}]),
                 retried: false,
             },
+            message: None,
         };
         ThreadView {
             context: None,
