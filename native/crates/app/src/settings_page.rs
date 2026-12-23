@@ -13,6 +13,7 @@ use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::scheduled_view;
 use crate::sign_in_view;
 
 const NAV: f32 = 230.0;
@@ -55,6 +56,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Appearance => appearance(look, app),
         Page::Providers => providers(look, main),
         Page::Threads => threads(look, main, &mut layer),
+        Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -118,7 +120,8 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .hit()
             .child(sheet)
             .children(layer)
-            .children(sign_in_view::dialogs(look, main, window)),
+            .children(sign_in_view::dialogs(look, main, window))
+            .children(scheduled_view::dialogs(look, main, window)),
     )
 }
 
@@ -162,7 +165,7 @@ fn nav(look: &Look, page: Page) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
-            .key(format!("nav-{}", one.name().to_lowercase()))
+            .key(format!("nav-{}", one.key()))
             .role("button")
             .focusable(true)
             .label(one.name())
@@ -210,9 +213,10 @@ fn nav(look: &Look, page: Page) -> El {
         )
         .child(item(Page::Providers, &icons::AGENT))
         .child(item(Page::Threads, &icons::THREADS))
+        .child(item(Page::Scheduled, &icons::TIMER))
 }
 
-fn heading(look: &Look, words: &str) -> El {
+pub(crate) fn heading(look: &Look, words: &str) -> El {
     row().h(24.0).items_center().child(
         text(words.to_owned())
             .role("heading")
@@ -500,7 +504,7 @@ fn providers(look: &Look, main: &Main) -> El {
 }
 
 /// The web app's switch: a dark track and a light knob when on.
-fn switch(look: &Look, on: bool) -> El {
+pub(crate) fn switch(look: &Look, on: bool) -> El {
     let track = row()
         .w(34.0)
         .h(20.0)

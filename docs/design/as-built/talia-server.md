@@ -26,7 +26,8 @@ does a method the contract does not have, or has as the other kind.
   (Node's `headersTimeout`; Node answers 408 first, talia says nothing), and when
   the next head is not there 100 s after an answer (upstream drops an idle one
   after 95 s). `serving.rs`, which accepts instead of `axum::serve`: that one
-  closes none.
+  closes none. It also sets `TCP_NODELAY`, as Node's servers do: without it a
+  second small write waits for the client's answer to the first.
 - **Strangers** (`deadline.rs`): until something vouches for a request (a session, a
   ticket, a signed upload address, a hook's token, an agent's bearer), its body has
   15 s instead of 300 and needs one of at most 128 places while it is awaited, or

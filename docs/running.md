@@ -112,6 +112,14 @@ The other commands, each after `~/.local/share/talia-app/talia`:
   belong into `systemctl --user edit talia.service`, which install and uninstall leave alone.
 - `service uninstall` stops talia and removes the service; your data stays.
 
+**For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
+local network and tailnet may connect, sets the service up for it (and installs it if there is none), and
+leaves its other options as they are. `up --lan` and `up --no-lan` do it without the question. Like
+`install` it writes the unit file anew, and says before the restart which lines of yours go. If another
+version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
+restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
+also one that you started by hand, with `--json` for scripts.
+
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.
 
@@ -317,6 +325,10 @@ installs of the development tools.)
   Jira and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
+- **Going back to an earlier turn** in a thread with several repositories puts back only the
+  thread's own folder. The other repositories keep their changes, and the app names each that
+  the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
+  folder.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version

@@ -610,12 +610,24 @@ fn own_folder() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
 }
 
-/// `CODEX_SLASH_COMMANDS`, without what is not built.
+/// `CODEX_SLASH_COMMANDS`
 fn commands() -> Value {
-    json!([{
-        "name": "compact",
-        "description": "Summarize the conversation and reduce context usage",
-    }])
+    json!([
+        {
+            "name": "compact",
+            "description": "Summarize the conversation and reduce context usage",
+        },
+        {
+            "name": "goal",
+            "description": "Set a goal Codex keeps working toward until it is done",
+            "input": { "hint": "Objective, or pause, resume, clear" },
+        },
+        {
+            "name": "feedback",
+            "description": "Send this thread and Codex logs to OpenAI",
+            "input": { "hint": "Describe the issue (optional)" },
+        },
+    ])
 }
 
 /// Upstream would have removed them.
