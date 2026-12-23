@@ -107,10 +107,20 @@ and a reviewer candidate's `suggestion` and `requestedAt`. Their questions and a
 from the merged tree, not the pin (`record.sh`, `$TALIA_REDESIGN`). Not copied: the redesign's retry
 of a shared lookup whose first reader gave up.
 
-## Missing, against `PullRequestService.ts`
+## Rebasing a stack
 
-- Rebasing a stack (`update-branch` with `stackNumber`, upstream's `cascadeRebaseStack`) is
-  refused.
+`rebase.rs` is `githubStackRebase.ts`: every open layer is rebased onto the one below it in a
+repository made for it, and pushed with a lease on the head the caller read. It stops at the first
+layer that fails and names those that were done. `it::rebase` builds the repositories of
+`upstream/rebase-cases.json` and compares each branch, commit for commit, with what upstream's
+rebase left of the same ones (`upstream/rebase.mjs`).
+
+Unlike upstream: no hook runs in that repository (a relative `core.hooksPath` of the person's
+configuration would take hooks from the branch that is checked out, with the token in the
+environment), and a layer whose head is a fork's is refused before anything is fetched. Not seen
+against GitHub itself.
+
+## Missing, against `PullRequestService.ts`
 
 - A held detail is not answered at once while a new one is read behind it (`allowStale`): talia
   waits for the read, and gives the last one seen only when it fails or meets a rate limit.
