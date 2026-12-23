@@ -14,7 +14,8 @@ use talia_contracts::{
     OrchestrationV2SubagentStatus as SubagentStatus,
 };
 use talia_kernel::{
-    Cause, FolderUser, ImportedWork, ProjectFolders, Reads, RecordFilter, ThreadShells, cause,
+    Cause, FolderUser, ImportedWork, ProjectFolders, Reads, RecordFilter, ThreadShells,
+    ThreadTaskFolder, cause,
 };
 use talia_model::*;
 
@@ -33,7 +34,13 @@ pub(crate) struct Isolation {
 }
 
 impl Isolation {
-    pub async fn holds(&self, thread: &Thread, scope: &CheckpointScope) -> Result<bool, Cause> {
+    /// `task`: the task folder of the thread, whose worktrees are restored too.
+    pub async fn holds(
+        &self,
+        thread: &Thread,
+        scope: &CheckpointScope,
+        task: Option<&ThreadTaskFolder>,
+    ) -> Result<bool, Cause> {
         let Some(worktree) = &thread.worktree_path else {
             return Ok(false);
         };
@@ -41,11 +48,16 @@ impl Isolation {
         if folder != resolve(worktree).await.map_err(cause)? {
             return Ok(false);
         }
+        let mut restored = vec![folder];
+        for worktree in task.iter().flat_map(|task| &task.worktrees) {
+            restored.push(resolve(worktree).await.map_err(cause)?);
+        }
         // What the server that was imported from does there cannot be seen from
         // here, so it always may be working. Also in a thread made since.
         if let Some(imported) = self.imported.get() {
-            let names = [Path::new(worktree.as_str()), &folder];
-            if names.into_iter().any(|name| imported.has_folder(name)) {
+            let names = restored.iter().map(PathBuf::as_path);
+            let mut names = names.chain([Path::new(worktree.as_str())]);
+            if names.any(|name| imported.has_folder(name)) {
                 return Ok(false);
             }
         }
@@ -84,7 +96,8 @@ impl Isolation {
                     continue;
                 }
                 let other = resolve(&path).await.map_err(cause)?;
-                if other.starts_with(&folder) || folder.starts_with(&other) {
+                let meets = |own: &PathBuf| other.starts_with(own) || own.starts_with(&other);
+                if restored.iter().any(meets) {
                     return Ok(false);
                 }
             }

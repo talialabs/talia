@@ -32,6 +32,13 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("fork_source_run_ids"))
     }
 
+    /// The turn items the thread shows, in order, with what it inherited from
+    /// the threads it was forked from (`visibleTurnItems`), without the rows
+    /// that only mark a place.
+    async fn visible_items(&self, _thread_id: &ThreadId) -> Result<Vec<TurnItem>, ReadError> {
+        Err(ReadError::NotBuilt("visible_items"))
+    }
+
     /// Whether a fork that is not deleted still shows this run of the thread,
     /// directly or through a fork of its own (`isRunShownByLiveFork`).
     async fn is_run_shown_by_live_fork(
@@ -166,6 +173,12 @@ pub trait Reads: Send + Sync {
     /// `getLiveSessionCwds`).
     async fn folder_users(&self) -> Result<Vec<FolderUser>, ReadError> {
         Err(ReadError::NotBuilt("folder_users"))
+    }
+
+    /// Whether any run is queued or going on, or any background task that a
+    /// thread waits for is (`KeepAwake.hasProviderWork`).
+    async fn has_provider_work(&self) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("has_provider_work"))
     }
 
     /// Threads that startup recovery has to look at, oldest first
@@ -382,6 +395,9 @@ pub struct RemoteResult {
     pub environment_id: String,
     pub thread_id: ThreadId,
     pub run_id: RunId,
+    /// The tasks that were given this answer after the one that tells of it.
+    /// `false`: that one, unless its answer was disposed of.
+    pub shared: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

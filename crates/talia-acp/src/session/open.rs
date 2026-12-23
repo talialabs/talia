@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::failure::UserFacing;
-use talia_provider::{AdapterError, OpenAdapterSession, OpenSession, RuntimePolicy};
+use talia_provider::{AdapterError, McpSession, OpenAdapterSession, OpenSession, RuntimePolicy};
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
@@ -79,6 +79,7 @@ pub(super) async fn open(
         policy: policy_of(&input.runtime_policy),
         turn: None,
         background: Default::default(),
+        carried: Vec::new(),
         turn_over: CancellationToken::new(),
         usage: HashMap::new(),
         metadata: HashMap::new(),
@@ -86,6 +87,7 @@ pub(super) async fn open(
         plans: HashMap::new(),
         history: super::history::History::default(),
         told: HashMap::new(),
+        skipped_servers: HashMap::new(),
         requests: IndexMap::new(),
         grants: Grants::default(),
         elicitations: 0,
@@ -203,9 +205,16 @@ impl Shared {
     pub(super) async fn launch(self: &Arc<Self>) -> Result<(), AcpError> {
         let flavor = &self.adapter.flavor;
         let host = &self.adapter.host;
-        let start = flavor.start(&self.input, &self.cwd).await?;
+        let mut start = flavor.start(&self.input, &self.cwd).await?;
         let _keep = start.keep;
-        let mcp_servers = self.mcp_servers().await?;
+        let session = host.mcp.read(&self.input.thread_id);
+        let program = servers::program();
+        if let (Some(session), Some(program)) = (&session, &program) {
+            for (name, value) in servers::environment(session, program) {
+                talia_claude::settings::set(&mut start.command.env, name, value);
+            }
+        }
+        let (mcp_servers, bridges) = self.mcp_servers(session, program).await?;
         let workspace = self.input.runtime_policy.workspace.as_ref();
         let launch = Launch {
             command: start.command,
@@ -227,6 +236,7 @@ impl Shared {
         if !flavor.accepts_http_mcp() {
             runtime.require_advertised_http_mcp();
         }
+        runtime.bridge_mcp(bridges, flavor.mcp_over_http());
         {
             let mut state = self.lock();
             // Looked at under the lock `end` cancels under: it either finds
@@ -272,18 +282,29 @@ impl Shared {
         Ok(())
     }
 
-    /// What the agent is told of the thread's MCP servers.
-    async fn mcp_servers(&self) -> Result<Vec<Value>, AcpError> {
+    /// What the agent is told of the thread's MCP servers, and what stands in
+    /// for those it cannot reach over HTTP.
+    async fn mcp_servers(
+        &self,
+        session: Option<Arc<McpSession>>,
+        program: Option<String>,
+    ) -> Result<(Vec<Value>, Vec<Value>), AcpError> {
         let flavor = &self.adapter.flavor;
-        let session = self.adapter.host.mcp.read(&self.input.thread_id);
         let given = servers::Given {
             exposure: flavor.tool_exposure(),
             loaded_already: flavor.loaded_mcp_servers().await,
             path: std::env::var("PATH").ok(),
+            program,
         };
-        tokio::task::spawn_blocking(move || servers::list(session.as_deref(), &given))
-            .await
-            .map_err(|_| AcpError::Ended)
+        tokio::task::spawn_blocking(move || {
+            let session = session.as_deref();
+            (
+                servers::list(session, &given),
+                servers::bridges(session, &given),
+            )
+        })
+        .await
+        .map_err(|_| AcpError::Ended)
     }
 
     /// Opens a native session, or a new one, and makes it the active one.

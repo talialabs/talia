@@ -17,10 +17,12 @@ use serde_json::{Value, json};
 use talia_app::{
     App, Feature, Need, Registry, RpcRequest, RpcSink, ServerOptions, SinkClosed, assemble,
 };
+use talia_git::checkpoint_ref;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    Cause, Env, ImportedWork, Reactor, ReactorList, ReleaseReason, SessionError, Sessions,
-    SettingsReader, TerminalActivity, ThreadShells, TurnHold, cause,
+    BranchHead, BranchPullRequest, BranchPullRequests, Cause, Dispatcher, Env, ImportedWork,
+    Reactor, ReactorList, ReleaseReason, SessionError, Sessions, SettingsReader, TerminalActivity,
+    ThreadShells, TurnHold, cause,
 };
 use talia_model::{ProviderSessionId, ProviderThreadId, ServerSettings, ThreadId, ThreadShell};
 use talia_prims::clock::Sleep;
@@ -31,6 +33,8 @@ use talia_store::{Options, Query as _, StateDir, Store};
 use talia_vcs::VcsFeature;
 use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
+
+use crate::snapshots::Locks;
 
 pub const DAY: i64 = 86_400_000;
 const HOUR: Duration = Duration::from_secs(3600);
@@ -150,6 +154,37 @@ impl TerminalActivity for Terminal {
     }
 }
 
+/// What the forge knows of branches: `{state, baseRef, headSha}`.
+#[derive(Default)]
+pub struct Forge(pub Mutex<HashMap<String, Value>>);
+
+struct PullRequests(Arc<Forge>);
+
+#[async_trait]
+impl BranchPullRequests for PullRequests {
+    /// As `talia-pull-requests` does, which has its own tests.
+    async fn branch_pull_request(&self, head: BranchHead<'_>, _: bool) -> BranchPullRequest {
+        let known = self.0.0.lock().expect("lock").get(head.branch).cloned();
+        let Some(pr) = known else {
+            return BranchPullRequest::default();
+        };
+        let args = ["-C", head.cwd, "rev-parse", "HEAD"];
+        let here = Command::new("git").args(args).output().expect("git");
+        let here = String::from_utf8_lossy(&here.stdout);
+        let sha = pr["headSha"].as_str().unwrap_or_default().to_owned();
+        BranchPullRequest {
+            shipped: pr["state"] == "merged"
+                && pr["baseRef"].as_str() == head.default_branch
+                && here.trim() == sha,
+            head_sha: Some(sha),
+            pr: Some(pr),
+            failed: false,
+        }
+    }
+
+    fn forget(&self, _: &str) {}
+}
+
 /// The session `live` runs, the others are only stored.
 struct Agents;
 
@@ -200,12 +235,12 @@ impl Sessions for Agents {
     async fn shutdown(&self) {}
 }
 
-/// Folders that another server has too.
+/// Folders that another server has too, and threads named so.
 struct Imported(PathBuf);
 
 impl ImportedWork for Imported {
-    fn has_thread(&self, _: &ThreadId) -> bool {
-        false
+    fn has_thread(&self, thread: &ThreadId) -> bool {
+        thread.as_str().starts_with("imported")
     }
 
     fn has_native_session(&self, _: &str) -> bool {
@@ -223,6 +258,7 @@ struct Around {
     settings: Mutex<Option<Settings>>,
     time: Arc<Time>,
     terminals: Arc<Terminals>,
+    forge: Arc<Forge>,
     reactors: OnceLock<Need<ReactorList>>,
 }
 
@@ -244,6 +280,8 @@ impl Feature for Around {
         app.provides::<dyn ThreadShells>(Arc::new(Shells(self.store.clone())));
         app.provides::<dyn TerminalActivity>(Arc::new(Terminal(Arc::clone(&self.terminals))));
         app.provides::<dyn Sessions>(Arc::new(Agents));
+        app.provides::<dyn BranchPullRequests>(Arc::new(PullRequests(Arc::clone(&self.forge))));
+        app.provides::<dyn Dispatcher>(Arc::new(Locks(Arc::default())));
         let other = self.options.cwd.join("other");
         app.provides::<dyn ImportedWork>(Arc::new(Imported(other)));
         let _ = self.reactors.set({
@@ -257,11 +295,13 @@ pub struct Server {
     _directory: tempfile::TempDir,
     pub root: PathBuf,
     pub base: PathBuf,
+    pub home: PathBuf,
     pub state: PathBuf,
     pub store: Store,
     pub app: Arc<App>,
     pub time: Arc<Time>,
     pub terminals: Arc<Terminals>,
+    pub forge: Arc<Forge>,
     settings: watch::Sender<Arc<ServerSettings>>,
     pub reactors: Vec<Arc<dyn Reactor>>,
     environment: HashMap<OsString, OsString>,
@@ -275,6 +315,19 @@ pub fn rules(storage: Value) -> Value {
 impl Server {
     /// A project `repo` in `$ROOT/repo`.
     pub async fn new(settings: Value) -> Result<Self> {
+        Self::with(settings, false).await
+    }
+
+    pub async fn with(settings: Value, dry_run: bool) -> Result<Self> {
+        Self::over(settings, dry_run, |_| Ok(())).await
+    }
+
+    /// [`Self::with`], over what `prepare` puts into the state folder.
+    pub async fn over(
+        settings: Value,
+        dry_run: bool,
+        prepare: impl FnOnce(&Path) -> Result<()>,
+    ) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let [root, base, home] = ["root", "base", "home"].map(|name| top.join(name));
@@ -291,11 +344,12 @@ impl Server {
             [("GIT_CONFIG_NOSYSTEM", "1"), ("LANG", "C.UTF-8")]
                 .map(|(name, value)| (name.into(), value.into()))
                 .into();
-        environment.insert("HOME".into(), home.into());
+        environment.insert("HOME".into(), home.clone().into());
         environment.insert("GIT_CONFIG_GLOBAL".into(), config.into());
         if let Some(path) = std::env::var_os("PATH") {
             environment.insert("PATH".into(), path);
         }
+        prepare(&state)?;
         let store = Store::open(Options::new(StateDir::new(&state))).await?;
         let settings = watch::Sender::new(Arc::new(serde_json::from_value(settings)?));
         let time = Arc::new(Time {
@@ -319,10 +373,11 @@ impl Server {
             settings: Mutex::new(Some(Settings(settings.clone()))),
             time: Arc::clone(&time),
             terminals: Arc::default(),
+            forge: Arc::default(),
             reactors: OnceLock::new(),
         };
         let git = VcsFeature::new(environment.clone());
-        let app = assemble(&[&around, &git, &StorageFeature])?;
+        let app = assemble(&[&around, &git, &StorageFeature { dry_run }])?;
         let reactors = around
             .reactors
             .get()
@@ -334,11 +389,13 @@ impl Server {
             _directory: directory,
             root,
             base,
+            home,
             state,
             store,
             app: Arc::new(app),
             time,
             terminals: around.terminals,
+            forge: around.forge,
             settings,
             reactors,
             environment,
@@ -428,6 +485,66 @@ impl Server {
         .await
     }
 
+    /// An undo snapshot of the thread, under the name this server gives and,
+    /// for an imported one, also under the other server's.
+    pub async fn snapshot(&self, thread: &str) -> Result<Vec<String>> {
+        let scope = format!("scope:{thread}");
+        let names = [
+            checkpoint_ref(&scope, 0),
+            checkpoint_ref(&format!("{scope}:imported"), 0),
+        ];
+        for name in &names {
+            self.sh(&format!("git -C repo update-ref {name} HEAD"))?;
+        }
+        let payload = json!({ "cwd": self.at(thread) }).to_string();
+        let made = self.store.write({
+            let (thread, scope) = (thread.to_owned(), scope.clone());
+            move |tx| {
+                tx.run(
+                    "INSERT INTO orchestration_v2_projection_checkpoint_scopes
+                       (scope_id, thread_id, node_id, kind, ordinal_within_parent,
+                        advances_app_run_count, created_at, payload_json)
+                     VALUES (?2, ?1, 'node', 'root_run', 0, 1, 'x', ?3)",
+                    [thread.clone(), scope.clone(), payload],
+                )?;
+                tx.run(
+                    "INSERT INTO orchestration_v2_projection_checkpoints
+                       (checkpoint_id, thread_id, scope_id, node_id, ordinal_within_scope, status,
+                        captured_at, payload_json)
+                     VALUES ('c:' || ?1, ?1, ?2, 'node', 0, 'ready', 'x', '{}')",
+                    [thread, scope],
+                )
+            }
+        });
+        made.await
+            .map_err(|error: talia_store::Error| anyhow::Error::from(error))?;
+        Ok(names.into())
+    }
+
+    /// The refs in the repository and the scopes that have rows.
+    pub async fn snapshots(&self) -> Result<(Vec<String>, Vec<String>)> {
+        let args = [
+            "-C",
+            "repo",
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/t3",
+        ];
+        let refs = Command::new("git")
+            .args(args)
+            .current_dir(&self.root)
+            .output()?;
+        let refs = String::from_utf8(refs.stdout)?;
+        let read = self.store.read(|conn| {
+            let mut statement = conn.prepare(
+                "SELECT scope_id FROM orchestration_v2_projection_checkpoint_scopes ORDER BY 1",
+            )?;
+            let rows = statement.query_map([], |row| row.get(0))?;
+            Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<String>, _>>()?)
+        });
+        Ok((refs.lines().map(str::to_owned).collect(), read.await?))
+    }
+
     pub async fn delete(&self, id: &str) -> Result<()> {
         let sql =
             "UPDATE orchestration_v2_projection_threads SET deleted_at = 'x' WHERE thread_id = ?1";
@@ -439,6 +556,10 @@ impl Server {
     }
 
     pub fn sh(&self, line: &str) -> Result<()> {
+        self.output(line).map(drop)
+    }
+
+    pub fn output(&self, line: &str) -> Result<String> {
         let output = Command::new("/bin/bash")
             .args(["-euc", line])
             .current_dir(&self.root)
@@ -449,7 +570,7 @@ impl Server {
             .output()?;
         let said = String::from_utf8_lossy(&output.stderr);
         ensure!(output.status.success(), "{line}: {said}");
-        Ok(())
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
 
     /// "Delete now".
@@ -459,16 +580,27 @@ impl Server {
         report.map_err(|error| anyhow::anyhow!("{error:?}"))
     }
 
-    /// The outcome and reason per thread or, without one, per path.
+    /// The outcome and reason per thread or, without one, per path. Of a task in
+    /// several repositories each checkout below the thread's folder has its own.
     pub async fn outcomes(&self) -> Result<HashMap<String, String>> {
         let report = self.run().await?;
         let entries = report["entries"].as_array().context("no entries")?;
         let said = |entry: &Value| {
             let named = ["threadId", "path", "kind"].map(|key| entry[key].as_str());
-            let name = named.into_iter().flatten().next().unwrap_or_default();
+            let mut name = named
+                .into_iter()
+                .flatten()
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            if let (Some(_), Some(path)) = (named[0], named[1])
+                && path.ends_with("/api")
+            {
+                name.push_str("/api");
+            }
             let [outcome, reason] =
                 ["outcome", "reason"].map(|key| entry[key].as_str().unwrap_or_default());
-            (name.to_owned(), format!("{outcome}: {reason}"))
+            (name, format!("{outcome}: {reason}"))
         };
         let names: HashSet<_> = entries.iter().map(|entry| said(entry).0).collect();
         ensure!(

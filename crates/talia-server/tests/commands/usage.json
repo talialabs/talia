@@ -1,0 +1,9 @@
+[
+ { "args": ["usage", "tokens", "--since", "2026-02-02", "--until", "2026-02-02"] },
+ { "args": ["usage", "cost", "--since", "2026-02-01", "--until", "2026-02-03"] },
+ { "args": ["usage", "cost", "--since", "2026-03-01", "--until", "2026-03-01"] },
+ { "args": ["usage", "tokens", "--since", "2026-02-02", "--until", "2026-02-01"] },
+ { "args": ["usage", "tokens", "--since", "2026-02-30"] },
+ { "args": ["usage", "tokens", "--until", "2026-2-1"] },
+ { "args": ["usage", "limits"] }
+]

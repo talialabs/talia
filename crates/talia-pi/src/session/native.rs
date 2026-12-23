@@ -1,7 +1,7 @@
 //! Opening a session, and the native session of its thread (`openSession`,
 //! `registerThread` and `applySelection` of `adapter.ts`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,6 +24,7 @@ use crate::rpc::{Command, Connection, Events, RpcError};
 
 /// What may load extensions or run their hooks takes longer than a command.
 const SESSION_TIMEOUT: Duration = Duration::from_secs(60);
+const SWITCH_WHILE_AWAITED: &str = "Cannot switch Pi threads while native work is awaiting a turn";
 
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -42,6 +43,7 @@ struct Start<'a> {
     environment: &'a Env,
     cwd: &'a str,
     runtime_mode: &'a str,
+    uuids: &'a dyn talia_prims::UuidSource,
 }
 
 impl Start<'_> {
@@ -64,6 +66,7 @@ impl Start<'_> {
             args: &args,
             env: &env,
             cwd: Some(Path::new(self.cwd)),
+            marker: self.uuids.v4(),
         };
         Connection::spawn(&command, clock)
     }
@@ -140,6 +143,7 @@ pub(crate) async fn open(
         environment: &environment,
         cwd: &cwd,
         runtime_mode: &runtime_mode,
+        uuids: &*instance.host.env.uuids,
     };
     let (connection, events) = start
         .spawn(
@@ -190,6 +194,8 @@ pub(crate) async fn open(
         thread: None,
         prompts: IndexMap::new(),
         approvals: HashSet::new(),
+        follow_ups: HashMap::new(),
+        subagents: Default::default(),
         choices: Choices::default(),
         leaf: None,
         leaf_stale: false,
@@ -207,6 +213,10 @@ pub(crate) async fn open(
         registration_attempted: false,
         last_file: None,
         out_of_turn_errors: Vec::new(),
+        wake: None,
+        next_wake: 0,
+        open_tools: HashMap::new(),
+        past: Vec::new(),
         generation: 0,
     };
     let opened = state.session.clone();
@@ -226,6 +236,8 @@ pub(crate) async fn open(
         shown,
         rolling_back: AtomicBool::new(false),
         drained: Notify::new(),
+        asked: Arc::default(),
+        samplers: StdMutex::default(),
         ended: CancellationToken::new(),
         instance: Arc::clone(&instance),
     });
@@ -321,6 +333,7 @@ impl Shared {
             environment: &self.environment,
             cwd: &self.cwd,
             runtime_mode: &self.runtime_mode,
+            uuids: &*self.instance.host.env.uuids,
         };
         let (connection, events) = start.spawn(None, Arc::clone(&self.instance.host.env.clock))?;
         {
@@ -337,6 +350,11 @@ impl Shared {
             if let Some(thread) = state.thread.as_mut() {
                 thread.settled = None;
             }
+            // Its calls and what it started by itself ended with it.
+            state.open_tools.clear();
+            state.past.clear();
+            state.subagents = Default::default();
+            self.drop_wake(&mut state);
         }
         pump::spawn(Arc::clone(self), generation, events);
         Ok(())
@@ -377,15 +395,7 @@ impl Shared {
             Ok(_) => Ok(false),
             Err(error) => {
                 // The failed request can leave Pi's session disposed of.
-                let over = {
-                    let state = self.state.lock().await;
-                    state.closed || state.stop_requested || state.unsolicited
-                };
-                if over {
-                    self.connection().terminate().await;
-                } else if let Err(replaced) = self.replace_connection().await {
-                    tracing::warn!(error = %replaced, "could not start Pi again");
-                }
+                self.connection().terminate().await;
                 Err(self.rpc_failed(error))
             }
         }
@@ -424,6 +434,17 @@ impl Shared {
             }
             if state.turn().is_some() {
                 return Err(self.protocol("Cannot register a Pi thread while a turn is active"));
+            }
+            // Work that waits for its turn belongs to the session as it is.
+            if state.wake.is_some() {
+                let held = state.thread.as_ref().filter(|held| {
+                    held.record.app_thread_id.as_ref() == Some(&app_thread)
+                        && existing.is_none_or(|_| resume.as_deref() == state.native_file())
+                });
+                return match held {
+                    Some(held) => Ok(held.record.clone()),
+                    None => Err(self.protocol(SWITCH_WHILE_AWAITED)),
+                };
             }
             let needs_new = resume.is_none() && state.registration_attempted;
             state.registration_attempted = true;
@@ -469,6 +490,9 @@ impl Shared {
         if !already && (resume.is_some() || needs_new) {
             {
                 let mut state = self.state.lock().await;
+                if state.wake.is_some() {
+                    return Err(self.protocol(SWITCH_WHILE_AWAITED));
+                }
                 if let Some(resume) = &resume {
                     state.last_file = Some(resume.clone());
                 }
@@ -480,15 +504,36 @@ impl Shared {
                     ..Choices::default()
                 };
             }
-            let cancelled = if let Some(resume) = &resume {
+            let switched = if let Some((resume, existing)) = resume.as_ref().zip(existing) {
                 self.state.lock().await.set_startup_phase(Some("resume"));
-                let command = json!({ "type": "switch_session", "sessionPath": resume });
-                let switched = self.lifecycle_request(command).await;
+                // A thread that moved goes on in a copy that names this folder.
+                let switched = match self.file_in_cwd(resume, existing.created_at).await {
+                    Ok(path) => {
+                        let command = json!({ "type": "switch_session", "sessionPath": path });
+                        self.lifecycle_request(command).await
+                    }
+                    Err(error) => Err(error),
+                };
                 self.state.lock().await.set_startup_phase(None);
-                switched?
+                switched
             } else {
                 self.lifecycle_request(json!({ "type": "new_session" }))
-                    .await?
+                    .await
+            };
+            let cancelled = match switched {
+                Ok(cancelled) => cancelled,
+                Err(error) => {
+                    // A thread can still start on a new session, which takes a
+                    // Pi that runs.
+                    let over = {
+                        let state = self.state.lock().await;
+                        state.closed || state.stop_requested || state.unsolicited
+                    };
+                    if !over && let Err(replaced) = self.replace_connection().await {
+                        tracing::warn!(error = %replaced, "could not start Pi again");
+                    }
+                    return Err(error);
+                }
             };
             if cancelled {
                 return Err(self.protocol("A Pi extension cancelled the session switch"));

@@ -1,0 +1,552 @@
+//! Every command, with upstream's names and texts.
+
+use crate::spec::{Flag, Kind, Positional, Spec};
+
+const BASE_DIR: Flag = Flag {
+    name: "base-dir",
+    kind: Kind::Text,
+    description: "Explicit talia data directory; runtime state is stored under userdata. Default: ~/.talia.",
+};
+
+const JSON: Flag = Flag {
+    name: "json",
+    kind: Kind::Switch,
+    description: "Print JSON instead of text.",
+};
+
+const fn group(name: &'static str, description: &'static str, commands: &'static [Spec]) -> Spec {
+    Spec {
+        name,
+        description,
+        arguments: &[],
+        flags: &[],
+        commands,
+    }
+}
+
+const fn leaf(
+    name: &'static str,
+    description: &'static str,
+    arguments: &'static [Positional],
+    flags: &'static [Flag],
+) -> Spec {
+    Spec {
+        name,
+        description,
+        arguments,
+        flags,
+        commands: &[],
+    }
+}
+
+const THREAD: Positional = Positional {
+    name: "thread",
+    description: "Thread id.",
+    optional: false,
+};
+const MESSAGE: Positional = Positional {
+    name: "message",
+    description: "Message for the agent, or - to read it from stdin.",
+    optional: false,
+};
+const PROVIDER: Flag = Flag {
+    name: "provider",
+    kind: Kind::Text,
+    description: "Provider instance id. Pass with --model.",
+};
+const OPTION: Flag = Flag {
+    name: "option",
+    kind: Kind::Text,
+    description: "Model option as id=value (Codex: reasoningEffort=high; Claude: effort=high). Ids depend on the model. Repeat for more. Needs --provider and --model.",
+};
+const OUTPUT_SCHEMA: Flag = Flag {
+    name: "output-schema",
+    kind: Kind::Text,
+    description: "File holding a JSON Schema. The agent must return data matching it; --wait --json prints it as `output`.",
+};
+const WAIT: Flag = Flag {
+    name: "wait",
+    kind: Kind::Switch,
+    description: "Wait for the agent to finish and print its reply. Exits 1 if the run fails and 2 if it waits for an answer.",
+};
+
+const THREAD_COMMANDS: &[Spec] = &[
+    leaf(
+        "list",
+        "List a project's threads, newest first.",
+        &[],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "project",
+                kind: Kind::Text,
+                description: "Project id or a path inside the project. Defaults to this directory.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "start",
+        "Start a thread in a project and print its id.",
+        &[
+            Positional {
+                name: "project",
+                description: "Project id or a path inside the project, such as .",
+                optional: false,
+            },
+            MESSAGE,
+        ],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "title",
+                kind: Kind::Text,
+                description: "Thread title. Defaults to the message's first line.",
+            },
+            Flag {
+                name: "generate-title",
+                kind: Kind::Switch,
+                description: "Generate the thread's title from the message. Until it's ready, the thread shows --title or the first line.",
+            },
+            PROVIDER,
+            Flag {
+                name: "model",
+                kind: Kind::Text,
+                description: "Model slug. Defaults to the project's default model.",
+            },
+            OPTION,
+            Flag {
+                name: "worktree",
+                kind: Kind::Text,
+                description: "Run in a new git worktree based on this branch, tag, or commit, instead of the project folder.",
+            },
+            Flag {
+                name: "branch",
+                kind: Kind::Text,
+                description: "Branch name for the new worktree.",
+            },
+            OUTPUT_SCHEMA,
+            WAIT,
+            JSON,
+        ],
+    ),
+    leaf(
+        "send",
+        "Send a message to a thread. A busy thread gets it as its next turn; nothing is interrupted. A thread waiting on a question gets it as the answer.",
+        &[THREAD, MESSAGE],
+        &[BASE_DIR, OUTPUT_SCHEMA, WAIT, JSON],
+    ),
+    leaf(
+        "show",
+        "Show a thread's state and its latest messages.",
+        &[THREAD],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "messages",
+                kind: Kind::Count,
+                description: "How many of the latest messages to print.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "configure",
+        "Show a thread's provider, model, and options, or change them with --provider and --model.",
+        &[THREAD],
+        &[
+            BASE_DIR,
+            PROVIDER,
+            Flag {
+                name: "model",
+                kind: Kind::Text,
+                description: "Model slug. Pass with --provider.",
+            },
+            OPTION,
+            JSON,
+        ],
+    ),
+];
+
+const PROJECT_IDENTIFIER: Positional = Positional {
+    name: "project",
+    description: "Project id or workspace root to remove.",
+    optional: false,
+};
+
+const PROJECT_COMMANDS: &[Spec] = &[
+    leaf(
+        "add",
+        "Add a project.",
+        &[Positional {
+            name: "path",
+            description: "Workspace root to add as a project.",
+            optional: false,
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "title",
+                kind: Kind::Text,
+                description: "Optional project title.",
+            },
+            Flag {
+                name: "track",
+                kind: Kind::Text,
+                description: "A folder outside the path that the project also works in. Repositories inside the path are found on their own. Repeat for more.",
+            },
+        ],
+    ),
+    leaf(
+        "remove",
+        "Remove a project.",
+        &[PROJECT_IDENTIFIER],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "force",
+                kind: Kind::Switch,
+                description: "Delete the project and all of its threads.",
+            },
+        ],
+    ),
+    leaf(
+        "rename",
+        "Rename a project.",
+        &[
+            Positional {
+                name: "project",
+                description: "Project id or workspace root to rename.",
+                optional: false,
+            },
+            Positional {
+                name: "title",
+                description: "New project title.",
+                optional: false,
+            },
+        ],
+        &[BASE_DIR],
+    ),
+];
+
+const BROWSER_COMMANDS: &[Spec] = &[leaf(
+    "open",
+    "Open a URL in the browser of the thread whose terminal runs this, or else in this host's browser.",
+    &[Positional {
+        name: "url",
+        description: "The page to open.",
+        optional: false,
+    }],
+    &[BASE_DIR],
+)];
+
+const TRACE_COMMANDS: &[Spec] = &[leaf(
+    "summary",
+    "Summarize the local server trace file: counts, rates, and latency.",
+    &[],
+    &[
+        BASE_DIR,
+        Flag {
+            name: "since",
+            kind: Kind::Duration,
+            description: "Only count spans that ended in this window, for example 30m or 2h.",
+        },
+        Flag {
+            name: "limit",
+            kind: Kind::Positive,
+            description: "Number of span names to show, busiest first.",
+        },
+    ],
+)];
+
+const TTL: Flag = Flag {
+    name: "ttl",
+    kind: Kind::Text,
+    description: "TTL, for example `5m`, `1h`, `30d`, or `15 minutes`.",
+};
+const LABEL: Flag = Flag {
+    name: "label",
+    kind: Kind::Text,
+    description: "Optional human-readable label.",
+};
+
+const PAIRING_COMMANDS: &[Spec] = &[
+    leaf(
+        "create",
+        "Issue a new client pairing token.",
+        &[],
+        &[
+            BASE_DIR,
+            SCOPE,
+            TTL,
+            LABEL,
+            Flag {
+                name: "base-url",
+                kind: Kind::Text,
+                description: "Optional public base URL used to print a ready `/pair#token=...` link.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "list",
+        "List active client pairing tokens without revealing their secrets.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "revoke",
+        "Revoke an active client pairing token.",
+        &[Positional {
+            name: "id",
+            description: "Pairing credential id to revoke.",
+            optional: false,
+        }],
+        &[BASE_DIR],
+    ),
+];
+
+const SESSION_COMMANDS: &[Spec] = &[
+    leaf(
+        "issue",
+        "Issue a scoped bearer access token for headless or remote clients.",
+        &[],
+        &[
+            BASE_DIR,
+            SCOPE,
+            TTL,
+            LABEL,
+            Flag {
+                name: "subject",
+                kind: Kind::Text,
+                description: "Optional session subject.",
+            },
+            Flag {
+                name: "token-only",
+                kind: Kind::Switch,
+                description: "Print only the issued bearer token.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "list",
+        "List active sessions without revealing bearer tokens.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "revoke",
+        "Revoke an active session.",
+        &[Positional {
+            name: "session-id",
+            description: "Session id to revoke.",
+            optional: false,
+        }],
+        &[BASE_DIR],
+    ),
+];
+
+const AUTH_COMMANDS: &[Spec] = &[
+    group(
+        "pairing",
+        "Manage one-time client pairing tokens.",
+        PAIRING_COMMANDS,
+    ),
+    group("session", "Manage bearer sessions.", SESSION_COMMANDS),
+];
+
+const MCP_COMMANDS: &[Spec] = &[leaf(
+    "url",
+    "Print the MCP URL of the running server on this machine.",
+    &[],
+    &[BASE_DIR, JSON],
+)];
+
+const THEME_COMMANDS: &[Spec] = &[
+    leaf(
+        "set",
+        "Set the environment's theme. The web app this server serves and the desktop app on this machine switch to it; a desktop app connected from another machine does not.",
+        &[Positional {
+            name: "theme",
+            description: "A theme id (a built-in, or one this machine publishes, where themes/nightfall.json is \"nightfall\"), or a path to a theme JSON file to publish and set in one step.",
+            optional: false,
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "id",
+                kind: Kind::Text,
+                description: "Theme id to publish a file under, instead of its filename.",
+            },
+        ],
+    ),
+    leaf(
+        "clear",
+        "Remove the environment's theme; clients keep what they have.",
+        &[],
+        &[BASE_DIR],
+    ),
+    leaf(
+        "show",
+        "Show the environment's theme and its published themes.",
+        &[],
+        &[BASE_DIR],
+    ),
+];
+
+const ENVIRONMENT_COMMANDS: &[Spec] = &[leaf(
+    "name",
+    "Show or change this environment's name on every device.",
+    &[Positional {
+        name: "name",
+        description: "The new name. Leave it out to show the current one.",
+        optional: true,
+    }],
+    &[
+        BASE_DIR,
+        Flag {
+            name: "reset",
+            kind: Kind::Switch,
+            description: "Use the machine's name again.",
+        },
+    ],
+)];
+
+const SINCE: Flag = Flag {
+    name: "since",
+    kind: Kind::Day,
+    description: "Inclusive first UTC day (YYYY-MM-DD). Defaults to today.",
+};
+
+const UNTIL: Flag = Flag {
+    name: "until",
+    kind: Kind::Day,
+    description: "Inclusive last UTC day (YYYY-MM-DD). Defaults to today.",
+};
+
+const USAGE_COMMANDS: &[Spec] = &[
+    leaf(
+        "limits",
+        "Read cached subscription limits, including their checked/reset times. Never consumes resets.",
+        &[],
+        &[BASE_DIR],
+    ),
+    leaf(
+        "tokens",
+        "Read token totals and per-model daily buckets.",
+        &[],
+        &[BASE_DIR, SINCE, UNTIL],
+    ),
+    leaf(
+        "cost",
+        "Read estimated API-equivalent cost, not subscription charges.",
+        &[],
+        &[BASE_DIR, SINCE, UNTIL],
+    ),
+];
+
+const SCOPE: Flag = Flag {
+    name: "scope",
+    kind: Kind::Text,
+    description: "Authorization scope to grant. Repeat for multiple scopes; replaces the default set: orchestration:read, orchestration:operate, settings:write, providers:manage, environment:maintain, preview:operate, diagnostics:read, terminal:read, terminal:operate, source-control:write, filesystem:read, filesystem:write, relay:read, access:read, access:write, relay:write.",
+};
+
+const PAIR_FLAGS: &[Flag] = &[
+    BASE_DIR,
+    SCOPE,
+    Flag {
+        name: "ttl",
+        kind: Kind::Text,
+        description: "Token TTL, for example `5m`, `1h`, or `15 minutes`. Defaults to 5 minutes.",
+    },
+    Flag {
+        name: "label",
+        kind: Kind::Text,
+        description: "Optional label shown in the server's connections list.",
+    },
+    Flag {
+        name: "tailscale",
+        kind: Kind::Switch,
+        description: "Publish the server over Tailscale Serve HTTPS and pair through the tailnet URL.",
+    },
+    Flag {
+        name: "tailscale-serve-port",
+        kind: Kind::Count,
+        description: "HTTPS port for Tailscale Serve when --tailscale is enabled.",
+    },
+];
+
+const DOCTOR: Spec = leaf(
+    "doctor",
+    "Inspect this talia data directory and repair it. The server must be stopped for a repair.",
+    &[],
+    &[
+        BASE_DIR,
+        Flag {
+            name: "fix",
+            kind: Kind::Switch,
+            description: "Apply the recommended repairs without prompting.",
+        },
+        Flag {
+            name: "dry-run",
+            kind: Kind::Switch,
+            description: "Show the repairs without changing anything, even with --fix.",
+        },
+    ],
+);
+
+pub(crate) static ROOT: Spec = group(
+    "talia",
+    "Work with talia from a terminal or a script.",
+    &[
+        group("project", "Manage projects.", PROJECT_COMMANDS),
+        group(
+            "thread",
+            "Start, message, and read threads on the running server.",
+            THREAD_COMMANDS,
+        ),
+        group(
+            "browser",
+            "Open pages in talia's browser.",
+            BROWSER_COMMANDS,
+        ),
+        group(
+            "trace",
+            "Inspect the local server trace file.",
+            TRACE_COMMANDS,
+        ),
+        group(
+            "auth",
+            "Manage the local auth control plane for headless deployments.",
+            AUTH_COMMANDS,
+        ),
+        group(
+            "mcp",
+            "Connect outside agents to this environment over MCP.",
+            MCP_COMMANDS,
+        ),
+        group(
+            "environment",
+            "Name this environment.",
+            ENVIRONMENT_COMMANDS,
+        ),
+        group(
+            "theme",
+            "Inspect and set environment-wide theme defaults.",
+            THEME_COMMANDS,
+        ),
+        group(
+            "usage",
+            "Read usage and subscription limits as JSON from the running local server.",
+            USAGE_COMMANDS,
+        ),
+        DOCTOR,
+        leaf(
+            "pair",
+            "Mint a pairing token for a running talia server and print it as a QR code.",
+            &[],
+            PAIR_FLAGS,
+        ),
+    ],
+);

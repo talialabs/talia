@@ -2,8 +2,11 @@
 #![allow(clippy::unwrap_used)]
 
 mod adapters;
+mod cache;
 mod feature;
+mod interval;
 mod machine;
+mod maintain;
 mod refresh;
 mod upstream;
 mod usage;

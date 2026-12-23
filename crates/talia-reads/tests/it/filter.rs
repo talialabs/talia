@@ -50,6 +50,7 @@ pub fn parse(filter: &Value) -> Result<RecordFilter> {
             "messageRoles" => parsed.message_roles = Some(words(value)?),
             "turnItemRunId" => parsed.turn_item_run_id = read(value)?,
             "messageIds" => parsed.message_ids = read(value)?,
+            "recentMessageLimit" => parsed.recent_message_limit = read(value)?,
             "messageRunIds" => parsed.message_run_ids = read(value)?,
             "turnItemRunIds" => parsed.turn_item_run_ids = read(value)?,
             "turnItemNodeIds" => parsed.turn_item_node_ids = read(value)?,
@@ -61,6 +62,9 @@ pub fn parse(filter: &Value) -> Result<RecordFilter> {
             "includeLatestExecutedRun" => parsed.include_latest_executed_run = read(value)?,
             "providerTurnThreadIds" => parsed.provider_turn_thread_ids = read(value)?,
             "latestProviderTurnOnly" => parsed.latest_provider_turn_only = read(value)?,
+            "latestProviderTurnUsageOnly" => {
+                parsed.latest_provider_turn_usage_only = read(value)?;
+            }
             "runtimeRequestStatuses" => parsed.runtime_request_statuses = Some(words(value)?),
             "contextTransferStatuses" => parsed.context_transfer_statuses = Some(words(value)?),
             "subagentIds" => parsed.subagent_ids = read(value)?,
