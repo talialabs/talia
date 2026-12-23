@@ -221,7 +221,7 @@ impl Worker {
                     Some(Followup::Branch(thread, branch)) => {
                         let id = commands::id("command", random());
                         let payload = commands::branch(&id, &thread, &branch);
-                        self.command(link, payload, Origin::Other).await
+                        self.command(link, payload, Origin::Switched).await
                     }
                     None => Ok(()),
                 }
@@ -291,7 +291,7 @@ impl Worker {
                 self.tell(Event::Answered { number, answer });
                 None
             }
-            Origin::Request { .. } | Origin::Other => None,
+            Origin::Request { .. } | Origin::Switched | Origin::Other => None,
         }
     }
 
@@ -321,7 +321,15 @@ impl Worker {
                 reason: reason.to_owned(),
                 maybe_arrived: lost,
             }),
-            Origin::Other | Origin::Switch { .. } => self.fail(reason),
+            Origin::Other => self.fail(reason),
+            Origin::Switch { .. } => self.tell(Event::FailedAt {
+                title: "Failed to switch ref.",
+                reason: reason.to_owned(),
+            }),
+            Origin::Switched => self.tell(Event::FailedAt {
+                title: "Checkout switched, but the thread could not be updated",
+                reason: reason.to_owned(),
+            }),
             // The counts of the status stay.
             Origin::Branches { .. } | Origin::Diff { .. } => {}
         }

@@ -203,6 +203,15 @@ impl Instances for Shown {
         let rated = self.providers.compatibility(driver, Some(version));
         rated.is_some_and(|it| it["status"] == "broken" || it["status"] == "unsupported")
     }
+
+    fn recommends(&self, driver: &str, version: &str) -> bool {
+        let rated = self.providers.compatibility(driver, Some(version));
+        rated.is_some_and(|it| it["recommendedVersion"] == version && it["status"] == "supported")
+    }
+
+    fn keep(&self, instances: &[String]) {
+        self.providers.keep_update(instances);
+    }
 }
 
 /// The one runner of updates, built when first needed, as the providers are.

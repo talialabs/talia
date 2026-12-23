@@ -27,14 +27,7 @@ pub struct Capabilities {
     pub internal_comments: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reason {
-    MissingTool,
-    Unauthenticated,
-    RateLimited,
-    NotFound,
-    Failed,
-}
+pub use talia_pull_requests::HostReason as Reason;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{detail}")]
@@ -61,6 +54,16 @@ impl TrackerError {
             "The issue tracker request failed.".to_owned()
         } else {
             detail.to_owned()
+        }
+    }
+}
+
+impl From<talia_pull_requests::ApiError> for TrackerError {
+    fn from(error: talia_pull_requests::ApiError) -> Self {
+        Self {
+            reason: error.reason,
+            detail: error.detail,
+            retry_at: error.retry_at,
         }
     }
 }

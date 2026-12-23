@@ -12,15 +12,15 @@ use serde_json::{Map, Number, Value, json};
 use talia_contracts_rpc::{IssueCommentAudience, IssueInvolvement, IssueReactionContent};
 use talia_prims::DateTimeUtc;
 use talia_prims::js::{encode_uri_component, trim};
+use talia_pull_requests::Api;
 use url::form_urlencoded;
 
 use super::Forge;
-use super::api::Api;
-use super::listing::{Listing, Place, Read, Row};
 use crate::tracker::{
     At, Capabilities, Changes, IssueDetail, IssueTracker, ListQuery, NewIssue, Page, Reason, Scope,
     TrackerError,
 };
+use talia_pull_requests::tanstack_listing::{Listing, Place, Read, Row};
 
 const MAX_PAGES: usize = 5;
 const STATES: [(&str, &str); 2] = [("open", "Open"), ("closed", "Closed")];
@@ -317,9 +317,8 @@ impl TanStack {
         body: Option<Value>,
     ) -> Result<String, TrackerError> {
         let forge = Forge::TanStackSource;
-        self.0
-            .request(forge, host, method, path, body.as_ref())
-            .await
+        let body = body.as_ref();
+        Ok(self.0.request(forge, host, method, path, body).await?)
     }
 
     async fn read<T: DeserializeOwned>(
@@ -419,7 +418,7 @@ impl IssueTracker for TanStack {
                         format!("{path}/issues?{}", query.finish())
                     };
                     let rows: Rows = self.get(host, &path).await?;
-                    Ok(Read {
+                    Ok::<_, TrackerError>(Read {
                         items: rows.items,
                         next: rows.next,
                     })

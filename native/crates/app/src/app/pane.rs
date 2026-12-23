@@ -93,6 +93,8 @@ pub struct Pane {
     /// What that tab asks of the person, and the menus of its panel.
     pub extras: browser_extras::State,
     pub device: devices::Shown,
+    /// What it last saw of its thread, for the panels that open by themselves.
+    pub(super) panels_watch: Option<talia_native_client::proactive::Watch>,
 }
 
 impl Pane {
@@ -160,6 +162,7 @@ impl Pane {
             page: browser::Shown::default(),
             extras: browser_extras::State::default(),
             device: devices::Shown::default(),
+            panels_watch: None,
         }
     }
 }

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Whether the Mac app of a commit takes updates that this team signs:
+#
+#   mac-team <Team ID> <store.rs of the commit>
+#
+# The app installs only what the team in its `TEAM` signed (native/crates/client/src/store.rs). A signed
+# release of an app that names another team, or none yet, could never be updated by itself.
+# It does not print either: the log of a run is public.
+set -euo pipefail
+[ $# = 2 ] || { sed -n 2,8p "$0" >&2; exit 2; }
+fail() { echo "mac-team: $*" >&2; exit 1; }
+[[ $1 =~ ^[A-Z0-9]{10}$ ]] || fail "not a Team ID (ten capital letters and digits)"
+lines=$(grep -c '^pub(crate) const TEAM: &str = ".*";$' "$2") || true
+[ "$lines" = 1 ] || fail "there is no TEAM in store.rs of this commit"
+built=$(sed -n 's/^pub(crate) const TEAM: &str = "\(.*\)";$/\1/p' "$2")
+[ -n "$built" ] ||
+  fail "TEAM in native/crates/client/src/store.rs of this commit is empty: write the Team ID there first, or no Mac could update a signed app"
+[ "$built" = "$1" ] ||
+  fail "TEAM in native/crates/client/src/store.rs of this commit is another team than the one that signs: no Mac could update a signed app"
+echo "mac-team: the app takes updates of the team that signs it"

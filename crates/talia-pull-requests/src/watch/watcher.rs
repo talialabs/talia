@@ -1336,7 +1336,12 @@ impl Watcher {
             pending_checks: (running
                 && matches!(
                     &*detail.provider,
-                    "gitlab" | "forgejo" | "bitbucket" | "azure-devops" | "cursor-origin"
+                    "gitlab"
+                        | "forgejo"
+                        | "bitbucket"
+                        | "azure-devops"
+                        | "tanstack-source"
+                        | "cursor-origin"
                 ))
             .then(|| checks_fingerprint(&detail.checks)),
             status: fingerprint.as_ref().map(|f| f.status.clone()),

@@ -52,7 +52,8 @@ lock = threading.Lock()
 stop = threading.Event()
 writing = None
 kept = False
-USAGE = {"input_tokens": 10, "output_tokens": 5}
+# With a file `heavy` in GATE the history is large.
+USAGE = {"input_tokens": 250_000 if os.path.exists(os.path.join(GATE, "heavy")) else 10, "output_tokens": 5}
 
 
 def say(frame):
