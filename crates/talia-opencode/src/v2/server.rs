@@ -68,6 +68,14 @@ impl Server {
         }
     }
 
+    /// Whether to connect would start no server.
+    pub fn is_running(&self) -> bool {
+        match self {
+            Self::Configured { .. } => true,
+            Self::Owned(owner) => owner.is_running(),
+        }
+    }
+
     /// The configured server is asked what it is again the next time: it may
     /// have been updated.
     pub async fn forget(&self) {

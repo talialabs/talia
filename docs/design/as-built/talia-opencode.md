@@ -51,8 +51,7 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 
 ## Missing
 
-- OpenCode 2 beyond the list above: threads and the usage of a Console workspace
-  are refused or absent.
+- OpenCode 2 beyond the list above: threads are refused.
 - Go usage limits were never tried against opencode.ai itself. A redirect is
   not followed.
 
@@ -75,7 +74,17 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   again, also when the text fails or is given up. Images go along only to a
   server talia started.
 
-Missing: threads (refused with a sentence); Console usage; the
+- `v2/usage.rs`: the budgets of a Console workspace (the Go plan's windows,
+  each budget with the models or providers it is for, the workspace's name and
+  its usage page), composed with the local Go key as `checkUsageLimits` does. A
+  server without the route is remembered by its version and not asked again, a
+  stopped server of talia's is not started just to reread. The holding back of
+  delegated tasks on these readings is `talia-launch-slots`.
+
+Missing: threads (refused with a sentence); upstream's `workspaceUsage` side
+channel (with a local Go key on a workspace without a Go plan or budgets, the
+page shows the Go windows and a task held for another provider is not released
+early by the workspace's answer); the
 watch on `model.updated` and `skill.updated` that republishes a list by itself;
 after an update, upstream stops and restarts the user's registered background
 service (`OpenCode2Service.ts`), which talia does not do.
@@ -84,8 +93,9 @@ Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
 `parity/scenarios/63-opencode2-providers.mjs` against the scripted server
 `parity/fake-opencode2`; for texts `tests/fixtures/texts2.json`
 (`tests/oracle/texts2.mjs`, upstream's client and generator on a scripted
-server) and `parity/scenarios/65-opencode2-texts.mjs`. Never run against a real
-OpenCode.
+server) and `parity/scenarios/65-opencode2-texts.mjs`; for budgets
+`tests/fixtures/usage2.json` (`tests/oracle/usage2.mjs`) and
+`parity/scenarios/77-opencode2-budget.mjs`. Never run against a real OpenCode.
 
 Found by scenario 63, in `talia-providers` and not in this crate: an instance
 whose settings changed starts with no models, where upstream keeps those listed

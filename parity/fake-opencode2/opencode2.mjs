@@ -102,6 +102,30 @@ const commands = () => [
   { name: "init" },
 ];
 
+/** A Console workspace with a Go plan, and a budget for one model that is used up. */
+const consoleBudgets = () => {
+  // Fixed, so that two servers are told the same however long each takes.
+  const resetsAt = Date.parse("2099-01-01T00:00:00Z");
+  const meter = { percent: 20, limited: false, resetsAt };
+  return {
+    workspace: { id: "wrk_parity", name: "Parity Team", usageURL: "https://console.invalid/wrk_parity/usage" },
+    go: { rolling: meter, weekly: meter, monthly: meter },
+    budgets: [
+      {
+        id: "bdg_parity",
+        limit: 10,
+        spent: 10,
+        scope: "each",
+        per: "set",
+        coverage: "models",
+        models: [{ providerID: "anthropic", modelID: "claude-parity", name: "Claude Parity" }],
+        shared: false,
+        resetsAt,
+      },
+    ],
+  };
+};
+
 const listeners = new Set();
 let events = 0;
 const emit = (type, data, location) => {
@@ -128,6 +152,8 @@ function route(method, path, directory) {
   if (path === "/api/model") return located(models(directory));
   if (path === "/api/model/default") return located(models(directory)[1]);
   if (path === "/api/provider") return located(providers(directory));
+  // Without it the server has no such route, as before OpenCode 2.1.
+  if (path === "/api/experimental/usage/limits" && process.env.PARITY_CONSOLE) return located(consoleBudgets());
   if (path === "/api/skill") {
     scan(directory);
     return located(skills());

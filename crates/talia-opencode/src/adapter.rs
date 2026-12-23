@@ -57,6 +57,9 @@ pub(crate) struct Instance {
     pub scans: v2::status::Scans,
     /// The version the last check found.
     pub probed: Arc<Mutex<Option<String>>>,
+    /// The version of an OpenCode 2 found to have no route for a workspace's
+    /// budgets, which is not asked again.
+    pub budgetless: Mutex<Option<String>>,
 }
 
 impl Instance {
@@ -159,6 +162,7 @@ impl OpenCodeFactory {
             http: self.http.clone(),
             owner,
             v2,
+            budgetless: Mutex::default(),
             loader: Default::default(),
             scans: Default::default(),
             probed,

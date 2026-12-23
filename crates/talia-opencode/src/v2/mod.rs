@@ -6,3 +6,4 @@ pub(crate) mod catalog;
 pub(crate) mod server;
 pub(crate) mod status;
 pub(crate) mod text;
+pub(crate) mod usage;
