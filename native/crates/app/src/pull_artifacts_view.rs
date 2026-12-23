@@ -4,8 +4,9 @@
 //! sandbox that takes a page of its own.
 
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
-use talia_native_client::commits::pulls::{Detail, host_label};
+use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_artifacts::Artifact;
+use talia_native_client::pull_review::host_label;
 
 use crate::app::notices::Notice;
 use crate::app::pull_artifacts::{Report, View};
