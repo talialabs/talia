@@ -9,14 +9,16 @@ use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
 use talia_native_client::changes::commits;
+use talia_native_client::forks::aside;
+use talia_native_client::handoff;
 use talia_native_client::palette;
 use talia_native_client::places::actions::Offered;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::places::projects::{self, Folder};
 use talia_native_client::places::{
-    self, Abilities, Found, Kind, Mention, Offer, Pick, Project, Provided, Row, Trigger, detect,
-    trigger,
+    self, Abilities, Found, Kind, Machine, Mention, Offer, Pick, Project, Provided, Row, Trigger,
+    detect, trigger,
 };
 use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
 use talia_native_client::thread::Kind as ItemKind;
@@ -28,6 +30,9 @@ use super::conversation::decode;
 use crate::composer::FIELD;
 use crate::field::Menu;
 use crate::model_picker_view;
+
+/// How long the linked machines' names are taken as they were read.
+const NAMES_LAST: Millis = 10_000;
 
 /// How long a folder's commands and skills are taken as they were read.
 const SCAN_LASTS: Millis = 5 * 60_000;
@@ -102,6 +107,10 @@ pub(crate) struct Mentions {
     rows: Vec<Row>,
     /// The row the keys are on, if it was moved.
     highlighted: Option<String>,
+    /// The machines this device is paired with, and those the server links: ids and names.
+    pub(crate) paired: Vec<(String, String)>,
+    linked: Vec<(String, String)>,
+    linked_asked: Option<Millis>,
     /// What the last search found: of which folder, for which words.
     found: (String, String, Vec<Found>),
     searching: bool,
@@ -174,6 +183,12 @@ impl Main {
         let Some(open) = &self.places.mentions.open else {
             return;
         };
+        if open.kind == Kind::Path {
+            self.fetch_linked(now);
+        }
+        let Some(open) = &self.places.mentions.open else {
+            return;
+        };
         let Some((cwd, instance)) = self
             .thread_row()
             .zip(self.selection())
@@ -217,6 +232,23 @@ impl Main {
         let (method, payload) = places::scan(&instance, &cwd);
         self.call(Call::read(method, payload), move |main, answer| {
             main.scanned(key, answer);
+        });
+    }
+
+    /// The names of the linked machines, when what is held is old or there is none.
+    fn fetch_linked(&mut self, now: Millis) {
+        let asked = self.places.mentions.linked_asked;
+        // Zero is what an answer's own fetch passes: it asks for nothing new.
+        if now == 0 || !self.links_offered() || asked.is_some_and(|asked| now - asked < NAMES_LAST)
+        {
+            return;
+        }
+        self.places.mentions.linked_asked = Some(now);
+        self.call(handoff::linked_names(), |main, answer| {
+            if let Ok(answer) = answer {
+                main.places.mentions.linked = handoff::names(&answer);
+                main.list();
+            }
         });
     }
 
@@ -307,6 +339,18 @@ impl Main {
                 age: commits::ago(other.at, mentions.now),
             })
             .collect();
+        let machines: Vec<Machine<'_>> = match open.kind {
+            Kind::Path if self.links_offered() => palette::machines_named(
+                &open.query,
+                &self.quotes.environment,
+                &mentions.paired,
+                &mentions.linked,
+            )
+            .into_iter()
+            .map(|(id, label)| Machine { id, label })
+            .collect(),
+            _ => Vec::new(),
+        };
         let offer = Offer {
             abilities,
             driver: provided.map_or("", |one| one.driver.as_str()),
@@ -320,6 +364,7 @@ impl Main {
             // What another folder's search found is not offered.
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
             threads: &threads,
+            machines: &machines,
         };
         Some(places::rows(open, &offer))
     }
@@ -421,6 +466,10 @@ impl Main {
             && mentions.found.1 != now.query.trim()
         {
             return;
+        }
+        if let Pick::Machine { id, label } = &pick {
+            // Its record is kept like a terminal's, so that it stays with the draft.
+            self.keep_records(vec![aside::machine(id, label).1]);
         }
         let (text, caret) = places::apply(&self.draft.text, &now, &pick);
         // Only the word changes: the chips beside it stay.

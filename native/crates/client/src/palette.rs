@@ -305,6 +305,28 @@ fn subject(row: &ThreadRow) -> thread::Subject {
 /// How many threads a mention offers (`COMPOSER_THREAD_RESULT_LIMIT`).
 const MENTIONED: usize = 5;
 
+/// The machines `@` offers (`matchComposerEnvironmentItems`): the paired ones, then those the
+/// server only links, without `own`, whose names hold what is typed. Each is an id and a name.
+#[must_use]
+pub fn machines_named<'a>(
+    typed: &str,
+    own: &str,
+    paired: &'a [(String, String)],
+    linked: &'a [(String, String)],
+) -> Vec<(&'a str, &'a str)> {
+    let query = fold::fold_search_query(typed);
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let only_linked = linked
+        .iter()
+        .filter(|(id, _)| !paired.iter().any(|(known, _)| known == id));
+    (paired.iter().chain(only_linked))
+        .filter(|(id, name)| id != own && fold::fold_search_query(name).contains(&query))
+        .map(|(id, name)| (id.as_str(), name.as_str()))
+        .collect()
+}
+
 /// The threads that a mention in the message of `open` offers for `typed`, the best first
 /// (`matchComposerThreadItems`). Picks do not count here. `recent` lists the newest without words,
 /// as `#` does; `@` alone is for files.
@@ -627,6 +649,29 @@ mod tests {
     #[allow(clippy::cast_possible_truncation, reason = "whole milliseconds")]
     fn at(value: &Value) -> Millis {
         value.as_f64().expect("a time") as Millis
+    }
+
+    /// The machines a mention offers (`tests/upstream/mentions.mjs`).
+    #[test]
+    fn a_mention_offers_the_machines_the_web_app_does() {
+        let expected: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/mentions.json"))
+                .expect("the file the script writes");
+        let named = |value: &Value| -> Vec<(String, String)> {
+            { list(value).iter() }
+                .map(|one| (text(&one[0]).to_owned(), text(&one[1]).to_owned()))
+                .collect()
+        };
+        let paired = named(&expected["paired"]);
+        let linked = crate::handoff::names(&expected["links"]);
+        for case in list(&expected["machines"]) {
+            let found = machines_named(text(&case["query"]), "here", &paired, &linked);
+            let ids: Vec<&str> = found.iter().map(|(id, _)| *id).collect();
+            assert_eq!(ids, texts(&case["ids"]), "{case}");
+            let names: Vec<&str> = found.iter().map(|(_, name)| *name).collect();
+            assert_eq!(names, texts(&case["labels"]), "{case}");
+        }
+        assert!(list(&expected["machines"]).len() > 8);
     }
 
     /// The threads a mention offers (`tests/upstream/mentions.mjs`).

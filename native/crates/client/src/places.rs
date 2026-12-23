@@ -196,6 +196,8 @@ pub enum Pick {
     Path(String),
     /// Writes a thread's chip.
     Thread { id: String, title: String },
+    /// Writes a machine's chip.
+    Machine { id: String, label: String },
     /// Opens the list of models.
     Model,
     /// Forks the thread from its last answer.
@@ -211,6 +213,7 @@ pub enum Sign {
     File,
     Folder,
     Thread,
+    Machine,
     Model,
     Command,
     Skill,
@@ -241,6 +244,13 @@ pub struct Mention<'a> {
     pub age: String,
 }
 
+/// A machine a mention offers, already matched.
+#[derive(Clone, Copy, Debug)]
+pub struct Machine<'a> {
+    pub id: &'a str,
+    pub label: &'a str,
+}
+
 /// What the rows are made from.
 pub struct Offer<'a> {
     pub abilities: &'a Abilities,
@@ -260,6 +270,7 @@ pub struct Offer<'a> {
     pub projects: &'a [Project<'a>],
     pub found: &'a [Found],
     pub threads: &'a [Mention<'a>],
+    pub machines: &'a [Machine<'a>],
 }
 
 const PATHS: &str = "Files and folders";
@@ -466,12 +477,31 @@ fn threads<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
     })
 }
 
+fn machines<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
+    offer.machines.iter().map(|machine| Row {
+        id: format!("environment:{}", machine.id),
+        sign: Sign::Machine,
+        prefix: "",
+        label: machine.label.to_owned(),
+        description: "Machine".to_owned(),
+        group: "Machines".to_owned(),
+        metadata: String::new(),
+        pick: Pick::Machine {
+            id: machine.id.to_owned(),
+            label: machine.label.to_owned(),
+        },
+    })
+}
+
 /// The rows of the list, in the order the keys go through them.
 #[must_use]
 pub fn rows(trigger: &Trigger, offer: &Offer<'_>) -> Vec<Row> {
     match trigger.kind {
-        // Threads stand before files (`groupComposerCommandItems`).
-        Kind::Path => threads(offer).chain(paths(offer, &trigger.query)).collect(),
+        // Threads and machines stand before files (`groupComposerCommandItems`).
+        Kind::Path => threads(offer)
+            .chain(machines(offer))
+            .chain(paths(offer, &trigger.query))
+            .collect(),
         Kind::Slash => slash(offer, &trigger.query),
         Kind::Skill => dollar(offer, &trigger.query),
     }
@@ -483,6 +513,7 @@ pub fn apply(text: &str, trigger: &Trigger, pick: &Pick) -> (String, usize) {
     let words = match pick {
         Pick::Path(path) => format!("{} ", link::file_link(path)),
         Pick::Thread { id, title } => format!("{} ", crate::forks::aside::link(title, id)),
+        Pick::Machine { id, label } => format!("{} ", crate::forks::aside::machine(id, label).0),
         Pick::Command(name) => format!("/{name} "),
         Pick::Skill(name) => format!("${name} "),
         // The word goes, and the list of models opens.

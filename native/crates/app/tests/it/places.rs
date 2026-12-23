@@ -12,6 +12,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
+use crate::threads::{choose, right_click, row_of};
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
 
@@ -123,6 +124,62 @@ fn a_press_on_a_row_writes_it_and_the_field_keeps_the_keyboard() {
     settle(&mut runtime);
     type_in(&mut runtime, "too");
     assert_eq!(draft(&runtime), "[signal.rs](src/signal.rs) too");
+}
+
+#[test]
+fn another_thread_is_added_from_the_at_list_the_rows_menu_and_by_a_drag() {
+    let mut runtime = scene("tools");
+    writing(&mut runtime, "After @Lamp");
+    runtime.click("suggestion:thread:t4");
+    settle(&mut runtime);
+    let words = main_of(&runtime).draft_words();
+    let chip = "After [Lamp schedule for the winter](t3-context://v1/thread/thread_t4) ";
+    assert_eq!(words, chip);
+
+    for one in runtime
+        .elements()
+        .iter()
+        .filter(|one| one.key.as_deref() == Some("card"))
+    {
+        eprintln!("CARD {} {:?}", one.path, one.rect);
+    }
+    right_click(&mut runtime, "t2");
+    choose(&mut runtime, "Add to message");
+    let words = main_of(&runtime).draft_words();
+    assert!(words.contains("/thread/thread_t2)"), "{words}");
+
+    let [x, y, w, h] = row_of(&runtime, "t5");
+    let into = runtime.elements();
+    let into = into
+        .iter()
+        .find(|one| one.key.as_deref() == Some("composer"));
+    let [left, top, wide, high] = into.expect("the message field").rect;
+    let to = (left + wide / 2.0, top + high / 2.0);
+    runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.frame(crate::FRAME);
+    runtime.pointer_move(to.0, to.1);
+    settle(&mut runtime);
+    runtime.pointer_up(to.0, to.1);
+    settle(&mut runtime);
+    // The drag opens nothing.
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    let words = main_of(&runtime).draft_words();
+    assert!(words.contains("/thread/thread_t5)"), "{words}");
+
+    runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
+    settle(&mut runtime);
+    let sent = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Send { message, .. } => Some(message.clone()),
+            _ => None,
+        });
+    let records = sent.expect("a message").context.expect("a context")["records"].clone();
+    let threads: Vec<&str> = (records.as_array().expect("records").iter())
+        .filter_map(|record| record["threadId"].as_str())
+        .collect();
+    assert_eq!(threads, ["t4", "t2", "t5"]);
 }
 
 #[test]

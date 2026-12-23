@@ -40,6 +40,8 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::QUOTE)
     } else if link.contains("](t3-context://v1/thread/") {
         Some(&icons::MESSAGES)
+    } else if link.contains("](t3-context://v1/environment/") {
+        Some(&icons::SERVER)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
     } else {
@@ -177,7 +179,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
 /// The field's text or caret changed.
 fn typed(app: &mut App, _: &mut Tx) {
     let now = app.time();
+    let paired: Vec<(String, String)> = (app.machines.known.iter())
+        .map(|one| (one.environment_id.clone(), one.label.clone()))
+        .collect();
     if let Some(main) = app.main_mut() {
+        main.places.mentions.paired = paired;
         main.chips_for_links();
         main.typed(now);
     }

@@ -1,5 +1,6 @@
 // Writes expected/mentions.json: the threads the redesigned web app's `@` and `#` menus offer, in
-// order, from its own `matchComposerThreadItems`. Needs `. scripts/upstream-env.sh`, then
+// order, from its own `matchComposerThreadItems`, and the machines `@` offers, from
+// `matchComposerEnvironmentItems` and `linkedEnvironmentNames`. Needs `. scripts/upstream-env.sh`, then
 // `node mentions.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -61,7 +62,13 @@ try {
       "",
     ].join("\n"));
   writeFileSync(join(dir, "items.ts"), items);
-  const { matchComposerThreadItems } = await import(join(dir, "items.ts"));
+  const { matchComposerThreadItems, matchComposerEnvironmentItems } = await import(join(dir, "items.ts"));
+  const requests = read("packages/client-runtime/src/linkRequest.ts");
+  writeFileSync(
+    join(dir, "links.ts"),
+    [whole(requests, "linkedEnvironmentNames"), requests.match(/^const linkName = [\s\S]*?;\n/m)[0]].join("\n"),
+  );
+  const { linkedEnvironmentNames } = await import(join(dir, "links.ts"));
 
   const at = (hours) => new Date(NOW - hours * HOUR).toISOString();
   const shells = threads.map((one) => ({
@@ -114,8 +121,28 @@ try {
       cases.push({ query, recent, ids: found.map((one) => one.thread.threadId) });
     }
   }
+  // Invented machines: the ones this device is paired with, and the server's links.
+  const paired = [["here", "Lighthouse desk"], ["p1", "Harbour box"], ["p2", "Keeper's laptop"]];
+  const links = [
+    { environmentId: "l1", label: "Build box" },
+    { environmentId: "p1", label: "Old name of harbour" },
+    { environmentId: "l2", label: "Buoy tender" },
+    { environmentId: "l1", label: "Build box again" },
+    { environmentId: "here", label: "Myself over a link" },
+  ];
+  const environments = paired.map(([environmentId, label]) => ({ environmentId, label, machine: "server" }));
+  const linkedEnvironments = linkedEnvironmentNames({ links, environments });
+  const machines = ["", "b", "box", "BOX", "harbour", "old name", "keeper", "lighthouse", "buoy  tender", "again", "zz", '"box"'].map(
+    (query) => {
+      const found = matchComposerEnvironmentItems(
+        { environments, linkedEnvironments, environmentId: "here", query },
+        (text) => text,
+      );
+      return { query, ids: found.map((one) => one.environmentId), labels: found.map((one) => one.label) };
+    },
+  );
   mkdirSync("expected", { recursive: true });
-  writeFileSync("expected/mentions.json", `${JSON.stringify({ now: NOW, threads, cases })}\n`);
+  writeFileSync("expected/mentions.json", `${JSON.stringify({ now: NOW, threads, cases, paired, links: { links }, machines })}\n`);
   console.log(`${cases.length} cases, ${cases.filter((one) => one.ids.length).length} with threads`);
 } finally {
   rmSync(dir, { recursive: true, force: true });

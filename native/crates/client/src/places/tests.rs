@@ -123,6 +123,7 @@ fn offer<'a>(abilities: &'a Abilities, found: &'a [Found], at_start: bool) -> Of
         projects: &[],
         found,
         threads: &[],
+        machines: &[],
     }
 }
 
