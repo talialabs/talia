@@ -4,14 +4,15 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
+use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
-use crate::window::main_of;
-use crate::{FRAME, enter, settle};
+use crate::window::{actions, main_of};
+use crate::{FRAME, enter, scene, settle};
 
 const ASIDE: &str = "thread-aside";
 
@@ -239,6 +240,284 @@ fn a_side_chat_is_made_from_the_menu_and_from_a_selection_on_the_real_server() {
         .map(|chat| chat.field.text.clone());
     assert!(quoted.is_some_and(|words| !words.trim().is_empty()));
     assert_eq!(main_of(&runtime).draft_words(), "");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+fn set_up(tokio: &tokio::runtime::Runtime, home: &Home) -> (Runtime<App>, Server) {
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(home, 0).await;
+        let session = server.pair().await;
+        server.create_project(home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.click("message");
+    enter(&mut runtime, "Is the lamp on?");
+    until(
+        &mut runtime,
+        "the answer and the end of its turn",
+        |runtime| runtime.find("fork-answer").is_some(),
+    );
+    (runtime, server)
+}
+
+/// Makes a side chat from the panel's list, and gives its id.
+fn make(runtime: &mut Runtime<App>) -> String {
+    let before = side_ids(runtime);
+    if main_of(runtime).surface().is_none() {
+        runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_panel());
+    } else {
+        runtime.click("add-surface");
+    }
+    until(runtime, "what can be opened", |runtime| {
+        runtime.find("open:side:").is_some()
+    });
+    runtime.click("open:side:");
+    until(runtime, "the side chat", |runtime| {
+        side_ids(runtime).len() > before.len()
+    });
+    settle(runtime);
+    { side_ids(runtime).into_iter() }
+        .find(|id| !before.contains(id))
+        .expect("a new one")
+}
+
+fn side_ids(runtime: &Runtime<App>) -> Vec<String> {
+    let lines = main_of(runtime).side_chats();
+    lines.into_iter().map(|line| line.thread).collect()
+}
+
+fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+    let mut elements = runtime.elements().into_iter();
+    elements.any(|one| one.text.is_some_and(|text| text.contains(words)))
+}
+
+fn says(runtime: &mut Runtime<App>, field: &str, words: &str) {
+    runtime.click(field);
+    enter(runtime, words);
+}
+
+#[test]
+fn a_side_chat_asks_shows_its_steps_and_is_deleted_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (mut runtime, server) = set_up(&tokio, &home);
+    let made = make(&mut runtime);
+    let field = format!("side-field-{made}");
+    let idle = |runtime: &Runtime<App>| !main_of(runtime).side_running(&made);
+    let last = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(&made);
+        let rows = chat.into_iter().flat_map(|chat| &chat.rows);
+        let said = rows.filter_map(|row| match row {
+            Row::Item(item) | Row::Member(item) | Row::Answer(item) => match &item.kind {
+                Kind::Assistant { text, .. } => Some(text.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        said.last().unwrap_or_default()
+    };
+
+    // A question is answered where it is asked.
+    says(&mut runtime, &field, "wonder Which colour?");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("side-choice:1").is_some()
+    });
+    runtime.click("side-choice:1");
+    until(&mut runtime, "what the agent heard", |runtime| {
+        last(runtime) == r#"They said: {"Which colour?":"Blue"}"# && idle(runtime)
+    });
+    assert!(runtime.find("side-question").is_none());
+    assert_eq!(main_of(&runtime).draft_words(), "");
+
+    // A step opens with what it printed.
+    settle(&mut runtime);
+    says(&mut runtime, &field, "use a tool");
+    until(&mut runtime, "the answer", |runtime| {
+        last(runtime) == "It said hi." && idle(runtime) && runtime.find("fold").is_some()
+    });
+    runtime.click("fold");
+    settle(&mut runtime);
+    let command = (main_of(&runtime).side_chat(&made).into_iter())
+        .flat_map(|chat| &chat.rows)
+        .find_map(|row| match row {
+            Row::Item(item) | Row::Member(item) if matches!(item.kind, Kind::Tool(_)) => {
+                Some(item.id.clone())
+            }
+            _ => None,
+        })
+        .expect("a command");
+    runtime.click(&format!("{command}/work"));
+    until(&mut runtime, "its output", |runtime| {
+        shows(runtime, "hi") && !shows(runtime, "Loading output")
+    });
+
+    // A quote's link becomes a chip, as in the thread's field.
+    settle(&mut runtime);
+    runtime.click(&field);
+    let link =
+        "[Assistant quote](t3-citation://v1/environment/t/m?text=hi&start=0&end=2&prefix=&suffix=)";
+    for letter in link.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    let chips = |runtime: &Runtime<App>| {
+        let chat = main_of(runtime).side_chat(&made);
+        chat.map_or(0, |chat| chat.field.pills().count())
+    };
+    assert_eq!(chips(&runtime), 1);
+
+    // It was written to, so it stays when its tab goes. An unused one goes with its tab.
+    let unused = make(&mut runtime);
+    runtime.click(&format!("tab:side:{unused}/close"));
+    until(&mut runtime, "the unused one gone", |runtime| {
+        side_ids(runtime) == std::slice::from_ref(&made)
+    });
+    settle(&mut runtime);
+
+    // Deleting is asked about first.
+    runtime.click("delete-side");
+    settle(&mut runtime);
+    runtime.click("keep-side");
+    settle(&mut runtime);
+    assert_eq!(side_ids(&runtime), std::slice::from_ref(&made));
+    runtime.click("delete-side");
+    settle(&mut runtime);
+    runtime.click("delete-side-confirm");
+    until(&mut runtime, "it gone", |runtime| {
+        side_ids(runtime).is_empty() && runtime.find(&field).is_none()
+    });
+    assert_eq!(main_of(&runtime).notice, None);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_side_chat_the_list_never_got_does_not_bar_the_next_one() {
+    let mut runtime = scene("tools");
+    let asked = |runtime: &Runtime<App>| {
+        let forks = actions(runtime).iter().filter_map(|action| match action {
+            Action::Call { number, call } if call.payload["type"] == "thread.fork" => Some(*number),
+            _ => None,
+        });
+        forks.collect::<Vec<_>>()
+    };
+    let new = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.new_side_chat(String::new());
+        });
+        settle(runtime);
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["sideChats"] = json!(true);
+        main.set_config(&config);
+    });
+    new(&mut runtime);
+    // One at a time: while the server makes it, no other is asked for.
+    new(&mut runtime);
+    let first = asked(&runtime);
+    assert_eq!(first.len(), 1);
+
+    // The server says yes, and the connection goes before the list has the thread.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number: first[0],
+            answer: Ok(json!({"sequence": 9})),
+        });
+        let mut view = main.view.clone();
+        view.connection = Connection::Waiting {
+            failures: 1,
+            reason: "The connection broke.".to_owned(),
+        };
+        main.show_at_once(view.clone());
+        view.connection = Connection::Connected { failures: 0 };
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    new(&mut runtime);
+    assert_eq!(asked(&runtime).len(), 2);
+}
+
+#[test]
+fn an_archived_fork_is_still_in_the_lineage_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, session, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, session, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.click("message");
+    // `/fork` with nothing to fork from says so and keeps the words.
+    enter(&mut runtime, "/fork");
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("Cannot fork from the last response.")
+    );
+    for _ in 0.."/fork".len() {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    enter(&mut runtime, "Is the lamp on?");
+    until(
+        &mut runtime,
+        "the answer and the end of its turn",
+        |runtime| runtime.find("fork-answer").is_some(),
+    );
+    settle(&mut runtime);
+    runtime.click("message");
+    // The list of commands offers it, and Enter takes the row; a second sends nothing.
+    enter(&mut runtime, "/fork");
+    until(&mut runtime, "the fork", |runtime| {
+        let main = runtime.state.main();
+        let row = main.and_then(|main| main.thread_row());
+        row.is_some_and(|row| row.title == "First thread fork")
+    });
+    let fork = main_of(&runtime).thread_id().expect("the fork").to_owned();
+    let archive =
+        json!({"type": "thread.archive", "commandId": "command-archive", "threadId": fork});
+    let dispatch = "orchestration.dispatchCommand";
+    tokio.block_on(talia_native_testing::call(&session, dispatch, &archive));
+    until(&mut runtime, "it out of the list", |runtime| {
+        main_of(runtime).view.shell.thread(&fork).is_none()
+    });
+    runtime.update(|app, _| app.main_mut().expect("the main screen").open_thread("one"));
+    let entry = format!("relative-{fork}");
+    until(&mut runtime, "the archived fork", |runtime| {
+        runtime.find(&entry).is_some()
+    });
+    settle(&mut runtime);
+    let said = runtime.elements().iter().any(|one| {
+        (one.accessible_name.as_deref()).is_some_and(|name| name.starts_with("First thread fork"))
+    });
+    assert!(said, "its title is known");
+    assert!(shows(&runtime, "Fork"));
     drop(runtime);
     tokio.block_on(server.kill());
 }

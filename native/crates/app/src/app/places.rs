@@ -265,6 +265,7 @@ impl Main {
             at_start: trigger::at_prompt_start(&self.draft.text, open),
             compact: said && alone,
             hide_clear: said,
+            fork: alone && self.latest_fork().is_some(),
             projects: &projects,
             // What another folder's search found is not offered.
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
@@ -381,6 +382,9 @@ impl Main {
         mentions.open = None;
         mentions.highlighted = None;
         mentions.rows.clear();
+        if pick == Pick::Fork {
+            self.fork_latest();
+        }
         if pick == Pick::Model {
             if self.menu() != Some(Menu::Model) {
                 self.open_menu(Menu::Model);

@@ -254,6 +254,9 @@ impl Main {
         if let Surface::File(path) = surface {
             self.forget_file(path);
         }
+        if let Surface::Side(side) = surface {
+            self.delete_unused_side(thread, side);
+        }
         if let Surface::Browser(tab) = surface {
             self.closed_browser(thread, tab);
         }

@@ -764,6 +764,7 @@ impl Main {
                     ask.responding = false;
                     ask.error = Some(reason.clone());
                 }
+                self.side_not_answered(&request, &reason);
                 if let Some(text) = feedback {
                     self.notice = Some(format!("Not sent. {reason}"));
                     self.put_back(&thread, text);

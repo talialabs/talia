@@ -384,16 +384,20 @@ impl Main {
 
     /// Links that were pasted into the field become chips, as in the web app's editor.
     pub(crate) fn chips_for_links(&mut self) {
-        let text = &self.draft.text;
-        let quoted = text.contains("](t3-citation:") && !quotes::collect(text).is_empty();
-        if !quoted && aside::links(text).is_empty() {
-            return;
-        }
-        let (caret, _) = self.draft.range();
-        let after = self.draft.text.len() - caret;
-        let words = self.draft_words();
-        self.set_draft_words(&words);
-        self.draft
-            .set_caret(self.draft.text.len().saturating_sub(after));
+        links_to_chips(&mut self.draft);
     }
+}
+
+/// The links in a field that are not chips yet become chips; the caret stays where it was.
+pub(crate) fn links_to_chips(edit: &mut TextEdit) {
+    let text = &edit.text;
+    let quoted = text.contains("](t3-citation:") && !quotes::collect(text).is_empty();
+    if !quoted && aside::links(text).is_empty() {
+        return;
+    }
+    let (caret, _) = edit.range();
+    let after = edit.text.len() - caret;
+    let words = written(edit);
+    put(edit, &words);
+    edit.set_caret(edit.text.len().saturating_sub(after));
 }

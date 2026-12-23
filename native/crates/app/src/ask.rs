@@ -161,7 +161,7 @@ fn choices(look: &Look, question: &Question, answer: &requests::Answer, off: boo
         .children(own)
 }
 
-fn option(
+pub(crate) fn option(
     look: &Look,
     index: usize,
     label: &str,
