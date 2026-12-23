@@ -340,15 +340,20 @@ impl Syncer {
     /// Reads these pull requests at once, ended ones too; a host at its rate
     /// limit is asked when the pause ends. The reads go on by themselves.
     pub fn request(self: &Arc<Self>, keys: impl IntoIterator<Item = PullRequestKey>) {
-        {
-            let mut memory = lock(&self.memory);
-            let before = memory.pending.len();
-            memory.pending.extend(keys.into_iter().map(|key| {
+        // Collected first: what picks the keys may look at the memory too.
+        let keys: Vec<String> = keys
+            .into_iter()
+            .map(|key| {
                 // As the links have it.
                 let key =
                     talia_fold::pull_request_key(&key.host, &key.repository, key.number, None);
                 text_of(&key)
-            }));
+            })
+            .collect();
+        {
+            let mut memory = lock(&self.memory);
+            let before = memory.pending.len();
+            memory.pending.extend(keys);
             if memory.sweep_queued || memory.pending.len() == before {
                 return;
             }
