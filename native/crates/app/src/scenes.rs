@@ -665,6 +665,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("devices-none", |app| devices_scenes::none(app, false)),
     ("device", |app| devices_scenes::screen(app, false)),
     ("device-dark", |app| devices_scenes::screen(app, true)),
+    ("device-record", |app| browser_record_scenes::device(app, false)),
     ("device-floating", |app| {
         devices_scenes::floating(app, false)
     }),
