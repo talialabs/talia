@@ -39,6 +39,8 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::QUOTE)
     } else if link.contains("](t3-context://v1/thread/") {
         Some(&icons::MESSAGES)
+    } else if link.contains("](t3-context://v1/terminal/") {
+        Some(&icons::TERMINAL)
     } else {
         None
     }

@@ -189,7 +189,22 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     // Without git there is only the folder, and nothing to choose; a thread without a project
     // never has it.
     let git = draft.is_repo() && !main.draft_is_scratch();
+    // Several models each get a worktree of their own: there is nothing to choose.
+    let several = main.several_models().is_some();
     let env = git.then(|| {
+        if several {
+            return row()
+                .key("env-mode")
+                .label("Work in: New worktree")
+                .h(22.0)
+                .px(5.0)
+                .items_center()
+                .child(
+                    text(Mode::Worktree.words())
+                        .font(TINY_MEDIUM)
+                        .color(look.muted),
+                );
+        }
         let words = match draft.held() {
             Some(_) => "Current worktree",
             None => mode.words(),
