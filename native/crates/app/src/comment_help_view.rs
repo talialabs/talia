@@ -150,7 +150,7 @@ fn helped(
         })
         .build(&look.kit)
         .key(key);
-    let over = format!("comment-help:{key}");
+    let over = anchor(field);
     col()
         // With the pane: two pull requests side by side have the same field.
         .key(pane_view::way_back(main, &over))
@@ -180,10 +180,27 @@ fn helped(
             main.dictating_field(field)
                 .and_then(|shown| dictation_view::live(look, shown)),
         )
-        .children(
-            main.help_list(field)
-                .map(|list| suggestions(look, main, field, &list, &over)),
-        )
+}
+
+/// What the list of a field hangs on: the field with its words.
+fn anchor(field: Field) -> String {
+    format!("comment-help:{field:?}")
+}
+
+/// The open list, under the field that has the caret. It is mounted at the window's root: inside
+/// the page, what comes after the field would be painted over it and would take its presses.
+pub(crate) fn overlay(look: &Look, main: &Main) -> Option<El> {
+    let fields = [
+        Field::Line,
+        Field::Draft,
+        Field::Reply,
+        Field::Rewrite,
+        Field::Gone,
+        Field::Body,
+    ];
+    let (field, list) =
+        { fields.into_iter() }.find_map(|field| main.help_list(field).map(|list| (field, list)))?;
+    Some(suggestions(look, main, field, &list, &anchor(field)))
 }
 
 /// What an empty list says.
