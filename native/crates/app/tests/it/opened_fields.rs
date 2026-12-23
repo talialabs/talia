@@ -49,7 +49,7 @@ fn takes(runtime: &mut Runtime<App>, field: &str) -> Result<(), String> {
         .filter(|one| one.path.starts_with(&held.path))
         .any(|one| one.text.as_deref().is_some_and(|text| text.contains("a b")));
     // A token and a key are not shown, so their words are not to be had.
-    let hidden = ["token", "voice-key-field", "generator-key"].contains(&field);
+    let hidden = ["token", "voice-key-field", "generator-key", "pdf-password"].contains(&field);
     if !held_words && !hidden {
         return Err(format!("holds {:?}", has.text));
     }
@@ -87,7 +87,7 @@ type Place = (
 
 #[test]
 fn every_field_a_press_opens_takes_what_is_typed() {
-    let places: [Place; 15] = [
+    let places: [Place; 17] = [
         ("pull title", talk, &["pull-title-edit"], "pull-title-field"),
         (
             "pull description",
@@ -148,6 +148,18 @@ fn every_field_a_press_opens_takes_what_is_typed() {
             "generator-key",
         ),
         (
+            "new price",
+            || shown("usage-prices"),
+            &["prices-add"],
+            "price-new:2-Model",
+        ),
+        (
+            "PDF password, after Unlock",
+            || shown("pdf-locked"),
+            &["pdf-unlock"],
+            "pdf-password",
+        ),
+        (
             "line comment",
             || shown("pull-lines"),
             &[],
@@ -194,4 +206,53 @@ fn the_pairing_link_field_has_the_keyboard_when_a_press_opens_it() {
     settle(&mut runtime);
     let focused = runtime.elements().into_iter().find(|one| one.focused);
     assert!(focused.is_none(), "{:?}", focused.map(|one| one.key));
+}
+
+/// The list of a service's models comes after its view opened; the search comes with it.
+#[test]
+fn a_model_search_takes_the_keyboard_when_the_list_comes() {
+    let mut runtime = shown("generators");
+    reach(&mut runtime, "generator-more-openai");
+    reach(&mut runtime, "generator-models");
+    assert!(runtime.find("generator-models-filter").is_none());
+    let models: Vec<_> = { 0..12 }
+        .map(|one| serde_json::json!({ "id": format!("m{one}"), "name": format!("Model {one}") }))
+        .collect();
+    let main = runtime.state.main_mut().expect("the main screen");
+    issues_scenes::answer(
+        main,
+        "server.listTextGeneratorModels",
+        Ok(serde_json::json!({ "models": models })),
+    );
+    settle(&mut runtime);
+    takes(&mut runtime, "generator-models-filter").expect("the search");
+}
+
+/// Only an age the user just asked for takes it, as in the web app: not one that was saved.
+#[test]
+fn custom_storage_days_take_the_keyboard_when_custom_is_picked() {
+    let mut runtime = shown("settings-maintenance");
+    let held = |runtime: &Runtime<App>, key: &str| {
+        let all = runtime.elements();
+        let field = { all.iter() }.find(|one| one.key.as_deref() == Some(key));
+        let path = field.expect("a field of days").path.clone();
+        let mut inside = { all.iter() }.filter(|one| one.path.starts_with(&path));
+        inside.any(|one| one.focused)
+    };
+    assert!(!held(&runtime, "days-inactive"), "a saved age took it");
+    reach(&mut runtime, "age-logs-trigger");
+    for key in [Key::End, Key::Enter] {
+        runtime.key(KeyEvent::from(key));
+        settle(&mut runtime);
+    }
+    for digit in ["4", "5"] {
+        runtime.key(KeyEvent::from(Key::Text(digit.to_owned())));
+        settle(&mut runtime);
+    }
+    assert!(held(&runtime, "days-logs"), "the keyboard is elsewhere");
+    let calls = actions(&runtime).len();
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let sent = format!("{:?}", &actions(&runtime)[calls..]);
+    assert!(sent.contains("45"), "{sent}");
 }
