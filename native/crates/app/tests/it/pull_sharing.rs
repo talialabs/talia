@@ -63,20 +63,27 @@ fn asked(runtime: &mut Runtime<App>, machine: &str, method: &str) -> Vec<(u64, V
     sent.collect()
 }
 
-/// Answers the newest call of this method of the machine, and says what it was sent with.
-fn answer(runtime: &mut Runtime<App>, machine: &str, method: &str, value: Value) -> Value {
-    let (number, payload) = asked(runtime, machine, method).pop().expect(method);
-    let machine = machine.to_owned();
-    runtime.update(move |app, _| {
-        let main = app.screen_of_mut(&machine).expect("the machine");
-        main.heard(Event::Answered {
-            number,
-            answer: Ok(value),
+/// Answers every call of this method that the machine was sent (the page asks for several things
+/// at once, and each is routed by itself), and says what they were sent with.
+fn answer(runtime: &mut Runtime<App>, machine: &str, method: &str, value: Value) -> Vec<Value> {
+    let calls = asked(runtime, machine, method);
+    assert!(!calls.is_empty(), "{machine} was not asked {method}");
+    let mut payloads = Vec::new();
+    for (number, payload) in calls {
+        let machine = machine.to_owned();
+        let value = value.clone();
+        runtime.update(move |app, _| {
+            let main = app.screen_of_mut(&machine).expect("the machine");
+            main.heard(Event::Answered {
+                number,
+                answer: Ok(value),
+            });
         });
-    });
+        payloads.push(payload);
+    }
     settle(runtime);
     poll(runtime);
-    payload
+    payloads
 }
 
 #[test]
@@ -131,7 +138,7 @@ fn a_pull_request_is_read_on_the_trusted_machine_until_it_is_turned_off() {
     let account = json!({"host": "github.com", "accountId": "account", "provider": "github",
         "projectTitle": "Lighthouse", "workspaceRoot": "/w/lighthouse"});
     let routed = answer(&mut runtime, DESK, "pullRequests.routing", account.clone());
-    assert_eq!(routed["number"], 44, "{routed}");
+    assert!(routed.iter().any(|one| one["number"] == 44), "{routed:?}");
     answer(&mut runtime, TOWER, "pullRequests.routingIdentity", account);
     let read = answer(
         &mut runtime,
@@ -139,7 +146,7 @@ fn a_pull_request_is_read_on_the_trusted_machine_until_it_is_turned_off() {
         "pullRequests.detail",
         pulls_scenes::detail(),
     );
-    assert_eq!(read["expectedAccountId"], "account", "{read}");
+    assert_eq!(read[0]["expectedAccountId"], "account", "{read:?}");
     assert!(says(&runtime, "After a power cut the lamp stayed dark."));
     assert!(asked(&mut runtime, DESK, "pullRequests.detail").is_empty());
 

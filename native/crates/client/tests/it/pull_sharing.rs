@@ -168,13 +168,17 @@ fn sorted(value: &Value) -> Value {
     }
 }
 
-/// The web app asks some machines to forget at once, in no set order.
+/// The web app asks some machines to forget at once, in no set order, and tells the origin
+/// the state it saw without waiting, so that call comes whenever it comes.
 fn ordered(calls: &[(String, String, Value)]) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     let mut forgetting: Vec<String> = Vec::new();
+    let mut told: Vec<String> = Vec::new();
     for (machine, method, input) in calls {
         let line = format!("{machine} {method} {}", sorted(input));
-        if method == "pullRequests.invalidate" {
+        if method == "pullRequests.reportState" {
+            told.push(line);
+        } else if method == "pullRequests.invalidate" {
             forgetting.push(line);
         } else {
             forgetting.sort();
@@ -184,6 +188,7 @@ fn ordered(calls: &[(String, String, Value)]) -> Vec<String> {
     }
     forgetting.sort();
     all.append(&mut forgetting);
+    all.append(&mut told);
     all
 }
 
