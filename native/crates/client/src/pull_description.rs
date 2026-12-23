@@ -34,7 +34,7 @@ fn boxes(text: &str) -> Vec<usize> {
             start += length;
             start = line.len() - line[start..].trim_start_matches([' ', '\t', '>']).len();
         }
-        let item = line[start..].as_bytes();
+        let item = &line.as_bytes()[start..];
         let box_here = matches!(item, [b'[', b' ' | b'x' | b'X' | b'~', b']', ..])
             && item.get(3).is_none_or(u8::is_ascii_whitespace);
         if listed && box_here {
