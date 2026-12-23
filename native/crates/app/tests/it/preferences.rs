@@ -1,11 +1,15 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one.
 
-use rune::{Env, Key, KeyEvent};
+use rune::{Env, Key, KeyEvent, Runtime, TextEdit};
+use talia_native::app::App;
+use talia_native::app::issues::IssueViews;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
+use talia_native_client::preferences::{Return, setting};
 use talia_native_testing::{Home, Server};
 
+use crate::machines::{open, serve_two};
 use crate::server::{now, until};
 use crate::window::main_of;
 use crate::{FRAME, enter, scene, settle};
@@ -129,4 +133,98 @@ fn a_real_server_gets_a_follow_up_as_the_setting_says() {
     );
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The web app has one store of client settings and one of each list's saved views, for every
+/// environment.
+#[test]
+fn what_is_chosen_on_this_device_holds_on_every_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (one, links) = serve_two(&tokio, &first);
+    let (two, others) = serve_two(&tokio, &second);
+    let store = Store::in_home(&own.path().join("home"));
+
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime).is_some()
+    });
+    let a = shown(&runtime);
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &others[0]);
+    until(&mut runtime, "the second server", |runtime| {
+        runtime.state.main().is_some() && shown(runtime) != a && open(runtime).is_some()
+    });
+    let b = shown(&runtime);
+    let switch = |runtime: &mut Runtime<App>, to: &str| {
+        runtime.update(|app, tx| app.switch_machine(to, tx));
+        settle(runtime);
+        assert_eq!(shown(runtime), to);
+    };
+    let choose = |runtime: &mut Runtime<App>, key: &str, value: &str| {
+        let one = setting(key).expect("a setting");
+        let value = serde_json::json!(value);
+        runtime.update(|app, _| app.set_setting(one, value));
+        settle(runtime);
+    };
+
+    // Chosen on the first: in force on the second at once, also before it is shown again.
+    switch(&mut runtime, &a);
+    choose(&mut runtime, "sendShortcut", "mod-enter");
+    let parked = runtime.state.machines.parked(&b).expect("kept open");
+    assert_eq!(parked.device().value("sendShortcut"), "mod-enter");
+    keep_view(&mut runtime, "Mine");
+    switch(&mut runtime, &b);
+    assert_eq!(main_of(&runtime).return_does(false, false), Return::Line);
+    assert_eq!(view_names(&runtime), ["Mine"]);
+
+    // Kept after the second keeps something else.
+    choose(&mut runtime, "followUpBehavior", "queue");
+    keep_view(&mut runtime, "Theirs");
+    assert_eq!(store.device().value("sendShortcut"), "mod-enter");
+    switch(&mut runtime, &a);
+    assert_eq!(main_of(&runtime).device().value("followUpBehavior"), "queue");
+    assert_eq!(view_names(&runtime), ["Mine", "Theirs"]);
+
+    // And there after a restart.
+    drop(runtime);
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    until(&mut runtime, "a server again", |runtime| {
+        runtime.state.main().is_some()
+    });
+    let device = main_of(&runtime).device();
+    assert_eq!(device.value("sendShortcut"), "mod-enter");
+    assert_eq!(device.value("followUpBehavior"), "queue");
+    assert_eq!(view_names(&runtime), ["Mine", "Theirs"]);
+    drop(runtime);
+    tokio.block_on(one.kill());
+    tokio.block_on(two.kill());
+}
+
+fn shown(runtime: &Runtime<App>) -> String {
+    let current = runtime.state.machines.current.clone();
+    current.unwrap_or_default()
+}
+
+fn keep_view(runtime: &mut Runtime<App>, name: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.name_view::<IssueViews>(false);
+        main.issues.views.name = TextEdit::new(name);
+        main.save_view::<IssueViews>(1);
+    });
+    settle(runtime);
+}
+
+fn view_names(runtime: &Runtime<App>) -> Vec<String> {
+    let views = main_of(runtime).issues.views.list().iter();
+    views.map(|view| view.name.clone()).collect()
 }
