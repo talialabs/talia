@@ -90,7 +90,7 @@ pub(super) fn section(
         .wrap();
     vec![
         heading(look, "Checkouts"),
-        row().key("checkouts-note").child(about),
+        rune::col().key("checkouts-note").child(about),
         card(look, rows),
     ]
 }

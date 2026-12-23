@@ -78,6 +78,13 @@ impl Shown {
     }
 }
 
+/// Which of the two selects of a narrow header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    Period,
+    Metric,
+}
+
 #[derive(Debug)]
 pub struct State {
     pub metric: Metric,
@@ -92,6 +99,8 @@ pub struct State {
     hidden: Vec<Provider>,
     /// The list of providers is open.
     filtering: bool,
+    /// The select of a narrow header that is open.
+    picking: Option<Pick>,
     /// Kept while another period is read.
     shown: Option<Shown>,
     /// Counts the reads, so that an old answer is dropped.
@@ -151,6 +160,7 @@ impl Default for State {
             picked: None,
             hidden: Vec::new(),
             filtering: false,
+            picking: None,
             shown: None,
             asked: 0,
             asked_at: 0,
@@ -211,6 +221,10 @@ impl State {
     }
 
     #[must_use]
+    pub fn picking(&self) -> Option<Pick> {
+        self.picking
+    }
+
     pub fn filtering(&self) -> bool {
         self.filtering
     }
@@ -303,6 +317,7 @@ impl Main {
         self.usage.may_write = None;
         self.usage.may_files = None;
         self.usage.filtering = false;
+        self.usage.picking = None;
         self.usage.many.opened();
         self.recall_usage_view();
         self.prices_opened_page();
@@ -437,6 +452,10 @@ impl Main {
 
     pub fn close_usage_model(&mut self) {
         self.usage.picked = None;
+    }
+
+    pub fn pick_usage(&mut self, pick: Option<Pick>) {
+        self.usage.picking = pick;
     }
 
     pub fn filter_usage(&mut self, open: bool) {

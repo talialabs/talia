@@ -6,7 +6,7 @@ use rune::{Color, El, Icon, ScrollSpec, col, el, hex, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::usage::{self, Model, PERIODS, Period, Provider, Segment, Usage};
 
-use crate::app::usage::{Breakdown, ChartOf, Metric};
+use crate::app::usage::{Breakdown, ChartOf, Metric, Pick};
 use crate::app::usage_many::{Machine, Status, Together, Totals};
 use crate::app::{App, Main};
 use crate::icons;
@@ -24,6 +24,11 @@ const CONTENT: f32 = 1040.0;
 /// Narrower sheets stack what stands side by side.
 const WIDE: f32 = 860.0;
 
+/// Below this width of the sheet the header's two groups are two selects, and below the second
+/// they have a line of their own.
+const SEGMENTED: f32 = 896.0;
+const ONE_LINE: f32 = 640.0;
+
 /// Over everything, as the settings are.
 pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
     let look = app.look(dark);
@@ -35,7 +40,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
     let wide = window.0 - 2.0 * x >= WIDE;
     let mut layer = Vec::new();
     let together = app.usage_together();
-    let header = header(look, main, &together, &mut layer);
+    let header = header(look, main, &together, window.0 - 2.0 * x, &mut layer);
     let details = (main.usage.metric != Metric::Limits)
         .then_some(together.totals.as_ref())
         .flatten()
@@ -257,46 +262,22 @@ fn filter(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     .build(&look.kit, layer)
 }
 
-fn header(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>) -> El {
-    let periods = PERIODS
-        .iter()
-        .map(|&(days, words)| {
-            segment(
-                look,
-                format!("usage-days-{days}"),
-                words,
-                main.usage.days() == days,
-            )
-            .on_press(move |app: &mut App| {
-                let now = app.time();
-                if let Some(main) = app.main_mut() {
-                    main.show_usage_days(days, now);
-                }
-            })
-        })
-        .collect();
+fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut Vec<El>) -> El {
     let limits = main.usage.metric == Metric::Limits;
-    let metrics = [
-        (Metric::Cost, "Cost"),
-        (Metric::Tokens, "Tokens"),
-        (Metric::Limits, "Limits"),
-    ]
-    .into_iter()
-    .map(|(metric, words)| {
-        segment(
-            look,
-            format!("usage-{}", words.to_lowercase()),
-            words,
-            main.usage.metric == metric,
-        )
-        .on_press(move |app: &mut App| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                main.show_usage_metric(metric, now);
-            }
-        })
-    })
-    .collect();
+    // Limits are those of now: they have no period.
+    let groups: Vec<El> = if width >= SEGMENTED {
+        let period = (!limits).then(|| period_segments(look, main));
+        period
+            .into_iter()
+            .chain([metric_segments(look, main)])
+            .collect()
+    } else {
+        let period = (!limits).then(|| period_select(look, main, layer));
+        period
+            .into_iter()
+            .chain([metric_select(look, main, layer)])
+            .collect()
+    };
     let (again, busy) = if limits {
         ("Refresh limits", main.usage.limits_refreshing())
     } else {
@@ -332,6 +313,33 @@ fn header(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>) ->
                 main.close_page();
             }
         });
+    let crumbs = row()
+        .key("usage-crumbs")
+        .gap(8.0)
+        .items_center()
+        .flex_wrap()
+        .min_w(0.0)
+        .child(text("Usage").role("heading").font(TITLE).color(look.text))
+        .child(text("/").font(SMALL).color(look.faint))
+        .child(crate::usage_many_view::filter(look, main, together, layer))
+        .child(text("/").font(SMALL).color(look.faint))
+        .child(filter(look, main, layer));
+    let tools = row()
+        .key("usage-tools")
+        .flex_wrap()
+        .justify_end()
+        .items_center()
+        .gap(8.0)
+        .children(groups)
+        .child(refresh)
+        .child(prices);
+    // The same tree at both widths: a control keeps its place when the window is dragged.
+    let left = col().key("usage-left").min_w(0.0).child(crumbs);
+    let said = if width >= ONE_LINE {
+        row().items_center().child(left.grow(1.0)).child(tools)
+    } else {
+        col().child(left).child(tools)
+    };
     row()
         .min_h(48.0)
         .pl(20.0)
@@ -339,25 +347,141 @@ fn header(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>) ->
         .py(8.0)
         .gap(8.0)
         .items_center()
-        .child(text("Usage").role("heading").font(TITLE).color(look.text))
-        .child(text("/").font(SMALL).color(look.faint))
-        .child(crate::usage_many_view::filter(look, main, together, layer))
-        .child(text("/").font(SMALL).color(look.faint))
-        .child(filter(look, main, layer))
-        .child(el().grow(1.0))
-        .child(
-            row()
-                .flex_wrap()
-                .justify_end()
-                .items_center()
-                .gap(8.0)
-                // Limits are those of now: they have no period.
-                .children((!limits).then(|| segments(look, "Usage period", periods)))
-                .child(segments(look, "Usage metric", metrics))
-                .child(refresh)
-                .child(prices)
-                .child(close),
-        )
+        .child(said.key("usage-head").grow(1.0).min_w(0.0).gap(8.0))
+        .child(close)
+}
+
+const METRICS: [(Metric, &str); 3] = [
+    (Metric::Cost, "Cost"),
+    (Metric::Tokens, "Tokens"),
+    (Metric::Limits, "Limits"),
+];
+
+fn show_days(days: u16) -> impl Fn(&mut App) + 'static {
+    move |app| {
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            main.show_usage_days(days, now);
+        }
+    }
+}
+
+fn show_metric(metric: Metric) -> impl Fn(&mut App) + 'static {
+    move |app| {
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            main.show_usage_metric(metric, now);
+        }
+    }
+}
+
+fn period_segments(look: &Look, main: &Main) -> El {
+    let periods = PERIODS
+        .iter()
+        .map(|&(days, words)| {
+            segment(
+                look,
+                format!("usage-days-{days}"),
+                words,
+                main.usage.days() == days,
+            )
+            .on_press(show_days(days))
+        })
+        .collect();
+    segments(look, "Usage period", periods)
+}
+
+fn metric_segments(look: &Look, main: &Main) -> El {
+    let metrics = METRICS
+        .into_iter()
+        .map(|(metric, words)| {
+            segment(
+                look,
+                format!("usage-{}", words.to_lowercase()),
+                words,
+                main.usage.metric == metric,
+            )
+            .on_press(show_metric(metric))
+        })
+        .collect();
+    segments(look, "Usage metric", metrics)
+}
+
+fn period_select(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let days = main.usage.days();
+    let said = PERIODS
+        .iter()
+        .find(|one| one.0 == days)
+        .map_or("Period", |one| one.1);
+    let mut menu = chosen(
+        look,
+        (Pick::Period, "usage-period", "Usage period", said),
+        main,
+    );
+    for &(one, words) in PERIODS.iter() {
+        menu = menu.item(
+            MenuItem::new(words)
+                .key(format!("usage-days-{one}"))
+                .checked(one == days)
+                .on_select(show_days(one)),
+        );
+    }
+    menu.build(&look.kit, layer)
+}
+
+fn metric_select(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let said = METRICS
+        .into_iter()
+        .find(|one| one.0 == main.usage.metric)
+        .map_or("Metric", |one| one.1);
+    let mut menu = chosen(
+        look,
+        (Pick::Metric, "usage-metric", "Usage metric", said),
+        main,
+    );
+    for (metric, words) in METRICS {
+        menu = menu.item(
+            MenuItem::new(words)
+                .key(format!("usage-{}", words.to_lowercase()))
+                .checked(main.usage.metric == metric)
+                .on_select(show_metric(metric)),
+        );
+    }
+    menu.build(&look.kit, layer)
+}
+
+/// A select of the narrow header, its items still to be added.
+fn chosen(look: &Look, (pick, key, label, said): (Pick, &str, &str, &str), main: &Main) -> Menu {
+    let trigger = row()
+        .key(format!("{key}-trigger"))
+        .h(28.0)
+        .px(8.0)
+        .gap(4.0)
+        .items_center()
+        .radius(7.0)
+        .role("button")
+        .focusable(true)
+        .label(format!("{label}: {said}"))
+        .hover_fill(look.hover)
+        .child(text(said).font(SMALL).color(look.text))
+        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.faint));
+    Menu::new(format!("{key}-menu"))
+        .label(label)
+        .trigger(trigger)
+        .open(main.usage.picking() == Some(pick))
+        .on_toggle(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                let open = main.usage.picking() != Some(pick);
+                main.pick_usage(open.then_some(pick));
+            }
+        })
+        .on_close(move |app: &mut App| {
+            if let Some(main) = app.main_mut()
+                && main.usage.picking() == Some(pick)
+            {
+                main.pick_usage(None);
+            }
+        })
 }
 
 /// An empty page's or an error's words, in the middle.
