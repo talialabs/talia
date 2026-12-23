@@ -30,7 +30,7 @@ impl Main {
                 .as_str()
                 .unwrap_or_default(),
         );
-        let by_turn = self.device().value("turnWorkFoldEnabled").as_bool() == Some(true);
+        let by_turn = self.device().on("turnWorkFoldEnabled");
         let mut rows = thread.map_or_else(Vec::new, |thread| {
             let asking = self.asking_subagents(thread);
             rows_folded(thread, &self.open, asks, &asking, calls, by_turn)

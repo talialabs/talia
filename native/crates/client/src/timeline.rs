@@ -74,6 +74,8 @@ pub enum Row {
         compacting: bool,
         /// What the turn warns of; they stand on this line while it runs.
         warnings: Vec<Warning>,
+        /// Its work stands under this line ([`turn_fold`]).
+        history: Option<turn_fold::History>,
     },
 }
 
@@ -438,6 +440,8 @@ pub fn rows_folded(
         })
     };
     let worked = latest.filter(|run| run.status == RunStatus::Running && !ahead(&run.id));
+    // Work of the running turn that stands under its line, apart from the rows until the end.
+    let mut under = Vec::new();
     if let Some(run) = worked {
         let warnings = take_warnings(&mut rows, &run.id);
         // It heads the turn: under the message that began it, above the work, as in the web app.
@@ -450,9 +454,17 @@ pub fn rows_folded(
                 matches!(&rows[first], Row::Item(item) if matches!(item.kind, Kind::User { .. }));
             first + usize::from(began)
         });
+        let window = (by_turn && calls != Calls::Zen)
+            .then(|| turn_fold::window(&mut rows, thread, &run.id, open, asking));
+        let at = window.as_ref().map(|window| window.at).or(at);
+        let history = window.map(|window| {
+            under = window.rows;
+            window.history
+        });
         rows.insert(
             at.unwrap_or(rows.len()),
             Row::Working {
+                history,
                 preview: (calls == Calls::Zen)
                     .then(|| preview_line(thread, &run.id))
                     .flatten(),
@@ -481,7 +493,14 @@ pub fn rows_folded(
     if !by_turn {
         limit_agents(&mut rows, open, asking);
     }
-    gather(rows, thread, open)
+    let mut rows = gather(rows, thread, open);
+    if let Some(at) = rows
+        .iter()
+        .position(|row| matches!(row, Row::Working { .. }))
+    {
+        rows.splice(at + 1..at + 1, under);
+    }
+    rows
 }
 
 /// A step that can share a line with its neighbours. What failed as a whole, what waits for the
@@ -1254,7 +1273,8 @@ mod tests {
                 since: Some(0),
                 paused: Some(300),
                 compacting: false,
-                warnings: Vec::new()
+                warnings: Vec::new(),
+                history: None
             })
         );
         // Even in a turn that is over, what still waits is not folded away.

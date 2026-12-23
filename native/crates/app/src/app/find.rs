@@ -11,6 +11,7 @@ use talia_native_client::find::{self, Match};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::thread::{Kind, Older};
 use talia_native_client::time::Millis;
+use talia_native_client::timeline::turn_fold;
 use talia_native_client::wire::Project;
 use talia_native_client::{Refusal, Store};
 
@@ -391,6 +392,29 @@ impl Main {
         };
         let item = &thread.items[at];
         if self.rows.iter().any(|entry| entry.row.key() == item.id) {
+            return;
+        }
+        // Where each turn's work is folded as one, its line has the run in its key, and so has
+        // the line of a running turn.
+        let shut = item.run.as_deref().and_then(|run| {
+            self.rows.iter().find_map(|entry| match &entry.row {
+                Row::Fold {
+                    key,
+                    open: false,
+                    turn: Some(_),
+                    ..
+                } if *key == turn_fold::key_of(run) => Some(key.clone()),
+                Row::Working {
+                    history: Some(history),
+                    ..
+                } if !history.open && history.key == turn_fold::history_key(run) => {
+                    Some(history.key.clone())
+                }
+                _ => None,
+            })
+        });
+        if let Some(key) = shut {
+            self.toggle(&key);
             return;
         }
         // The work of a turn that is over is folded under its first step.

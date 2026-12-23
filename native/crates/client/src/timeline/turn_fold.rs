@@ -10,7 +10,7 @@ use regex::Regex;
 use super::{Calls, Row, edited, shown_state};
 use crate::changes;
 use crate::thread::agent::State;
-use crate::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView, ToolKind};
+use crate::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind};
 use crate::time::{Millis, clock, duration};
 use crate::work;
 
@@ -54,6 +54,182 @@ pub fn retry_after(said: Option<&str>, reset: Millis, now: Millis) -> String {
     let zone = jiff::tz::TimeZone::system();
     let zone = { zone.iana_name() }.map_or_else(String::new, |zone| format!(" ({zone})"));
     format!("{said}Retry after {}{zone}.", clock(reset, now))
+}
+
+/// The line of a running turn as the head of its work (`applyWorkingWindow`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct History {
+    pub key: String,
+    /// All of the work shows, not only its end.
+    pub open: bool,
+    /// Some of it is left out, or could be.
+    pub foldable: bool,
+    /// The lines added and removed so far.
+    pub diff: Option<(u64, u64)>,
+}
+
+/// What of the running turn's work is opened, by its run.
+#[must_use]
+pub fn history_key(run: &str) -> String {
+    format!("work:{run}")
+}
+
+/// How much of the end of the work shows while it is closed, and about what a row takes of it
+/// (`WORKING_WINDOW_COLLAPSED_HEIGHT`).
+const SHUT: usize = 220;
+const STEP: usize = 30;
+const LINE: usize = 22;
+/// About how many characters a line of the conversation holds.
+const ACROSS: usize = 80;
+
+fn height(item: &Item) -> usize {
+    match &item.kind {
+        Kind::Assistant { text, .. } => {
+            let lines = text.lines().map(|line| length(line) / ACROSS + 1);
+            16 + LINE * lines.sum::<usize>()
+        }
+        _ => STEP,
+    }
+}
+
+/// The work of a running turn, taken out of `rows` to stand under its line.
+pub(super) struct Window {
+    /// The row its line comes before.
+    pub at: usize,
+    pub rows: Vec<Row>,
+    pub history: History,
+}
+
+/// What a running turn has done goes under its line, which moves below the last word that was
+/// sent into the turn. What it says last, and what one can act on, stays where it is.
+pub(super) fn window(
+    rows: &mut Vec<Row>,
+    thread: &ThreadView,
+    run: &str,
+    open: &HashSet<String>,
+    asking: &HashSet<String>,
+) -> Window {
+    // The turn under way begins at the last word, or wake, that did not arrive during a turn.
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut begins = vec![];
+    let mut mid = HashSet::new();
+    let mut replies = HashSet::new();
+    let mut last_reply = None;
+    for item in thread.items.iter() {
+        let again = item.run.as_deref().is_some_and(|run| !seen.insert(run));
+        match item.kind {
+            Kind::User { .. } | Kind::Wake(_) if !again => {
+                begins.push(item.id.as_str());
+                last_reply = None;
+            }
+            Kind::User { .. } => {
+                mid.insert(item.id.as_str());
+                replies.extend(last_reply.take());
+            }
+            Kind::Wake(_) => {
+                mid.insert(item.id.as_str());
+            }
+            Kind::Assistant { .. } => last_reply = Some(item.id.as_str()),
+            _ => {}
+        }
+    }
+    let begins: HashSet<&str> = begins.into_iter().collect();
+    let item_of = |row: &Row| match row {
+        Row::Item(item) | Row::Answer(item) => Some(Arc::clone(item)),
+        _ => None,
+    };
+    let start = { rows.iter() }
+        .rposition(|row| item_of(row).is_some_and(|item| begins.contains(item.id.as_str())))
+        .map_or(0, |at| at + 1);
+    // Runs that woke the agent during this answer belong to it.
+    let mut runs: HashSet<Option<String>> = { rows[start..].iter().filter_map(item_of) }
+        .map(|item| item.run.clone())
+        .collect();
+    runs.insert(Some(run.to_owned()));
+    runs.remove(&None);
+
+    let mut taken: Vec<Arc<Item>> = Vec::new();
+    let mut before_prompt = 0;
+    for item in rows[start..].iter().filter_map(item_of) {
+        if mid.contains(item.id.as_str()) {
+            before_prompt = taken.len();
+            continue;
+        }
+        if !runs.contains(&item.run) || replies.contains(item.id.as_str()) {
+            continue;
+        }
+        let takes = match &item.kind {
+            Kind::Tool(_) | Kind::Todo(_) | Kind::Assistant { .. } => true,
+            Kind::Reasoning { text, streaming } => *streaming || !text.trim().is_empty(),
+            Kind::Approval(approval) => !approval.waiting.pending,
+            Kind::Question(asked) => !asked.waiting.pending,
+            Kind::Error(error) => !error.failed,
+            Kind::Agent(agent) => shown_state(agent, asking) != State::Waiting,
+            _ => false,
+        };
+        if takes {
+            taken.push(item);
+        }
+    }
+    // The answer as it forms stays out, unless more has happened since it.
+    let answering = taken.len() > before_prompt && { taken.last() }.is_some_and(|last| {
+        matches!(last.kind, Kind::Assistant { .. })
+            && rows
+                .iter()
+                .rev()
+                .find_map(item_of)
+                .is_some_and(|row| row.id == last.id)
+    });
+    if answering {
+        taken.pop();
+    }
+    let diff = taken.iter().fold((0, 0), |sum, item| match &item.kind {
+        Kind::Tool(Tool {
+            lines: Some((added, removed)),
+            ..
+        }) => (
+            sum.0 + u64::try_from(*added).unwrap_or(0),
+            sum.1 + u64::try_from(*removed).unwrap_or(0),
+        ),
+        _ => sum,
+    });
+    let ids: HashSet<&str> = taken.iter().map(|item| item.id.as_str()).collect();
+    rows.retain(|row| item_of(row).is_none_or(|item| !ids.contains(item.id.as_str())));
+    // Its line stands under the last word sent in, else at the head of the turn.
+    let at = { rows.iter() }
+        .rposition(|row| {
+            item_of(row).is_some_and(|item| {
+                let id = item.id.as_str();
+                begins.contains(id) || mid.contains(id)
+            })
+        })
+        .map_or(0, |at| at + 1);
+
+    let key = history_key(run);
+    let is_open = open.contains(&key);
+    let mut taken_height = 0;
+    let fit = { taken.iter().rev() }
+        .take_while(|item| {
+            taken_height += height(item);
+            taken_height <= SHUT
+        })
+        .count()
+        .max(1)
+        .min(taken.len());
+    let cut = taken.len() - fit;
+    if !is_open {
+        taken.drain(..cut);
+    }
+    Window {
+        at,
+        rows: taken.into_iter().map(Row::Item).collect(),
+        history: History {
+            key,
+            open: is_open,
+            foldable: is_open || cut > 0,
+            diff: (diff != (0, 0)).then_some(diff),
+        },
+    }
 }
 
 /// Which of `rows` a fold of a turn has the key of.
@@ -627,7 +803,9 @@ fn fold_of(
         Some(run) => key_of(run),
         None => key_of(&shown[turn.boundary].id),
     };
-    let is_open = open.contains(&key) != ending.starts_open();
+    // One whose work was opened while it ran folds into an open line.
+    let watched = run.is_some_and(|run| open.contains(&history_key(run)));
+    let is_open = open.contains(&key) != (watched || ending.starts_open());
     Some(Fold {
         hidden,
         closing,
@@ -827,10 +1005,9 @@ mod tests {
 
     #[test]
     fn a_turns_work_folds_as_the_web_app_folds_it() {
-        let cases: Vec<Value> = serde_json::from_str(include_str!(
-            "../../tests/upstream/expected/turn_fold.json"
-        ))
-        .unwrap();
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../tests/upstream/expected/turn_fold.json"))
+                .unwrap();
         for case in &cases {
             let view = thread(case);
             // Every group of steps is open, so that each step has a row.

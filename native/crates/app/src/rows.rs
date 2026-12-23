@@ -15,6 +15,7 @@ use talia_native_client::events::{self, Failure};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
+use talia_native_client::timeline::turn_fold::History;
 use talia_native_client::timeline::{Row, Warning};
 use talia_native_client::work::{self, Action as Did, Sign};
 
@@ -138,6 +139,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             paused,
             compacting,
             warnings,
+            history,
         } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -154,13 +156,19 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
-            working(shown, words, preview.as_deref(), warnings)
+            working(shown, words, preview.as_deref(), warnings, history.as_ref())
         }
     }
 }
 
 /// The line at the head of a running turn, with what the turn warns of at its end.
-fn working(shown: &Shown, words: String, preview: Option<&str>, warnings: &[Warning]) -> El {
+fn working(
+    shown: &Shown,
+    words: String,
+    preview: Option<&str>,
+    warnings: &[Warning],
+    history: Option<&History>,
+) -> El {
     let (look, open) = (shown.look, shown.open);
     let list = match open {
         true => warnings_view::list(look, shown.links, shown.beside, warnings),
@@ -172,12 +180,7 @@ fn working(shown: &Shown, words: String, preview: Option<&str>, warnings: &[Warn
             .gap(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-            .child(
-                text(words)
-                    .font(SMALL_MEDIUM)
-                    .color(look.muted)
-                    .font_features([(*b"tnum", 1)]),
-            )
+            .child(turn_fold_view::working(look, words, history))
             .children(preview.map(|line| {
                 text(line)
                     .key("answer-preview")
@@ -187,6 +190,11 @@ fn working(shown: &Shown, words: String, preview: Option<&str>, warnings: &[Warn
                     .min_w(0.0)
             }))
             .child(el().grow(1.0))
+            .children(
+                history
+                    .and_then(|history| history.diff)
+                    .map(|(added, removed)| diff_stat::view(look, added, removed)),
+            )
             .children(warnings_view::chip(
                 look,
                 shown.links,

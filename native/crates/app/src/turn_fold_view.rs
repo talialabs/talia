@@ -2,10 +2,10 @@
 //! app's `TurnFoldTimelineRow`.
 
 use rune::{El, Tx, col, icon, row, text};
-use talia_native_client::timeline::turn_fold::{Ending, TurnEnd, retry_after};
+use talia_native_client::timeline::turn_fold::{Ending, History, TurnEnd, retry_after};
 
 use crate::app::App;
-use crate::look::{BODY, SMALL_MEDIUM};
+use crate::look::{BODY, Look, SMALL_MEDIUM};
 use crate::rows::{Shown, chevron, toggle};
 use crate::{diff_stat, icons};
 
@@ -82,4 +82,26 @@ pub(crate) fn view(
                 .wrap_anywhere()
                 .selectable(true)
         }))
+}
+
+/// The words of a running turn's line, which open and close its work where not all of it shows.
+pub(crate) fn working(look: &Look, words: String, history: Option<&History>) -> El {
+    let said = text(words.as_str())
+        .font(SMALL_MEDIUM)
+        .color(look.muted)
+        .font_features([(*b"tnum", 1)]);
+    let line = row().key("history").gap(6.0).items_center().child(said);
+    let Some(history) = history.filter(|history| history.foldable) else {
+        return line;
+    };
+    let (key, open) = (history.key.clone(), history.open);
+    let name = match open {
+        true => "Close work history",
+        false => "Open work history",
+    };
+    line.role("button")
+        .label(name)
+        .expanded(open)
+        .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &key))
+        .child(chevron(look, open))
 }
