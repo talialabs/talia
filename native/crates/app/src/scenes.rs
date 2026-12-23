@@ -275,6 +275,12 @@ pub const ALL: &[(&str, Scene)] = &[
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
     ("snooze", |app| threads_scenes::snooze(app, false)),
     ("snooze-dark", |app| threads_scenes::snooze(app, true)),
+    ("snoozed-shelf", |app| {
+        threads_scenes::snoozed_shelf(app, false);
+    }),
+    ("snoozed-shelf-dark", |app| {
+        threads_scenes::snoozed_shelf(app, true);
+    }),
     ("custom-snooze", |app| {
         threads_scenes::custom_snooze(app, false)
     }),

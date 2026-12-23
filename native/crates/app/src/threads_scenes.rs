@@ -26,9 +26,14 @@ pub(crate) fn row_menu(app: &mut App, dark: bool) {
     main.open_row_menu("t3", PointerPress { x: 120.0, y: 290.0 }, now);
 }
 
-/// A thread on the snoozed shelf, and the times of "Snooze" beside the menu of another.
-pub(crate) fn snooze(app: &mut App, dark: bool) {
-    row_menu(app, dark);
+/// The snoozed shelf, open, with a thread on it.
+pub(crate) fn snoozed_shelf(app: &mut App, dark: bool) {
+    tools(app, dark);
+    put_to_sleep(app);
+}
+
+/// The last row that is not "t3" goes to the shelf, which is opened.
+fn put_to_sleep(app: &mut App) {
     let now = app.now;
     let Some(main) = app.main_mut() else { return };
     let mut shell = (*main.view.shell).clone();
@@ -39,7 +44,15 @@ pub(crate) fn snooze(app: &mut App, dark: bool) {
     }
     main.view.shell = Arc::new(shell);
     main.snoozed_open = Some(true);
-    main.show_submenu(Submenu::Snooze, true);
+}
+
+/// A thread on the snoozed shelf, and the times of "Snooze" beside the menu of another.
+pub(crate) fn snooze(app: &mut App, dark: bool) {
+    row_menu(app, dark);
+    put_to_sleep(app);
+    if let Some(main) = app.main_mut() {
+        main.show_submenu(Submenu::Snooze, true);
+    }
 }
 
 /// "Custom…" of those times.
