@@ -12,7 +12,7 @@ use talia_native_client::{NOT_REACHED, Refusal, usage};
 
 use super::notices::Notice;
 use super::settings::Page;
-use super::{App, Main, links};
+use super::{App, Main, linking};
 
 /// Of a move under way here whose request was not answered: the server goes on finding out.
 pub(crate) const UNSURE: &str = "Not known yet whether it arrived; this machine keeps checking.";
@@ -35,7 +35,7 @@ struct Unsure {
 pub struct State {
     pub dialog: Option<Dialog>,
     /// Linking one and forgetting one.
-    pub link: links::State,
+    pub link: linking::State,
     /// The linked machines as last listed, or why they could not be.
     pub links: Option<Result<Vec<Link>, String>>,
     /// Which question or list an answer belongs to.

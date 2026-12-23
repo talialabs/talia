@@ -41,6 +41,8 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                 .fill(look.panel)
                 .pr(RIGHT)
                 .pt(12.0)
+                // With an action's form open it is taller than a low window.
+                .scroll(crate::issues_view::scrolls())
                 .child(card(look, main, app.now)),
         )
 }
@@ -113,6 +115,7 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
                         .children(crate::issue_links_view::card(look, main)),
                 ),
         )
+        .children(crate::workflows_view::in_thread::section(look, main, now))
         .children(limits::section(look, main, now))
         .children(context.map(|context| filled(look, main, context)))
         .children(crate::forks_view::lineage(look, main))

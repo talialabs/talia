@@ -80,11 +80,21 @@ impl State {
         self.parked.iter_mut().map(|(_, main)| &mut **main)
     }
 
+    /// The screens of the servers that are not shown.
+    pub(super) fn parked_screens(&self) -> impl Iterator<Item = &Main> {
+        self.parked.iter().map(|(_, main)| &**main)
+    }
+
     /// The servers that are not shown, each with its environment.
     pub(super) fn parked_mut(&mut self) -> impl Iterator<Item = (&str, &mut Main)> {
         self.parked
             .iter_mut()
             .map(|(id, main)| (id.as_str(), &mut **main))
+    }
+
+    /// The same, to look at only.
+    pub(super) fn every_parked_by_id(&self) -> impl Iterator<Item = (&str, &Main)> {
+        self.parked.iter().map(|(id, main)| (id.as_str(), &**main))
     }
 
     /// The screen of a server that is not shown, for what the list says of it.
@@ -142,8 +152,11 @@ impl App {
             return;
         };
         if let Some(main) = self.main_mut() {
+            // A server put aside is not polled: its microphone would stay open, unseen.
+            main.dictation_leaves();
             main.keep_unsent();
             main.drop_link_forms();
+            main.write_all_files();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
@@ -533,19 +546,22 @@ impl Main {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
         old.hear_closing();
-        // An answer in the field stays with its question; the message comes back.
-        old.park();
-        // A queued message being edited gives the field back to the thread's own words.
-        old.end_queued_edit();
-        old.leave_quotes();
+        let open = old.selected.clone();
         old.stop_writing();
-        let open = old.selected.take();
-        if let Some(open) = &open
-            && !old.draft.text.is_empty()
-        {
-            let words = old.draft_words();
-            old.drafts.insert(open.clone(), words);
-        }
+        old.each_pane(|old| {
+            // An answer in the field stays with its question; the message comes back.
+            old.park();
+            // A queued message being edited gives the field back to the thread's own words.
+            old.end_queued_edit();
+            old.leave_quotes();
+            if let Some(open) = old.selected.take()
+                && !old.draft.text.is_empty()
+            {
+                let words = old.draft_words();
+                old.drafts.insert(open, words);
+            }
+        });
+        self.take_over_files(&mut old);
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
@@ -558,6 +574,7 @@ impl Main {
         self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
         self.rewind.take_over(old.rewind);
+        self.workflows.take_over(old.workflows);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);
@@ -671,6 +688,76 @@ mod tests {
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);
         assert_eq!(new.draft_words(), "my own words");
+    }
+
+    #[test]
+    fn unsaved_text_of_a_file_goes_over_to_the_screen_paired_again() {
+        use talia_native_client::{Action, Event};
+        let folder = std::env::temp_dir().join("talia-native-review-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        crate::scenes::tools(&mut app, false);
+        let Screen::Main(mut old) = app.screen else {
+            unreachable!("the main screen")
+        };
+        old.open_surface(crate::app::right::Surface::File("notes.txt".into()));
+        let Server::Scripted(actions) = &old.server else {
+            unreachable!("a script")
+        };
+        let number = actions.iter().rev().find_map(|action| match action {
+            Action::Call { number, call } if call.method == "projects.readFile" => Some(*number),
+            _ => None,
+        });
+        let answer = Ok(serde_json::json!({"contents": "one\n", "truncated": false}));
+        old.heard(Event::Answered {
+            number: number.expect("a read"),
+            answer,
+        });
+        old.file_editor_mut("notes.txt").expect("the editor").text = "one two\n".into();
+        old.write_file_now("notes.txt");
+        assert!(old.editing("notes.txt").expect("the editor").is_unsaved());
+        let view = old.view.clone();
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(*old);
+        new.show_at_once(view);
+        assert!(new.thread_row().is_some_and(|row| !row.cwd.is_empty()));
+        assert_eq!(
+            new.editing("notes.txt")
+                .map(|one| one.edit.text.clone())
+                .as_deref(),
+            Some("one two\n")
+        );
+    }
+
+    #[test]
+    fn a_server_that_is_put_aside_starts_its_writes() {
+        use talia_native_client::{Action, Event};
+        let folder = std::env::temp_dir().join("talia-native-review-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        crate::scenes::tools(&mut app, false);
+        app.machines.current = Some("one".into());
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(crate::app::right::Surface::File("notes.txt".into()));
+        let reads = |main: &Main| {
+            let Server::Scripted(actions) = &main.server else {
+                unreachable!("a script")
+            };
+            let read = |action: &Action| match action {
+                Action::Call { number, call } if call.method == "projects.readFile" => {
+                    Some(*number)
+                }
+                _ => None,
+            };
+            actions.iter().filter_map(read).collect::<Vec<_>>()
+        };
+        let number = *reads(main).last().expect("a read");
+        let answer = Ok(serde_json::json!({"contents": "one\n", "truncated": false}));
+        main.heard(Event::Answered { number, answer });
+        main.file_editor_mut("notes.txt").expect("the editor").text = "one two\n".into();
+        let before = reads(main).len();
+        app.add_machine();
+        let parked = app.machines.parked("one").expect("put aside");
+        assert_eq!(reads(parked).len(), before + 1);
+        assert_eq!(app.unsaved_files_of("one"), ["notes.txt"]);
     }
 
     #[test]

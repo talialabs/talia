@@ -114,7 +114,7 @@ pub fn written(edit: &TextEdit) -> String {
 }
 
 /// The same of what stands before byte `end` of the field.
-fn written_before(edit: &TextEdit, end: usize) -> String {
+pub(super) fn written_before(edit: &TextEdit, end: usize) -> String {
     let mut out = String::with_capacity(end);
     let mut at = 0;
     for (range, link) in edit.pills().filter(|(range, _)| range.end <= end) {
@@ -198,7 +198,7 @@ impl Main {
             environment: self.quotes.environment.clone(),
             thread: thread.id.clone(),
             message: item.message.clone()?,
-            selector: quotes::selected(text, &parts)?,
+            selector: self.selector(text, &parts)?,
             comment: None,
         })
     }
@@ -248,7 +248,7 @@ impl Main {
     }
 
     /// Whether the field takes words now.
-    fn takes_quote(&self) -> bool {
+    pub(super) fn takes_quote(&self) -> bool {
         let asked = self.question().zip(self.ask());
         let Some((asked, ask)) = asked else {
             return true;
@@ -373,16 +373,20 @@ impl Main {
 
     /// Links that were pasted into the field become chips, as in the web app's editor.
     pub(crate) fn chips_for_links(&mut self) {
-        let marks = ["](t3-citation:", "](t3-context:"];
-        let raw = marks.iter().any(|mark| self.draft.text.contains(mark));
-        if !raw || quotes::chips(&self.draft.text).is_empty() {
-            return;
-        }
-        let (caret, _) = self.draft.range();
-        let after = self.draft.text.len() - caret;
-        let words = self.draft_words();
-        self.set_draft_words(&words);
-        self.draft
-            .set_caret(self.draft.text.len().saturating_sub(after));
+        links_to_chips(&mut self.draft);
     }
+}
+
+/// The links in a field that are not chips yet become chips; the caret stays where it was.
+pub(crate) fn links_to_chips(edit: &mut TextEdit) {
+    let marks = ["](t3-citation:", "](t3-context:"];
+    let raw = marks.iter().any(|mark| edit.text.contains(mark));
+    if !raw || quotes::chips(&edit.text).is_empty() {
+        return;
+    }
+    let (caret, _) = edit.range();
+    let after = edit.text.len() - caret;
+    let words = written(edit);
+    put(edit, &words);
+    edit.set_caret(edit.text.len().saturating_sub(after));
 }

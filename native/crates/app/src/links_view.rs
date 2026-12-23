@@ -1,337 +1,301 @@
-//! The settings page "Linked machines" (`LinkedEnvironmentsSettings`): the list, linking another
-//! machine and forgetting one.
+//! The links of an answer: what a press does, the chip of a thread link and the card under the
+//! pointer (`MarkdownAnchor`, `MarkdownThreadLink`, `PullRequestLinkPreview`, `IssueLinkPreview`,
+//! `ThreadChipHoverCard`). The state is [`crate::app::links`].
 
-use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
-use talia_native_client::handoff::{Health, Link};
-use talia_native_client::links;
+use std::collections::{BTreeSet, hash_map::DefaultHasher};
+use std::hash::{Hash as _, Hasher as _};
 
-use crate::app::links::{Form, Question};
-use crate::app::settings::Page;
-use crate::app::{App, Main, Screen};
-use crate::handoff_view::said;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use rune::{Color, El, Icon, PillStyle, Tx, col, icon, row, text};
+use rune_kit::{HoverCard, Markdown, Placement};
+use talia_native_client::issues::{Actor, ago};
+use talia_native_client::links::{self as read, Preview};
 
-const ADDRESS: &str = "link-address";
-const CODE: &str = "link-code";
+use crate::app::links::{Followed, Named, Read, WAKE};
+use crate::app::notices::Notice;
+use crate::app::{App, Main};
+use crate::icons;
+use crate::issues_view::{avatar, state_sign};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 
-fn act(app: &mut App, act: impl FnOnce(&mut Main)) {
-    if let Some(main) = app.main_mut() {
-        act(main);
-    }
-}
+/// The key of the card.
+const CARD: &str = "link-card";
 
-pub fn page(look: &Look, main: &Main, now: i64) -> El {
-    let note = |words: &str| text(words.to_owned()).font(SMALL).color(look.muted).wrap();
-    let may = main.may_link();
-    let add = || {
-        row().key("link-head").child(el().grow(1.0)).child(
-            Button::new("Link a machine")
-                .variant(ButtonVariant::Contrast)
-                .on_press(|app: &mut App| act(app, Main::ask_link))
-                .build(&look.kit)
-                .key("link-add"),
-        )
-    };
-    match &main.handoff.links {
-        None => note("Loading linked machines…").role("status"),
-        Some(Err(why)) => text(why.clone())
-            .role("alert")
-            .font(SMALL)
-            .color(look.failed)
-            .wrap(),
-        Some(Ok(listed)) => {
-            let body = if listed.is_empty() {
-                note(
-                    "No linked machines. Link another machine, such as a server, so that agents \
-                     here can work there and threads can move there.",
-                )
-                .key("link-none")
-            } else {
-                let rows = listed.iter().map(|one| {
-                    let forgetting = main.handoff.link.forgetting.contains(&one.environment_id);
-                    link(look, one, &one.health(now), may.then_some(forgetting))
-                });
-                crate::settings_page::card(look, rows.collect()).key("link-list")
-            };
-            col().gap(12.0).children(may.then(add)).child(body)
-        }
-    }
-}
-
-/// `forgetting`: None where this session may not forget it.
-fn link(look: &Look, link: &Link, health: &Health, forgetting: Option<bool>) -> El {
-    let dot = match health {
-        Health::Reachable(None) => look.done,
-        Health::Reachable(Some(_)) => look.waiting,
-        Health::Expired | Health::Failing(_) => look.failed,
-        Health::Unreachable(_) => look.faint,
-    };
-    let status = health.words();
-    let access = link.access_words();
-    let urls = link.urls.join(", ");
-    let id = link.environment_id.clone();
-    let forget = forgetting.map(|busy| {
-        Button::new(if busy { "Forgetting…" } else { "Forget" })
-            .variant(ButtonVariant::Danger)
-            .disabled(busy)
-            .on_press(move |app: &mut App| act(app, |main| main.ask_forget(&id)))
-            .build(&look.kit)
-            .key(format!("link-forget:{}", link.environment_id))
-    });
-    let about = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(3.0)
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(el().size(8.0, 8.0).radius(4.0).fill(dot))
-                .child(
-                    text(link.label.clone())
-                        .font(SMALL_MEDIUM)
-                        .color(look.text)
-                        .truncate(),
-                ),
-        )
-        .child(said(format!("{status} · {access}"), look.muted))
-        .child(text(urls).font(TINY).color(look.faint).truncate());
-    row()
-        .key(format!("linked:{}", link.environment_id))
-        .role("group")
-        .label(format!("{} ({access}): {status}", link.label))
-        .px(16.0)
-        .py(12.0)
-        .gap(12.0)
-        .items_center()
-        .child(about)
-        .children(forget)
-}
-
-/// A card over the window that darkens what is under it.
-fn over(key: &str, card: El) -> El {
-    col()
-        .key(key.to_owned())
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .items_center()
-        .justify_center()
-        .fill(Color::BLACK.alpha(0.35))
-        .hit()
-        .child(card)
-}
-
-fn card(look: &Look, key: &str, role: &'static str, title: &str) -> El {
-    col()
-        .key(key.to_owned())
-        .role(role)
-        .label(title.to_owned())
-        .w(440.0)
-        .max_w_full()
-        .padding(20.0)
-        .gap(10.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .child(text(title.to_owned()).font(TITLE).color(look.title).wrap())
-}
-
-fn labelled(look: &Look, key: &str, name: &str, field: El) -> El {
-    col()
-        .key(key.to_owned())
-        .gap(4.0)
-        .child(text(name.to_owned()).font(TINY).color(look.muted))
-        .child(field)
-}
-
-fn form(look: &Look, form: &Form) -> El {
-    let address = TextInput::new(&form.address)
-        .label("Address")
-        .placeholder("https://box.example.ts.net")
-        .width(None)
-        .height(30.0)
-        .text_style(SMALL)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match &mut main.handoff.link.form {
-                Some(form) => &mut form.address,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
-        .disabled(form.busy)
-        .on_change(|app: &mut App, _: &mut Tx| act(app, Main::link_address_changed))
-        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_link))
-        .build(&look.kit)
-        .key(ADDRESS)
-        .autofocus();
-    let code = TextInput::new(&form.code)
-        .secure()
-        .disabled(form.busy)
-        .label("Pairing code")
-        .placeholder("From Sharing & access there, or talia pair")
-        .width(None)
-        .height(30.0)
-        .text_style(SMALL)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match &mut main.handoff.link.form {
-                Some(form) => &mut form.code,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
-        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_link))
-        .build(&look.kit)
-        .key(CODE);
-    let choices = links::ACCESS.iter().map(|(value, name, _)| {
-        let on = *value == form.access;
-        let value: &'static str = value;
-        Button::new(*name)
-            .variant(if on {
-                ButtonVariant::Contrast
-            } else {
-                ButtonVariant::Neutral
-            })
-            .disabled(form.busy)
-            .on_press(move |app: &mut App| act(app, |main| main.pick_link_access(value)))
-            .build(&look.kit)
-            .key(format!("link-access:{value}"))
-            .a11y_selected(on)
-    });
-    let meaning = links::ACCESS
+/// The link's handlers and the chips of thread links, on a message's words.
+pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdown {
+    let origin = Some(main.origin.clone()).filter(|origin| !origin.is_empty());
+    let origins: Vec<String> = origin.into_iter().collect();
+    let named: Vec<&str> = origins.iter().map(String::as_str).collect();
+    let gone: BTreeSet<String> = read::thread_links(words, &named)
         .iter()
-        .find(|(value, ..)| *value == form.access)
-        .map_or("", |one| one.2);
-    let destination = links::destination(&form.address.text);
-    let warning = (!destination.is_empty()).then(|| {
-        col()
-            .key("link-warning")
-            .role("note")
-            .label(format!("Check this address: {destination}"))
-            .gap(2.0)
-            .child(said(
-                "Check this address: the pairing code you paste is sent there.",
-                look.waiting,
-            ))
-            .child(said(destination.clone(), look.text))
+        .filter(|link| main.thread_chip(link, None).1)
+        .map(|link| link.thread.clone())
+        .collect();
+    let markdown = markdown.on_link_tx(press).on_link_hover(hover);
+    if !words.contains("t3-thread:")
+        && !words.contains("/threads/")
+        && !origins.iter().any(|origin| words.contains(origin))
+    {
+        return markdown;
+    }
+    let mut key = DefaultHasher::new();
+    (&origins, &gone, look.kit.dark).hash(&mut key);
+    let (bg, ring, muted) = (look.bubble, look.edge, look.muted);
+    markdown
+        .link_pill(move |url| {
+            let origins: Vec<&str> = origins.iter().map(String::as_str).collect();
+            let link = read::thread_link(url, &origins)?;
+            let style = PillStyle::new()
+                .bg(bg)
+                .ring(ring, 1.0)
+                .radius(6.0)
+                .icon(&icons::MESSAGES);
+            let style = if gone.contains(&link.thread) {
+                style.fg(muted)
+            } else {
+                style
+            };
+            Some((style, None))
+        })
+        .link_pill_key(key.finish())
+}
+
+/// With ⌘ or another of the keys, a web page goes to the browser.
+fn press(app: &mut App, url: &str, tx: &mut Tx) {
+    let held = tx.mods();
+    let browser = held.cmd || held.ctrl || held.shift || held.alt;
+    let Some(main) = app.main_mut() else { return };
+    let opened = match main.follow_link(url, browser) {
+        Followed::Done => true,
+        Followed::Browser(url) => tx.open_url(&url).is_ok(),
+        Followed::Nothing => false,
+    };
+    if !opened {
+        main.notify(Notice::error("Unable to open link").text(url.to_string()));
+    }
+}
+
+/// Keeps the wake the card's wait asks for.
+fn keep(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, i64) -> Option<i64>) {
+    let now = app.time();
+    if let Some(due) = app.main_mut().and_then(|main| told(main, now)) {
+        tx.wake_at_unix_key(WAKE, due);
+    }
+}
+
+fn hover(app: &mut App, url: Option<&str>, rect: Option<[f32; 4]>, tx: &mut Tx) {
+    keep(app, tx, |main, now| main.point_link(url.zip(rect), now));
+}
+
+/// The card of the link the pointer rests on, pushed into `layer`.
+pub fn card(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let Some((url, rect, named)) = main.link_card() else {
+        return;
+    };
+    let look = app.look(dark);
+    let body = match named {
+        Named::Thread(link) => thread(look, main, &link),
+        Named::Pull(pull) => match main.pull_preview(&pull) {
+            Some(Read::Ready(preview)) => Some(pull_body(look, preview, app.now)),
+            Some(Read::Failed) => Some(address(look, url)),
+            _ => None,
+        },
+        Named::Issue(reference) => match main.issue_preview(&reference) {
+            Some(Read::Ready(detail)) => {
+                let entry = &detail.entry;
+                let (sign, color) = state_sign(look, &entry.state);
+                let state = state_words(look, sign, color, &entry.state.name, true);
+                Some(work(
+                    look,
+                    &entry.scope,
+                    &entry.display_key,
+                    state,
+                    &entry.title,
+                    entry.author.as_ref(),
+                    &entry.created_at,
+                    app.now,
+                ))
+            }
+            Some(Read::Failed) => Some(address(look, url)),
+            _ => None,
+        },
+        Named::Plain(shown) => Some(address(look, &shown)),
+    };
+    let Some(body) = body else { return };
+    HoverCard::new(CARD)
+        .anchor_rect(rect)
+        .open(true)
+        .placement(Placement::Top)
+        .width(320.0)
+        .label("Link preview")
+        .on_hover_tx(|app: &mut App, on: bool, tx: &mut Tx| {
+            keep(app, tx, |main, now| {
+                if on {
+                    main.point_link_card();
+                    None
+                } else {
+                    main.leave_link_card(now)
+                }
+            });
+        })
+        .child(body.px(6.0).py(4.0))
+        .build_overlay(&look.kit, layer);
+}
+
+fn small(look: &Look, words: impl Into<String>) -> El {
+    text(words.into()).font(TINY).color(look.muted)
+}
+
+fn address(look: &Look, url: &str) -> El {
+    col().child(small(look, url).wrap_anywhere())
+}
+
+fn state_words(look: &Look, sign: &'static Icon, color: Color, label: &str, said: bool) -> El {
+    let state = row()
+        .gap(4.0)
+        .items_center()
+        .role("img")
+        .label(label)
+        .help(label)
+        .child(icon(sign, 12.0).color(color));
+    if said {
+        state.child(small(look, label))
+    } else {
+        state
+    }
+}
+
+/// The web app's `resolvePullRequestState`.
+fn pull_state(look: &Look, state: &str, draft: bool) -> (&'static Icon, Color, &'static str) {
+    match state {
+        "merged" => (&icons::MERGE, look.project(13), "Merged"),
+        "closed" => (&icons::PULL_REQUEST, look.failed, "Closed"),
+        _ if draft => (&icons::PULL_REQUEST, look.muted, "Draft"),
+        _ => (&icons::PULL_REQUEST, look.done, "Open"),
+    }
+}
+
+fn pull_body(look: &Look, one: &Preview, now: i64) -> El {
+    let (sign, color, label) = pull_state(look, &one.state, one.is_draft);
+    let author = one.author.as_ref().map(|author| Actor {
+        login: author.login.clone(),
+        name: author.name.clone(),
     });
-    let send = Button::new(if form.busy { "Linking…" } else { "Link" })
-        .variant(ButtonVariant::Contrast)
-        .disabled(!form.ready())
-        .on_press(|app: &mut App| act(app, Main::send_link))
-        .build(&look.kit)
-        .key("link-send");
-    let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
-        .disabled(form.busy)
-        .on_press(|app: &mut App| act(app, Main::close_link))
-        .build(&look.kit)
-        .key("link-cancel");
-    let card = card(look, "link-dialog", "dialog", "Link another machine")
-        .modal(true, |app: &mut App| act(app, Main::close_link))
-        .child(said(
-            "Agents here can then launch, message and wait on threads there. It appears under \
-             Authorized clients in that environment's Sharing & access, where it can be revoked.",
-            look.muted,
-        ))
-        .child(labelled(look, "link-address-row", "Address", address))
-        .children(warning)
-        .child(labelled(look, "link-code-row", "Pairing code", code).key("link-code-row"))
+    work(
+        look,
+        &one.repository,
+        &format!("#{}", one.number),
+        state_words(look, sign, color, label, false),
+        &one.title,
+        author.as_ref(),
+        &one.created_at,
+        now,
+    )
+}
+
+/// What the cards of a pull request and an issue share.
+#[allow(clippy::too_many_arguments)]
+fn work(
+    look: &Look,
+    scope: &str,
+    key: &str,
+    state: El,
+    title: &str,
+    author: Option<&Actor>,
+    created: &str,
+    now: i64,
+) -> El {
+    let head = row()
+        .gap(6.0)
+        .items_center()
+        .child(small(look, scope).truncate())
+        .child(small(look, key))
+        .child(state);
+    let who = author.map_or_else(
+        || "ghost".to_owned(),
+        |actor| match &actor.name {
+            Some(name) if !name.is_empty() && *name != actor.login => {
+                format!("{name} (@{})", actor.login)
+            }
+            _ => actor.login.clone(),
+        },
+    );
+    let ghost = Actor {
+        login: "ghost".to_owned(),
+        name: None,
+    };
+    let opened = row()
+        .gap(6.0)
+        .items_center()
+        .child(avatar(look, author.unwrap_or(&ghost)))
         .child(
             col()
-                .key("link-access")
-                .gap(4.0)
-                .child(
-                    text("What agents here may do there")
-                        .font(TINY)
-                        .color(look.muted),
-                )
-                .child(row().gap(6.0).flex_wrap().children(choices))
-                .child(said(meaning, look.muted))
-                .child(said(links::ACCESS_LIMIT, look.muted)),
-        )
-        .child(
-            row()
-                .key("link-buttons")
-                .gap(8.0)
-                .pt(6.0)
-                .child(el().grow(1.0))
-                .child(cancel)
-                .child(send),
+                .min_w(0.0)
+                .child(small(look, who).truncate())
+                .child(small(look, format!("opened {}", ago(created, now)))),
         );
-    over("link-over", card)
+    col()
+        .gap(6.0)
+        .child(head)
+        .child(text(title.to_owned()).font(SMALL_MEDIUM).color(look.title))
+        .child(opened)
 }
 
-fn question(look: &Look, main: &Main, question: &Question) -> El {
-    let label = &question.label;
-    let under_way = main
-        .moving_to(&question.environment_id, label)
-        .map(|title| {
-            said(
-                format!("The thread “{title}” is on its way to {label}."),
-                look.waiting,
+fn line(look: &Look, sign: &'static Icon, words: impl Into<String>) -> El {
+    row()
+        .gap(8.0)
+        .items_center()
+        .child(icon(sign, 12.0).color(look.muted))
+        .child(text(words.into()).font(TINY).color(look.text).truncate())
+}
+
+/// The thread's title, project, branch, model and linked pull requests. A thread that is not in
+/// the list only has its title.
+fn thread(look: &Look, main: &Main, link: &read::ThreadLink) -> Option<El> {
+    let Some((id, title, project)) = main.card_thread(link) else {
+        let (words, _) = main.thread_chip(link, None);
+        return Some(col().child(text(words).font(SMALL).color(look.muted)));
+    };
+    let row_of = main.view.shell.thread(&id);
+    let project = project.and_then(|project| {
+        let mut projects = main.view.shell.projects.iter();
+        projects
+            .find(|one| one.id == project)
+            .map(|one| one.title.clone())
+    });
+    let branch = row_of.and_then(|row| row.branch.clone());
+    let model = row_of.map(|row| {
+        let known = main.view.catalog.model(&row.selection);
+        known.map_or_else(|| row.model.clone(), |model| model.short.clone())
+    });
+    let pulls = row_of.map(|row| {
+        let linked = row
+            .pulls
+            .iter()
+            .filter(|one| one.source != "stack-dismissed");
+        linked
+            .map(|one| {
+                let title = one.snapshot.as_ref().map(|s| s.title.clone());
+                format!("#{} {}", one.number, title.unwrap_or_default())
+            })
+            .collect::<Vec<_>>()
+    });
+    Some(
+        col()
+            .gap(6.0)
+            .child(text(title).font(SMALL_MEDIUM).color(look.title).truncate())
+            .children(project.map(|words| line(look, &icons::FOLDER, words)))
+            .children(branch.map(|words| line(look, &icons::BRANCH, words)))
+            .children(
+                model
+                    .filter(|words| !words.is_empty())
+                    .map(|words| line(look, &icons::AGENT, words)),
             )
-            .key("link-on-the-way")
-        });
-    let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
-        .on_press(|app: &mut App| act(app, Main::keep_link))
-        .build(&look.kit)
-        .key("link-keep")
-        .press_on_return()
-        .autofocus();
-    let id = question.environment_id.clone();
-    let yes = Button::new("Forget")
-        .variant(ButtonVariant::Danger)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            let (clock, double) = (tx.clock(), tx.double_click_interval());
-            act(app, |main| main.forget(&id, clock, double));
-        })
-        .build(&look.kit)
-        .key(format!("link-forget-yes:{}", question.environment_id))
-        .press_on_return();
-    let card = card(
-        look,
-        "link-question",
-        "alertdialog",
-        &format!("Forget {label}?"),
+            .children(pulls.filter(|pulls| !pulls.is_empty()).map(|pulls| {
+                col().pt(6.0).gap(4.0).children(
+                    pulls
+                        .into_iter()
+                        .map(|words| line(look, &icons::PULL_REQUEST, words)),
+                )
+            })),
     )
-    .on_mount(|app: &mut App, tx: &mut Tx| {
-        let clock = tx.clock();
-        act(app, |main| main.forget_shown(clock));
-    })
-    .modal(false, |app: &mut App| act(app, Main::keep_link))
-    .child(said(
-        format!(
-            "Agents here stop working there, and their session on {label} ends too if it \
-                 answers."
-        ),
-        look.muted,
-    ))
-    .children(under_way)
-    .child(
-        row()
-            .key("link-question-buttons")
-            .gap(8.0)
-            .pt(6.0)
-            .child(el().grow(1.0))
-            .child(cancel)
-            .child(yes),
-    );
-    over("link-question-over", card)
-}
-
-/// The dialog of this page that is open.
-pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
-    if main.settings_page() != Some(Page::Links) {
-        return None;
-    }
-    let look = app.look(dark);
-    let state = &main.handoff.link;
-    if let Some(asked) = &state.question {
-        return Some(question(look, main, asked));
-    }
-    state.form.as_ref().map(|open| form(look, open))
 }
