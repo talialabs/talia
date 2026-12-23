@@ -14,6 +14,7 @@ use talia_native_client::browser::{
     self, Act, Button, Control, Controller, Input, LocalServer, Mouse, Paint, Said, Seen,
     SelectMenu, Tab, Tabs, Watch, modifiers,
 };
+use talia_native_client::browser_record::Tap;
 use talia_native_client::client::Action;
 use talia_native_client::time::Millis;
 use talia_native_client::{News, Refusal};
@@ -97,7 +98,7 @@ impl Live {
 pub struct State {
     /// The events of all threads' tabs are followed.
     following: bool,
-    threads: HashMap<String, Tabs>,
+    pub(super) threads: HashMap<String, Tabs>,
     /// Whose list was asked for.
     asked: HashSet<String>,
     /// The tabs that have had their place in the panel, with the last request to be shown.
@@ -111,7 +112,8 @@ pub struct State {
     servers_stream: Option<u64>,
     watches: u64,
     /// What the page copied, for the clipboard.
-    copied: Option<String>,
+    pub(super) copied: Option<String>,
+    pub(super) records: super::browser_record::State,
 }
 
 /// The page in a pane.
@@ -136,8 +138,9 @@ pub struct Shown {
 }
 
 /// Reads a picture of the page and hands it to the image that shows it.
-fn painter(into: Pixels) -> Paint {
+fn painter(into: Pixels, tap: Tap) -> Paint {
     Arc::new(move |jpeg: &[u8]| {
+        tap.seen(jpeg);
         let decoded = super::conversation::decode(jpeg, DECODE, DECODE)?;
         let (width, height) = decoded.size;
         into.set(width, height, decoded.rgba);
@@ -291,6 +294,7 @@ impl Main {
             main.watch_shown_tab();
         });
         self.close_loose_file_pages();
+        self.settle_recordings();
         self.every_pane(Self::show_address);
         self.every_pane(Self::sync_browser_extras);
     }
@@ -506,9 +510,10 @@ impl Main {
             return;
         }
         if let Some(live) = self.page.live.take() {
-            self.act(Action::Unwatch {
-                number: live.number,
-            });
+            let number = live.number;
+            if !self.browser.records.keeps(&live.thread, &live.tab, number) {
+                self.act(Action::Unwatch { number });
+            }
         }
         let (Some((thread, tab)), Some(area)) = (wanted, self.page.area) else {
             return;
@@ -522,7 +527,7 @@ impl Main {
         let most = whole(area.width * area.scale, area.height * area.scale);
         let watch = Watch {
             path: browser::path(&thread, &tab, most),
-            paint: painter(picture.clone()),
+            paint: painter(picture.clone(), self.browser.records.tap(&thread, &tab)),
         };
         self.page.live = Some(Live {
             thread,

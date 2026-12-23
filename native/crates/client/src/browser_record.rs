@@ -21,6 +21,9 @@ pub type Decode = Arc<dyn Fn(&[u8]) -> Option<(Vec<u8>, (u32, u32))> + Send + Sy
 /// Pictures that may wait for the encoder; what arrives beyond them is left out.
 const WAITING: usize = 4;
 
+/// What time it is, for the pictures' places in the movie.
+pub type Clock = Arc<dyn Fn() -> Millis + Send + Sync>;
+
 struct Picture {
     file: Vec<u8>,
     at: u64,
@@ -31,6 +34,7 @@ struct Take {
     waiting: Arc<AtomicUsize>,
     /// When the recording ends, once it does.
     end: Arc<AtomicI64>,
+    clock: Clock,
     began: Millis,
     /// The least time between two pictures.
     every: Millis,
@@ -79,14 +83,15 @@ impl Tap {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A picture arrived.
-    pub fn seen(&self, file: &[u8], now: Millis) {
+    /// A picture arrived. Never waits for the encoder: what it cannot take is left out.
+    pub fn seen(&self, file: &[u8]) {
         let mut state = self.state();
         state.last.clear();
         state.last.extend_from_slice(file);
         let Some(take) = &mut state.take else {
             return;
         };
+        let now = (take.clock)();
         let at = u64::try_from(now - take.began).unwrap_or(0);
         let picture = Picture {
             file: file.to_vec(),
@@ -110,7 +115,7 @@ impl Tap {
         path: &Path,
         decode: Decode,
         frame_rate: u32,
-        now: Millis,
+        clock: Clock,
     ) -> io::Result<()> {
         let mut state = self.state();
         if state.take.is_some() {
@@ -136,7 +141,9 @@ impl Tap {
                 })?
         };
         let every = Millis::from(1000 / frame_rate.clamp(1, 60));
+        let now = clock();
         let mut take = Take {
+            clock,
             to,
             waiting,
             end,
@@ -164,8 +171,9 @@ impl Tap {
     }
 
     /// Ends the running recording.
-    pub fn stop(&self, now: Millis) -> Option<Finishing> {
+    pub fn stop(&self) -> Option<Finishing> {
         let mut take = self.state().take.take()?;
+        let now = (take.clock)();
         take.end.store(now - take.began, Ordering::Release);
         if let Some(last) = take.held.take() {
             take.send(last);
@@ -230,18 +238,28 @@ mod tests {
         })
     }
 
+    fn at(now: &Arc<AtomicI64>) -> Clock {
+        let now = now.clone();
+        Arc::new(move || now.load(Ordering::SeqCst))
+    }
+
     #[test]
     fn a_recording_starts_with_what_is_seen_and_ends_with_the_newest_picture() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("one.mp4");
         let tap = Tap::default();
-        tap.seen(&[10], 500);
-        tap.start(&path, decode(), 10, 1_000).unwrap();
+        let now = Arc::new(AtomicI64::new(500));
+        tap.seen(&[10]);
+        now.store(1_000, Ordering::SeqCst);
+        tap.start(&path, decode(), 10, at(&now)).unwrap();
         assert_eq!(tap.since(), Some(1_000));
-        tap.seen(&[60], 1_200);
+        now.store(1_200, Ordering::SeqCst);
+        tap.seen(&[60]);
         // Too soon for ten a second, and the last there is: it is kept.
-        tap.seen(&[90], 1_250);
-        let done = tap.stop(3_000).unwrap();
+        now.store(1_250, Ordering::SeqCst);
+        tap.seen(&[90]);
+        now.store(3_000, Ordering::SeqCst);
+        let done = tap.stop().unwrap();
         let (path, written) = done.take().unwrap();
         assert_eq!(written.milliseconds, 2_000);
         assert_eq!(fs::metadata(path).unwrap().len(), written.bytes);
@@ -253,8 +271,10 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("none.mp4");
         let tap = Tap::default();
-        tap.start(&path, decode(), 30, 0).unwrap();
-        assert!(tap.stop(100).unwrap().take().is_err());
+        let now = Arc::new(AtomicI64::new(0));
+        tap.start(&path, decode(), 30, at(&now)).unwrap();
+        now.store(100, Ordering::SeqCst);
+        assert!(tap.stop().unwrap().take().is_err());
         assert!(!path.exists());
     }
 }
