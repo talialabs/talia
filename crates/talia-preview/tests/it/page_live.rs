@@ -273,19 +273,13 @@ async fn served(server: &Server) -> anyhow::Result<Option<Socket>> {
     }
 }
 
-#[tokio::test]
-async fn a_page_that_hangs_while_it_is_opened_frees_its_place_when_the_viewer_leaves()
--> anyhow::Result<()> {
+/// Three viewers of a page that hangs, who leave: their places and browsers come back.
+async fn hangs_and_is_left(hanging: &str) -> anyhow::Result<()> {
     let Some(browser) = installed_browser() else {
         return Ok(());
     };
     let server = Server::start(Some(&browser)).await?;
-    // The server asks a page for its height, and this one never says it.
-    keep(
-        &server,
-        "<!doctype html><script>Object.defineProperty(Element.prototype, 'scrollHeight', \
-         { get() { for (;;) {} } });</script>x",
-    )?;
+    keep(&server, hanging)?;
     let mut held = Vec::new();
     for _ in 0..3 {
         held.push(connect(&server, "reader").await?);
@@ -305,6 +299,27 @@ async fn a_page_that_hangs_while_it_is_opened_frees_its_place_when_the_viewer_le
     .await??;
     until("the browsers to go", || drawing().is_empty()).await?;
     server.stop().await
+}
+
+#[tokio::test]
+async fn a_page_that_hangs_while_it_is_opened_frees_its_place_when_the_viewer_leaves()
+-> anyhow::Result<()> {
+    // The server asks a page for its height, and this one never says it.
+    hangs_and_is_left(
+        "<!doctype html><script>Object.defineProperty(Element.prototype, 'scrollHeight', \
+         { get() { for (;;) {} } });</script>x",
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_page_that_hangs_after_its_first_frame_frees_its_place_when_the_viewer_leaves()
+-> anyhow::Result<()> {
+    hangs_and_is_left(
+        "<!doctype html><script>requestAnimationFrame(() => setTimeout(() => \
+         { for (;;) {} }));</script>x",
+    )
+    .await
 }
 
 /// A page that makes clicks of its own, also through a label of a control inside a link.

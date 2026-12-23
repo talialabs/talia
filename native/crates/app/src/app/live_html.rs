@@ -19,8 +19,9 @@ use super::{Main, Millis, links::Followed};
 
 /// How many pages run at once here; the server has a limit of its own.
 pub const MOST: usize = 2;
-/// How long after a press a link may open (the server holds its own to the same).
-pub const PRESSED: Millis = 1_000;
+/// How long after a press a link may open, the way there and back included (the server holds a
+/// stricter time of its own).
+pub const PRESSED: Millis = 5_000;
 /// How long the pointer rests on a still page before it is run: one that only passes over starts
 /// no browser.
 const REST: Millis = 150;

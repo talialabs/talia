@@ -242,7 +242,7 @@ fn a_link_is_opened_only_after_a_press_and_only_to_the_web() {
         .state
         .main_mut()
         .expect("the main screen")
-        .page_time(scenes::NOW + 5_000);
+        .page_time(scenes::NOW + 6_000);
     said(&mut runtime, number, link("https://example.org/later"));
     assert!(opened(&mut runtime).is_empty());
     press(&mut runtime);

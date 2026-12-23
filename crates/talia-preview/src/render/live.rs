@@ -224,6 +224,8 @@ impl LivePages {
             opened = timeout(&*services.clock, super::CAPTURE_LIMIT, async {
                 let mut page = open(&drawing, &html, size, secret.as_deref()).await?;
                 let first = first_picture(&mut page).await?;
+                // In here too: a page may hang between its first picture and the screencast.
+                cast(&mut page, size).await?;
                 Ok::<_, PageError>((page, first))
             }) => Some(opened),
             () = gone(socket, quit, &mut early) => None,
@@ -327,6 +329,17 @@ async fn first_picture(page: &mut Page) -> Result<Option<Vec<u8>>, PageError> {
         .and_then(|data| STANDARD.decode(data).ok()))
 }
 
+async fn cast(page: &mut Page, (width, height, scale, _): Size) -> Result<(), PageError> {
+    let cast = json!({
+        "format": "jpeg",
+        "quality": QUALITY,
+        "maxWidth": width * scale,
+        "maxHeight": height * scale,
+    });
+    page.call("Page.startScreencast", cast).await?;
+    Ok(())
+}
+
 /// Whether there was a press within [`PRESSED`] before `now`; it counts once.
 fn used_up(pressed: &mut Option<Duration>, now: Duration) -> bool {
     (pressed.take()).is_some_and(|at| now.saturating_sub(at) <= PRESSED)
@@ -408,9 +421,6 @@ impl Viewer<'_> {
         if !self.say(&shown).await {
             return End::Closed;
         }
-        if self.cast().await.is_err() {
-            return End::Over("The page could not be shown.".to_owned());
-        }
         let clock = Arc::clone(&self.services.clock);
         let mut touched = clock.monotonic();
         for text in early {
@@ -465,18 +475,6 @@ impl Viewer<'_> {
         }
     }
 
-    async fn cast(&mut self) -> Result<(), PageError> {
-        let (width, height, scale, _) = self.size;
-        let cast = json!({
-            "format": "jpeg",
-            "quality": QUALITY,
-            "maxWidth": width * scale,
-            "maxHeight": height * scale,
-        });
-        self.page.call("Page.startScreencast", cast).await?;
-        Ok(())
-    }
-
     async fn resize(&mut self, message: &Value) -> Result<(), PageError> {
         let side = |key: &str, (least, most): (u32, u32)| {
             let said = message[key].as_u64().and_then(|n| u32::try_from(n).ok());
@@ -498,7 +496,7 @@ impl Viewer<'_> {
             .call("Emulation.setDeviceMetricsOverride", metrics)
             .await?;
         self.page.call("Page.stopScreencast", json!({})).await?;
-        self.cast().await
+        cast(&mut self.page, self.size).await
     }
 
     /// What an app posted to its parent, if it is its host's to pass on.
