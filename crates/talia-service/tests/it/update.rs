@@ -7,7 +7,7 @@ use std::process::Command as Program;
 use talia_service::Command;
 use talia_store::{HEAD, Options, StateDir, Store, last_migration};
 
-use crate::machine::{Machine, told};
+use crate::machine::{CTRL_C, Machine, told};
 use crate::options;
 
 /// As `scripts/package.sh` makes them, with a program that says who it is.
@@ -313,6 +313,103 @@ async fn a_manager_that_does_not_answer_for_a_while_is_asked_again() {
         told.contains("Connection timed out") && told.contains("nothing goes back by itself"),
         "{told}"
     );
+}
+
+/// What `scripts/install` says of a package for this home, and whether it did it.
+fn by_the_script(machine: &Machine, package: &Path) -> (bool, String) {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install");
+    let ran = Program::new("python3")
+        .arg("-I")
+        .args([&script, &package.to_owned()])
+        .arg("--home")
+        .arg(machine.home())
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&ran.stderr).into_owned();
+    (ran.status.success(), said)
+}
+
+#[tokio::test]
+async fn a_package_whose_program_does_not_run_is_said_so_and_nothing_changes() {
+    let (machine, new) = machine().await;
+    // Where `scripts/install` looks for it.
+    let units = machine.home().join(".config/systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    std::fs::write(units.join("talia.service"), "").unwrap();
+    for (program, why) in [
+        (
+            "#!/bin/sh\necho first >&2\necho broken >&2\nexit 1\n",
+            "it ended with exit code 1, and said last: broken",
+        ),
+        ("#!/bin/sh\nkill -SEGV $$\n", "it was ended by signal 11"),
+        ("#!/bin/sh\n", "it printed nothing"),
+        // As a program for another processor.
+        ("\u{7f}ELF", "Exec format error"),
+    ] {
+        std::fs::write(new.join("talia"), program).unwrap();
+        let told = refused(&machine, &new).await;
+        let (done, script) = by_the_script(&machine, &new);
+        assert!(!done, "{script}");
+        for said in [&told, &script] {
+            assert!(
+                said.contains("talia does not run: ") && said.contains(why),
+                "{said}"
+            );
+            assert!(!said.contains("uninstall"), "{said}");
+        }
+        assert!(told.ends_with("Nothing was changed."), "{told}");
+    }
+    assert_eq!(installed(&machine), "1111111");
+    assert_eq!(count(&machine, "restart talia.service"), 0);
+
+    // One from before services runs, and prints something else.
+    std::fs::write(new.join("talia"), "#!/bin/sh\necho usage\n").unwrap();
+    let told = refused(&machine, &new).await;
+    assert!(
+        told.contains("cannot run as one") && told.contains("service uninstall"),
+        "{told}"
+    );
+}
+
+#[tokio::test]
+async fn ctrl_c_while_waiting_says_what_stays_and_the_way_back() {
+    let (mut machine, new) = machine().await;
+    // Never ready: another process than the record's.
+    machine.set("next", "ActiveState=active\nSubState=running\nMainPID=1\n");
+    machine.around.progress = |what| {
+        if what.starts_with("Restarting") {
+            CTRL_C.with(|pressed| pressed.notify_waiters());
+        }
+    };
+    let told = refused(&machine, &new).await;
+    assert_eq!(
+        told,
+        "Stopped waiting. talia 2222222, web app 1234567 stays installed, and nothing goes back \
+         by itself. `~/.local/share/talia-app/talia service status` says how it is, \
+         `~/.local/share/talia-app/talia service restart` starts it.\nTo go back: \
+         ~/.local/share/talia-app/talia service update ~/.local/share/talia-apps/1111111"
+    );
+    assert_eq!(installed(&machine), "2222222");
+}
+
+#[tokio::test]
+async fn a_web_app_beside_the_versions_of_another_upstream_is_named() {
+    let (machine, new) = machine().await;
+    let beside = machine.home().join(".local/share/talia-web-redesign");
+    std::fs::create_dir_all(&beside).unwrap();
+    std::fs::write(beside.join("index.html"), "").unwrap();
+    std::fs::write(beside.join(".talia-upstream-commit"), "aaa\n").unwrap();
+    std::fs::write(new.join("web/.talia-upstream-commit"), "bbb\n").unwrap();
+    let mut with = options(&machine);
+    with.static_dir = Some(beside);
+    // The installed one does not name its own.
+    let said = machine.run(Command::Install(with)).await.unwrap();
+    assert!(!said.contains("Note: the web app"), "{said}");
+    let said = machine.run(Command::Update(new)).await.unwrap();
+    let note = "Note: the web app in ~/.local/share/talia-web-redesign was built for another";
+    assert!(said.contains(note), "{said}");
 }
 
 #[tokio::test]

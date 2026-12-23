@@ -238,6 +238,12 @@ async fn update(
 
 /// What to say when it was stopped after the first change.
 fn stopped(around: &Around, here: &Here<'_>, version: &str, underway: &Underway) -> String {
+    // Once it is installed, this is said as `service update` says it.
+    if let Some((service, ..)) = &here.service
+        && (underway.installed.borrow().is_some() || underway.going_back.get())
+    {
+        return service.stopped(underway);
+    }
     let before = underway.before.borrow();
     let (how, back) = match &here.service {
         Some((service, ..)) => (
@@ -508,16 +514,22 @@ pub(crate) fn check_web_app(around: &Around, options: &Install) -> Result<(), Re
     let app = around.home.join(crate::APP);
     let inside = options.static_dir.as_ref();
     let inside = inside.and_then(|folder| folder.strip_prefix(&app).ok());
-    match inside {
-        Some(inside) if inside != Path::new("web") => refuse(format!(
-            "The service serves the web app in {}, and a release has no {}. Install the service \
-             again without --static-dir for the usual one, or build a package that has it (see \
-             docs/running.md). Nothing was changed.",
-            shown(&around.home, &app.join(inside)),
-            inside.display()
-        )),
-        _ => Ok(()),
-    }
+    let Some(inside) = inside.filter(|inside| *inside != Path::new("web")) else {
+        return Ok(());
+    };
+    let name = inside.file_name().unwrap_or_default().to_string_lossy();
+    let beside = around.home.join(format!(".local/share/talia-{name}"));
+    let served = shown(&around.home, &app.join(inside));
+    let to = shown(&around.home, &beside);
+    let mut moved = options.clone();
+    moved.static_dir = Some(beside);
+    let install = around.command(&format!("service install{}", around.words(&moved)));
+    refuse(format!(
+        "The service serves the web app in {served}, and a release has no {}. Keep it beside the \
+         versions, where updates leave it, and update again:\n\n    mkdir -p {to} && cp -R \
+         {served}/. {to}\n    {install}\n\nNothing was changed.",
+        inside.display()
+    ))
 }
 
 /// What tells the files of a release apart from those of the same version that
