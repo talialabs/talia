@@ -772,12 +772,12 @@ async function foldedWork(walk) {
 
     // A turn while it and one before it are open. The app closes the newest turn's when
     // another turn begins, on upstream's server too.
-    await fold(page, 9).scrollIntoViewIfNeeded();
+    // A click scrolls to the row and takes it anew when the list has drawn it again;
+    // holding the row for a scroll of its own fails then.
     await fold(page, 9).click();
     await shows(page, 9, "opened");
     const outside = async (at = page) => (await conversation(at)).filter((text) => !/^(Worked for|Ran \d+ commands|echo )/.test(text));
     const open = async (turn) => {
-      await fold(page, turn).scrollIntoViewIfNeeded();
       const already = (await fold(page, turn).getAttribute("aria-expanded")) === "true";
       if (!already) await fold(page, turn).click();
       walk.detail(`the fold of turn ${turn} was ${already ? "open" : "closed"}`);
@@ -804,7 +804,6 @@ async function foldedWork(walk) {
     await settle(1_000);
     await shoot("fold-older", page);
     assert.ok(seen.opened.includes("older 200"), `pages: ${seen.opened}`);
-    await fold(page, 2).scrollIntoViewIfNeeded();
     await fold(page, 2).click();
     await shows(page, 2, "from an older page");
     walk.detail(`loaded ${seen.opened}`);
@@ -821,7 +820,6 @@ async function foldedWork(walk) {
       await route.continue();
     });
     await scrollTo(11, 500);
-    await fold(page, 11).scrollIntoViewIfNeeded();
     await fold(page, 11).click();
     await waitUntil(() => asked === 1, "the page asks for the fold");
     line.sleep();
@@ -2466,6 +2464,19 @@ async function otherAccount(walk) {
  * in, as the steps after it need.
  */
 async function claudeLogin(walk) {
+  try {
+    await signInAndOut(walk);
+  } catch (error) {
+    // The steps after need Claude signed in; else each of them fails too.
+    const home = join(walk.sandbox.home, ".claude");
+    rmSync(join(home, ".parity-no-display"), { force: true });
+    writeFileSync(join(home, ".parity-login"), "parity@localhost");
+    await walk.restart();
+    throw error;
+  }
+}
+
+async function signInAndOut(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
   const noDisplay = join(sandbox.home, ".claude", ".parity-no-display");
   mkdirSync(dirname(noDisplay), { recursive: true });
@@ -4536,12 +4547,12 @@ async function mergeRequest(walk) {
 /**
  * The one call of this walk that may fail: the app asks about the requests that
  * threads of earlier steps are linked to. This GitHub does not have `acme/walk`,
- * and the GitLab project's remote is gone again (and talia reads no GitLab).
+ * and the `glab` of the merge request step, which only opens one, is gone again.
  */
 const unreadable = ({ method, status, payload }) =>
   status === "FAILS" &&
   method === "pullRequests.detail" &&
-  [`github.com/acme/walk`, `gitlab.com/acme/group`].includes(`${payload.host}/${payload.repository}`);
+  [`github.com/acme/walk`, `gitlab.com/acme/group/app`].includes(`${payload.host}/${payload.repository}`);
 
 /** The pull requests page lists, opens and comments, and every call it makes is answered. */
 async function pullRequestsPage(walk) {

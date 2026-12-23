@@ -41,7 +41,8 @@ build attestation.
 A person first installs the Mac app from the `.dmg` (`scripts/release/mac-dmg`: talia.app beside a link to Applications,
 as upstream's, without its picture and layout). The `.zip` is what the app's own update fetches. Every image is opened
 again and refused when it holds anything but that app, the papers of the folder it was made from and the link, names with
-"." included (but `.fseventsd`, which macOS may leave), or a private path (`mac-dmg --check`, which the publishing job asks of a signed one too).
+"." included (but `.fseventsd`, which macOS may leave), or a private path (`mac-dmg --check`, which the publishing job asks of a signed one too;
+there the app of the folder may have one file more, the ticket of Apple's notary service).
 
 **Signing the Mac app** is done by hand on the Mac that holds the key, never by GitHub. Once:
 `gh variable set APPLE_TEAM_ID` (the Team ID of the Developer ID), the same in `TEAM` of
@@ -52,8 +53,14 @@ published: no Mac could update an app that names another team or none.
 1. A dry run on `main` for the version and commit, and its run id.
 2. `native/scripts/sign-mac <run id> "Developer ID Application: …"`: it takes only a run of this
    workflow that was started by hand on this repository's `main`, fetches the zip and its sum from it,
-   compares them, signs (with the microphone as the only entitlement, `mac-app.entitlements`), notarizes and writes `signed/talia-mac-app-arm64.zip`,
-   then the `.dmg` from the signed app, which is signed and notarized too.
+   compares them, signs (with the microphone as the only entitlement, `mac-app.entitlements`), makes the `.dmg` from the
+   signed app and signs that too. All of it then stands in `signed/run-<run id>` and stays there. The `.dmg` is
+   submitted to Apple, once: that makes a ticket for the app in it as well. With the tickets stapled to both, the
+   `.zip` is written beside it.
+   Apple can take hours. The script asks every 30 seconds for `--wait` minutes (60) and goes on after network errors;
+   it ends with 3 when Apple refused (and shows its log) and with 4 when nothing is decided yet. `sign-mac --resume <folder>`
+   goes on from there, without signing or submitting again. `--no-notarize` ends with the signed app and `.dmg`, for a
+   Mac of one's own; they cannot be published, and `--resume` has them notarized later.
 3. Attach both files to a draft release `v<version>` (`sign-mac` prints the command).
 4. Run the workflow on `main` with `publish=true` for the same version and commit. It checks that the
    zip is of that version and commit, has talia's bundle id, is signed by that team with the hardened
@@ -123,7 +130,12 @@ cannot replace itself says that there is a newer one and opens its page. `talia 
 - The version is not built into the programs: the server still names upstream's server version to
   the web app, and only VERSION says the release.
 - `publish=true` has not been run: the attestation, the release itself and the signed zip's way are
-  untried. `TEAM` names the team that signs since Dec 23; `sign-mac` has not run on a release yet.
+  untried. `TEAM` names the team that signs since Dec 23. `sign-mac` has signed on a Mac, but not come to its end there:
+  Apple had not decided after an hour. What follows the decision was tried with stand-ins (`native/scripts/sign-mac-test`).
+- The app inside the signed `.dmg` has no ticket of its own (the one of the `.zip` has): a ticket exists only after the image
+  is submitted. Gatekeeper is said to take
+  the image's own for it, which Apple's page does not say: the first start on a Mac without network is not tried. The app asks Gatekeeper about itself as it
+  starts (`updater/signature.rs`), so without network a copy from the image may turn its updates off until the next start.
 - `mac-dmg` has not run on a Mac: it was tried with stand-ins for `hdiutil` and `codesign`. The check lets one name of
   macOS's own pass in the image, `.fseventsd`; any other makes the first dry run fail.
 

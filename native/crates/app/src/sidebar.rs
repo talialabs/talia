@@ -47,11 +47,11 @@ use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
 use crate::palette_view::keycap;
 use crate::project_setup_view::icon;
-use crate::release_view;
 use crate::row_layout_view::{self, Pieces};
 use crate::thread_groups_view;
 use crate::tidy_view;
 use crate::updates_view;
+use crate::{pressure_view, release_view};
 
 /// The key of the field that renames a thread.
 /// The head of the list, to go back to.
@@ -199,7 +199,12 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .child(
             pages_view::footer(app, look, main)
                 .key("footer")
-                .children(release_view::sign(app, main, look)),
+                .children(pressure_view::foot(
+                    app,
+                    main,
+                    look,
+                    release_view::sign(app, main, look),
+                )),
         )
         .on_drop_files(tidy_view::dropped)
         .on_drop_hover(tidy_view::held_over)
@@ -864,6 +869,9 @@ fn shelf(
         .role("button")
         .label(format!("{name}, {count}"))
         .expanded(open)
+        .focusable(true)
+        .press_on_return()
+        .keyboard_focus_only()
         .hover_fill(look.hover)
         .on_press(press)
         .child(text(name).font(TINY_MEDIUM).color(look.section).grow(1.0))
@@ -1542,6 +1550,7 @@ pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx))
         .label(words)
         .focusable(true)
         .press_on_return()
+        .keyboard_focus_only()
         .self_start()
         .h(28.0)
         .px(10.0)

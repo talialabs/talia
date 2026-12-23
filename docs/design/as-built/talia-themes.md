@@ -11,4 +11,5 @@ The themes this environment publishes and the theme, mode and sidebar row layout
 ## Not built
 
 - A published theme names its background image's revision; `talia-web` serves the image (`background_image`).
+- Without a watcher of the folder (a user's inotify instances can all be taken) a theme file added or removed by hand is not noticed until a theme is published or the server starts again.
 - No lock against another process that publishes (upstream's `proper-lockfile`): talia has no `theme` command.
