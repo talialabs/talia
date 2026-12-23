@@ -55,11 +55,17 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-instructions.json`). While tools are missing, `McpSession::missing_tools` names them and `talia-claude` leaves out every line that names one of them, and a heading with nothing left under it. A line that names a built and a missing tool goes too. With every tool offered the text is untouched.
 
+## Home Screen widgets
+
+`t3_widget_set`, `t3_widget_list` and `t3_widget_delete` (`tools/widgets.rs`) over `talia-widgets`, registered by `WidgetToolsFeature` only when `T3CODE_FEATURE_FLAGS` turns `home_widgets` on, as upstream's server does. Their definitions are a file of their own (`data/widget-tools.json`) and their arguments are decoded by upstream's schema (`talia-schema`), because the advertised one merges the elements' union. `tests/upstream/TaliaMcpWidgets.test.ts` records upstream's answers with the flag on; `tests/it/widgets.rs` makes the same calls. The flag is read here and in `talia-pull-requests` (`github_app_client_id`); `secret_providers` is not built.
+
+The orchestration instructions do not yet carry upstream's line that names `t3_widget_set` (`WIDGET_ROUTING`).
+
 ## HTML pages
 
 `page/` is upstream's `HtmlRender.ts` and `htmlRender.ts`: the refusal of viewport height units, the script and `<meta>` tags put into the page, local images made into `data:` URIs, and which files may be read (`path` only for a full-access thread; never the server's `secrets/` or database). The page is stored as `attachments/<thread>-<uuid>-html.html`; `talia-web` already serves such ids sandboxed, and `talia-timeline` and `talia-shell` already read the `htmlRender` reference in the result. `data/html_bootstrap.html` and `data/entities.json` are upstream's (`data/LICENSE.upstream`).
 
-The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings (its notes, "Drawing an agent's page"). `page/theme.rs` makes the theme that goes behind the page's address: upstream's T3 colours with the measuring fonts (`data/render_themes.json`), with the colours of whoever looks at the thread (`subscribeHtmlPreviewTheme`) over them when their mode is the one drawn (`tests/upstream/themes.record.mjs`, compared by `page::theme::tests`).
+The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings (its notes, "Drawing an agent's page"). `html_render` also keeps what it was given (`McpSessions::record_page`), for an adapter whose agent leaves the result out of what it reports. `page/theme.rs` makes the theme that goes behind the page's address: upstream's T3 colours with the measuring fonts (`data/render_themes.json`), with the colours of whoever looks at the thread (`subscribeHtmlPreviewTheme`) over them when their mode is the one drawn (`tests/upstream/themes.record.mjs`, compared by `page::theme::tests`).
 
 ## Secrets
 
@@ -229,7 +235,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Missing
 
-- `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
+- The OpenCode adapter does not ask for a page its agent left out of a result (`take_page`); the ACP adapters do.
 - A local image of a page is checked and then opened by name (`page/files.rs`), much as upstream does: one swapped for a pipe in between holds a thread for good. It takes a full-access thread.
 - The rest of preview; the rest of devices (interaction, recording).
 - The methods for events and skills.

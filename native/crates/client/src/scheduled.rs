@@ -112,6 +112,8 @@ pub struct Task {
     pub error: Option<String>,
     /// Why the server will not run it, whatever the switch says.
     pub blocked: Option<String>,
+    /// The task as the server said it, for the form that edits it.
+    pub raw: Value,
 }
 
 impl Task {
@@ -132,6 +134,7 @@ impl Task {
             run: Run::read(task),
             error: text("lastRunError").filter(|error| !error.is_empty()),
             blocked: text("blockedByPolicy"),
+            raw: task.clone(),
         })
     }
 

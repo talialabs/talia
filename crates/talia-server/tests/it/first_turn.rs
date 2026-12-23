@@ -33,10 +33,13 @@ mod limits;
 mod restarts;
 mod resumes;
 mod scheduled;
+#[cfg(target_os = "linux")]
+mod scopes;
 mod scratch;
 mod search;
 mod settlement;
 mod several;
+mod stops;
 mod thread_groups;
 mod tool_servers;
 mod tools;

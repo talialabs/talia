@@ -1,0 +1,3988 @@
+{
+ "records": {
+  "runs": [
+   {
+    "id": "run:2",
+    "threadId": "thread:background",
+    "ordinal": 2,
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "providerThreadId": "provider-thread:1",
+    "userMessageId": "message:2",
+    "rootNodeId": "node:2",
+    "activeAttemptId": "attempt:2",
+    "status": "running",
+    "requestedAt": "2026-06-10T12:00:00.000Z",
+    "startedAt": "2026-06-10T12:00:00.000Z",
+    "completedAt": null,
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  ],
+  "attempts": [
+   {
+    "id": "attempt:2",
+    "runId": "run:2",
+    "attemptOrdinal": 1,
+    "rootNodeId": "node:2",
+    "providerInstanceId": "claudeAgent",
+    "providerThreadId": "provider-thread:1",
+    "providerTurnId": "provider-turn:2",
+    "reason": "initial",
+    "status": "running",
+    "startedAt": "2026-06-10T12:00:00.000Z",
+    "completedAt": null
+   }
+  ],
+  "providerThreads": [
+   {
+    "id": "provider-thread:1",
+    "driver": "claudeAgent",
+    "providerInstanceId": "claudeAgent",
+    "providerSessionId": "provider-session:1",
+    "appThreadId": "thread:background",
+    "ownerNodeId": null,
+    "nativeThreadRef": {
+     "driver": "claudeAgent",
+     "nativeId": "native-source",
+     "strength": "strong"
+    },
+    "nativeConversationHeadRef": null,
+    "status": "idle",
+    "firstRunOrdinal": 1,
+    "lastRunOrdinal": 2,
+    "handoffIds": [],
+    "forkedFrom": null,
+    "pendingBackgroundTasks": [],
+    "createdAt": "2026-06-10T12:00:00.000Z",
+    "updatedAt": "2026-06-10T12:00:00.000Z"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "below-the-point",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:2",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 60000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 0,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "near-the-point",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:3",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:4",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "point-unknown",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:5",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "point-of-the-session",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": 100000
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:6",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:7",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [],
+     "gets": 2,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "session-cannot",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": false,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:8",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:9",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 90000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "session-cannot-point-unknown",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": false,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:10",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:11",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "session-cannot-then-changes",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": false,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "session": {
+      "prepares": true,
+      "unpinned": false,
+      "threshold": null
+     }
+    },
+    {
+     "event": {
+      "id": "event:12",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:13",
+      "type": "provider-session.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "provider-session:1",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claudeAgent",
+       "status": "ready",
+       "cwd": "/tmp/work",
+       "model": "claude-haiku-4-5",
+       "capabilities": {
+        "sessions": {
+         "supportsMultipleProviderThreadsPerSession": false,
+         "supportsModelSwitchInSession": true,
+         "supportsProviderSwitchingViaHandoff": true,
+         "supportsRuntimeModeSwitchInSession": false,
+         "pendingRequestsSurviveRestart": false
+        },
+        "threads": {
+         "canCreateEmptyThread": true,
+         "canReadThreadSnapshot": false,
+         "canRollbackThread": true,
+         "canForkThread": true,
+         "canForkFromTurn": true,
+         "canForkWhileSourceRunning": true,
+         "canForkFromSubagentThread": false,
+         "exposesNativeThreadId": true
+        },
+        "turns": {
+         "exposesNativeTurnId": false,
+         "emitsTurnStarted": true,
+         "emitsTurnCompleted": true,
+         "supportsInterrupt": true,
+         "supportsNativeResume": true,
+         "supportsActiveSteering": true,
+         "activeSteeringInterruptsTools": false,
+         "activeSteeringDuringCompaction": true,
+         "supportsSteeringByInterruptRestart": false,
+         "supportsQueuedMessages": true,
+         "terminalStatusQuality": "strong"
+        },
+        "streaming": {
+         "streamsAssistantText": true,
+         "streamsReasoning": true,
+         "streamsToolOutput": false,
+         "streamsPlanText": false,
+         "emitsMessageCompleted": true
+        },
+        "tools": {
+         "exposesToolItemIds": true,
+         "emitsToolStarted": true,
+         "emitsToolCompleted": true,
+         "emitsToolOutput": true,
+         "supportsMcpTools": true,
+         "supportsDynamicToolCallbacks": true,
+         "supportsBackgroundWait": true
+        },
+        "approvals": {
+         "supportsCommandApproval": true,
+         "supportsFileReadApproval": true,
+         "supportsFileChangeApproval": true,
+         "supportsApplyPatchApproval": false,
+         "approvalsHaveNativeRequestIds": true,
+         "approvalCallbacksAreLiveOnly": true,
+         "approvalsCanOriginateFromSubagents": false
+        },
+        "planning": {
+         "emitsPlanUpdated": true,
+         "emitsTodoList": true,
+         "emitsProposedPlan": true,
+         "supportsStructuredQuestions": true,
+         "planDeltasHaveItemIds": false
+        },
+        "subagents": {
+         "supportsSubagents": true,
+         "exposesSubagentThreadIds": false,
+         "emitsSubagentLifecycle": true,
+         "canWaitForSubagents": false,
+         "canCloseSubagents": false,
+         "canForkSubagentThread": false
+        },
+        "context": {
+         "acceptsSystemContext": true,
+         "acceptsDeveloperContext": true,
+         "acceptsSyntheticUserContext": true,
+         "canGenerateSummaries": true,
+         "canConsumeHandoffSummaries": true,
+         "supportsDeltaHandoff": true,
+         "supportsFullThreadHandoff": true,
+         "maxRecommendedHandoffChars": null
+        },
+        "checkpointing": {
+         "appCanCheckpointFilesystem": true,
+         "supportsNestedCheckpointScopes": true,
+         "providerCanRollbackConversation": true,
+         "providerRollbackReturnsSnapshot": true,
+         "providerCanReadConversationSnapshot": false
+        },
+        "identity": {
+         "nativeThreadIds": "strong",
+         "nativeTurnIds": "weak",
+         "nativeItemIds": "strong",
+         "nativeRequestIds": "strong"
+        },
+        "runtimePolicy": {
+         "enforcement": "native"
+        }
+       },
+       "createdAt": "2026-06-10T12:00:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z",
+       "lastError": null
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:14",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 90000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "setting-off",
+   "settings": false,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 0,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "run-over",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "records": {
+      "runs": [
+       {
+        "id": "run:2",
+        "threadId": "thread:background",
+        "ordinal": 2,
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-haiku-4-5"
+        },
+        "providerThreadId": "provider-thread:1",
+        "userMessageId": "message:2",
+        "rootNodeId": "node:2",
+        "activeAttemptId": "attempt:2",
+        "status": "completed",
+        "requestedAt": "2026-06-10T12:00:00.000Z",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": "2026-06-10T12:00:00.000Z",
+        "checkpointId": null,
+        "contextHandoffId": null
+       }
+      ],
+      "attempts": [
+       {
+        "id": "attempt:2",
+        "runId": "run:2",
+        "attemptOrdinal": 1,
+        "rootNodeId": "node:2",
+        "providerInstanceId": "claudeAgent",
+        "providerThreadId": "provider-thread:1",
+        "providerTurnId": "provider-turn:2",
+        "reason": "initial",
+        "status": "running",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null
+       }
+      ],
+      "providerThreads": [
+       {
+        "id": "provider-thread:1",
+        "driver": "claudeAgent",
+        "providerInstanceId": "claudeAgent",
+        "providerSessionId": "provider-session:1",
+        "appThreadId": "thread:background",
+        "ownerNodeId": null,
+        "nativeThreadRef": {
+         "driver": "claudeAgent",
+         "nativeId": "native-source",
+         "strength": "strong"
+        },
+        "nativeConversationHeadRef": null,
+        "status": "idle",
+        "firstRunOrdinal": 1,
+        "lastRunOrdinal": 2,
+        "handoffIds": [],
+        "forkedFrom": null,
+        "pendingBackgroundTasks": [],
+        "createdAt": "2026-06-10T12:00:00.000Z",
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 0,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 0,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "another-attempt",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "records": {
+      "runs": [
+       {
+        "id": "run:2",
+        "threadId": "thread:background",
+        "ordinal": 2,
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-haiku-4-5"
+        },
+        "providerThreadId": "provider-thread:1",
+        "userMessageId": "message:2",
+        "rootNodeId": "node:2",
+        "activeAttemptId": "attempt:9",
+        "status": "running",
+        "requestedAt": "2026-06-10T12:00:00.000Z",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+       }
+      ],
+      "attempts": [
+       {
+        "id": "attempt:2",
+        "runId": "run:2",
+        "attemptOrdinal": 1,
+        "rootNodeId": "node:2",
+        "providerInstanceId": "claudeAgent",
+        "providerThreadId": "provider-thread:1",
+        "providerTurnId": "provider-turn:2",
+        "reason": "initial",
+        "status": "running",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null
+       }
+      ],
+      "providerThreads": [
+       {
+        "id": "provider-thread:1",
+        "driver": "claudeAgent",
+        "providerInstanceId": "claudeAgent",
+        "providerSessionId": "provider-session:1",
+        "appThreadId": "thread:background",
+        "ownerNodeId": null,
+        "nativeThreadRef": {
+         "driver": "claudeAgent",
+         "nativeId": "native-source",
+         "strength": "strong"
+        },
+        "nativeConversationHeadRef": null,
+        "status": "idle",
+        "firstRunOrdinal": 1,
+        "lastRunOrdinal": 2,
+        "handoffIds": [],
+        "forkedFrom": null,
+        "pendingBackgroundTasks": [],
+        "createdAt": "2026-06-10T12:00:00.000Z",
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 0,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 0,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "run-of-the-attempt",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:15",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "turned-off-while-ready",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "settings": false
+    },
+    {
+     "event": {
+      "id": "event:16",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "turned-off-while-preparing",
+   "settings": true,
+   "prepare": "wait",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "settings": false
+    },
+    {
+     "finish": "ok"
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": null
+    },
+    {
+     "asked": [
+      "cancelled"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "turned-on-again",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "settings": false
+    },
+    {
+     "settings": true
+    },
+    {
+     "event": {
+      "id": "event:17",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": true,
+     "ready": "copy:2"
+    }
+   ]
+  },
+  {
+   "name": "finishes-later",
+   "settings": true,
+   "prepare": "wait",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:18",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "finish": "ok"
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": true,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "no-cut",
+   "settings": true,
+   "prepare": "none",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:19",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "inputTokens": 70000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:20",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 71000,
+        "autoCompactThreshold": 100000,
+        "inputTokens": 70000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:21",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 72000,
+        "autoCompactThreshold": 100000,
+        "inputTokens": 71000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "no-cut-totals-only",
+   "settings": true,
+   "prepare": "none",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:22",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:23",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70500,
+        "autoCompactThreshold": 100000,
+        "outputTokens": 500,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:24",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 71000,
+        "autoCompactThreshold": 100000,
+        "outputTokens": 500,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "no-cut-then-another-attempt",
+   "settings": true,
+   "prepare": "none",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "records": {
+      "runs": [
+       {
+        "id": "run:3",
+        "threadId": "thread:background",
+        "ordinal": 3,
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-haiku-4-5"
+        },
+        "providerThreadId": "provider-thread:1",
+        "userMessageId": "message:3",
+        "rootNodeId": "node:3",
+        "activeAttemptId": "attempt:3",
+        "status": "running",
+        "requestedAt": "2026-06-10T12:00:00.000Z",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+       }
+      ],
+      "attempts": [
+       {
+        "id": "attempt:3",
+        "runId": "run:3",
+        "attemptOrdinal": 1,
+        "rootNodeId": "node:3",
+        "providerInstanceId": "claudeAgent",
+        "providerThreadId": "provider-thread:1",
+        "providerTurnId": "provider-turn:2",
+        "reason": "initial",
+        "status": "running",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null
+       }
+      ],
+      "providerThreads": [
+       {
+        "id": "provider-thread:1",
+        "driver": "claudeAgent",
+        "providerInstanceId": "claudeAgent",
+        "providerSessionId": "provider-session:1",
+        "appThreadId": "thread:background",
+        "ownerNodeId": null,
+        "nativeThreadRef": {
+         "driver": "claudeAgent",
+         "nativeId": "native-source",
+         "strength": "strong"
+        },
+        "nativeConversationHeadRef": null,
+        "status": "idle",
+        "firstRunOrdinal": 1,
+        "lastRunOrdinal": 2,
+        "handoffIds": [],
+        "forkedFrom": null,
+        "pendingBackgroundTasks": [],
+        "createdAt": "2026-06-10T12:00:00.000Z",
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "id": "event:25",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:3",
+      "payload": {
+       "id": "provider-turn:3",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:3",
+       "runAttemptId": "attempt:3",
+       "nativeTurnRef": null,
+       "ordinal": 3,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "failed",
+   "settings": true,
+   "prepare": "fail",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:26",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "inputTokens": 70000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:27",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 90000,
+        "autoCompactThreshold": 100000,
+        "inputTokens": 90000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "records": {
+      "runs": [
+       {
+        "id": "run:3",
+        "threadId": "thread:background",
+        "ordinal": 3,
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-haiku-4-5"
+        },
+        "providerThreadId": "provider-thread:1",
+        "userMessageId": "message:3",
+        "rootNodeId": "node:3",
+        "activeAttemptId": "attempt:3",
+        "status": "running",
+        "requestedAt": "2026-06-10T12:00:00.000Z",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+       }
+      ],
+      "attempts": [
+       {
+        "id": "attempt:3",
+        "runId": "run:3",
+        "attemptOrdinal": 1,
+        "rootNodeId": "node:3",
+        "providerInstanceId": "claudeAgent",
+        "providerThreadId": "provider-thread:1",
+        "providerTurnId": "provider-turn:2",
+        "reason": "initial",
+        "status": "running",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null
+       }
+      ],
+      "providerThreads": [
+       {
+        "id": "provider-thread:1",
+        "driver": "claudeAgent",
+        "providerInstanceId": "claudeAgent",
+        "providerSessionId": "provider-session:1",
+        "appThreadId": "thread:background",
+        "ownerNodeId": null,
+        "nativeThreadRef": {
+         "driver": "claudeAgent",
+         "nativeId": "native-source",
+         "strength": "strong"
+        },
+        "nativeConversationHeadRef": null,
+        "status": "idle",
+        "firstRunOrdinal": 1,
+        "lastRunOrdinal": 2,
+        "handoffIds": [],
+        "forkedFrom": null,
+        "pendingBackgroundTasks": [],
+        "createdAt": "2026-06-10T12:00:00.000Z",
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "id": "event:28",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:3",
+      "payload": {
+       "id": "provider-turn:3",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:3",
+       "runAttemptId": "attempt:3",
+       "nativeTurnRef": null,
+       "ordinal": 3,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 90000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "pinned-head",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": true,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "records": {
+      "runs": [
+       {
+        "id": "run:2",
+        "threadId": "thread:background",
+        "ordinal": 2,
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-haiku-4-5"
+        },
+        "providerThreadId": "provider-thread:1",
+        "userMessageId": "message:2",
+        "rootNodeId": "node:2",
+        "activeAttemptId": "attempt:2",
+        "status": "running",
+        "requestedAt": "2026-06-10T12:00:00.000Z",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+       }
+      ],
+      "attempts": [
+       {
+        "id": "attempt:2",
+        "runId": "run:2",
+        "attemptOrdinal": 1,
+        "rootNodeId": "node:2",
+        "providerInstanceId": "claudeAgent",
+        "providerThreadId": "provider-thread:1",
+        "providerTurnId": "provider-turn:2",
+        "reason": "initial",
+        "status": "running",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null
+       }
+      ],
+      "providerThreads": [
+       {
+        "id": "provider-thread:1",
+        "driver": "claudeAgent",
+        "providerInstanceId": "claudeAgent",
+        "providerSessionId": "provider-session:1",
+        "appThreadId": "thread:background",
+        "ownerNodeId": null,
+        "nativeThreadRef": {
+         "driver": "claudeAgent",
+         "nativeId": "native-source",
+         "strength": "strong"
+        },
+        "nativeConversationHeadRef": {
+         "driver": "claudeAgent",
+         "nativeId": "head",
+         "strength": "strong"
+        },
+        "status": "idle",
+        "firstRunOrdinal": 1,
+        "lastRunOrdinal": 2,
+        "handoffIds": [],
+        "forkedFrom": null,
+        "pendingBackgroundTasks": [],
+        "createdAt": "2026-06-10T12:00:00.000Z",
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:29",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:30",
+      "type": "provider-thread.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "provider-thread:1",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claudeAgent",
+       "providerSessionId": "provider-session:1",
+       "appThreadId": "thread:background",
+       "ownerNodeId": null,
+       "nativeThreadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "native-source",
+        "strength": "strong"
+       },
+       "nativeConversationHeadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "head",
+        "strength": "strong"
+       },
+       "status": "idle",
+       "firstRunOrdinal": 1,
+       "lastRunOrdinal": 2,
+       "handoffIds": [],
+       "forkedFrom": null,
+       "pendingBackgroundTasks": [],
+       "createdAt": "2026-06-10T12:00:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:31",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 81000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "records": {
+      "runs": [
+       {
+        "id": "run:2",
+        "threadId": "thread:background",
+        "ordinal": 2,
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-haiku-4-5"
+        },
+        "providerThreadId": "provider-thread:1",
+        "userMessageId": "message:2",
+        "rootNodeId": "node:2",
+        "activeAttemptId": "attempt:2",
+        "status": "running",
+        "requestedAt": "2026-06-10T12:00:00.000Z",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+       }
+      ],
+      "attempts": [
+       {
+        "id": "attempt:2",
+        "runId": "run:2",
+        "attemptOrdinal": 1,
+        "rootNodeId": "node:2",
+        "providerInstanceId": "claudeAgent",
+        "providerThreadId": "provider-thread:1",
+        "providerTurnId": "provider-turn:2",
+        "reason": "initial",
+        "status": "running",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null
+       }
+      ],
+      "providerThreads": [
+       {
+        "id": "provider-thread:1",
+        "driver": "claudeAgent",
+        "providerInstanceId": "claudeAgent",
+        "providerSessionId": "provider-session:1",
+        "appThreadId": "thread:background",
+        "ownerNodeId": null,
+        "nativeThreadRef": {
+         "driver": "claudeAgent",
+         "nativeId": "native-source",
+         "strength": "strong"
+        },
+        "nativeConversationHeadRef": null,
+        "status": "idle",
+        "firstRunOrdinal": 1,
+        "lastRunOrdinal": 2,
+        "handoffIds": [],
+        "forkedFrom": null,
+        "pendingBackgroundTasks": [],
+        "createdAt": "2026-06-10T12:00:00.000Z",
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "id": "event:32",
+      "type": "provider-thread.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "provider-thread:1",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claudeAgent",
+       "providerSessionId": "provider-session:1",
+       "appThreadId": "thread:background",
+       "ownerNodeId": null,
+       "nativeThreadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "native-source",
+        "strength": "strong"
+       },
+       "nativeConversationHeadRef": null,
+       "status": "idle",
+       "firstRunOrdinal": 1,
+       "lastRunOrdinal": 2,
+       "handoffIds": [],
+       "forkedFrom": null,
+       "pendingBackgroundTasks": [],
+       "createdAt": "2026-06-10T12:00:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:33",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 82000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 0,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "head-without-pinning",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "records": {
+      "runs": [
+       {
+        "id": "run:2",
+        "threadId": "thread:background",
+        "ordinal": 2,
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-haiku-4-5"
+        },
+        "providerThreadId": "provider-thread:1",
+        "userMessageId": "message:2",
+        "rootNodeId": "node:2",
+        "activeAttemptId": "attempt:2",
+        "status": "running",
+        "requestedAt": "2026-06-10T12:00:00.000Z",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+       }
+      ],
+      "attempts": [
+       {
+        "id": "attempt:2",
+        "runId": "run:2",
+        "attemptOrdinal": 1,
+        "rootNodeId": "node:2",
+        "providerInstanceId": "claudeAgent",
+        "providerThreadId": "provider-thread:1",
+        "providerTurnId": "provider-turn:2",
+        "reason": "initial",
+        "status": "running",
+        "startedAt": "2026-06-10T12:00:00.000Z",
+        "completedAt": null
+       }
+      ],
+      "providerThreads": [
+       {
+        "id": "provider-thread:1",
+        "driver": "claudeAgent",
+        "providerInstanceId": "claudeAgent",
+        "providerSessionId": "provider-session:1",
+        "appThreadId": "thread:background",
+        "ownerNodeId": null,
+        "nativeThreadRef": {
+         "driver": "claudeAgent",
+         "nativeId": "native-source",
+         "strength": "strong"
+        },
+        "nativeConversationHeadRef": {
+         "driver": "claudeAgent",
+         "nativeId": "head",
+         "strength": "strong"
+        },
+        "status": "idle",
+        "firstRunOrdinal": 1,
+        "lastRunOrdinal": 2,
+        "handoffIds": [],
+        "forkedFrom": null,
+        "pendingBackgroundTasks": [],
+        "createdAt": "2026-06-10T12:00:00.000Z",
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 0,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "head-pinned-later",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": true,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:34",
+      "type": "provider-thread.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "provider-thread:1",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claudeAgent",
+       "providerSessionId": "provider-session:1",
+       "appThreadId": "thread:background",
+       "ownerNodeId": null,
+       "nativeThreadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "native-source",
+        "strength": "strong"
+       },
+       "nativeConversationHeadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "head",
+        "strength": "strong"
+       },
+       "status": "idle",
+       "firstRunOrdinal": 1,
+       "lastRunOrdinal": 2,
+       "handoffIds": [],
+       "forkedFrom": null,
+       "pendingBackgroundTasks": [],
+       "createdAt": "2026-06-10T12:00:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "native-compaction-drops",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:35",
+      "type": "turn-item.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "item:compaction",
+       "threadId": "thread:background",
+       "runId": "run:2",
+       "nodeId": "node:2",
+       "providerThreadId": "provider-thread:1",
+       "providerTurnId": "provider-turn:2",
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 1,
+       "status": "running",
+       "title": "Compacting context",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "updatedAt": "2026-06-10T12:00:00.000Z",
+       "type": "compaction",
+       "driver": "claudeAgent"
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:36",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:37",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "completed",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:38",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": true,
+     "ready": "copy:2"
+    }
+   ]
+  },
+  {
+   "name": "native-compaction-of-no-turn",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:39",
+      "type": "turn-item.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "item:compaction",
+       "threadId": "thread:background",
+       "runId": "run:2",
+       "nodeId": "node:2",
+       "providerThreadId": "provider-thread:1",
+       "providerTurnId": null,
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 1,
+       "status": "completed",
+       "title": "Compacting context",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": "2026-06-10T12:00:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z",
+       "type": "compaction",
+       "driver": "claudeAgent"
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:40",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": true,
+     "ready": "copy:2"
+    }
+   ]
+  },
+  {
+   "name": "failed-native-compaction",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:41",
+      "type": "turn-item.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "item:compaction",
+       "threadId": "thread:background",
+       "runId": "run:2",
+       "nodeId": "node:2",
+       "providerThreadId": "provider-thread:1",
+       "providerTurnId": "provider-turn:2",
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 1,
+       "status": "failed",
+       "title": "Compacting context",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": "2026-06-10T12:00:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z",
+       "type": "compaction",
+       "driver": "claudeAgent"
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [],
+     "gets": 0,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "run-interrupted",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:42",
+      "type": "run.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "run:2",
+       "threadId": "thread:background",
+       "ordinal": 2,
+       "providerInstanceId": "claudeAgent",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-haiku-4-5"
+       },
+       "providerThreadId": "provider-thread:1",
+       "userMessageId": "message:2",
+       "rootNodeId": "node:2",
+       "activeAttemptId": "attempt:2",
+       "status": "interrupted",
+       "requestedAt": "2026-06-10T12:00:00.000Z",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": "2026-06-10T12:00:00.000Z",
+       "checkpointId": null,
+       "contextHandoffId": null
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "run-rolled-back",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:43",
+      "type": "run.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "run:2",
+       "threadId": "thread:background",
+       "ordinal": 2,
+       "providerInstanceId": "claudeAgent",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-haiku-4-5"
+       },
+       "providerThreadId": "provider-thread:1",
+       "userMessageId": "message:2",
+       "rootNodeId": "node:2",
+       "activeAttemptId": "attempt:2",
+       "status": "rolled_back",
+       "requestedAt": "2026-06-10T12:00:00.000Z",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": "2026-06-10T12:00:00.000Z",
+       "checkpointId": null,
+       "contextHandoffId": null
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "run-completed-keeps",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:44",
+      "type": "run.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "run:2",
+       "threadId": "thread:background",
+       "ordinal": 2,
+       "providerInstanceId": "claudeAgent",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-haiku-4-5"
+       },
+       "providerThreadId": "provider-thread:1",
+       "userMessageId": "message:2",
+       "rootNodeId": "node:2",
+       "activeAttemptId": "attempt:2",
+       "status": "completed",
+       "requestedAt": "2026-06-10T12:00:00.000Z",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": "2026-06-10T12:00:00.000Z",
+       "checkpointId": null,
+       "contextHandoffId": null
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "next-run-keeps",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:45",
+      "type": "run.created",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "run:3",
+       "threadId": "thread:background",
+       "ordinal": 3,
+       "providerInstanceId": "claudeAgent",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-haiku-4-5"
+       },
+       "providerThreadId": "provider-thread:1",
+       "userMessageId": "message:3",
+       "rootNodeId": "node:3",
+       "activeAttemptId": "attempt:3",
+       "status": "running",
+       "requestedAt": "2026-06-10T12:00:00.000Z",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "checkpointId": null,
+       "contextHandoffId": null
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "next-run-other-model",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:46",
+      "type": "run.created",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "run:3",
+       "threadId": "thread:background",
+       "ordinal": 3,
+       "providerInstanceId": "claudeAgent",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "providerThreadId": "provider-thread:1",
+       "userMessageId": "message:3",
+       "rootNodeId": "node:3",
+       "activeAttemptId": "attempt:3",
+       "status": "running",
+       "requestedAt": "2026-06-10T12:00:00.000Z",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "checkpointId": null,
+       "contextHandoffId": null
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "native-thread-moved",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:47",
+      "type": "provider-thread.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "provider-thread:1",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claudeAgent",
+       "providerSessionId": "provider-session:1",
+       "appThreadId": "thread:background",
+       "ownerNodeId": null,
+       "nativeThreadRef": {
+        "driver": "claudeAgent",
+        "nativeId": "native-other",
+        "strength": "strong"
+       },
+       "nativeConversationHeadRef": null,
+       "status": "idle",
+       "firstRunOrdinal": 1,
+       "lastRunOrdinal": 2,
+       "handoffIds": [],
+       "forkedFrom": null,
+       "pendingBackgroundTasks": [],
+       "createdAt": "2026-06-10T12:00:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "session-detached",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:48",
+      "type": "provider-session.detached",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "providerSessionId": "provider-session:1",
+       "detachedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "another-session-detached",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:49",
+      "type": "provider-session.detached",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "providerSessionId": "provider-session:9",
+       "detachedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "session-stopped",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:50",
+      "type": "provider-session.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "provider-session:1",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claudeAgent",
+       "status": "stopped",
+       "cwd": "/tmp/work",
+       "model": "claude-haiku-4-5",
+       "capabilities": {
+        "sessions": {
+         "supportsMultipleProviderThreadsPerSession": false,
+         "supportsModelSwitchInSession": true,
+         "supportsProviderSwitchingViaHandoff": true,
+         "supportsRuntimeModeSwitchInSession": false,
+         "pendingRequestsSurviveRestart": false
+        },
+        "threads": {
+         "canCreateEmptyThread": true,
+         "canReadThreadSnapshot": false,
+         "canRollbackThread": true,
+         "canForkThread": true,
+         "canForkFromTurn": true,
+         "canForkWhileSourceRunning": true,
+         "canForkFromSubagentThread": false,
+         "exposesNativeThreadId": true
+        },
+        "turns": {
+         "exposesNativeTurnId": false,
+         "emitsTurnStarted": true,
+         "emitsTurnCompleted": true,
+         "supportsInterrupt": true,
+         "supportsNativeResume": true,
+         "supportsActiveSteering": true,
+         "activeSteeringInterruptsTools": false,
+         "activeSteeringDuringCompaction": true,
+         "supportsSteeringByInterruptRestart": false,
+         "supportsQueuedMessages": true,
+         "terminalStatusQuality": "strong"
+        },
+        "streaming": {
+         "streamsAssistantText": true,
+         "streamsReasoning": true,
+         "streamsToolOutput": false,
+         "streamsPlanText": false,
+         "emitsMessageCompleted": true
+        },
+        "tools": {
+         "exposesToolItemIds": true,
+         "emitsToolStarted": true,
+         "emitsToolCompleted": true,
+         "emitsToolOutput": true,
+         "supportsMcpTools": true,
+         "supportsDynamicToolCallbacks": true,
+         "supportsBackgroundWait": true
+        },
+        "approvals": {
+         "supportsCommandApproval": true,
+         "supportsFileReadApproval": true,
+         "supportsFileChangeApproval": true,
+         "supportsApplyPatchApproval": false,
+         "approvalsHaveNativeRequestIds": true,
+         "approvalCallbacksAreLiveOnly": true,
+         "approvalsCanOriginateFromSubagents": false
+        },
+        "planning": {
+         "emitsPlanUpdated": true,
+         "emitsTodoList": true,
+         "emitsProposedPlan": true,
+         "supportsStructuredQuestions": true,
+         "planDeltasHaveItemIds": false
+        },
+        "subagents": {
+         "supportsSubagents": true,
+         "exposesSubagentThreadIds": false,
+         "emitsSubagentLifecycle": true,
+         "canWaitForSubagents": false,
+         "canCloseSubagents": false,
+         "canForkSubagentThread": false
+        },
+        "context": {
+         "acceptsSystemContext": true,
+         "acceptsDeveloperContext": true,
+         "acceptsSyntheticUserContext": true,
+         "canGenerateSummaries": true,
+         "canConsumeHandoffSummaries": true,
+         "supportsDeltaHandoff": true,
+         "supportsFullThreadHandoff": true,
+         "maxRecommendedHandoffChars": null
+        },
+        "checkpointing": {
+         "appCanCheckpointFilesystem": true,
+         "supportsNestedCheckpointScopes": true,
+         "providerCanRollbackConversation": true,
+         "providerRollbackReturnsSnapshot": true,
+         "providerCanReadConversationSnapshot": false
+        },
+        "identity": {
+         "nativeThreadIds": "strong",
+         "nativeTurnIds": "weak",
+         "nativeItemIds": "strong",
+         "nativeRequestIds": "strong"
+        },
+        "runtimePolicy": {
+         "enforcement": "native"
+        }
+       },
+       "createdAt": "2026-06-10T12:00:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z",
+       "lastError": null
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [
+      "discard copy:1"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    }
+   ]
+  },
+  {
+   "name": "session-ready-keeps",
+   "settings": true,
+   "prepare": "ok",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:51",
+      "type": "provider-session.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "id": "provider-session:1",
+       "driver": "claudeAgent",
+       "providerInstanceId": "claudeAgent",
+       "status": "ready",
+       "cwd": "/tmp/work",
+       "model": "claude-haiku-4-5",
+       "capabilities": {
+        "sessions": {
+         "supportsMultipleProviderThreadsPerSession": false,
+         "supportsModelSwitchInSession": true,
+         "supportsProviderSwitchingViaHandoff": true,
+         "supportsRuntimeModeSwitchInSession": false,
+         "pendingRequestsSurviveRestart": false
+        },
+        "threads": {
+         "canCreateEmptyThread": true,
+         "canReadThreadSnapshot": false,
+         "canRollbackThread": true,
+         "canForkThread": true,
+         "canForkFromTurn": true,
+         "canForkWhileSourceRunning": true,
+         "canForkFromSubagentThread": false,
+         "exposesNativeThreadId": true
+        },
+        "turns": {
+         "exposesNativeTurnId": false,
+         "emitsTurnStarted": true,
+         "emitsTurnCompleted": true,
+         "supportsInterrupt": true,
+         "supportsNativeResume": true,
+         "supportsActiveSteering": true,
+         "activeSteeringInterruptsTools": false,
+         "activeSteeringDuringCompaction": true,
+         "supportsSteeringByInterruptRestart": false,
+         "supportsQueuedMessages": true,
+         "terminalStatusQuality": "strong"
+        },
+        "streaming": {
+         "streamsAssistantText": true,
+         "streamsReasoning": true,
+         "streamsToolOutput": false,
+         "streamsPlanText": false,
+         "emitsMessageCompleted": true
+        },
+        "tools": {
+         "exposesToolItemIds": true,
+         "emitsToolStarted": true,
+         "emitsToolCompleted": true,
+         "emitsToolOutput": true,
+         "supportsMcpTools": true,
+         "supportsDynamicToolCallbacks": true,
+         "supportsBackgroundWait": true
+        },
+        "approvals": {
+         "supportsCommandApproval": true,
+         "supportsFileReadApproval": true,
+         "supportsFileChangeApproval": true,
+         "supportsApplyPatchApproval": false,
+         "approvalsHaveNativeRequestIds": true,
+         "approvalCallbacksAreLiveOnly": true,
+         "approvalsCanOriginateFromSubagents": false
+        },
+        "planning": {
+         "emitsPlanUpdated": true,
+         "emitsTodoList": true,
+         "emitsProposedPlan": true,
+         "supportsStructuredQuestions": true,
+         "planDeltasHaveItemIds": false
+        },
+        "subagents": {
+         "supportsSubagents": true,
+         "exposesSubagentThreadIds": false,
+         "emitsSubagentLifecycle": true,
+         "canWaitForSubagents": false,
+         "canCloseSubagents": false,
+         "canForkSubagentThread": false
+        },
+        "context": {
+         "acceptsSystemContext": true,
+         "acceptsDeveloperContext": true,
+         "acceptsSyntheticUserContext": true,
+         "canGenerateSummaries": true,
+         "canConsumeHandoffSummaries": true,
+         "supportsDeltaHandoff": true,
+         "supportsFullThreadHandoff": true,
+         "maxRecommendedHandoffChars": null
+        },
+        "checkpointing": {
+         "appCanCheckpointFilesystem": true,
+         "supportsNestedCheckpointScopes": true,
+         "providerCanRollbackConversation": true,
+         "providerRollbackReturnsSnapshot": true,
+         "providerCanReadConversationSnapshot": false
+        },
+        "identity": {
+         "nativeThreadIds": "strong",
+         "nativeTurnIds": "weak",
+         "nativeItemIds": "strong",
+         "nativeRequestIds": "strong"
+        },
+        "runtimePolicy": {
+         "enforcement": "native"
+        }
+       },
+       "createdAt": "2026-06-10T12:00:00.000Z",
+       "updatedAt": "2026-06-10T12:00:00.000Z",
+       "lastError": null
+      }
+     }
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  },
+  {
+   "name": "dropped-while-preparing",
+   "settings": true,
+   "prepare": "wait",
+   "session": {
+    "prepares": true,
+    "unpinned": false,
+    "threshold": null
+   },
+   "steps": [
+    {
+     "event": {
+      "id": "event:1",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 70000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "event": {
+      "id": "event:52",
+      "type": "provider-session.detached",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "payload": {
+       "providerSessionId": "provider-session:1",
+       "detachedAt": "2026-06-10T12:00:00.000Z"
+      }
+     }
+    },
+    {
+     "finish": "ok"
+    },
+    {
+     "event": {
+      "id": "event:53",
+      "type": "provider-turn.updated",
+      "threadId": "thread:background",
+      "occurredAt": "2026-06-10T12:00:00.000Z",
+      "runId": "run:2",
+      "payload": {
+       "id": "provider-turn:2",
+       "providerThreadId": "provider-thread:1",
+       "nodeId": "node:2",
+       "runAttemptId": "attempt:2",
+       "nativeTurnRef": null,
+       "ordinal": 2,
+       "status": "running",
+       "startedAt": "2026-06-10T12:00:00.000Z",
+       "completedAt": null,
+       "tokenUsage": {
+        "usedTokens": 80000,
+        "autoCompactThreshold": 100000,
+        "updatedAt": "2026-06-10T12:00:00.000Z"
+       }
+      }
+     }
+    },
+    {
+     "finish": "ok"
+    }
+   ],
+   "observed": [
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 1,
+     "held": true,
+     "ready": null
+    },
+    {
+     "asked": [
+      "cancelled"
+     ],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 1,
+     "held": false,
+     "ready": null
+    },
+    {
+     "asked": [
+      "prepare"
+     ],
+     "gets": 2,
+     "held": true,
+     "ready": null
+    },
+    {
+     "asked": [],
+     "gets": 2,
+     "held": true,
+     "ready": "copy:1"
+    }
+   ]
+  }
+ ]
+}

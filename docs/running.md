@@ -112,6 +112,14 @@ The other commands, each after `~/.local/share/talia-app/talia`:
   belong into `systemctl --user edit talia.service`, which install and uninstall leave alone.
 - `service uninstall` stops talia and removes the service; your data stays.
 
+**For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
+local network and tailnet may connect, sets the service up for it (and installs it if there is none), and
+leaves its other options as they are. `up --lan` and `up --no-lan` do it without the question. Like
+`install` it writes the unit file anew, and says before the restart which lines of yours go. If another
+version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
+restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
+also one that you started by hand, with `--json` for scripts.
+
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.
 
@@ -168,7 +176,7 @@ copy, with talia stopped:
     cp newer/statev2.sqlite.before-<number> statev2.sqlite
 
 The higher number is from the last update. What was done since that update is not in the copy;
-it stays in `newer/`.
+it stays in `newer/`. Sessions you revoked since are good again in the copy: revoke them again.
 
 ## When something goes wrong
 
@@ -182,18 +190,26 @@ is enough to report a problem**; the times in the log are UTC.
 - The browser stays signed in for thirty days, over restarts too. To sign in another one,
   run `talia pair` while talia runs: it prints a new link and a QR code. For a phone or a
   second computer start talia (or install the service) with `--lan`; `talia serve --lan` prints the QR code too.
+  `talia auth session list` shows who is signed in, and `talia auth session revoke <id>`
+  signs one out.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
-- Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
-  makes it `https://<machine>.<tailnet>.ts.net:8443` for your devices; open the printed link
-  with that in place of `http://127.0.0.1:4773`. (Tried with a proxy that sends the same
-  headers, not with Tailscale: page, sign-in and socket work, and a page of another origin is
-  refused. 8443, because T3 Code may have the usual port.)
+- Only the machine itself can reach talia. `--tailscale-serve` publishes it for your devices as
+  `https://<machine>.<tailnet>.ts.net` and takes that down when it stops; add
+  `--tailscale-serve-port 8443` if T3 Code has the usual port. `talia serve` prints the link with
+  that address, and in the app Settings > Connections makes links with it. A route on that port
+  that leads to a program which is not listening just then is replaced, with a warning in the
+  log: give talia a port of its own if another app uses that one. (Tried with a scripted
+  `tailscale`, not with Tailscale itself.)
 - `--lan` listens on every address and closes every connection that is not from this
   machine, a local network or the tailnet; `--host <address>` listens on one address and
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
   who connects, not where they came from: behind a router, proxy or tunnel that hands the
   connection on, sign-in is what keeps others out.
+- **A Cloudflare tunnel of your own**, for anywhere: make one at Cloudflare that leads
+  `https://<host>` to `http://127.0.0.1:4773` and nothing else, put its run token in a file, and run
+  `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`
+  says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
 
 ## After an import
 
@@ -255,6 +271,10 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
+- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives Claude and Codex a limit on
+  their memory (all but 4 GB, on a small machine three quarters) and ends all they started with them. It is off by
+  default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
+  A container of an agent that reaches a memory limit of its own then ends that whole agent.
 - `talia --help` lists the other options.
 - From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also

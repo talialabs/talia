@@ -283,14 +283,15 @@ impl Feature for Surroundings {
         add_tool(app, "t3_background_wait", background_wait);
         for definition in DEFINITIONS.iter() {
             let name = definition.name.as_str();
-            // Those of the endpoint itself.
-            if ![
-                "send_to_user",
-                "t3_background_wait",
-                "tool_search",
-                "tool_call",
-            ]
-            .contains(&name)
+            // Those of the endpoint itself, and those behind a flag.
+            if !name.starts_with("t3_widget_")
+                && ![
+                    "send_to_user",
+                    "t3_background_wait",
+                    "tool_search",
+                    "tool_call",
+                ]
+                .contains(&name)
             {
                 add_tool(app, name, |_: ToolCall| async {
                     Err(ToolError::Internal("not faked".to_owned()))

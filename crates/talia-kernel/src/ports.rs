@@ -471,6 +471,9 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+    /// Reads `cwd` again for every instance that has read it or is reading it,
+    /// after something wrote into it (`rescanWorkspace`). Does not wait.
+    fn rescan_workspace(&self, _cwd: &str) {}
     /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
     /// what the other instances know of the folder (`fresh`).
     async fn rescan_folder(
@@ -2049,16 +2052,21 @@ pub struct RunningProgram {
 }
 
 /// The server's own download of an agent's program, for its one-click update
-/// (`AntigravityDriver.ts`). `talia-install`.
+/// (`AntigravityDriver.ts`, `CodexManagedProvider.ts`). `talia-install`.
+/// `driver` says whose: `antigravity` or `codex`.
 #[async_trait]
 pub trait AgentDownloads: Send + Sync {
     /// The release that is installed and the one an install would bring, the
     /// vendor asked at most hourly and not at all with update checks off.
-    async fn releases(&self) -> (Option<String>, Option<String>);
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>);
     /// The newest release the vendor's channel names, asked now.
-    async fn channel_release(&self) -> Option<String>;
+    async fn channel_release(&self, driver: &str) -> Option<String>;
     /// Installs the newest release, telling each step.
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String>;
 }
 
 /// One instance as the provider list shows it (`ManagedProvider` of
@@ -2281,6 +2289,12 @@ pub trait AgentServers: Send + Sync {
     /// Whether an agent of one of these threads started a server that listens
     /// on a port of this machine now (`hasAgentServerForThreads`).
     async fn listening(&self, threads: &[ThreadId]) -> bool;
+}
+
+/// Who looks at a thread (`ThreadViewers.isViewed`): a client that follows it.
+/// Always `wants`: without it nobody does. `talia-thread-stream`.
+pub trait ThreadViewers: Send + Sync {
+    fn is_viewed(&self, thread_id: &ThreadId) -> bool;
 }
 
 /// Told of an agent command that a person stops from outside its turn
