@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use async_trait::async_trait;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
 use talia_app::{Feature, Need, Registry as App, ServerOptions, Want};
 use talia_claude_cli::process_env;
@@ -18,7 +18,7 @@ use talia_provider::{
     SelectionTransition,
 };
 
-use crate::accounts::{Accounts, Record};
+use crate::accounts::{self, Accounts, Record};
 use crate::agents::Shared;
 use crate::flavor::{DRIVER, Registry};
 use crate::rpc;
@@ -93,11 +93,12 @@ impl Driver {
 
     /// What an instance's list entry and its sessions share.
     fn cache(&self, instance: &ProviderInstanceId, own: &Instance) -> Arc<Mutex<Cache>> {
-        // What a changed command said no longer counts.
-        let started = format!(
+        // What a changed command said no longer counts. Hashed, as the
+        // environment holds the secrets the instance names.
+        let started = accounts::hex(&json!(format!(
             "{:?}\0{}\0{:?}\0{}\0{:?}",
             own.source, own.command_path, own.command_args, own.auth_method_id, own.env
-        );
+        )));
         let mut caches = self.caches.lock().unwrap_or_else(PoisonError::into_inner);
         let id = instance.to_string();
         caches.retain(|(other, how), _| *other != id || *how == started);
