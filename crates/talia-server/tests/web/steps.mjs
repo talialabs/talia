@@ -4550,6 +4550,18 @@ async function issueTrackers(walk) {
     );
     await settle();
     await shoot("linear-connected");
+    // As `talia import` leaves it: the project is bound and the key is not there.
+    rmSync(secret);
+    await page.reload();
+    await details.click();
+    await page.getByText("Not connected. Add your personal API key to list its issues.", { exact: true }).waitFor();
+    assert.equal(await disconnect.count(), 0, "signed out, so nothing to disconnect");
+    await settle();
+    await shoot("linear-signed-out");
+    await key.fill(LINEAR.key);
+    await key.press("Enter");
+    await disconnect.waitFor();
+    // No project is picked again: the issues are there by the binding that stayed.
     await page.goto(`${origin}/issues`);
     await page.getByText(LINEAR.row, { exact: true }).first().waitFor();
     await settle();

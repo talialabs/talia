@@ -1,5 +1,5 @@
 {
- "at": "2026-12-23T02:08:09.752Z",
+ "at": "2026-12-23T03:48:02.999Z",
  "cases": {
   "full": {
    "version": "2.1.353 (Claude Code)\n",
@@ -1229,7 +1229,7 @@
   ],
   "skills": [],
   "usageLimits": {
-   "checkedAt": "2026-12-23T02:08:08.361Z",
+   "checkedAt": "2026-12-23T03:48:01.474Z",
    "windows": [
     {
      "id": "five_hour",
@@ -1277,7 +1277,7 @@
    "updateCommand": null,
    "canUpdate": false,
    "canInstallVersion": false,
-   "checkedAt": "2026-12-23T02:08:09.752Z",
+   "checkedAt": "2026-12-23T03:48:02.999Z",
    "message": null
   },
   "compatibilityAdvisory": {
@@ -2946,7 +2946,7 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:08:12.845Z",
+      "checkedAt": "2026-12-23T03:48:06.087Z",
       "message": null
      },
      "compatibilityAdvisory": {
@@ -4629,7 +4629,7 @@
      ],
      "skills": [],
      "usageLimits": {
-      "checkedAt": "2026-12-23T02:08:16.923Z",
+      "checkedAt": "2026-12-23T03:48:10.135Z",
       "windows": [
        {
         "id": "five_hour",
@@ -4677,7 +4677,7 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:08:16.898Z",
+      "checkedAt": "2026-12-23T03:48:10.122Z",
       "message": null
      },
      "compatibilityAdvisory": {
@@ -6399,7 +6399,7 @@
      ],
      "skills": [],
      "usageLimits": {
-      "checkedAt": "2026-12-23T02:08:20.987Z",
+      "checkedAt": "2026-12-23T03:48:14.170Z",
       "windows": [
        {
         "id": "five_hour",
@@ -6447,7 +6447,7 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:08:20.961Z",
+      "checkedAt": "2026-12-23T03:48:14.158Z",
       "message": null
      },
      "compatibilityAdvisory": {
@@ -8152,7 +8152,7 @@
      ],
      "skills": [],
      "usageLimits": {
-      "checkedAt": "2026-12-23T02:08:25.000Z",
+      "checkedAt": "2026-12-23T03:48:18.202Z",
       "windows": [
        {
         "id": "five_hour",
@@ -8200,7 +8200,7 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:08:24.987Z",
+      "checkedAt": "2026-12-23T03:48:18.190Z",
       "message": null
      },
      "compatibilityAdvisory": {
@@ -9834,7 +9834,7 @@
      ],
      "skills": [],
      "usageLimits": {
-      "checkedAt": "2026-12-23T02:08:29.063Z",
+      "checkedAt": "2026-12-23T03:48:22.235Z",
       "windows": [
        {
         "id": "five_hour",
@@ -9882,7 +9882,7 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:08:29.038Z",
+      "checkedAt": "2026-12-23T03:48:22.224Z",
       "message": null
      },
      "compatibilityAdvisory": {
@@ -11516,7 +11516,7 @@
      ],
      "skills": [],
      "usageLimits": {
-      "checkedAt": "2026-12-23T02:08:33.070Z",
+      "checkedAt": "2026-12-23T03:48:26.268Z",
       "windows": [
        {
         "id": "five_hour",
@@ -11564,7 +11564,7 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:08:33.057Z",
+      "checkedAt": "2026-12-23T03:48:26.256Z",
       "message": null
      },
      "compatibilityAdvisory": {
@@ -12410,7 +12410,7 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:08:37.099Z",
+      "checkedAt": "2026-12-23T03:48:30.293Z",
       "message": null
      }
     }
@@ -14087,7 +14087,7 @@
      ],
      "skills": [],
      "usageLimits": {
-      "checkedAt": "2026-12-23T02:08:41.136Z",
+      "checkedAt": "2026-12-23T03:48:34.350Z",
       "windows": [
        {
         "id": "five_hour",
@@ -14135,7 +14135,7 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:08:41.121Z",
+      "checkedAt": "2026-12-23T03:48:34.338Z",
       "message": null
      },
      "compatibilityAdvisory": {
@@ -16649,7 +16649,7 @@
      ],
      "skills": [],
      "usageLimits": {
-      "checkedAt": "2026-12-23T02:08:49.215Z",
+      "checkedAt": "2026-12-23T03:48:42.440Z",
       "windows": [
        {
         "id": "five_hour",
@@ -16697,7 +16697,2754 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:08:49.193Z",
+      "checkedAt": "2026-12-23T03:48:42.428Z",
+      "message": null
+     },
+     "compatibilityAdvisory": {
+      "status": "supported",
+      "message": null,
+      "recommendedVersion": null,
+      "recommendedRange": ">=2.1.301"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a new name and colour",
+   "entry": {
+    "driver": "claudeAgent",
+    "displayName": "Mine",
+    "accentColor": "#123456",
+    "config": {
+     "binaryPath": "<root>/cases/full/claude"
+    }
+   },
+   "kept": true,
+   "shown": [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "displayName": "Mine",
+     "accentColor": "#123456",
+     "continuation": {
+      "groupKey": "claude:home:<root>/home/.claude"
+     },
+     "showInteractionModeToggle": true,
+     "reportsContextWindow": true,
+     "investigatesCheckout": true,
+     "setup": {
+      "canAuthenticate": true,
+      "canInstall": false
+     },
+     "enabled": true,
+     "installed": true,
+     "version": "2.1.353",
+     "status": "ready",
+     "auth": {
+      "status": "authenticated",
+      "type": "max",
+      "label": "Claude Max Subscription",
+      "email": "someone@example.com"
+     },
+     "models": [
+      {
+       "slug": "claude-opus-5-5",
+       "name": "Claude Opus 5.5",
+       "aliases": [
+        "opus",
+        "opus-5.5",
+        "claude-opus-5.5"
+       ],
+       "isCustom": false,
+       "isDefault": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-sonnet-5-5",
+       "name": "Claude Sonnet 5.5",
+       "aliases": [
+        "sonnet",
+        "sonnet-5.5",
+        "claude-sonnet-5.5"
+       ],
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-fable-5-2",
+       "name": "Claude Fable 5.2",
+       "aliases": [
+        "fable",
+        "fable-5.2",
+        "claude-fable-5.2"
+       ],
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-fable-5-1",
+       "name": "Claude Fable 5.1",
+       "aliases": [
+        "fable-5.1",
+        "claude-fable-5.1"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-fable-5",
+       "name": "Claude Fable 5",
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-5",
+       "name": "Claude Opus 5",
+       "aliases": [
+        "opus-5",
+        "claude-opus-5.0",
+        "claude-opus-5-0"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-8",
+       "name": "Claude Opus 4.8",
+       "aliases": [
+        "opus-4.8",
+        "claude-opus-4.8"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-7",
+       "name": "Claude Opus 4.7",
+       "aliases": [
+        "opus-4.7",
+        "claude-opus-4.7"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-6",
+       "name": "Claude Opus 4.6",
+       "aliases": [
+        "opus-4.6",
+        "claude-opus-4.6",
+        "claude-opus-4-6-20251117"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         },
+         {
+          "id": "contextWindow",
+          "label": "Context Window",
+          "type": "select",
+          "options": [
+           {
+            "id": "200k",
+            "label": "200k"
+           },
+           {
+            "id": "1m",
+            "label": "1M",
+            "isDefault": true
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-5",
+       "name": "Claude Opus 4.5",
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           }
+          ]
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-sonnet-5",
+       "name": "Claude Sonnet 5",
+       "aliases": [
+        "sonnet-5",
+        "claude-sonnet-5.0",
+        "claude-sonnet-5-0"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-sonnet-4-6",
+       "name": "Claude Sonnet 4.6",
+       "aliases": [
+        "sonnet-4.6",
+        "claude-sonnet-4.6",
+        "claude-sonnet-4-6-20251117"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "contextWindow",
+          "label": "Context Window",
+          "type": "select",
+          "options": [
+           {
+            "id": "200k",
+            "label": "200k",
+            "isDefault": true
+           },
+           {
+            "id": "1m",
+            "label": "1M"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-haiku-5-5",
+       "name": "Claude Haiku 5.5",
+       "aliases": [
+        "haiku",
+        "haiku-5.5",
+        "claude-haiku-5.5"
+       ],
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-haiku-4-5",
+       "name": "Claude Haiku 4.5",
+       "aliases": [
+        "haiku-4.5",
+        "claude-haiku-4.5",
+        "claude-haiku-4-5-20251001"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "thinking",
+          "label": "Thinking",
+          "type": "boolean",
+          "currentValue": true
+         }
+        ]
+       }
+      },
+      {
+       "slug": "my-gateway/model-x",
+       "name": "Model X",
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "default",
+            "label": "Default",
+            "isDefault": true
+           },
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "turbo",
+            "label": "turbo"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "plain-model",
+       "name": "plain-model",
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": []
+       }
+      },
+      {
+       "slug": "routed-model-z",
+       "name": "Routed Z",
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": []
+       }
+      }
+     ],
+     "slashCommands": [
+      {
+       "name": "compact",
+       "description": "Summarize the conversation and reduce context usage"
+      },
+      {
+       "name": "review",
+       "description": "Review the change",
+       "input": {
+        "hint": "[pr]"
+       }
+      },
+      {
+       "name": "init"
+      },
+      {
+       "name": "plugin",
+       "description": "A plugin",
+       "input": {
+        "hint": "late"
+       }
+      }
+     ],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-12-23T03:48:42.440Z",
+      "windows": [
+       {
+        "id": "five_hour",
+        "kind": "session",
+        "label": "Session",
+        "usedPercent": 42,
+        "resetsAt": "2026-12-22T05:00:00.123Z",
+        "windowDurationMins": 300
+       },
+       {
+        "id": "seven_day",
+        "kind": "weekly",
+        "label": "Weekly",
+        "usedPercent": 7.25,
+        "resetsAt": "2026-12-27T10:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_opus_5_1m_",
+        "kind": "weekly",
+        "label": "Opus  5 (1M)",
+        "usedPercent": 100,
+        "resetsAt": "2026-12-28T00:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_sonnet",
+        "kind": "weekly",
+        "label": "Sonnet",
+        "usedPercent": 0,
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "monthly_spend",
+        "kind": "monthly",
+        "label": "Monthly spend",
+        "usedPercent": 24.68
+       }
+      ]
+     },
+     "versionAdvisory": {
+      "status": "unknown",
+      "currentVersion": "2.1.353",
+      "latestVersion": null,
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "2026-12-23T03:48:42.428Z",
+      "message": null
+     },
+     "compatibilityAdvisory": {
+      "status": "supported",
+      "message": null,
+      "recommendedVersion": null,
+      "recommendedRange": ">=2.1.301"
+     }
+    }
+   ]
+  },
+  {
+   "name": "usage access granted",
+   "entry": {
+    "driver": "claudeAgent",
+    "displayName": "Mine",
+    "accentColor": "#654321",
+    "usageAccess": "allowed",
+    "config": {
+     "binaryPath": "<root>/cases/full/claude"
+    }
+   },
+   "kept": true,
+   "shown": [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "displayName": "Mine",
+     "accentColor": "#654321",
+     "continuation": {
+      "groupKey": "claude:home:<root>/home/.claude"
+     },
+     "showInteractionModeToggle": true,
+     "reportsContextWindow": true,
+     "investigatesCheckout": true,
+     "setup": {
+      "canAuthenticate": true,
+      "canInstall": false
+     },
+     "enabled": true,
+     "installed": true,
+     "version": "2.1.353",
+     "status": "ready",
+     "auth": {
+      "status": "authenticated",
+      "type": "max",
+      "label": "Claude Max Subscription",
+      "email": "someone@example.com"
+     },
+     "models": [
+      {
+       "slug": "claude-opus-5-5",
+       "name": "Claude Opus 5.5",
+       "aliases": [
+        "opus",
+        "opus-5.5",
+        "claude-opus-5.5"
+       ],
+       "isCustom": false,
+       "isDefault": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-sonnet-5-5",
+       "name": "Claude Sonnet 5.5",
+       "aliases": [
+        "sonnet",
+        "sonnet-5.5",
+        "claude-sonnet-5.5"
+       ],
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-fable-5-2",
+       "name": "Claude Fable 5.2",
+       "aliases": [
+        "fable",
+        "fable-5.2",
+        "claude-fable-5.2"
+       ],
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-fable-5-1",
+       "name": "Claude Fable 5.1",
+       "aliases": [
+        "fable-5.1",
+        "claude-fable-5.1"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-fable-5",
+       "name": "Claude Fable 5",
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-5",
+       "name": "Claude Opus 5",
+       "aliases": [
+        "opus-5",
+        "claude-opus-5.0",
+        "claude-opus-5-0"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-8",
+       "name": "Claude Opus 4.8",
+       "aliases": [
+        "opus-4.8",
+        "claude-opus-4.8"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-7",
+       "name": "Claude Opus 4.7",
+       "aliases": [
+        "opus-4.7",
+        "claude-opus-4.7"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-6",
+       "name": "Claude Opus 4.6",
+       "aliases": [
+        "opus-4.6",
+        "claude-opus-4.6",
+        "claude-opus-4-6-20251117"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         },
+         {
+          "id": "contextWindow",
+          "label": "Context Window",
+          "type": "select",
+          "options": [
+           {
+            "id": "200k",
+            "label": "200k"
+           },
+           {
+            "id": "1m",
+            "label": "1M",
+            "isDefault": true
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-5",
+       "name": "Claude Opus 4.5",
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           }
+          ]
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-sonnet-5",
+       "name": "Claude Sonnet 5",
+       "aliases": [
+        "sonnet-5",
+        "claude-sonnet-5.0",
+        "claude-sonnet-5-0"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-sonnet-4-6",
+       "name": "Claude Sonnet 4.6",
+       "aliases": [
+        "sonnet-4.6",
+        "claude-sonnet-4.6",
+        "claude-sonnet-4-6-20251117"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "contextWindow",
+          "label": "Context Window",
+          "type": "select",
+          "options": [
+           {
+            "id": "200k",
+            "label": "200k",
+            "isDefault": true
+           },
+           {
+            "id": "1m",
+            "label": "1M"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-haiku-5-5",
+       "name": "Claude Haiku 5.5",
+       "aliases": [
+        "haiku",
+        "haiku-5.5",
+        "claude-haiku-5.5"
+       ],
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-haiku-4-5",
+       "name": "Claude Haiku 4.5",
+       "aliases": [
+        "haiku-4.5",
+        "claude-haiku-4.5",
+        "claude-haiku-4-5-20251001"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "thinking",
+          "label": "Thinking",
+          "type": "boolean",
+          "currentValue": true
+         }
+        ]
+       }
+      },
+      {
+       "slug": "my-gateway/model-x",
+       "name": "Model X",
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "default",
+            "label": "Default",
+            "isDefault": true
+           },
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "turbo",
+            "label": "turbo"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "plain-model",
+       "name": "plain-model",
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": []
+       }
+      },
+      {
+       "slug": "routed-model-z",
+       "name": "Routed Z",
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": []
+       }
+      }
+     ],
+     "slashCommands": [
+      {
+       "name": "compact",
+       "description": "Summarize the conversation and reduce context usage"
+      },
+      {
+       "name": "review",
+       "description": "Review the change",
+       "input": {
+        "hint": "[pr]"
+       }
+      },
+      {
+       "name": "init"
+      },
+      {
+       "name": "plugin",
+       "description": "A plugin",
+       "input": {
+        "hint": "late"
+       }
+      }
+     ],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-12-23T03:48:50.518Z",
+      "windows": [
+       {
+        "id": "five_hour",
+        "kind": "session",
+        "label": "Session",
+        "usedPercent": 42,
+        "resetsAt": "2026-12-22T05:00:00.123Z",
+        "windowDurationMins": 300
+       },
+       {
+        "id": "seven_day",
+        "kind": "weekly",
+        "label": "Weekly",
+        "usedPercent": 7.25,
+        "resetsAt": "2026-12-27T10:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_opus_5_1m_",
+        "kind": "weekly",
+        "label": "Opus  5 (1M)",
+        "usedPercent": 100,
+        "resetsAt": "2026-12-28T00:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_sonnet",
+        "kind": "weekly",
+        "label": "Sonnet",
+        "usedPercent": 0,
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "monthly_spend",
+        "kind": "monthly",
+        "label": "Monthly spend",
+        "usedPercent": 24.68
+       }
+      ]
+     },
+     "versionAdvisory": {
+      "status": "unknown",
+      "currentVersion": "2.1.353",
+      "latestVersion": null,
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "2026-12-23T03:48:42.428Z",
+      "message": null
+     },
+     "compatibilityAdvisory": {
+      "status": "supported",
+      "message": null,
+      "recommendedVersion": null,
+      "recommendedRange": ">=2.1.301"
+     }
+    }
+   ]
+  },
+  {
+   "name": "name and colour taken away",
+   "entry": {
+    "driver": "claudeAgent",
+    "usageAccess": "allowed",
+    "config": {
+     "binaryPath": "<root>/cases/full/claude"
+    }
+   },
+   "kept": true,
+   "shown": [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "displayName": "Claude",
+     "continuation": {
+      "groupKey": "claude:home:<root>/home/.claude"
+     },
+     "showInteractionModeToggle": true,
+     "reportsContextWindow": true,
+     "investigatesCheckout": true,
+     "setup": {
+      "canAuthenticate": true,
+      "canInstall": false
+     },
+     "enabled": true,
+     "installed": true,
+     "version": "2.1.353",
+     "status": "ready",
+     "auth": {
+      "status": "authenticated",
+      "type": "max",
+      "label": "Claude Max Subscription",
+      "email": "someone@example.com"
+     },
+     "models": [
+      {
+       "slug": "claude-opus-5-5",
+       "name": "Claude Opus 5.5",
+       "aliases": [
+        "opus",
+        "opus-5.5",
+        "claude-opus-5.5"
+       ],
+       "isCustom": false,
+       "isDefault": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-sonnet-5-5",
+       "name": "Claude Sonnet 5.5",
+       "aliases": [
+        "sonnet",
+        "sonnet-5.5",
+        "claude-sonnet-5.5"
+       ],
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-fable-5-2",
+       "name": "Claude Fable 5.2",
+       "aliases": [
+        "fable",
+        "fable-5.2",
+        "claude-fable-5.2"
+       ],
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-fable-5-1",
+       "name": "Claude Fable 5.1",
+       "aliases": [
+        "fable-5.1",
+        "claude-fable-5.1"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-fable-5",
+       "name": "Claude Fable 5",
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-5",
+       "name": "Claude Opus 5",
+       "aliases": [
+        "opus-5",
+        "claude-opus-5.0",
+        "claude-opus-5-0"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-8",
+       "name": "Claude Opus 4.8",
+       "aliases": [
+        "opus-4.8",
+        "claude-opus-4.8"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-7",
+       "name": "Claude Opus 4.7",
+       "aliases": [
+        "opus-4.7",
+        "claude-opus-4.7"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-6",
+       "name": "Claude Opus 4.6",
+       "aliases": [
+        "opus-4.6",
+        "claude-opus-4.6",
+        "claude-opus-4-6-20251117"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         },
+         {
+          "id": "contextWindow",
+          "label": "Context Window",
+          "type": "select",
+          "options": [
+           {
+            "id": "200k",
+            "label": "200k"
+           },
+           {
+            "id": "1m",
+            "label": "1M",
+            "isDefault": true
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-opus-4-5",
+       "name": "Claude Opus 4.5",
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           }
+          ]
+         },
+         {
+          "id": "fastMode",
+          "label": "Fast Mode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-sonnet-5",
+       "name": "Claude Sonnet 5",
+       "aliases": [
+        "sonnet-5",
+        "claude-sonnet-5.0",
+        "claude-sonnet-5-0"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-sonnet-4-6",
+       "name": "Claude Sonnet 4.6",
+       "aliases": [
+        "sonnet-4.6",
+        "claude-sonnet-4.6",
+        "claude-sonnet-4-6-20251117"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium"
+           },
+           {
+            "id": "high",
+            "label": "High",
+            "isDefault": true
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "contextWindow",
+          "label": "Context Window",
+          "type": "select",
+          "options": [
+           {
+            "id": "200k",
+            "label": "200k",
+            "isDefault": true
+           },
+           {
+            "id": "1m",
+            "label": "1M"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-haiku-5-5",
+       "name": "Claude Haiku 5.5",
+       "aliases": [
+        "haiku",
+        "haiku-5.5",
+        "claude-haiku-5.5"
+       ],
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "medium",
+            "label": "Medium",
+            "isDefault": true
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "xhigh",
+            "label": "Extra High"
+           },
+           {
+            "id": "max",
+            "label": "Max"
+           },
+           {
+            "id": "ultrathink",
+            "label": "Ultrathink"
+           }
+          ],
+          "promptInjectedValues": [
+           "ultrathink"
+          ]
+         },
+         {
+          "id": "ultracode",
+          "label": "Ultracode",
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      {
+       "slug": "claude-haiku-4-5",
+       "name": "Claude Haiku 4.5",
+       "aliases": [
+        "haiku-4.5",
+        "claude-haiku-4.5",
+        "claude-haiku-4-5-20251001"
+       ],
+       "isCustom": false,
+       "isLegacy": true,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "thinking",
+          "label": "Thinking",
+          "type": "boolean",
+          "currentValue": true
+         }
+        ]
+       }
+      },
+      {
+       "slug": "my-gateway/model-x",
+       "name": "Model X",
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "Reasoning",
+          "type": "select",
+          "options": [
+           {
+            "id": "default",
+            "label": "Default",
+            "isDefault": true
+           },
+           {
+            "id": "low",
+            "label": "Low"
+           },
+           {
+            "id": "high",
+            "label": "High"
+           },
+           {
+            "id": "turbo",
+            "label": "turbo"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "slug": "plain-model",
+       "name": "plain-model",
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": []
+       }
+      },
+      {
+       "slug": "routed-model-z",
+       "name": "Routed Z",
+       "isCustom": false,
+       "capabilities": {
+        "optionDescriptors": []
+       }
+      }
+     ],
+     "slashCommands": [
+      {
+       "name": "compact",
+       "description": "Summarize the conversation and reduce context usage"
+      },
+      {
+       "name": "review",
+       "description": "Review the change",
+       "input": {
+        "hint": "[pr]"
+       }
+      },
+      {
+       "name": "init"
+      },
+      {
+       "name": "plugin",
+       "description": "A plugin",
+       "input": {
+        "hint": "late"
+       }
+      }
+     ],
+     "skills": [],
+     "usageLimits": {
+      "checkedAt": "2026-12-23T03:48:50.518Z",
+      "windows": [
+       {
+        "id": "five_hour",
+        "kind": "session",
+        "label": "Session",
+        "usedPercent": 42,
+        "resetsAt": "2026-12-22T05:00:00.123Z",
+        "windowDurationMins": 300
+       },
+       {
+        "id": "seven_day",
+        "kind": "weekly",
+        "label": "Weekly",
+        "usedPercent": 7.25,
+        "resetsAt": "2026-12-27T10:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_opus_5_1m_",
+        "kind": "weekly",
+        "label": "Opus  5 (1M)",
+        "usedPercent": 100,
+        "resetsAt": "2026-12-28T00:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_sonnet",
+        "kind": "weekly",
+        "label": "Sonnet",
+        "usedPercent": 0,
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "monthly_spend",
+        "kind": "monthly",
+        "label": "Monthly spend",
+        "usedPercent": 24.68
+       }
+      ]
+     },
+     "versionAdvisory": {
+      "status": "unknown",
+      "currentVersion": "2.1.353",
+      "latestVersion": null,
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "2026-12-23T03:48:42.428Z",
       "message": null
      },
      "compatibilityAdvisory": {
@@ -18361,7 +21108,7 @@
      ],
      "skills": [],
      "usageLimits": {
-      "checkedAt": "2026-12-23T02:08:57.301Z",
+      "checkedAt": "2026-12-23T03:49:02.691Z",
       "windows": [
        {
         "id": "five_hour",
@@ -18409,7 +21156,7 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:08:57.262Z",
+      "checkedAt": "2026-12-23T03:49:02.669Z",
       "message": null
      },
      "compatibilityAdvisory": {
@@ -20080,7 +22827,7 @@
       "updateCommand": null,
       "canUpdate": false,
       "canInstallVersion": false,
-      "checkedAt": "2026-12-23T02:09:01.296Z",
+      "checkedAt": "2026-12-23T03:49:06.702Z",
       "message": null
      },
      "compatibilityAdvisory": {

@@ -28,6 +28,12 @@ agent is `parity/fake-muse`; scenarios 66 to 68.
   the session (`withAgentDeviceEnvironment`: nothing at the pin sets them), no
   rollback, no fork, no plan mode, no
   review guide.
+- Not as upstream: a turn of an earlier run that is still open when the thread's
+  next run starts is stopped first (`end_orphan`), and ended here also when Muse
+  says it has no such turn. A compaction is not interrupted, which would take its
+  host: it is ended here and Muse takes the new turn after it. Upstream refuses
+  the new turn with `previous_turn_active`; a turn Muse goes on with by itself is
+  still refused so.
 
 ## How it is built
 

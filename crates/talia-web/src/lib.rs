@@ -197,7 +197,7 @@ impl Web {
     }
 
     async fn describe(&self) -> Reply {
-        let json = match self.descriptor.read().await {
+        let json = match self.descriptor.told().await {
             Ok(descriptor) => talia_json::to_vec(&descriptor).map_err(Into::into),
             Err(error) => Err(error),
         };

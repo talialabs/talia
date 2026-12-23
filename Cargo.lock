@@ -3533,6 +3533,7 @@ name = "talia-import"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "rustix",
  "serde",
  "serde_json",
