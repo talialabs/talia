@@ -4,7 +4,7 @@ use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, SelectOption, TextInput};
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
 
-use super::{Field, back_to, edited, input_events, section};
+use super::{Field, back_to, edited, input_events, locked, policy, section};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::icons;
@@ -51,7 +51,8 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             .key("background-configure")
             .label("Configure advanced background activity")
     });
-    let reset = background::changed(settings).then(|| {
+    let why = policy(main, &["backgroundActivity"]);
+    let reset = (background::changed(settings) && why.is_none()).then(|| {
         back_to(
             look,
             "reset-background",
@@ -59,13 +60,18 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             |main| main.choose_background_profile(Profile::Balanced),
         )
     });
-    let controls = [Some(select), configure].into_iter().flatten().collect();
+    let controls = [Some(select), configure]
+        .into_iter()
+        .flatten()
+        .map(|control| locked(control, why.as_deref()))
+        .collect();
     let profile = setting(look, "Background activity", &about, reset, controls).help(
         "This shared policy gates background work such as Git refreshes and provider health \
              probes after their individual intervals elapse.",
     );
     let awake = main.keeps_awake();
-    let reset = (!awake).then(|| {
+    let awake_why = policy(main, &["keepAwakeWhileAgentsWork"]);
+    let reset = (!awake && awake_why.is_none()).then(|| {
         back_to(
             look,
             "reset-keep-awake",
@@ -87,9 +93,10 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         "Stop the computer from going to sleep while agents are working, and let it sleep once \
          they finish. Closing a laptop lid still puts it to sleep.",
         reset,
-        vec![control],
+        vec![locked(control, awake_why.as_deref())],
     );
-    if main.background_dialog_open() {
+    // A policy that arrives while the dialog is open closes it.
+    if main.background_dialog_open() && why.is_none() {
         dialog(look, main, layer);
     }
     section(
