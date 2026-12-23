@@ -1186,3 +1186,35 @@ fn a_drafts_menu_throws_it_away_in_the_colour_of_danger() {
     };
     assert_ne!(words("Discard draft"), words("Copy"));
 }
+
+#[test]
+fn rows_say_which_of_two_accounts_of_a_provider_a_thread_is_on() {
+    let mut runtime = scene("two-accounts");
+    let badge = |runtime: &Runtime<App>, row: &str| {
+        let at = format!("{row}/card/");
+        let elements = runtime.elements();
+        let mut found = elements
+            .iter()
+            .filter(|one| one.path.contains(&at) && one.path.ends_with("provider-badge"));
+        found.next().and_then(|one| one.accessible_name.clone())
+    };
+    // Initials of the account's name, on every row of the two that share a logo; none where the
+    // logo already says it.
+    assert_eq!(badge(&runtime, "t1").as_deref(), Some("CL"));
+    assert_eq!(badge(&runtime, "t2").as_deref(), Some("CW"));
+    let elements = runtime.elements();
+    let faded = |id: &str| elements.iter().any(|one| one.path.ends_with(id));
+    assert!(
+        faded("earlier:codex"),
+        "what the thread was handed off from"
+    );
+    // A second account that goes: the badges go with it.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let model = json!({"slug": "claude-opus-5-5", "name": "Claude Opus 5.5"});
+        main.set_config(&json!({"providers": [{"instanceId": "claudeAgent",
+            "driver": "claudeAgent", "enabled": true, "models": [model]}]}));
+    });
+    settle(&mut runtime);
+    assert_eq!(badge(&runtime, "t1"), None);
+}

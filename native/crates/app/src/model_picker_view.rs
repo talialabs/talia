@@ -36,12 +36,6 @@ fn tinted(look: &Look, main: &Main, instance: &str, driver: &str, size: f32) -> 
     icon(sign(driver), size).color(tint)
 }
 
-/// `#rrggbb` as a colour.
-fn accent(hex: &str) -> Option<rune::Color> {
-    let value = u32::from_str_radix(hex.strip_prefix('#')?, 16).ok()?;
-    Some(rune::Color::srgb(value))
-}
-
 /// The key of a model's row: as short as it was for the thread's own provider.
 fn row_key(main: &Main, instance: &str, slug: &str) -> String {
     let own = main
@@ -170,7 +164,7 @@ fn rail(look: &Look, main: &Main) -> El {
         None,
     );
     let providers = main.catalog().list.providers().map(|entry| {
-        let tint = entry.accent.as_deref().and_then(accent);
+        let tint = entry.accent.as_deref().and_then(agent_sign::colour);
         let letters = entry.initials.as_ref().map(|letters| {
             text(letters.clone())
                 .font(BADGE)

@@ -488,7 +488,7 @@ fn cards(
                         &thread.project,
                         (
                             &thread.provider,
-                            agent_sign::version(look, main, &thread.provider),
+                            agent_sign::row_version(look, main, thread),
                         ),
                         &when,
                         &counted,
@@ -594,11 +594,10 @@ fn cards(
                             hint: hint.as_deref(),
                             draft,
                         };
-                        let agent = agent_sign::of(look, main, &thread.provider, 12.0, look.muted);
                         let card = card(
                             look,
                             (&main.environment, main.server_config().machine()),
-                            (sign, agent),
+                            (sign, agent_sign::row_signs(look, main, thread)),
                             row,
                             &when,
                             &marks,
@@ -998,7 +997,7 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
     let drawn = if matches!(thread.section, Section::Snoozed | Section::Settled) {
         slim(look, sign, row, &when, &marks, None, &layout)
     } else {
-        let agent = agent_sign::of(look, main, &thread.provider, 12.0, look.muted);
+        let agent = agent_sign::row_signs(look, main, thread);
         let machine = (&*main.environment, main.server_config().machine());
         let buttons = Buttons {
             snoozable: false,
@@ -1097,7 +1096,7 @@ struct Buttons {
 fn card(
     look: &Look,
     (environment, machine): (&str, Machine),
-    (sign, own): (El, Option<El>),
+    (sign, agent): (El, El),
     it: Row,
     when: &str,
     marks: &Marks,
@@ -1158,7 +1157,6 @@ fn card(
             _ => corner,
         }
     };
-    let agent = runs_it(look, thread, own);
     // Over the first line, and as much of it as they need, under the pointer and while the
     // keyboard is in the row, which a press of the pointer alone does not count as.
     let buttons = (when != DELETING).then(|| {
@@ -1198,17 +1196,6 @@ fn card(
     surface(look, body, it)
 }
 
-/// Which agent runs the thread: its own sign where it has one.
-fn runs_it(look: &Look, thread: &ThreadRow, own: Option<El>) -> El {
-    own.unwrap_or_else(|| {
-        if thread.provider == "claudeAgent" {
-            icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
-        } else {
-            icon(&icons::AGENT, 12.0).color(look.muted)
-        }
-    })
-}
-
 /// The two lines of a row in a project folder, as the row layout has them.
 fn folder_lines(
     look: &Look,
@@ -1218,7 +1205,6 @@ fn folder_lines(
     marks: &Marks,
 ) -> (Vec<El>, Vec<El>) {
     let signs = glance_view::marks(look, (server, &thread.id), marks, thread.glance.subagents);
-    let own = agent_sign::of(look, main, &thread.provider, 12.0, look.muted);
     let pieces = Pieces {
         thread,
         environment: &main.environment,
@@ -1232,7 +1218,7 @@ fn folder_lines(
         subagents: signs.subagents,
         pull: signs.pull,
         issues: signs.issues,
-        agent: runs_it(look, thread, own),
+        agent: agent_sign::row_signs(look, main, thread),
         buttons: None,
     };
     row_layout_view::folder_lines(look, layout, marks, pieces)

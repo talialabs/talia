@@ -21,7 +21,34 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("marks-dark", |app| marks(app, true)),
     ("drafts", |app| drafts(app, false)),
     ("drafts-dark", |app| drafts(app, true)),
+    ("two-accounts", |app| two_accounts(app, false)),
+    ("two-accounts-dark", |app| two_accounts(app, true)),
 ];
+
+/// Two accounts of one provider, one of them with a colour, and a thread handed from one agent to
+/// another: what the rows say of which account a thread is on.
+fn two_accounts(app: &mut App, dark: bool) {
+    crate::settings_scenes::limits(app, dark, 46);
+    let Some(main) = app.main_mut() else { return };
+    let mut config = crate::settings_scenes::config(46);
+    let mut work = config["providers"][0].clone();
+    work["instanceId"] = json!("claude_work");
+    work["displayName"] = json!("Claude Work");
+    work["accentColor"] = json!("#7c3aed");
+    if let Some(all) = config["providers"].as_array_mut() {
+        all.push(work);
+    }
+    main.set_config(&config);
+    let mut shell = (*main.view.shell).clone();
+    for row in &mut shell.threads {
+        match row.id.as_str() {
+            "t2" => Arc::make_mut(row).provider = "claude_work".into(),
+            "t3" => Arc::make_mut(row).handed_off_from = ["codex".to_owned()].into(),
+            _ => {}
+        }
+    }
+    main.view.shell = Arc::new(shell);
+}
 
 /// A thread for each word a row can say, under the titles that name them.
 fn threads() -> Vec<Value> {

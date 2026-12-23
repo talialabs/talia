@@ -342,6 +342,16 @@ fn resolve(look: &Look, ink: Ink) -> Color {
     }
 }
 
+/// Black or white, whichever reads better on `fill` (`providerAccentForegroundColor`).
+pub(crate) fn on(fill: Color) -> Color {
+    let light = light(fill);
+    if (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) {
+        Color::srgb(0x00_0000)
+    } else {
+        Color::srgb(0xff_ffff)
+    }
+}
+
 /// How light a colour is, for the contrast of a text on it (WCAG).
 fn light(color: Color) -> f32 {
     let channel = |value: f32| {
