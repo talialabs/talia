@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::act::{Refused, Target};
 use crate::answers::About;
+use crate::bitbucket::waited_for;
 use crate::detail::{nodes, trimmed};
 use crate::list::{Listing, lock};
 
@@ -66,9 +67,7 @@ impl Listing {
 
     pub async fn set_files_viewed(&self, input: &Value) -> Result<(), Value> {
         if let Some((api, repository)) = self.on_bitbucket(input).await {
-            return self
-                .bitbucket_set_files_viewed(api, &repository, input)
-                .await;
+            return waited_for(self.bitbucket_set_files_viewed(api, &repository, input)).await;
         }
         let repository = self.addressed(input).await?;
         let done = match Target::new("setFilesViewed", repository, input) {

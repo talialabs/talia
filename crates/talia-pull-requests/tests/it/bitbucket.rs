@@ -868,3 +868,71 @@ async fn files_ticked_as_viewed_are_kept_as_upstream_keeps_them() -> anyhow::Res
     }
     Ok(())
 }
+
+/// Without when the reads resume, which each run counts from its own clock.
+fn untimed(said: &Value) -> String {
+    let mut rest = said.to_string();
+    let mut found = String::new();
+    while let Some(at) = rest.find("Retry at ") {
+        let after = at + "Retry at ".len();
+        let end = rest[after..].find("Z.").map_or(after, |end| after + end);
+        found.push_str(&rest[..after]);
+        rest = rest.split_off(end);
+    }
+    found + &rest
+}
+
+#[tokio::test]
+async fn a_rate_limit_pauses_what_upstream_pauses() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    let pages = recorded["pages"].as_array().unwrap();
+    for case in recorded["limited"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let steps = case["steps"].as_array().unwrap();
+        let fake = Fake::start().await?;
+        // The pages too, for what upstream held by then and did not ask.
+        let answered: Vec<Value> = pages[..10].iter().chain(steps).cloned().collect();
+        replay(&fake, api, &answered);
+        let credentialed = case["credentialed"] != false;
+        let listing = listing(&fake, environment(&fake, credentialed))?;
+        for step in steps {
+            let method = step["method"].as_str().unwrap();
+            let input = &step["input"];
+            let said = match method {
+                "preview" => listing.preview(input).await,
+                "diff" => listing.diff(input).await,
+                "list" => listing.list(input).await,
+                "detail" => listing.detail(input).await,
+                "summary" => {
+                    let read = listing.linked_summary(input).await.unwrap();
+                    read.map_err(|error| error.wire())
+                }
+                _ => listing.act(method, input).await.map(|_| Value::Null),
+            };
+            let said = match said {
+                Ok(found) => json!({ "ok": found }),
+                Err(error) => json!({ "error": error }),
+            };
+            let seen = fake.server.take_seen();
+            let theirs = step["asked"].as_array().unwrap();
+            if theirs.is_empty() {
+                assert!(seen.is_empty(), "{name} {method}: {seen:#?}");
+            }
+            let ours = asked_of(seen.iter().map(|one| one.path.as_str()));
+            let theirs = asked_of(theirs.iter().map(|one| path_of(api, one)));
+            assert!(ours.is_subset(&theirs), "{name} {method}: {ours:#?}");
+            // A summary's error is told as the sync tells it, not as a page's.
+            if method == "summary" {
+                assert_eq!(said["error"]["_tag"], step["answer"]["error"]["_tag"]);
+                continue;
+            }
+            assert_eq!(
+                untimed(&comparable(method, said)),
+                untimed(&comparable(method, step["answer"].clone())),
+                "{name} {method}"
+            );
+        }
+    }
+    Ok(())
+}

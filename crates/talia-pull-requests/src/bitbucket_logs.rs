@@ -14,6 +14,7 @@ use regex::Regex;
 use serde_json::{Map, Value, json};
 use url::Url;
 
+use crate::bitbucket::waited_for;
 use crate::bitbucket::{Bitbucket, BitbucketError};
 use crate::bitbucket_page::{
     MAX_PAGES, pages, read_pull, repository_path, statuses_of, trimmed, unavailable,
@@ -91,7 +92,10 @@ fn of_the_check<T>(
             status: 403,
             credentialed: true,
         } => Ok(Err(denied.to_owned())),
-        BitbucketError::Refused { .. } | BitbucketError::Status(429) => Err(error),
+        BitbucketError::Refused { .. }
+        | BitbucketError::Status(429)
+        | BitbucketError::Limited(_)
+        | BitbucketError::Paused(_) => Err(error),
         BitbucketError::Secret(_) => Err(error),
         BitbucketError::Status(404) => Ok(Err(not_found.to_owned())),
         _ => Ok(Err(error.to_string())),
@@ -364,14 +368,14 @@ impl Listing {
     /// another forge.
     pub async fn bitbucket_check_logs(&self, input: &Value) -> Option<Result<Value, Value>> {
         let (api, repository) = self.on_bitbucket(input).await?;
-        Some(check_logs(api, &repository, input).await)
+        Some(waited_for(check_logs(api, &repository, input)).await)
     }
 
     /// `pullRequests.rerunChecks` of a Bitbucket pull request; `None` for one
     /// on another forge.
     pub async fn bitbucket_rerun_checks(&self, input: &Value) -> Option<Result<Value, Value>> {
         let (api, repository) = self.on_bitbucket(input).await?;
-        Some(rerun_checks(api, &repository, input).await)
+        Some(waited_for(rerun_checks(api, &repository, input)).await)
     }
 }
 

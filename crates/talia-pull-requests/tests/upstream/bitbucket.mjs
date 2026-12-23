@@ -274,11 +274,14 @@ const pages = (options) => {
     ),
   );
   return {
-    call: (method, input, options) =>
+    // `waited` for what a person waits for, which the pause does not hold back.
+    call: (method, input, options, waited = false) =>
       runtime.runPromise(
         Effect.gen(function* () {
           const pullRequests = yield* Service.PullRequestService;
-          return yield* outcome(pullRequests[method](input, options));
+          return yield* outcome(pullRequests[method](input, options)).pipe(
+            Effect.provideService(RateLimit.Interactive, waited),
+          );
         }),
       ),
     taken: layers.taken,
@@ -330,6 +333,34 @@ const FAILING = [
   { name: "the preview of one not read", method: "preview", input: at(3) },
   { name: "no access, the preview", method: "preview", input: reference, change: status(403, "/pullrequests/4") },
   { name: "no token, the preview", method: "preview", input: reference, env: {}, change: status(401) },
+];
+
+// After a 429, what is asked and what is not, in one server's memory.
+const after = (suffix, headers) => (url) =>
+  url.pathname.endsWith(suffix) ? { status: 429, body: { type: "error" }, ...(headers ? { headers } : {}) } : undefined;
+const preview = (number) => ({ method: "preview", input: at(number) });
+const LIMITED = [
+  {
+    name: "a pause after a 429",
+    change: after("/pullrequests/3", { "retry-after": "120" }),
+    steps: [
+      preview(3),
+      preview(4),
+      { method: "diff", input: reference },
+      { method: "list", input: { state: "open" } },
+      { method: "summary", input: at(5), options: fresh },
+      { method: "detail", input: reference, waited: true },
+      preview(5),
+      { method: "comment", input: { ...reference, body: "Still here." } },
+    ],
+  },
+  {
+    name: "a list that is refused",
+    change: after("/acme/web/pullrequests", { "retry-after": "120" }),
+    steps: [{ method: "list", input: { state: "open" } }, { method: "list", input: { state: "merged" } }],
+  },
+  { name: "a 429 that named no time", change: after("/pullrequests/3"), steps: [preview(3), preview(4)] },
+  { name: "a 429 without a token", env: {}, change: after("/pullrequests/3", { "retry-after": "120" }), steps: [preview(3), preview(4)] },
 ];
 
 const recorded = [];
@@ -509,6 +540,20 @@ for (const test of WRITES) {
   if (answered.error) delete answered.error.cause;
   writes.push({ ...rest, ...(env ? { credentialed: false } : {}), answer: answered, asked: writer.taken() });
   console.log(test.name, answered.error ? answered.error.detail ?? answered.error.requirement : "ok");
+}
+
+const limited = [];
+for (const { name, env, change, steps } of LIMITED) {
+  const server = pages({ change, ...(env ? { env } : {}) });
+  const done = [];
+  for (const step of steps) {
+    const answered = await server.call(step.method, step.input, step.options, step.waited);
+    if (answered.error) delete answered.error.cause;
+    done.push({ ...step, answer: answered, asked: server.taken() });
+    console.log(name, step.method, answered.error ? (answered.error.detail ?? answered.error.requirement ?? answered.error.reason) : "ok", done.at(-1).asked.length);
+  }
+  await server.dispose();
+  limited.push({ name, ...(env ? { credentialed: false } : {}), steps: done });
 }
 
 // The logs of checks and running their pipelines again, which the agents' tools
@@ -749,4 +794,4 @@ for (const test of CREATION) {
 }
 rmSync(temporary, { recursive: true });
 
-writeExpected("bitbucket", { api: API, body: BODY, pages: recorded, branches, creation, writes, runs, viewed });
+writeExpected("bitbucket", { api: API, body: BODY, pages: recorded, branches, creation, writes, runs, viewed, limited });

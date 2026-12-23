@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use crate::activity::actor;
 use crate::answers::About;
 use crate::bitbucket::Bitbucket;
+use crate::bitbucket::waited_for;
 use crate::bitbucket_page::{read_pull, unavailable};
 use crate::detail::{Observed, ref_key, trimmed};
 use crate::github::{Context, GitHubError, GraphQlRequest};
@@ -67,7 +68,8 @@ impl Listing {
                 return Ok(held);
             }
             let at = self.clock.now_millis();
-            let mut checks = self.bitbucket_checks(api, &repository, number).await?;
+            let read = self.bitbucket_checks(api, &repository, number);
+            let mut checks = waited_for(read).await?;
             checks["observedAt"] = json!(at);
             self.hold_about(key, About::of(&repository, number), checks.clone());
             return Ok(checks);

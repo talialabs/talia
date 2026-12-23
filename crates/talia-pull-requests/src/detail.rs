@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::activity::next_cursor;
 use crate::answers::About;
+use crate::bitbucket::waited_for;
 use crate::github::{Context, GitHubError, GraphQlRequest, Problem, RestRequest, carrying, rows};
 use crate::list::{Listing, Repository, lock};
 use crate::summary::{ReadFailure, Reason};
@@ -481,7 +482,7 @@ impl Listing {
             return Ok(detail);
         }
         if let Some((api, repository)) = self.on_bitbucket(input).await {
-            let detail = self.bitbucket_detail(api, &repository, input).await?;
+            let detail = waited_for(self.bitbucket_detail(api, &repository, input)).await?;
             self.see(key, about, mark, &detail, || ());
             return Ok(detail);
         }
