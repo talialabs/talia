@@ -32,8 +32,18 @@ fn lines(value: &Value) -> Vec<&str> {
 }
 
 pub(crate) fn sh(env: &Env, cwd: &Path, script: &str) -> String {
-    let output = Command::new("sh")
-        .args(["-c", script])
+    // The scripts are a Linux machine's: its `sh` is dash, and its `sed` and
+    // `touch` are GNU's.
+    let (shell, script) = if cfg!(target_os = "macos") {
+        let script = script
+            .replace("sed -i ", "sed -i '' ")
+            .replace("touch -d @1700000000 ", "touch -d 2023-11-14T22:13:20Z ");
+        ("/bin/dash", script)
+    } else {
+        ("sh", script.to_owned())
+    };
+    let output = Command::new(shell)
+        .args(["-c", &script])
         .current_dir(cwd)
         .env_clear()
         .envs(env)
