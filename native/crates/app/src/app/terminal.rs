@@ -18,6 +18,8 @@ use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 use super::Main;
 use super::right::Surface;
 
+pub mod select;
+
 /// A terminal's id is its own only within its thread.
 type Id = (String, String);
 
@@ -70,6 +72,10 @@ pub struct State {
     cell: Option<f32>,
     /// The room a drawn terminal has for its letters, and how high a line is.
     areas: HashMap<Id, (f32, f32, f32)>,
+    finds: HashMap<Id, select::Find>,
+    menu: Option<select::Menu>,
+    /// What "Add to chat" made, by its id: sent with the message that names it.
+    records: HashMap<String, Value>,
 }
 
 impl State {
@@ -89,6 +95,8 @@ pub enum Pressed {
     Copy(String),
     /// Read the clipboard and give it to [`Main::terminal_paste`].
     Paste,
+    /// Open the search and give it the keyboard.
+    Find,
 }
 
 impl Term {
@@ -594,6 +602,8 @@ impl Main {
             match (&event.key, letter) {
                 (_, Some('c')) if term.vt.selected().is_some() => return copy(term),
                 (_, Some('v')) => return Pressed::Paste,
+                // ⌘F; with Control it stays the shell's.
+                (_, Some('f')) if held.logo && !held.shift => return Pressed::Find,
                 (_, Some('k')) => "\x0c",
                 (Key::Backspace, _) => "\x15",
                 (Key::Left, _) if !term.vt.full_screen() => "\x01",
@@ -605,6 +615,7 @@ impl Main {
             return match letter {
                 Some('c') => copy(term),
                 Some('v') => Pressed::Paste,
+                Some('f') if !cfg!(target_os = "macos") => Pressed::Find,
                 _ => Pressed::No,
             };
         } else if held.shift && !held.ctrl && event.key == Key::Insert {
@@ -869,6 +880,10 @@ impl Main {
             self.terminal.closing = None;
         }
         self.terminal.areas.remove(&id);
+        self.terminal.finds.remove(&id);
+        if self.terminal.menu.as_ref().is_some_and(|menu| menu.id == id) {
+            self.terminal.menu = None;
+        }
         // A terminal opened later under this id is another one.
         self.terminal.to_run.remove(&id);
         self.terminal.unrun.remove(&id);

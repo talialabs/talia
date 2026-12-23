@@ -39,6 +39,8 @@ pub struct Unsent {
     pub asked: Option<Message>,
     /// Messages on their way, which the server has not taken yet.
     pub sending: Vec<Message>,
+    /// The records of what any of these words have a link to.
+    pub records: Vec<Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -327,6 +329,9 @@ impl Shelf {
             }
             value.insert("sending".into(), sending.into());
         }
+        if !draft.records.is_empty() {
+            value.insert("records".into(), draft.records.clone().into());
+        }
         Ok(value.into())
     }
 
@@ -395,6 +400,7 @@ impl Shelf {
             },
             asked,
             sending: sending.map(|one| self.read_message(one)).collect(),
+            records: value["records"].as_array().cloned().unwrap_or_default(),
         })
     }
 

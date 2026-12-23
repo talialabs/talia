@@ -219,6 +219,13 @@ impl Main {
         for (thread, outgoing) in &self.unsent.sending {
             of(&mut all, thread).sending.push(message(outgoing));
         }
+        for one in all.values_mut() {
+            let messages = std::iter::once(&one.written)
+                .chain(&one.asked)
+                .chain(&one.sending);
+            let words: Vec<&str> = messages.map(|message| message.text.as_str()).collect();
+            one.records = self.context_records(&words.join("\n"));
+        }
         for one in &self.unsent.waiting {
             all.insert(one.thread.clone(), one.clone());
         }
@@ -228,6 +235,7 @@ impl Main {
     /// Puts into the window what was read for a thread.
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
+        self.keep_records(one.records);
         if !one.sending.is_empty() {
             self.notice = Some(format!("Not sent. {CLOSED}"));
         }

@@ -466,6 +466,7 @@ impl Main {
             access: access.to_owned(),
             workspace,
             files: Vec::new(),
+            records: self.context_records(&self.draft_words()),
         };
         let pictures = self.field.take(&id);
         let launch = Launch {

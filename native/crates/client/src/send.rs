@@ -70,6 +70,8 @@ pub struct Outgoing {
     pub access: Option<&'static str>,
     /// The thread is in plan mode, which the web app leaves with its next message.
     pub leave_plan: bool,
+    /// The records of what the words have a link to.
+    pub records: Vec<Value>,
 }
 
 /// A message on its way.
@@ -145,6 +147,9 @@ impl Sending {
             let pictures = payload["attachments"].take();
             payload["attachments"] = files::with(pictures, &self.message.files);
         }
+        if !self.message.records.is_empty() {
+            payload["context"] = context(&self.message.records);
+        }
         if let Some(model) = &self.message.model {
             payload["modelSelection"] = model.clone();
         }
@@ -165,6 +170,12 @@ impl Sending {
         }
         true
     }
+}
+
+/// The records of what a message has a link to, as it carries them.
+#[must_use]
+pub fn context(records: &[Value]) -> Value {
+    json!({"version": 1, "records": records})
 }
 
 pub(crate) fn upload(picture: &Picture) -> Value {
@@ -193,6 +204,7 @@ mod tests {
             model: Some(json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"})),
             access: Some("full-access"),
             leave_plan: true,
+            records: Vec::new(),
         };
         let mut sending = Sending::new("t".into(), message, "command:1".into(), true);
 

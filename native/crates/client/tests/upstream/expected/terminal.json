@@ -1,0 +1,1431 @@
+{
+ "records": [
+  {
+   "text": "cargo test",
+   "rows": "cargo test",
+   "row": 0,
+   "name": "Terminal 1",
+   "made": {
+    "link": "[Terminal 1 line 1](t3-context://v1/terminal/terminal_0f9a2b6c-1111-4222-8333-444455556666)",
+    "record": {
+     "version": 1,
+     "contextId": "terminal_0f9a2b6c-1111-4222-8333-444455556666",
+     "kind": "terminal",
+     "label": "Terminal 1 line 1",
+     "terminalId": "term-1",
+     "terminalLabel": "Terminal 1",
+     "lineStart": 1,
+     "lineEnd": 1,
+     "text": "cargo test"
+    }
+   }
+  },
+  {
+   "text": "\n\nerror: x\r\n  at y\n\n",
+   "rows": "\n\nerror: x\n  at y\n\n",
+   "row": 41,
+   "name": "Terminal 2",
+   "made": {
+    "link": "[Terminal 2 lines 44-45](t3-context://v1/terminal/terminal_0f9a2b6c-1111-4222-8333-444455556666)",
+    "record": {
+     "version": 1,
+     "contextId": "terminal_0f9a2b6c-1111-4222-8333-444455556666",
+     "kind": "terminal",
+     "label": "Terminal 2 lines 44-45",
+     "terminalId": "term-1",
+     "terminalLabel": "Terminal 2",
+     "lineStart": 44,
+     "lineEnd": 45,
+     "text": "error: x\n  at y"
+    }
+   }
+  },
+  {
+   "text": "one\n\ntwo",
+   "rows": "one\n\ntwo",
+   "row": 7,
+   "name": "vim",
+   "made": {
+    "link": "[vim lines 8-10](t3-context://v1/terminal/terminal_0f9a2b6c-1111-4222-8333-444455556666)",
+    "record": {
+     "version": 1,
+     "contextId": "terminal_0f9a2b6c-1111-4222-8333-444455556666",
+     "kind": "terminal",
+     "label": "vim lines 8-10",
+     "terminalId": "term-1",
+     "terminalLabel": "vim",
+     "lineStart": 8,
+     "lineEnd": 10,
+     "text": "one\n\ntwo"
+    }
+   }
+  },
+  {
+   "text": "\n\n\n",
+   "rows": "\n\n\n",
+   "row": 3,
+   "name": "Terminal 1",
+   "made": null
+  },
+  {
+   "text": "",
+   "rows": "",
+   "row": 0,
+   "name": "Terminal 1",
+   "made": null
+  },
+  {
+   "text": "a long line that wrapped",
+   "rows": "a long line \nthat wrapped",
+   "row": 9,
+   "name": "node [dev] \\ server",
+   "made": {
+    "link": "[node dev server lines 10-11](t3-context://v1/terminal/terminal_0f9a2b6c-1111-4222-8333-444455556666)",
+    "record": {
+     "version": 1,
+     "contextId": "terminal_0f9a2b6c-1111-4222-8333-444455556666",
+     "kind": "terminal",
+     "label": "node dev server lines 10-11",
+     "terminalId": "term-1",
+     "terminalLabel": "node [dev] \\ server",
+     "lineStart": 10,
+     "lineEnd": 11,
+     "text": "a long line that wrapped"
+    }
+   }
+  },
+  {
+   "text": "  indented",
+   "rows": "  indented",
+   "row": 0,
+   "name": "  ",
+   "made": {
+    "link": "[line 1](t3-context://v1/terminal/terminal_0f9a2b6c-1111-4222-8333-444455556666)",
+    "record": {
+     "version": 1,
+     "contextId": "terminal_0f9a2b6c-1111-4222-8333-444455556666",
+     "kind": "terminal",
+     "label": "line 1",
+     "terminalId": "term-1",
+     "terminalLabel": "  ",
+     "lineStart": 1,
+     "lineEnd": 1,
+     "text": "  indented"
+    }
+   }
+  },
+  {
+   "text": "x",
+   "rows": "x",
+   "row": 0,
+   "name": "線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀",
+   "made": {
+    "link": "[線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性](t3-context://v1/terminal/terminal_0f9a2b6c-1111-4222-8333-444455556666)",
+    "record": {
+     "version": 1,
+     "contextId": "terminal_0f9a2b6c-1111-4222-8333-444455556666",
+     "kind": "terminal",
+     "label": "線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性",
+     "terminalId": "term-1",
+     "terminalLabel": "線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀 線性 😀",
+     "lineStart": 1,
+     "lineEnd": 1,
+     "text": "x"
+    }
+   }
+  },
+  {
+   "text": {
+    "runs": [
+     [
+      "y",
+      64010
+     ]
+    ]
+   },
+   "rows": {
+    "runs": [
+     [
+      "y",
+      64010
+     ]
+    ]
+   },
+   "row": 0,
+   "name": "Terminal 1",
+   "made": {
+    "link": "[Terminal 1 line 1](t3-context://v1/terminal/terminal_0f9a2b6c-1111-4222-8333-444455556666)",
+    "record": {
+     "version": 1,
+     "contextId": "terminal_0f9a2b6c-1111-4222-8333-444455556666",
+     "kind": "terminal",
+     "label": "Terminal 1 line 1",
+     "terminalId": "term-1",
+     "terminalLabel": "Terminal 1",
+     "lineStart": 1,
+     "lineEnd": 1,
+     "text": {
+      "runs": [
+       [
+        "y",
+        63986
+       ],
+       [
+        "\n",
+        1
+       ],
+       [
+        "…",
+        1
+       ],
+       [
+        " ",
+        1
+       ],
+       [
+        "t",
+        1
+       ],
+       [
+        "r",
+        1
+       ],
+       [
+        "u",
+        1
+       ],
+       [
+        "n",
+        1
+       ],
+       [
+        "c",
+        1
+       ],
+       [
+        "a",
+        1
+       ],
+       [
+        "t",
+        1
+       ],
+       [
+        "e",
+        1
+       ],
+       [
+        "d",
+        1
+       ],
+       [
+        " ",
+        1
+       ],
+       [
+        "…",
+        1
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "text": {
+    "runs": [
+     [
+      "y",
+      63983
+     ],
+     [
+      "😀",
+      1
+     ],
+     [
+      "z",
+      100
+     ]
+    ]
+   },
+   "rows": "y",
+   "row": 0,
+   "name": "Terminal 1",
+   "made": {
+    "link": "[Terminal 1 line 1](t3-context://v1/terminal/terminal_0f9a2b6c-1111-4222-8333-444455556666)",
+    "record": {
+     "version": 1,
+     "contextId": "terminal_0f9a2b6c-1111-4222-8333-444455556666",
+     "kind": "terminal",
+     "label": "Terminal 1 line 1",
+     "terminalId": "term-1",
+     "terminalLabel": "Terminal 1",
+     "lineStart": 1,
+     "lineEnd": 1,
+     "text": {
+      "runs": [
+       [
+        "y",
+        63983
+       ],
+       [
+        "😀",
+        1
+       ],
+       [
+        "z",
+        1
+       ],
+       [
+        "\n",
+        1
+       ],
+       [
+        "…",
+        1
+       ],
+       [
+        " ",
+        1
+       ],
+       [
+        "t",
+        1
+       ],
+       [
+        "r",
+        1
+       ],
+       [
+        "u",
+        1
+       ],
+       [
+        "n",
+        1
+       ],
+       [
+        "c",
+        1
+       ],
+       [
+        "a",
+        1
+       ],
+       [
+        "t",
+        1
+       ],
+       [
+        "e",
+        1
+       ],
+       [
+        "d",
+        1
+       ],
+       [
+        " ",
+        1
+       ],
+       [
+        "…",
+        1
+       ]
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "found": [
+  {
+   "line": "error: Something FAILED here",
+   "query": "failed",
+   "found": [
+    [
+     17,
+     23
+    ]
+   ]
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "FAIL",
+   "found": [
+    [
+     17,
+     21
+    ]
+   ]
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "a b",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "a  b",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": " c",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "c ",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": " ",
+   "found": [
+    [
+     6,
+     7
+    ],
+    [
+     16,
+     17
+    ],
+    [
+     23,
+     24
+    ]
+   ]
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "σοφοσ",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "istanbul",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "\"hello\"",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "'bye'",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "aa",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "lead",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": " lead",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "x y",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "é",
+   "found": []
+  },
+  {
+   "line": "error: Something FAILED here",
+   "query": "(",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "failed",
+   "found": [
+    [
+     2,
+     8
+    ],
+    [
+     9,
+     15
+    ],
+    [
+     16,
+     22
+    ]
+   ]
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "FAIL",
+   "found": [
+    [
+     2,
+     6
+    ],
+    [
+     9,
+     13
+    ],
+    [
+     16,
+     20
+    ]
+   ]
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "a b",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "a  b",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": " c",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "c ",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": " ",
+   "found": [
+    [
+     0,
+     2
+    ],
+    [
+     8,
+     9
+    ],
+    [
+     15,
+     16
+    ],
+    [
+     22,
+     24
+    ]
+   ]
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "σοφοσ",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "istanbul",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "\"hello\"",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "'bye'",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "aa",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "lead",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": " lead",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "x y",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "é",
+   "found": []
+  },
+  {
+   "line": "  Failed failed FAILED  ",
+   "query": "(",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "failed",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "FAIL",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "a b",
+   "found": [
+    [
+     0,
+     4
+    ]
+   ]
+  },
+  {
+   "line": "a  b   c",
+   "query": "a  b",
+   "found": [
+    [
+     0,
+     4
+    ]
+   ]
+  },
+  {
+   "line": "a  b   c",
+   "query": " c",
+   "found": [
+    [
+     4,
+     8
+    ]
+   ]
+  },
+  {
+   "line": "a  b   c",
+   "query": "c ",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": " ",
+   "found": [
+    [
+     1,
+     3
+    ],
+    [
+     4,
+     7
+    ]
+   ]
+  },
+  {
+   "line": "a  b   c",
+   "query": "σοφοσ",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "istanbul",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "\"hello\"",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "'bye'",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "aa",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "lead",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": " lead",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "x y",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "é",
+   "found": []
+  },
+  {
+   "line": "a  b   c",
+   "query": "(",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "failed",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "FAIL",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "a b",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "a  b",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": " c",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "c ",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": " ",
+   "found": [
+    [
+     6,
+     7
+    ],
+    [
+     12,
+     13
+    ],
+    [
+     21,
+     22
+    ]
+   ]
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "σοφοσ",
+   "found": [
+    [
+     7,
+     12
+    ]
+   ]
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "istanbul",
+   "found": [
+    [
+     13,
+     21
+    ]
+   ]
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "\"hello\"",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "'bye'",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "aa",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "lead",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": " lead",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "x y",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "é",
+   "found": []
+  },
+  {
+   "line": "Straße ΣΟΦΟΣ İstanbul kelvin",
+   "query": "(",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "failed",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "FAIL",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "a b",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "a  b",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": " c",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "c ",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": " ",
+   "found": [
+    [
+     3,
+     4
+    ],
+    [
+     11,
+     12
+    ],
+    [
+     15,
+     16
+    ]
+   ]
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "σοφοσ",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "istanbul",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "\"hello\"",
+   "found": [
+    [
+     4,
+     11
+    ]
+   ]
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "'bye'",
+   "found": [
+    [
+     16,
+     21
+    ]
+   ]
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "aa",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "lead",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": " lead",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "x y",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "é",
+   "found": []
+  },
+  {
+   "line": "say “hello” and ‘bye’",
+   "query": "(",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "failed",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "FAIL",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "a b",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "a  b",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": " c",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "c ",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": " ",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "σοφοσ",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "istanbul",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "\"hello\"",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "'bye'",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "aa",
+   "found": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     4
+    ]
+   ]
+  },
+  {
+   "line": "aaaa",
+   "query": "lead",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": " lead",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "x y",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "é",
+   "found": []
+  },
+  {
+   "line": "aaaa",
+   "query": "(",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "failed",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "FAIL",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "a b",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "a  b",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": " c",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "c ",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": " ",
+   "found": [
+    [
+     2,
+     3
+    ],
+    [
+     8,
+     9
+    ],
+    [
+     11,
+     12
+    ]
+   ]
+  },
+  {
+   "line": "no match at all",
+   "query": "σοφοσ",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "istanbul",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "\"hello\"",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "'bye'",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "aa",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "lead",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": " lead",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "x y",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "é",
+   "found": []
+  },
+  {
+   "line": "no match at all",
+   "query": "(",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "failed",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "FAIL",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "a b",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "a  b",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": " c",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "c ",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": " ",
+   "found": [
+    [
+     0,
+     3
+    ]
+   ]
+  },
+  {
+   "line": "   lead",
+   "query": "σοφοσ",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "istanbul",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "\"hello\"",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "'bye'",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "aa",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "lead",
+   "found": [
+    [
+     3,
+     7
+    ]
+   ]
+  },
+  {
+   "line": "   lead",
+   "query": " lead",
+   "found": [
+    [
+     0,
+     7
+    ]
+   ]
+  },
+  {
+   "line": "   lead",
+   "query": "x y",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "é",
+   "found": []
+  },
+  {
+   "line": "   lead",
+   "query": "(",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "failed",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "FAIL",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "a b",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "a  b",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": " c",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "c ",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": " ",
+   "found": [
+    [
+     5,
+     8
+    ]
+   ]
+  },
+  {
+   "line": "trail   ",
+   "query": "σοφοσ",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "istanbul",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "\"hello\"",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "'bye'",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "aa",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "lead",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": " lead",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "x y",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "é",
+   "found": []
+  },
+  {
+   "line": "trail   ",
+   "query": "(",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "failed",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "FAIL",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "a b",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "a  b",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": " c",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "c ",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": " ",
+   "found": [
+    [
+     1,
+     2
+    ]
+   ]
+  },
+  {
+   "line": "x y",
+   "query": "σοφοσ",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "istanbul",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "\"hello\"",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "'bye'",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "aa",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "lead",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": " lead",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "x y",
+   "found": [
+    [
+     0,
+     3
+    ]
+   ]
+  },
+  {
+   "line": "x y",
+   "query": "",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "é",
+   "found": []
+  },
+  {
+   "line": "x y",
+   "query": "(",
+   "found": []
+  }
+ ]
+}

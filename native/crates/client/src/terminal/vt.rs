@@ -11,6 +11,9 @@ use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color as Ansi, CursorShape, NamedColor, Processor, Rgb};
 
+use super::context;
+use super::search::occurrences;
+
 /// Lines kept above the screen, as the web app's terminal keeps them.
 const HISTORY: usize = 5_000;
 
@@ -124,6 +127,13 @@ pub struct Cursor {
     pub col: u16,
     pub row: u16,
     pub shape: Shape,
+}
+
+/// A match of a search: its row, counted from the oldest line kept, and which of the row's it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Match {
+    pub row: usize,
+    pub index: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -370,6 +380,123 @@ impl Vt {
     pub fn selected(&self) -> Option<String> {
         let text = self.term.selection_to_string()?;
         (!text.is_empty()).then_some(text)
+    }
+
+    /// How many lines there are, kept and on the screen.
+    fn lines(&self) -> usize {
+        self.term.grid().history_size() + usize::from(self.size.rows)
+    }
+
+    /// The line of the grid that is `row` lines after the oldest.
+    fn line_of(&self, row: usize) -> Line {
+        let history = i32::try_from(self.term.grid().history_size()).unwrap_or_default();
+        Line(i32::try_from(row).unwrap_or_default() - history)
+    }
+
+    /// The letters of a line from one column to before another, and the column of each.
+    fn letters(&self, line: Line, from: usize, to: usize) -> (String, Vec<u16>) {
+        let mut text = String::new();
+        let mut columns = Vec::new();
+        for column in from..to.min(usize::from(self.size.cols)) {
+            let cell = &self.term.grid()[line][Column(column)];
+            if cell
+                .flags
+                .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+            {
+                continue;
+            }
+            let hidden = cell.flags.contains(Flags::HIDDEN) || cell.c == '\t';
+            let letter = if hidden { ' ' } else { cell.c };
+            for letter in std::iter::once(letter).chain(cell.zerowidth().into_iter().flatten().copied())
+            {
+                text.push(letter);
+                columns.push(u16::try_from(column).unwrap_or_default());
+            }
+        }
+        (text, columns)
+    }
+
+    /// Where `query` stands, in all the lines kept, oldest first. A match does not go over a wrap.
+    #[must_use]
+    pub fn find(&self, query: &str) -> Vec<Match> {
+        let mut found = Vec::new();
+        for row in 0..self.lines() {
+            let (text, _) = self.letters(self.line_of(row), 0, usize::from(self.size.cols));
+            let count = occurrences(&text, query).len();
+            found.extend((0..count).map(|index| Match { row, index }));
+        }
+        found
+    }
+
+    /// Brings a match into sight and selects it.
+    pub fn reveal(&mut self, found: Match, query: &str) {
+        if found.row >= self.lines() {
+            return;
+        }
+        let history = self.term.grid().history_size();
+        let offset = self.term.grid().display_offset();
+        let top = history - offset;
+        let rows = usize::from(self.size.rows);
+        if found.row < top || found.row >= top + rows {
+            // In the middle.
+            let wanted = history.saturating_sub(found.row.saturating_sub(rows / 2));
+            let wanted = i32::try_from(wanted).unwrap_or_default();
+            let offset = i32::try_from(offset).unwrap_or_default();
+            self.scroll(wanted - offset);
+        }
+        let line = self.line_of(found.row);
+        let (text, columns) = self.letters(line, 0, usize::from(self.size.cols));
+        let matches = occurrences(&text, query);
+        let Some(&(from, to)) = matches.get(found.index).or(matches.last()) else {
+            return;
+        };
+        let (Some(&start), Some(&end)) = (columns.get(from), columns.get(to - 1)) else {
+            return;
+        };
+        let mut selection = Selection::new(
+            SelectionType::Simple,
+            Point::new(line, Column(usize::from(start))),
+            Side::Left,
+        );
+        selection.update(Point::new(line, Column(usize::from(end))), Side::Right);
+        self.term.selection = Some(selection);
+    }
+
+    /// Selects every line kept.
+    pub fn select_all(&mut self) {
+        let first = Point::new(self.line_of(0), Column(0));
+        let last = Point::new(
+            self.line_of(self.lines() - 1),
+            Column(usize::from(self.size.cols) - 1),
+        );
+        let mut selection = Selection::new(SelectionType::Simple, first, Side::Left);
+        selection.update(last, Side::Right);
+        self.term.selection = Some(selection);
+    }
+
+    /// The selection as "Add to chat" takes it.
+    #[must_use]
+    pub fn selection(&self) -> Option<context::Selection> {
+        let text = self.selected()?;
+        let range = self.term.selection.as_ref()?.to_range(&self.term)?;
+        let history = i32::try_from(self.term.grid().history_size()).unwrap_or_default();
+        let row = usize::try_from(range.start.line.0 + history).unwrap_or_default();
+        let width = usize::from(self.size.cols);
+        let rows: Vec<String> = (range.start.line.0..=range.end.line.0)
+            .map(|line| {
+                let first = range.is_block || line == range.start.line.0;
+                let last = range.is_block || line == range.end.line.0;
+                let from = if first { range.start.column.0 } else { 0 };
+                let to = if last { range.end.column.0 + 1 } else { width };
+                let (text, _) = self.letters(Line(line), from, to);
+                text.trim_end().to_owned()
+            })
+            .collect();
+        Some(context::Selection {
+            text,
+            row,
+            rows: rows.join("\n"),
+        })
     }
 
     #[must_use]

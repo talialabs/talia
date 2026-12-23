@@ -82,6 +82,7 @@ impl Main {
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {
+            records: self.context_records(&text),
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
             queue,
