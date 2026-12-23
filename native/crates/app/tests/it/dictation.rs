@@ -1451,3 +1451,78 @@ fn the_dictionary_is_kept_and_goes_with_a_recording() {
     assert_eq!(sent["speechCustomWords"][0]["term"], "Talia");
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// The patch of the last change of the server's settings, and the number of the call.
+fn changed(runtime: &Runtime<App>) -> (u64, serde_json::Value) {
+    let last = { actions(runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } if call.method == "server.updateSettings" => {
+            Some((*number, call.payload["patch"].clone()))
+        }
+        _ => None,
+    });
+    last.expect("a change of the settings")
+}
+
+#[test]
+fn the_shared_words_are_the_servers_and_a_project_keeps_its_own() {
+    let folder = std::env::temp_dir().join(format!("talia-shared-words-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.update(|_, tx| tx.scroll_center(key.to_owned()));
+        settle(runtime);
+        click(runtime, key);
+    };
+    let typed = |runtime: &mut Runtime<App>, words: &str| {
+        for letter in words.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    };
+    let word = |term: &str| json!({ "term": term, "aliases": [] });
+
+    press(&mut runtime, "voice-shared-word");
+    typed(&mut runtime, "Talia, Rune");
+    assert_eq!(
+        changed(&runtime).1["speechProjectCustomWords"],
+        json!([word("Talia"), word("Rune")])
+    );
+    // The next change builds on it before the server has answered.
+    press(&mut runtime, "shared-remove-word:Rune");
+    assert_eq!(
+        changed(&runtime).1["speechProjectCustomWords"],
+        json!([word("Talia")])
+    );
+    // The device's own are untouched.
+    assert!(Store::new(folder.clone()).voice_device().words.is_empty());
+
+    // A project starts from the server's list and keeps its own.
+    let project = main_of(&runtime).view.shell.projects[0].id.clone();
+    let scoped = project.clone();
+    runtime.update(move |app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .set_settings_scope(Some(scoped));
+    });
+    settle(&mut runtime);
+    assert!(
+        runtime
+            .find("Saved on this device. Select All projects to change it.")
+            .is_some()
+    );
+    press(&mut runtime, "voice-shared-word");
+    typed(&mut runtime, "Nix");
+    let entry = changed(&runtime).1["projectSettingsOverrides"][&project].clone();
+    assert_eq!(
+        entry["speechProjectCustomWords"],
+        json!([word("Talia"), word("Nix")])
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}

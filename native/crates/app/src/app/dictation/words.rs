@@ -4,7 +4,7 @@
 use rune::TextEdit;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::vocabulary::{Word, added, aliased};
-use talia_native_client::settings;
+use talia_native_client::{preferences, settings};
 
 use crate::app::{App, Main};
 
@@ -78,9 +78,13 @@ impl Main {
         if book == Book::Device {
             return self.voice_device().words.clone();
         }
-        // A change of the server's own list counts before the server has answered.
-        let held = self.dictation.shared_held.as_ref();
-        if let Some((_, words)) = held.filter(|_| self.settings_scope().is_none()) {
+        // A change of the server's own list counts before the server has answered, also for a
+        // project that has none of its own.
+        let settings = self.held_settings();
+        let own = self
+            .settings_scope()
+            .is_some_and(|project| preferences::overridden(&settings, project, SHARED));
+        if let Some((_, words)) = self.dictation.shared_held.as_ref().filter(|_| !own) {
             return words.clone();
         }
         let value = self.value_of(SHARED).unwrap_or_default();
