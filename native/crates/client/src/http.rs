@@ -550,7 +550,7 @@ mod tests {
         assert_eq!(got, b"video/mp4");
         let asked = told.recv().unwrap();
         assert!(asked.contains("\nrange: bytes=0-0"), "{asked}");
-        assert!(!asked.contains("authorization"), "{asked}");
+        assert!(!asked.contains("\nauthorization:"), "{asked}");
         let (address, told) = heard("HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n");
         let got = foreign_media(&address, &trust, false).await.unwrap_err();
         assert!(
