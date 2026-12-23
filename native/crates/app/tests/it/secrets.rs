@@ -123,6 +123,22 @@ fn what_is_typed_goes_into_one_request_and_a_lost_answer_is_no_refusal() {
     // What was typed is still there to send again.
     press(&mut runtime, "Save securely");
     assert_eq!(sent(&runtime).len(), 2);
+    // The server refuses with a reason and no sentence.
+    for (reason, said) in [
+        (
+            "already_answered",
+            "This secret request was already answered.",
+        ),
+        ("newer_than_this_app", "Could not answer the request."),
+    ] {
+        let number = sent(&runtime).last().expect("a request").0;
+        let text = json!({"_tag": "SecretRequestError", "reason": reason}).to_string();
+        let tag = "SecretRequestError".to_owned();
+        heard(&mut runtime, number, Err(Refusal { tag, text }));
+        assert!(on_screen(&runtime, said), "{reason}");
+        assert!(!on_screen(&runtime, reason), "{reason} as it came");
+        press(&mut runtime, "Save securely");
+    }
 }
 
 #[test]

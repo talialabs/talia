@@ -78,3 +78,16 @@ fn a_fork_cannot_answer_and_an_unknown_status_is_no_card() {
     assert_eq!(read(&mut later, true), None);
     assert_eq!(read(&mut item(), true).expect("a request").prefix(), None);
 }
+
+#[test]
+fn a_reason_of_the_server_is_told_in_a_sentence() {
+    let refused = |fields: Value| failure(&fields.to_string());
+    assert_eq!(
+        refused(json!({"_tag": "SecretRequestError", "reason": "agent_stopped"})).as_deref(),
+        Some("The agent that asked has stopped, so this secret can't be used.")
+    );
+    let named = json!({"reason": "reference_unreadable", "provider": "1Password"});
+    assert!(refused(named).is_some_and(|said| said.contains("\"1Password\". Unlock it")));
+    assert_eq!(refused(json!({"reason": "newer"})), None);
+    assert_eq!(failure("not JSON"), None);
+}

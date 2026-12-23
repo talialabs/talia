@@ -107,16 +107,17 @@ impl Links {
     }
 }
 
-/// Only the server's own words about the request: anything else could repeat what was sent.
+/// Only the app's own sentence for the server's reason, or the server's words about the session:
+/// anything else could repeat what was sent.
 fn told(refusal: Refusal) -> String {
-    let own = matches!(
-        refusal.tag.as_str(),
-        "PeerLinkRequestError" | "EnvironmentAuthorizationError" | "PeerPairingCodeError"
-    );
-    match own && !refusal.text.trim().is_empty() {
-        true => commits::refusal_words(&refusal),
-        false => UNANSWERED.to_owned(),
-    }
+    let said = match refusal.tag.as_str() {
+        "PeerLinkRequestError" => link::failure(&refusal.text).map(str::to_owned),
+        "EnvironmentAuthorizationError" if !refusal.text.trim().is_empty() => {
+            Some(commits::refusal_words(&refusal))
+        }
+        _ => None,
+    };
+    said.unwrap_or_else(|| UNANSWERED.to_owned())
 }
 
 impl Main {

@@ -77,6 +77,19 @@ fn the_code_goes_into_one_request_and_nowhere_else() {
         1,
         "never sent again by itself"
     );
+    // The server refuses with a reason and no sentence.
+    press(&mut runtime, "Link");
+    let text = json!({"_tag": "PeerLinkRequestError", "reason": "already_answered"});
+    let refused = Refusal {
+        tag: "PeerLinkRequestError".to_owned(),
+        text: text.to_string(),
+    };
+    heard(&mut runtime, METHOD, Err(refused));
+    assert!(on_screen(
+        &runtime,
+        "This link request was already answered."
+    ));
+    assert!(!on_screen(&runtime, "already_answered"));
     press(&mut runtime, "Cancel");
     assert!(!open(&runtime));
     // A new dialog starts empty.

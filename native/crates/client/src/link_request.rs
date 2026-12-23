@@ -31,6 +31,20 @@ pub fn may_answer(session: &Value) -> bool {
     session["authenticated"] == true && held.is_some_and(|all| all.iter().any(|one| one == SCOPE))
 }
 
+/// Why an answer was not taken, in the web app's words (`PEER_LINK_REQUEST_FAILURE_MESSAGES`). The
+/// server sends a reason and no sentence. `None` for a reason this app does not know.
+#[must_use]
+pub fn failure(refusal: &str) -> Option<&'static str> {
+    let error: Value = serde_json::from_str(refusal).ok()?;
+    Some(match error["reason"].as_str()? {
+        "load_failed" => "Could not load the link request.",
+        "not_found" => "This link request no longer exists.",
+        "already_answered" => "This link request was already answered.",
+        "record_failed" => "Could not update the link request.",
+        _ => return None,
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
     Pending,

@@ -62,6 +62,19 @@ impl Form {
     }
 }
 
+/// Only the app's own sentence for the server's reason, or the server's words about the session:
+/// anything else could repeat what was sent.
+fn told(refusal: Refusal) -> String {
+    let said = match refusal.tag.as_str() {
+        "SecretRequestError" => secret::failure(&refusal.text),
+        "EnvironmentAuthorizationError" if !refusal.text.trim().is_empty() => {
+            Some(commits::refusal_words(&refusal))
+        }
+        _ => None,
+    };
+    said.unwrap_or_else(|| UNANSWERED.to_owned())
+}
+
 #[derive(Default)]
 pub struct Secrets {
     forms: HashMap<String, Form>,
@@ -211,18 +224,7 @@ impl Main {
             match answer {
                 // The card goes when the server says so.
                 Ok(_) => form.empty(),
-                // Only the server's own words about the card: anything else could repeat what
-                // was sent.
-                Err(refusal) => {
-                    let told = matches!(
-                        refusal.tag.as_str(),
-                        "SecretRequestError" | "EnvironmentAuthorizationError"
-                    ) && !refusal.text.trim().is_empty();
-                    form.error = Some(match told {
-                        true => commits::refusal_words(&refusal),
-                        false => UNANSWERED.to_owned(),
-                    });
-                }
+                Err(refusal) => form.error = Some(told(refusal)),
             }
         });
     }

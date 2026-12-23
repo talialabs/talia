@@ -11,6 +11,35 @@ use crate::wire::TurnItem;
 /// Answers the card.
 pub const METHOD: &str = "secrets.answerRequest";
 
+/// Why an answer was not taken, in the web app's words (`SECRET_REQUEST_FAILURE_MESSAGES`). The
+/// server sends a reason and no sentence. `None` for a reason this app does not know.
+#[must_use]
+pub fn failure(refusal: &str) -> Option<String> {
+    let error: Value = serde_json::from_str(refusal).ok()?;
+    let said = match error["reason"].as_str()? {
+        "load_failed" => "Could not load the secret request.",
+        "not_found" => "This secret request no longer exists.",
+        "already_answered" => "This secret request was already answered.",
+        "fields_mismatch" => {
+            "This request asks for different values. Update the app and try again."
+        }
+        "agent_stopped" => "The agent that asked has stopped, so this secret can't be used.",
+        "store_failed" => "Could not store the secret.",
+        "reference_unreadable" => match error["provider"].as_str() {
+            Some(provider) => {
+                return Some(format!(
+                    "Could not read the secret from the secret provider \"{provider}\". Unlock it \
+                     and try again, or enter the value."
+                ));
+            }
+            None => "Could not read the secret from the secret provider.",
+        },
+        "record_failed" => "Saved the secret, but could not update the request.",
+        _ => return None,
+    };
+    Some(said.to_owned())
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Request {
     /// The thread that asked, which the answer names.

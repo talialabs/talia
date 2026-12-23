@@ -94,3 +94,14 @@ fn only_a_session_that_manages_access_may_answer() {
         &json!({ "authenticated": false, "scopes": ["access:write"] })
     ));
 }
+
+#[test]
+fn a_reason_of_the_server_is_told_in_a_sentence() {
+    let refused = json!({"_tag": "PeerLinkRequestError", "reason": "not_found"});
+    assert_eq!(
+        failure(&refused.to_string()),
+        Some("This link request no longer exists.")
+    );
+    assert_eq!(failure(r#"{"reason":"newer"}"#), None);
+    assert_eq!(failure("not JSON"), None);
+}
