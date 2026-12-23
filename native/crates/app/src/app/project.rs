@@ -7,7 +7,7 @@ use talia_native_client::places::projects;
 use talia_native_client::places::removal::{Removal, removal};
 use talia_native_client::time::Millis;
 use talia_native_client::wire;
-use talia_native_client::{Action, Call, Follow, NOT_CONNECTED, NOT_REACHED, News};
+use talia_native_client::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News};
 
 use super::Main;
 
@@ -256,10 +256,8 @@ impl Main {
             (Some(thread), _) => self.open_thread(&thread),
             (None, Some(project)) => self.new_thread_in(&project),
             (None, None) => {
-                self.selected = None;
-                self.draft.replace_text(String::new());
-                self.refold();
-                self.act(Action::Open(None));
+                self.new_tab();
+                self.leave_thread();
             }
         }
     }

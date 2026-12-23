@@ -1,9 +1,11 @@
 //! Signing a provider in again: the "Account" card of the settings' providers, the dialog with the
-//! steps, the question before signing out, and the notice over the message field.
+//! steps, the saved ChatGPT accounts, the question before signing out, and the notice over the
+//! message field.
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Select, SelectOption, TextInput};
 use talia_native_client::sign_in::{self, Account, Auth, Step, Subject};
+use talia_native_client::usage;
 
 use crate::app::settings::Page;
 use crate::app::{App, Main, Screen};
@@ -65,6 +67,9 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
         subject: &subject,
         auth: main.auth(id),
     };
+    if account.auth.is_some_and(Auth::has_chatgpt_accounts) {
+        return Some(chatgpt(look, main, &account));
+    }
     let off = main.sign_in_stopped();
     let mut buttons = Vec::new();
     let docs = subject
@@ -74,23 +79,7 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
     if let Some(docs) = docs {
         buttons.push(open_button("account-docs", "Open docs", look, docs, false));
     } else if account.active() && account.auth.is_some_and(|auth| auth.flow.is_some()) {
-        let instance = id.to_owned();
-        buttons.push(button(
-            look,
-            "account-continue",
-            "Continue sign-in",
-            ButtonVariant::Neutral,
-            off,
-            move |main| main.open_sign_in(&instance, true),
-        ));
-        buttons.push(button(
-            look,
-            "account-cancel",
-            "Cancel",
-            ButtonVariant::Ghost,
-            off,
-            |main| main.cancel_sign_in(false),
-        ));
+        buttons.extend(under_way(look, id, off));
     } else if account.offers_sign_in() {
         let instance = id.to_owned();
         buttons.push(button(
@@ -113,30 +102,266 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
             move |main| main.ask_sign_out(&instance),
         ));
     }
-    let problem = main
-        .sign_in_dialog()
-        .is_none()
+    let line = (!account.active() && account.signed_in())
+        .then(|| signed_in_as(look, main, id, "account-email", ""))
+        .flatten()
+        .unwrap_or_else(|| words(look, account.description(&main.environment)));
+    Some(card(look, main, "Account", line, buttons, false))
+}
+
+/// The card: its title and the line under it, the buttons, and what went wrong. Buttons with long
+/// words stand `below`, where they leave the title its room.
+fn card(look: &Look, main: &Main, title: &str, line: El, buttons: Vec<El>, below: bool) -> El {
+    let problem = (main.sign_in_dialog().is_none() && main.account_picker().is_none())
         .then(|| main.sign_in_problem())
         .flatten();
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(strong(look, title))
+        .child(line);
+    let top = row().gap(12.0).items_center().child(words);
+    let (beside, under) = if below {
+        (Vec::new(), buttons)
+    } else {
+        (buttons, Vec::new())
+    };
+    let under = (!under.is_empty()).then(|| row().key("account-actions").gap(8.0).children(under));
+    framed(look)
+        .key("account")
+        .child(top.children(beside))
+        .children(under)
+        .children(problem.map(|problem| alert(look, problem)))
+}
+
+/// What can be done about an attempt that runs.
+fn under_way(look: &Look, id: &str, off: bool) -> [El; 2] {
+    let instance = id.to_owned();
+    [
+        button(
+            look,
+            "account-continue",
+            "Continue sign-in",
+            ButtonVariant::Neutral,
+            off,
+            move |main| main.open_sign_in(&instance, true),
+        ),
+        button(
+            look,
+            "account-cancel",
+            "Cancel",
+            ButtonVariant::Ghost,
+            off,
+            |main| main.cancel_sign_in(false),
+        ),
+    ]
+}
+
+/// "Signed in as …", the address hidden until it is pressed; none where the server says none.
+fn signed_in_as(look: &Look, main: &Main, id: &str, key: &str, end: &str) -> Option<El> {
+    let email = usage::login_email(main.server_config().value(), id)?;
+    let shown = main.usage.email_shown(id);
+    let said = if shown { email } else { "••••••" };
+    let help = if shown {
+        "Click to hide email"
+    } else {
+        "Click to reveal email"
+    };
+    let instance = id.to_owned();
     Some(
-        framed(look)
-            .key("account")
-            .child(
-                row()
-                    .gap(12.0)
-                    .items_center()
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .gap(2.0)
-                            .child(strong(look, "Account"))
-                            .child(words(look, account.description(&main.environment))),
-                    )
-                    .children(buttons),
-            )
-            .children(problem.map(|problem| alert(look, problem))),
+        row()
+            .key(key.to_owned())
+            .role("button")
+            .focusable(true)
+            .label("Toggle account email visibility")
+            .help(help)
+            .child(words(look, format!("Signed in as {said}{end}")))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_login_email(&instance);
+                }
+            }),
     )
+}
+
+/// The card of a Codex the server runs itself: which ChatGPT account it uses, and changing it.
+fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
+    let subject = account.subject;
+    let id = subject.instance.as_str();
+    let off = main.sign_in_stopped();
+    // The server cannot run what is off or not there.
+    let unready = off || !subject.enabled || !subject.installed;
+    let press = |key: &str, label: &str, variant, off, then: fn(&mut Main, &str)| {
+        let instance = id.to_owned();
+        button(look, key, label, variant, off, move |main| {
+            then(main, &instance);
+        })
+    };
+    let mut buttons = Vec::new();
+    if account.active() {
+        buttons.extend(under_way(look, id, off));
+    } else if account.signed_in() {
+        buttons.push(press(
+            "account-change",
+            "Change account",
+            ButtonVariant::Neutral,
+            unready,
+            Main::open_account_picker,
+        ));
+        buttons.push(press(
+            "account-sign-out",
+            "Disconnect",
+            ButtonVariant::Ghost,
+            unready,
+            Main::ask_sign_out,
+        ));
+    } else if account
+        .auth
+        .is_some_and(|auth| auth.saved_accounts().next().is_some())
+    {
+        buttons.push(press(
+            "account-reconnect",
+            "Reconnect account",
+            ButtonVariant::Neutral,
+            unready,
+            Main::open_account_picker,
+        ));
+        buttons.push(press(
+            "account-other",
+            "Use a different account",
+            ButtonVariant::Ghost,
+            unready,
+            |main, id| main.sign_in_with(id, sign_in::OTHER_ACCOUNT),
+        ));
+    } else {
+        buttons.push(press(
+            "account-sign-in",
+            "Continue with ChatGPT",
+            ButtonVariant::Neutral,
+            unready,
+            |main, id| main.sign_in_with(id, sign_in::CHATGPT),
+        ));
+    }
+    let line = match account.chatgpt_description(main.sign_in_method()) {
+        Some(line) => words(look, line),
+        None => signed_in_as(look, main, id, "account-email", ".")
+            .unwrap_or_else(|| words(look, "Signed in with ChatGPT.")),
+    };
+    let warning = account
+        .signed_out_locally()
+        .map(|words| alert(look, words).key("account-warning"));
+    card(look, main, "ChatGPT account", line, buttons, true).children(warning)
+}
+
+/// The saved accounts, one to connect.
+fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+    let picker = main.account_picker()?;
+    let auth = main.auth(&picker.instance)?;
+    let chosen = main.picked_account()?;
+    let off = main.sign_in_stopped();
+    let choice = |id: &str, name: &str| {
+        let on = chosen == id;
+        let way = id.to_owned();
+        row()
+            .key(format!("pick-{id}"))
+            .role("radio")
+            .focusable(true)
+            .label(name)
+            .checked(on)
+            .px(12.0)
+            .py(12.0)
+            .gap(12.0)
+            .items_center()
+            .radius(8.0)
+            .border(1.0, if on { look.muted } else { look.line })
+            .child(
+                el().size(14.0, 14.0)
+                    .radius(7.0)
+                    .center()
+                    .border(1.0, look.muted)
+                    .children(on.then(|| el().size(8.0, 8.0).radius(4.0).fill(look.text))),
+            )
+            .child(
+                col().grow(1.0).min_w(0.0).child(
+                    text(name.to_owned())
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .wrap(),
+                ),
+            )
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.pick_account(&way);
+                }
+            })
+    };
+    let saved = auth.saved_accounts().map(|way| choice(&way.id, &way.name));
+    let removable = auth
+        .saved_accounts()
+        .any(|way| way.id == chosen && way.can_remove);
+    // Both buttons keep the account they were drawn for, in their key and in what they do.
+    let remove = removable.then(|| {
+        let way = chosen.clone();
+        button(
+            look,
+            &format!("account-remove-{chosen}"),
+            "Remove connection",
+            ButtonVariant::Ghost,
+            off,
+            move |main| main.remove_account(&way),
+        )
+    });
+    let way = chosen.clone();
+    let connect = button(
+        look,
+        &format!("account-connect-{chosen}"),
+        "Continue with ChatGPT",
+        ButtonVariant::Contrast,
+        off,
+        move |main| main.connect_account(&way),
+    );
+    let content = col()
+        .gap(14.0)
+        .child(
+            col()
+                .gap(4.0)
+                .child(
+                    text("Reconnect ChatGPT")
+                        .role("heading")
+                        .font(TITLE)
+                        .color(look.title),
+                )
+                .child(words(
+                    look,
+                    "On OpenAI, sign in with the account you choose here.",
+                )),
+        )
+        .child(
+            col()
+                .key("account-choices")
+                .role("radiogroup")
+                .label("ChatGPT account to connect")
+                .gap(8.0)
+                .children(saved)
+                .child(choice(sign_in::OTHER_ACCOUNT, "Use a different account")),
+        )
+        .children(main.sign_in_problem().map(|problem| alert(look, problem)))
+        .child(
+            row()
+                .key("account-picker-foot")
+                .gap(8.0)
+                .justify_end()
+                .children(remove)
+                .child(connect),
+        );
+    Some(over_window(
+        look,
+        "account-picker",
+        440.0_f32.min(window.0 - 32.0),
+        Main::close_account_picker,
+        content,
+    ))
 }
 
 /// A button that opens a page in the system's browser.
@@ -367,7 +592,18 @@ fn steps(look: &Look, main: &Main, layer: &mut Vec<El>, account: &Account<'_>) -
                     col()
                         .gap(2.0)
                         .child(strong(look, "Signed in.").role("status"))
-                        .child(words(look, format!("Connected on {}.", main.environment))),
+                        .child(
+                            signed_in_as(
+                                look,
+                                main,
+                                &account.subject.instance,
+                                "sign-in-email",
+                                "",
+                            )
+                            .unwrap_or_else(|| {
+                                words(look, format!("Connected on {}.", main.environment))
+                            }),
+                        ),
                 ),
         );
     }
@@ -540,6 +776,9 @@ pub(crate) fn over_window(
         })
         .child(content);
     col()
+        // By key: a dialog or a list that appears before it would else make it anew, and a press
+        // made at that moment would be lost.
+        .key(format!("{name}-backdrop"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -698,9 +937,11 @@ fn sign_out_question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
     ))
 }
 
-/// What lies over the settings page: the sign-in's dialog or the question before signing out.
+/// What lies over the settings page: the sign-in's dialog, the saved accounts, or the question
+/// before signing out.
 pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
     let mut all = sign_in_dialog(look, main, window);
+    all.extend(account_picker(look, main, window));
     all.extend(sign_out_question(look, main, window));
     all
 }

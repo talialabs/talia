@@ -249,6 +249,70 @@ const random_shell = () => {
 };
 
 const dir = mkdtempSync(join(tmpdir(), "glance-"));
+// expected/pulls.json: which of a thread's pull requests a row names and what its badge says of
+// them all, run from `makeThreadPullRequests`. Every host is github.com, so the registry that
+// knows the hosts has nothing to say.
+async function pulls(dir) {
+  const source = read("packages/source-control-core/src/shared/threadPullRequests.ts")
+    .replace(/^import [\s\S]*?;\n/gm, "");
+  writeFileSync(
+    join(dir, "pulls.ts"),
+    `const canonicalRepositoryPath = (path) => path;
+const visibleThreadPullRequests = (links) => links.filter((l) => l.source !== "stack-dismissed");
+${source}`,
+  );
+  const rules = (await import(join(dir, "pulls.ts"))).makeThreadPullRequests({
+    parseChangeRequestUrl: () => null,
+    canonicalRepositoryKey: (key) => key,
+    findByRepositoryKey: () => undefined,
+  });
+  let seed = 20261223;
+  const next = (n) => {
+    seed = (seed * 48271) % 2147483647;
+    return seed % n;
+  };
+  const day = (n) => `2026-12-${String(10 + n).padStart(2, "0")}T10:00:00Z`;
+  const cases = [];
+  for (let index = 0; index < 300; index += 1) {
+    const links = [];
+    const count = 1 + next(4);
+    for (let number = 1; number <= count; number += 1) {
+      const state = ["open", "open", "closed", "merged"][next(4)];
+      const stack = next(5) === 0 ? { id: "s", layers: [{ number: 2 }, { number: 1 }] } : null;
+      links.push({
+        host: "github.com",
+        repository: next(10) === 0 ? "keeper/other" : "keeper/lamp",
+        number,
+        url: `https://github.com/keeper/lamp/pull/${number}`,
+        source: next(8) === 0 ? "stack-dismissed" : "agent",
+        linkedAt: day(next(12)),
+        stack,
+        snapshot:
+          next(8) === 0
+            ? null
+            : {
+                title: `Number ${number}`,
+                state,
+                isDraft: next(4) === 0,
+                headBranch: `b${next(4)}`,
+                baseBranch: next(2) === 0 ? "main" : `b${next(4)}`,
+                updatedAt: next(3) === 0 ? null : day(next(12)),
+                mergedAt: state === "merged" ? day(next(12)) : null,
+                closedAt: state === "closed" ? day(next(12)) : null,
+              },
+      });
+    }
+    cases.push({
+      links,
+      current: rules.resolveThreadCurrentPullRequestLink(links)?.number ?? null,
+      badge: rules.resolveThreadPullRequestBadge(links),
+    });
+  }
+  writeFileSync(new URL("expected/pulls.json", import.meta.url), `${JSON.stringify({ cases })}\n`);
+  console.log(`${cases.length} cases of pull requests`);
+}
+
+
 try {
   writeFileSync(join(dir, "upstream.ts"), program);
   const upstream = await import(join(dir, "upstream.ts"));
@@ -277,6 +341,7 @@ try {
     `${JSON.stringify({ now: NOW, cases })}\n`,
   );
   console.log(`${cases.length} cases`);
+  await pulls(dir);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

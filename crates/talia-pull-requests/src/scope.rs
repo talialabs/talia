@@ -97,6 +97,14 @@ impl Listing {
                 }
             }
         }
+        // Nothing seen of these repositories is shown again, except of what
+        // has merged.
+        lock(&self.seen).retain(|_, (about, detail)| {
+            let touched = checkouts.iter().any(|one| {
+                projects.contains(&one.project_id) && same(one, &about.host, &about.repository)
+            });
+            !touched || detail["state"] == "merged"
+        });
         let mut scope = Map::new();
         scope.insert("projectId".to_owned(), json!(project));
         scope.insert("projectIds".to_owned(), json!(projects));
@@ -109,6 +117,7 @@ impl Listing {
 
     /// Forgets every answer about one pull request; listings stay.
     pub(crate) fn forget_reads(&self) {
+        lock(&self.marks).forgot_all();
         lock(&self.cache).retain(|key, _| key.starts_with("list "));
     }
 }

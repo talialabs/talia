@@ -63,6 +63,10 @@ does a method the contract does not have, or has as the other kind.
   reading, as a paused video does, and so may one that reads a signed address or
   speech as it comes from a file or a provider (`BodyDeadline::allow_pauses_for`). hyper keeps at most 64 KiB each way of a
   connection; a longer head gets a 431 (Node: over 16 KiB).
+- **A guest's connection** (`BodyDeadline::vouch_for_guest`) takes none of the
+  strangers' places: whoever let the guest in counts it, by a pass the connection
+  holds until its next request or its end. It may not stop reading, like a
+  stranger's, and is closed when the pass is cancelled, whether anybody reads or not.
 - **What strangers can still do**: hold all of their 896 places for as long as they
   go on, by reading 64 KB a minute, or by asking for something small every 100 s,
   which is as cheap; a limit on the speed of reading would not change it. Until they
@@ -110,6 +114,28 @@ does a method the contract does not have, or has as the other kind.
   by `TALIA_LOGIN_PATH_READ` so it asks once. A shell that says nothing in 5 s
   is asked once more for 20 s. Not compared with upstream by a run, and macOS
   (`launchctl`) is not tried.
+- **`PATH` read again** (`path_reread.rs`, upstream's
+  `refreshPathFromLoginShell`): a provider refresh and source control discovery
+  ask the user's own shell once more (`PATH` and `FNM_MULTISHELL_PATH`, 5 s),
+  each keeping its answer for 10 s; calls at once share one shell. A shell that
+  fails, is late or names no `PATH` changes nothing. Compared with upstream's
+  function on `tests/login_path/cases.json` (`record.sh`).
+  - *How.* Every part of the server took its copy of the environment at the
+    start and the program cannot change its own, so `PATH` is taken up with 32
+    names that lead nowhere, `<state>/talia-login-path/<pid>/0`-`31`, and a
+    folder found later is linked at one. Nothing that looks a program up or
+    starts one had to change. The first 16 are ahead of all folders, the rest
+    after those the shell named at the start. A state directory with `:` in its
+    path gets none.
+  - *Unlike upstream.* Folders that were there at the start keep their order, and
+    a new one the profile puts between two of them comes after the shell's; the
+    start's own fnm folder stays, behind the new one. At most 16 new folders a
+    side. Relative entries are not taken. A program found there is reported by
+    the path through the link. Programs already running find the new folders
+    too, installed agents included.
+  - *Keeps the start's value:* `__MISE_DIFF`, `FNM_MULTISHELL_PATH`,
+    `JAVA_HOME` and `T3CODE_FEATURE_FLAGS` (the variables of a running program
+    stay). macOS is not tried.
 
 ## A packaged server
 
@@ -202,12 +228,48 @@ beside it.
 - The automatic port is tried only on the address to listen on, not on the other
   loopback family.
 - `server-runtime.json` has no `serverVersion` and no `managedPolicy`.
+- `--log-websocket-events` logs what upstream's logger does (despite the name: each HTTP
+  request, by method, path and status). Left out, by route as upstream does: a
+  webhook's token and all of a signed address (assets, uploads); besides those,
+  any part of a path over 48 characters.
+
+- **`--dev-url`** (`VITE_DEV_SERVER_URL`): browsers that ask under a loopback name
+  are sent to the development server, others get the files (503 with a page that
+  reloads until there are any); its pages and `T3CODE_DEV_ALLOWED_ORIGINS` may
+  send their cookie (CORS with credentials, `talia-web/src/dev.rs`); data goes to
+  `<base>/dev` unless `--base-dir` is named; the cookie, the 24 h pairing code,
+  `server-runtime.json`, the ChatGPT return address and the logger follow
+  upstream. Upstream's config has no `devUrl` field that the app reads.
+  Only `http` and `https` are taken: the origin of anything else is `null`, which
+  any sandboxed page can claim.
+  Not built: with the data in `<base>/dev`, `talia pair`, `talia browser` and the
+  other commands do not find the server (they look in `userdata`), so its
+  terminals get no `BROWSER` of talia's; upstream's replay agent for UI checks.
+- **`--mode desktop` and `--bootstrap-fd`**: for a desktop app that starts the
+  server. talia ships no such app and upstream's desktop app starts its own
+  bundled server, so this is for a wrapper of talia that does the same.
+  `bootstrap.rs` reads one line (1 s), `talia-auth/src/desktop.rs` checks the
+  credential (a derived one in three windows of 12 h, or the one handed over for
+  24 h) and answers `/.well-known/t3/desktop-readiness`; a token exchange ends the
+  app's earlier bearer sessions; the server stops when its parent is gone.
+  Differences: an empty secret lets nobody in; in `--mode web` the line's secrets
+  are ignored; the descriptor's channels for telemetry, the preview browser, app
+  updates, the resource monitor and OTLP are not read; the config does not say
+  `serverSelfUpdate: desktop-managed` (talia has no self-update). Descriptors 1
+  and 2 are refused.
+  The descriptor is closed once taken (0 becomes `/dev/null`), so no program the
+  server starts has it. A socket, which Node and Electron make for a `stdio`
+  pipe, is taken with `pidfd_getfd` (Linux; some container filters refuse that
+  call). The line is read before the login shell runs; when the program then
+  runs again for its `PATH`, the line goes with it on standard input, and so
+  does the first parent's id. The login shell's `PATH` is taken up even if the
+  line says it is prepared. macOS: not tried.
+- `T3CODE_DEV_AUTH_TOKEN` is refused: a fixed credential for anyone who knows it.
 
 ## Missing
 
-- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, `--log-websocket-events`:
-  refused by name, and so are their variables. Of upstream's other subcommands, `thread`, `project` and
-  `browser open` are `talia-cli`'s (`talia-cli.md`).
+- Of upstream's other subcommands, `thread`, `project` and `browser open` are
+  `talia-cli`'s (`talia-cli.md`).
 - Capabilities stay unannounced until they work in the app. Announced: threadStop,
   threadSettlement, threadSnooze, threadPinning, threadPinReorder,
   threadActiveReorder, threadAutoSettleOptOut, threadVisitedTracking,

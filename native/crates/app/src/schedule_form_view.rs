@@ -96,6 +96,8 @@ fn footer(look: &Look, editor: &Editor, gone: bool) -> El {
         }
     });
     row()
+        // By key: a problem said above it must not move its buttons.
+        .key("task-form-buttons")
         .gap(8.0)
         .items_center()
         .child(enabled)
@@ -161,6 +163,7 @@ fn input(look: &Look, editor: &Editor, field: Field, label: &str, placeholder: &
 
 fn prompt(look: &Look, editor: &Editor) -> El {
     TextArea::new(editor.field(Field::Prompt))
+        .spellcheck(true)
         .label("Prompt")
         .placeholder("What should the agent do each time this runs?")
         .width(None)

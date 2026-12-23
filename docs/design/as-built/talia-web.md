@@ -42,7 +42,7 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - The document of an MCP app (`mcp_app.rs`, `renderIntent: "mcp-app"`): the theme, cookie and document scripts, and the proof for the frame's host. The scripts and served bytes are upstream's (`tests/upstream/mcp-app.mjs`).
 - `claims`: pending uploads become a thread's own, also for `talia-launch`.
 - The intake: uploads on messages, queued edits and question answers (with the
-  paths written into answers), guest messages' files, `/logout` edits without
+  paths written into answers), `/logout` edits without
   `providers:manage`, and the refusal of a turned-off provider.
 - `prepared-run.retry` starts the preparation again (`RunPreparations`), after
   the folder of a stopped run is free. A Stop calls off a retry that still
@@ -78,6 +78,10 @@ A signed address of the kind `github-media` is answered by `host_media.rs`
 (`sourceControlMediaResponse`): talia asks `talia_kernel::HostMedia` for the
 file and passes its bytes on as they come, so the login never reaches the
 client. An address the host does not claim is refused as before.
+
+With `--dev-url` (`dev.rs`): loopback browsers are sent to the development
+server, the paths it proxies here are 404 when nothing answers them, and CORS
+lets its pages send their cookie.
 
 ## Missing
 

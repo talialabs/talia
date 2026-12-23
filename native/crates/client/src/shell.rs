@@ -1,18 +1,24 @@
 //! The list of threads: upstream's `state/shellReducer.ts`, and the rows of the sidebar.
 
+pub mod across;
 mod asking;
+pub mod order;
 
 pub use self::asking::Asking;
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::alerts::Facts;
 use crate::background::{self, Task};
 use crate::forks::lineage::Kin;
 use crate::glance::Glance;
+use crate::palette::{Opens, Used};
+use crate::thread_pulls::identity;
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
 use crate::turns::banners::{Goal, Limited};
@@ -30,7 +36,8 @@ pub struct ShellView {
     pub sequence: Option<i64>,
     /// The list is the copy on this computer: the server has not sent its own.
     pub copied: bool,
-    /// How many threads have left the list, archived or deleted: the archive has changed then.
+    /// Counts up whenever the archive may have changed: a thread left the list, archived or
+    /// deleted, or the whole list came again.
     pub removals: u64,
 }
 
@@ -146,14 +153,22 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// What it has been used for, for the command palette's order.
+    pub used: Used,
     /// What decides whether it is worth telling (`alerts.rs`).
     pub facts: Facts,
     /// What the row says of it (`glance.rs`).
     pub glance: Glance,
     /// The pull request its card names.
     pub pull: Option<crate::commits::pulls::PullRef>,
+    /// Its linked pull requests, the dismissed ones among them.
+    pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
+    /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
+    pub moved_to: Option<(String, String)>,
+    /// Its move to another machine.
+    pub handoff: Option<Arc<crate::handoff::Handoff>>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
     /// out: then [`crate::background::Work::derive`] says.
     pub background: Option<Arc<[Task]>>,
@@ -179,6 +194,10 @@ pub struct ThreadRow {
     pin_key: Option<String>,
     /// What its section is sorted by, newest first.
     order: Millis,
+    /// Where the user put it among the active ones, as the server has it.
+    active_key: Option<String>,
+    /// What the Active list sorts it by (`order.rs`), smallest first.
+    active_sort: String,
 }
 
 impl ThreadRow {
@@ -215,10 +234,14 @@ impl ThreadRow {
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            used: Used::default(),
             facts: Facts::default(),
             glance: Glance::default(),
             pull: None,
+            pulls: Arc::default(),
+            handoff: None,
             pinned: false,
+            moved_to: None,
             background: None,
             settled: false,
             retitling: false,
@@ -231,6 +254,8 @@ impl ThreadRow {
             unadopted: None,
             pin_key: None,
             order: at,
+            active_key: None,
+            active_sort: order::implied(at),
         }
     }
 
@@ -345,14 +370,35 @@ fn due(row: &ThreadRow, now: Millis) -> bool {
 
 /// Sections in their order; the pinned first, except among the snoozed, which wake in turn.
 fn sort(threads: &mut [Arc<ThreadRow>]) {
-    threads.sort_unstable_by(|a, b| {
-        let place = |row: &ThreadRow| {
-            let pinned = row.pinned && row.section != Section::Snoozed;
-            let pin = row.pin_key.clone().filter(|_| pinned);
-            (row.section, !pinned, pin.is_none(), pin)
-        };
-        (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
-    });
+    threads.sort_unstable_by(|a, b| before(a, b));
+}
+
+/// Which of two rows the list has first, of one server or of two.
+fn before(a: &ThreadRow, b: &ThreadRow) -> Ordering {
+    fn place(row: &ThreadRow) -> (Section, bool, bool, Option<&String>) {
+        let pinned = row.pinned && row.section != Section::Snoozed;
+        let pin = row.pin_key.as_ref().filter(|_| pinned);
+        (row.section, !pinned, pin.is_none(), pin)
+    }
+    // The Active list goes by its keys, every other by a time.
+    fn key(row: &ThreadRow) -> Option<&str> {
+        (row.section == Section::Active && !row.pinned).then_some(&row.active_sort)
+    }
+    place(a)
+        .cmp(&place(b))
+        .then_with(|| match (key(a), key(b)) {
+            (Some(a), Some(b)) => a.cmp(b),
+            _ => b.order.cmp(&a.order),
+        })
+        .then_with(|| a.id.cmp(&b.id))
+}
+
+fn moved_to(thread: &Thread) -> Option<(String, String)> {
+    let handoff = thread
+        .handoff
+        .as_ref()
+        .filter(|it| it.state == "departed")?;
+    Some((handoff.environment_id.clone(), handoff.thread_id.clone()?))
 }
 
 /// The times of a thread as the server writes them, for telling it that they were seen.
@@ -484,19 +530,29 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .or_else(|| crate::time::millis(&thread.updated_at))
         .or(created)
         .unwrap_or_default();
+    let returned = [
+        created,
+        optional(thread.unsettled_at.as_ref()),
+        requested,
+        completed,
+    ]
+    .into_iter()
+    .flatten()
+    .max()
+    .unwrap_or_default();
+    let active_key = thread
+        .active_order_key
+        .clone()
+        .filter(|key| !key.is_empty());
+    let active_sort = order::sort_key(
+        active_key.as_deref(),
+        optional(thread.active_order_at.as_ref()),
+        returned,
+    );
     // `sortInboxThreadsByReturn`, `sortWorkingThreadsBySend` and `sortSettledThreads`.
     let order = match awake {
         _ if pinned => created.unwrap_or_default(),
-        Section::Active => [
-            created,
-            optional(thread.unsettled_at.as_ref()),
-            requested,
-            completed,
-        ]
-        .into_iter()
-        .flatten()
-        .max()
-        .unwrap_or_default(),
+        Section::Active => returned,
         Section::Working => created
             .max(optional(thread.latest_user_authored_message_at.as_ref()).or(requested))
             .unwrap_or_default(),
@@ -507,12 +563,13 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let snooze = held.map(|(until, written)| Snooze {
         until,
         written: written.to_owned(),
-        // One that comes back counts as returned at that moment.
-        awake: (awake, if pinned { order } else { order.max(until) }),
+        // One that wakes is where it was: the web app does not move it up.
+        awake: (awake, order),
     });
     let order = snooze.as_ref().map_or(order, |snooze| -snooze.until);
+    let links: Vec<_> = thread.pull_requests.iter().map(Into::into).collect();
     let pull = crate::commits::pulls::of_thread(
-        &thread.pull_requests,
+        &links,
         thread.linked_pull_request.as_ref(),
         thread.branch_pull_request.as_ref(),
     );
@@ -538,6 +595,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         goal: thread.goal.clone().map(Arc::new),
         limited,
         pull,
+        pulls: Arc::new(thread.pull_requests.clone()),
+        handoff: thread.handoff.clone().map(Arc::new),
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
@@ -579,9 +638,11 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             visited: thread.last_visited_at.clone(),
             completed: thread.latest_run_completed_at.clone(),
         },
+        used: used(thread),
         facts,
         glance,
         pinned,
+        moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")
             .then(|| background::roster(&thread.pending_background_tasks).into()),
         settled: thread.settled_override.as_deref() == Some("settled"),
@@ -598,9 +659,28 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             && !matches!(thread.status.as_str(), "interrupted" | "cancelled"),
         pin_key: thread.pin_order_key.clone().filter(|_| pinned),
         order,
+        active_key,
+        active_sort,
         snooze,
         may_be_snoozed: snooze::may_be_snoozed(thread),
         unadopted: snooze::unadopted(thread),
+    }
+}
+
+fn used(thread: &Thread) -> Used {
+    // A record this client cannot read ranks nothing.
+    let opens = thread.opens.as_ref();
+    let opens = opens.and_then(|one| Opens::deserialize(one).ok());
+    let wrote = optional(thread.latest_user_authored_message_at.as_ref());
+    Used {
+        // Agents write in the user's role too; only what the user wrote counts.
+        activity_at: wrote
+            .or_else(|| crate::time::millis(&thread.created_at))
+            .or_else(|| crate::time::millis(&thread.updated_at)),
+        automated: opens.is_none()
+            && thread.latest_user_message_at.is_some()
+            && thread.latest_user_authored_message_at.is_none(),
+        opens,
     }
 }
 
@@ -645,13 +725,12 @@ impl ShellFold {
     /// Whether the view changed.
     pub fn apply(&mut self, item: ShellItem) -> bool {
         match item {
-            // It only says which repositories the projects are, which nothing shows yet.
+            // It only says which repositories the projects are.
             ShellItem::Snapshot {
-                resolved_roots: Some(_),
-                ..
-            }
-            | ShellItem::Synchronized
-            | ShellItem::Other => false,
+                snapshot,
+                resolved_roots: Some(roots),
+            } => identity::resolve(&mut self.projects, &snapshot.projects, &roots),
+            ShellItem::Synchronized | ShellItem::Other => false,
             ShellItem::Snapshot { snapshot, .. } => {
                 self.restore(snapshot);
                 true
@@ -660,8 +739,12 @@ impl ShellFold {
                 self.is_new(sequence);
                 false
             }
-            ShellItem::ProjectUpdated { sequence, project } => {
+            ShellItem::ProjectUpdated {
+                sequence,
+                mut project,
+            } => {
                 self.is_new(sequence) && {
+                    identity::retain(&self.projects, &mut project);
                     let known = self.projects.iter().position(|old| old.id == project.id);
                     match known {
                         Some(index) => self.projects[index] = Arc::new(project),
@@ -741,10 +824,17 @@ impl ShellFold {
     }
 
     fn restore(&mut self, snapshot: ShellSnapshot) {
+        // A whole list does not say what was archived since the last one.
+        self.removals += 1;
         self.sequence = Some(snapshot.snapshot_sequence);
         self.unread = None;
+        let known = std::mem::take(&mut self.projects);
+        let projects = snapshot.projects.into_iter().map(|mut project| {
+            identity::retain(&known, &mut project);
+            Arc::new(project)
+        });
+        self.projects = projects.collect();
         self.copied = false;
-        self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
         self.threads = snapshot
             .threads
             .into_iter()
@@ -958,14 +1048,14 @@ mod tests {
         assert_eq!(
             listed(&view),
             [
-                one("soon", Section::Active, ThreadState::Woke),
-                one("seen", Section::Active, idle),
                 one("new", Section::Active, idle),
+                one("seen", Section::Active, idle),
+                one("soon", Section::Active, ThreadState::Woke),
                 one("late", snoozed, idle),
             ],
-            "one that woke counts as returned; what was seen says nothing"
+            "one that woke is where it was; what was seen says nothing"
         );
-        assert_eq!(view.threads[0].marks.updated, "2026-12-22T09:00:00.000Z");
+        assert_eq!(view.threads[2].marks.updated, "2026-12-22T09:00:00.000Z");
         assert!(!view.wakes_due(now));
     }
 
@@ -1001,6 +1091,21 @@ mod tests {
         // Answered: the snooze holds again.
         fold.keep(child(serde_json::Value::Null));
         assert_eq!(parent(&fold), (Section::Snoozed, ThreadState::Idle, true));
+    }
+
+    #[test]
+    fn a_whole_list_may_have_changed_the_archive() {
+        let snapshot = || {
+            item(json!({"kind": "snapshot", "snapshot": {
+                "schemaVersion": 1, "snapshotSequence": 4, "archivedThreads": [],
+                "projects": [], "threads": [],
+            }}))
+        };
+        let mut fold = ShellFold::default();
+        fold.apply(snapshot());
+        let before = fold.view().removals;
+        fold.apply(snapshot());
+        assert!(fold.view().removals > before);
     }
 
     #[test]

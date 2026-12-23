@@ -19,8 +19,21 @@ checkout's pull requests and pages that read and change labels.
   guard on every method about one pull request.
 - `dyn RepositoryCloner` for the projects' tracked clones (`clone.rs`): the lookup, git's
   progress lines read as upstream reads them (`tests/upstream/progress.mjs`), LFS downloads
-  watched, HTTPS then SSH, and cancel.
-- Also here: `sourceControl.lookupRepository` and `cloneRepository`, discovery, the pull request
+  watched, the other protocol when one is turned away (`clone_url.rs`, upstream's
+  `cloneUrlForProtocol`, held against `record.sh clone_url`), and cancel.
+- `lookupRepository` on GitHub, GitLab (`glab`), Forgejo and Gitea (`fj`/`gt`), Bitbucket (the
+  token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
+  `forgejo/repository.rs`), held against `record.sh lookup`. As upstream, a missing program or
+  login is answered with its one fixed sentence; only "not found" and a bad name are said.
+  Not held: a repository looked up with an `fj` account that works (upstream asks it over HTTPS
+  only). `gt`'s `ssh_host` is not read, an SSH address of a `gt` server mounted below a path
+  has to name the path, and Git Cafe and Cursor Origin are not looked up. A saved Bitbucket
+  token may name a secret. Not built: discovery does not ask Bitbucket's `/user`, so a token
+  shows as `unknown`; Bitbucket's rate limit is not remembered; lookups are not held to four
+  programs at once.
+- A forge's program (`tool.rs`) leads its own process group, ended whole on timeout or
+  cancel, with its output limited while it is read.
+- Also here: `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
 - `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub or GitLab,
   added as a remote and pushed to, HTTPS tried after a refused SSH key; for another forge it says
@@ -82,9 +95,10 @@ not leave readers with what was held before.
 
 `LinkReader` is the kernel's `LinkSubjects`, upstream's `resolveLink`: of an address out of a message, a pull request or issue of github.com (one `GET repos/o/r/issues/n` under the repository's login) or gitlab.com (`glab api`, the environment's token kept from another host). No other host is asked. `tests/upstream/link-subjects.mjs` records upstream's providers.
 
-## Pictures and films (`media.rs`)
+## Pictures and films (`media.rs`, `media/`)
 
-`gitHubMediaFetch.ts`, behind `talia_kernel::HostMedia`. A login goes only to
+`gitHubMediaFetch.ts` and `gitLabMediaFetch.ts`, behind `talia_kernel::HostMedia`.
+GitHub's login goes only to
 `https` addresses of `github.com` and its `www`, `raw` and `media` hosts, without
 a port; a redirect is followed by hand, at most three times, and each hop is
 decided for itself. A private attachment is asked for through GitHub's markdown
@@ -92,8 +106,30 @@ renderer, a file kept by Git LFS from `media.githubusercontent.com/media/…`. A
 host has ten seconds to connect, five minutes to begin its answer and as long
 between two pieces of it; the whole has no limit. Proof:
 `tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
-compares talia's, the `authorization` header included. **Not tried against
-GitHub itself.**
+compares talia's, the `authorization` header included.
+
+A GitLab upload (`/uploads/<secret>/<name>` below a project) is read through the
+API with the token `glab` stores for its host (`media/glab.rs`), and at its own
+address without one where that fails. The token goes to the upload's origin and
+to no other; only a host `glab` is signed in to, or gitlab.com, is asked at all;
+`glab` runs with the token variables of the environment emptied, and its top
+level token is not taken for a host it does not know: a `glab` that was killed,
+timed out or is not there is no answer, and unlike upstream, one that exits
+non-zero when asked for the top level token proves nothing, so only a host
+`glab` lists gets a token then. Each host is asked about in a task of its own
+(at most four at once), so a cached token waits for nobody and a client that
+leaves does not kill a `glab` that may be refreshing a login. Proof:
+`tests/upstream/media-gitlab.mjs` and `media/gitlab_tests.rs`, the `glab` there
+a script.
+
+Left as upstream has them:
+
+- An escaped `/` in an upload's name reaches the API path, which a proxy that decodes it could resolve elsewhere.
+- Only `image/svg+xml` gets the policy against scripts, not every `+xml` picture type (`talia-web`).
+- The token and the API path are at the origin's root, also for a GitLab in a subfolder.
+- A redirect may lead to any `https` address, private ones too (without the token), and an answer has no size limit.
+
+**Not tried against GitHub or GitLab itself.**
 
 ## Review guides (`guides/`)
 
@@ -111,20 +147,39 @@ and a reviewer candidate's `suggestion` and `requestedAt`. Their questions and a
 from the merged tree, not the pin (`record.sh`, `$TALIA_REDESIGN`). Not copied: the redesign's retry
 of a shared lookup whose first reader gave up.
 
+## Held answers
+
+- Every answer is held under the login that read it, named by the token's fingerprint as
+  upstream's `credentialScope` is: pages, listings, line counts, the viewer, summaries. A routed
+  read names the login it is kept to. A change of the source control accounts in Settings drops
+  everything and publishes an `invalidate` refresh. A token `gh` changes on its own is seen when
+  the five minutes its token is held are over, as upstream's is.
+- Without `allowStale: false` an earlier detail is given at once and a new one read behind it,
+  under the same login; its state is told to the sync of linked pull requests like any read's.
+  A patch of the last ten minutes is given the same way. The agents' tools, the watch and the
+  workflows are never given an earlier detail, and neither is the check of which files a diff
+  lists.
+- Summaries and stacks outlive a restart for a minute, a file each in `caches/pull-requests/`
+  of the state (0700, files 0600), named by a hash of what was asked, the login among it.
+  Upstream keeps the same there; there is no table.
+- A manual refresh of one pull request forgets that one's answers, for every project.
+
+`record.sh answers` records upstream's service through a switch of account, a change of the
+settings, old answers, a restart and a refresh of one; `answers.rs` replays it request for
+request. Its settings step is played on `Listing`: that the server notices the change is not
+tested.
+
 ## Missing, against `PullRequestService.ts`
 
 - Rebasing a stack (`update-branch` with `stackNumber`, upstream's `cascadeRebaseStack`) is
   refused.
 
-- A held detail is not answered at once while a new one is read behind it (`allowStale`): talia
-  waits for the read, and gives the last one seen only when it fails or meets a rate limit.
-  Diffs have no such fallback.
-- Nothing read is kept across a restart (summaries, stacks).
-- Answers are not kept per credential, and a change of the login Settings choose does not drop
-  them: after an account switch the old answers stand until their time is up.
-- A read routed to a second account can be answered from what was read under the first.
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
-- A manual refresh of one pull request forgets every held answer, not that one's alone.
+- The pull request of a branch (a thread's status) is held per checkout, not per login, and a
+  change of the accounts does not drop it; it lasts as long as before.
+- A summary is not answered from a detail read a moment before (upstream's `lastGoodSummary`
+  is fed by both), so it asks GitHub once more.
+- GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
 - GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
   pipeline jobs, review threads or reactions, list one page of each project without line
@@ -135,7 +190,7 @@ of a shared lookup whose first reader gave up.
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
-- Bitbucket and Azure DevOps have nothing.
+- Bitbucket and Azure DevOps have only the lookup.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own

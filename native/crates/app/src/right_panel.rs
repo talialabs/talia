@@ -77,6 +77,7 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             !listing && Some(surface) == shown,
             preview,
         )
+        .children(crate::file_tools_view::mark(look, main, surface))
     });
     let adds = el()
         .key("add-surface")
@@ -160,6 +161,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Issue { .. } => &icons::CIRCLE_DOT,
         Surface::Browser(_) => &icons::GLOBE,
         Surface::Device(_) => &icons::PHONE,
+        Surface::PullRequests => &icons::LINK,
     }
 }
 
@@ -249,6 +251,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
+        Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
     }
 }
 
@@ -323,11 +326,12 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Some('f') if main.project_folder().is_some() => Surface::Files,
         Some('b') if main.browser_supported() => Surface::Browser(String::new()),
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
-        Some('d') if main.view.changes.is_some() => Surface::Diff,
+        Some('d') if main.own_changes().is_some() => Surface::Diff,
         Some('m') => Surface::Device(None),
         Some('s') if main.side_chats_offered() && main.side_chat_unavailable().is_none() => {
             Surface::Side(String::new())
         }
+        Some('l') if main.links_pulls() => Surface::PullRequests,
         Some('p') if main.thread_pull().is_some() => {
             main.open_pull();
             return true;
@@ -340,7 +344,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// "Open a surface": what can be opened here.
 fn launcher(look: &Look, main: &Main) -> El {
-    let repository = main.view.changes.is_some();
+    let repository = main.own_changes().is_some();
     // Its id is chosen when it is opened.
     let terminal = main.terminal_place().map(|_| Opens {
         surface: Surface::Terminal(String::new()),
@@ -376,6 +380,11 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "M",
         unavailable: None,
     };
+    let linked = main.links_pulls().then_some(Opens {
+        surface: Surface::PullRequests,
+        letter: "L",
+        unavailable: None,
+    });
     let side = main.side_chats_offered().then(|| Opens {
         surface: Surface::Side(String::new()),
         letter: "S",
@@ -386,6 +395,7 @@ fn launcher(look: &Look, main: &Main) -> El {
         .chain(files)
         .chain([diff])
         .chain(pull)
+        .chain(linked)
         .chain([devices])
         .chain(side);
     let rows = offered.map(|one| {

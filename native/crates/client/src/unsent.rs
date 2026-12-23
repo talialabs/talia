@@ -21,6 +21,7 @@ use crate::review::Record;
 use crate::send::Picture;
 use crate::store::Store;
 use crate::threads::Ref;
+use crate::time::Millis;
 
 /// The most the pictures and files of one server's drafts take on disk. What is past it stays in
 /// the app and is not written.
@@ -43,6 +44,8 @@ pub struct Unsent {
     pub sending: Vec<Message>,
     /// The comments on a diff that the words of these messages link to.
     pub comments: Vec<Record>,
+    /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
+    pub stashed: Option<Millis>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -62,6 +65,8 @@ pub struct New {
     /// The worktree of an earlier thread that it takes.
     pub held: Option<String>,
     pub from_origin: Option<bool>,
+    /// The address and the branch of the pull request that was checked out for it.
+    pub checkout: Option<(String, String)>,
     /// The model of the thread that was open when it was begun.
     pub carried: Option<Value>,
 }
@@ -316,6 +321,7 @@ impl Shelf {
                 "base": new.base.as_ref().map(ref_value),
                 "held": new.held,
                 "fromOrigin": new.from_origin,
+                "checkout": new.checkout,
                 "carried": new.carried,
             });
             value.insert("new".into(), new);
@@ -334,6 +340,9 @@ impl Shelf {
         if !draft.comments.is_empty() {
             let comments = serde_json::to_value(&draft.comments)?;
             value.insert("comments".into(), comments);
+        }
+        if let Some(at) = draft.stashed {
+            value.insert("stashed".into(), at.into());
         }
         Ok(value.into())
     }
@@ -387,6 +396,7 @@ impl Shelf {
                 base: read_ref(&new["base"]),
                 held: text_of(&new["held"]),
                 from_origin: new["fromOrigin"].as_bool(),
+                checkout: serde_json::from_value(new["checkout"].clone()).unwrap_or_default(),
                 carried: some(&new["carried"]),
             })
         });
@@ -406,6 +416,7 @@ impl Shelf {
             comments: { value["comments"].as_array().into_iter().flatten() }
                 .filter_map(|one| Record::deserialize(one).ok())
                 .collect(),
+            stashed: value["stashed"].as_i64(),
         })
     }
 
@@ -579,18 +590,25 @@ mod tests {
                 }),
                 held: Some("/work/lamp".into()),
                 from_origin: Some(false),
+                checkout: Some(("https://github.com/a/b/pull/7".into(), "lamp".into())),
                 carried: None,
             }),
             asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],
             ..Unsent::default()
         };
-        let all = vec![one.clone(), two.clone(), draft("three", "", Vec::new())];
+        // Put aside, in no thread.
+        let aside = Unsent {
+            stashed: Some(1_000),
+            ..draft("stash-1", "later", vec![picture("b.png", 2)])
+        };
+        let empty = draft("three", "", Vec::new());
+        let all = vec![one.clone(), two.clone(), aside.clone(), empty];
         shelf.keep(&all).unwrap();
         shelf.keep(&all).unwrap();
 
         let (mut again, found) = Shelf::open(&store, "a server");
-        assert_eq!(found, [one.clone(), two.clone()]);
+        assert_eq!(found, [one.clone(), aside, two.clone()]);
         // Another server sees none of it, and no id leads out of the folder.
         assert_eq!(Shelf::open(&store, "another").1, []);
         let odd = server_folder(&store, "../..");
@@ -601,8 +619,8 @@ mod tests {
         );
 
         let folder = server_folder(&store, "a server");
-        assert_eq!(files(&folder, ".json").len(), 2);
-        assert_eq!(files(&folder, ".blob").len(), 2);
+        assert_eq!(files(&folder, ".json").len(), 3);
+        assert_eq!(files(&folder, ".blob").len(), 3);
         #[cfg(unix)]
         for path in files(&folder, "") {
             use std::os::unix::fs::PermissionsExt as _;
@@ -618,6 +636,25 @@ mod tests {
         store.forget_unsent("a server").unwrap();
         store.forget_unsent("a server").unwrap();
         assert_eq!(Shelf::open(&store, "a server").1, []);
+    }
+
+    #[test]
+    fn a_draft_kept_before_the_checkout_is_still_read() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        let folder = server_folder(&store, "a server");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join(file_name("old")),
+            r#"{"version":1,"thread":"old","text":"about the lamp","new":{"project":"talia","worktree":true,"held":"/work/lamp"}}"#,
+        )
+        .unwrap();
+
+        let found = Shelf::open(&store, "a server").1;
+        let new = found[0].new.as_ref().unwrap();
+        assert_eq!(found[0].written.text, "about the lamp");
+        assert_eq!(new.held.as_deref(), Some("/work/lamp"));
+        assert_eq!(new.checkout, None);
     }
 
     #[test]

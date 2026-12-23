@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::app::issues::IssueViews;
+use crate::app::issues::{IssueViews, Wording};
 use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::issues::{Link, Order, Part, Status};
@@ -100,19 +100,24 @@ pub fn detail() -> Value {
     let mut detail = entries().remove(0);
     let more = json!({
         "writable": true,
-        "capabilities": {"comment": true, "search": true, "labels": true, "assignees": true},
+        "capabilities": {"comment": true, "search": true, "labels": true, "assignees": true,
+            "reactions": true, "edit": true},
         "viewerPermissions": {"setState": true, "comment": true, "labels": true,
-            "assignees": true},
+            "assignees": true, "edit": true},
         "states": [{"category": "open", "name": "Reopen"},
             {"category": "done", "name": "Close as completed", "closeReason": "completed"},
             {"category": "dropped", "name": "Close as not planned", "closeReason": "not_planned"}],
         "body": "After the harbour lost power on Monday the lamp did not come back on.\n\n\
                  1. Cut the power\n2. Restore it\n3. `lampd status` says **off**\n\n\
                  It should remember that it was on.",
+        "reactions": [{"content": "rocket", "count": 2, "actors": ["oskar"],
+            "viewerHasReacted": true}],
         "comments": [
             {"id": "c1", "author": {"login": "juno"}, "createdAt": "2026-12-21T10:05:00.000Z",
+             "reactions": [{"content": "eyes", "count": 1, "actors": ["mira"],
+                 "viewerHasReacted": false}],
              "body": "The state is only held in memory. Writing it to disk on every change fixes it."},
-            {"id": "c2", "author": {"login": "mira"}, "createdAt": "2026-12-21T11:40:00.000Z",
+            {"id": "c2", "author": {"login": "mira"}, "createdAt": "2026-12-21T11:40:00.000Z", "reactions": [],
              "body": "Seen again tonight."}
         ],
         "events": [{"id": "e1", "kind": "labeled", "actor": {"login": "oskar"},
@@ -181,6 +186,25 @@ pub fn views(app: &mut App, dark: bool) {
     main.set_issue_order(Order::Created);
     answer(main, "issues.list", Ok(listing(entries())));
     main.toggle_issue_menu(Dropdown::Views);
+}
+
+/// One issue with the reactions that can be added to a comment open.
+pub fn react(app: &mut App, dark: bool) {
+    open(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.toggle_issue_reactions("react-add:c1");
+    }
+}
+
+/// One issue while its title and text are being rewritten.
+pub fn rewrite(app: &mut App, dark: bool) {
+    open(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let Some(id) = main.issues.selected().map(str::to_owned) else {
+        return;
+    };
+    main.edit_issue_text(&id, Wording::Title);
+    main.edit_issue_text(&id, Wording::Body);
 }
 
 /// The picker of one issue's labels.

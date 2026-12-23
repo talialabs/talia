@@ -6,6 +6,7 @@
 mod act;
 mod activity;
 mod agent_env;
+mod answers;
 mod around;
 mod branch;
 mod claim;
@@ -22,6 +23,7 @@ mod link_subjects;
 mod linked;
 mod links;
 mod list;
+mod lookup;
 mod parts;
 mod publish;
 mod refresh;

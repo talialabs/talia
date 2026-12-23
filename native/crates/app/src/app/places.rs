@@ -40,8 +40,13 @@ pub struct State {
     pub editing: Option<super::project::Editing>,
     /// The folder whose `t3.json` was read, and what it offers.
     pub(crate) offered: (String, Vec<Offered>),
-    /// The action each project ran last.
-    pub(crate) last_run: HashMap<String, String>,
+    /// How many actions were run, by which each run is known again.
+    pub(crate) runs: u64,
+    /// The address to open once the command of this run is in its terminal: the run's number, the
+    /// thread and the address as its row showed it.
+    pub(crate) preview_after: Option<(u64, String, String)>,
+    /// A server is being stopped.
+    pub(crate) stopping: bool,
     /// A changed list of actions is on its way to the server: a second change would be made from
     /// the list it replaces.
     pub(crate) saving_actions: bool,
@@ -498,6 +503,17 @@ impl Main {
         self.upload_file(thread, tag);
     }
 
+    /// Takes a file back into the message of a thread, open or not.
+    pub(super) fn restore_file(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
+        let attached = &mut self.places.attached;
+        attached.tags += 1;
+        let file = File::new(attached.tags, name, bytes);
+        let tag = file.tag;
+        let files = attached.files.entry(thread.to_owned()).or_default();
+        files.push(file);
+        self.upload_file(thread.to_owned(), tag);
+    }
+
     pub(super) fn upload_file(&mut self, thread: String, tag: u64) {
         let Some(file) = self.places.attached.file(&thread, tag) else {
             return;
@@ -552,6 +568,18 @@ impl Main {
 
     pub(super) fn attached_files(&self) -> &HashMap<String, Vec<File>> {
         &self.places.attached.files
+    }
+
+    /// Attaches files the app already has, after what is there. Returns their numbers.
+    pub(super) fn add_files(&mut self, thread: &str, mut files: Vec<File>) -> Vec<u64> {
+        if files.is_empty() {
+            return Vec::new();
+        }
+        self.tag_files(&mut files);
+        let tags = files.iter().map(|file| file.tag).collect();
+        let kept = self.places.attached.files.entry(thread.to_owned());
+        kept.or_default().append(&mut files);
+        tags
     }
 
     /// Gives files read from disk their numbers in this app.
