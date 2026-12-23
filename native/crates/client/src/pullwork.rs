@@ -90,24 +90,29 @@ pub fn ready_payload(mut reference: Value) -> (&'static str, Value) {
     (RUN_ACTION, reference)
 }
 
-/// One line of at most [`FIELD_MAX`] units (`boundedField`). The web cuts between graphemes,
-/// which differs only past that length.
-fn field(value: &str) -> String {
+/// One line of at most [`FIELD_MAX`] units (`boundedField`).
+pub(crate) fn field(value: &str) -> String {
     let words: Vec<&str> = value.split_whitespace().collect();
-    let line = words.join(" ");
-    if line.encode_utf16().count() <= FIELD_MAX {
-        return line;
+    bounded(&words.join(" "))
+}
+
+/// Words of at most [`FIELD_MAX`] units, their lines kept (`bounded`). The web cuts between
+/// graphemes, which differs only past that length.
+pub(crate) fn bounded(value: &str) -> String {
+    let words = value.trim();
+    if words.encode_utf16().count() <= FIELD_MAX {
+        return words.to_owned();
     }
     let mut units = 0;
     let mut end = 0;
-    for letter in line.chars() {
+    for letter in words.chars() {
         units += letter.len_utf16();
         if units > FIELD_MAX - 3 {
             break;
         }
         end += letter.len_utf8();
     }
-    format!("{}...", line[..end].trim_end())
+    format!("{}...", words[..end].trim_end())
 }
 
 /// The host's short and long word for a pull request, from its address.

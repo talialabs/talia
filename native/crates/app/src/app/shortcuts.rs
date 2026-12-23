@@ -751,6 +751,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         }
         return !asked;
     }
+    if name == "thread.pin" && app.pin_highlighted_machine(tx) {
+        return true;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
     if matches!(name, "composer.host" | "composer.cycleHost") {
         return host_key(app, name, tx);
     }

@@ -14,6 +14,7 @@ use talia_native_client::alerts::{Facts, Kind, Mode, Preferences};
 use talia_native_client::wire::Thread;
 use talia_native_testing::{Home, Server};
 
+use crate::appearance;
 use crate::machines::copy;
 use crate::server::{now, until};
 use crate::window::main_of;
@@ -209,12 +210,12 @@ fn the_settings_start_off_and_keep_what_is_chosen() {
     settle(&mut runtime);
     // Nothing to narrow while there are no notifications.
     assert!(runtime.find("only-when-needed").is_none());
-    runtime.click("notification-mode-trigger");
+    appearance::click(&mut runtime, "notification-mode-trigger");
     settle(&mut runtime);
     runtime.click("notification-mode-option-notifications");
     settle(&mut runtime);
     assert_eq!(store.alerts().mode, Mode::Notifications);
-    runtime.click("only-when-needed");
+    appearance::click(&mut runtime, "only-when-needed");
     settle(&mut runtime);
     assert!(store.alerts().only_when_needed);
     // Finished turns are quiet from now on.
@@ -297,7 +298,7 @@ fn another_thread_that_ends_is_told_in_the_window_with_open_thread() {
     settle(&mut runtime);
     runtime.click("nav-general");
     settle(&mut runtime);
-    runtime.click("in-app-notifications");
+    appearance::click(&mut runtime, "in-app-notifications");
     settle(&mut runtime);
     assert!(store.alerts().in_app);
     runtime.click("close-settings");

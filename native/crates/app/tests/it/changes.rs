@@ -188,6 +188,39 @@ fn a_file_of_the_diff_is_asked_for_when_it_is_opened() {
     assert_eq!(asked(&runtime, PREVIEW)["file"]["path"], "notes.txt");
 }
 
+/// Scrolls `list` down and looks at the header that stays at its top: something opaque of its
+/// size lies under its words, with the pointer on it and away from it.
+pub(crate) fn a_stuck_header_covers_the_lines(runtime: &mut Runtime<App>, list: &str) {
+    let (x, y) = runtime.find(list).expect("the list");
+    runtime.wheel(x, y, -200.0);
+    settle(runtime);
+    let stuck = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements();
+        all.retain(|one| one.path.split('/').any(|part| part == "sticky"));
+        all
+    };
+    let all = stuck(runtime);
+    let header = all.iter().find(|one| one.role == "heading");
+    let whole = header.expect("a header that stayed").rect;
+    let on_it = (whole[0] + whole[2] / 2.0, whole[1] + whole[3] / 2.0);
+    for (at, hovered) in [((0.0, 0.0), false), (on_it, true)] {
+        runtime.pointer_move(at.0, at.1);
+        settle(runtime);
+        let covered = stuck(runtime).iter().any(|one| {
+            let opaque = one.effective_fill.is_some_and(|fill| fill.a >= 1.0);
+            opaque && one.rect == whole
+        });
+        assert!(covered, "the lines show through, hovered: {hovered}");
+    }
+}
+
+#[test]
+fn a_file_name_that_stays_at_the_top_has_no_lines_drawn_through_it() {
+    for name in ["diff-long", "diff-long-split"] {
+        a_stuck_header_covers_the_lines(&mut scene(name), "diff-files");
+    }
+}
+
 #[test]
 fn a_read_that_overtakes_another_waits_for_answers_of_its_own() {
     let mut runtime = scene("panel");
