@@ -11,11 +11,11 @@ use talia_provider::{AdapterError, AdapterEvent, RequestResponse};
 use super::background::Waker;
 use super::{Shared, State};
 use crate::error::{AcpError, METHOD_NOT_FOUND};
-use crate::flavor::{Boundary, BoundaryState, Form};
+use crate::flavor::{Boundary, BoundaryState, Form, SharedFlavor};
 use crate::form;
 use crate::js::{Object, object, text as text_of};
 use crate::permission::{self, card_kind, option_of, outcome, with_changed_paths, with_tracked};
-use crate::policy::Disposition;
+use crate::policy::{Disposition, Policy};
 use crate::runtime::Runtime;
 
 /// Approvals the user gave for longer than one request
@@ -80,7 +80,10 @@ impl State {
     /// open one is not the thread's.
     fn takes_requests(&self, session: Option<&str>) -> bool {
         let running = self.turn.as_ref().is_some_and(|turn| !turn.interrupted);
-        running && session.is_none_or(|session| self.active.as_deref() == Some(session))
+        running
+            && session.is_none_or(|session| {
+                self.active.as_deref() == Some(session) || self.work.children.knows(session)
+            })
     }
 
     /// Gives up what the user has not answered (`cancelPendingRuntimeRequests`).
@@ -224,6 +227,7 @@ impl Shared {
             "session/request_permission" => self.permission(runtime, id, &params),
             "elicitation/create" | "session/elicitation" => self.elicitation(runtime, id, &params),
             "fs/read_text_file" => self.read_file(runtime, id, params),
+            _ if self.terminal(runtime, &id, method, &params) => {}
             _ => {
                 let error =
                     AcpError::request(METHOD_NOT_FOUND, format!("Method not found: {method}"));
@@ -260,6 +264,17 @@ impl Shared {
         let waits = self.update(|state, out, now| {
             let session = text_of(sent, "sessionId").unwrap_or("").to_owned();
             if !state.takes_requests(Some(&session)) {
+                // Such an agent asks with no turn too, and what the mode
+                // settles is settled then.
+                if state.work.follows
+                    && state.turn.is_none()
+                    && !state.background.stopped
+                    && state.active.as_deref() == Some(&session)
+                    && let Some(answer) = settled_by_mode(flavor, &state.policy, sent)
+                {
+                    runtime.respond(id, Ok(answer));
+                    return false;
+                }
                 let request = (&id, "session/request_permission", sent);
                 if state.keep_waiting(flavor, Some(&session), runtime, request) {
                     return true;
@@ -292,7 +307,8 @@ impl Shared {
                 &with_changed_paths(&request, tracked.as_ref()),
             );
             let options = request.get("options").and_then(Value::as_array);
-            let options = options.cloned().unwrap_or_default();
+            let mut options = options.cloned().unwrap_or_default();
+            options.retain(|option| flavor.answers_with(option));
             match disposition {
                 Disposition::Allow => {
                     // `allow_always` can outlast the session.
@@ -425,7 +441,7 @@ impl Shared {
             request: id.clone(),
             cause: Some(Arc::new(self.adapter.protocol(detail))),
         };
-        self.update(|state, _, now| {
+        self.update(|state, out, now| {
             let Some(request) = state.requests.get(id) else {
                 return Err(failed(format!("No pending ACP runtime request {id}")));
             };
@@ -469,9 +485,28 @@ impl Shared {
             request.answer(answer);
             state.requests.shift_remove(id);
             state.resumed(&self.adapter.flavor, now.epoch_millis());
+            state.settle_work(self, out, now);
             Ok(())
         })
     }
+}
+
+/// The answer the mode of the session gives to a permission, if it gives one.
+fn settled_by_mode(flavor: &SharedFlavor, policy: &Policy, sent: &Object) -> Option<Value> {
+    let request = with_tracked(sent, None);
+    if flavor.question(&request).is_some() {
+        return None;
+    }
+    let options = request.get("options").and_then(Value::as_array);
+    let options = options.map_or(&[][..], Vec::as_slice);
+    let option = match flavor.permission(policy, &with_changed_paths(&request, None)) {
+        Disposition::Allow => {
+            option_of(options, "accept").or_else(|| option_of(options, "acceptForSession"))
+        }
+        Disposition::Deny => option_of(options, "decline"),
+        Disposition::Ask => return None,
+    };
+    Some(outcome(option))
 }
 
 fn questions(form: &Form) -> Object {

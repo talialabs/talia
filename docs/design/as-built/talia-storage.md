@@ -16,6 +16,10 @@ user's rules. It deletes only this server's own things, and all rules are off un
   `talia-vcs` behind the kernel's `WorktreeCleanup`; it asks here once more (`kept_since`) right before.
 - `files.rs`: files straight in `userdata/browser-artifacts`, and `*.log.N` and `*.ndjson.N` below `userdata/logs`,
   which includes the older parts of `talia.log`.
+- `logs.rs`: the current provider log of a deleted thread (`logs/provider/events.<thread>.log`) goes under the rule for
+  logs, once it is as old as the rule says. Only a thread's row that says it is deleted makes it go, never a row that is
+  missing; a file name that a live thread has too stays; and it is looked at again with the locks of its threads held,
+  parents first. A dry run counts the same files.
 - `snapshots.rs`: the undo snapshots of deleted threads, git refs and their rows, in every sweep and under no rule, as
   upstream. What keeps one is listed at its top with upstream's lines. It is not in the report, only in the log.
 - `TALIA_CLEANUP_DRY_RUN=1`: nothing of all this is deleted; the log and the report ("Would be removed: ...")
@@ -35,11 +39,13 @@ A worktree goes only if a rule that is on says so and all of this holds, twice:
 - it is a linked worktree on the thread's branch, not locked, with no merge, rebase, cherry-pick or revert going on;
 - nothing changed or new, no file hidden from `git status`, no nested repository or mount, no files in the folder of a
   submodule that is not checked out; ignored files too if the user's rule keeps them, except whole `node_modules`
-  folders. This is `what_would_be_lost_beside` of `talia-vcs`, the same function that answers "Delete the worktree too?";
+  folders;
 - its submodules, also those inside others, have nothing of their own either: the same for their files, and every commit
   of their repositories (branches, tags, stashes, the reflog; also of one that is no longer checked out) is on a
-  remote-tracking ref. Those repositories lie in git's folder for the worktree and go with it (`submodule_work.rs` of
-  `talia-git`); a restored worktree clones them again;
+  remote-tracking ref, and they hold no files that an undo still keeps and no log or branch that cannot be read. Those
+  repositories lie in git's folder for the worktree and go with it (`submodule_work.rs` of
+  `talia-git`); a restored worktree clones them again. "Delete the worktree too?" asks this point and the one above with
+  the same function (`what_would_be_lost_with_submodules` of `talia-vcs`), with ignored files never counted;
 - on a detached `HEAD` it stays, and with commits that were made in it and that only its own log of `HEAD` still names.
   Commits of the branch are no reason, pushed or not: the branch and its log are never deleted.
 
@@ -84,6 +90,10 @@ enough, in a folder that is no link and really inside the home, and the setting 
 - The programs, hidden files, nested repositories, mounts and unfinished merges above are talia's own reasons.
 - A submodule with a merge or rebase that is not finished, or with worktrees of its own, keeps the worktree, and so do files
   in the folder of a submodule that is not checked out under every rule (upstream deletes them with `tracked-changes`).
+- A clean worktree that tracks a bare-repository fixture (`HEAD`, `objects/`, `refs/`) stays, also after "Delete the
+  worktree too?": it looks like a repository of its own. Upstream removes it. A person can remove it by hand.
+- A worktree with more than 2,000,000 files and folders stays, as "could not be inspected"; upstream removes it. A person
+  can remove it by hand.
 - A worktree on a detached `HEAD` stays; upstream removes it when the commit is in a merged pull request.
 - Of a task in several repositories: a checkout with submodules stays, clean or not, and one that is locked or on a detached
   `HEAD`. So does one on another branch than the thread's; with a deleted thread only the project's. The folder of a live
@@ -103,7 +113,10 @@ enough, in a folder that is no link and really inside the home, and the setting 
   capture indexes (`t3-checkpoint-indexes`) of an older server are left: talia writes none.
 - Undo snapshots inside submodules (a capture makes them, `talia-git`) go with their worktree, since the repositories do.
   The worktree of a thread that is still there stays if one of them has files that no pushed commit has: an undo passes
-  over a submodule without its snapshot and says nothing. Upstream does not look.
+  over a submodule without its snapshot and says nothing. Upstream does not look. What an undo keeps until it has
+  worked (`pre-rewind`, above) keeps the worktree also when its thread is deleted.
+- As upstream, an annotated tag of the person's own in a submodule, on a pushed commit, goes with its text.
+- A file that is only staged, in a submodule whose folder was then emptied by hand, goes: only the index had it.
 - As upstream, a submodule's commit counts as pushed by the remote-tracking ref in the clone, also when the remote has
   deleted that branch since; nothing is fetched there.
 - As upstream, a tag in a submodule that names no commit (a file, a folder) is not looked at and goes with it.
@@ -115,8 +128,9 @@ enough, in a folder that is no link and really inside the home, and the setting 
   or named, and in `scratch`. Nothing removes them. What the server moved out of the way has texts
   of its own, also beside a worktree that lies deeper: `.removing-*` (a removal) and `.replaced-*` (an undo, `talia-checkpoints.md`) can
   have files that are nowhere else. Upstream reports its own (`.t3-replaced-*`) as any other folder.
-- Not built: correcting a thread's stored branch, and removing the provider logs of deleted threads
-  (`talia-provider-logs` writes them, and they go after its own 14 days).
+- Not built: correcting a thread's stored branch.
+- `events._global.log` never goes with a thread, also when a deleted thread's id can name no file of its own and upstream
+  gives it that one.
 
 ## Proof
 
@@ -127,7 +141,8 @@ squash, pull requests, subagents) with a remote, without one and with one that d
 submodules and 26 folders of tasks under each of the three rules about local files; `tests/it/folders.rs`
 compares each reason and what is left, and names where talia keeps more. `tests/it/recorded.rs` cleans up a copy of a database and repository that upstream's server wrote (turns of
 parity's scripted `claude`, a fork, three deletions): the dry run counts what goes, the real run removes just that, and what
-is left is what upstream's own "Delete now" left. `tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in
+is left is what upstream's own "Delete now" left. `tests/upstream/logs.mjs` runs upstream's cleanup on made-up threads and their logs, and `tests/it/logs.rs` compares which
+files are left. `tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in
 both looks and on upstream's server (`--upstream`), so the page and the report's words are the same for it. There is
 no recording of upstream's sweep of worktrees: every other rule is compared with its code by reading only.
 

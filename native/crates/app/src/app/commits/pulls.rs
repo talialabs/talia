@@ -8,9 +8,10 @@ use serde_json::{Value, json};
 use talia_native_client::commits::pulls::{self, Detail, PullRef};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::pull_list::Entry;
+use talia_native_client::pull_sharing::route;
 use talia_native_client::pull_talk::{self, Talk};
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, NOT_REACHED, Refusal, pull_review};
+use talia_native_client::{Call, NOT_REACHED, Refusal, pull_branch, pull_review};
 
 use super::super::Main;
 use super::super::pages::Page as Open;
@@ -64,6 +65,8 @@ pub struct Page {
     seen_head: Option<String>,
     /// The host took a merge: the next read that answers says where that did not merge it.
     report: bool,
+    /// The same for auto-merge switched on or off, which the next read says the outcome of.
+    report_auto: Option<&'static str>,
     pub merging: bool,
     /// A read is under way.
     pub reading: bool,
@@ -71,6 +74,8 @@ pub struct Page {
     /// offered.
     pub fresh: bool,
     pub stack: Stack,
+    /// Of the stack it is in, as the host numbers it.
+    pub stack_number: Option<u64>,
     /// The number of the last read: an answer to an earlier one is dropped.
     number: u64,
 }
@@ -173,6 +178,8 @@ struct Asked {
     /// The checks that were on the page and had not passed, by name and status.
     troubled: Vec<(String, String)>,
     at: Millis,
+    /// It was auto-merge that was confirmed. The host may merge at once on that too.
+    auto: bool,
 }
 
 fn troubled(detail: &Detail) -> impl Iterator<Item = (&str, &str)> {
@@ -197,6 +204,7 @@ impl Asked {
             && detail.base_branch == self.base
             && no_new_trouble
             && detail.merge_methods().contains(&self.method.as_str())
+            && (!self.auto || pull_review::can_perform(detail, "enable-auto-merge"))
     }
 }
 
@@ -211,8 +219,37 @@ fn changed(number: u64) -> String {
     format!("Pull request #{number} has changed. Look at it again before merging.")
 }
 
-fn not_merged(number: u64, why: &str) -> String {
-    format!("Could not merge pull request #{number}. {why}")
+fn not_merged(auto: bool, number: u64, why: &str) -> String {
+    let what = if auto {
+        "enable auto-merge for"
+    } else {
+        "merge"
+    };
+    format!("Could not {what} pull request #{number}. {why}")
+}
+
+/// What the read after auto-merge was switched on or off shows.
+fn say_auto(action: &str, number: u64, detail: &Detail) -> Notice {
+    let armed = detail.merge_queue.is_some() || detail.auto_merge_enabled == Some(true);
+    if detail.state == "merged" {
+        Notice::success(format!("Pull request #{number} was merged"))
+    } else if action == "disable-auto-merge" {
+        if armed {
+            Notice::warning(format!(
+                "The host took it, but pull request #{number} is still set to merge."
+            ))
+        } else {
+            Notice::success("Auto-merge disabled").text(format!("#{number}"))
+        }
+    } else if detail.merge_queue.is_some() {
+        Notice::success(format!("Pull request #{number} is in the merge queue"))
+    } else if armed {
+        Notice::success("Auto-merge enabled").text(format!("#{number}"))
+    } else {
+        Notice::warning(format!(
+            "The host took it, but auto-merge is not on for pull request #{number}."
+        ))
+    }
 }
 
 impl Main {
@@ -345,6 +382,13 @@ impl Main {
         }
     }
 
+    /// Something was written on it: no merge is offered until it has been read again.
+    pub(crate) fn doubt_pull_page(&mut self, key: &str) {
+        if let Some(page) = self.commits.pulls.pages.get_mut(key) {
+            page.fresh = false;
+        }
+    }
+
     /// The page of the tab that is shown.
     #[must_use]
     pub fn pull_page(&self) -> Option<&Page> {
@@ -355,6 +399,12 @@ impl Main {
     /// No page asks to be pressed again any more: what is in front of the user has changed, or
     /// the user looked elsewhere. True when one did.
     pub(crate) fn disarm_pulls(&mut self) -> bool {
+        self.disarm_pull_branch() | self.disarm_merge()
+    }
+
+    /// The same for the merge button alone: a press anywhere but on it, which another button
+    /// that asks must survive.
+    pub(crate) fn disarm_merge(&mut self) -> bool {
         let mut any = false;
         for page in self.commits.pulls.pages.values_mut() {
             any |= page.armed.take().is_some();
@@ -371,6 +421,12 @@ impl Main {
     /// The time last noted.
     pub(crate) fn time_noted(&self) -> Millis {
         self.commits.pulls.now
+    }
+
+    /// Whether what was pressed at `pressed` may no longer be sent: what had to be read first can
+    /// have waited through the computer's sleep.
+    pub(crate) fn pressed_too_long_ago(&self, pressed: Millis) -> bool {
+        self.time_noted() - pressed > route::SEND_WITHIN
     }
 
     /// Reads the shown pull request, unless it is read or being read.
@@ -402,6 +458,8 @@ impl Main {
     /// `from_host`: past what the server keeps.
     fn read_pull(&mut self, shown: Shown, from_host: bool, then: Then) {
         self.commits.pulls.reads += 1;
+        // What a button asked about may not be so after this.
+        self.disarm_pull_branch();
         let number = self.commits.pulls.reads;
         let page = self
             .commits
@@ -416,6 +474,7 @@ impl Main {
         page.said_error = None;
         // Asked again for every read: what it was may be so no longer.
         page.stack = Stack::Unknown;
+        page.stack_number = None;
         if !from_host {
             self.ask_pull(shown, number, then);
             return;
@@ -438,7 +497,8 @@ impl Main {
                     page.fresh = false;
                     page.error = Some(words.clone());
                 }
-                let words = not_merged(shown.number, &words);
+                let auto = matches!(&then, Then::Merge(asked) if asked.auto);
+                let words = not_merged(auto, shown.number, &words);
                 main.drop_merge(&shown, words);
                 return;
             }
@@ -459,8 +519,18 @@ impl Main {
         if self.shown_pull().is_some_and(|one| one.key == shown.key) {
             self.refresh_pull();
         } else {
+            // One that was confirmed and not yet sent goes with its page.
+            if { self.commits.pulls.pages.get(&shown.key) }.is_some_and(|page| page.merging) {
+                self.pull_branch_unsent(&shown.key);
+            }
             self.commits.pulls.pages.remove(&shown.key);
         }
+    }
+
+    /// The read that follows says what became of auto-merge. False where there is no page.
+    pub(crate) fn report_auto_merge(&mut self, key: &str, action: &'static str) -> bool {
+        let page = self.commits.pulls.pages.get_mut(key);
+        page.map(|page| page.report_auto = Some(action)).is_some()
     }
 
     /// The page, while read `number` of it is still the last one.
@@ -477,6 +547,11 @@ impl Main {
         };
         page.merging = false;
         page.reading = false;
+        // Auto-merge that was not sent runs no more.
+        self.pull_branch_unsent(&shown.key);
+        let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
+            return;
+        };
         // The read before a merge leaves the conversation out, and took the place of one that
         // may have been asking for it.
         if page.talk.is_none() {
@@ -529,6 +604,10 @@ impl Main {
         answer: Result<Value, Refusal>,
         then: Then,
     ) {
+        if self.read_page(&shown.key, number).is_some() {
+            // What a question was asked about may not be so any more.
+            self.disarm_pull_branch_of(&shown.key);
+        }
         let Some(page) = self.read_page(&shown.key, number) else {
             return;
         };
@@ -551,8 +630,22 @@ impl Main {
                         shown.number
                     )));
                 }
-                if matches!(then, Then::Merge(_)) {
-                    let why = not_merged(shown.number, &words);
+                let asked = self
+                    .read_page(&shown.key, number)
+                    .and_then(|page| page.report_auto.take());
+                if let Some(action) = asked {
+                    let what = if action == "disable-auto-merge" {
+                        "may still be set to merge"
+                    } else {
+                        "may have been merged"
+                    };
+                    self.notify(Notice::warning(format!(
+                        "Pull request #{} {what}; it could not be read to check.",
+                        shown.number
+                    )));
+                }
+                if let Then::Merge(asked) = &then {
+                    let why = not_merged(asked.auto, shown.number, &words);
                     self.drop_merge(&shown, why);
                 }
                 return;
@@ -572,8 +665,17 @@ impl Main {
         };
         let queued = detail.merge_queue.is_some();
         let armed = detail.auto_merge_enabled == Some(true);
+        // A method the host is newly set to merge by wins over one chosen before.
+        let before = { page.detail.as_ref() }.and_then(|one| one.auto_merge_method.as_deref());
+        if detail.auto_merge_method.is_some() && detail.auto_merge_method.as_deref() != before {
+            page.method = None;
+        }
+        let said = { page.report_auto.take() }.map(|one| say_auto(one, shown.number, &detail));
         page.detail = Some(detail);
         page.fresh = true;
+        // Commits pushed since the Code tab was read are read now, not at the next change of
+        // the view.
+        self.follow_pull_code();
         if report && open {
             let number = shown.number;
             self.notify(Notice::warning(if queued {
@@ -583,6 +685,9 @@ impl Main {
             } else {
                 format!("Not merged yet: pull request #{number} is still open.")
             }));
+        }
+        if let Some(said) = said {
+            self.notify(said);
         }
         let merge = match then {
             Then::Merge(asked) if holds => Some(asked),
@@ -611,6 +716,7 @@ impl Main {
             let Some(page) = main.read_page(&shown.key, number) else {
                 return;
             };
+            page.stack_number = answer.as_ref().ok().and_then(|one| one["number"].as_u64());
             page.stack = match &answer {
                 Ok(Value::Null) => Stack::Alone,
                 Ok(_) => Stack::Stacked,
@@ -621,7 +727,7 @@ impl Main {
                 Ok(Value::Null) => main.run_merge(shown, asked),
                 Ok(_) => main.drop_merge(&shown, changed(shown.number)),
                 Err(refusal) => {
-                    let why = not_merged(shown.number, &refusal_words(&refusal));
+                    let why = not_merged(asked.auto, shown.number, &refusal_words(&refusal));
                     main.drop_merge(&shown, why);
                 }
             }
@@ -636,7 +742,8 @@ impl Main {
         let allowed = page.detail.as_ref()?.merge_methods();
         let config = self.settings.config().value();
         let wanted = [
-            page.method.as_deref(),
+            // Where the host is already going to merge it, the way it was told.
+            { page.method.as_deref() }.or(page.detail.as_ref()?.auto_merge_method.as_deref()),
             pulls::default_method(config, &shown.project),
             self.commits.pulls.last_method.as_deref(),
         ];
@@ -652,6 +759,7 @@ impl Main {
             page.method = Some(method.to_owned());
             page.armed = None;
         }
+        self.disarm_pull_branch();
     }
 
     /// "Load new commits": from now on merges and reviews apply to `head`.
@@ -675,10 +783,12 @@ impl Main {
             return;
         };
         self.note_time(now);
+        let running = self.pull_branch_running().is_some();
+        self.disarm_pull_branch();
         let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
             return;
         };
-        if page.merging || page.reading || !page.offers_merge() {
+        if page.merging || page.reading || !page.offers_merge() || running {
             return;
         }
         let asking = { page.armed.as_ref() }.filter(|armed| now < armed.at + ASKS_FOR);
@@ -692,6 +802,15 @@ impl Main {
             return;
         }
         let method = armed.method.clone();
+        self.confirm_merge(shown, method, false, now);
+    }
+
+    /// A merge or auto-merge was confirmed: the pull request is read again, and it is sent if
+    /// what is read still is what was on the screen.
+    pub(crate) fn confirm_merge(&mut self, shown: Shown, method: String, auto: bool, now: Millis) {
+        let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
+            return;
+        };
         let head = page.seen_head().map(str::to_owned);
         let (Some(detail), Some(head)) = (&page.detail, head) else {
             return;
@@ -704,6 +823,7 @@ impl Main {
                 .map(|(name, status)| (name.to_owned(), status.to_owned()))
                 .collect(),
             at: now,
+            auto,
         };
         page.merging = true;
         self.notice = None;
@@ -711,11 +831,23 @@ impl Main {
     }
 
     fn run_merge(&mut self, shown: Shown, asked: Asked) {
-        let waited =
-            Duration::from_millis((self.commits.pulls.now - asked.at).max(0).unsigned_abs());
-        if waited > CONFIRMED_WITHIN {
+        if self.pressed_too_long_ago(asked.at) {
             let why = "Reading it again took more than 15 seconds. Nothing was sent.";
-            self.drop_merge(&shown, not_merged(shown.number, why));
+            self.drop_merge(&shown, not_merged(asked.auto, shown.number, why));
+            return;
+        }
+        if asked.auto {
+            if let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) {
+                page.merging = false;
+            }
+            let payload = pull_branch::payload(
+                shown.payload.clone(),
+                "enable-auto-merge",
+                Some(&asked.method),
+                None,
+                Some(&asked.head),
+            );
+            self.send_pull_branch(shown, "enable-auto-merge", payload, None);
             return;
         }
         let payload = pulls::merge_payload(
@@ -723,7 +855,9 @@ impl Main {
             &asked.method,
             Some(asked.head.as_str()),
         );
-        let call = Call::change(pulls::RUN_ACTION, payload).within(MERGE_WITHIN);
+        let call = Call::change(pulls::RUN_ACTION, payload)
+            .within(MERGE_WITHIN)
+            .since(asked.at);
         self.call(call, move |main, answer| {
             let number = shown.number;
             if let Some(page) = main.commits.pulls.pages.get_mut(&shown.key) {
@@ -750,14 +884,14 @@ impl Main {
             // merge may have arrived there all the same.
             let unanswered = pull_review::unsure(&refusal);
             main.notify(Notice::error(if refusal.never_sent() {
-                not_merged(number, &words)
+                not_merged(false, number, &words)
             } else if refusal.tag == NOT_REACHED {
                 format!("No answer came; pull request #{number} may have been merged")
             } else if unanswered {
                 format!("{words} Pull request #{number} may have been merged.")
             } else {
                 let words = if words.is_empty() { REFUSED } else { &words };
-                not_merged(number, words)
+                not_merged(false, number, words)
             }));
             // Merged or not, the host may have something new to say.
             if main.shown_pull().is_some_and(|one| one.key == shown.key) {

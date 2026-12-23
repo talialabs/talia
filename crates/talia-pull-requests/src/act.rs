@@ -211,6 +211,11 @@ impl Listing {
     /// Answers the project's folder.
     pub async fn act(&self, method: &str, input: &Value) -> Result<String, Value> {
         blank(method, input).map_err(|refused| refused.0)?;
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let root = repository.root.clone();
+            self.tanstack_act(method, api, &repository, input).await?;
+            return Ok(root);
+        }
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             let root = repository.root.clone();
             waited_for(self.bitbucket_act(method, api, &repository, input)).await?;
@@ -227,6 +232,10 @@ impl Listing {
         }
         if let Some((pages, repository)) = self.on_azure(input).await {
             self.azure_act(pages, method, &repository, input).await?;
+            return Ok(repository.root);
+        }
+        if let Some((pages, repository)) = self.on_origin(input).await {
+            waited_for(self.origin_act(pages, method, &repository, input)).await?;
             return Ok(repository.root);
         }
         if let Some((glab, repository)) = self.on_gitlab(input).await {
@@ -281,12 +290,21 @@ impl Listing {
             }
             return waited_for(self.bitbucket_candidates(api, &repository, input)).await;
         }
+        if self.on_tanstack(input).await.is_some() {
+            let detail = if method == "labelCandidates" {
+                "This host cannot change the labels on a change request."
+            } else {
+                "This host cannot say who may review a change request."
+            };
+            return Err(Refused::say(method, detail).0);
+        }
         if let Some((pages, repository)) = self.on_azure(input).await {
             // Azure DevOps names nobody and no label to choose from: both are
             // refused.
             let refused = self.azure_act(pages, method, &repository, input).await;
             return refused.map(|()| Value::Null);
         }
+        self.origin_lacks(method, input).await?;
         let repository = self.addressed(input).await?;
         let listed = match Target::new(method, repository, input) {
             Ok(target) if method == "labelCandidates" => self.label_choices(&target).await,

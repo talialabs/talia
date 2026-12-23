@@ -3,6 +3,9 @@
 //! start folded, and which are tests. `tests/upstream/pull_code.mjs` records the web app's
 //! answers.
 
+pub mod comments;
+pub mod context;
+pub mod link;
 pub mod order;
 
 use std::collections::{HashMap, HashSet};

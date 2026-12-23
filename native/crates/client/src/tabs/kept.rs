@@ -88,16 +88,25 @@ pub struct PutAway {
     pub names: BTreeMap<String, Value>,
 }
 
+/// A page of an Incognito tab: what is known of it stays in memory, as the web app keeps it
+/// (`closedViewStore.ts`).
+fn private(known: &Value) -> bool {
+    known["profile"] == "incognito"
+}
+
 impl PutAway {
     fn json(&self) -> Value {
         let lists = |of: &BTreeMap<String, Vec<String>>| -> Value {
             let lists = of.iter().map(|(id, all)| (id.clone(), json!(all)));
             Value::Object(lists.collect())
         };
+        let names: BTreeMap<_, _> = { self.names.iter() }
+            .filter(|(_, known)| !private(known))
+            .collect();
         json!({
             "hidden": lists(&self.hidden), "fronts": lists(&self.fronts), "folded": self.folded,
             "terminalShare": self.share, "panelShare": self.panel_share,
-            "previews": self.previews, "names": self.names,
+            "previews": self.previews, "names": names,
         })
     }
 
@@ -162,6 +171,11 @@ impl Store {
     ) -> io::Result<()> {
         let _lock = self.hold_choices()?;
         let mut all = self.all_tabs().unwrap_or_default();
+        let kept = |one: &Closed| match &one.content {
+            Content::Surface { surface, .. } => !beside.names.get(surface).is_some_and(private),
+            _ => true,
+        };
+        let closed = ClosedTabs(closed.0.iter().filter(|one| kept(one)).cloned().collect());
         let value = json!({
             "layout": layout.json(), "closed": closed.json(), "beside": beside.json(),
         });
@@ -228,6 +242,48 @@ mod tests {
         assert_eq!(store.tabs("here", &mut ids), Some((layout, gone, beside)));
         std::fs::write(store.folder().join(FILE), "{").unwrap();
         assert_eq!(store.tabs("here", &mut ids), None);
+    }
+
+    #[test]
+    fn an_incognito_page_that_was_closed_is_not_written() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        let mut count = 0;
+        let mut ids = |kind: &str| {
+            count += 1;
+            format!("{kind}-{count}")
+        };
+        let layout = Layout::new(&mut ids);
+        let page = |surface: &str| Closed {
+            content: Content::Surface {
+                thread: ThreadRef {
+                    environment: "here".into(),
+                    thread: "a".into(),
+                },
+                surface: surface.to_owned(),
+            },
+            pane: "pane-1".into(),
+            index: 1,
+        };
+        let mut gone = ClosedTabs::default();
+        let mut beside = PutAway::default();
+        // The first is of a file that was written before profiles were kept.
+        for (surface, known) in [
+            ("browser:old", json!({"url": "https://old.example/"})),
+            (
+                "browser:quiet",
+                json!({"url": "https://private.example/", "profile": "incognito"}),
+            ),
+        ] {
+            gone.remember(page(surface));
+            beside.names.insert(surface.to_owned(), known);
+        }
+        store.keep_tabs("here", &layout, &gone, &beside).unwrap();
+        let file = std::fs::read_to_string(store.folder().join(FILE)).unwrap();
+        assert!(!file.contains("private.example") && !file.contains("browser:quiet"));
+        let (_, gone, beside) = store.tabs("here", &mut ids).unwrap();
+        assert_eq!(gone.contents().count(), 1);
+        assert!(beside.names.contains_key("browser:old"));
     }
 
     #[test]

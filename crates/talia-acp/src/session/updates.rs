@@ -12,6 +12,7 @@ use super::background::{Follow, says_something};
 use super::emit::{Emit, record};
 use super::text::Kind;
 use super::turn::{PendingSteer, Turn, status_name};
+use crate::chunks;
 use crate::flavor::{Boundary, BoundaryState, SharedFlavor};
 use crate::js::{Object, object, text as text_of};
 use crate::model::{CallStatus, ToolCall};
@@ -68,6 +69,7 @@ impl State {
         now: Timestamp,
         random: &dyn Random,
     ) -> Option<Follow> {
+        self.hear(flavor, session, params);
         let updates = parse(params);
         let state = updates
             .iter()
@@ -82,6 +84,12 @@ impl State {
             .get("update")
             .and_then(|it| it["sessionUpdate"].as_str());
         self.watch_update(session, kind, at);
+        if matches!(kind, Some("terminal_update" | "terminal_output_chunk")) {
+            if let Some(update) = object(params.get("update")) {
+                self.terminal(flavor, session, update, out, now);
+            }
+            return None;
+        }
         if self
             .turn
             .as_ref()
@@ -112,6 +120,11 @@ impl State {
             self.session_state(session, updates, out, now);
             return None;
         }
+        if self.work.follows
+            && let Some(follow) = self.follow_child(session, params, out, now)
+        {
+            return follow;
+        }
         // The sessions of subagents report here too, and what they say and call
         // is read in their threads.
         if !active {
@@ -130,6 +143,13 @@ impl State {
                 self.carried_update(session, updates, out, now);
             }
             return None;
+        }
+        if self.work.follows
+            && !self.background.stopped
+            && self.active.as_deref() == Some(session)
+            && let Some(follow) = self.follow_work(params, &updates, out, now)
+        {
+            return follow;
         }
         let mut updates = updates;
         if self.has_released() {
@@ -187,6 +207,17 @@ impl State {
         now: Timestamp,
         random: &dyn Random,
     ) -> bool {
+        // A piece of a call is the call with that much more.
+        let update = match update {
+            Update::Content { id, content } => {
+                let known = self.turn.as_ref().and_then(|turn| turn.tools.get(&id));
+                match chunks::appended(known, &id, &content) {
+                    Some(call) => Update::ToolCall(Box::new(call)),
+                    None => return false,
+                }
+            }
+            update => update,
+        };
         let changed = self.with_turn(out, now, |state, turn, emit| match update {
             Update::Text { message_id, text } => {
                 turn.append_text(emit, Kind::Assistant, &text, message_id.as_deref());
@@ -201,11 +232,7 @@ impl State {
                 message_id,
                 text,
             } => {
-                let version = state.runtime.as_ref().map(|it| it.initialized());
-                let hidden = flavor.follows_work_state()
-                    && version.is_some_and(|it| it["protocolVersion"] == 2);
                 let kind = match speaker {
-                    Speaker::User(_) if hidden => return false,
                     Speaker::User(content) if turn.is_echo(&message_id, &content) => return false,
                     Speaker::User(_) => Kind::User,
                     Speaker::Agent => Kind::Assistant,
@@ -215,16 +242,26 @@ impl State {
                 false
             }
             Update::ToolCall(call) => {
+                state.work.terminals.link(session, &call);
                 let mut usage = state.usage.remove(session);
                 let compacted = call.id.starts_with("acp-compaction:")
                     && call.status == Some(CallStatus::Completed);
                 let previous = turn.tools.get(&call.id).map(|known| known.status);
+                let reads = !flavor.subagents_need_work_state() || state.work.follows;
+                // A call can tell of a subagent that was left at work.
+                if reads
+                    && !state.carried.is_empty()
+                    && let Some(report) = flavor.subagent(&call)
+                    && state.carried_by_call(&report, emit)
+                {
+                    return false;
+                }
                 turn.tool(
                     emit,
                     &call,
                     None,
                     |call| flavor.normalize_call(call),
-                    |call| flavor.subagent(call),
+                    |call| reads.then(|| flavor.subagent(call)).flatten(),
                     &mut usage,
                 );
                 state
@@ -306,6 +343,7 @@ impl State {
                 false
             }
             Update::ModeChanged(_)
+            | Update::Content { .. }
             | Update::ConfigOptions(_)
             | Update::Commands(_)
             | Update::Usage(_)

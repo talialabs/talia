@@ -2,13 +2,14 @@
 //! marked as viewed, which are folded and which commit is shown.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use rune::Tx;
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, LineKind};
 use serde_json::Value;
 use talia_native_client::changes::tree;
 use talia_native_client::commits::refusal_words;
-use talia_native_client::pull_code::{self as code, Commit, Folds, Viewed, order};
+use talia_native_client::pull_code::{self as code, Commit, Folds, Viewed, context, order};
 use talia_native_client::{Call, NOT_REACHED};
 
 use super::Main;
@@ -51,16 +52,22 @@ pub struct File {
     pub patch: FileDiff,
 }
 
+mod link;
+
 /// The Code tab of one pull request.
 #[derive(Default)]
 pub struct Code {
     commit: Option<String>,
     /// The head and time of change that the diff was read for.
     stamp: Option<(Option<String>, Option<String>)>,
+    /// The head of the diff that is shown, which stays the old one until a new one is read.
+    read_head: Option<String>,
+    /// The server has dropped what it kept, so that what it reads is of the head it is asked for.
+    afresh: bool,
     /// Which load of the diff this is: answers to an earlier one are dropped.
     number: u64,
     /// The pages read, each with the cursor it was asked with.
-    slices: Vec<(Option<String>, code::Page)>,
+    pub(super) slices: Vec<(Option<String>, code::Page)>,
     /// The page asked for and not answered.
     asking: Option<Option<String>>,
     error: Option<String>,
@@ -68,8 +75,12 @@ pub struct Code {
     pub viewed_error: Option<String>,
     folds: Folds,
     withheld: HashMap<String, Withheld>,
+    /// The new text of the files whose unchanged lines were opened, by path.
+    texts: HashMap<String, Arc<str>>,
     /// The file whose box was pressed last: a press with Shift marks up to it.
     marked: Option<String>,
+    /// The digest of the last link followed: its file is shown even while tests are hidden.
+    revealed: Option<String>,
     files: Vec<File>,
     hidden_tests: usize,
     /// Counts what changes the files that the view is given.
@@ -86,6 +97,11 @@ impl Code {
     #[must_use]
     pub fn files(&self) -> &[File] {
         &self.files
+    }
+
+    #[must_use]
+    pub fn read_head(&self) -> Option<&str> {
+        self.read_head.as_deref()
     }
 
     #[must_use]
@@ -153,6 +169,7 @@ pub struct State {
     pub(crate) code: HashMap<String, Code>,
     /// What `pullRequests.activity` answered last, by page.
     pub(super) activity: HashMap<String, Value>,
+    pub lines: super::pull_lines::State,
     pub tree: bool,
     pub tree_width: Option<f32>,
     closed: HashSet<String>,
@@ -165,6 +182,8 @@ pub struct State {
     pub menu: Option<usize>,
     pub more: bool,
     loads: u64,
+    /// The page and the link that is still to be scrolled to.
+    reveal: Option<(String, String)>,
 }
 
 /// `git diff -w`: the lines of a hunk that differ only in white space are one line, the new one.
@@ -286,6 +305,14 @@ fn ordered(files: &[FileDiff]) -> Vec<usize> {
     order::review_order(&of)
 }
 
+impl State {
+    /// A comment that was being written goes with the person to the new screen.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.lines = old.lines;
+        self.activity.extend(old.activity);
+    }
+}
+
 impl Main {
     #[must_use]
     pub fn pull_tab(&self) -> Tab {
@@ -337,6 +364,8 @@ impl Main {
         self.pull_code
             .activity
             .insert(key.to_owned(), answer.clone());
+        self.drop_posted_pull_held(key);
+        self.mark_pull_lines();
     }
 
     /// Reads what the Code tab shows, unless it has been read for what the page shows. To be
@@ -371,6 +400,17 @@ impl Main {
             if again {
                 code.slices.clear();
                 code.withheld.clear();
+                code.texts.clear();
+                code.version += 1;
+            }
+            // Files read by themselves are of the old commits.
+            if code
+                .stamp
+                .as_ref()
+                .is_some_and(|(head, _)| *head != stamp.0)
+            {
+                code.withheld.clear();
+                code.texts.clear();
                 code.version += 1;
             }
             code.stamp = Some(stamp);
@@ -390,6 +430,7 @@ impl Main {
             }
         }
         self.draw_pull_code();
+        self.mark_pull_lines();
     }
 
     /// The first page, for a new load.
@@ -400,9 +441,34 @@ impl Main {
             return;
         };
         code.number = number;
-        code.asking = None;
+        code.asking = Some(None);
         code.error = None;
-        self.ask_pull_slice(shown, None);
+        code.afresh = false;
+        // Files read by themselves may be of older commits than what is read now.
+        code.withheld.clear();
+        code.version += 1;
+        // The server keeps a diff for minutes, whatever was pushed since.
+        let payload = serde_json::json!({ "reference": shown.payload });
+        let shown = shown.clone();
+        self.call(
+            Call::change(talia_native_client::commits::pulls::INVALIDATE, payload),
+            move |main, answer| {
+                let Some(code) = main.pull_code.code.get_mut(&shown.key) else {
+                    return;
+                };
+                if code.number != number {
+                    return;
+                }
+                code.asking = None;
+                match answer {
+                    Ok(_) => {
+                        code.afresh = true;
+                        main.ask_pull_slice(&shown, None);
+                    }
+                    Err(refusal) => code.error = Some(refusal_words(&refusal)),
+                }
+            },
+        );
     }
 
     fn ask_pull_slice(&mut self, shown: &Shown, cursor: Option<String>) {
@@ -438,6 +504,13 @@ impl Main {
                 });
             match read {
                 Ok(page) => {
+                    // A new head with the same patch still changes where comments stand.
+                    let mut moved = false;
+                    if cursor.is_none() {
+                        let head = code.stamp.as_ref().and_then(|stamp| stamp.0.clone());
+                        moved = code.read_head != head;
+                        code.read_head = head;
+                    }
                     let at = code.slices.iter().position(|(held, _)| *held == cursor);
                     match at {
                         // A page that has changed takes the later ones with it: their cursors
@@ -446,7 +519,9 @@ impl Main {
                             code.slices.truncate(at);
                             code.slices.push((cursor, page));
                         }
-                        Some(_) => return,
+                        Some(_) if !moved => return,
+                        // The later pages were of the old head.
+                        Some(at) => code.slices.truncate(at + 1),
                         None => code.slices.push((cursor, page)),
                     }
                     code.version += 1;
@@ -463,7 +538,11 @@ impl Main {
             return;
         };
         let cursor = code.next_cursor().map(str::to_owned);
-        if cursor.is_some() || code.slices.is_empty() {
+        if !code.afresh {
+            if code.asking.is_none() {
+                self.load_pull_diff(&shown);
+            }
+        } else if cursor.is_some() || code.slices.is_empty() {
             self.ask_pull_slice(&shown, cursor);
         }
     }
@@ -492,10 +571,85 @@ impl Main {
         self.follow_pull_code();
     }
 
+    /// Unchanged lines were asked for in a file of which only the patch is here: reads it.
+    pub fn read_pull_context(&mut self, index: usize) {
+        let Some(shown) = self.shown_pull() else {
+            return;
+        };
+        let Some(code) = self.pull_code.code.get(&shown.key) else {
+            return;
+        };
+        let Some(file) = code.files.get(index) else {
+            return;
+        };
+        let mut payload = shown.payload.clone();
+        if let Some(commit) = &code.commit {
+            payload["commit"] = commit.as_str().into();
+        }
+        payload["changeType"] = change_of(&file.patch).into();
+        payload["oldPath"] = file.old_path.as_ref().unwrap_or(&file.path).as_str().into();
+        payload["newPath"] = file.path.as_str().into();
+        let (key, path, number) = (shown.key.clone(), file.path.clone(), code.number);
+        self.call(
+            Call::read(context::CONTENTS, payload),
+            move |main, answer| {
+                // As the host sent it: white space may be hidden in what is shown.
+                let source = main.pull_source_of(&key, &path);
+                let Some(code) = main.pull_code.code.get_mut(&key) else {
+                    return;
+                };
+                if code.number != number {
+                    return;
+                }
+                let Some(index) = code.files.iter().position(|file| file.path == path) else {
+                    return;
+                };
+                let text = answer
+                    .map_err(|refusal| refusal_words(&refusal))
+                    .and_then(|answer| {
+                        let old = answer["oldContents"].as_str();
+                        let new = answer["newContents"].as_str();
+                        let (Some(old), Some(new)) = (old, new) else {
+                            return Err("The server's answer could not be read.".to_owned());
+                        };
+                        let fits = source.is_some_and(|source| {
+                            context::reproduces(&super::pull_lines::hunks(&source), old, new)
+                        });
+                        if fits {
+                            Ok(Arc::<str>::from(new))
+                        } else {
+                            Err(
+                                "The file has changed since this diff was read. Refresh the \
+                                 page to read it again."
+                                    .to_owned(),
+                            )
+                        }
+                    });
+                match text {
+                    Ok(text) => {
+                        code.diff.attach_file_text(index, Arc::clone(&text));
+                        code.texts.insert(path, text);
+                    }
+                    Err(why) => {
+                        code.diff.fail_file_text(index);
+                        main.notify(Notice::error("Could not open the lines").text(why));
+                    }
+                }
+            },
+        );
+    }
+
     pub fn load_withheld(&mut self, path: &str) {
         let Some((shown, code)) = self.pull_code_mut() else {
             return;
         };
+        // Before the server has dropped what it kept, it would give the old file.
+        if !code.afresh {
+            if code.asking.is_none() {
+                self.load_pull_diff(&shown);
+            }
+            return;
+        }
         if matches!(code.withheld.get(path), Some(Withheld::Loading)) {
             return;
         }
@@ -791,7 +945,8 @@ impl Main {
             };
             let path = patch.path().to_owned();
             let test = code::is_test(&path);
-            if hide && test {
+            let linked = code.revealed.as_deref();
+            if hide && test && !linked.is_some_and(|d| code::link::names(d, &path)) {
                 code.hidden_tests += 1;
                 continue;
             }
@@ -829,8 +984,12 @@ impl Main {
         diff.set_files(files.iter().map(|file| file.patch.clone()).collect());
         diff.set_mode(mode);
         diff.set_wrap(wrap);
+        diff.clear_attached_texts();
         for (index, file) in files.iter().enumerate() {
             diff.set_collapsed(index, file.folded);
+            if let Some(text) = code.texts.get(&file.path) {
+                diff.attach_file_text(index, Arc::clone(text));
+            }
         }
         code.files = files;
         code.drawn = drawn;

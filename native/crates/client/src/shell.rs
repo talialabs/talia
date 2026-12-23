@@ -22,6 +22,7 @@ use crate::forks::lineage::Kin;
 use crate::glance::Glance;
 use crate::palette::{Opens, Used};
 use crate::thread_pulls::identity;
+use crate::threads::outbox::{Change, Queued};
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
 use crate::turns::banners::{Goal, Limited};
@@ -123,6 +124,8 @@ pub struct ThreadRow {
     pub model: String,
     /// `claudeAgent`, `codex`, … or the name of another account.
     pub provider: String,
+    /// The accounts it ran on before the one it is on now: what it was handed off from.
+    pub handed_off_from: Arc<[String]>,
     pub access: Access,
     /// The thread is in plan mode.
     pub plan_mode: bool,
@@ -218,6 +221,13 @@ pub struct ThreadRow {
     pub(crate) active_key: Option<String>,
     /// When the server last wrote that place.
     pub(crate) active_at: Option<Millis>,
+    /// What of the thread a waiting change is judged by ([`ShellView::with_queued`]).
+    pub seen: Arc<str>,
+    /// A change of it waits for its server.
+    pub pending: bool,
+    /// Whether the server's thread takes a settle, and a snooze.
+    settles: bool,
+    snoozes: bool,
     /// What the Active list sorts it by (`order.rs`), smallest first.
     pub(crate) active_sort: String,
     /// The same without a Working section (`activeThreadSortKey`): where the user put it, and
@@ -235,6 +245,7 @@ impl ThreadRow {
             project: project.to_owned(),
             model: "Opus 5.5".to_owned(),
             provider: "claudeAgent".to_owned(),
+            handed_off_from: Arc::default(),
             access: Access::Full,
             plan_mode: false,
             selection: ModelSelection {
@@ -291,6 +302,10 @@ impl ThreadRow {
             active_at: None,
             active_sort: order::implied(at),
             made_sort: order::implied(at),
+            seen: Arc::from(""),
+            pending: false,
+            settles: true,
+            snoozes: true,
         }
     }
 
@@ -357,6 +372,50 @@ impl ThreadRow {
         self.may_be_snoozed && !snooze::waits_for_a_run(self.unadopted, now)
     }
 
+    /// Whether the server's thread takes this change now.
+    #[must_use]
+    pub fn takes(&self, change: &Change, now: Millis) -> bool {
+        match change {
+            Change::Settle => self.settles,
+            Change::Snooze { snoozed_until } => {
+                self.snoozes && crate::time::millis(snoozed_until).is_some_and(|until| until > now)
+            }
+        }
+    }
+
+    /// The row as the server will have it.
+    fn apply(&mut self, queued: &Queued) {
+        let unlisted = self.section == Section::Unlisted;
+        match &queued.change {
+            Change::Settle => {
+                (self.settled, self.pinned, self.pin_key) = (true, false, None);
+                (self.snooze, self.active_key) = (None, None);
+                if !unlisted {
+                    self.section = Section::Settled;
+                }
+                self.order = crate::time::millis(&queued.at).unwrap_or(self.order);
+            }
+            Change::Snooze { snoozed_until } => {
+                let Some(until) = crate::time::millis(snoozed_until) else {
+                    return;
+                };
+                let awake = match &self.snooze {
+                    Some(snooze) => snooze.awake,
+                    None => (self.section, self.order),
+                };
+                self.snooze = Some(Snooze {
+                    until,
+                    written: snoozed_until.clone(),
+                    awake,
+                });
+                if !unlisted {
+                    self.section = Section::Snoozed;
+                }
+                self.order = -until;
+            }
+        }
+    }
+
     /// Its time has come: it goes back where it was, and says that it woke until the user has seen
     /// it (`threadWokeAt`).
     fn wake(&mut self) {
@@ -397,6 +456,28 @@ impl ShellView {
     #[must_use]
     pub fn wakes_due(&self, now: Millis) -> bool {
         self.threads.iter().any(|row| due(row, now))
+    }
+
+    /// The list with what waits for the server done to it (`applyQueuedTriages`); none when
+    /// nothing waits for a thread of it.
+    #[must_use]
+    pub fn with_queued(&self, queue: &[Queued], now: Millis) -> Option<Self> {
+        let waits = |row: &ThreadRow| queue.iter().find(|one| one.thread == row.id);
+        if !self.threads.iter().any(|row| waits(row).is_some()) {
+            return None;
+        }
+        let mut shown = self.clone();
+        for row in &mut shown.threads {
+            if let Some(queued) = waits(row) {
+                let row = Arc::make_mut(row);
+                if row.takes(&queued.change, now) {
+                    row.apply(queued);
+                }
+                row.pending = true;
+            }
+        }
+        sort(&mut shown.threads);
+        Some(shown)
     }
 
     /// Takes the threads whose time has come off the snoozed shelf. The list is told nothing by
@@ -588,6 +669,37 @@ fn sent(thread: &Thread) -> Millis {
         .unwrap_or_default()
 }
 
+/// The accounts of its history that are not the one it is on: the one of its latest work, where it
+/// has had any, else the one chosen.
+fn handed_off_from(thread: &Thread) -> Arc<[String]> {
+    let ran = thread.latest_run_id.is_some() || matches!(thread.activity_run_status, Some(Some(_)));
+    let current = thread.provider_instance_id.as_ref().filter(|_| ran);
+    let current = current.unwrap_or(&thread.model_selection.instance_id);
+    let history = thread.provider_instance_history.iter();
+    history.filter(|one| *one != current).cloned().collect()
+}
+
+/// The facts of a thread a waiting change was asked against (`seenState`): when one of them has
+/// changed by the time it could be sent, the server's state wins.
+fn seen(thread: &Thread) -> Arc<str> {
+    let request = thread.pending_runtime_request.as_ref();
+    let facts = json!([
+        thread.latest_run_id,
+        thread.status,
+        thread.item_count,
+        request.map(|request| &request.id),
+        thread.settled_override,
+        thread.settled_at,
+        thread.unsettled_at,
+        thread.snoozed_until,
+        thread.snoozed_at,
+        thread.pinned_at,
+        thread.pin_order_key,
+        thread.active_order_key,
+    ]);
+    Arc::from(talia_json::stringify(&facts))
+}
+
 pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let project = projects
         .iter()
@@ -694,6 +806,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         project: project.map_or_else(String::new, |project| project.title.clone()),
         model: model_name(&thread.model_selection.model),
         provider: thread.model_selection.instance_id.clone(),
+        handed_off_from: handed_off_from(thread),
         access: match thread.runtime_mode.as_str() {
             "full-access" => Access::Full,
             "auto" => Access::Auto,
@@ -781,6 +894,16 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         active_at,
         active_sort,
         made_sort,
+        seen: seen(thread),
+        pending: false,
+        settles: thread.pending_runtime_request.is_none()
+            && !matches!(
+                thread.status.as_str(),
+                "preparing" | "queued" | "starting" | "running" | "waiting"
+            ),
+        snoozes: (thread.pending_runtime_request.as_ref())
+            .is_none_or(|request| request.kind == "user_input")
+            && !matches!(thread.status.as_str(), "preparing" | "queued" | "starting"),
         snooze,
         may_be_snoozed: snooze::may_be_snoozed(thread),
         unadopted: snooze::unadopted(thread),

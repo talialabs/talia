@@ -60,6 +60,10 @@ impl Listing {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.azure_asked_checks(pages, &repository, number).await;
         }
+        if let Some((pages, repository)) = self.on_origin(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return waited_for(self.origin_asked_checks(pages, &repository, number)).await;
+        }
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
             let checks = self.gitlab_checks(glab, &repository, number).await;
@@ -76,6 +80,20 @@ impl Listing {
             let mut checks = waited_for(read).await?;
             checks["observedAt"] = json!(at);
             self.hold_about(key, About::of(&repository, number), checks.clone());
+            return Ok(checks);
+        }
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            let key = ref_key("checks", &repository, number);
+            if let Some(held) = self.held(&key, CHECKS_TTL_MS, CHECKS_TTL_MS) {
+                return Ok(held);
+            }
+            let at = self.clock.now_millis();
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
+            let mut checks = self.tanstack_checks(api, &repository, number).await?;
+            checks["observedAt"] = json!(at);
+            self.hold_read(key, about, mark, checks.clone());
             return Ok(checks);
         }
         let repository = self.addressed(input).await?;
@@ -123,9 +141,25 @@ impl Listing {
         if let Some((gt, repository)) = self.on_forgejo(input).await {
             return self.forgejo_preview(gt, &repository, input).await;
         }
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            if let Some(held) = self.held_preview(&repository, number) {
+                return Ok(held);
+            }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
+            let preview = self.tanstack_preview(api, &repository, number).await?;
+            let key = ref_key("preview", &repository, number);
+            self.hold_read(key, about, mark, preview.clone());
+            return Ok(preview);
+        }
         if let Some((pages, repository)) = self.on_azure(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.azure_preview(pages, &repository, number).await;
+        }
+        if let Some((pages, repository)) = self.on_origin(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return self.origin_preview(pages, &repository, number).await;
         }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();

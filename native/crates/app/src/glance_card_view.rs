@@ -10,6 +10,7 @@ use talia_native_client::glance::card::{Group, PREVIEW, pressure_note, preview, 
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_pulls::{Line, Link};
 
+use crate::agent_sign;
 use crate::app::glance::card::{Part, WAKE};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
@@ -154,6 +155,15 @@ fn details(look: &Look, screen: &Main, it: &ThreadRow) -> El {
         )
     });
     let agent = provider(look, screen, it);
+    let handed = (!it.handed_off_from.is_empty()).then(|| {
+        let names = it.handed_off_from.iter().map(|id| {
+            let entry = screen.catalog().provider(id);
+            entry.map_or_else(|| id.clone(), |entry| entry.name.clone())
+        });
+        let names = names.collect::<Vec<_>>().join(", ");
+        let said = words(look, format!("Handed off from {names}"));
+        line(&icons::ARROWS_RIGHT_LEFT, look.muted, said)
+    });
     let count = screen.row_marks(it).terminals;
     let terminals = (count > 0).then(|| {
         let es = if count == 1 { "" } else { "es" };
@@ -183,6 +193,10 @@ fn details(look: &Look, screen: &Main, it: &ThreadRow) -> El {
         .py(8.0)
         .gap(6.0)
         .child(title)
+        .children(
+            it.pending
+                .then(|| words(look, "Waiting to sync with its environment").color(look.title)),
+        )
         .children(project)
         .children(machine)
         .children(branch)
@@ -190,6 +204,7 @@ fn details(look: &Look, screen: &Main, it: &ThreadRow) -> El {
         .children(pressure)
         .children(mismatch)
         .children(agent)
+        .children(handed)
         .children(terminals)
         .children(failed)
         .children(pulls)
@@ -200,11 +215,14 @@ fn provider(look: &Look, screen: &Main, it: &ThreadRow) -> Option<El> {
     let entry = screen.catalog().provider(&it.provider)?;
     let model = screen.catalog().model(&it.selection);
     let model = model.map_or_else(|| it.model.clone(), |model| model.short.clone());
-    let sign = if entry.driver == "claudeAgent" {
-        icon(&icons::CLAUDE, 12.0).color(look.claude)
-    } else {
-        icon(&icons::AGENT, 12.0).color(look.muted)
-    };
+    let own = agent_sign::of(look, screen, &it.provider, 12.0, look.muted);
+    let sign = own.unwrap_or_else(|| {
+        if entry.driver == "claudeAgent" {
+            icon(&icons::CLAUDE, 12.0).color(look.claude)
+        } else {
+            icon(&icons::AGENT, 12.0).color(look.muted)
+        }
+    });
     let account = entry
         .badge
         .is_some()

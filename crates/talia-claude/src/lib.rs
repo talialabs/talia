@@ -20,6 +20,7 @@ macro_rules! regex {
 mod adapter;
 pub mod approvals;
 mod apps;
+mod captured;
 pub mod catalog;
 mod chrome;
 pub mod compaction;

@@ -6,6 +6,7 @@ use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browser::{Tab, host};
 use talia_native_client::browser_extras::{Adjust, PRESETS, Scheme, Viewport};
+use talia_native_client::browser_settings::profiles;
 
 use crate::app::{App, Main};
 use crate::icons;
@@ -138,7 +139,12 @@ fn menu(look: &Look, main: &Main, tab: &Tab) -> Menu {
         .separator()
         .custom(zoom(look, &tab.id, shown.zoom()))
         .separator();
-    if let Some(profile) = shown.profile {
+    let made = shown.made_profile.as_ref().map(|id| {
+        let mut all = profiles::all(main.device()).into_iter();
+        let found = all.find(|one| one.id == *id);
+        found.map_or_else(|| "Removed profile".to_owned(), |one| one.name)
+    });
+    if let Some(profile) = made.or_else(|| shown.profile.map(str::to_owned)) {
         menu = menu.group_label(format!("Profile: {profile}"));
     }
     menu.item(adjust(

@@ -766,8 +766,10 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     let beside = if main.pull_code.tree { wide * 0.4 } else { 0.0 };
     let narrow = wide - beside < NAMES_ONLY;
     let key = main.shown_pull().map(|shown| shown.key).unwrap_or_default();
-    let of = key.clone();
+    let (of, under) = (key.clone(), key.clone());
     let pane = main.pane();
+    // "+" beside a line, where one can be commented on and none is being written.
+    let free = main.pull_takes_lines() && main.pull_writing().is_none();
     let list = DiffView::new(
         move |app: &App| state(app, &of),
         move |app: &mut App| state_mut(app, &key),
@@ -775,6 +777,26 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     .key("pull-diff")
     .focusable(true)
     .header_height(ROW)
+    .on_fetch_text(move |app: &mut App, file, _| {
+        pane_view::act_in(app, pane, |app| {
+            act(app, |main| main.read_pull_context(file));
+        });
+    })
+    .comment_filter(move |_, _| free)
+    .on_comment(move |app: &mut App, lines, tx: &mut Tx| {
+        pane_view::act_in(app, pane, |app| {
+            act(app, |main| {
+                main.start_pull_comment(lines);
+                pane_view::focus(main, tx, crate::pull_lines_view::FIELD);
+            });
+        });
+    })
+    .annotation(move |app: &App, mark| {
+        let card = pane_view::later(app, pane, |main| {
+            crate::pull_lines_view::card(app, main, mark, dark)
+        });
+        DiffView::<App>::sticky_annotation(state(app, &under), card)
+    })
     .file_header(move |app: &App, index, _| {
         pane_view::later(app, pane, |main| {
             let tab = main.pull_code();
@@ -895,8 +917,50 @@ fn code_tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> E
             detail.capabilities.viewed_files.is_some(),
         )
     };
+    // Where lines wait, the review is sent from here too. It stays shut until asked for, so
+    // that the diff keeps its room.
+    let open = main.pull_code.lines.review_open;
+    let waiting = main.pull_held().len();
+    let ask = (waiting > 0).then(|| {
+        let mut words = if waiting == 1 {
+            "Review, 1 comment pending".to_owned()
+        } else {
+            format!("Review, {waiting} comments pending")
+        };
+        // They go with the review all the same.
+        if tab.commit().is_some() {
+            words.push_str(&format!(" · {waiting} not shown in this commit"));
+        }
+        row()
+            .key("pull-code-review-bar")
+            .h(34.0)
+            .px(8.0)
+            .items_center()
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .child(
+                link(look, "pull-code-review-toggle", words, |main| {
+                    main.pull_code.lines.review_open = !main.pull_code.lines.review_open;
+                })
+                .expanded(open),
+            )
+    });
+    let review = (waiting > 0 && open)
+        .then(|| crate::pull_talk_view::composer(look, main, detail))
+        .flatten()
+        .map(|composer| {
+            col()
+                .key("pull-code-review")
+                .max_h(320.0)
+                .scroll(ScrollSpec::default())
+                .px(12.0)
+                .pb(8.0)
+                .child(composer)
+        });
     body.child(bar)
+        .children(crate::pull_lines_view::orphans(look, main, detail))
         .child(content)
         .children(footer(look, tab))
+        .children(ask)
+        .children(review)
         .children(menus(look, main, tab))
 }

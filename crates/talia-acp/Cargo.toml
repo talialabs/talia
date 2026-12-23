@@ -19,6 +19,7 @@ testing = ["talia-kernel/testing"]
 [dependencies]
 async-trait.workspace = true
 base64.workspace = true
+command-fds.workspace = true
 indexmap.workspace = true
 regex.workspace = true
 rustix.workspace = true
