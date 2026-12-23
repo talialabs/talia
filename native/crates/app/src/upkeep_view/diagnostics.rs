@@ -31,9 +31,7 @@ pub(super) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
     let page = col().key("settings-diagnostics").gap(20.0);
     let refused = match main.diagnostics_access() {
         None => Some("Checking diagnostics access…"),
-        Some(Err(())) => {
-            Some("Could not check this connection's access to diagnostics and usage.")
-        }
+        Some(Err(())) => Some("Could not check this connection's access to diagnostics and usage."),
         Some(Ok(access)) if !access.read => {
             Some("This connection does not have access to diagnostics and usage.")
         }
@@ -55,7 +53,12 @@ pub(super) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         .child(tree(look, main))
         .child(attribution(look, main))
         .children(older)
-        .child(marked(look, main, "telemetry-export", export_form(look, main)))
+        .child(marked(
+            look,
+            main,
+            "telemetry-export",
+            export_form(look, main),
+        ))
 }
 
 /// A section with what can be done beside its name.
@@ -140,11 +143,22 @@ fn cells(columns: &[Column], cells: Vec<El>) -> El {
             None => held.grow(1.0),
         }
     });
-    row().gap(10.0).items_start().px(14.0).py(8.0).children(cells)
+    row()
+        .gap(10.0)
+        .items_start()
+        .px(14.0)
+        .py(8.0)
+        .children(cells)
 }
 
 /// A framed table with a head, or the words of an empty one.
-fn table(look: &Look, key: &str, columns: &[Column], rows: Vec<(String, Vec<El>)>, empty: &str) -> El {
+fn table(
+    look: &Look,
+    key: &str,
+    columns: &[Column],
+    rows: Vec<(String, Vec<El>)>,
+    empty: &str,
+) -> El {
     if rows.is_empty() {
         let empty = col().px(16.0).py(14.0).child(quiet(look, empty));
         return card(look, vec![empty]).key(format!("{key}-empty"));
@@ -216,7 +230,12 @@ fn tile(look: &Look, key: &str, name: &str, value: String, detail: String, help:
         .radius(10.0)
         .border(1.0, look.line)
         .fill(look.raised)
-        .child(text(name.to_owned()).font(TINY).color(look.muted).truncate())
+        .child(
+            text(name.to_owned())
+                .font(TINY)
+                .color(look.muted)
+                .truncate(),
+        )
         .child(text(value).font(TITLE).color(look.text).truncate())
         .child(text(detail).font(TINY).color(look.faint).truncate());
     if help.is_empty() {
@@ -244,7 +263,14 @@ fn overview(look: &Look, main: &Main) -> El {
     let count = data.map(|one| counted(one.process_count));
     let tiles = row()
         .gap(8.0)
-        .child(tile(look, "server-pid", "Server PID", pid, String::new(), ""))
+        .child(tile(
+            look,
+            "server-pid",
+            "Server PID",
+            pid,
+            String::new(),
+            "",
+        ))
         .child(tile(
             look,
             "total-cpu",
@@ -286,19 +312,14 @@ fn name_cell(
     let fold = fold.unwrap_or_else(|| el().size(20.0, 20.0));
     #[expect(clippy::cast_precision_loss, reason = "at most seven steps")]
     let indent = depth.min(7) as f32 * 10.0;
-    let held = row()
-        .pl(indent)
-        .gap(6.0)
-        .items_start()
-        .child(fold)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(text(name).font(SMALL).color(look.text).truncate())
-                .child(text(detail).font(TINY).color(look.muted).truncate()),
-        );
+    let held = row().pl(indent).gap(6.0).items_start().child(fold).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(2.0)
+            .child(text(name).font(SMALL).color(look.text).truncate())
+            .child(text(detail).font(TINY).color(look.muted).truncate()),
+    );
     if command.is_empty() {
         held
     } else {
@@ -456,10 +477,12 @@ fn traces(look: &Look, main: &Main, now: Millis) -> Vec<El> {
         ),
     ];
     let count = |value: Option<u64>| value.map_or_else(|| "...".to_owned(), counted);
-    let top = data.and_then(|one| one.common_failures.first()).map_or_else(
-        || "Spans that ended with an error.".to_owned(),
-        |top| format!("{} in {}", counted(top.count), top.name),
-    );
+    let top = data
+        .and_then(|one| one.common_failures.first())
+        .map_or_else(
+            || "Spans that ended with an error.".to_owned(),
+            |top| format!("{} in {}", counted(top.count), top.name),
+        );
     let failures = data.map_or_else(
         || "...".to_owned(),
         |one| match one.failure_count {
@@ -562,7 +585,8 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let loading = data.is_none() && query.pending;
     let empty = |waiting: &'static str, none: &'static str| if loading { waiting } else { none };
     let when = |at: &str| talia_native_client::issues::ago(at, now);
-    let section = |key: &str, name: &str, table: El| headed(look, key, name, Vec::new(), vec![table]);
+    let section =
+        |key: &str, name: &str, table: El| headed(look, key, name, Vec::new(), vec![table]);
 
     let columns: [Column; 2] = [("Span", Some(220.0)), ("Cause", None)];
     let rows = data
@@ -576,9 +600,19 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
                 .child(words(look, one.name.clone()))
                 .child(quiet(
                     look,
-                    format!("{} · {}", figures::duration(one.duration_ms), when(&one.ended_at)),
+                    format!(
+                        "{} · {}",
+                        figures::duration(one.duration_ms),
+                        when(&one.ended_at)
+                    ),
                 ));
-            let cause = long(look, main, format!("latest-{id}"), &one.cause, "Show full cause");
+            let cause = long(
+                look,
+                main,
+                format!("latest-{id}"),
+                &one.cause,
+                "Show full cause",
+            );
             (id, vec![span, cause])
         })
         .collect();
@@ -590,7 +624,11 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
         empty("Loading failures...", "No failed spans found."),
     );
 
-    let columns: [Column; 3] = [("Span", Some(200.0)), ("Cause", None), ("Count", Some(48.0))];
+    let columns: [Column; 3] = [
+        ("Span", Some(200.0)),
+        ("Cause", None),
+        ("Count", Some(48.0)),
+    ];
     let rows = data
         .into_iter()
         .flat_map(|one| &one.common_failures)
@@ -601,7 +639,13 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
                 .gap(2.0)
                 .child(words(look, one.name.clone()))
                 .child(quiet(look, format!("Last {}", when(&one.last_seen_at))));
-            let cause = long(look, main, format!("common-{at}"), &one.cause, "Show full cause");
+            let cause = long(
+                look,
+                main,
+                format!("common-{at}"),
+                &one.cause,
+                "Show full cause",
+            );
             (
                 format!("common-{at}"),
                 vec![span, cause, words(look, counted(one.count))],
@@ -616,7 +660,11 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
         empty("Loading failure groups...", "No repeated failures found."),
     );
 
-    let columns: [Column; 3] = [("Span", None), ("Duration", Some(80.0)), ("Ended", Some(80.0))];
+    let columns: [Column; 3] = [
+        ("Span", None),
+        ("Duration", Some(80.0)),
+        ("Ended", Some(80.0)),
+    ];
     let rows = data
         .into_iter()
         .flat_map(|one| &one.slowest_spans)
@@ -643,30 +691,37 @@ fn span_tables(look: &Look, main: &Main, now: Millis) -> Vec<El> {
         empty("Loading slow spans...", "No spans found."),
     );
 
-    let columns: [Column; 3] = [("Time", Some(72.0)), ("Span", Some(200.0)), ("Message", None)];
+    let columns: [Column; 3] = [
+        ("Time", Some(72.0)),
+        ("Span", Some(200.0)),
+        ("Message", None),
+    ];
     let rows = data
         .into_iter()
         .flat_map(|one| &one.latest_warning_and_error_logs)
         .enumerate()
         .map(|(at, one)| {
-            let time = col()
-                .gap(2.0)
-                .child(quiet(look, when(&one.seen_at)))
-                .child(
-                    text(one.level.clone())
-                        .font(TINY)
-                        .color(if one.level.eq_ignore_ascii_case("error") {
-                            look.failed
-                        } else {
-                            look.waiting
-                        }),
-                );
+            let time = col().gap(2.0).child(quiet(look, when(&one.seen_at))).child(
+                text(one.level.clone()).font(TINY).color(
+                    if one.level.eq_ignore_ascii_case("error") {
+                        look.failed
+                    } else {
+                        look.waiting
+                    },
+                ),
+            );
             let span = col()
                 .w_full()
                 .gap(2.0)
                 .child(words(look, one.span_name.clone()))
                 .child(trace_id(look, &format!("log-{at}"), &one.trace_id));
-            let message = long(look, main, format!("log-{at}"), &one.message, "Show full message");
+            let message = long(
+                look,
+                main,
+                format!("log-{at}"),
+                &one.message,
+                "Show full message",
+            );
             (format!("log-{at}"), vec![time, span, message])
         })
         .collect();
@@ -757,11 +812,11 @@ fn windows(
             .px(8.0)
             .py(3.0)
             .radius(6.0)
-            .child(
-                text(figures::window_label(window))
-                    .font(TINY)
-                    .color(if on { look.text } else { look.muted }),
-            )
+            .child(text(figures::window_label(window)).font(TINY).color(if on {
+                look.text
+            } else {
+                look.muted
+            }))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     choose(main, window);
@@ -907,9 +962,7 @@ fn monitor(look: &Look, main: &Main, now: Millis) -> El {
         .filter(|_| unavailable.is_none())
         .map(|one| &one.groups.all);
     let pending = if unavailable.is_none() { "..." } else { "-" };
-    let value = |of: &dyn Fn(&Aggregate) -> String| {
-        measured.map_or_else(|| pending.to_owned(), of)
-    };
+    let value = |of: &dyn Fn(&Aggregate) -> String| measured.map_or_else(|| pending.to_owned(), of);
     let detail = |of: &dyn Fn(&Aggregate) -> String| measured.map_or_else(String::new, of);
     #[expect(clippy::cast_precision_loss, reason = "a size or a time on the screen")]
     let size = |bytes: u64| figures::bytes(bytes as f64);
@@ -1057,7 +1110,8 @@ fn detail_row(look: &Look, key: &str, name: &str, value: String, color: Color) -
 
 fn health_source(look: &Look, key: &str, name: &str, source: &Source) -> El {
     let why = source.last_error.as_deref();
-    let in_browser = source.status == "unavailable" && why.is_some_and(|why| why.contains("'web' mode"));
+    let in_browser =
+        source.status == "unavailable" && why.is_some_and(|why| why.contains("'web' mode"));
     let (badge, about) = if in_browser {
         (
             "Desktop only".to_owned(),
@@ -1190,8 +1244,18 @@ fn host(look: &Look, main: &Main) -> El {
                 look.text
             };
             let rows = vec![
-                health_source(look, "health-native", "Native process monitor", &health.native),
-                health_source(look, "health-desktop", "Electron main process", &health.desktop),
+                health_source(
+                    look,
+                    "health-native",
+                    "Native process monitor",
+                    &health.native,
+                ),
+                health_source(
+                    look,
+                    "health-desktop",
+                    "Electron main process",
+                    &health.desktop,
+                ),
                 detail_row(
                     look,
                     "collection-time",
@@ -1313,7 +1377,10 @@ fn timeline(look: &Look, main: &Main) -> El {
                 let row = vec![
                     name_cell(look, 0, None, name, detail, &one.command),
                     words(look, figures::cpu_time(one.cpu_time_ms as f64 / 1_000.0)),
-                    words(look, format!("{}%", figures::cpu_percent(one.max_cpu_percent))),
+                    words(
+                        look,
+                        format!("{}%", figures::cpu_percent(one.max_cpu_percent)),
+                    ),
                     words(look, figures::bytes(one.peak_rss_bytes as f64)),
                     pair(
                         look,
@@ -1335,13 +1402,24 @@ fn timeline(look: &Look, main: &Main) -> El {
             ));
         }
     }
-    headed(look, "resource-timeline", "Resource timeline", actions, body)
+    headed(
+        look,
+        "resource-timeline",
+        "Resource timeline",
+        actions,
+        body,
+    )
 }
 
 fn tree(look: &Look, main: &Main) -> El {
     let snapshot = main.diagnostics().snapshot.as_ref();
-    let actions = snapshot
-        .map(|one| faint(look, "tree-count", format!("{} processes", one.processes.len())));
+    let actions = snapshot.map(|one| {
+        faint(
+            look,
+            "tree-count",
+            format!("{} processes", one.processes.len()),
+        )
+    });
     let unavailable = snapshot.and_then(Snapshot::unavailable);
     let body = if unavailable.is_some() {
         note(look, "tree-unavailable", "Unavailable")
@@ -1401,7 +1479,11 @@ fn tree_row(look: &Look, main: &Main, one: &Process) -> (String, Vec<El>) {
             },
         )
     });
-    let detail = format!("{} · PID {}", telemetry::category(&one.category), identity.pid);
+    let detail = format!(
+        "{} · PID {}",
+        telemetry::category(&one.category),
+        identity.pid
+    );
     let command = if one.command.is_empty() {
         &one.name
     } else {
@@ -1425,7 +1507,10 @@ fn tree_row(look: &Look, main: &Main, one: &Process) -> (String, Vec<El>) {
         ),
         act,
     ];
-    (format!("tree-{}-{}", identity.pid, identity.start_time_ms), row)
+    (
+        format!("tree-{}-{}", identity.pid, identity.start_time_ms),
+        row,
+    )
 }
 
 fn attribution(look: &Look, main: &Main) -> El {
@@ -1452,7 +1537,10 @@ fn attribution(look: &Look, main: &Main) -> El {
                 words(look, figures::bytes(one.logical_read_bytes as f64)),
                 words(look, figures::bytes(one.logical_write_bytes as f64)),
                 words(look, one.count.to_string()),
-                words(look, format!("{}s", figures::seconds(one.duration_ms / 1_000.0))),
+                words(
+                    look,
+                    format!("{}s", figures::seconds(one.duration_ms / 1_000.0)),
+                ),
             ];
             (format!("{}:{}", one.component, one.operation), row)
         })
@@ -1477,7 +1565,11 @@ fn attribution(look: &Look, main: &Main) -> El {
         look,
         "instrumented-io",
         "Instrumented application I/O",
-        vec![faint(look, "logical-bytes", "Logical bytes by operation".to_owned())],
+        vec![faint(
+            look,
+            "logical-bytes",
+            "Logical bytes by operation".to_owned(),
+        )],
         body,
     )
 }
@@ -1604,8 +1696,14 @@ fn older(look: &Look, main: &Main, now: Millis) -> El {
                         let row = vec![
                             name_cell(look, depth, None, name, format!("PID {}", one.pid), &now),
                             words(look, figures::cpu_time(one.cpu_seconds_approx)),
-                            words(look, format!("{}%", figures::cpu_percent(one.avg_cpu_percent))),
-                            words(look, format!("{}%", figures::cpu_percent(one.max_cpu_percent))),
+                            words(
+                                look,
+                                format!("{}%", figures::cpu_percent(one.avg_cpu_percent)),
+                            ),
+                            words(
+                                look,
+                                format!("{}%", figures::cpu_percent(one.max_cpu_percent)),
+                            ),
                             words(look, memory),
                         ];
                         (one.process_key.clone(), row)
@@ -1769,7 +1867,11 @@ fn export_form(look: &Look, main: &Main) -> El {
     });
     let intro = intro.children(denied);
     let mut rows = vec![intro];
-    rows.extend(Signal::ALL.into_iter().map(|signal| address(look, main, signal)));
+    rows.extend(
+        Signal::ALL
+            .into_iter()
+            .map(|signal| address(look, main, signal)),
+    );
     let saving = main.diagnostics().saving;
     let idle = !main.export_changed() || !main.may_save_export();
     let foot = row()
@@ -1849,7 +1951,10 @@ fn question(look: &Look, main: &Main) -> El {
         look,
         "signal-question",
         title,
-        vec![words(look, about), row().gap(8.0).justify_end().child(cancel).child(go)],
+        vec![
+            words(look, about),
+            row().gap(8.0).justify_end().child(cancel).child(go),
+        ],
         Main::signal_question_shown,
         Main::send_no_signal,
     )

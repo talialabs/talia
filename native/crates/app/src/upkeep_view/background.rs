@@ -60,11 +60,10 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         )
     });
     let controls = [Some(select), configure].into_iter().flatten().collect();
-    let profile = setting(look, "Background activity", &about, reset, controls)
-        .help(
-            "This shared policy gates background work such as Git refreshes and provider health \
+    let profile = setting(look, "Background activity", &about, reset, controls).help(
+        "This shared policy gates background work such as Git refreshes and provider health \
              probes after their individual intervals elapse.",
-        );
+    );
     let awake = main.keeps_awake();
     let reset = (!awake).then(|| {
         back_to(
@@ -130,11 +129,13 @@ fn interval(look: &Look, main: &Main, interval: Interval) -> El {
         if disabled {
             square
         } else {
-            square.hover_fill(look.hover).on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.step_background_interval(interval, up);
-                }
-            })
+            square
+                .hover_fill(look.hover)
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.step_background_interval(interval, up);
+                    }
+                })
         }
     };
     let input = TextInput::new(main.upkeep_field(field))
@@ -169,8 +170,14 @@ fn interval(look: &Look, main: &Main, interval: Interval) -> El {
         .child(input)
         .child(step(true))
         .child(text(unit).font(SMALL).color(look.muted));
-    setting(look, interval.title(), interval.about(), None, vec![controls])
-        .key(format!("row-interval-{}", interval as usize))
+    setting(
+        look,
+        interval.title(),
+        interval.about(),
+        None,
+        vec![controls],
+    )
+    .key(format!("row-interval-{}", interval as usize))
 }
 
 fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {
@@ -207,7 +214,11 @@ fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {
         None,
         vec![policy],
     )];
-    rows.extend(Interval::ALL.into_iter().map(|one| interval(look, main, one)));
+    rows.extend(
+        Interval::ALL
+            .into_iter()
+            .map(|one| interval(look, main, one)),
+    );
     rows.extend(Pause::ALL.into_iter().map(|pause| {
         let on = now.pauses(pause);
         let control = switch(look, on)

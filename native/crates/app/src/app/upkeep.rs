@@ -127,9 +127,7 @@ impl Main {
                 let days = self.cleanup_rules().age(age);
                 days.unwrap_or(upkeep::CUSTOM_DAYS).to_string()
             }
-            Field::Interval(interval) => {
-                self.background_activity().seconds(interval).to_string()
-            }
+            Field::Interval(interval) => self.background_activity().seconds(interval).to_string(),
         }
     }
 
@@ -419,7 +417,10 @@ impl Main {
         self.upkeep.asking = None;
         self.upkeep.background = false;
         self.sync_diagnostics();
-        if matches!(page, Some(Page::Worktrees | Page::Maintenance | Page::Diagnostics)) {
+        if matches!(
+            page,
+            Some(Page::Worktrees | Page::Maintenance | Page::Diagnostics)
+        ) {
             self.fill_upkeep();
         }
         if page == Some(Page::Diagnostics) {

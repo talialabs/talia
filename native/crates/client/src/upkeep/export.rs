@@ -78,7 +78,9 @@ pub fn overridden(config: &Value, signal: Signal) -> Option<Override> {
 #[must_use]
 pub fn running_words(config: &Value, settings: &Value, signal: Signal) -> Option<String> {
     let running = config["observability"][signal.key()].as_str().unwrap_or("");
-    let saved = settings["observability"][signal.key()].as_str().unwrap_or("");
+    let saved = settings["observability"][signal.key()]
+        .as_str()
+        .unwrap_or("");
     let variable = overridden(config, signal).and_then(|one| one.variable);
     if saved == running && variable.is_none() {
         return None;
@@ -95,9 +97,11 @@ pub fn running_words(config: &Value, settings: &Value, signal: Signal) -> Option
 #[must_use]
 pub fn is_http(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
-    ["http://", "https://"]
-        .iter()
-        .any(|scheme| lower.strip_prefix(scheme).is_some_and(|rest| !rest.is_empty()))
+    ["http://", "https://"].iter().any(|scheme| {
+        lower
+            .strip_prefix(scheme)
+            .is_some_and(|rest| !rest.is_empty())
+    })
 }
 
 /// What a check answered, or that it has not.

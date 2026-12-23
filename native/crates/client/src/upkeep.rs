@@ -118,9 +118,15 @@ impl Flag {
     #[must_use]
     pub fn about(self) -> &'static str {
         match self {
-            Self::Merged => "Once the pull request for the branch is merged. Turning it on deletes at once.",
-            Self::Unchanged => "No commits beyond the default branch. Turning it on deletes at once.",
-            Self::Deleted => "When every thread using the worktree is deleted. Turning it on deletes at once.",
+            Self::Merged => {
+                "Once the pull request for the branch is merged. Turning it on deletes at once."
+            }
+            Self::Unchanged => {
+                "No commits beyond the default branch. Turning it on deletes at once."
+            }
+            Self::Deleted => {
+                "When every thread using the worktree is deleted. Turning it on deletes at once."
+            }
         }
     }
 }

@@ -221,7 +221,12 @@ fn stopping(app: &mut App) {
             pid: 700,
             start_time_ms: 1000,
         };
-        main.ask_signal(identity, "SIGKILL", "lamp-agent".to_owned(), From::Processes);
+        main.ask_signal(
+            identity,
+            "SIGKILL",
+            "lamp-agent".to_owned(),
+            From::Processes,
+        );
     }
 }
 

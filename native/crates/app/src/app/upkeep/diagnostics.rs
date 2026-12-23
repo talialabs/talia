@@ -7,8 +7,8 @@ use rune::{TextEdit, WakeKey};
 use serde_json::{Value, json};
 use talia_native_client::attached::Source;
 use talia_native_client::settings;
-use talia_native_client::upkeep::diagnostics::Query;
 use talia_native_client::time::Millis;
+use talia_native_client::upkeep::diagnostics::Query;
 use talia_native_client::upkeep::diagnostics::{
     self as figures, OldHistory, Processes, Traces, not_signaled,
 };
@@ -227,7 +227,10 @@ impl Main {
     pub fn ask_history(&mut self) {
         let window = self.history_window();
         let number = self.upkeep.diagnostics.history.start();
-        let call = Call::read(telemetry::HISTORY, figures::window(&figures::WINDOWS, window));
+        let call = Call::read(
+            telemetry::HISTORY,
+            figures::window(&figures::WINDOWS, window),
+        );
         self.call(call, move |main, answer| {
             let answer = answer.map_err(|refusal| refusal.text);
             main.upkeep.diagnostics.history.answer(number, answer);
@@ -434,13 +437,7 @@ impl Main {
         });
     }
 
-    fn signalled(
-        &mut self,
-        pid: u32,
-        signal: &str,
-        from: From,
-        answer: Result<Value, String>,
-    ) {
+    fn signalled(&mut self, pid: u32, signal: &str, from: From, answer: Result<Value, String>) {
         let title = format!("Could not send {signal}");
         let answer = match answer {
             Ok(answer) => answer,
@@ -526,7 +523,9 @@ impl Main {
 
     fn saved_address(&self, signal: Signal) -> &str {
         let settings = self.server_config().settings();
-        settings["observability"][signal.key()].as_str().unwrap_or("")
+        settings["observability"][signal.key()]
+            .as_str()
+            .unwrap_or("")
     }
 
     /// The address that is in force: what overrides the settings, else what stands in the field.
@@ -567,7 +566,11 @@ impl Main {
 
     #[must_use]
     pub fn export_changed(&self) -> bool {
-        self.upkeep.diagnostics.addresses.iter().any(|one| one.typed)
+        self.upkeep
+            .diagnostics
+            .addresses
+            .iter()
+            .any(|one| one.typed)
     }
 
     #[must_use]

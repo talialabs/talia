@@ -546,9 +546,8 @@ mod tests {
 
         let text = include_str!("../../tests/upstream/expected/diagnostics.json");
         let all: Value = serde_json::from_str(text).unwrap();
-        let pairs = |key: &str| -> Vec<(f64, String)> {
-            serde_json::from_value(all[key].clone()).unwrap()
-        };
+        let pairs =
+            |key: &str| -> Vec<(f64, String)> { serde_json::from_value(all[key].clone()).unwrap() };
         let check = |key: &str, format: &dyn Fn(f64) -> String| {
             for (value, words) in pairs(key) {
                 assert_eq!(format(value), words, "{key} {value}");

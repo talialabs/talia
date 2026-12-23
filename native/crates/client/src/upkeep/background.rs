@@ -167,7 +167,10 @@ fn preset(profile: Profile) -> Activity {
             [15_000, 60_000, 30_000, 120_000],
             [true, false, false, false],
         ),
-        Profile::Balanced => ([30_000, 300_000, 30_000, 300_000], [true, true, true, false]),
+        Profile::Balanced => (
+            [30_000, 300_000, 30_000, 300_000],
+            [true, true, true, false],
+        ),
         Profile::BatterySaver => ([0, 900_000, 60_000, 600_000], [true, true, true, true]),
     };
     Activity {
