@@ -35,6 +35,8 @@ pub struct Room {
     pub width: f64,
     pub height: f64,
     pub composer: Option<Composer>,
+    /// The shape of what the player shows: [`SOURCE`] for a browser, a device's screen.
+    pub source: (f64, f64),
 }
 
 /// The sides and corners the player is sized by, as which of its edges move.
@@ -180,9 +182,9 @@ impl Room {
             (Some((x, y)), Some(width)) => Some((self.inside(x, y, width, 0.0).0, width)),
             _ => None,
         };
-        let wanted = width.unwrap_or_else(default_width);
-        let least = width.unwrap_or_else(least_width);
-        let size = fit(wanted, self.area(columns), least);
+        let wanted = width.unwrap_or_else(|| default_width(self.source));
+        let least = width.unwrap_or_else(|| least_width(self.source));
+        let size = fit(self.source, wanted, self.area(columns), least);
         let place = |(w, h): (f64, f64)| {
             let (x, y) = at.unwrap_or((self.width - GAP - w, GAP));
             let (x, y) = self.clamp(x, y, w, h);
@@ -201,7 +203,7 @@ impl Room {
         if area.1 < LEAST_HEIGHT {
             frame
         } else {
-            place(fit(size.0, area, least_width()))
+            place(fit(self.source, size.0, area, least_width(self.source)))
         }
     }
 
@@ -242,7 +244,7 @@ impl Room {
             } else {
                 0.0
             };
-        let ratio = SOURCE.0 / SOURCE.1;
+        let ratio = self.source.0 / self.source.1;
         let sideways = edge.east() || edge.west();
         let upright = edge.north() || edge.south();
         let wanted = if sideways && upright {
@@ -252,7 +254,12 @@ impl Room {
         } else {
             high * ratio
         };
-        let (width, height) = fit(wanted, most, start.width.min(least_width()));
+        let (width, height) = fit(
+            self.source,
+            wanted,
+            most,
+            start.width.min(least_width(self.source)),
+        );
         let x = if edge.west() { right - width } else { start.x };
         let y = if edge.north() {
             bottom - height
@@ -269,17 +276,17 @@ impl Room {
     }
 }
 
-fn least_width() -> f64 {
-    LEAST_HEIGHT * SOURCE.0 / SOURCE.1
+fn least_width(source: (f64, f64)) -> f64 {
+    LEAST_HEIGHT * source.0 / source.1
 }
 
-fn default_width() -> f64 {
-    DEFAULT_BOX.0.min(DEFAULT_BOX.1 * SOURCE.0 / SOURCE.1)
+fn default_width(source: (f64, f64)) -> f64 {
+    DEFAULT_BOX.0.min(DEFAULT_BOX.1 * source.0 / source.1)
 }
 
 /// `fitPreviewMiniPlayerWidth`: a size of the source's shape, near the width wanted.
-fn fit(wanted: f64, most: (f64, f64), least: f64) -> (f64, f64) {
-    let ratio = SOURCE.0 / SOURCE.1;
+fn fit(source: (f64, f64), wanted: f64, most: (f64, f64), least: f64) -> (f64, f64) {
+    let ratio = source.0 / source.1;
     let width = wanted
         .max(least)
         .min(most.0.max(1.0))
@@ -321,6 +328,7 @@ mod tests {
                     right: number(&composer["right"]),
                     height: number(&composer["height"]),
                 }),
+                source: (number(&case["source"][0]), number(&case["source"][1])),
             };
             let width = case["width"].as_f64();
             let at = case["at"]

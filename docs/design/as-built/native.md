@@ -254,8 +254,14 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   keyboard (its own layout says what that types) with Control, Shift, Alt and,
   for R only, ⌘ around it; an emulator gets keycodes and text. Ctrl+V and
   Shift+Insert paste. Not done: a modifier held alone or a key held down (each
-  press goes down and up at once), and input methods, which the web app's screen
-  has none of either. No sound: the hub's proxy has no path for it.
+  press goes down and up at once).
+- An emulator takes what an input method composes (`App::on_ime`, on only while
+  its screen has the keyboard, with what is being composed shown under it). A
+  simulator takes key places only, so no input method runs for it; a dead key
+  is sent as its place (`input::dead_key`), and the simulator composes. The web
+  app's screen has no input method at all.
+- No sound: the server passes video only (the hub's proxy has no path for audio
+  and the web app's WebRTC offer is video only).
 - Panes that show the same device share one stream and one picture.
 - Only the tabs that are shown watch. A device that an agent opens gets a tab; a
   tab you closed stays closed.
@@ -268,17 +274,26 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   element frames over the screen). The choices and the hub's words are held
   against the web app's code under Node. iOS was tried with made-up data only;
   element frames with the scripted emulator; two panes showing tools not at all.
-- Missing: fold controls of an Android foldable (`DeviceAndroidFoldControls.tsx`,
-  `deviceFold.ts`: GET and POST of the hub's `serve-emu/api/fold`), the host
-  setup and update boxes (`DeviceHostUpdates.tsx`; `supportsHostRetry` is not
-  read yet; check whether Settings needs `DeviceHostAvailability.tsx` and
-  `DeviceToolVersions.tsx`), the iPhone Duo and 3D views, the floating player,
-  renaming a tab, sound.
+- Folding (`app/src/app/devices_fold.rs`, `devices_fold_view.rs`,
+  `client/src/devices/fold.rs` and `duo.rs`). An Android emulator that says it
+  folds has Fold and Unfold in the rail; the hinge is read through the server's
+  proxy while its screen is shown and again when the screen's size changes. An
+  iPhone Duo has closed, half open, open, laptop and tent, sent one command at a
+  time as the web app's `createDuoControl`. The web app has the Duo's buttons
+  only in its 3D view; here they are in the flat one. Its picture is the screen
+  the device names as shown, which touches go to. The two panels' own feeds are
+  used only by the 3D model, so the halves are not drawn side by side. Both were
+  tried only with scripted stand-ins.
+- The floating player is the browser's (`client/src/browser_float.rs` takes the
+  shape of what it shows): "Float device over chat" in the rail's menu, and the
+  list's "Float over chat" switch for a device that is opened (kept until the
+  app quits; the web app keeps it on disk). A thread has one player, a page or a
+  device, and a device floats only while the panel shows none.
+- Missing: the host setup and update boxes (`DeviceHostUpdates.tsx`;
+  `supportsHostRetry` is not read yet; check whether Settings needs
+  `DeviceHostAvailability.tsx` and `DeviceToolVersions.tsx`), the 3D view,
+  renaming a tab.
 - Left of the video's row, none of it begun:
-  - The floating player: the web app's mini player over the chat takes a device
-    as its source (`previewMiniPlayerStore.ts`,
-    `components/preview/ThreadPreviewMiniPlayerHost.tsx`). Meant: draw the
-    pane's `Live` there, sharing its stream as two panes do.
   - Recording: no record button was found in the web app's device views, so
     check what it offers for a device before building (`browserRecording.ts`
     records preview tabs with the browser's `MediaRecorder`). If it is wanted,
@@ -286,8 +301,8 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
     already sends (a small muxer of our own or the `mp4` crate), with no second
     encoding; screenshots and MJPEG could not be recorded that way, so no button
     there.
-  - The 3D frame (`DevicePhoneViewport.tsx`, `models/*.glb`): not looked at.
-    Ask the lead before building.
+  - The 3D view (`DevicePhoneViewport.tsx`, `models/*.glb`): not wanted for now;
+    Rune draws no 3D.
   - Measure a real simulator and emulator; WebRTC is not spoken.
 
 ## The frame around it
@@ -1679,9 +1694,47 @@ The web app's other toasts with a button, and why each is not here:
 A thread made elsewhere has no toast in the web app either: it appears in the
 list.
 
-`notices/spoken.rs` tells a screen reader of turns that change and names
-the window after the project and the thread. Missing: the settings for what is
-read out, and a key that reaches the messages (`focus_notices` is there for it).
+### What a screen reader hears
+
+`notices/spoken.rs` tells a screen reader of turns that change and names the
+window; the two rows of Chat, "Screen reader", decide how much
+(`client/src/notices/detail.rs`, recorded from the web app's
+`turnDetailAnnouncement.ts`):
+
+- "Status only" (as at the start): "Working", "Needs approval", "Needs your
+  input", "Done", "Failed", "Stopped". "Status and messages" adds each message of
+  the agent once it has gone on to something else ("talia: …", cut after 2,000
+  letters); the closing reply is never read. "Everything" adds the step it is on;
+  a step waits while a message is still being read, and only the newest one is
+  said.
+- Every thread on the screen says its own, once; a change of pane replays
+  nothing, nor does opening a thread or raising the level. The other threads are
+  told by the list ("Done: title").
+- "Screen reader window title": "Working: thread - project".
+
+A step is said as its row says it (a command "Running cargo test", where the web
+app names the program alone); a long message is cut after a letter, not after a
+grapheme. No real screen reader has heard any of it: the tests read Rune's queue
+of announcements.
+
+A keybindings file the server cannot read is warned of once, with "Open
+keybindings.json".
+
+#### A try with VoiceOver (for a person with a Mac)
+
+1. ⌘F5 turns VoiceOver on. In talia: Settings (⌘,), Chat, "Screen reader":
+   announcements "Everything", window title on. Each row must be read with its
+   name and its value.
+2. Open a thread and send "read README.md, say what is in it, then run `ls`".
+   Heard, in this order: "Working"; the step ("Read …"); what the agent writes
+   before it goes on ("talia: …"); "Running ls"; "Done". Not heard: the last
+   reply by itself, or any text a second time while it grows.
+3. Send again and open another thread while it runs: nothing of the new thread's
+   past is read; when the first ends, "Done: <its title>".
+4. ⌘Tab away and back: the window is read as "<status>: <thread> - <project>".
+5. F6 until a message over the window has the focus, Tab to its button, Escape:
+   the message is read with its action's name, and the focus goes back where it
+   was.
 
 - A spinner that turns for ever keeps a headless window from coming to rest, so
   the loading message's icon stands still.
@@ -2217,7 +2270,6 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   (`pictures::written_mark`, upstream's `deriveWorkspaceMutationId`), and got again only if the
   server says the file changed. One that failed is asked for again when its row is new, as the web
   app's are when mounted anew; neither has a button for it.
-- Not done: the thumbnails of pictures sent in a side chat are not got.
 
 ## A newer version of this app
 
@@ -2275,7 +2327,6 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
   tool calls in chat, screen reader announcements and window title (58).
-- Diffs: opening panels by itself, pull requests opened here.
 - Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
 - Providers, also compact idle threads and usage providers: 72. Source control, all rows: 74.
@@ -2284,11 +2335,25 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Maintenance: agent feedback is not drawn, the server offers agents none (it could send it
   nowhere). The git fetch interval is in the dialog of background activity.
 - Browser but the agents' access: profiles, defaults, recording, link target (the browser's own
-  settings); Devices, the whole page; Layout; SnapShots: no row, not built.
+  settings); Devices, the whole page; SnapShots: no row, not built.
 - Labs: only workflows, MCP gateway and guest links have something here to switch.
 - About: welcome page. Not drawn: update track (talia's releases have one track), mobile app,
   privacy policy (talia has no text of one).
 - Connections: local and remote environments, load balancing, pull request sharing (78).
+
+## Settings, Layout and Diffs
+
+- Layout is the pane layout page: where a terminal and the other surfaces open and at which size,
+  drawn as a picture that is edited (`client/src/layout_template.rs`, whose edits are replayed
+  from the web app's, `tests/upstream/layout-template.mjs`; `client/src/layout_prefs.rs`;
+  `app/src/layout_editor_view.rs`, `app/src/app/layout_page.rs`). All of it is this device's.
+  Not drawn: "When it doesn't fit" and the three-finger swipe, as there is nothing to scroll. The
+  undo list is lost when the page is left, as in the web app.
+- Diffs has "Open subagents, pull requests, and changes panels proactively"
+  (`client/src/proactive.rs`, `app/src/app/proactive.rs`). What has been offered is remembered
+  while the app runs; the web app keeps it in the browser, so after a restart here a link that
+  was closed may open again once. Not ported: a pull request panel following the thread's link
+  when that changes, which the web app does also with the switch off.
 
 ## Settings: About
 
@@ -2781,3 +2846,24 @@ on the server, so they would be the server's devices); no reading of the clipboa
 after five minutes without input (the server's limit) and when its row is gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
 app, not as a dialog. Tried only with a scripted server and a made-up document: no real MCP
 server.
+
+## Settings: Browser
+
+The page has the web client's rows that this app can act on: the search engine
+and custom URL of the address bar, the link target, and a new tab's size, zoom,
+colors and recording frame rate, plus the browser's profiles (make, rename,
+default, clear data, remove). The values are kept on this device
+(`client/src/browser_settings.rs`); the server learns the profiles, the default
+and the frame rate by `preview.reportProfiles`.
+
+- Clear and remove ask every connected server with a browser. A profile leaves
+  the list only when all that were asked said yes; one that is not connected is
+  named in the question, and its data stays there.
+- A closed tab is reopened in its profile. An Incognito one is kept in memory
+  only, never in the file of the tabs.
+- Import from another browser is not offered: upstream does it in its desktop
+  shell, and no server has a call for it.
+- "Auto-show floating preview" off: a page floats only by its button, or when
+  an agent forces it up.
+- The recording of key and mouse presses stays hidden until `PRESSES_RECORDED`
+  is set.

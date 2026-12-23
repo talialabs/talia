@@ -254,6 +254,8 @@ impl App {
             main.stop_reading();
             // A setting that was typed is for this server, not for the next one.
             main.commit_typed();
+            // A question about a profile's data is of this server: not asked over the next one.
+            main.leave_profile_question();
             main.keep_unsent();
             main.keep_pull_talk();
             main.drop_link_forms();

@@ -27,12 +27,14 @@
 mod clones;
 mod spoken;
 mod undo;
+mod warnings;
 
 pub(crate) use undo::Undoable;
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Tx, WakeKey};
+use rune::{LiveRegion, Tx, WakeKey};
 pub use talia_native_client::notices::Kind;
 use talia_native_client::notices::{Hold, Stack};
 use talia_native_client::time::Millis;
@@ -206,6 +208,12 @@ pub struct State {
     undos: undo::Undos,
     /// Which one was copied, and until when its button says so.
     copied: Option<(u64, Option<Millis>)>,
+    /// The problem with the keybindings file that was warned of last.
+    keybindings: Option<String>,
+    /// What a screen reader was last told of each message, by its number.
+    told: HashMap<u64, String>,
+    /// Where the keyboard was before it went to the messages.
+    from: Option<String>,
 }
 
 impl State {
@@ -318,6 +326,8 @@ impl Main {
             } = notice;
             if other { second } else { button }
         });
+        // The button may take the keyboard somewhere else than it came from.
+        self.leave_notices(tx);
         if let Some((_, Some(run))) = run {
             run(self, tx);
         }
@@ -375,9 +385,54 @@ impl Main {
     pub fn focus_notices(&mut self, tx: &mut Tx) -> bool {
         let shown = self.any_notice_shown();
         if shown {
+            let from = tx.focused_path().map(str::to_owned);
+            let outside = |path: &String| path.split('/').all(|step| step != NOTICES);
+            if let Some(from) = from.filter(outside) {
+                self.notices.from = Some(from);
+            }
             tx.focus_next_in(NOTICES, true);
         }
         shown
+    }
+
+    /// The last message went while the keyboard was on it: it goes back to where it was before it
+    /// came to the messages. What a button of the message asks for after this wins.
+    pub(crate) fn leave_notices(&mut self, tx: &mut Tx) {
+        if self.any_notice_shown() || !tx.focus_within(NOTICES) {
+            return;
+        }
+        let Some(from) = self.notices.from.take() else {
+            return;
+        };
+        match from.rsplit_once('/') {
+            Some((scope, key)) => tx.focus_in_path(scope, key, true),
+            None => tx.focus(from, true),
+        }
+    }
+
+    /// Has a screen reader say every message that is new, or says something else than before:
+    /// its title, its words and the names of its buttons; an error at once, the others when the
+    /// reader is quiet.
+    fn tell_notices(&mut self, tx: &mut Tx) {
+        let mut told = std::mem::take(&mut self.notices.told);
+        let entries = self.notices.stack.entries();
+        told.retain(|id, _| entries.iter().any(|entry| entry.id == *id));
+        for entry in entries.iter().rev() {
+            let notice = &entry.item;
+            if !self.shows_notice(notice) {
+                continue;
+            }
+            let words = said(notice);
+            if told.get(&entry.id) != Some(&words) {
+                let how = match notice.kind {
+                    Kind::Error => LiveRegion::Assertive,
+                    _ => LiveRegion::Polite,
+                };
+                tx.announce(words.clone(), how);
+                told.insert(entry.id, words);
+            }
+        }
+        self.notices.told = told;
     }
 
     pub(super) fn any_notice_shown(&self) -> bool {
@@ -450,6 +505,35 @@ impl Main {
     }
 }
 
+/// A message as it is read: its title, its words, and what its buttons are called.
+fn said(notice: &Notice) -> String {
+    let kept = notice.kept.iter().map(|(label, _)| label.as_str());
+    let buttons = [&notice.other, &notice.button].into_iter().flatten();
+    let buttons = kept.chain(buttons.map(|(label, _)| label.as_str()));
+    let words = notice
+        .text
+        .as_deref()
+        .filter(|words| !words.trim().is_empty());
+    let parts = std::iter::once(notice.title.as_str())
+        .chain(words)
+        .chain(buttons);
+    let mut all = String::new();
+    for part in parts {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        if !all.is_empty() {
+            if !all.ends_with(['.', '!', '?', ':', '…']) {
+                all.push('.');
+            }
+            all.push(' ');
+        }
+        all.push_str(part);
+    }
+    all
+}
+
 /// Takes away what is over, and asks to be woken for the next. True when there is something new to
 /// draw.
 pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
@@ -471,6 +555,7 @@ pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     main.notices.undos.speak(tx);
     let mut changed = main.tick_notices(now);
     changed |= main.expire_undos(now);
+    main.tell_notices(tx);
     let mut due = main.notices_due();
     // What was done to a row of another server is offered back in the same place.
     for there in app.machines.every_parked() {
