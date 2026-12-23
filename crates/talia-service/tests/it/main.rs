@@ -7,6 +7,7 @@
 
 mod command;
 mod fetch;
+mod guide;
 mod mac;
 mod machine;
 mod press;
