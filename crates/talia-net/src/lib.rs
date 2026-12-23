@@ -93,6 +93,13 @@ pub struct Client<B, C = Connector> {
     proxies: Arc<Proxies>,
 }
 
+/// Says nothing of the proxies, which hold passwords.
+impl<B, C> std::fmt::Debug for Client<B, C> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Client").finish_non_exhaustive()
+    }
+}
+
 impl<B, C: Clone> Clone for Client<B, C> {
     fn clone(&self) -> Self {
         Self {
