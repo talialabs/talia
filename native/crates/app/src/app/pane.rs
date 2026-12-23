@@ -794,6 +794,7 @@ impl Main {
         self.watch_device(None);
         self.follow_suggestion();
         self.sync_device_tools();
+        self.sync_device_fold();
     }
 
     /// What the server has sent of the pane's thread.

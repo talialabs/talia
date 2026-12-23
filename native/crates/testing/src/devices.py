@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = int(sys.argv[1])
 FOLDER = sys.argv[2]
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+FOLD = {"supported": True, "posture": "opened", "hingeAngle": 180}
 DEVICE = {
     "id": "emulator-5554",
     "name": "Pixel_9",
@@ -83,17 +84,23 @@ class Hub(BaseHTTPRequestHandler):
             lamp = {"bounds": {"left": 9, "top": 20, "right": 45, "bottom": 60}, "id": 1,
                     "text": "Lamp", "className": "android.widget.Button"}
             self.answer({"nodes": [root, lamp]})
+        elif path == "/vendor/serve-emu/api/fold":
+            self.answer({"ok": True, "fold": FOLD})
         elif path == "/vendor/serve-emu/health":
             self.answer({"ok": True, "status": "streaming"})
         else:
             self.answer({}, status=404)
 
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         note("POST " + self.path)
         path = self.path.split("?")[0]
         if path == "/vendor/serve-emu/api/screenshot":
             self.answer(SCREEN, "image/png")
+        elif path == "/vendor/serve-emu/api/fold":
+            FOLD["posture"] = json.loads(body)["posture"]
+            FOLD["hingeAngle"] = 0 if FOLD["posture"] == "closed" else 180
+            self.answer({"ok": True, "fold": FOLD})
         elif path == "/api/devices/boot":
             self.answer({"ok": True, "serial": DEVICE["id"]})
         elif path == "/api/devices/shutdown":

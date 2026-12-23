@@ -13,6 +13,7 @@ use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::appearance_view;
 use crate::archive_view;
+use crate::browser_settings_view;
 use crate::dictation_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -151,7 +152,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
-        Page::Browser => preferences_view::browser(look, main, &mut layer),
+        Page::Browser => browser_settings_view::page(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
         Page::SourceControl => trackers_view::page(look, main, &mut layer),
