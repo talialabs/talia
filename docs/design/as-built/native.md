@@ -406,8 +406,14 @@ Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
 - The list is the one of every server (`one_list.rs`): a range goes by it as
   drawn (`tidy::drawn`, whose sections the sidebar draws with the same
   functions), the question names how many of which server, and a server that is
-  away is named where its part fails. "Undo" is the one of `notices/undo.rs`;
-  what was done on two servers is undone server by server.
+  away is named where its part fails. "Undo" is the one of `notices/undo.rs`:
+  one press brings back all that was done at once, over every server, with one
+  time for all of it, as the web app's one list does.
+- What is told together (snooze, titles, deleting) has one line for each reason
+  and server, names what was not sent because it had left the list, and ends
+  what is open when a screen is replaced or its server removed. Rows that are
+  being deleted are not counted. With "confirm thread delete" off, several go
+  without the question.
 - The list's width is dragged, kept in `list.json` and hidden when dragged far
   in; a double press on the edge takes the default. Settled threads come ten and
   then 25 at a time. A project is pinned in the filter's menu
@@ -418,8 +424,8 @@ Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
   says why not.
 - Missing: the filter by machine,
   ordering projects by hand (the web app has it only in its folder layout, which
-  is not built), the toast "Title kept", the settings "confirm thread delete" and "confirm
-  unpin". Dragging into an order is `drag.rs`.
+  is not built), the toast "Title kept", the setting "confirm unpin". Dragging
+  into an order is `drag.rs`.
 
 Not built yet (audit row 65):
 
