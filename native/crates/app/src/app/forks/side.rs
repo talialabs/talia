@@ -329,7 +329,7 @@ impl Main {
         let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
-            context: self.with_thread_context(None, &text),
+            context: self.with_thread_context(self.message_context(thread, &text), &text),
             text,
             model,
             access,

@@ -247,6 +247,21 @@ impl Main {
         });
     }
 
+    /// Puts a link into the message field at the caret, as a chip that says `label`.
+    pub(super) fn insert_reference(&mut self, link: &str, label: &str) {
+        self.close_comment();
+        let (caret, _) = self.draft.range();
+        let words = self.draft_words();
+        let in_words = written_before(&self.draft, caret).len();
+        let (range, lead) = quotes::reference_insertion(&words, in_words);
+        self.draft.set_selection(caret, caret + range.len());
+        if !lead.is_empty() {
+            self.draft.insert(lead);
+        }
+        self.draft.insert_pill(link.to_owned(), &chip(label));
+        self.draft.insert(" ");
+    }
+
     /// Whether the field takes words now.
     pub(super) fn takes_quote(&self) -> bool {
         let asked = self.question().zip(self.ask());
