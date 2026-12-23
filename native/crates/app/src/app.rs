@@ -27,6 +27,7 @@ pub mod pages;
 pub mod places;
 pub mod project;
 pub mod read_aloud;
+pub mod review;
 pub mod rewind;
 pub mod right;
 pub mod schedule_form;
@@ -182,6 +183,7 @@ pub struct Main {
     pub devices: devices::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
+    pub(crate) review: review::State,
     pub commits: commits::State,
     pub conversation: conversation::State,
     pub machines: machines::State,
@@ -556,6 +558,7 @@ impl Main {
             devices: devices::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
+            review: review::State::default(),
             commits: commits::State::default(),
             conversation: conversation::State::default(),
             machines: machines::State::default(),

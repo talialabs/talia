@@ -400,7 +400,9 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
+        let context = self.comment_context(&id, self.draft.text.trim());
         let launch = Launch {
+            context,
             thread: id.clone(),
             message: self.new_id("message"),
             project,

@@ -203,6 +203,13 @@ struct Refs {
     remote: Option<Vec<base::Ref>>,
 }
 
+impl State {
+    /// The files of the diff that is asked for or shown.
+    pub(super) fn files(&self) -> &[File] {
+        { self.shown.as_ref() }.map_or(&[], |shown| &shown.files)
+    }
+}
+
 impl Main {
     #[must_use]
     pub fn diff_scope(&self) -> Scope {
@@ -442,8 +449,7 @@ impl Main {
 
     #[must_use]
     pub fn diff_files(&self) -> &[File] {
-        let shown = self.changes.shown.as_ref();
-        shown.map_or(&[], |shown| &shown.files)
+        self.changes.files()
     }
 
     #[must_use]
@@ -741,6 +747,7 @@ impl Main {
         for (index, open) in open.into_iter().enumerate() {
             diff.set_collapsed(index, !open);
         }
+        self.mark_comments();
     }
 
     /// Gives the view a patch that has just been read, or waits for more of them: a draw copies

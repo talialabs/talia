@@ -17,6 +17,7 @@ macro_rules! icons {
 }
 
 icons! {
+    TRASH r#"<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.75 7v3.5M9.25 7v3.5"/>"#
     DOWNLOAD r#"<path d="M8 2.5v7.5M4.75 6.75L8 10l3.25-3.25M3 13.5h10"/>"#
     CHART r#"<path d="M3 13.5V8.75M8 13.5V2.5M13 13.5V6"/>"#
     PIN r#"<path d="M6 2.5h4l-.5 4 2 2.25v1.25h-7V8.75L6.5 6.5zM8 10v3.5"/>"#

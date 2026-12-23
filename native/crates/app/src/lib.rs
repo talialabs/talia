@@ -29,6 +29,7 @@ mod code_blocks_view;
 pub mod composer;
 mod delete_dialog;
 mod diff_base;
+mod diff_comments;
 mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
