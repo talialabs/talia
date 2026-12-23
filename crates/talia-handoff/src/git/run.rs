@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
-use talia_git::{Done, Env, GitDriver, Invoke};
+use talia_git::{AsStored, Done, Env, GitDriver, Invoke};
 use tokio_util::sync::CancellationToken;
 
 use crate::refusal::Refusal;
@@ -46,6 +46,11 @@ fn step(args: &[&str]) -> Refusal {
         }
     }
     Refusal::refused(format!("git {name} failed."))
+}
+
+fn filters_failed(error: &talia_git::Error) -> Refusal {
+    tracing::warn!(%error, "the files under a git filter could not be looked after");
+    Refusal::refused("The files under a Git filter could not be read.")
 }
 
 impl Repo {
@@ -138,17 +143,29 @@ impl Repo {
         Ok(out)
     }
 
-    /// The whole output, however long, cut at every `end`.
+    /// The whole output, however long, for what `input` says.
+    pub async fn bytes(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        input: Option<&[u8]>,
+    ) -> Result<Vec<u8>, Refusal> {
+        let mut all = Vec::new();
+        let mut sink = |chunk: &[u8]| all.extend_from_slice(chunk);
+        let mut invoke = self.invoke(cwd, args).on_stdout(&mut sink);
+        invoke.stdin = input;
+        self.driver.run(invoke).await.map_err(|_| step(args))?;
+        Ok(all)
+    }
+
+    /// The whole output, cut at every `end`.
     pub async fn records(
         &self,
         cwd: &Path,
         args: &[&str],
         end: u8,
     ) -> Result<Vec<String>, Refusal> {
-        let mut all = Vec::new();
-        let mut sink = |chunk: &[u8]| all.extend_from_slice(chunk);
-        let invoke = self.invoke(cwd, args).on_stdout(&mut sink);
-        self.driver.run(invoke).await.map_err(|_| step(args))?;
+        let all = self.bytes(cwd, args, None).await?;
         Ok(all
             .split(|byte| *byte == end)
             .filter(|record| !record.is_empty())
@@ -245,6 +262,41 @@ impl Repo {
             }
         }
         Ok(self)
+    }
+
+    /// With the filters of the configuration again.
+    pub fn with_filters(&self) -> Self {
+        let mut repo = self.clone();
+        repo.config.retain(|entry| !entry.starts_with("filter."));
+        repo
+    }
+
+    /// The files at `top` that an earlier move brought and that still are as
+    /// Git stores them.
+    pub async fn as_stored(&self, top: &Path) -> Result<Vec<AsStored>, Refusal> {
+        let files = self.driver.as_stored(top).await;
+        files.map_err(|error| filters_failed(&error))
+    }
+
+    /// [`GitDriver::index_as_stored`], for the index this handle works on.
+    pub async fn index_as_stored(&self, top: &Path, files: &[AsStored]) -> Result<(), Refusal> {
+        let env = self.env.iter();
+        let env: Env = env
+            .map(|(name, value)| ((*name).into(), value.clone()))
+            .collect();
+        let done = self.driver.index_as_stored(top, files, &env, &self.config);
+        done.await.map_err(|error| filters_failed(&error))
+    }
+
+    /// The objects of the files' bytes, without any filter.
+    pub async fn object_ids(&self, top: &Path, paths: &[&Path]) -> Result<Vec<String>, Refusal> {
+        let ids = self.driver.object_ids(top, paths, false).await;
+        ids.map_err(|error| filters_failed(&error))
+    }
+
+    pub async fn list_as_stored(&self, top: &Path, files: &[AsStored]) -> Result<(), Refusal> {
+        let done = self.driver.list_as_stored(top, files).await;
+        done.map_err(|error| filters_failed(&error))
     }
 
     pub async fn remote_url(&self, cwd: &Path, name: &str) -> Option<String> {

@@ -33,10 +33,29 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   was sent; upstream clones from the worktree.
 - No hook, filter or `core.fsmonitor` of the receiving repository or of a
   submodule cloned for it runs during an import: a relative one would run a file that was sent. Upstream switches off
-  hooks and the LFS filter only. So files of any other filter (git-crypt, say)
-  arrive as Git stores them until the user checks them out again. Later Git
-  commands in the new worktree run the receiver's own configuration, as on any
-  checkout.
+  hooks and the LFS filter only. Later Git commands in the new worktree run the
+  receiver's own configuration, as on any checkout.
+- So files under any other filter (git-crypt, say) arrive as Git stores them
+  (`filters.rs`). The last imported message, right above "Thread moved from",
+  names at most five, their number and how to get them back: the app shows a
+  move no other text of the receiver's. A filter set up there without a way
+  back (no `smudge` or `cat`, no `process`) is not mentioned. To Git such a
+  file is unchanged: the index holds what is in the folder, and its time is ten
+  seconds older than the index, so Git does not run the filter on it. So a
+  change to such a file shows as staged, and deleting it and
+  `git checkout -- <file>` gives the changed file. The list `talia-as-stored`
+  in the worktree's Git directory (`talia-git`, `as_stored.rs`) knows them by
+  the object of their bytes: packing the thread again sends the very object
+  that came, a commit of everything from the panel keeps it, and a commit of
+  chosen files that would filter one twice is refused. A file checked out again
+  or changed is one like any other. A file that is staged in a third version is
+  refused on arrival, which takes the whole move back.
+- Further repositories of the project, when the thread moves from the project's
+  own folder: `talia_vcs::every_project_folder`, the scan that the settings use
+  (`scan.rs`), without its limit of 128. One with uncommitted changes refuses
+  the move by its name, before anything is packed. A place that the scan cannot
+  look at (other than missing, or closed to this user) refuses it too, and so
+  does a repository that Git cannot read; upstream passes over both.
 - A folder without a project (`scratch.rs`): a tar of what it does not ignore.
   Unpacking writes nothing outside the new folder.
 
@@ -52,10 +71,14 @@ The crates it connects are behind ports in `talia-kernel` (`moves.rs`).
 - `git/tests.rs`: pack and apply with real Git: what arrives, what stays, a
   branch that would lose commits, a bundle that lies, a failed checkout,
   conflicts, a stop in the middle and the retry, a filter and an fsmonitor that
-  must not run. `git/tests/submodules.rs` moves submodules as upstream's
+  must not run. `git/tests/filters.rs` moves files under a filter there and
+  back, `git/tests/further.rs` has a further repository of every shape. The
+  folders themselves are compared with upstream's own scan in `talia-vcs`
+  (`tests/upstream/project-folders.sh`). `git/tests/submodules.rs` moves submodules as upstream's
   `HandoffGit.test.ts` does, with its messages.
 - The walk step "a thread moved to another machine" moves a thread from its
-  menu between two talia servers, in both looks of the app. Upstream's scenario
+  menu between two talia servers, in both looks of the app, after a refusal for
+  a further repository, and reads the message about a file under a filter. Upstream's scenario
   `handoff-picks-project-on-linked-machine` passes.
 
 ## Missing or different
@@ -63,10 +86,16 @@ The crates it connects are behind ports in `talia-kernel` (`moves.rs`).
 - Submodules are not compared by running upstream's code, and no walk step
   moves one. Git refuses to clone a submodule from a folder unless the user's
   configuration allows `protocol.file`, as with upstream.
-- Separate repositories of a task folder, or else of a move from the project's
-  own folder, are checked for uncommitted work, as upstream. Found inside the
-  project are only direct children with a `.git` directory and those the
-  project lists; upstream scans deeper and honours `t3.json`. No test.
+- As upstream, some repositories in the project's folder are not looked at: one
+  three levels down that no `.code-workspace` file names, and a linked worktree
+  that Git ignores and nobody added to the project (it follows its own
+  repository). A submodule is checked with the repository it is in. Commits
+  that are not pushed stay without a word, as upstream.
+- The repositories of a task folder are checked too; no test does.
+- Git run by hand can still filter a file twice that is as Git stores it:
+  `git commit <file>`, or `git add` after its time changed. The message says not
+  to edit them. Checkpoints hold such a file filtered twice, which a rewind
+  undoes when the filter works both ways.
 - Failures at each step of a move (a dropped connection, a restart, a full disk,
   a second request) are written after upstream but not compared with it.
 - The walk moves from the project's folder only.

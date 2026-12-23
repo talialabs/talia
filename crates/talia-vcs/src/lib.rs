@@ -43,6 +43,8 @@ pub use feature::VcsFeature;
 pub use handoff::{HandoffHost, HandoffProject, HandoffThread, Setup, handoff};
 pub use leases::Leases;
 pub use provider::recognize_remote;
-pub use tasks::{discover_folders, merge_project_folders, project_folders};
+pub use tasks::{
+    Unscanned, discover_folders, every_project_folder, merge_project_folders, project_folders,
+};
 pub use text::cut_graphemes;
 pub use workflow::Workflow;

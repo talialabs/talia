@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use futures_util::{StreamExt, TryStreamExt};
 use regex::Regex;
 
+use crate::as_stored::AsStored;
 use crate::core::Exec;
 use crate::driver::{GitDriver, real_path, resolve_path, split_nul, strip_newline};
 use crate::error::{Error, GitCommandError, Result};
@@ -24,6 +25,8 @@ pub(super) const PRIVATE_INDEX: [&str; 4] = [
     "-c",
     "splitIndex.sharedIndexExpire=never",
 ];
+
+const AS_STORED: &str = "GitVcsDriver.commit.asStored";
 
 /// `git diff` as a commit sees it: the whole index, submodules included.
 pub(super) const COMMIT_DIFF: [&str; 6] = [
@@ -283,16 +286,56 @@ impl GitDriver {
         let config: &[&str] = if env.is_some() { &PRIVATE_INDEX } else { &[] };
         let none = Env::new();
         let env_or_none = env.unwrap_or(&none);
+        // Not of upstream, which runs the filters while a thread arrives.
+        let top = Exec::new(AS_STORED, cwd, ["rev-parse", "--show-toplevel"]);
+        let top = PathBuf::from(strip_newline(&self.stdout(top).await?));
+        let as_stored = self.as_stored(&top).await?;
         match files.filter(|files| !files.is_empty()) {
-            Some(files) => Ok(Some(self.stage_selected(cwd, files, env, config).await?)),
+            Some(files) => {
+                self.refuse_as_stored(cwd, &top, &as_stored, files).await?;
+                Ok(Some(self.stage_selected(cwd, files, env, config).await?))
+            }
             None => {
                 self.refuse_conflict_markers(cwd, env_or_none).await?;
                 let args = [config, &["add", "-A"]].concat();
                 let exec = Exec::new("GitVcsDriver.commit.addAll", cwd, args).env(env_or_none);
                 self.run_git(exec).await?;
+                let config: Vec<String> = config
+                    .iter()
+                    .skip(1)
+                    .step_by(2)
+                    .map(|it| (*it).to_owned())
+                    .collect();
+                self.index_as_stored(&top, &as_stored, env_or_none, &config)
+                    .await?;
                 Ok(None)
             }
         }
+    }
+
+    /// A commit of chosen files has Git read each of them again, through its
+    /// filter. One that is still as Git stores it would be encrypted twice, say.
+    async fn refuse_as_stored(
+        &self,
+        cwd: &Path,
+        top: &Path,
+        as_stored: &[AsStored],
+        files: &[String],
+    ) -> Result<()> {
+        let chosen = |file: &&AsStored| files.iter().any(|it| file.path.starts_with(it));
+        let chosen: Vec<&AsStored> = as_stored.iter().filter(chosen).collect();
+        let paths: Vec<&Path> = chosen.iter().map(|file| file.path.as_path()).collect();
+        let would_be = self.object_ids(top, &paths, true).await?;
+        let mut both = chosen.iter().zip(&would_be);
+        let Some((wrong, _)) = both.find(|(file, id)| file.id != **id) else {
+            return Ok(());
+        };
+        let path = wrong.path.display();
+        let detail = format!(
+            "{path} came with a moved thread and is still as Git stores it, before its filter {}. Delete it and run git checkout -- '{path}', or commit all files.",
+            wrong.filter
+        );
+        Err(refusal(AS_STORED, "git commit", cwd, detail).into())
     }
 
     async fn stage_selected(

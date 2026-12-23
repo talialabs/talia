@@ -11,6 +11,7 @@ mod layouts;
 mod leftovers;
 mod losses;
 mod neighbours;
+mod project_folders;
 mod repositories;
 mod rescan;
 mod restore;

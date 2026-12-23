@@ -595,3 +595,33 @@ async fn submodules_that_take_too_long_are_given_up_on() {
         "Checking out submodule module took too long. Check network speed or repository access on this machine, then move again."
     );
 }
+
+#[tokio::test]
+async fn a_file_of_a_submodule_under_a_filter_is_named_from_the_top() {
+    let world = World::new();
+    world.allow_folders();
+    let (library, seed) = world.library("lib");
+    write(&seed, ".gitattributes", "*.key filter=git-crypt\n");
+    write(&seed, "a.key", "stored\n");
+    world.commit(&seed, "A secret");
+    world.git(&seed, &["push", "--quiet", "origin", "main"]);
+    world.add_module(&world.source, &library, "module");
+    let package = world.pack(Vec::new()).await.unwrap();
+    // Set up for the whole machine, so in the new clone too.
+    for variable in ["filter.git-crypt.clean", "filter.git-crypt.smudge"] {
+        let swap = "tr a-z n-za-m";
+        world.git(&world.there, &["config", "--global", variable, swap]);
+    }
+    let applied = world.apply_as(&package, None, false).await.unwrap();
+    let [found] = &applied.as_stored[..] else {
+        panic!("{:?}", applied.as_stored);
+    };
+    assert_eq!(found.path, "module/a.key");
+    assert!(found.in_submodule);
+    let module = PathBuf::from(&applied.worktree_path).join("module");
+    assert_eq!(
+        fs::read_to_string(module.join("a.key")).unwrap(),
+        "stored\n"
+    );
+    assert_eq!(world.status(&module), "");
+}

@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use talia_contracts::ProjectTrackedFolder;
 use talia_model::{ProjectId, Thread};
 
 use super::modules::{self, Gitlinks, Level};
@@ -219,6 +220,9 @@ async fn snapshot(
             .run(top, &["add", "--force", &from, "--pathspec-file-nul"])
             .await?;
     }
+    // `add` ran the filter once more on what it was never undone for.
+    let as_stored = plain.as_stored(top).await?;
+    repo.index_as_stored(top, &as_stored).await?;
     let tree = repo.out(top, &["write-tree"]).await?;
     // Without the private index: submodules are repositories of their own.
     require_submodules(plain, top, tip, &tree, &index_holds.staged).await?;
@@ -269,15 +273,29 @@ fn named(listed: &[serde_json::Value], path: &str) -> Vec<(String, String)> {
 }
 
 /// A repository besides the packed one, whose uncommitted work would stay.
-async fn require_clean(repo: &Repo, folder: &str, name: &str, packed: &str) -> Result<(), Refusal> {
-    let folder = Path::new(folder);
+async fn require_clean(
+    repo: &Repo,
+    folder: &Path,
+    name: &str,
+    packed: &str,
+) -> Result<(), Refusal> {
     if !folder.exists() {
         return Ok(());
     }
     let top = repo
         .answer(folder, &["rev-parse", "--show-toplevel"])
         .await?;
-    if top.exit_code != 0 || top.stdout.trim_end_matches(['\r', '\n']) == packed {
+    if top.exit_code != 0 {
+        // Upstream passes over it. Git refuses a repository of another user,
+        // for example, and that one can have changes.
+        return match folder.join(".git/HEAD").exists() {
+            true => Err(Refusal::refused(format!(
+                "Git could not read the tracked repository {name}, so it is not known whether a move would leave uncommitted changes behind. Run git status there, then move again."
+            ))),
+            false => Ok(()),
+        };
+    }
+    if top.stdout.trim_end_matches(['\r', '\n']) == packed {
         return Ok(());
     }
     let args = [
@@ -299,6 +317,26 @@ async fn require_clean(repo: &Repo, folder: &str, name: &str, packed: &str) -> R
         return Err(Refusal::refused(format!(
             "Tracked repository {name} has uncommitted changes that a move would leave behind. Commit and push them there, then move again."
         )));
+    }
+    Ok(())
+}
+
+/// Refuses when a further repository of the project at `root` has uncommitted
+/// work, or when it is not known which there are.
+pub(super) async fn require_clean_project(
+    repo: &Repo,
+    root: &str,
+    stored: Vec<ProjectTrackedFolder>,
+    packed: &str,
+) -> Result<(), Refusal> {
+    let folders = talia_vcs::every_project_folder(root, stored).await;
+    let folders = folders.map_err(|error| {
+        Refusal::refused(format!(
+            "{error} A move could leave uncommitted changes behind there. Make it readable or name it under ignoreRepositories in t3.json, then move again."
+        ))
+    })?;
+    for (path, name) in folders {
+        require_clean(repo, &path, &name, packed).await?;
     }
     Ok(())
 }
@@ -403,13 +441,12 @@ impl Moves {
         Ok(Some(named(&listed, "worktreePath")))
     }
 
-    /// The further folders of a project whose own folder is `cwd`
-    /// (`projectFolders`): those added, and repositories inside it.
-    async fn project_folders(
+    /// The folders someone added to a project, when its own folder is `cwd`.
+    async fn stored_folders(
         &self,
         project: &ProjectId,
         cwd: &str,
-    ) -> Result<Vec<(String, String)>, Refusal> {
+    ) -> Result<Option<Vec<ProjectTrackedFolder>>, Refusal> {
         let (project, cwd) = (project.to_string(), cwd.to_owned());
         let store = self.services.store.get();
         let folders = store
@@ -418,37 +455,19 @@ impl Moves {
                     "SELECT tracked_folders_json FROM projection_projects
                      WHERE project_id = ?1 AND workspace_root = ?2",
                 )?;
-                let mut rows = statement.query_map([project, cwd.clone()], |row| {
-                    row.get::<_, Option<String>>(0)
-                })?;
-                let Some(json) = rows.next().transpose()? else {
-                    return Ok(None);
-                };
-                Ok::<_, talia_store::Error>(Some((json, cwd)))
+                let mut rows =
+                    statement.query_map([project, cwd], |row| row.get::<_, Option<String>>(0))?;
+                Ok::<_, talia_store::Error>(rows.next().transpose()?)
             })
             .await
             .map_err(|error| Refusal::refused(error.to_string()))?;
-        let Some((json, root)) = folders else {
-            return Ok(Vec::new());
-        };
-        let listed: Vec<serde_json::Value> = match &json {
-            Some(json) => serde_json::from_str(json)
-                .map_err(|_| Refusal::refused("The project's folders could not be read."))?,
-            None => Vec::new(),
-        };
-        let mut folders = named(&listed, "path");
-        // Those just cloned into the folder are not listed yet.
-        if let Ok(mut inside) = tokio::fs::read_dir(&root).await {
-            while let Ok(Some(entry)) = inside.next_entry().await {
-                let path = entry.path();
-                if entry.file_type().await.is_ok_and(|it| it.is_dir()) && path.join(".git").is_dir()
-                {
-                    let name = entry.file_name().to_string_lossy().into_owned();
-                    folders.push((path.to_string_lossy().into_owned(), name));
-                }
-            }
+        match folders {
+            None => Ok(None),
+            Some(None) => Ok(Some(Vec::new())),
+            Some(Some(json)) => serde_json::from_str(&json)
+                .map(Some)
+                .map_err(|_| Refusal::refused("The project's folders could not be read.")),
         }
-        Ok(folders)
     }
 
     pub async fn pack(&self, request: PackRequest<'_>) -> Result<Package, Refusal> {
@@ -471,15 +490,13 @@ impl Moves {
                 Some(worktree) => self.task_repositories(worktree.as_str()).await?,
                 None => None,
             };
-            let folders = match tasks {
-                Some(folders) => folders,
-                None => {
-                    let project = &request.thread.project_id;
-                    self.project_folders(project, request.cwd).await?
+            let project = &request.thread.project_id;
+            if let Some(folders) = tasks {
+                for (path, name) in folders {
+                    require_clean(&repo, Path::new(&path), &name, &top_name).await?;
                 }
-            };
-            for (path, name) in folders {
-                require_clean(&repo, &path, &name, &top_name).await?;
+            } else if let Some(stored) = self.stored_folders(project, request.cwd).await? {
+                require_clean_project(&repo, request.cwd, stored, &top_name).await?;
             }
         }
         pack_from(&repo, top, &tip, request).await

@@ -2,6 +2,7 @@
 //! library that knows nothing about threads or RPC.
 
 mod actions;
+mod as_stored;
 mod cache;
 mod change_requests;
 mod checkpoints;
@@ -30,6 +31,7 @@ pub use actions::{
     ChangeRequestBase, CommitContext, CommitOptions, Committed, GitProgress, ProgressSink,
     Published, PushHooks, PushTarget, Pushed, PushedStatus, RangeContext, Refusal, Stage,
 };
+pub use as_stored::AsStored;
 pub use change_requests::{Refresh, Refreshed};
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
