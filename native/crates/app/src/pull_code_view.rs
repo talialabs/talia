@@ -762,6 +762,19 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
         .key("pull-diff")
         .focusable(true)
         .header_height(ROW)
+        // "+" beside a line, where one can be commented on and none is being written.
+        .comment_filter({
+            let free = main.pull_takes_lines() && main.pull_writing().is_none();
+            move |_, _| free
+        })
+        .on_comment(|app: &mut App, lines, tx: &mut Tx| {
+            act(app, |main| main.start_pull_comment(lines));
+            tx.focus_when_shown(crate::pull_lines_view::FIELD, false);
+        })
+        .annotation(move |app: &App, mark| {
+            let card = crate::pull_lines_view::card(app, mark, dark);
+            DiffView::<App>::sticky_annotation(state(app), card)
+        })
         .file_header(move |app: &App, index, _| {
             let look = app.look(dark);
             let tab = app.main().and_then(Main::pull_code);
@@ -878,8 +891,24 @@ fn code_tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> E
             detail.capabilities.viewed_files.is_some(),
         )
     };
+    // Where lines wait, the review is sent from here too.
+    let review = (!main.pull_held().is_empty())
+        .then(|| crate::pull_talk_view::composer(look, main, detail))
+        .flatten()
+        .map(|composer| {
+            col()
+                .key("pull-code-review")
+                .max_h(320.0)
+                .scroll(ScrollSpec::default())
+                .px(12.0)
+                .py(8.0)
+                .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+                .child(composer)
+        });
     body.child(bar)
+        .children(crate::pull_lines_view::orphans(look, main, detail))
         .child(content)
         .children(footer(look, tab))
+        .children(review)
         .children(menus(look, main, tab))
 }

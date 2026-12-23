@@ -60,7 +60,7 @@ pub struct Code {
     /// Which load of the diff this is: answers to an earlier one are dropped.
     number: u64,
     /// The pages read, each with the cursor it was asked with.
-    slices: Vec<(Option<String>, code::Page)>,
+    pub(super) slices: Vec<(Option<String>, code::Page)>,
     /// The page asked for and not answered.
     asking: Option<Option<String>>,
     error: Option<String>,
@@ -151,6 +151,7 @@ pub struct State {
     pub(super) activity: HashMap<String, Value>,
     /// What the view draws the files from.
     pub diff: DiffState,
+    pub lines: super::pull_lines::State,
     /// What it holds: whose, and which version.
     drawn: Option<(String, u64, bool)>,
     pub tree: bool,
@@ -286,6 +287,14 @@ fn ordered(files: &[FileDiff]) -> Vec<usize> {
     order::review_order(&of)
 }
 
+impl State {
+    /// A comment that was being written goes with the person to the new screen.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.lines = old.lines;
+        self.activity.extend(old.activity);
+    }
+}
+
 impl Main {
     #[must_use]
     pub fn pull_tab(&self) -> Tab {
@@ -337,6 +346,7 @@ impl Main {
         self.pull_code
             .activity
             .insert(key.to_owned(), answer.clone());
+        self.mark_pull_lines();
     }
 
     /// Reads what the Code tab shows, unless it has been read for what the page shows. To be
@@ -387,6 +397,7 @@ impl Main {
             }
         }
         self.draw_pull_code();
+        self.mark_pull_lines();
     }
 
     /// The first page, for a new load.

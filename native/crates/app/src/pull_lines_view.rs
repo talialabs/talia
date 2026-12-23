@@ -1,0 +1,215 @@
+//! What stands under the lines of a pull request's diff: the host's conversations, the comments
+//! that wait for the review and the one being written.
+
+use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::diff::Annotation;
+use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
+use talia_native_client::commits::pulls::Detail;
+use talia_native_client::pull_code::comments::Held;
+
+use crate::app::pull_lines::{WRITING, Writing};
+use crate::app::{App, Main, Screen};
+use crate::icons;
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+
+/// The key of the field a comment is written in.
+pub const FIELD: &str = "pull-line-comment";
+
+fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
+    if let Some(main) = app.main_mut() {
+        run(main);
+    }
+}
+
+fn card_of(look: &Look) -> El {
+    col()
+        .mx(8.0)
+        .my(8.0)
+        .padding(10.0)
+        .gap(8.0)
+        .radius(10.0)
+        .border(1.0, look.line)
+        .fill(look.raised)
+}
+
+/// One annotation of the diff.
+pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
+    let look = app.look(dark);
+    let Some(main) = app.main() else { return col() };
+    let Some(detail) = main.pull_page().and_then(|page| page.detail.as_ref()) else {
+        return col();
+    };
+    if mark.id == WRITING {
+        return main
+            .pull_writing()
+            .map_or_else(col, |writing| field(look, writing));
+    }
+    if let Some(id) = mark.id.strip_prefix("thread:") {
+        return main.pull_thread(id).map_or_else(col, |thread| {
+            col()
+                .key(format!("pull-line-thread:{id}"))
+                .mx(8.0)
+                .my(6.0)
+                .child(crate::pull_talk_view::thread(look, main, detail, &thread))
+        });
+    }
+    main.pull_held()
+        .iter()
+        .find(|one| one.id == mark.id)
+        .map_or_else(col, |one| held(look, main, one, false))
+}
+
+/// A comment that waits, with its bin. `placed` says where, when it is not under its line.
+fn held(look: &Look, main: &Main, one: &Held, placed: bool) -> El {
+    let page = main.pull_key().unwrap_or_default();
+    let id = one.id.clone();
+    let delete = row()
+        .key(format!("pull-held-delete:{id}"))
+        .role("button")
+        .focusable(true)
+        .label("Remove pending comment")
+        .size(22.0, 22.0)
+        .radius(6.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            act(app, |main| main.discard_pull_held(&page, Some(&id)));
+        })
+        .child(icon(&icons::TRASH, 13.0).color(look.muted));
+    let words = if placed {
+        format!("Pending · {}", one.place())
+    } else {
+        "Pending".to_owned()
+    };
+    card_of(look)
+        .key(format!("pull-held:{}", one.id))
+        .child(
+            row()
+                .key("head")
+                .gap(8.0)
+                .items_center()
+                .child(text(words).font(TINY_MEDIUM).color(look.waiting))
+                .child(el().key("room").grow(1.0))
+                .child(delete),
+        )
+        .child(text(one.body.clone()).font(SMALL).color(look.text).wrap())
+}
+
+fn button(words: &str, variant: ButtonVariant, off: bool) -> Button {
+    Button::new(words)
+        .variant(variant)
+        .control_size(ControlSize::Small)
+        .disabled(off)
+}
+
+fn field(look: &Look, writing: &Writing) -> El {
+    let place = writing.place();
+    let empty = writing.text.text.trim().is_empty();
+    let area = TextArea::new(&writing.text)
+        .label(format!("Comment on {place}"))
+        .placeholder("Leave a comment")
+        .width(None)
+        .auto_grow(2, 8)
+        // Return begins a line; with ⌘ or Ctrl it is "Add to review".
+        .return_inserts_newline(true)
+        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::hold_pull_comment))
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let escape = event.key == Key::Escape;
+            if escape {
+                act(app, Main::cancel_pull_comment);
+            }
+            escape
+        })
+        .on_edit(|app: &mut App| {
+            match &mut app.screen {
+                Screen::Main(main) => main.pull_writing_mut(),
+                Screen::Pairing(_) => None,
+            }
+            .unwrap_or(&mut app.nowhere)
+        })
+        .build(&look.kit)
+        .key(FIELD);
+    let add = button("Add to review", ButtonVariant::Contrast, empty)
+        .on_press(|app: &mut App| act(app, Main::hold_pull_comment))
+        .build(&look.kit)
+        .key("pull-line-add");
+    let cancel = button("Cancel", ButtonVariant::Ghost, false)
+        .on_press(|app: &mut App| act(app, Main::cancel_pull_comment))
+        .build(&look.kit)
+        .key("pull-line-cancel");
+    card_of(look)
+        .key("pull-line-new")
+        .child(text(place).key("place").font(TINY).color(look.muted))
+        .child(area)
+        .child(
+            row()
+                .key("foot")
+                .gap(6.0)
+                .items_center()
+                .child(el().key("room").grow(1.0))
+                .child(cancel)
+                .child(add),
+        )
+}
+
+/// Above the diff: what has no line in it.
+pub fn orphans(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
+    let orphans = main.pull_orphans();
+    let count = orphans.threads.len() + orphans.held.len();
+    if count == 0 {
+        return None;
+    }
+    let open = main.pull_code.lines.orphans_open;
+    let head = row()
+        .key("pull-orphans-toggle")
+        .role("button")
+        .focusable(true)
+        .expanded(open)
+        .label(format!("Conversations not on the current diff, {count}"))
+        .h(28.0)
+        .px(12.0)
+        .gap(6.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            act(app, |main| {
+                main.pull_code.lines.orphans_open = !main.pull_code.lines.orphans_open;
+            });
+        })
+        .child(
+            text("Conversations not on the current diff")
+                .font(TINY)
+                .color(look.muted),
+        )
+        .child(
+            icon(
+                if open {
+                    &icons::CHEVRON_DOWN
+                } else {
+                    &icons::CHEVRON
+                },
+                12.0,
+            )
+            .color(look.muted),
+        )
+        .child(text(count.to_string()).font(TINY).color(look.muted));
+    let list = open.then(|| {
+        let mut list = col()
+            .key("pull-orphans-list")
+            .max_h(260.0)
+            .scroll(ScrollSpec::default())
+            .px(12.0)
+            .gap(6.0);
+        for thread in &orphans.threads {
+            list = list.child(crate::pull_talk_view::thread(look, main, detail, thread));
+        }
+        list.children(orphans.held.iter().map(|one| held(look, main, one, true)))
+    });
+    Some(
+        col()
+            .key("pull-orphans")
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .child(head)
+            .children(list),
+    )
+}

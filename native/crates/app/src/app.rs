@@ -69,6 +69,7 @@ pub mod providers;
 pub mod publish;
 pub mod pull_code;
 pub mod pull_edit;
+pub mod pull_lines;
 pub mod pull_review;
 pub mod pull_talk;
 pub mod pull_timeline;

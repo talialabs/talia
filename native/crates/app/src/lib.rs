@@ -150,6 +150,7 @@ mod publish_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
+mod pull_lines_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_talk_view;

@@ -1,5 +1,6 @@
 //! Made-up states of the Code tab of a pull request, for pictures and tests.
 
+use rune_kit::diff::{LineRange, LineRef, Side};
 use serde_json::{Value, json};
 
 use crate::app::pull_code::Tab;
@@ -10,6 +11,8 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-code", |app| code(app, false)),
     ("pull-code-dark", |app| code(app, true)),
     ("pull-code-tree", |app| tree(app, false)),
+    ("pull-lines", |app| lines(app, false)),
+    ("pull-lines-dark", |app| lines(app, true)),
 ];
 
 /// The first pull request of the list, with a diff and marks of viewed files.
@@ -125,4 +128,79 @@ pub fn tree(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.pull_code.tree = true;
     }
+}
+
+/// One whose lines can be commented on.
+#[must_use]
+pub fn lines_detail() -> Value {
+    let mut detail = detail();
+    detail["headSha"] = "abc1234".into();
+    detail["capabilities"]["comment"] = true.into();
+    detail["capabilities"]["review"] = json!({"inlineComment": true, "rangeComment": true,
+        "reply": true, "resolve": true, "verdicts": ["comment", "approve", "request-changes"]});
+    detail["viewerPermissions"]["comment"] = true.into();
+    detail["viewerPermissions"]["resolve"] = true.into();
+    detail["viewerPermissions"]["verdicts"] = json!(["comment", "approve", "request-changes"]);
+    detail
+}
+
+/// A conversation on a line of the diff, and one on a file that the diff no longer has.
+#[must_use]
+pub fn lines_activity() -> Value {
+    let thread = |id: &str, path: &str, line: u32, body: &str| {
+        json!({"id": id, "path": path, "line": line, "side": "right", "isResolved": false,
+            "comments": [{"id": format!("{id}-1"), "author": {"login": "bea"}, "body": body,
+                "createdAt": "2026-12-21T12:00:00.000Z"}]})
+    };
+    let mut activity = activity();
+    activity["reviewThreads"] = json!([
+        thread("t1", "src/lamp.ts", 4, "What if this throws?"),
+        thread("t2", "src/gone.ts", 3, "Is this still used?"),
+    ]);
+    activity
+}
+
+/// The Code tab of one whose lines can be commented on, everything answered.
+pub fn commentable(app: &mut App, dark: bool) {
+    pulls_scenes::page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.keep_preference("diffFilesCollapsed", false.into());
+    let groups = main.pulls.groups();
+    let mut entries = groups.iter().flat_map(|group| &group.entries);
+    let first = entries.find(|one| one.number == 44).cloned();
+    let Some(first) = first else { return };
+    main.select_pull(&first);
+    scenes::answer_pull(main, &lines_detail(), &lines_activity());
+    main.choose_pull_tab(Tab::Code);
+    answer(main);
+}
+
+/// Lines `first` to `last` of the new `src/lamp.ts`, being commented on.
+pub fn comment_on(main: &mut Main, first: u32, last: u32, words: &str) {
+    let files = main.pull_code().map_or(&[][..], |code| code.files());
+    let Some(file) = files.iter().position(|file| file.path == "src/lamp.ts") else {
+        return;
+    };
+    main.start_pull_comment(LineRange {
+        file,
+        start: LineRef::new(Side::New, first),
+        end: LineRef::new(Side::New, last),
+    });
+    if let Some(text) = main.pull_writing_mut() {
+        text.replace_text(words.to_owned());
+    }
+}
+
+/// One comment waiting for the review and one being written.
+pub fn lines(app: &mut App, dark: bool) {
+    commentable(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    comment_on(
+        main,
+        2,
+        2,
+        "Reading in a field initialiser hides the failure.",
+    );
+    main.hold_pull_comment();
+    comment_on(main, 4, 5, "Should this wait for the write?");
 }

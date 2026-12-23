@@ -7,6 +7,7 @@ use std::time::Duration;
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::commits::{pulls, refusal_words};
+use talia_native_client::pull_code::comments::Held;
 use talia_native_client::pull_talk::{self, Drafts};
 use talia_native_client::reactions::{self, Reaction};
 use talia_native_client::{Call, Refusal, Store, pull_review};
@@ -51,6 +52,8 @@ pub struct State {
     drafts: HashMap<String, TextEdit>,
     /// The reviews' summaries.
     summaries: HashMap<String, TextEdit>,
+    /// Comments on lines that wait for the review, by page.
+    pub(super) held: HashMap<String, Vec<Held>>,
     /// The page whose "close with comment" was pressed once, and the words it was pressed for.
     closing: Option<(String, String)>,
     /// By page and thread.
@@ -82,6 +85,7 @@ impl State {
         self.modes = old.modes;
         self.drafts = old.drafts;
         self.summaries = old.summaries;
+        self.held = old.held;
         self.replies = old.replies;
         self.replying = old.replying;
         self.unfolded = old.unfolded;
@@ -131,6 +135,10 @@ impl Main {
             let (text, summary) = (words(&draft.text), words(&draft.summary));
             self.pull_talk.drafts.insert(page.clone(), text);
             self.pull_talk.summaries.insert(page.clone(), summary);
+            if !draft.comments.is_empty() {
+                let held = draft.comments.clone();
+                self.pull_talk.held.insert(page.clone(), held);
+            }
             let mode = MODES
                 .iter()
                 .find(|mode| draft.mode.as_deref() == Some(**mode));
@@ -172,6 +180,11 @@ impl Main {
         for (page, summary) in &held.summaries {
             if !summary.text.trim().is_empty() {
                 drafts.entry(page.clone()).or_default().summary = summary.text.clone();
+            }
+        }
+        for (page, comments) in &held.held {
+            if !comments.is_empty() {
+                drafts.entry(page.clone()).or_default().comments = comments.clone();
             }
         }
         for (page, draft) in &mut drafts {
@@ -230,6 +243,7 @@ impl Main {
             .talk_key()
             .and_then(|key| self.pull_talk.summaries.get(&key))
             .is_some_and(|summary| !summary.text.trim().is_empty());
+        let started = started || !self.pull_held().is_empty();
         pull_talk::sends_review(detail, self.pull_mode(), started)
     }
 
@@ -481,9 +495,16 @@ impl Main {
         let body = self.pull_draft().text.clone();
         // A plain remark, or a review with its summary.
         let plain = !self.pull_reviewing();
-        if !pull_talk::can_send(mode, &body) {
+        // A plain remark takes no line comments with it.
+        let held = if plain { &[][..] } else { self.pull_held() };
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        if !pull_talk::can_send_review(mode, &body, held.len(), &detail.provider) {
             return;
         }
+        let comments: Vec<Value> = held.iter().map(Held::payload).collect();
+        let sent: Vec<String> = held.iter().map(|one| one.id.clone()).collect();
         let head = head.map(str::to_owned);
         let (failed, hint) = if plain {
             (
@@ -505,7 +526,7 @@ impl Main {
             COMMENT
         } else {
             payload["verdict"] = mode.into();
-            payload["comments"] = Value::Array(Vec::new());
+            payload["comments"] = Value::Array(comments);
             if let Some(head) = head {
                 payload["expectedHeadSha"] = head.into();
             }
@@ -523,6 +544,10 @@ impl Main {
                 && draft.text == body
             {
                 draft.replace_text(String::new());
+            }
+            // Those the host has taken; one written since stays.
+            if !sent.is_empty() {
+                main.remove_pull_held(&key, &sent);
             }
             if !plain {
                 // After a verdict the composer is back at a comment.

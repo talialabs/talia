@@ -68,6 +68,7 @@ mod provider_models;
 mod providers;
 mod publish;
 mod pull_code;
+mod pull_lines;
 mod pull_review;
 mod pull_timeline;
 mod pulls;
