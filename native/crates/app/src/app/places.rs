@@ -1,5 +1,6 @@
 //! What the message field suggests: which list is open, what is in it, and what choosing does.
 
+use crate::app::notices::Notice;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -265,6 +266,7 @@ impl Main {
             at_start: trigger::at_prompt_start(&self.draft.text, open),
             compact: said && alone,
             hide_clear: said,
+            skills_in_slash: self.device().on("showSkillsInSlashMenu"),
             projects: &projects,
             // What another folder's search found is not offered.
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
@@ -954,7 +956,9 @@ impl Main {
                 adding.busy = false;
                 adding.error = Some(format!("{title}: {why}"));
             }
-            None => self.notice = Some(format!("{title}: {why}")),
+            None => {
+                self.notify(Notice::error(title).text(why));
+            }
         }
     }
 

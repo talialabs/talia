@@ -12,6 +12,7 @@ mod completions;
 mod doctor;
 mod environment;
 mod failure;
+mod feedback;
 mod http;
 mod links;
 mod mcp;
@@ -165,6 +166,7 @@ async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
         }
         Some("browser") => browser::run(line, around).await,
         Some("trace") => trace::run(line, around),
+        Some("feedback") => feedback::run(line, around).await,
         Some("mcp") => mcp_url::run(line, around).await,
         Some("usage") => usage::run(line, around).await,
         Some("doctor") => doctor::run(line, around).await,

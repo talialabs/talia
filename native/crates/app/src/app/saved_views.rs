@@ -1,6 +1,7 @@
 //! The saved views of a list, whichever list it is: the state, and what its menu and dialog do.
 //! A page brings [`ViewsPage`]; `saved_views_view` draws it.
 
+use crate::app::notices::Notice;
 use rune::TextEdit;
 use talia_native_client::saved_views::{self, SavedView, ViewFilter};
 use talia_native_client::store::Store;
@@ -227,7 +228,7 @@ impl Main {
         match V::saved_mut(self).keep(V::FILE, list) {
             Ok(()) => true,
             Err(error) => {
-                self.notice = Some(format!("{}: {error}", V::WORDS.failed));
+                self.notify(Notice::error(V::WORDS.failed).text(error.to_string()));
                 false
             }
         }
