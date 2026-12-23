@@ -3,12 +3,14 @@
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
+use talia_native_client::browser_settings;
 use talia_native_client::preferences::{self, Control, Held, Item, Setting, TABLE};
 
 use crate::alerts_view;
 use crate::app::preferences::{SCOPED_PAGES, page_with};
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main, Screen};
+use crate::browser_settings_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::settings_page::{card, heading, setting_noted, switch};
@@ -18,14 +20,17 @@ use crate::window_frame_view;
 pub(crate) fn general(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let notifications = alerts_view::settings(look, app, main, layer);
     let sidebar = section(look, main, layer, "general", "Sidebar", Vec::new());
+    // The question about quitting stands last, as in the web app.
     let quit = window_frame_view::confirmation(look, app, main, layer);
-    let asked = section(look, main, layer, "general", "Confirmations", vec![quit]);
+    let asked = section_then(look, main, layer, "general", "Confirmations", vec![quit]);
+    let display = section(look, main, layer, "general", "Display", Vec::new());
     col()
         .key("settings-general")
         .gap(16.0)
         .child(notifications)
         .child(sidebar)
         .child(asked)
+        .child(display)
 }
 
 pub(crate) fn chat(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
@@ -34,10 +39,6 @@ pub(crate) fn chat(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) ->
 
 pub(crate) fn diffs(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     page(look, main, layer, "diffs")
-}
-
-pub(crate) fn browser(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    page(look, main, layer, "browser")
 }
 
 pub(crate) fn appearance(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
@@ -64,23 +65,47 @@ pub(crate) fn section(
     layer: &mut Vec<El>,
     web: &str,
     name: &str,
-    mut rows: Vec<El>,
+    rows: Vec<El>,
 ) -> El {
+    let table = table_rows(look, main, layer, web, name);
+    titled(look, name, rows.into_iter().chain(table).collect())
+}
+
+/// [`section`], with the given rows after the table's.
+fn section_then(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    web: &str,
+    name: &str,
+    rows: Vec<El>,
+) -> El {
+    let table = table_rows(look, main, layer, web, name);
+    titled(look, name, table.into_iter().chain(rows).collect())
+}
+
+/// The table's rows of that section of a page.
+fn table_rows(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str, name: &str) -> Vec<El> {
     let shown = |one: &&Setting| {
         let holds = |key| preferences::setting(key);
         one.page == web
             && one.section == name
+            && browser_settings::offered(one.id)
             && one
                 .with
                 .and_then(holds)
                 .is_none_or(|other| !main.setting_value(other).is_null())
     };
-    rows.extend(
-        TABLE
-            .iter()
-            .filter(shown)
-            .map(|one| entry(look, main, layer, one)),
-    );
+    let mut rows: Vec<El> = TABLE
+        .iter()
+        .filter(shown)
+        .map(|one| entry(look, main, layer, one))
+        .collect();
+    rows.extend(browser_settings_view::after(look, main, web, name));
+    rows
+}
+
+fn titled(look: &Look, name: &str, rows: Vec<El>) -> El {
     col()
         .key(format!("section-{name}"))
         .gap(10.0)
@@ -209,7 +234,15 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
     let value = main.setting_value(one);
     let server = one.held == Held::Server;
     // A row that hangs on its own key has its arrow on the row above.
-    let changed = !preferences::is_default(one, &value) && one.with != Some(one.key);
+    let changed = !preferences::is_default(one, &value) && one.with != Some(one.key)
+        || one.key == browser_settings::ENGINE
+            && main.device().value(browser_settings::CUSTOM_URL).as_str() > Some("");
+    // The writing style's arrow also stands for its own instructions, drawn under it.
+    let instructed = one.id == "source-control-writing-style" && {
+        let kept = main.setting_value(&preferences::INSTRUCTIONS);
+        !preferences::is_default(&preferences::INSTRUCTIONS, &kept)
+    };
+    let changed = changed || instructed;
     let settings = main.held_settings();
     let back = match main.settings_scope() {
         Some(project) if server && preferences::scoped(one.key) => {

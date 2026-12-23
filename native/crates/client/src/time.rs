@@ -1,5 +1,8 @@
 //! Times of the wire, and how they are written for a person.
 
+use std::cell::Cell;
+use std::sync::OnceLock;
+
 /// Milliseconds since 1970.
 pub type Millis = i64;
 
@@ -27,8 +30,93 @@ const MINUTE: Millis = 60 * SECOND;
 const HOUR: Millis = 60 * MINUTE;
 const DAY: Millis = 24 * HOUR;
 
-/// When something was, as under an answer (`formatDayAwareTimestamp` with the clock of `en-US`):
-/// `3:04 PM`, `yesterday at 3:04 PM`, `12/20 3:04 PM`.
+thread_local! {
+    /// What the window draws times with; set where the choices of this device are taken up, on the
+    /// window's own thread.
+    static HOUR12: Cell<bool> = const { Cell::new(true) };
+}
+
+/// Takes the "Time format" setting (`timestampFormat`): `12-hour`, `24-hour`, or what the system
+/// does.
+pub fn use_format(chosen: &str) {
+    HOUR12.set(match chosen {
+        "12-hour" => true,
+        "24-hour" => false,
+        _ => system_hour12(),
+    });
+}
+
+/// Whether times are written with AM and PM.
+#[must_use]
+pub fn hour12() -> bool {
+    HOUR12.get()
+}
+
+/// What the system's locale does; a locale that says nothing keeps AM and PM.
+fn system_hour12() -> bool {
+    static SYSTEM: OnceLock<bool> = OnceLock::new();
+    *SYSTEM.get_or_init(|| {
+        #[cfg(target_os = "macos")]
+        if let Some(chosen) = mac_clock() {
+            return chosen;
+        }
+        let locale = ["LC_ALL", "LC_TIME", "LANG"]
+            .iter()
+            .filter_map(|name| std::env::var(name).ok())
+            .find(|value| !value.is_empty());
+        locale.is_none_or(|locale| locale_hour12(&locale))
+    })
+}
+
+/// What macOS says: its "24-hour time" switch when that was touched, else the region's habit. An
+/// app started from the Finder has no `LANG`.
+#[cfg(target_os = "macos")]
+fn mac_clock() -> Option<bool> {
+    let read = |key| {
+        let out = std::process::Command::new("defaults")
+            .args(["read", "-g", key])
+            .output()
+            .ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    };
+    let is_on = |key| read(key).is_some_and(|value| value.starts_with('1'));
+    if is_on("AppleICUForce24HourTime") {
+        return Some(false);
+    }
+    if is_on("AppleICUForce12HourTime") {
+        return Some(true);
+    }
+    read("AppleLocale").map(|locale| locale_hour12(&locale))
+}
+
+/// Whether the clock of a POSIX locale name such as `de_DE.UTF-8` has AM and PM.
+fn locale_hour12(locale: &str) -> bool {
+    let name = locale.split(['.', '@']).next().unwrap_or_default();
+    if matches!(name, "C" | "POSIX") {
+        return true;
+    }
+    // A region chosen apart from the language (`en_US@rg=dezzzz`) has the say.
+    let other = locale.split_once("@rg=").and_then(|(_, rg)| rg.get(..2));
+    let other = other.map(str::to_ascii_uppercase);
+    let region = name.split_once('_').map(|(_, region)| region);
+    let region = other.as_deref().or(region);
+    matches!(
+        region,
+        Some("US" | "CA" | "AU" | "NZ" | "IN" | "PH" | "PK" | "EG" | "SA" | "KR" | "MX" | "CO")
+    )
+}
+
+/// The time of day, as the chosen format writes it: `3:04 PM` or `15:04`.
+#[must_use]
+pub fn of_day(at: &jiff::ZonedDateTime) -> String {
+    let format = if hour12() { "%-I:%M %p" } else { "%H:%M" };
+    at.strftime(format).to_string()
+}
+
+/// When something was, as under an answer (`formatDayAwareTimestamp`): `3:04 PM`,
+/// `yesterday at 3:04 PM`, `12/20 3:04 PM`.
 #[must_use]
 pub fn clock(then: Millis, now: Millis) -> String {
     clock_in(then, now, &jiff::tz::TimeZone::system())
@@ -42,7 +130,7 @@ fn clock_in(then: Millis, now: Millis, zone: &jiff::tz::TimeZone) -> String {
     let (Some(then), Some(now)) = (at(then), at(now)) else {
         return String::new();
     };
-    let time = then.strftime("%-I:%M %p").to_string();
+    let time = of_day(&then);
     let day = then.date();
     if day >= now.date() {
         return time;
@@ -128,6 +216,35 @@ pub fn duration(length: Millis) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locales_region_says_how_the_clock_goes() {
+        for (locale, twelve) in [
+            ("en_US", true),
+            ("en_US.UTF-8", true),
+            ("en_DE", false),
+            ("de_DE@currency=EUR", false),
+            ("en_US@rg=dezzzz", false),
+            ("C", true),
+        ] {
+            assert_eq!(locale_hour12(locale), twelve, "{locale}");
+        }
+    }
+
+    #[test]
+    fn the_chosen_format_writes_every_time_of_day() {
+        let zone = jiff::tz::TimeZone::UTC;
+        let at = jiff::Timestamp::from_millisecond(millis("2026-12-22T15:04:00Z").unwrap());
+        let at = at.unwrap().to_zoned_datetime(zone);
+        use_format("24-hour");
+        assert_eq!(of_day(&at), "15:04");
+        use_format("12-hour");
+        assert_eq!(of_day(&at), "3:04 PM");
+        assert!(locale_hour12("en_US.UTF-8") && locale_hour12("C.UTF-8"));
+        assert!(!locale_hour12("de_DE.UTF-8") && !locale_hour12("en_GB"));
+        use_format("24-hour");
+        use_format("12-hour");
+    }
 
     #[test]
     fn a_time_says_its_day_once_it_is_not_today() {

@@ -94,7 +94,7 @@ async fn what_asked_to_outlive_the_terminal_does() -> anyhow::Result<()> {
     let mut shell = run(r#"nohup sleep 30 >/dev/null 2>&1 & echo kept=$!; wait"#)?;
     let kept = shell.number("kept")?;
     // `nohup` ignores the signal before it runs `sleep`.
-    while std::fs::read_to_string(format!("/proc/{kept}/comm"))?.trim() != "sleep" {
+    while name_of(kept)? != "sleep" {
         std::thread::yield_now();
     }
     terminate(&shell.process, &clock(), GRACE).await;
@@ -119,4 +119,18 @@ fn characters_cut_by_a_read_are_put_together() {
     assert_eq!(decoder.decode(b"b"), "\u{fffd}b");
     assert_eq!(decoder.decode(&[0xf0, 0x9f]), "");
     assert_eq!(decoder.finish(), "\u{fffd}");
+}
+
+/// The program a process runs.
+fn name_of(pid: i32) -> anyhow::Result<String> {
+    let said = std::process::Command::new("ps")
+        .args(["-o", "comm=", "-p", &pid.to_string()])
+        .output()?;
+    let said = String::from_utf8_lossy(&said.stdout);
+    Ok(said
+        .trim()
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .to_owned())
 }

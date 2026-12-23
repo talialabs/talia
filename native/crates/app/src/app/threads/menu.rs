@@ -152,6 +152,10 @@ impl Main {
             self.regenerate_title(thread);
             return;
         }
+        if action == RowAction::Archive && self.device().on("confirmThreadArchive") {
+            self.ask_archive(row);
+            return;
+        }
         // Several at once are asked about before the first of them.
         if action == RowAction::Unpin
             && !self.sends_together()
@@ -165,6 +169,17 @@ impl Main {
             return;
         };
         self.send_row_action(&row, action, payload);
+    }
+
+    /// Archives a thread the user has said yes to.
+    pub(in crate::app) fn archive_asked(&mut self, thread: &str) {
+        let Some(row) = self.listed(thread).map(Arc::clone) else {
+            return;
+        };
+        let command = self.new_id("command");
+        if let Some(payload) = RowAction::Archive.command(&command, thread) {
+            self.send_row_action(&row, RowAction::Archive, payload);
+        }
     }
 
     /// Unpins a thread the user has said yes to.
@@ -223,7 +238,7 @@ impl Main {
         let (id, project) = (row.id.clone(), row.project_id.clone());
         let batch = self.sending_batch(row, action);
         let undo = self.before_row_action(row, action, leaves);
-        self.call(Call::command(payload), move |main, answer| {
+        self.triage(payload, move |main, answer| {
             let refused = answer.err().map(|refusal| refusal.text);
             let failed = main.row_answered(batch, &id, action, refused);
             if failed {

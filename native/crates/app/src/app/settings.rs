@@ -421,6 +421,8 @@ impl Main {
             self.watch_voice();
             self.sync_providers();
             self.sync_codex_setup();
+            // Before the browser asks for its tabs.
+            self.report_browser_settings();
             self.sync_browser();
             self.sync_updates();
             self.fill_upkeep();

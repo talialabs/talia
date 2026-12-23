@@ -553,4 +553,55 @@ guest("dismiss", "dismiss-none", fresh, { guestMessageId: "guest-message:1" });
 add("guest-archive", waiting, command("thread.archive"));
 add("guest-archive-nothing-waits", joined(), command("thread.archive"));
 
+// `linkedPullRequest`, which the web sends when a branch has a newer pull
+// request in place of a merged or closed one. It stands beside the links.
+const linked = (number, extra = {}) => ({
+  projectId: "project:example",
+  repository: "owner/repo",
+  number,
+  url: `https://github.com/owner/repo/pull/${number}`,
+  ...extra,
+});
+const gitcafe = linked(3, { url: "https://Git.Cafe/owner/repo/pull/3?tab=files#top" });
+const point = (linkedPullRequest) => command("thread.metadata.update", { linkedPullRequest });
+const pointed = (linkedPullRequest, n = 0) => [
+  step("thread.metadata.update", { linkedPullRequest, commandId: `command:pointed:${n}` }),
+  later,
+];
+const pullRequest = (number) => ({ host: "github.com", repository: "owner/repo", number });
+const linkStep = (number, extra = {}) => [
+  step("thread.pull-request.link", {
+    ...pullRequest(number),
+    url: linked(number).url,
+    source: "agent",
+    repositoryWebUrl: "https://github.com/owner/repo",
+    commandId: `command:link:${number}`,
+    ...extra,
+  }),
+  later,
+];
+const watchStep = (number, watching) => [
+  step("thread.pull-request.watch", {
+    ...pullRequest(number),
+    watching,
+    commandId: `command:watch:${watching}:${number}`,
+  }),
+  later,
+];
+add("pr-set-new", fresh, point(linked(1)));
+add("pr-set-running", turn, point(linked(1)));
+add("pr-set-archived", archived, point(linked(1)));
+add("pr-set-deleted", deleted, point(linked(1)));
+add("pr-replace", [...fresh, ...pointed(linked(1))], point(linked(2)));
+add("pr-again", [...fresh, ...pointed(linked(1))], point(linked(1)));
+add("pr-remove", [...fresh, ...pointed(linked(1))], point(null));
+add("pr-remove-none", fresh, point(null));
+add("pr-beside-others", [...fresh, ...pointed(linked(1)), ...linkStep(9)], point(linked(2)));
+add("pr-already-linked", [...fresh, ...linkStep(2)], point(linked(2)));
+add("pr-watched", [...fresh, ...linkStep(2), ...watchStep(2, true)], point(linked(2)));
+add("pr-watch-ended", [...fresh, ...linkStep(2), ...watchStep(2, true), ...watchStep(2, false)], point(linked(2)));
+add("pr-gitcafe", fresh, point(gitcafe));
+add("pr-gitcafe-replace", [...fresh, ...pointed(gitcafe)], point(linked(4)));
+add("pr-with-title", fresh, command("thread.metadata.update", { title: "Renamed", linkedPullRequest: linked(1) }));
+
 export default cases;

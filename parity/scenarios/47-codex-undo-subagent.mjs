@@ -40,10 +40,12 @@ export default {
     });
     await undone;
     await t.settle();
+    // Here and not at the end: whether the stopped subagent's thread settles at once or
+    // at this look is chance, and the recall's answer counts the event with it.
+    await subagentsSettle(t);
     await sendMessage(t, threadId, "recall", "PARITY RECALL");
     await turnEnds(thread, "completed", 3);
     await t.settle();
-    await subagentsSettle(t);
     await thread.close();
   },
 };

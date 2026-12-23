@@ -47,7 +47,10 @@ mod browser_extras_more;
 pub mod browser_extras_scenes;
 mod browser_float_scenes;
 mod browser_float_view;
+mod browser_record_scenes;
 pub mod browser_scenes;
+mod browser_settings_scenes;
+mod browser_settings_view;
 mod browser_view;
 pub mod choose;
 pub mod clipboard;
@@ -61,6 +64,7 @@ pub mod composer;
 mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
+mod devices_fold_view;
 pub mod devices_scenes;
 pub mod devices_tools_scenes;
 mod devices_tools_view;
@@ -97,6 +101,7 @@ mod forges_scenes;
 mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
+mod glance_card_view;
 mod glance_scenes;
 mod glance_view;
 mod group_icon_view;
@@ -179,6 +184,7 @@ pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
 mod pull_guide_view;
+mod pull_lines_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_talk_view;
@@ -200,6 +206,7 @@ mod release_view;
 pub mod rest_scenes;
 pub mod rewind_scenes;
 mod rewind_view;
+mod row_layout_view;
 mod row_menu;
 pub mod rows;
 mod saved_views_view;
@@ -273,6 +280,7 @@ pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
 mod voice_device_view;
+mod voice_keys_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
@@ -371,6 +379,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_ime(devices_view::composed)
     .on_key_up_capture(app::shortcuts::release)
     .on_modifiers(|app: &mut App, mods, tx| {
         app.recent_modifiers(mods, tx);
@@ -635,6 +644,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     links_view::card(app, main, dark, &mut menus);
+    glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
