@@ -8,7 +8,9 @@ use rune::Runtime;
 use talia_native::{SIZE, scenes};
 
 fn turns(folder: &std::path::Path) -> Runtime<App> {
-    scene_with(folder.to_path_buf(), "turn-fold", SIZE, || scenes::NOW)
+    // Tall enough for all of it, so the first turn's line can be pressed without scrolling.
+    let tall = (SIZE.0, 2_000.0);
+    scene_with(folder.to_path_buf(), "turn-fold", tall, || scenes::NOW)
 }
 
 fn rows(runtime: &Runtime<App>) -> Vec<String> {
