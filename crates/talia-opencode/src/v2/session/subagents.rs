@@ -1,8 +1,8 @@
 //! The subagents of OpenCode's `subagent` tool. Each is a session of its own,
 //! shown as a thread below the one whose turn called it (`startCall`,
 //! `attachChild`, `settleCall`, `startChildTurn` and `emitSubagent` of
-//! `v2/adapter.ts`). One that runs in the background is not followed past the
-//! turn that launched it yet.
+//! `v2/adapter.ts`). One that runs in the background is over with its report;
+//! what the session is woken to say of it is not shown yet.
 
 use std::sync::Arc;
 
@@ -41,6 +41,10 @@ pub(super) struct Call {
     agent: Option<String>,
     model: Option<String>,
     pub background: bool,
+    /// Which run of that session answers it, counted here, and what the run
+    /// said last: a report names only the session.
+    run: Option<i64>,
+    answer: Option<String>,
     /// The session that answers it, once OpenCode has said which.
     child: Option<String>,
     child_thread: Option<ThreadId>,
@@ -216,6 +220,8 @@ impl State {
             agent: None,
             model: None,
             background: false,
+            run: None,
+            answer: None,
             child: None,
             child_thread: None,
             child_provider_thread: None,
@@ -228,7 +234,7 @@ impl State {
     }
 
     /// Whether `session` is `top` or one of its subagents' sessions.
-    fn is_under(&self, session: &str, top: &str) -> bool {
+    pub(super) fn is_under(&self, session: &str, top: &str) -> bool {
         let mut current = session;
         for _ in 0..=self.threads.len() {
             if current == top {
@@ -243,16 +249,95 @@ impl State {
         false
     }
 
-    /// Whether work runs beside the turns of `session`: a subagent's execution,
-    /// or a call in the background (`hasBackground`).
+    /// Whether work runs beside the turns of `session` or of a subagent below
+    /// it (`hasBackground`).
     pub(super) fn has_background(&self, session: &str) -> bool {
-        let busy = self
-            .threads
-            .iter()
-            .any(|(id, it)| it.child.is_some() && it.busy && self.is_under(id, session));
-        busy || self.calls.iter().any(|((caller, _), call)| {
-            call.status == "running" && call.background && self.is_under(caller, session)
+        { self.threads.iter() }.any(|(id, it)| it.owes_work() && self.is_under(id, session))
+            || { self.calls.iter() }.any(|((caller, _), call)| {
+                call.status == "running" && call.background && self.is_under(caller, session)
+            })
+    }
+
+    /// The same for all sessions.
+    pub(super) fn has_any_background(&self) -> bool {
+        self.threads.values().any(Thread::owes_work)
+            || { self.calls.values() }.any(|it| it.status == "running" && it.background)
+    }
+
+    pub(super) fn running_calls(&self) -> Vec<CallKey> {
+        let running = self.calls.iter().filter(|(_, it)| it.status == "running");
+        running.map(|(key, _)| key.clone()).collect()
+    }
+
+    /// The calls below `session` that run in the background, each with the
+    /// sessions to stop for it: before a call has named its own, all that were
+    /// announced to its caller.
+    pub(super) fn background_calls(&self, session: &str) -> Vec<(CallKey, Vec<String>)> {
+        let mut found = Vec::new();
+        for (key, call) in &self.calls {
+            if call.status != "running" || !call.background || !self.is_under(&key.0, session) {
+                continue;
+            }
+            let children = match &call.child {
+                Some(child) => vec![child.clone()],
+                None => { self.announced.iter() }
+                    .filter(|(_, info)| info["parentID"] == key.0)
+                    .map(|(id, _)| id.clone())
+                    .collect(),
+            };
+            found.push((key.clone(), children));
+        }
+        found
+    }
+
+    /// Whether a subagent runs although its call is over.
+    pub(super) fn answers_reports(&self, session: &str) -> bool {
+        self.threads.get(session).is_some_and(|thread| {
+            let call = thread.child.as_ref().and_then(|it| self.calls.get(&it.call));
+            thread.busy && call.is_some_and(|it| it.status != "running")
         })
+    }
+
+    /// Settles the calls of `caller` that a report of the session `child`
+    /// answers. It names only the session, and reports come in order: it is of
+    /// the oldest open run, unless that one ended with another text. Then that
+    /// one's own report is lost.
+    pub(super) fn settle_reported(
+        &mut self,
+        out: &mut Out,
+        caller: &str,
+        child: &str,
+        status: &'static str,
+        text: &str,
+    ) {
+        let output = output_of(text);
+        let open: Vec<(CallKey, Option<i64>, Option<String>)> = { self.calls.iter() }
+            .filter(|(key, call)| {
+                key.0 == caller && call.status == "running" && call.child.as_deref() == Some(child)
+            })
+            .map(|(key, call)| (key.clone(), call.run, call.answer.clone()))
+            .collect();
+        let mut started: Vec<_> = open.iter().filter(|(_, run, _)| run.is_some()).collect();
+        started.sort_by_key(|(_, run, _)| *run);
+        let says = |answer: &Option<String>| answer.as_deref() == Some(output);
+        let next = { started.iter() }.find(|(_, _, answer)| answer.is_none() || says(answer));
+        let written = next.filter(|(_, _, answer)| says(answer)).and_then(|it| it.1);
+        let mut settled = Vec::new();
+        for (key, run, answer) in &started {
+            if written.is_some() && *run < written {
+                settled.push((key.clone(), "completed", answer.clone()));
+            }
+        }
+        // The oldest call, or the one of that run, with those that joined it.
+        let run = written.or_else(|| open.first().and_then(|it| it.1));
+        for (index, (key, of, _)) in open.iter().enumerate() {
+            if (run.is_some() && *of == run) || (run.is_none() && index == 0) {
+                settled.push((key.clone(), status, Some(output.to_owned())));
+            }
+        }
+        for (key, status, result) in settled {
+            self.settle_call(out, &key, status, result);
+        }
     }
 
     /// Says of `session` and those above it that work beneath them began or
@@ -360,11 +445,14 @@ impl State {
         let agent = info.and_then(|info| info["agent"].as_str().map(str::to_owned));
         let agent = agent.or_else(|| call.agent.clone());
         let allowed = info.and_then(|info| info["permissions"].as_array().cloned());
-        let turns = self
-            .threads
-            .get(session)
+        let before = self.threads.get(session);
+        let turns = before
             .and_then(|it| Some(it.child.as_ref()?.turns))
             .unwrap_or(0);
+        // It joined a run that goes on, which is reported once for all.
+        if before.is_some_and(|it| it.turn.is_some()) {
+            call.run = Some(turns);
+        }
         let child = Child {
             call: key.clone(),
             root: root.clone(),
@@ -464,11 +552,22 @@ impl State {
     }
 
     /// A turn of a subagent's session ended: its calls own its settlement.
-    pub(super) fn child_turn_ended(&mut self, out: &mut Out, session: &str, end: &End) {
+    pub(super) fn child_turn_ended(
+        &mut self,
+        out: &mut Out,
+        session: &str,
+        end: &End,
+        answer: Option<String>,
+    ) {
         let Some(child) = self.threads.get(session).and_then(|it| it.child.as_ref()) else {
             return;
         };
-        let call = child.call.clone();
+        let (call, run) = (child.call.clone(), child.turns);
+        for attached in self.calls.values_mut() {
+            if attached.child.as_deref() == Some(session) && attached.run == Some(run) {
+                attached.answer.clone_from(&answer);
+            }
+        }
         let foreground = self.calls.get(&call).is_some_and(|it| !it.background);
         if foreground && !matches!(end, End::Completed) {
             self.settle_call(out, &call, end.status(), None);
@@ -594,6 +693,7 @@ impl Shared {
             return;
         };
         child.turns += 1;
+        let run = child.turns;
         let driver = out.driver().clone();
         let native = format!("{session}:turn:{}", child.turns);
         let root = derive::node_from_provider_item(&driver, &format!("{native}:root"));
@@ -640,5 +740,10 @@ impl Shared {
             turn.prompt(out, &format!("{native}:prompt"), &prompt, &call.turn.thread);
         }
         thread.turn = Some(turn);
+        for call in state.calls.values_mut() {
+            if call.child.as_deref() == Some(session) && call.status == "running" {
+                call.run.get_or_insert(run);
+            }
+        }
     }
 }

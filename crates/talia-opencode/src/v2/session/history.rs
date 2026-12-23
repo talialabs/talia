@@ -121,7 +121,7 @@ impl Shared {
         };
         let (stopped, starts, busy_here, unsure) = {
             let state = self.lock();
-            // Its reports can wake a session into history being cut.
+            // Its reports would wake the session into history being cut.
             let beneath = state.has_background(native);
             match state.threads.get(native) {
                 None => (None, 0, false, true),

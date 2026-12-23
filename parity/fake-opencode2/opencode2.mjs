@@ -615,6 +615,8 @@ function route(method, path, directory) {
   if (path === "/api/info") return { version: VERSION, pid: process.pid, urls: [`http://${hostname}:${port}`], paths: { tmp: sandbox } };
   if (path === "/api/model") return located(models(directory));
   if (path === "/api/model/default") return located(models(directory)[1]);
+  // Nothing outlasts a turn here.
+  if (path === "/api/experimental/job") return { data: [] };
   if (path === "/api/provider") return located(providers(directory));
   // Without it the server has no such route, as before OpenCode 2.1.
   if (path === "/api/experimental/usage/limits" && process.env.PARITY_CONSOLE) return located(consoleBudgets());
