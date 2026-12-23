@@ -120,6 +120,13 @@ fn every_card_that_waits_can_be_answered_after_another_server_was_shown() {
 #[test]
 fn a_card_of_a_side_chat_is_answered_in_the_side_chat() {
     let mut runtime = side_scene("tools");
+    // Its server links to others: without that a move can be neither made nor declined.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["peerLinks"] = json!(true);
+        main.set_config(&config);
+    });
     let mut items = [
         item(
             "token",

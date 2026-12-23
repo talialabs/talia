@@ -11,6 +11,7 @@ use talia_native_client::preferences::setting;
 use talia_native_client::thread::Kind;
 use talia_native_client::thread::agent::{Agent, State};
 use talia_native_client::timeline::Row;
+use talia_native_client::workflows::tool;
 use talia_native_testing::{Home, Server};
 
 use crate::beside;
@@ -307,4 +308,90 @@ fn a_row_of_the_panel_names_its_branch_and_says_more_under_the_pointer() {
     assert!(runtime.find("subagent-branch:thread:oil-thread").is_none());
     work_on(&mut runtime, Some("lamp-oil"));
     assert!(runtime.find("subagent-branch:thread:oil-thread").is_some());
+}
+
+#[test]
+fn a_workflows_row_of_the_panel_has_its_phases_and_agents() {
+    let mut runtime = crate::scene("subagent-panel-workflow");
+    let said = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let found = elements
+            .iter()
+            .find(|one| one.key.as_deref() == Some(key))?;
+        found.label.clone()
+    };
+    let fold = "subagent-fold:subagent:node:review";
+    let read = "subagent-phase:subagent:node:review:0";
+    let tests = "subagent-member-open:subagent:node:review:1";
+    let deeper = "subagent-line:thread:deeper";
+    // A workflow at work is open, and so is a phase that is.
+    assert_eq!(
+        said(&runtime, fold).as_deref(),
+        Some("Collapse signal-review")
+    );
+    assert_eq!(
+        said(&runtime, read).as_deref(),
+        Some("Collapse Read phase, running")
+    );
+    let sources = "subagent-member-open:subagent:node:review:0";
+    assert_eq!(
+        said(&runtime, sources).as_deref(),
+        Some("read the sources, Done")
+    );
+    assert_eq!(
+        said(&runtime, tests).as_deref(),
+        Some("read the tests, Running")
+    );
+    // What an agent has started is under it.
+    assert!(runtime.find(deeper).is_some());
+    let hover = runtime.elements().iter().find_map(|one| {
+        let help = one.help.clone();
+        help.filter(|_| one.key.as_deref() == Some(sources))
+    });
+    let hover = hover.expect("the hover text");
+    assert!(hover.contains("The sources read well."), "{hover}");
+
+    runtime.click(read);
+    runtime.frame(FRAME);
+    assert!(runtime.find(tests).is_none());
+    assert!(runtime.find(deeper).is_none());
+    runtime.click(fold);
+    runtime.frame(FRAME);
+    assert!(runtime.find(read).is_none());
+    assert_eq!(
+        said(&runtime, fold).as_deref(),
+        Some("Expand signal-review")
+    );
+    runtime.click(fold);
+    runtime.frame(FRAME);
+    assert_eq!(
+        said(&runtime, read).as_deref(),
+        Some("Expand Read phase, running")
+    );
+
+    // It does not close by itself when its work is done.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let open = Arc::make_mut(main.view.thread.as_mut().expect("its thread"));
+        let mut workflows = open.workflows.to_vec();
+        for workflow in &mut workflows {
+            let workflow = Arc::make_mut(workflow);
+            workflow.state = tool::State::Completed;
+            for member in workflow.phases.iter_mut().flat_map(|one| &mut one.members) {
+                member.state = tool::State::Completed;
+            }
+        }
+        open.workflows = workflows.into();
+    });
+    runtime.frame(FRAME);
+    assert_eq!(
+        said(&runtime, fold).as_deref(),
+        Some("Collapse signal-review")
+    );
+
+    runtime.click(read);
+    runtime.frame(FRAME);
+    runtime.click(tests);
+    runtime.frame(FRAME);
+    assert_eq!(open_thread(&runtime), Some("thread-tests"));
 }
