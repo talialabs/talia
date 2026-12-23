@@ -12,13 +12,14 @@ use talia_native_client::output::Detail;
 use talia_native_client::preferences::Val;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::agent::Stop;
-use talia_native_client::thread::{Kind, ThreadFold, ThreadView};
+use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::ThreadItem;
 use talia_native_client::{Action, Call, Follow, NOT_REACHED, News};
 use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
+use crate::app::pasted::Place;
 use crate::app::quotes::{links_to_chips, put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main, WHOLE};
@@ -106,6 +107,12 @@ impl Chat {
     pub fn problem(&self) -> Option<&str> {
         self.view.as_ref()?.problem.as_deref()
     }
+
+    /// Its messages were read, so that a problem stands beside them.
+    #[must_use]
+    pub fn loaded(&self) -> bool {
+        self.view.as_ref().is_some_and(|view| view.loaded)
+    }
 }
 
 /// A side chat of the open thread, as the card lists it.
@@ -147,6 +154,7 @@ impl Main {
             return aside;
         };
         match &item.kind {
+            Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![self.side_step(thread, &item.id)];
                 aside.whole = { self.open.iter() }
@@ -362,6 +370,11 @@ impl Main {
 
     /// What was written goes: as a message, or as the answer while a question waits.
     pub fn send_side(&mut self, thread: &str) {
+        // Nothing goes while a pasted key waits.
+        if let Some(why) = self.keys_block_at(&Place::side(thread)) {
+            self.notify(Notice::error(why));
+            return;
+        }
         if self.side_asked(thread).is_some() {
             self.side_advance(thread);
             return;
@@ -422,21 +435,11 @@ impl Main {
         let Some(parent) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        let talk = self.pane_of(&parent);
-        let takes = talk.and_then(|pane| self.with_pane(pane, Self::takes_quote));
-        if takes == Some(false) {
-            self.notice = Some(
-                "The composer is not ready. Try again after the connection or pending input is \
-                 resolved."
-                    .to_owned(),
-            );
-            return;
-        }
         self.in_message_of(&parent, |main| main.add_side_link(&link));
     }
 
     fn add_side_link(&mut self, link: &str) {
-        let words = self.draft_words();
+        let words = self.own_draft_words();
         // One chip for a thread, however often it is added.
         if words.contains(link) {
             return;
@@ -446,7 +449,9 @@ impl Main {
         } else {
             " "
         };
-        self.set_draft_words(&format!("{words}{space}{link} "));
+        let words = format!("{words}{space}{link} ");
+        self.in_own_draft(|draft| crate::app::quotes::put(draft, &words));
+        self.say_kept_aside();
     }
 
     /// A thread dropped on the message field of `into`, which may be another pane's.
@@ -497,6 +502,17 @@ impl Main {
         if own {
             self.stop_side(thread);
         }
+    }
+
+    /// The items whose cards this pane can answer: its conversation's, or the side chat's. `None`
+    /// while that is not there, which says nothing about a card.
+    pub(crate) fn card_items(&self) -> Option<impl Iterator<Item = &Arc<Item>>> {
+        let items = match self.surface() {
+            Some(Surface::Side(side)) => &self.side_chat(side)?.view.as_ref()?.items[..],
+            Some(_) => &[],
+            None => &self.thread()?.items[..],
+        };
+        Some(items.iter())
     }
 
     fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {
@@ -558,6 +574,10 @@ impl Main {
             .extract_if(|thread, _| !is_shown(thread))
             .map(|(_, number)| number)
             .collect();
+        if !left.is_empty() {
+            // Out of sight, a key is not left in the clear.
+            self.hide_keys();
+        }
         for number in left {
             self.unfollow(number);
         }
@@ -567,6 +587,12 @@ impl Main {
             }
             self.in_pane(pane, |main| main.side_rows(&thread));
         }
+        // A side chat's cards are answered where it is shown; one that went takes what was typed.
+        self.every_pane(|main| {
+            if main.held().is_some() {
+                main.keep_cards();
+            }
+        });
     }
 
     /// The rows of a side chat, with what is open in its pane.
@@ -600,7 +626,7 @@ impl Main {
         let payload = json!({
             "threadId": thread, "requestCompletionMarker": true, "acceptTextDeltas": true,
         });
-        let follow = Follow::always("orchestration.subscribeThread", payload);
+        let follow = Follow::retrying("orchestration.subscribeThread", payload);
         let heard = thread.clone();
         let number = self.follow(follow, move |main, news| main.side_news(&heard, news));
         self.forks.side.following.insert(thread, number);
@@ -628,8 +654,13 @@ impl Main {
             }
             News::Ended(refusal) => {
                 if let Some(refusal) = refusal {
-                    chat.fold.set_problem(refusal.text);
-                    chat.view = Some(chat.fold.view());
+                    // What was read stays on the screen, also until it is read again.
+                    if let Some(view) = &mut chat.view {
+                        view.problem = Some(refusal.text);
+                    } else {
+                        chat.fold.set_problem(refusal.text);
+                        chat.view = Some(chat.fold.view());
+                    }
                 }
             }
         }

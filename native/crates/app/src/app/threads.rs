@@ -30,6 +30,7 @@ use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
 use super::notices::Notice;
+use super::spread::Route;
 use super::ways::Then;
 
 #[derive(Default)]
@@ -56,6 +57,7 @@ pub enum Menu {
     Mode,
     Base,
     Repositories,
+    Machine,
 }
 
 impl State {
@@ -93,6 +95,8 @@ pub struct Draft {
     /// The project tracks a repository in one of its folders, so a new worktree can be asked
     /// for where its own folder is none.
     pub(super) tracks: bool,
+    /// Which machine it is on, where new threads are spread.
+    pub(super) route: Route,
     /// Of the new threads, the later one has the greater number.
     begun: u64,
 }
@@ -202,6 +206,14 @@ impl State {
     pub(super) fn row(&self, id: &str) -> Option<&ThreadRow> {
         self.find(id).map(|draft| &draft.row)
     }
+}
+
+/// Where a new thread works, which goes with it to another machine's screen.
+pub(super) struct Placed {
+    pub(super) route: Route,
+    pub(super) mode: Option<Mode>,
+    pub(super) base: Option<Ref>,
+    pub(super) from_origin: Option<bool>,
 }
 
 impl Main {
@@ -318,6 +330,43 @@ impl Main {
         }
     }
 
+    /// Takes a new thread that is being written off this screen, to be put on another: its
+    /// machine, where it works, its base branch and whether that starts from the remote.
+    pub(super) fn remove_draft(&mut self, id: &str) -> Option<Placed> {
+        let at = { self.threads.drafts.iter() }
+            .position(|draft| draft.row.id == id && draft.stage == Stage::Writing)?;
+        let draft = self.threads.drafts.remove(at);
+        self.threads.menu = None;
+        Some(Placed {
+            route: draft.route,
+            mode: draft.mode,
+            base: draft.base,
+            from_origin: draft.from_origin,
+        })
+    }
+
+    /// Opens the new thread that came from another screen, in this project. False where the
+    /// project is gone.
+    pub(super) fn adopt_draft(&mut self, project: &str, id: &str, placed: Placed) -> bool {
+        if self.project(project).is_none() {
+            return false;
+        }
+        self.begin_thread(project, id.to_owned());
+        let Some(draft) = self.threads.find_mut(id) else {
+            return false;
+        };
+        (draft.route, draft.mode, draft.base) = (placed.route, placed.mode, placed.base);
+        draft.from_origin = placed.from_origin;
+        true
+    }
+
+    /// Lets go of the sends that wait for a machine. True when there was one.
+    pub(super) fn drop_wanted_drafts(&mut self) -> bool {
+        let waiting =
+            { self.threads.drafts.iter_mut() }.filter_map(|draft| draft.route.wanted.take());
+        waiting.count() > 0
+    }
+
     /// A new thread of the project that nothing is in yet, the open one before the others: "New
     /// thread" takes it, and one that something is written in stays in the list
     /// (`useHandleNewThread`).
@@ -344,9 +393,18 @@ impl Main {
         let Some(project) = self.project(project) else {
             return;
         };
-        let id = self.empty_draft(&project.id).unwrap_or_else(|| {
+        let id = self.empty_draft(&project.id);
+        let id = id.unwrap_or_else(|| self.new_id("thread"));
+        self.begin_thread(&project.id, id);
+    }
+
+    /// Opens the new thread of this id, with what is written where it is one already.
+    fn begin_thread(&mut self, project: &str, id: String) {
+        let Some(project) = self.project(project) else {
+            return;
+        };
+        if self.threads.find(&id).is_none() {
             let carried = self.thread_row().map(|row| row.selection.clone());
-            let id = self.new_id("thread");
             let mut draft = Draft {
                 row: start::draft_row(&id, &project, ModelSelection::default(), "full-access"),
                 carried: carried.filter(|selection| !selection.model.is_empty()),
@@ -363,6 +421,7 @@ impl Main {
                 checkout: None,
                 several: None,
                 tracks: false,
+                route: Route::default(),
                 begun: self.next_begun(),
             };
             draft.aim(
@@ -371,8 +430,7 @@ impl Main {
                 self.has_threads(&project.id),
             );
             self.threads.drafts.push(draft);
-            id
-        });
+        }
         self.give_tab_to(&id);
         self.open_thread(&id);
         self.ask_refs(&id);
@@ -411,7 +469,7 @@ impl Main {
         self.ask_refs(&id);
     }
 
-    fn project(&self, id: &str) -> Option<Project> {
+    pub(super) fn project(&self, id: &str) -> Option<Project> {
         let found = self.view.shell.projects.iter().find(|one| one.id == id)?;
         Some(Project::clone(found))
     }
@@ -888,6 +946,7 @@ impl Main {
             checkout: new.checkout.clone(),
             several: None,
             tracks: false,
+            route: Route::default(),
             begun: new.begun,
         };
         draft.aim(

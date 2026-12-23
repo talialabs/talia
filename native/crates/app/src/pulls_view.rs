@@ -39,7 +39,7 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
 }
 
 /// The page, in the thread's place.
-pub fn view(app: &App, main: &Main, dark: bool) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
     let list = col()
         .key("pulls-column")
@@ -116,7 +116,13 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                             .key(format!("pulls-page:{}", one.key()))
                             .grow(1.0)
                             .min_h(0.0)
-                            .child(crate::git_actions::pull::view(look, main)),
+                            .child(crate::pull_code_view::page(
+                                app,
+                                main,
+                                dark,
+                                // What the column beside the list has of the window.
+                                (window * 0.45).max(360.0),
+                            )),
                     ),
             )
     });

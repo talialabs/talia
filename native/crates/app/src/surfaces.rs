@@ -26,6 +26,7 @@ pub fn sign(surface: &Surface) -> &'static Icon {
         Surface::Browser(_) => &icons::GLOBE,
         Surface::Device(_) => &icons::PHONE,
         Surface::PullRequests => &icons::LINK,
+        Surface::Subagents => &icons::AGENT,
     }
 }
 
@@ -33,7 +34,7 @@ pub fn sign(surface: &Surface) -> &'static Icon {
 #[must_use]
 pub fn field(main: &Main, surface: &Surface) -> String {
     match surface {
-        Surface::Terminal(terminal) => terminal_view::key(terminal),
+        Surface::Terminal(tab) => terminal_view::key(&main.terminal_active(tab)),
         Surface::Side(thread) => format!("side-field-{thread}"),
         Surface::Browser(tab) if main.is_blank_page(tab) => crate::app::browser::ADDRESS.to_owned(),
         _ => PANEL.to_owned(),
@@ -53,8 +54,9 @@ pub fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) ->
         Surface::Browser(tab) => browser_view::view(look, main, tab, app.downloads.is_some()),
         Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
-        Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
+        Surface::PullRequest { .. } => crate::pull_code_view::page(app, main, dark, wide),
         Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
+        Surface::Subagents => crate::forks_view::subagents(app, main, dark),
     }
 }
 
@@ -127,6 +129,8 @@ fn offers(main: &Main) -> Vec<Opens> {
         );
     }
     offer(side, 's', &icons::MESSAGES, "Side chat", none());
+    let subagents = main.has_subagents();
+    offer(subagents, 'a', &icons::AGENT, "Subagents", none());
     offer(true, 'm', &icons::PHONE, "Device", none());
     offers
 }
@@ -146,6 +150,7 @@ fn open(main: &mut Main, letter: char) -> Option<String> {
             let made = main.new_side_chat(String::new())?;
             return Some(field(main, &Surface::Side(made)));
         }
+        'a' => main.open_surface(Surface::Subagents),
         'm' => main.open_surface(Surface::Device(None)),
         _ => {}
     }

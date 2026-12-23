@@ -266,6 +266,11 @@ impl State {
     fn of_mut(&mut self, thread: &str) -> &mut Open {
         self.open.entry(thread.to_owned()).or_default()
     }
+
+    /// Whether diffs start open.
+    pub(super) fn expanded_by_default(&self) -> bool {
+        self.expanded
+    }
 }
 
 impl Open {

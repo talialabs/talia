@@ -42,6 +42,7 @@ pub const BUILT: &[&str] = &[
     "code-font",
     "terminal-font",
     "separate-fonts",
+    "math-rendering",
     "word-wrap",
     // General
     "thread-notifications",
@@ -77,6 +78,9 @@ pub const BUILT: &[&str] = &[
     "hide-whitespace-changes",
     "default-diff-file-state",
     "diff-color-scheme",
+    "pull-request-links-open-in-app",
+    // Browser
+    "browser-link-target",
     // Worktrees and Maintenance
     "storage-worktrees-location",
     "worktree-branch-naming",
@@ -93,11 +97,8 @@ pub const BUILT: &[&str] = &[
     "secret-providers",
     "secret-providers-add",
     "storage-artifacts",
-    // Switches of the server, on pages of their own or under the above.
+    // Switches of the server, on pages of their own.
     "agent-browser-access",
-    "provider-update-checks",
-    "continue-threads-after-server-update",
-    "keep-awake-while-agents-work",
     "workflows-beta",
     "mcp-gateway-beta",
     "guest-links",
@@ -322,6 +323,19 @@ macro_rules! choices {
 
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
+    Setting {
+        id: "math-rendering",
+        page: "appearance",
+        section: "Interface",
+        key: "mathRenderingEnabled",
+        held: Held::Device,
+        about: "Typeset LaTeX math, such as $x^2$ or \\[x^2\\], in messages and Markdown previews.",
+        label: "Render math",
+        reset: "Reset math rendering to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
     Setting {
         id: "send-shortcut",
         page: "chat",
@@ -643,45 +657,6 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
-        id: "provider-update-checks",
-        page: "maintenance",
-        section: "This server",
-        key: "enableProviderUpdateChecks",
-        held: Held::Server,
-        about: "Check installed provider CLIs for newer available versions and fetch model catalog updates. When off, new models may not appear.",
-        label: "Check provider versions",
-        reset: "Reset provider update checks to default",
-        control: Control::Switch,
-        default: Val::Bool(true),
-        with: None,
-    },
-    Setting {
-        id: "continue-threads-after-server-update",
-        page: "maintenance",
-        section: "This server",
-        key: "continueThreadsAfterServerUpdate",
-        held: Held::Server,
-        about: "Automatically resume interrupted threads after an update, crash, or machine restart.",
-        label: "Continue threads after restarts",
-        reset: "Reset continue threads after restarts to default",
-        control: Control::Switch,
-        default: Val::Bool(true),
-        with: None,
-    },
-    Setting {
-        id: "keep-awake-while-agents-work",
-        page: "maintenance",
-        section: "This server",
-        key: "keepAwakeWhileAgentsWork",
-        held: Held::Server,
-        about: "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
-        label: "Keep awake while agents work",
-        reset: "Reset keep awake while agents work to default",
-        control: Control::Switch,
-        default: Val::Bool(true),
-        with: None,
-    },
-    Setting {
         id: "workflows-beta",
         page: "labs",
         section: "Beta",
@@ -718,6 +693,35 @@ pub const TABLE: &[Setting] = &[
         reset: "Reset guest links to default",
         control: Control::Switch,
         default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "pull-request-links-open-in-app",
+        page: "diffs",
+        section: "Pull requests",
+        key: "pullRequestLinksOpenInApp",
+        held: Held::Device,
+        about: "Clicking a pull request link opens it in talia. Turn off to open pull request links like any other link, on your git host.",
+        label: "Open pull requests in talia",
+        reset: "Reset open pull requests in talia to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "browser-link-target",
+        page: "browser",
+        section: "Browser",
+        key: "browserLinkTarget",
+        held: Held::Device,
+        about: "Where links in the chat and terminal open.",
+        label: "Open links in",
+        reset: "Reset link target to default",
+        control: Control::Select(choices![
+            Val::Text("system") => "Your default browser",
+            Val::Text("app") => "talia",
+        ]),
+        default: Val::Text("system"),
         with: None,
     },
 ];
@@ -776,13 +780,21 @@ impl Store {
         Device(kept.unwrap_or_default())
     }
 
+    /// Changes one key of what was chosen, as the file has it now, and gives back all of it.
+    ///
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_device(&self, device: &Device) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        let new = self.folder().join("preferences.json.new");
-        std::fs::write(&new, Value::Object(device.0.clone()).to_string())?;
-        std::fs::rename(new, self.folder().join(DEVICE))
+    pub fn change_device(
+        &self,
+        key: &str,
+        change: impl FnOnce(Value) -> Value,
+    ) -> io::Result<Device> {
+        let _lock = self.hold_choices()?;
+        let mut device = self.device();
+        device.set(key, change(device.value(key)));
+        let text = Value::Object(device.0.clone()).to_string();
+        self.put_choice(DEVICE, text.as_bytes())?;
+        Ok(device)
     }
 }
 
@@ -1122,16 +1134,21 @@ mod tests {
     }
 
     #[test]
-    fn a_device_keeps_only_what_was_changed() {
+    fn a_device_keeps_only_what_was_changed_and_no_write_drops_another() {
         let home = tempfile::tempdir().unwrap();
-        let store = Store::in_home(home.path());
-        let mut device = store.device();
-        assert!(device.on("diffIgnoreWhitespace"));
-        device.set("diffIgnoreWhitespace", json!(false));
-        store.keep_device(&device).unwrap();
-        assert!(!store.device().on("diffIgnoreWhitespace"));
-        device.set("diffIgnoreWhitespace", json!(true));
-        assert_eq!(device, Device::default());
+        let (one, two) = (Store::in_home(home.path()), Store::in_home(home.path()));
+        assert!(one.device().on("diffIgnoreWhitespace"));
+        one.change_device("diffIgnoreWhitespace", |_| json!(false))
+            .unwrap();
+        two.change_device("diffLayout", |_| json!("split")).unwrap();
+        assert!(!two.device().on("diffIgnoreWhitespace"));
+        assert_eq!(one.device().value("diffLayout"), "split");
+        one.change_device("diffIgnoreWhitespace", |_| json!(true))
+            .unwrap();
+        let left = one
+            .change_device("diffLayout", |_| json!("stacked"))
+            .unwrap();
+        assert_eq!(left, Device::default());
     }
 
     fn device(pairs: &[(&str, &str)]) -> Device {

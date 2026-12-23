@@ -39,6 +39,8 @@ pub enum Surface {
     Device(Option<DeviceTab>),
     /// The pull requests the thread is linked to.
     PullRequests,
+    /// Every subagent the thread has started.
+    Subagents,
 }
 
 impl Surface {
@@ -69,6 +71,7 @@ impl Surface {
             }
             Self::Issue { id, .. } => format!("issue:{id}"),
             Self::PullRequests => "pull-requests".to_owned(),
+            Self::Subagents => "subagents".to_owned(),
         }
     }
 
@@ -104,6 +107,7 @@ impl Surface {
                 "files" => Self::Files,
                 "device" => Self::Device(None),
                 "pull-requests" => Self::PullRequests,
+                "subagents" => Self::Subagents,
                 _ => return None,
             },
             Some((kind, rest)) => match kind {
@@ -159,6 +163,7 @@ impl Surface {
             Self::Device(Some(tab)) => tab.name.clone(),
             Self::Issue { key, .. } => key.clone(),
             Self::PullRequests => "Linked items".to_owned(),
+            Self::Subagents => "Subagents".to_owned(),
         }
     }
 }
@@ -254,7 +259,7 @@ impl Main {
     pub(super) fn drop_surface(&mut self, thread: &str, id: &str) {
         let closed = self.drop_tab_of(thread, id);
         if let Some(terminal) = id.strip_prefix("terminal:") {
-            self.closed_terminal(thread, terminal);
+            self.closed_terminal_tab(thread, terminal);
         } else if let Some(closed) = closed {
             self.closed_surface(thread, &closed);
         }
@@ -287,6 +292,7 @@ impl Main {
         self.sync_browser();
         self.sync_devices();
         self.load_shown_pull();
+        self.follow_pull_code();
         self.load_shown_tree();
         self.refold_side();
     }

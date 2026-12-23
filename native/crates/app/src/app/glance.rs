@@ -201,6 +201,6 @@ impl Main {
             return;
         };
         self.open_thread(thread);
-        self.open_surface_of(thread, &Surface::Terminal(first), None);
+        self.show_terminal(&first);
     }
 }

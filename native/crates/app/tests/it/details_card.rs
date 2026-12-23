@@ -600,7 +600,7 @@ fn a_card_with_nothing_on_it_offers_to_choose() {
     let mut runtime = scene("details-servers");
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        for (id, _, _) in main.card_items() {
+        for (id, _, _) in main.details_items() {
             main.show_on_card(id, false);
         }
     });

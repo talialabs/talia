@@ -54,6 +54,11 @@ pub struct Pane {
     pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
+    /// What is typed into the secret cards.
+    pub secrets: secrets::Secrets,
+    pub mcp: mcp_sign_in::McpSignIns,
+    pub handoff_cards: handoff_request::Handoffs,
+    pub link_cards: link::Links,
     /// The request whose question the message field answers now.
     pub(super) asking: Option<Asking>,
     /// When a chosen answer goes on to the next question.
@@ -127,6 +132,10 @@ impl Pane {
             menu: None,
             models: model_picker::State::default(),
             cards: HashMap::new(),
+            secrets: secrets::Secrets::default(),
+            mcp: mcp_sign_in::McpSignIns::default(),
+            handoff_cards: handoff_request::Handoffs::default(),
+            link_cards: link::Links::default(),
             asking: None,
             advance_at: None,
             checkout: None,
@@ -331,6 +340,16 @@ impl Main {
     pub(super) fn keyboard_thread(&self) -> Option<&str> {
         let front = &self.panes.all[self.panes.front];
         { front.selected.as_deref() }.or_else(|| Some(&front.held.as_ref()?.thread))
+    }
+
+    /// The terminal in use there.
+    #[must_use]
+    pub fn keyboard_terminal(&self) -> Option<&str> {
+        let held = self.panes.all[self.panes.front].held.as_ref()?;
+        match &held.surface {
+            Surface::Terminal(tab) => Some(self.active_in(&held.thread, tab)),
+            _ => None,
+        }
     }
 
     /// The key of the pane's scrolled rows.
@@ -740,6 +759,10 @@ impl Main {
         self.commits.editors_open = false;
         self.disarm_pulls();
         self.threads.menu = None;
+        // Nor are a card's dialog and lists, and what is typed into a dialog is not kept unseen.
+        self.mcp.close();
+        self.link_cards.leave();
+        self.handoff_cards.close_lists();
     }
 
     /// The pane is gone: what is written in it is kept, and what it follows ends.

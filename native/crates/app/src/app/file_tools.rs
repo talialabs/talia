@@ -478,6 +478,10 @@ impl Main {
         self.file_tools.store = Some(store);
     }
 
+    pub(super) fn take_up_file_views(&mut self, store: &Store) {
+        self.file_tools.views = store.file_views();
+    }
+
     /// Whether a Markdown file is shown rendered. One opened at a line shows its source until the
     /// rendered form is asked for.
     #[must_use]
@@ -513,7 +517,9 @@ impl Main {
 
     /// Chooses how files of this kind are shown: rendered, or as their source.
     pub fn set_rendered(&mut self, path: &str, rendered: bool) {
-        let mut views = self.file_tools.views;
+        // Another running app may have chosen for the other kind.
+        let store = self.file_tools.store.as_ref();
+        let mut views = store.map_or(self.file_tools.views, Store::file_views);
         match file_tools::form(path) {
             Form::Markdown => views.markdown = rendered,
             Form::Table => views.table = rendered,

@@ -2,6 +2,7 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
+use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::diff_scenes;
 use talia_native_client::Action;
@@ -13,7 +14,7 @@ use crate::{beside, enter, scene, settle};
 
 const LINE: &str = "const LIMIT: u32 = 900;";
 
-fn says(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let elements = runtime.elements();
     let found = |one: &&rune::ElementInfo| {
         one.label.as_deref() == Some(words) || one.text.as_deref() == Some(words)
@@ -180,6 +181,47 @@ fn cancel_and_escape_leave_nothing_and_a_quote_needs_no_words() {
     // The lines are only quoted: nothing is shown under them.
     let card = "diff-comment:review-comment_comment-1";
     assert!(runtime.find(card).is_none());
+}
+
+#[test]
+fn a_second_comment_does_not_throw_a_half_written_one_away() {
+    let mut runtime = scene("diff");
+    plus(&mut runtime, LINE);
+    enter_field(&mut runtime, "half");
+    // One on a file, while that of the diff waits.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::File("src/lamp.rs".into()));
+        let read = json!({"relativePath": "src/lamp.rs", "truncated": false,
+            "contents": "one\ntwo\n"});
+        diff_scenes::answer(main, "projects.readFile", read);
+        main.start_file_comment("src/lamp.rs", 1, 1);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "diff-comment");
+    enter_field(&mut runtime, "of the file");
+    runtime.update(|app, _| {
+        // There is one here already.
+        let main = app.main_mut().expect("the main screen");
+        main.start_file_comment("src/lamp.rs", 2, 2);
+    });
+    settle(&mut runtime);
+    let written = |runtime: &mut Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let writing = main.writing_line_comment().expect("one being written");
+        (
+            writing.range_label().to_owned(),
+            writing.text.text.to_string(),
+        )
+    };
+    assert_eq!(written(&mut runtime).1, "of the file");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::Diff);
+    });
+    settle(&mut runtime);
+    assert_eq!(written(&mut runtime), ("+2".to_owned(), "half".to_owned()));
+    assert!(says(&runtime, "Comment on lines +2"));
 }
 
 #[test]

@@ -125,8 +125,8 @@ fn sent(runtime: &Runtime<App>) -> Vec<String> {
         panic!("a scripted server");
     };
     let kinds = actions.iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] == "thread.stop" => Some("stop"),
         Action::Call { call, .. } => call.payload["type"].as_str(),
-        Action::Stop { .. } => Some("stop"),
         Action::Send { message, .. } => Some(if message.queue { "queue" } else { "steer" }),
         Action::Queued { into, .. } => Some(if into.is_some() { "into" } else { "drop" }),
         _ => None,

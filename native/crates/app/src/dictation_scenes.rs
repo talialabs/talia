@@ -5,11 +5,12 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use talia_native_client::dictation::{
-    Ask, Chosen, Engine, Failure, Heard, Model, Models, Offer, Provider, Way,
+    Ask, Chosen, ChosenMicrophone, Engine, Failure, Heard, Model, Models, Offer, Provider,
+    VoiceDevice, Way,
 };
 use talia_native_client::{Action, Event};
 
-use crate::app::dictation::Microphone;
+use crate::app::dictation::{Microphone, Pick};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::microphone::{Opened, Recording};
@@ -30,7 +31,7 @@ pub fn voice() -> Vec<f32> {
 /// A microphone that has heard [`voice`] by the time it is open.
 #[must_use]
 pub fn microphone() -> Microphone {
-    Rc::new(|mut hear, _| {
+    Rc::new(|_, mut hear, _| {
         hear(&voice());
         Ok(Opened::Recording(Recording {
             rate: 16_000,
@@ -78,6 +79,7 @@ pub fn offered(main: &mut Main, engine: bool, keys: Vec<Provider>) {
             engine,
             keys,
             no_model: false,
+            spoken: None,
         }));
         main.heard(Event::Voice { number, heard });
     }
@@ -101,10 +103,52 @@ pub fn ready(app: &mut App, dark: bool) {
         return;
     };
     main.environment = "atlas".to_owned();
+    able(main, microphone());
+}
+
+/// Gives the screen a microphone, and `OpenAI` to send what it hears to.
+pub fn able(main: &mut Main, microphone: Microphone) {
     let openai = Chosen::Way(Way::Cloud(Provider::Openai));
-    main.dictation.set_up(Some(microphone()), false, openai);
+    main.dictation.set_up(Some(microphone), false, openai);
     main.set_config(&config());
     offered(main, false, vec![Provider::Openai, Provider::Xai]);
+}
+
+/// Settings, Voice with the list of this device's microphones open.
+pub(crate) fn devices(app: &mut App, dark: bool) {
+    ready(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let found =
+        [("desk", "Desk microphone"), ("head", "Headset")].map(|(id, name)| ChosenMicrophone {
+            id: id.to_owned(),
+            name: name.to_owned(),
+        });
+    let chosen = VoiceDevice {
+        language: "de".to_owned(),
+        microphone: Some(found[0].clone()),
+    };
+    let listed = found.to_vec();
+    main.dictation
+        .set_microphones(Rc::new(move || listed.clone()), chosen);
+    main.open_settings(Page::Voice);
+    main.pick_voice(Some(Pick::Microphone));
+}
+
+/// The comment of a quote while it is dictated.
+pub(crate) fn comment(app: &mut App, dark: bool) {
+    crate::quotes_scenes::comment(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    able(main, microphone());
+    main.press_comment_dictation();
+    let heard = Heard::Partial {
+        committed: "Or also when it is ".to_owned(),
+        tentative: "windy".to_owned(),
+    };
+    told(main, heard);
 }
 
 pub fn recording(app: &mut App, dark: bool) {

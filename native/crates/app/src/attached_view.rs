@@ -144,8 +144,8 @@ fn shape(
                 let drawn = Markdown::new(whole.as_ref())
                     .key(format!("attachment:{id}"))
                     .style(look.markdown.clone())
-                    .selectable(true)
-                    .build(&look.kit);
+                    .selectable(true);
+                let drawn = look.typeset(drawn, whole.as_ref()).build(&look.kit);
                 col()
                     .key("attachment-markdown")
                     .grow(1.0)

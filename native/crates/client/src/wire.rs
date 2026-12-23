@@ -180,6 +180,8 @@ pub struct Thread {
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
+    /// Set where an agent of a linked machine started it.
+    pub link_origin: Option<crate::handoff::LinkOrigin>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
@@ -563,6 +565,8 @@ pub struct Attempt {
 #[serde(rename_all = "camelCase", default)]
 pub struct TurnItem {
     pub id: String,
+    /// The thread it is a row of.
+    pub thread_id: String,
     pub updated_at: Option<String>,
     /// Of a Stop that the provider did not confirm in time.
     pub unresponsive_at: Option<String>,
@@ -605,8 +609,6 @@ pub struct TurnItem {
     // Which item of the provider this is, to find the files an approval is about.
     pub provider_turn_id: Option<String>,
     pub provider_thread_id: Option<String>,
-    /// The thread the item is of.
-    pub thread_id: Option<String>,
     pub native_item_ref: Option<NativeRef>,
     pub changes: Option<Vec<FileOperation>>,
 
@@ -654,10 +656,33 @@ pub struct TurnItem {
     pub source: Option<ForkSource>,
     pub target_thread_id: Option<String>,
 
+    // A secret that is asked for (`secret_request`), with `reason` above.
+    pub label: Option<String>,
+    pub placeholder: Option<String>,
+    pub url: Option<String>,
+    pub delivery: Option<String>,
+    /// The named values, when it asks for more than one.
+    pub fields: Value,
+    pub secret_status: Option<String>,
+
+    // A thread the agent asks to move (`handoff_request`).
+    pub handoff_status: Option<String>,
+    pub accepted_label: Option<String>,
+    pub environment_id: Option<String>,
+    pub project_id: Option<String>,
+
+    // A machine the agent asks to be linked to (`link_request`), with `url` and `reason` above.
+    pub link_status: Option<String>,
+    pub requested_access: Option<String>,
+    pub linked_label: Option<String>,
+    pub linked_access: Option<String>,
+    pub hint: Option<String>,
+
     // Notices.
     pub message: Option<String>,
     /// `info`, `warning` or `error`.
     pub level: Option<String>,
+    /// A server that needs a sign-in, with `provider_thread_id` above.
     pub mcp_sign_in: Value,
     /// How often the provider has tried again, on an `error` item.
     pub retry: Value,

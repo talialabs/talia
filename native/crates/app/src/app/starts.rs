@@ -230,7 +230,7 @@ impl Main {
                     self.ask_folder(previous.path);
                 }
             }
-            None => {}
+            Some(Menu::Machine) | None => {}
         }
     }
 

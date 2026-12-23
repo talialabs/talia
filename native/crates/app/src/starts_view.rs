@@ -147,7 +147,7 @@ fn typed(app: &mut App, _: &mut Tx) {
     }
 }
 
-fn frame(look: &Look, name: &str) -> El {
+pub(crate) fn frame(look: &Look, name: &str) -> El {
     col()
         .key("draft-menu")
         .role("menu")
@@ -160,7 +160,7 @@ fn frame(look: &Look, name: &str) -> El {
         .box_shadow(look.raised_shadow)
 }
 
-fn heading(look: &Look, key: String, words: &str) -> El {
+pub(crate) fn heading(look: &Look, key: String, words: &str) -> El {
     row()
         .key(key)
         .h(22.0)
@@ -170,7 +170,7 @@ fn heading(look: &Look, key: String, words: &str) -> El {
 }
 
 /// A line of one of the lists; `on` is whether it has a check.
-fn line(look: &Look, key: String, label: String, on: Option<bool>) -> El {
+pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) -> El {
     let line = row()
         .key(key)
         .role(if on.is_some() {
@@ -192,7 +192,7 @@ fn line(look: &Look, key: String, label: String, on: Option<bool>) -> El {
     }
 }
 
-fn words(look: &Look, words: &str) -> El {
+pub(crate) fn words(look: &Look, words: &str) -> El {
     text(words.to_owned())
         .font(TINY_MEDIUM)
         .color(look.text)
@@ -201,7 +201,7 @@ fn words(look: &Look, words: &str) -> El {
         .truncate()
 }
 
-fn dim(look: &Look, words: &str) -> El {
+pub(crate) fn dim(look: &Look, words: &str) -> El {
     text(words.to_owned()).font(TINY).color(look.muted)
 }
 
@@ -443,5 +443,6 @@ pub(crate) fn menu(app: &App, look: &Look, main: &Main, draft: &Draft) -> Option
         Menu::Mode => modes(app, look, main, draft),
         Menu::Base => branches(app, look, main, draft),
         Menu::Repositories => repositories::menu(look, main, draft),
+        Menu::Machine => crate::spread_view::menu(app, look, main),
     })
 }

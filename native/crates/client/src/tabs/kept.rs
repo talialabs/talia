@@ -160,16 +160,14 @@ impl Store {
         closed: &ClosedTabs,
         beside: &PutAway,
     ) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
+        let _lock = self.hold_choices()?;
         let mut all = self.all_tabs().unwrap_or_default();
         let value = json!({
             "layout": layout.json(), "closed": closed.json(), "beside": beside.json(),
         });
         all.insert(environment.to_owned(), value);
         // In one step: a write that is cut off must not cost the user the tabs.
-        let new = self.folder().join("tabs.json.new");
-        std::fs::write(&new, talia_json::stringify(&Value::Object(all)))?;
-        std::fs::rename(new, self.folder().join(FILE))
+        self.put_file(FILE, talia_json::stringify(&Value::Object(all)).as_bytes())
     }
 }
 

@@ -165,6 +165,15 @@
   ]
  },
  {
+  "words": "so \\(a+b\\) holds",
+  "math": [
+   {
+    "kind": "inline",
+    "tex": "𝑎+𝑏"
+   }
+  ]
+ },
+ {
   "words": "\\[a+b\\]",
   "math": [
    {

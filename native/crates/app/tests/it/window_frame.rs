@@ -151,10 +151,9 @@ fn a_picture_is_copied_from_its_right_click_menu() {
 
     let elements = runtime.elements();
     // The lowest one: the thread is shown at its end.
-    let found = elements.iter().rfind(|one| {
-        let name = one.accessible_name.as_deref();
-        // A file's card says the same, but is a line high.
-        name.is_some_and(|name| name.starts_with("Preview ")) && one.rect[3] > 60.0
+    let found = { elements.iter() }.rfind(|one| {
+        let key = one.path.rsplit('/').next();
+        key.is_some_and(|key| key.starts_with("picture:"))
     });
     let [x, y, w, h] = found.expect("a picture in a message").rect;
     let (x, y) = (x + w / 2.0, y + h / 2.0);

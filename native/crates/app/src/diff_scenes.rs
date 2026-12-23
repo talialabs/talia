@@ -120,8 +120,8 @@ pub fn commented(app: &mut App) {
     };
     if let Some(lines) = line(main, "src/signal.rs", 2) {
         main.start_line_comment(lines);
-        let thread = main.thread_id().unwrap_or_default().to_owned();
-        if let Some(field) = main.line_comment_field(&(thread, None)) {
+        let place = main.writing_key().unwrap_or_default();
+        if let Some(field) = main.line_comment_field(&place) {
             field.insert("Why 900 metres? Make it a setting.");
         }
         main.add_line_comment(false);

@@ -111,7 +111,7 @@ impl Main {
 
     /// What the menu offers: each item's id, its name, and whether it is on the card.
     #[must_use]
-    pub fn card_items(&self) -> Vec<(&'static str, &'static str, bool)> {
+    pub fn details_items(&self) -> Vec<(&'static str, &'static str, bool)> {
         { items::ITEMS.iter() }
             .map(|(id, label, _)| (*id, *label, self.card_shows(id)))
             .collect()

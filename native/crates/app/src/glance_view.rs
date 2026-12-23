@@ -9,6 +9,7 @@ use talia_native_client::settings::Machine;
 use talia_native_client::time::{Millis, working};
 
 use crate::app::glance::Marks;
+use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::composer;
 use crate::icons;
@@ -41,6 +42,12 @@ fn sign(look: &Look, mark: Mark) -> (&'static Icon, Color) {
         Mark::Woke => (&icons::ALARM, look.working),
         Mark::Done => (&icons::DONE, look.done),
     }
+}
+
+/// The sign of a word by itself.
+pub(crate) fn sign_of(look: &Look, mark: Mark) -> El {
+    let (picture, color) = sign(look, mark);
+    icon(picture, 14.0).color(color)
 }
 
 /// The corner of a card: the word of the row, with how long it has been so, else `rest`, which is
@@ -114,6 +121,8 @@ pub(crate) fn marks(
             Some(_) => color,
         };
         let picture = if badge.stack { &icons::LAYERS } else { picture };
+        let url = badge.target.url.clone();
+        let own = (Arc::clone(server), thread.to_owned());
         pressed(
             look,
             "row-pull",
@@ -121,6 +130,17 @@ pub(crate) fn marks(
             (server, thread),
             Main::open_row_pull,
         )
+        // With "Open pull requests in talia" off, the badge leads to the host.
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if app.main().is_none_or(Main::opens_pulls_here) {
+                app.open_there(&own.0, tx, |main| main.open_row_pull(&own.1));
+                composer::focus_shown(app, tx);
+            } else if tx.open_url(&url).is_err()
+                && let Some(main) = app.main_mut()
+            {
+                main.notify(Notice::error("Unable to open link").text(url.clone()));
+            }
+        })
         .child(icon(picture, 12.0).color(color))
         .child(text(badge.text.clone()).font(TINY).color(ink))
     });

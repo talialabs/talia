@@ -18,7 +18,7 @@ use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
 use crate::tabs::answer_last;
-use crate::window::{actions, main_of, toasted};
+use crate::window::{actions, main_of, stops_of, toasted};
 use crate::{FRAME, scene, settle};
 
 fn main_mut(runtime: &mut Runtime<App>) -> &mut Main {
@@ -187,11 +187,7 @@ fn stop_is_for_the_turn_of_its_pane() {
     let (left, right) = both(&runtime);
     assert_eq!(path_in(&runtime, left, "stop"), None);
     press(&mut runtime, right, "stop");
-    let last = actions(&runtime).last();
-    assert!(
-        matches!(last, Some(Action::Stop { thread }) if thread == "t3"),
-        "{last:?}"
-    );
+    assert_eq!(stops_of(&runtime, "t3").len(), 1);
 }
 
 #[test]

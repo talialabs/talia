@@ -6,6 +6,13 @@ use rune::{Key, KeyEvent, Tx};
 use crate::app::{App, Main, shortcuts};
 use crate::{ask, composer, dictation_view, git_actions, surfaces, tabs_view, workflows_view};
 
+/// What this machine's keyboard calls the key of the shortcuts, as words and a sign on a key.
+pub(crate) const MOD: &str = if cfg!(target_os = "macos") {
+    "⌘"
+} else {
+    "Ctrl"
+};
+
 /// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
 /// command and any other as text, so whatever matches a shortcut asks here.
 #[must_use]

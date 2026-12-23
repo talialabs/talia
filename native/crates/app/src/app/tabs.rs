@@ -486,7 +486,9 @@ impl Main {
             let row = self.view.shell.thread(&held.thread);
             return Name {
                 title: match &held.surface {
-                    Surface::Terminal(terminal) => self.title_of(&held.thread, terminal),
+                    Surface::Terminal(tab) => {
+                        self.title_of(&held.thread, self.active_in(&held.thread, tab))
+                    }
                     Surface::Browser(tab) => self.browser_title(&held.thread, tab),
                     Surface::Side(chat) => match self.view.shell.thread(chat) {
                         Some(row) if row.kin.agent => agent::title(&row.title),

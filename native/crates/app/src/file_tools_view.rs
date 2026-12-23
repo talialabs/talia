@@ -259,15 +259,20 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .text_highlights(lit)
         .layout_handle(&editing.layout)
         .use_tabs(editing.indents_with_tabs())
-        // A press or a drag over the line numbers comments on those lines.
+        // A press or a drag over the line numbers comments on those lines; with Shift, the
+        // comment being written reaches to the line pressed.
         .on_gutter_press(move |app: &mut App, event: GutterEvent, tx: &mut Tx| {
             if event.phase == GutterPhase::Up
                 && let Some(main) = app.main_mut()
-                && main.writing_line_comment().is_none()
+                && (main.writing_line_comment().is_none() || event.mods.shift)
             {
                 let number = |line: usize| u32::try_from(line + 1).unwrap_or(u32::MAX);
                 let (from, to) = (number(event.anchor_line), number(event.line));
-                main.start_file_comment(&noted, from, to);
+                if main.writing_line_comment().is_none() {
+                    main.start_file_comment(&noted, from, to);
+                } else {
+                    main.widen_file_comment(&noted, to);
+                }
                 pane_view::focus(main, tx, diff_comments::FIELD);
             }
             // The editor selects the lines itself.
@@ -603,14 +608,15 @@ fn rendered(
     let words = markdown::masked(words);
     let from = path.to_owned();
     let pictures = main.page_pictures(path, &words);
-    let page = Markdown::new(&*words)
+    let page = look
+        .typeset(Markdown::new(&*words), &words)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)
         .images(move |src| pictures.get(src).cloned())
         .on_link_tx(move |app: &mut App, url: &str, tx: &mut Tx| {
             let web = url.starts_with("http://") || url.starts_with("https://");
-            let opened = web && tx.open_url(url).is_ok();
+            let opened = web && crate::links_view::open_web(app, url, tx);
             if let (false, Some(main)) = (opened, app.main_mut())
                 && (web || !main.open_file_link(url, &from))
             {

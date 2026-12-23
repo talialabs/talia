@@ -253,6 +253,7 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         .h(26.0)
         .gap(8.0)
         .items_center()
+        .children(crate::spread_view::chip(app, look, main))
         .children(env)
         .children(repositories)
         .child(el().grow(1.0))
