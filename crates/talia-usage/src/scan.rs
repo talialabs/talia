@@ -78,6 +78,9 @@ pub(crate) struct Library {
     pub loaded: bool,
     /// Whether there is something to save.
     pub changed: bool,
+    /// An older version's file whose second file could not be read, and which
+    /// stays on disk for a later start.
+    pub unmerged: Option<String>,
     /// Counts the changes: an answer made before the last one is not given
     /// again. Read without the library held.
     pub generation: Arc<AtomicU64>,

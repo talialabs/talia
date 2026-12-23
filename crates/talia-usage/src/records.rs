@@ -8,7 +8,7 @@ use serde_json::Value;
 use talia_prims::DateTimeUtc;
 
 /// Claude Code's model of messages that never reached the API.
-const SYNTHETIC: &str = "<synthetic>";
+pub(crate) const SYNTHETIC: &str = "<synthetic>";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Totals {
