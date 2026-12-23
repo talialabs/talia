@@ -181,6 +181,8 @@ pub struct Abilities {
     #[serde(deserialize_with = "lenient::rows")]
     pub update_methods: Vec<String>,
     pub delete_branch: Option<bool>,
+    /// The host has a page of what was built for it.
+    pub artifacts: Option<bool>,
     /// The host has stacks of pull requests, and merges them.
     #[serde(deserialize_with = "lenient::or_default")]
     pub stacks: bool,

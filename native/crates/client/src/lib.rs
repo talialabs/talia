@@ -119,6 +119,7 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_artifacts;
 pub mod pull_ask;
 pub mod pull_branch;
 pub mod pull_code;

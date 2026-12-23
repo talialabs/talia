@@ -139,6 +139,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::upkeep_scenes::ALL,
     crate::pull_code_scenes::ALL,
     crate::pull_timeline_scenes::ALL,
+    crate::pull_artifacts_scenes::ALL,
     crate::pull_review_scenes::ALL,
     crate::comment_help_scenes::ALL,
     crate::pull_branch_scenes::ALL,

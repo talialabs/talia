@@ -104,6 +104,7 @@ mod project_setup;
 mod provider_models;
 mod providers;
 mod publish;
+mod pull_artifacts;
 mod pull_ask;
 mod pull_branch;
 mod pull_code;
