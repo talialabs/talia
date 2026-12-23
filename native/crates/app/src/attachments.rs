@@ -7,11 +7,13 @@ use rune::{Color, El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
 use serde_json::Value;
 use talia_native_client::attached::bytes;
 use talia_native_client::places::files::{File, Upload};
+use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::send::Picture;
 
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{BODY, Look, TINY};
+use crate::recording_view;
 
 /// The side of a picture's tile.
 const TILE: f32 = 64.0;
@@ -43,7 +45,13 @@ pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .role("list")
             .label("Attached files")
             .gap(4.0)
-            .children(files.iter().map(|file| line(look, thread, file)))
+            .children(files.iter().map(|file| {
+                // A voice message is a player, any other file a row.
+                match voice_duration(&file.name, file.mime, file.bytes.len()) {
+                    Some(total) => recording_view::chip(look, main, thread, file, total),
+                    None => line(look, thread, file),
+                }
+            }))
     });
     Some(
         col()

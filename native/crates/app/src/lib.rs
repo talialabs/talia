@@ -243,11 +243,13 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+mod raw_audio_scenes;
 mod raw_audio_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
 mod recent_scenes;
 mod recent_view;
+mod recording_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
@@ -442,6 +444,8 @@ fn host_in(
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
+        // Only the app itself: a test presses a row as soon as it is there.
+        app.shift_guard = notify;
         // Only the app itself installs the command; a test says its own computer.
         app.about.computer = here.as_ref().filter(|_| notify).and_then(|here| {
             Some(app::about::Computer {
@@ -887,6 +891,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     drag_view::takes_rows(row())
+        // A press anywhere is the person's own: what it moves in the list takes a press at once.
+        .on_any_press(|app: &mut App, _, _, _: &mut Tx| {
+            if let Some(main) = app.main() {
+                main.own_input();
+            }
+        })
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()

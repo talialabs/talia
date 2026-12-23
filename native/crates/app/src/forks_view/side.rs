@@ -465,6 +465,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         main.revision,
         main.pane(),
         around.clone(),
+        main.sent_players_drawn(),
         main.tall.get(line.key()).copied(),
     );
     let deps = (
