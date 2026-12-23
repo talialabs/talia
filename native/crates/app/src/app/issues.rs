@@ -902,8 +902,10 @@ impl Main {
                     }
                     opened.url.clone_from(&detail.entry.url);
                     opened.read_back(&detail);
-                    opened.detail = Some(detail);
                     opened.error = None;
+                    let entry = detail.entry.clone();
+                    opened.detail = Some(detail);
+                    main.note_issue_state(&entry);
                 }
                 Err(error) => opened.error = Some(error),
             }

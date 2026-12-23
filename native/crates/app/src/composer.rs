@@ -2,7 +2,8 @@
 //! unless there is something to send.
 
 use rune::{
-    El, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text,
+    El, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, TextDecoration, Tx, col, el, icon,
+    row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -12,6 +13,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::ways::{self, Files};
 
 use talia_native_client::requests::Reply;
+use talia_native_client::turns::resume;
 
 use crate::app::pasted::Place;
 use crate::app::threads::Stage;
@@ -161,6 +163,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .items_end()
                 .child(col().grow(1.0).min_w(0.0).child(field))
                 .children(crate::ways_view::suggestion(look, main))
+                .children(compaction(look, main))
                 .children(
                     main.editing_queued()
                         .is_none()
@@ -410,8 +413,14 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     let can = can && blocked.is_none();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
+    // While the history is offered for compaction, Send does that first.
+    let offer = main
+        .compaction_offer()
+        .filter(|offer| !editing && resume::compacts_first(offer.keep, main.draft_words().trim()));
     let (name, sign) = if editing {
         ("Update queued message", &icons::CHECK)
+    } else if offer.is_some() {
+        ("Compact and send", &icons::SEND)
     } else if queues {
         ("Queue message", &icons::SEND)
     } else if main.is_running() {
@@ -428,6 +437,10 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
             send.help("Reconnecting to the environment. Try again once it is connected.")
         }
         None if editing => send,
+        None if let Some(offer) = offer => send.help(format!(
+            "Summarize {} tokens of history, then send",
+            resume::tokens(offer.tokens)
+        )),
         None if queues => send.help(format!("{} with Return steers instead", keys::MOD)),
         None if main.is_running() => {
             send.help(format!("{} with Return queues it instead", keys::MOD))
@@ -443,6 +456,52 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     } else {
         send
     }
+}
+
+/// The history whose prompt cache has run out: whether Send compacts it first.
+fn compaction(look: &Look, main: &Main) -> Option<El> {
+    let offer = main.compaction_offer()?;
+    if main.editing_queued().is_some() {
+        return None;
+    }
+    let tokens = resume::tokens(offer.tokens);
+    let (next, press) = if offer.keep {
+        (
+            format!("Next send keeps all {tokens} tokens."),
+            "Click to compact first",
+        )
+    } else {
+        (
+            format!("Next send compacts {tokens} tokens first."),
+            "Click to keep full history",
+        )
+    };
+    let said = text(tokens.clone()).font(TINY).color(look.muted);
+    let said = if offer.keep {
+        said.text_decoration(TextDecoration::strikethrough(0..tokens.len()))
+    } else {
+        said
+    };
+    Some(
+        row()
+            .key("compact-first")
+            .role("button")
+            .label(format!("Compact {tokens} tokens of history before sending"))
+            .checked(!offer.keep)
+            .help(format!("Compact {tokens} tokens\n{next}\n{press}"))
+            .h(32.0)
+            .px(8.0)
+            .gap(4.0)
+            .radius(10.0)
+            .items_center()
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_keep_history();
+                }
+            })
+            .child(icon(&icons::MINIMIZE, 14.0).color(look.muted))
+            .child(said),
+    )
 }
 
 fn round(look: &Look, key: &str, name: &str, sign: &'static rune::Icon, on: bool) -> El {

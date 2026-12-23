@@ -5,7 +5,7 @@ mod periodic;
 
 pub use periodic::interval as health_interval;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -269,6 +269,8 @@ pub struct Providers {
     login_path: OnceLock<Arc<dyn LoginPath>>,
     /// Each instance's `updateState`.
     updates: Mutex<HashMap<String, Value>>,
+    /// The instances whose update state is about a chosen version.
+    chosen: Mutex<HashSet<String>>,
     /// When the manifest of the last check of everything was written.
     probed: Mutex<Option<String>>,
     /// When the manifest was written that rated the list clients were last
@@ -310,6 +312,7 @@ impl Providers {
             limit_sources: OnceLock::new(),
             login_path: OnceLock::new(),
             updates: Mutex::default(),
+            chosen: Mutex::default(),
             sessions: OnceLock::new(),
             carried: OnceLock::new(),
             kept: OnceLock::new(),
@@ -509,7 +512,9 @@ impl Providers {
     pub(crate) fn show_update(&self, instances: &[String], state: Option<&Value>) {
         {
             let mut updates = lock(&self.updates);
+            let mut chosen = lock(&self.chosen);
             for instance in instances {
+                chosen.remove(instance);
                 match state {
                     Some(state) => updates.insert(instance.clone(), state.clone()),
                     None => updates.remove(instance),
@@ -519,15 +524,21 @@ impl Providers {
         self.changed();
     }
 
+    /// The state just shown on these is of a chosen version's update.
+    pub(crate) fn keep_update(&self, instances: &[String]) {
+        lock(&self.chosen).extend(instances.iter().cloned());
+    }
+
     /// What a failed or fruitless update said is old news once the program is
-    /// the latest after all.
+    /// the latest after all. Being the latest says nothing about a chosen
+    /// version that was not installed.
     fn retire_update(&self, instance: &str, advisory: &Value) {
         if advisory["status"] != "current" {
             return;
         }
         let over = |state: &Value| state["status"] == "unchanged" || state["status"] == "failed";
         let mut updates = lock(&self.updates);
-        if updates.get(instance).is_some_and(over) {
+        if updates.get(instance).is_some_and(over) && !lock(&self.chosen).contains(instance) {
             updates.remove(instance);
         }
     }
@@ -1558,5 +1569,16 @@ mod tests {
             providers.retire_update("claudeAgent", &json!({"status": advisory}));
             assert_eq!(shown() == status, kept, "{status} {advisory}");
         }
+        // One about a chosen version stays, until the next update says more.
+        let state = json!({"status": "failed", "startedAt": null, "finishedAt": null,
+            "message": null, "output": null});
+        let claude = ["claudeAgent".to_owned()];
+        providers.show_update(&claude, Some(&state));
+        providers.keep_update(&claude);
+        providers.retire_update("claudeAgent", &json!({"status": "current"}));
+        assert_eq!(shown(), "failed");
+        providers.show_update(&claude, Some(&state));
+        providers.retire_update("claudeAgent", &json!({"status": "current"}));
+        assert_eq!(shown(), Value::Null);
     }
 }
