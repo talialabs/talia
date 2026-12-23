@@ -77,6 +77,22 @@ const FRAME_STYLE: &str = "function(node) { return this.describeIFrameStyle(node
 const FOCUS_FRAME: &str = "function(node) {
   if (node.ownerDocument.activeElement !== node) node.focus();
 }";
+// Playwright's hit target interceptor: from now on the events of a press or a
+// hover in this document are let through only if the first of them is on the
+// node, and `stop` says whether it was. Null for something else at the point.
+// It stops itself after `left` ms, when the action is over: one set up after the
+// action was given up has nobody else to stop it, and `stop` leaves a later one
+// alone. What Playwright says about an element in the way can quote a field's
+// value, so it stays in the page.
+const GUARD_PRESS: &str = "function(node, action, point, left) {
+  const held = this.setupHitTargetInterceptor(node, action, point ?? undefined, false);
+  if (typeof held === 'string') return null;
+  setTimeout(() => held.stop(), left);
+  return held;
+}";
+const STOP_GUARD: &str = "function() { return this.stop() === 'done'; }";
+// How much longer than its time an action may take before it is cut off.
+const GRACE: Duration = Duration::from_secs(1);
 const SELECT_TEXT: &str = "function(node) { return this.selectText(node); }";
 const SELECT: &str = "function(node, options) { return this.selectOptions(node, options); }";
 const FOCUSED_FRAME: &str = "(() => {
@@ -197,6 +213,60 @@ struct Found {
     object: String,
 }
 
+/// Where to point at an element.
+struct Place {
+    found: Found,
+    /// In the page.
+    at: (f64, f64),
+    /// In the element's frame; none where that cannot be worked out.
+    within: Option<(f64, f64)>,
+}
+
+/// What is over an element at its place.
+enum Hit {
+    Covered,
+    Clear,
+    /// A frame on the way is turned or scaled: the browser is not asked.
+    Unknown,
+}
+
+/// The interceptor in the target's document. While it is there it holds back
+/// what misses the target, a person's clicks too, so it is stopped when the
+/// action ends or is given up. One still on its way to the page then stops
+/// itself.
+struct Guard<'a> {
+    tab: &'a Tab,
+    session: Arc<str>,
+    interceptor: String,
+    stopped: bool,
+}
+
+impl Guard<'_> {
+    /// Whether the events reached the target. A document that has gone cannot
+    /// say, and they did, as Playwright takes it.
+    async fn reached(mut self) -> bool {
+        let answer = self
+            .tab
+            .on(&self.session, &self.interceptor, STOP_GUARD)
+            .await;
+        self.stopped = true;
+        answer.map_or(true, |said| said == true)
+    }
+}
+
+impl Drop for Guard<'_> {
+    fn drop(&mut self) {
+        let object = json!({ "objectId": self.interceptor });
+        if !self.stopped {
+            let stop = json!({ "objectId": self.interceptor, "functionDeclaration": STOP_GUARD });
+            self.tab
+                .tell_in(&self.session, "Runtime.callFunctionOn", stop);
+        }
+        self.tab
+            .tell_in(&self.session, "Runtime.releaseObject", object);
+    }
+}
+
 /// Why there is no place in the page to point an element out at.
 enum Unplaced {
     Unseen,
@@ -293,6 +363,15 @@ fn refused(error: CdpError) -> HostError {
         "PreviewAutomationExecutionError"
     };
     failure(tag, first, None)
+}
+
+/// What upstream's engine says it saw last of a covered element. What covers
+/// it stays in the page: it can be a password field with its value.
+fn saw_covered(action: &str) -> &'static str {
+    match action {
+        "click" => "element is visible, enabled and stable",
+        _ => "element is visible and stable",
+    }
 }
 
 /// A target as a message names it, cut short.
@@ -499,21 +578,17 @@ impl Tab {
         action: &str,
         target: &Target,
         deadline: Deadline,
-    ) -> Result<(f64, f64), HostError> {
-        // What upstream's engine says it saw last of a covered element.
-        let (states, seen): (&[&str], &str) = match action {
-            "click" => (
-                &["visible", "enabled", "stable"],
-                "element is visible, enabled and stable",
-            ),
-            _ => (&["visible", "stable"], "element is visible and stable"),
+    ) -> Result<Place, HostError> {
+        let states: &[&str] = match action {
+            "click" => &["visible", "enabled", "stable"],
+            _ => &["visible", "stable"],
         };
         loop {
             let found = self.ready(action, target, states, deadline).await?;
             let reason = match self.covered(&found).await {
-                Ok(Ok(at)) => return Ok(at),
+                Ok(Ok((at, within))) => return Ok(Place { found, at, within }),
                 Ok(Err(Unplaced::Unseen)) => "element is not visible",
-                Ok(Err(Unplaced::Covered)) => seen,
+                Ok(Err(Unplaced::Covered)) => saw_covered(action),
                 // It may be a frame on its way in; else this is the reason,
                 // not a click that may have happened.
                 Ok(Err(Unplaced::Skewed)) if self.clock.monotonic() >= deadline.end => {
@@ -533,9 +608,12 @@ impl Tab {
         }
     }
 
-    /// Where the middle of the element is in the page, once it is in view and
-    /// nothing is over it, or over a frame it is in.
-    async fn covered(&self, found: &Found) -> Result<Result<(f64, f64), Unplaced>, CdpError> {
+    /// Where the middle of the element is, in the page and in its frame, once
+    /// it is in view and nothing is over it, or over a frame it is in.
+    async fn covered(
+        &self,
+        found: &Found,
+    ) -> Result<Result<((f64, f64), Option<(f64, f64)>), Unplaced>, CdpError> {
         let session = &found.engine.session;
         let element = json!({ "objectId": found.object });
         let scrolled = self
@@ -565,8 +643,9 @@ impl Tab {
         };
         let at = (mean(0) + way.root.0, mean(1) + way.root.1);
         Ok(match self.hit(&way, found, at).await? {
-            true => Ok(at),
-            false => Err(Unplaced::Covered),
+            Hit::Clear => Ok((at, Some((at.0 - way.at.0, at.1 - way.at.1)))),
+            Hit::Unknown => Ok((at, None)),
+            Hit::Covered => Err(Unplaced::Covered),
         })
     }
 
@@ -585,7 +664,7 @@ impl Tab {
 
     /// Whether a click at the element's place in the page would reach it: in
     /// each frame on the way, nothing is over the next one.
-    async fn hit(&self, way: &Way, found: &Found, at: (f64, f64)) -> Result<bool, CdpError> {
+    async fn hit(&self, way: &Way, found: &Found, at: (f64, f64)) -> Result<Hit, CdpError> {
         let mut owners = Vec::new();
         for above in &way.above {
             let (engine, owner) = self.owner(above).await?;
@@ -593,7 +672,7 @@ impl Tab {
             // Places in a turned or scaled frame are not ours to work out
             // (upstream then asks only as it clicks).
             if style == "transformed" {
-                return Ok(true);
+                return Ok(Hit::Unknown);
             }
             owners.push((engine, owner, above.at));
         }
@@ -601,10 +680,37 @@ impl Tab {
         for (engine, node, from) in owners.into_iter().chain([element]) {
             let point = [json!({ "x": at.0 - from.0, "y": at.1 - from.1 })];
             if self.ask_about(&engine, HIT, &node, &point).await? != true {
-                return Ok(false);
+                return Ok(Hit::Covered);
             }
         }
-        Ok(true)
+        Ok(Hit::Clear)
+    }
+
+    /// Guards the next press or hover at `place`; none if something else is
+    /// there now, or the element or its document has gone.
+    async fn guard(
+        &self,
+        place: &Place,
+        action: &str,
+        deadline: Deadline,
+    ) -> Result<Option<Guard<'_>>, HostError> {
+        let point = place.within.map(|(x, y)| json!({ "x": x, "y": y }));
+        let engine = &place.found.engine;
+        let left = deadline.end.saturating_sub(self.clock.monotonic()) + GRACE;
+        // A page's timer takes no more than this.
+        let left = left.as_millis().min(i32::MAX as u128) as u64;
+        let arguments = [action.into(), point.into(), left.into()];
+        let held = self.hold_about(engine, GUARD_PRESS, &place.found.object, &arguments);
+        match held.await {
+            Ok(interceptor) => Ok(interceptor.map(|interceptor| Guard {
+                tab: self,
+                session: Arc::clone(&engine.session),
+                interceptor,
+                stopped: false,
+            })),
+            Err(error) if gone(&error) => Ok(None),
+            Err(error) => Err(refused(error)),
+        }
     }
 
     /// Gives the frames above the frame the focus, from the top, so that keys
@@ -693,16 +799,16 @@ impl Tab {
         &self,
         action: &str,
         target: &Target,
-        mut at: (f64, f64),
+        mut place: Place,
         deadline: Deadline,
-    ) -> Result<(f64, f64), HostError> {
+    ) -> Result<Place, HostError> {
         loop {
-            self.move_to(at).await?;
+            self.move_to(place.at).await?;
             let now = self.point(action, target, deadline).await?;
-            if now == at {
-                return Ok(at);
+            if now.at == place.at {
+                return Ok(now);
             }
-            at = now;
+            place = now;
             self.again(action, target, "element is not stable", deadline)
                 .await?;
         }
@@ -722,26 +828,53 @@ impl Tab {
 
     async fn click(&self, input: &Input, deadline: Deadline) -> Result<(), HostError> {
         let target = self.target(asked(input)).await?;
-        let at = match &target {
-            Some(target) => self.point("click", target, deadline).await?,
-            None => (input.x.unwrap_or_default(), input.y.unwrap_or_default()),
-        };
-        self.show_pointer(at, true).await;
-        let (x, y) = match &target {
-            Some(target) => self.move_onto("click", target, at, deadline).await?,
-            None => {
-                self.move_to(at).await?;
-                at
-            }
-        };
         let button = input.button.as_deref().unwrap_or("left");
+        let count = input.click_count.unwrap_or(1);
+        let Some(target) = target else {
+            let at = (input.x.unwrap_or_default(), input.y.unwrap_or_default());
+            self.show_pointer(at, true).await;
+            self.move_to(at).await?;
+            self.press_buttons(None, at, button, count, deadline)
+                .await?;
+            return Ok(());
+        };
+        let mut place = self.point("click", &target, deadline).await?;
+        self.show_pointer(place.at, true).await;
+        loop {
+            place = self.move_onto("click", &target, place, deadline).await?;
+            // The page can move things between the last look and the press.
+            if let Some(guard) = self.guard(&place, "mouse", deadline).await? {
+                let pressed = Some((&target, guard));
+                if self
+                    .press_buttons(pressed, place.at, button, count, deadline)
+                    .await?
+                {
+                    return Ok(());
+                }
+            }
+            self.again("click", &target, saw_covered("click"), deadline)
+                .await?;
+            place = self.point("click", &target, deadline).await?;
+        }
+    }
+
+    /// Presses and lets go at `(x, y)`, and waits for what that does. False
+    /// when the guard of the target held the press back.
+    async fn press_buttons(
+        &self,
+        guarded: Option<(&Target, Guard<'_>)>,
+        (x, y): (f64, f64),
+        button: &str,
+        clicks: u32,
+        deadline: Deadline,
+    ) -> Result<bool, HostError> {
         let held = match button {
             "right" => 2,
             "middle" => 4,
             _ => 1,
         };
         let mut events = Vec::new();
-        for count in 1..=input.click_count.unwrap_or(1) {
+        for count in 1..=clicks {
             for (kind, buttons) in [("mousePressed", held), ("mouseReleased", 0)] {
                 events.push(json!({
                     "type": kind, "x": x, "y": y,
@@ -749,54 +882,71 @@ impl Tab {
                 }));
             }
         }
+        let target = guarded.as_ref().map(|(target, _)| *target);
+        // Too late to wait for, so nothing is pressed.
+        if self.clock.monotonic() >= deadline.end {
+            drop(guarded);
+            return Err(self.press_too_late(target, deadline).await);
+        }
         self.expect_navigation();
-        // Apart from the call: a dialog holds these up, and what is then still
-        // to send is sent once it is answered.
-        let (connection, session) = (self.browser.connection.clone(), self.session.clone());
-        let sending = tokio::spawn(async move {
-            for event in events {
-                connection
-                    .send(&session, "Input.dispatchMouseEvent", event)
-                    .await?;
-            }
-            Ok::<(), CdpError>(())
-        });
+        // All of them are on their way before the first wait, so that no release
+        // can follow once the guard is gone, and none waits for a dialog.
+        let sent: Vec<_> = events
+            .into_iter()
+            .map(|event| {
+                let connection = &self.browser.connection;
+                connection.send(&self.session, "Input.dispatchMouseEvent", event)
+            })
+            .collect();
         let clicked = async {
-            sending
-                .await
-                .map_err(HostError::execution)?
-                .map_err(HostError::execution)?;
-            match &target {
-                Some(_) => self.arrived().await,
-                None => Ok(()),
+            for answer in sent {
+                answer.await.map_err(HostError::execution)?;
             }
+            if let Some((_, guard)) = guarded {
+                if !guard.reached().await {
+                    return Ok(false);
+                }
+                self.arrived().await?;
+            }
+            Ok(true)
         };
         let left = deadline.end.saturating_sub(self.clock.monotonic());
         match timeout(&*self.clock, left, self.until_dialog(clicked)).await {
-            Some(done) => done.unwrap_or(Ok(())),
-            None => match &target {
-                Some(target) => Err(self.not_in_time("click", target, "", deadline).await),
-                None => Err(too_late(
-                    format!("The page did not answer within {}ms.", deadline.ms),
-                    deadline.ms,
-                )),
-            },
+            Some(done) => done.unwrap_or(Ok(true)),
+            None => Err(self.press_too_late(target, deadline).await),
+        }
+    }
+
+    /// The failure of a click whose time ran out at the press.
+    async fn press_too_late(&self, target: Option<&Target>, deadline: Deadline) -> HostError {
+        match target {
+            Some(target) => self.not_in_time("click", target, "", deadline).await,
+            None => too_late(
+                format!("The page did not answer within {}ms.", deadline.ms),
+                deadline.ms,
+            ),
         }
     }
 
     async fn hover(&self, input: &Input, deadline: Deadline) -> Result<(), HostError> {
-        let target = self.target(asked(input)).await?;
-        let at = match &target {
-            Some(target) => self.point("hover", target, deadline).await?,
-            None => (input.x.unwrap_or_default(), input.y.unwrap_or_default()),
+        let Some(target) = self.target(asked(input)).await? else {
+            let at = (input.x.unwrap_or_default(), input.y.unwrap_or_default());
+            self.show_pointer(at, false).await;
+            return self.move_to(at).await;
         };
-        self.show_pointer(at, false).await;
-        match &target {
-            Some(target) => {
-                self.move_onto("hover", target, at, deadline).await?;
-                Ok(())
+        let mut place = self.point("hover", &target, deadline).await?;
+        self.show_pointer(place.at, false).await;
+        loop {
+            place = self.move_onto("hover", &target, place, deadline).await?;
+            if let Some(guard) = self.guard(&place, "hover", deadline).await? {
+                self.move_to(place.at).await?;
+                if self.until_dialog(guard.reached()).await.unwrap_or(true) {
+                    return Ok(());
+                }
             }
-            None => self.move_to(at).await,
+            self.again("hover", &target, saw_covered("hover"), deadline)
+                .await?;
+            place = self.point("hover", &target, deadline).await?;
         }
     }
 
@@ -1246,9 +1396,8 @@ impl Tab {
         let (Some(from), Some(to)) = (from, to) else {
             return Err(HostError::execution("Provide a source and a target."));
         };
-        let at = self.point("hover", &from, deadline).await?;
-        self.show_pointer(at, false).await;
-        let at = self.move_onto("hover", &from, at, deadline).await?;
+        let mut place = self.point("hover", &from, deadline).await?;
+        self.show_pointer(place.at, false).await;
         let mut undo = Undo {
             tab: self,
             calls: Vec::new(),
@@ -1266,13 +1415,29 @@ impl Tab {
                 "button": "left", "buttons": 1, "clickCount": 1,
             })
         };
-        self.mouse(left(at, "mousePressed")).await?;
-        // Given up, the button is let go outside the page, where it clicks
-        // nothing.
+        // Given up, the button is let go outside the page: what the browser
+        // clicks for that is what holds both places, not the source.
         let mut outside = left((-1.0, -1.0), "mouseReleased");
         outside["buttons"] = 0.into();
-        undo.calls.push(("Input.dispatchMouseEvent", outside));
-        let end = self.point("hover", &to, deadline).await?;
+        let at = loop {
+            place = self.move_onto("hover", &from, place, deadline).await?;
+            if let Some(guard) = self.guard(&place, "mouse", deadline).await? {
+                // Before the press: given up with it on its way, the button
+                // is let go too.
+                undo.calls
+                    .push(("Input.dispatchMouseEvent", outside.clone()));
+                self.mouse(left(place.at, "mousePressed")).await?;
+                if self.until_dialog(guard.reached()).await.unwrap_or(true) {
+                    break place.at;
+                }
+                undo.calls.pop();
+                self.mouse(outside.clone()).await?;
+            }
+            self.again("hover", &from, saw_covered("hover"), deadline)
+                .await?;
+            place = self.point("hover", &from, deadline).await?;
+        };
+        let end = self.point("hover", &to, deadline).await?.at;
         self.show_pointer(end, false).await;
         // Moves on the way, so that the page sees the drag.
         for step in 1..=5 {
@@ -1392,7 +1557,7 @@ impl Tab {
         };
         self.recorded(action, async {
             // A page that stops answering must not hold the tab.
-            let limit = Duration::from_millis(ms.saturating_add(1_000));
+            let limit = Duration::from_millis(ms).saturating_add(GRACE);
             match timeout(&*self.clock, limit, done).await {
                 Some(done) => done,
                 None => Err(too_late(

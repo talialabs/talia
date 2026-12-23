@@ -147,6 +147,9 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
         .w_full()
         .max_w(PROJECTS)
         .max_h(260.0)
+        // In a low window the list is as high as what is over the field, and scrolls.
+        .shrink()
+        .min_h(0.0)
         .gap(2.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
@@ -154,7 +157,13 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
         .children(rows)
         .children(starts_view::no_project(look, main))
         .children([starts_view::add_project(look)]);
-    col().items_center().px(COLUMN_PAD).pb(16.0).child(list)
+    col()
+        .shrink()
+        .min_h(0.0)
+        .items_center()
+        .px(COLUMN_PAD)
+        .pb(16.0)
+        .child(list)
 }
 
 /// Where the thread will work: the folder or a new worktree, and the branch.

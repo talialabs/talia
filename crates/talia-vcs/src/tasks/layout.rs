@@ -267,7 +267,7 @@ impl Services {
             // is still empty holds nobody's.
             let is_new = is_ours && is_empty_folder(root).await;
             if !is_new && !self.all_saved(folder).await {
-                left_out("the folder holds work that is nowhere else.");
+                left_out("a checkout is locked, or the folder holds work that is nowhere else.");
                 return Ok(false);
             }
             let repositories = folder.repositories.iter();

@@ -572,6 +572,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("background-stopping", background_scenes::stopping),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
+    ("long-words", |app| {
+        code_blocks_scenes::long_words(app, true)
+    }),
     ("code-unwrapped", |app| {
         code_blocks_scenes::unwrapped(app, true)
     }),
@@ -693,6 +696,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-steer-dark", |app| events_scenes::steer(app, true)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-tall", |app| events_scenes::tall(app, false)),
+    ("pressure", |app| {
+        crate::spread_scenes::pressure(app, false, false)
+    }),
+    ("pressure-machines", |app| {
+        crate::spread_scenes::pressure(app, false, true)
+    }),
+    ("pressure-machines-dark", |app| {
+        crate::spread_scenes::pressure(app, true, true)
+    }),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
     }),

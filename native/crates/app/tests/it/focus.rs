@@ -68,6 +68,11 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         "one device's tab is renamed at a time: leaving the field ends it",
     ),
     ("row_menu.rs", 1, "the list of threads is there once"),
+    (
+        "pressure_view.rs",
+        2,
+        "the foot of the list of threads is there once, and its list lies over the window",
+    ),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
     ("row_layout_view.rs", 1, "the settings lie over the window"),
     (
@@ -155,6 +160,11 @@ const HUNG: &[(&str, usize, &str)] = &[
     ("plan.rs", 2, "a plan's id is its own"),
     ("find_view.rs", 1, "the list of threads is there once"),
     ("release_view.rs", 1, "the list of threads is there once"),
+    (
+        "pressure_view.rs",
+        2,
+        "the foot of the list of threads is there once",
+    ),
     (
         "voice_device_view.rs",
         2,

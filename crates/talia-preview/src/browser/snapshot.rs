@@ -22,18 +22,37 @@ use crate::cdp::CdpError;
 use crate::model::NavStatus;
 use crate::tools::broker::HostError;
 
-const PAGE_STATE: &str = include_str!("../../data/page_state.js");
+/// The page's state and, read in the same call, what it shows as dots: its
+/// visible text can hold a value that is gone when the frames are read again.
+const PAGE_STATE: &str = concat!(
+    "(() => {\nconst page = ",
+    include_str!("../../data/page_state.js"),
+    "let hidden = [];\ntry { hidden = ",
+    include_str!("../../data/masked_text.js"),
+    "hidden = hidden.map((value) => value.toWellFormed());
+} catch {}\nreturn { ...page, hidden };\n})()",
+);
 const MASKED_TEXT: &str = include_str!("../../data/masked_text.js");
 pub(super) const SHRINK_IMAGE: &str = include_str!("../../data/shrink_image.js");
 
-/// A frame's tree as text, and the refs of the frames within it.
-const TREE: &str = "function() {
+/// A frame's tree as text, the refs of the frames within it, and what it shows
+/// as dots. The values are read in the same call as the tree, so one that is
+/// filled in and cleared again between the two other readings is masked too
+/// (upstream shows it). Half a character in a value would make the whole answer
+/// unreadable, and the frame look empty: it is replaced, and the other readings
+/// then fail the snapshot as before.
+const TREE: &str = concat!(
+    "function() {
+  const hidden = () => ",
+    include_str!("../../data/masked_text.js"),
+    "  const whole = () => hidden().map((value) => value.toWellFormed());
   const root = this.document.body || this.document.documentElement;
-  if (!root) return { text: '', iframes: [] };
+  if (!root) return { text: '', iframes: [], hidden: whole() };
   const text = this.ariaSnapshot(root, { mode: 'ai', boxes: true });
   const { info, iframeRefs } = this._lastAriaSnapshotForQuery;
-  return { text, refs: [...info.keys()], iframes: [...iframeRefs] };
-}";
+  return { text, refs: [...info.keys()], iframes: [...iframeRefs], hidden: whole() };
+}",
+);
 const FRAME_ELEMENT: &str = "function(ref) {
   return this._lastAriaSnapshotForQuery.info.get(ref)?.element;
 }";
@@ -153,6 +172,14 @@ fn scaled(side: u32, scale: f64) -> u32 {
 struct Tree {
     text: String,
     refs: Vec<String>,
+    /// What the frame showed as dots as its tree was read.
+    hidden: Vec<String>,
+}
+
+/// The strings of a list; none for what is no list.
+fn strings(list: &Value) -> Option<Vec<String>> {
+    let list = list.as_array()?.iter().filter_map(Value::as_str);
+    Some(list.map(str::to_owned).collect())
 }
 
 /// Puts `child` under the line of the frame element `of`.
@@ -212,9 +239,12 @@ impl Tab {
         if at.hidden.is_none() && !text.trim().is_empty() {
             return Err(Failed::Unanswered);
         }
-        let refs = answer["refs"].as_array().into_iter().flatten();
-        let refs = refs.filter_map(Value::as_str).map(str::to_owned).collect();
-        let mut trees = vec![(at.frame.id.clone(), Tree { text, refs })];
+        let refs = strings(&answer["refs"]).unwrap_or_default();
+        let Some(hidden) = strings(&answer["hidden"]) else {
+            return Err(Failed::Unanswered);
+        };
+        let tree = Tree { text, refs, hidden };
+        let mut trees = vec![(at.frame.id.clone(), tree)];
         let iframes = answer["iframes"].as_array().cloned().unwrap_or_default();
         for of in iframes.iter().filter_map(Value::as_str) {
             let shown = async {
@@ -262,14 +292,10 @@ impl Tab {
         let script = MASKED_TEXT.trim_end().trim_end_matches(';');
         let function = format!("function() {{ return (\n{script}\n); }}");
         let found = self.ask(engine, &function, &[]).await?;
-        let Some(found) = found.as_array() else {
-            return Err(CdpError::Refused {
-                method: "Runtime.callFunctionOn".to_owned(),
-                message: "The page did not say what it hides.".to_owned(),
-            });
-        };
-        let found = found.iter().filter_map(Value::as_str);
-        Ok(found.map(str::to_owned).collect())
+        strings(&found).ok_or_else(|| CdpError::Refused {
+            method: "Runtime.callFunctionOn".to_owned(),
+            message: "The page did not say what it hides.".to_owned(),
+        })
     }
 
     /// Begins to read a frame: its world and what it hides. A frame of the
@@ -444,8 +470,10 @@ impl Tab {
         let hidden: Vec<String> = reads
             .iter()
             .filter_map(|read| read.hidden.as_ref())
+            .chain(trees.iter().map(|(_, tree)| &tree.hidden))
             .flatten()
             .cloned()
+            .chain(strings(&page["hidden"]).unwrap_or_default())
             .collect();
         let hidden = Hidden::new(&hidden);
         let outer = trees.first().map_or("", |(_, tree)| tree.text.as_str());
@@ -550,6 +578,7 @@ impl Tab {
     /// What the page holds now; `full` keeps the picture at its full size too,
     /// and without `pixels` there is only its size.
     pub(crate) async fn snapshot(&self, full: bool, pixels: bool) -> Result<Value, HostError> {
+        let _turn = self.capture.lock().await;
         let stage = Stage(Mutex::new("frames"));
         let captured = async {
             match self.capture(full, pixels, &stage).await {

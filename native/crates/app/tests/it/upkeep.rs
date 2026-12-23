@@ -536,7 +536,7 @@ fn a_real_server_fills_the_page_diagnostics() {
     until(&mut runtime, "the settings", |runtime| {
         runtime.find("nav-maintenance").is_some()
     });
-    runtime.click("nav-maintenance");
+    to_maintenance(&mut runtime);
     until(&mut runtime, "the way there", |runtime| {
         runtime.find("view-diagnostics").is_some()
     });

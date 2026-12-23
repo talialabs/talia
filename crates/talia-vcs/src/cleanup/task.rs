@@ -17,7 +17,7 @@ use crate::feature::Services;
 use crate::records;
 use crate::restore::real_location;
 use crate::tasks::{
-    Commands, ELSEWHERE, Folder, ONLY_HERE, Removal, Who, checkouts, holds_only, is_gone,
+    Commands, ELSEWHERE, Folder, ONLY_HERE, Removal, Teardown, Who, checkouts, holds_only, is_gone,
     is_only_links, lies_in, store, unregister_gone,
 };
 
@@ -317,7 +317,7 @@ impl Services {
                 let may_run = || self.may_all_go(&folder, unneeded).boxed();
                 let (cwd, may_run) = (&folder.project_root, Some(&may_run as MayGo<'_>));
                 let ran = self.run_remove_command(cwd, &folder, commands, may_run);
-                has_run = ran.await.map_err(failed)?;
+                has_run = ran.await.map_err(failed)? == Teardown::Ran;
             }
             self.still_unneeded(root, &folder.root, request).await?;
         }

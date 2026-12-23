@@ -268,6 +268,7 @@ impl SignIns {
                 home: claude.places.home,
                 clock: Arc::clone(&self.deps.env.clock),
                 on_changed: self.on_changed(&id, &credentials),
+                watcher: crate::claude::system_watcher,
             };
             (credentials, Arc::new(sign_in))
         } else {
