@@ -659,6 +659,7 @@ fn protect(arguments: &[OsString]) -> Result<Command, UsageError> {
 fn finish(arguments: &[OsString]) -> Result<Command, UsageError> {
     let is_id = |id: &&str| {
         (1..=64).contains(&id.len())
+            && !id.starts_with('-')
             && id
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
