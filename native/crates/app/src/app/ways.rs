@@ -2,6 +2,7 @@
 //! after it, and aside, to be taken up in any thread.
 
 use std::collections::HashSet;
+use talia_native_client::turns::resume;
 
 use rune::Tx;
 use serde_json::json;
@@ -64,6 +65,9 @@ struct Held {
     message: Written,
     /// The last picture that was begun when the person pressed.
     pictures: u64,
+    /// The field offered a compaction when Send was pressed: what goes after the thread was left
+    /// goes behind it all the same.
+    compacts: bool,
 }
 
 #[derive(PartialEq)]
@@ -101,6 +105,7 @@ impl Main {
             then,
             message: self.written_for(thread),
             pictures: self.pictures_begun(),
+            compacts: self.compaction_offer().is_some_and(|offer| !offer.keep),
         };
         self.cancel_held(thread);
         self.ways.held.push(held);
@@ -218,7 +223,7 @@ impl Main {
                 self.send_then(tx, held.queue, held.then);
             }
             Files::Up if self.view.shell.thread(&thread).is_some() => {
-                self.send_left(&thread, held.queue);
+                self.send_left(&thread, held.queue, held.compacts);
             }
             // A new thread is started from its own page only.
             Files::Up => {
@@ -233,13 +238,14 @@ impl Main {
     }
 
     /// Sends what was written for a thread that is not open.
-    fn send_left(&mut self, thread: &str, queue: bool) {
+    fn send_left(&mut self, thread: &str, queue: bool, compacts: bool) {
         let Some(row) = self.view.shell.thread(thread).cloned() else {
             return;
         };
         let text = self.drafts.remove(thread).unwrap_or_default();
         let (model, access) = self.take_changes(Some(&row));
         let text = writing::as_sent(&text).trim().to_owned();
+        let typed = text.clone();
         let message = Outgoing {
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             leave_plan: row.plan_mode,
@@ -249,6 +255,7 @@ impl Main {
             files: self.take_files(thread),
             model,
             access,
+            compact_first: compacts && resume::compacts_first(false, &typed),
         };
         self.doubts.remove(thread);
         self.message_sent_off(thread);

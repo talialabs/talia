@@ -18,6 +18,7 @@ mod spread;
 mod ssh;
 mod thread_groups;
 mod tls;
+mod updater;
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, Ordering};

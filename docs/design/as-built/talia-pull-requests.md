@@ -494,5 +494,23 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 
 ## Next on these forges, not begun
 
-- Publishing: GitCafe (`GitCafeSourceControlProvider.ts`) and TanStack Source
-  (`TanStackSourceSourceControlProvider.ts`).
+- Publishing: GitCafe (`GitCafeSourceControlProvider.ts`).
+
+## GitCafe and TanStack Source: login and requests
+
+`src/hosted/{login,api,http,cli,token,forge}.rs`, shared with talia-issues: `Logins` finds the token,
+`Api::request` sends it to the forge's own hosts only. `ApiError` carries the reason.
+
+## TanStack Source: pull request pages and publishing
+
+`src/tanstack{,_json,_listing,_page,_write,_repository}.rs`, `branch/tanstack.rs` and
+`discovery/tanstack.rs`, over `Api`. Built: the list, preview, summary, detail with its checks,
+stack, activity, diff, file contents, comment, reply, resolve, the pull request of a branch,
+checking one out as a thread, repository lookups, publishing and the account name. Reads and
+answers are compared with upstream's provider under Node against a stand-in
+(`tests/upstream/tanstack.mjs`); no real host was asked. The `branches` cases recorded there are
+not yet replayed.
+
+Missing beside upstream: acting (review, merge, close, reopen, drafts, edit, reviewers, labels,
+checks' logs and reruns), the live stream of a pull request's changes, the private media proxy,
+the host-wide pause after a rate limit, and a private pull request from a branch.

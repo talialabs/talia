@@ -2,17 +2,20 @@
 //! provider is looked at (`ProviderSettingsPanel.tsx`). Drawn here for the rows and the stepper
 //! that the page Maintenance has too.
 
-use rune::El;
+use rune::{El, text};
+use rune_kit::SelectOption;
+use talia_native_client::turns::resume::Mode;
 use talia_native_client::upkeep::background::Interval;
 
 use super::background::stepper;
 use super::{back_to, section};
+use crate::app::settings::Choice;
 use crate::app::{App, Main};
-use crate::look::Look;
+use crate::look::{Look, SMALL};
 use crate::preferences_view::marked;
-use crate::settings_page::{setting, switch};
+use crate::settings_page::{Pick, pick, setting, switch};
 
-pub(crate) fn rows(look: &Look, main: &Main) -> El {
+pub(crate) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let on = main.auto_updates_providers();
     let control = switch(look, on)
         .key("provider-auto-update")
@@ -66,6 +69,7 @@ pub(crate) fn rows(look: &Look, main: &Main) -> El {
          whether provider probes may run when the timer fires. Custom intervals appear as \
          Advanced in Maintenance settings.",
     );
+    let compaction = compaction(look, main, layer);
     section(
         look,
         "providers-advanced",
@@ -73,6 +77,72 @@ pub(crate) fn rows(look: &Look, main: &Main) -> El {
         vec![
             marked(look, main, "provider-auto-update", update),
             marked(look, main, "provider-health-check-interval", health),
+            marked(look, main, "compact-idle-threads", compaction),
         ],
+    )
+}
+
+/// `CompactIdleThreadsRow`.
+fn compaction(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let write = main.may_write_settings();
+    let current = main.idle_compaction();
+    let said = |mode| match mode {
+        Mode::OnReturn => "When you return",
+        Mode::BeforeExpiry => "Before the cache expires (beta)",
+        Mode::Off => "Never",
+    };
+    // An older server knows on and off only.
+    let never = main.reads_compaction_modes();
+    let control = if write {
+        let options = Mode::ALL
+            .into_iter()
+            .map(|mode| {
+                SelectOption::new(mode.wire(), said(mode)).disabled(mode == Mode::Off && !never)
+            })
+            .collect();
+        let chosen = Pick {
+            choice: Choice::Setting("compact-idle-threads"),
+            key: "compact-idle-threads-select",
+            name: "Compact idle threads",
+            options,
+            current: Some(current.wire().to_owned()),
+            words: None,
+            sign: None,
+        };
+        pick(look, main, layer, chosen, |main, id| {
+            let mode = Mode::ALL.into_iter().find(|mode| mode.wire() == id);
+            if let Some(mode) = mode {
+                main.set_idle_compaction(mode);
+            }
+        })
+    } else {
+        text(said(current))
+            .key("compact-idle-threads-select")
+            .role("button")
+            .label("Compact idle threads")
+            .aria_disabled(true)
+            .font(SMALL)
+            .opacity(0.5)
+    };
+    let reset = (current != Mode::OnReturn).then(|| {
+        let reset = back_to(
+            look,
+            "reset-compact-idle-threads",
+            "Reset compact idle threads to default",
+            |main| main.set_idle_compaction(Mode::OnReturn),
+        );
+        if write {
+            reset
+        } else {
+            reset.aria_disabled(true).opacity(0.5)
+        }
+    });
+    setting(
+        look,
+        "Compact idle threads",
+        "When to compact an idle Claude thread over 200,000 tokens: after you return, just \
+         before its prompt cache expires, or never. Each Claude provider can override this.",
+        reset,
+        vec![control],
     )
 }
