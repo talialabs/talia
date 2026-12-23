@@ -4,13 +4,15 @@
 import * as fs from "node:fs";
 import { bare, crate, load } from "./upstream.mjs";
 
-const { OpenCodeProviderCapabilities } = await load(
+const { OpenCodeProviderCapabilities, OpenCode2ProviderCapabilities } = await load(
   "packages/provider-opencode/src/server/capabilities.ts",
 );
-fs.writeFileSync(
-  `${crate}data/capabilities.json`,
-  `${JSON.stringify(OpenCodeProviderCapabilities, null, 2)}\n`,
-);
+for (const [name, capabilities] of [
+  ["capabilities", OpenCodeProviderCapabilities],
+  ["capabilities2", OpenCode2ProviderCapabilities],
+]) {
+  fs.writeFileSync(`${crate}data/${name}.json`, `${JSON.stringify(capabilities, null, 2)}\n`);
+}
 
 const Shared = await bare("@t3tools/provider-core/server/orchestrationInstructions");
 fs.writeFileSync(

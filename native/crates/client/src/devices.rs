@@ -1,6 +1,7 @@
 //! Devices in the panel: the requests, and what their answers mean (`packages/contracts`'
 //! `device.ts` and the web app's `components/device`). The screen and its input are in [`screen`].
 
+mod avcc;
 pub mod hub;
 pub mod input;
 pub mod screen;

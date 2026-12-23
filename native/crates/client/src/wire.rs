@@ -40,7 +40,10 @@ pub enum ShellItem {
     #[serde(rename = "cursor")]
     Cursor { sequence: i64 },
     #[serde(rename = "project.updated")]
-    ProjectUpdated { sequence: i64, project: Project },
+    ProjectUpdated {
+        sequence: i64,
+        project: Box<Project>,
+    },
     #[serde(rename = "project.removed", rename_all = "camelCase")]
     ProjectRemoved { sequence: i64, project_id: String },
     #[serde(rename = "thread.updated")]
@@ -85,6 +88,24 @@ pub struct Project {
     /// The repository it is a checkout of; the server may say so only later.
     #[serde(default)]
     pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
+    /// It is a project of several: folders in it are tracked, each asked for by
+    /// `workspace.listFolders`.
+    #[serde(default, rename = "trackedFolders", deserialize_with = "any")]
+    pub tracks_folders: bool,
+    /// The user pinned it (the server says when); it is offered first.
+    #[serde(default, rename = "pinnedAt", deserialize_with = "is_said")]
+    pub pinned: bool,
+}
+
+/// Whether a list that may be left out has anything in it.
+fn any<'de, D: serde::Deserializer<'de>>(list: D) -> Result<bool, D::Error> {
+    let list = Option::<Vec<serde::de::IgnoredAny>>::deserialize(list)?;
+    Ok(list.is_some_and(|list| !list.is_empty()))
+}
+
+/// Whether a member that is a value or null is a value.
+fn is_said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    Ok(Option::<serde::de::IgnoredAny>::deserialize(from)?.is_some())
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -558,6 +579,8 @@ pub struct TurnItem {
     // Which item of the provider this is, to find the files an approval is about.
     pub provider_turn_id: Option<String>,
     pub provider_thread_id: Option<String>,
+    /// The thread the item is of.
+    pub thread_id: Option<String>,
     pub native_item_ref: Option<NativeRef>,
     pub changes: Option<Vec<FileOperation>>,
 

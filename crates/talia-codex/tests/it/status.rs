@@ -2,7 +2,7 @@
 
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -20,7 +20,7 @@ use crate::codex::{Codex, factory, factory_with, from};
 use crate::play::settle;
 
 /// Codex in the list of drivers, as its feature puts it there.
-struct Listed(CodexFactory);
+pub struct Listed(pub CodexFactory);
 
 impl DriverFactory for Listed {
     fn driver(&self) -> &'static str {
@@ -232,4 +232,82 @@ async fn one_codex_tells_the_skills_of_several_folders() {
     drop(status);
     settle().await;
     assert_eq!((started(), ended()), (4, 4));
+}
+
+/// A `codex` that fetches until it is told otherwise.
+struct Fetching {
+    busy: Arc<AtomicBool>,
+    ends: Ends,
+}
+
+#[async_trait::async_trait]
+impl Control for Fetching {
+    fn pid(&self) -> Option<u32> {
+        None
+    }
+    async fn wait(&self) -> ExitStatus {
+        std::future::pending().await
+    }
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(std::future::pending())
+    }
+    async fn stderr_tail(&self) -> String {
+        String::new()
+    }
+    async fn close(&self) {
+        self.ends.close().await;
+    }
+    fn kill(&self) {}
+    async fn busy(&self) -> bool {
+        self.busy.load(Ordering::Relaxed)
+    }
+}
+
+/// `CodexProvider.ts:716-800`: the check answers, and Codex ends when its
+/// plugins are fetched, or after a minute.
+#[tokio::test]
+async fn a_check_leaves_codex_to_finish_what_it_fetches() {
+    let home = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::at(0));
+    let ends = Arc::new(AtomicUsize::new(0));
+    let busy = Arc::new(AtomicBool::new(true));
+    let (factory, mut codexes) = factory_with(home.path(), 2, |host| {
+        host.env.clock = clock.clone();
+        let (spawn, ends, busy) = (Arc::clone(&host.spawn), ends.clone(), busy.clone());
+        host.spawn = Arc::new(move |command| {
+            let mut connection = spawn(command)?;
+            connection.control = Arc::new(Fetching {
+                busy: busy.clone(),
+                ends: Ends(ends.clone()),
+            });
+            Ok(connection)
+        });
+    });
+    let config = json!({ "enabled": true, "config": {} });
+    let status = factory.status(&from(json!("codex")), &config);
+    let status = status.unwrap().unwrap();
+    let signed_out = |method: &str| match method {
+        "initialize" => json!({ "userAgent": "Codex/0.177.0 (x)" }),
+        _ => json!({ "account": null, "requiresOpenaiAuth": true }),
+    };
+    for (codex, wait) in codexes.iter_mut().zip([None, Some(60)]) {
+        busy.store(true, Ordering::Relaxed);
+        let before = ends.load(Ordering::Relaxed);
+        let snapshot = tokio::select! {
+            snapshot = status.check(0) => snapshot,
+            () = codex.answers_all(signed_out) => panic!("Codex was let go"),
+        };
+        assert_eq!(snapshot["auth"]["status"], "unauthenticated");
+        clock.advance(Duration::from_secs(30)).await;
+        assert_eq!(ends.load(Ordering::Relaxed), before);
+        match wait {
+            None => {
+                busy.store(false, Ordering::Relaxed);
+                clock.advance(Duration::from_millis(500)).await;
+            }
+            Some(minute) => clock.advance(Duration::from_secs(minute - 30)).await,
+        }
+        settle().await;
+        assert_eq!(ends.load(Ordering::Relaxed), before + 1);
+    }
 }
