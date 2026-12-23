@@ -754,6 +754,38 @@ fn the_name_of_a_server_covers_no_tab() {
     }
 }
 
+/// The window's one card is that of the server with the keyboard, and its button covers nothing of
+/// the last server's row. A card that is open goes with the keyboard.
+#[test]
+fn the_card_is_of_the_server_with_the_keyboard() {
+    let mut runtime = crate::scene("two-servers");
+    let all = runtime.elements();
+    let one = |key: &str| {
+        let mut found = all.iter().filter(|one| one.path.ends_with(key));
+        found.next_back().map(|one| one.rect).expect("its place")
+    };
+    let (button, name) = (one("/details-toggle"), one("/server-name"));
+    assert!(name[0] + name[2] <= button[0] + 0.5, "{name:?} {button:?}");
+    let shown = |runtime: &Runtime<App>| runtime.find("details").is_some();
+    assert!(!shown(&runtime));
+    runtime.click("details-toggle");
+    settle(&mut runtime);
+    assert!(shown(&runtime));
+    assert_eq!(runtime.state.main().expect("one").environment, "Desk");
+    let tower = runtime.state.machines.parked("env-tower");
+    let pane = tower.expect("beside it").keyboard_pane();
+    runtime.update(|app, tx| app.keyboard_in(pane, tx));
+    settle(&mut runtime);
+    assert_eq!(runtime.state.main().expect("one").environment, "Tower");
+    assert!(!shown(&runtime));
+    // Nor is it there again when the keyboard comes back.
+    let desk = runtime.state.machines.parked("env-desk");
+    let pane = desk.expect("beside it").keyboard_pane();
+    runtime.update(|app, tx| app.keyboard_in(pane, tx));
+    settle(&mut runtime);
+    assert!(!shown(&runtime));
+}
+
 /// Presses the secondary button on what stands in this server's pane.
 fn secondary(two: &mut Two, at: usize, path: &str) {
     let path = two.find(at, path).unwrap_or_else(|| panic!("no {path}"));

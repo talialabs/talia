@@ -56,6 +56,11 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
     row()
         .h(pages_view::bar(main))
         .items_end()
+        .pr(if main.under_card_button() {
+            BUTTON
+        } else {
+            0.0
+        })
         .window_drag()
         .children(strip(app, main, dark))
         .children(crate::beside_view::name(app, main, dark))
@@ -101,11 +106,6 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         .grow(1.0)
         .min_w(0.0)
         .items_end()
-        .pr(if main.under_card_button() {
-            BUTTON
-        } else {
-            0.0
-        })
         .child(strip_view::row_of(look, main, tabs.collect()))
         .child(drag_view::plus(main, add))
         .children(actions);
