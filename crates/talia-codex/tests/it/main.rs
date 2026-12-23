@@ -11,6 +11,7 @@ mod history;
 mod managed;
 mod own_questions;
 mod play;
+mod scope;
 mod sign_in;
 mod status;
 mod stops;

@@ -9,7 +9,8 @@ use talia_git::{GitDriver, Invoke};
 
 use crate::support::{driver, env};
 
-/// A repository with one commit on `main` and a bare remote of it.
+/// A repository on `topic`, one commit ahead of `main`, and an empty bare
+/// remote of it.
 struct Pushing {
     dir: tempfile::TempDir,
     repo: PathBuf,
@@ -48,6 +49,13 @@ impl Pushing {
             &["commit", "-q", "--allow-empty", "-m", "one"],
         )
         .await;
+        run(&driver, &repo, &["switch", "-q", "-c", "topic"]).await;
+        run(
+            &driver,
+            &repo,
+            &["commit", "-q", "--allow-empty", "-m", "two"],
+        )
+        .await;
         run(&driver, &repo, &["remote", "add", "origin", bare]).await;
         Self { dir, repo, remote }
     }
@@ -56,10 +64,17 @@ impl Pushing {
         fs::read_to_string(self.dir.path().join("ran")).unwrap_or_default()
     }
 
-    /// The remote's `main`; empty while nothing was pushed.
+    /// The remote's `topic`; empty while nothing was pushed.
     async fn pushed(&self) -> String {
         let driver = driver(env(self.dir.path()));
-        let args = ["rev-parse", "--quiet", "--verify", "refs/heads/main"];
+        // The server's git takes a bare repository only when it is named.
+        let args = [
+            "--git-dir=.",
+            "rev-parse",
+            "--quiet",
+            "--verify",
+            "refs/heads/topic",
+        ];
         run(&driver, &self.remote, &args).await
     }
 }
@@ -119,6 +134,6 @@ async fn hooks_stay_off_against_what_the_environment_says() {
     assert_eq!(at.ran(), "");
 
     // And it does run when nothing switches hooks off.
-    run(&on, &at.repo, &["push", "-q", "origin", "main:other"]).await;
+    run(&on, &at.repo, &["push", "-q", "origin", "topic:other"]).await;
     assert_eq!(at.ran(), "inherited\n");
 }
