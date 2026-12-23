@@ -105,6 +105,8 @@ mod project_setup_scenes;
 mod project_setup_view;
 mod providers_scenes;
 mod providers_view;
+pub mod pull_review_scenes;
+pub mod pull_review_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod queue_view;
@@ -209,6 +211,11 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_modifiers(|app: &mut App, mods, _| {
+        if let Some(main) = app.main_mut() {
+            main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
+        }
+    })
     .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
@@ -306,6 +313,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 // The question of a merge ends where the window is left.
                 if !focused {
                     main.disarm_pulls();
+                    // A key let go elsewhere is not heard of here.
+                    main.set_pull_speed(false);
                 }
                 main.set_viewing(focused);
                 main.visit(now);

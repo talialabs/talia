@@ -44,6 +44,7 @@ pub mod preferences;
 pub mod project;
 pub mod project_setup;
 pub mod providers;
+pub mod pull_review;
 pub mod pulls;
 pub mod quotes;
 pub mod read_aloud;
@@ -247,6 +248,7 @@ pub struct Main {
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
+    pub pull_review: pull_review::State,
     pub issue_links: issue_links::State,
     pub thread_pulls: thread_pulls::State,
     pub browser: browser::State,
@@ -801,6 +803,7 @@ impl Main {
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
+            pull_review: pull_review::State::default(),
             issue_links: issue_links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             browser: browser::State::default(),
