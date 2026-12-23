@@ -11,7 +11,8 @@ previous=
 for argument in "$@"; do
   if [ "$previous" = --settings ] && [ -f "$argument" ]; then
     cat "$argument" >"$FAKE_LOG/$n/settings"
-    stat -c %a "$argument" >"$FAKE_LOG/$n/settings-mode"
+    # A Mac's `stat` takes `-f`.
+    { stat -c %a "$argument" 2>/dev/null || stat -f %Lp "$argument"; } >"$FAKE_LOG/$n/settings-mode"
   fi
   previous=$argument
 done

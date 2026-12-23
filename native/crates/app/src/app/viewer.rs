@@ -1010,9 +1010,13 @@ impl Main {
         };
         let name = attached_name(&open.entry().name, &file);
         if let Some(picture) = Picture::new(&name, file.to_vec()) {
-            let before = self.pictures().len();
+            let count = |main: &Self| {
+                let coming = main.thread_id().map_or(0, |id| main.pictures_coming(id));
+                main.pictures().len() + coming
+            };
+            let before = count(self);
             self.attach(picture);
-            if self.pictures().len() > before {
+            if count(self) > before {
                 self.notify(Notice::success("Added to chat").text(name));
             }
         } else {

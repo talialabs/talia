@@ -223,6 +223,9 @@ pub fn time_of_day(text: &str) -> String {
     let Some((hour, minute)) = parsed else {
         return text.to_owned();
     };
+    if !crate::time::hour12() {
+        return format!("{hour:02}:{minute:02}");
+    }
     let half = if hour < 12 { "AM" } else { "PM" };
     format!("{}:{minute:02} {half}", (hour + 11) % 12 + 1)
 }
@@ -284,7 +287,11 @@ fn schedule_label_here(task: &Task, zone: Option<&str>, now: Millis, here: &Time
             let at = jiff::Timestamp::from_millisecond(*run_at).ok();
             let written = at.map(|at| {
                 let at = at.to_zoned_datetime(here.clone());
-                at.strftime("%b %-d, %Y, %-I:%M %p").to_string()
+                format!(
+                    "{}, {}",
+                    at.strftime("%b %-d, %Y"),
+                    crate::time::of_day(&at)
+                )
             });
             format!("Once, {}", written.unwrap_or_default())
         }

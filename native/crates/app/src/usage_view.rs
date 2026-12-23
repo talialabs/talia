@@ -1129,7 +1129,7 @@ fn by_time(look: &Look, shown: &Shown, providers: &[Provider]) -> El {
     // The window of a day that begins and ends at the same hour of the clock dates those two.
     let collide = match (hours.first(), hours.last()) {
         (Some(&first), Some(&last)) if first != last => {
-            let label = |at| usage::hour_short(at, &zone, true);
+            let label = |at| usage::hour_short(at, &zone, talia_native_client::time::hour12());
             (label(first) == label(last)).then_some([first, last])
         }
         _ => None,
@@ -1137,9 +1137,9 @@ fn by_time(look: &Look, shown: &Shown, providers: &[Provider]) -> El {
     let name = |period: &Period| match period {
         Period::Day(day) => usage::day_short(day),
         Period::Hour(at) if collide.is_some_and(|ends| ends.contains(at)) => {
-            usage::date_time_short(*at, &zone, true)
+            usage::date_time_short(*at, &zone, talia_native_client::time::hour12())
         }
-        Period::Hour(at) => usage::hour_short(*at, &zone, true),
+        Period::Hour(at) => usage::hour_short(*at, &zone, talia_native_client::time::hour12()),
     };
     let first = if hourly { "Hour" } else { "Day" };
     let cell = |words: String, ink: Color| end(100.0, text(words).font(SMALL).color(ink));
