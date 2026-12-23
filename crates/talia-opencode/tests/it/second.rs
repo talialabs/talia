@@ -2,6 +2,7 @@
 //! turn that its events do not carry: a command that runs nothing, a deleted or
 //! a stopped session, a request that hangs.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -14,17 +15,20 @@ use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::{
-    AdapterEvent, AdapterEvents, Continuations, Disposition, EnsureThread, InterruptTurn,
-    McpSession, McpSessions, McpTools, RequestResponse, RollbackTarget, RollbackThread, Secret,
-    SessionRuntime, SteerStatus, SteerTurn, TerminalStatus,
+    AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, Disposition, EnsureThread,
+    InterruptTurn, McpSession, McpSessions, McpTools, RequestResponse, RollbackTarget,
+    RollbackThread, Secret, SessionRuntime, SteerStatus, SteerTurn, TerminalStatus,
 };
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::{Notify, broadcast, mpsc};
 
 use super::fake::{open, policy, selection, start_turn};
 
 mod again;
 mod beside;
+mod goals;
+mod left;
 mod user_tools;
+mod wakes;
 
 const SESSION: &str = "ses_1";
 
@@ -42,6 +46,12 @@ struct World {
     inbox: Vec<Value>,
     /// What it says runs beside the turns.
     jobs: Vec<Value>,
+    /// What it knows of shells: the state and the whole output, by the id.
+    shells: HashMap<String, Value>,
+    /// The goal it answers when asked; without one the answer is of no use.
+    goal: Option<Value>,
+    /// How many reads of the scripts fail.
+    deaf: usize,
     /// The error the next removals of an MCP server are answered with.
     mcp_removal: Option<&'static str>,
 }
@@ -75,8 +85,35 @@ impl Server {
         self.world.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// A shell, or all it wrote.
+    fn shell(&self, id: &str) -> (StatusCode, Value) {
+        let world = self.world();
+        let (id, wants_output) = match id.strip_suffix("/output") {
+            Some(id) => (id, true),
+            None => (id, false),
+        };
+        let Some(shell) = world.shells.get(id) else {
+            let gone = json!({"_tag": "ShellNotFoundError", "id": id, "message": "gone"});
+            return (StatusCode::NOT_FOUND, gone);
+        };
+        let output = shell["output"].as_str().unwrap_or_default();
+        let size = output.len();
+        let read = json!({"output": output, "cursor": size, "size": size, "truncated": false});
+        let info = json!({
+            "id": id, "status": shell["status"], "exit": shell["exit"],
+            "command": "watch", "time": {"started": 1000},
+        });
+        let data = if wants_output { read } else { info };
+        (StatusCode::OK, json!({ "data": data }))
+    }
+
     /// The answer about what the server keeps; `None` leaves it to the script.
     fn keep(&self, method: &Method, path: &str, body: &Value) -> Option<(StatusCode, Value)> {
+        if let Some(id) = path.strip_prefix("/api/shell/")
+            && method == Method::GET
+        {
+            return Some(self.shell(id));
+        }
         if method == Method::DELETE && path.starts_with("/api/experimental/mcp/") {
             let tag = self.world().mcp_removal?;
             return Some((StatusCode::INTERNAL_SERVER_ERROR, json!({ "_tag": tag })));
@@ -200,12 +237,23 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             let session = json!({"id": id, "location": {"directory": "/work"}});
             json(StatusCode::OK, json!({"data": session}))
         }
+        ("POST", "/api/rpc/opencode.goal/get") => match &server.world().goal {
+            Some(goal) => json(StatusCode::OK, json!({ "output": goal })),
+            None => json(StatusCode::OK, json!({ "output": "nonsense" })),
+        },
         ("GET", "/api/experimental/job") => {
             let asked = uri.query().unwrap_or_default();
-            let mut jobs = server.world().jobs.clone();
+            let mut world = server.world();
+            if asked.contains("kind=codemode") && world.deaf > 0 {
+                world.deaf -= 1;
+                let busy = json!({"_tag": "ServiceUnavailableError"});
+                return json(StatusCode::SERVICE_UNAVAILABLE, busy);
+            }
+            let mut jobs = world.jobs.clone();
             jobs.retain(|it| asked.contains(&format!("kind={}", it["kind"].as_str().unwrap())));
             json(StatusCode::OK, json!({ "data": jobs }))
         }
+        ("GET", path) if path.starts_with("/api/fs/read/") => "not really".into_response(),
         ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
         ("GET", "/api/skill") => json(StatusCode::OK, json!({"data": [{"id": "parity-review"}]})),
         ("GET", "/api/command") => json(StatusCode::OK, json!({"data": [{"name": "parity"}]})),
@@ -236,6 +284,8 @@ pub struct Second {
     server: Server,
     runtime: Arc<dyn SessionRuntime>,
     events: AdapterEvents,
+    /// The runs it asked for.
+    offers: mpsc::UnboundedReceiver<ContinuationRequest>,
     thread: ProviderThread,
     runs: i64,
     url: String,
@@ -268,12 +318,14 @@ impl Second {
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let home = tempfile::tempdir().unwrap();
         let continuations = Arc::new(Continuations::default());
+        let offers = continuations.requests().unwrap();
         let switch = Arc::new(AtomicBool::new(false));
         let (runtime, events, thread) = open(&url, home.path(), &switch, continuations, mcp).await;
         Self {
             server,
             runtime,
             events,
+            offers,
             thread,
             runs: 0,
             url,
