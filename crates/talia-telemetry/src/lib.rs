@@ -225,12 +225,13 @@ impl Feature for TelemetryFeature {
             settings: settings.clone(),
         };
         app.provides::<dyn BackgroundWork>(Arc::new(policy.clone()));
-        let sampler: Box<dyn Sampler> = match machine.linux {
-            true => Box::new(ProcSampler {
-                proc: machine.proc.clone(),
-            }),
+        let mut sampler: Box<dyn Sampler> = match machine.linux {
+            true => Box::new(ProcSampler::new(machine.proc.clone())),
             false => Box::new(SystemSampler::default()),
         };
+        // As upstream's sidecar does when it is set up: the first reading shown
+        // has an average since now. One that fails is told by that reading.
+        let _ = sampler.read(machine.server_pid);
         let monitor = Monitor::new(env.clone(), machine.server_pid, sampler);
         register_monitor(app, &monitor);
         register_signal(app, &monitor, Arc::clone(&machine.signal_process));

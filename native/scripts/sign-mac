@@ -49,6 +49,9 @@ version=$(sed -n 's/^release //p' "$folder/VERSION")
 commit=$(sed -n 's/^talia //p' "$folder/VERSION")
 [ -n "$version" ] && [ -n "$commit" ] || fail "the download does not say its version"
 
+if [ -f "$app/Contents/MacOS/talia" ]; then
+  codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/talia"
+fi
 codesign --force --options runtime --timestamp --sign "$identity" "$app"
 codesign --verify --strict --verbose=2 "$app"
 codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Authority|Identifier|TeamIdentifier|Timestamp|CodeDirectory)'
