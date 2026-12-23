@@ -34,6 +34,8 @@ pub enum Field {
     Gone,
     /// The description being rewritten.
     Body,
+    /// The comment of an annotation of a live page, which is only dictated into.
+    Mark,
 }
 
 /// What the host was asked: the project, the sign typed and what to search for.
@@ -77,6 +79,7 @@ impl Main {
             Field::Rewrite => self.pull_rewriting().map(|(_, field)| field),
             Field::Gone => self.pull_rewrite_gone().map(|(_, field)| field),
             Field::Body => self.pull_field(Part::Body),
+            Field::Mark => self.mark_field(),
         }
     }
 
@@ -88,6 +91,7 @@ impl Main {
             Field::Rewrite => self.pull_rewriting_mut(),
             Field::Gone => self.pull_gone_mut(),
             Field::Body => self.pull_field_mut(Part::Body),
+            Field::Mark => self.mark_field_mut(),
         }
     }
 

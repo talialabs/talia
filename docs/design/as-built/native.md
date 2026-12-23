@@ -3554,7 +3554,11 @@ server that does not say `picking` with `many` is called too old.
 
 Differs from upstream: a box's selection and the styles and selectors of an
 element are computed by the script and not by react-grab; the panel is not moved
-when only the page scrolls, and is not dragged. Missing: speaking the comment.
+when only the page scrolls, and is not dragged. The comment can be spoken, with
+the dictation of the other fields (`app/dictation/field.rs`): "Send" and "Add to
+message" pressed while it records wait for the words, Escape drops the words
+first. The dictation keys are the annotation's while the keyboard is in its panel,
+not while it is on the page.
 
 ## The review guide of a pull request
 
