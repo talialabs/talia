@@ -95,6 +95,7 @@ fn answer(runtime: &mut Runtime<App>) {
     runtime.frame(FRAME);
     runtime.click("ssh-answer");
     enter(runtime, ANSWER);
+    crate::settle(runtime);
     assert!(!asked(runtime), "the answer was not taken");
 }
 

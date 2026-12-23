@@ -89,7 +89,12 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
     });
     // The question has its own way out.
     let connect_shown = connect.is_some();
-    let ssh = connect_shown.then(|| crate::ssh_view::form(app, look).key("ssh"));
+    let ssh = connect_shown.then(|| {
+        col()
+            .key("ssh")
+            .gap(12.0)
+            .child(crate::ssh_view::form(app, look))
+    });
     col()
         .w_full()
         .h_full()

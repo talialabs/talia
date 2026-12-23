@@ -27,7 +27,7 @@ pub fn form(app: &App, look: &Look) -> El {
                  hint: &str,
                  edit: &rune::TextEdit,
                  of: fn(&mut Form) -> &mut rune::TextEdit| {
-        TextInput::new(edit)
+        let input = TextInput::new(edit)
             .label(label.to_owned())
             .placeholder(hint.to_owned())
             .width(None)
@@ -38,7 +38,13 @@ pub fn form(app: &App, look: &Look) -> El {
             })
             .on_submit(|app: &mut App, _: &mut Tx| app.ssh_add())
             .build(&look.kit)
-            .key(key.to_owned())
+            .key(key.to_owned());
+        // Its name over it: "Optional" and "22" alone do not say what goes there.
+        col()
+            .key(format!("{key}-row"))
+            .gap(4.0)
+            .child(text(label.to_owned()).font(TINY).color(look.muted))
+            .child(input)
     };
     let suggested = (!adding).then(|| {
         col()
