@@ -1,7 +1,8 @@
 //! What a letter typed into the palette costs with a long history of settled
 //! threads. Measured by hand, in release mode:
 //!
-//!   cargo test --release -p talia-search --test it many -- --ignored --nocapture
+//!   CARGO_PROFILE_TEST_OPT_LEVEL=3 cargo test -p talia-search --test it many \
+//!     -- --ignored --nocapture
 
 use std::time::Instant;
 
@@ -176,9 +177,16 @@ async fn each_letter_with_many_settled_threads() -> Result<()> {
         if let Ok(kept) = std::env::var("TALIA_KEEP_MANY") {
             server.copy_to(format!("{kept}/{count}.sqlite")).await?;
         }
-        for round in 0..3 {
+        // The last round writes before each letter, as a server at work does:
+        // the rows are read again, and the unchanged ones kept as they were.
+        for round in 0..4 {
             let mut line = Vec::new();
             for typed in TYPED {
+                if round == 3 {
+                    server
+                        .write("UPDATE projection_projects SET updated_at = updated_at")
+                        .await?;
+                }
                 let payload = json!({
                     "query": typed,
                     "olderSettledBefore": "2026-12-01T00:00:00.000Z",
@@ -198,7 +206,7 @@ async fn each_letter_with_many_settled_threads() -> Result<()> {
                 let (_, peak) = memory()?;
                 line.push(format!(
                     "{typed:?} {took:.1} ms +{} KiB ({found})",
-                    peak - before
+                    peak.saturating_sub(before)
                 ));
             }
             println!("{count} round {round}: {}", line.join(", "));

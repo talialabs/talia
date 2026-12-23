@@ -21,10 +21,32 @@ one (`ThreadFind.ts`).
 - A search takes turns for two of the store's four readers and stops when its
   caller gives up. Find renders off the runtime and keeps the last thread
   rendered (8192 entries, 2 MiB) until one of the threads it shows changes.
+- The older settled threads a letter scored are kept for the next one, as
+  upstream keeps them: nothing is read while nothing is written
+  (`talia_store::Store::commits`), and after a write the rows are read again
+  but only changed threads decoded. Nothing is kept past 20,000 threads or
+  8,000,000 UTF-16 units of their scored fields.
 
 The recordings are upstream's own code on made-up input:
 `upstream/make-palette.mjs`, `make-search.mjs`, `make-find.mjs`,
 `make-thread-find.mjs`.
+
+## What a letter costs
+
+`tests/it/many.rs` (ignored, made-up threads with pull requests and an issue,
+optimised code, one machine under load), a letter after the first:
+
+| settled | before | nothing written | after a write |
+|--------:|-------:|----------------:|--------------:|
+|     200 |  10 ms |            1 ms |          5 ms |
+|   2,000 |  80 ms |            6 ms |         30 ms |
+|  10,000 | 420 ms |  as before (1) |     as before |
+
+Two typed letters match most threads and cost more (20 ms at 2,000): each
+match is asked what the user last wrote, as upstream does.
+
+(1) These 10,000 threads hold 10.1 million units, past upstream's bound, so
+neither server keeps them. With the bound lifted a letter took 35 to 50 ms.
 
 ## What differs or is missing
 
@@ -37,6 +59,12 @@ The recordings are upstream's own code on made-up input:
 - Find reads the whole thread's projection; upstream reads an index of it first.
   It also sends the first match again for a query it has just counted.
 - Upstream drops the kept rendering after a minute without a search.
+- An agent's search reads and decodes every thread each time; upstream reuses
+  the unchanged ones there too.
+- Upstream also keeps folded fields by their text, so past the bounds above it
+  does not fold them again.
+- A write by another process (only `talia`'s own commands, which add no
+  threads) does not end what is kept; upstream's `data_version` would.
 
 ## Surprises
 
