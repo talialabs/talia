@@ -14,7 +14,6 @@ use talia_kernel::{
     WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
-use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -31,6 +30,7 @@ use crate::rpc;
 use crate::settings::ServerPolicy;
 use crate::setup::Setups;
 use crate::tools::Worktrees;
+use crate::undo::GivingBack;
 use crate::workflow::Workflow;
 
 /// What the methods work with, once per server.
@@ -66,8 +66,8 @@ pub(crate) struct Services {
     pub leftovers: Leftovers,
     /// One rename of a task's branch in a repository at a time.
     pub branch_renames: Locks,
-    /// Read while a folder that an undo set aside goes back.
-    pub giving_back: Arc<RwLock<()>>,
+    /// The worktrees whose folder, which an undo set aside, goes back just now.
+    pub giving_back: GivingBack,
     /// Cancelled when the server stops.
     pub stopping: CancellationToken,
 }
@@ -179,7 +179,7 @@ impl Needs {
             leftovers: Leftovers::new(&options.state_dir),
             stopping: self.stopping,
             branch_renames: Locks::default(),
-            giving_back: Arc::default(),
+            giving_back: GivingBack::default(),
         }
     }
 }

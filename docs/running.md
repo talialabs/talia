@@ -327,6 +327,10 @@ installs of the development tools.)
   fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
   it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
   only to what you fetched yourself.
+- **An undo that puts files back** never deletes what was in the way in the thread's worktree if it
+  may be the only copy. The thread then says where it is: a folder `.replaced-<name>-…` beside the
+  worktree, with your files in `kept`, `changed` or `folder`. Nothing deletes it by itself, so do
+  that when you have looked. In `changed`, git's file is called `.git-was`, so git does not work there.
 
 ## What does not work yet
 

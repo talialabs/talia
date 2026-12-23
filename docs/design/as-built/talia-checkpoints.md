@@ -124,22 +124,14 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   deleted once the files are back. Upstream deletes the rest before that.
 - If such an undo fails in between, or the server is killed in it, the folder stays
   aside and the log says where. The next undo that puts files back for the same
-  thread (the file `thread` has its id) takes up all of them, the newest first; so
-  does the same undo when the server repeats it. Files that the undo deleted do not
-  come back with it: before anything moves, the list `superseded` gets each file of
-  which the checkout had another version, and a later merge leaves these out. A file
-  `merged` says that nothing is left to move: then the folder is only dropped. A
-  worktree that is made anew also makes the undo put the files back again, whatever
-  ref says that it did.
-- Two things in there are never deleted by the server: `kept`, the rest of the
-  folder when a file in it that git ignores differs from the one in the worktree
-  (an `.env` that a hook wrote anew), or all of it when `superseded` could not be
-  written; and `changed`, a new checkout that had to give way with anything in it
-  that git did not put there, such as what a hook made, ignored or not.
-- A `changed` can be large, with a `node_modules` in it. So when an undo that puts
-  files back fails for good, the message in the thread says where the folders are
-  that undos of this thread keep (`WorktreeRestore::kept_by_undos`). Settings lists
-  them among the unused folders, in words of its own (`talia-vcs/src/unused.rs`).
+  thread takes up all of them. What is in such a folder, and what is never deleted,
+  is in `talia-vcs.md` ("Folders an undo sets aside").
+- The thread says where the folders are that its undos keep
+  (`WorktreeRestore::kept_by_undos`), three by name and "N more": in the message of
+  an undo that puts files back and fails for good, all of them; after one that
+  worked, in a notice behind the last turn that is left (`kept_event`), those that no
+  other undo's message named. Settings lists them among the unused folders, in words
+  of its own (`talia-vcs/src/unused.rs`).
 - A folder that a build before 2026-12-23 set aside has no file `thread`, so no undo
   takes it up; it stays.
 - The files go back in a task of its own, which keeps the folder reserved. The

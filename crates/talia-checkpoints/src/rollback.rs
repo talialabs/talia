@@ -11,14 +11,15 @@ use talia_app::Want;
 use talia_contracts::{
     OrchestrationV2AppThreadRollbackUnrestored as Unrestored,
     OrchestrationV2CheckpointStatus as Status, OrchestrationV2ExecutionNodeStatus as NodeStatus,
-    TrimmedNonEmptyString,
+    OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2TurnItemSystemNotice as Notice,
+    TrimmedNonEmptyString, lit,
 };
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::{
     Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, FolderLease, FolderLeases,
     ImportedWork, MissingWorktree, PendingEffect, PolicyAboveCeiling, PolicyResolver,
     ProjectFolders, ReadError, RecordFilter, ReplacedFolder, SessionError, Sessions, SinkError,
-    ThreadRepositories, ThreadShells, ThreadTaskFolder, WorktreeRestore, Write, cause,
+    ThreadRepositories, ThreadShells, ThreadTaskFolder, UndoAttempt, WorktreeRestore, Write, cause,
 };
 use talia_model::*;
 use talia_provider::{
@@ -38,6 +39,9 @@ use crate::undo::{self, Folders, unrestored_event};
 use crate::{Services, SharedCheckpoints};
 
 const ROLLBACK_FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
+
+/// How many folders a message names at most.
+const MOST_NAMED: usize = 3;
 
 /// What a rollback needs besides [`Services`].
 #[derive(Clone)]
@@ -188,6 +192,13 @@ struct Checked<'a> {
     target: RollbackTarget,
 }
 
+/// What the person is told of an undo that worked.
+struct Left {
+    unrestored: Option<Unrestored>,
+    /// Where files are that were in the way, and the request that moved them.
+    kept: Option<(CommandId, String)>,
+}
+
 /// What the commit discarded.
 struct Gone {
     thread: Thread,
@@ -308,11 +319,12 @@ impl RollbackEffect {
 
     /// Makes the worktree again if it is gone, in which the agent and the files
     /// have to be. Gives what was in its place. `restored`, when files go back:
-    /// the request, and the thread's task folder.
+    /// the thread's task folder.
     async fn bring_worktree_back(
         &self,
         checked: &Checked<'_>,
-        restored: Option<(&CommandId, Option<&ThreadTaskFolder>)>,
+        attempt: UndoAttempt,
+        restored: Option<Option<&ThreadTaskFolder>>,
         lease: Option<&Arc<FolderLease>>,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, RollbackError> {
         let Some(worktrees) = self.rollback.worktrees.get() else {
@@ -325,7 +337,7 @@ impl RollbackEffect {
         // Nothing moves for an agent that cannot go back, or in a folder that
         // others use.
         self.check_agent(checked).await?;
-        if let Some((request_id, task)) = restored {
+        if let Some(task) = restored {
             if matches!(
                 missing,
                 MissingWorktree::Leftover | MissingWorktree::SetAside
@@ -333,10 +345,10 @@ impl RollbackEffect {
                 self.check_isolated(checked, task).await?;
             }
             if missing.is_own_made_again() {
-                self.forget_restore(checked, request_id).await?;
+                self.forget_restore(checked, &attempt.request_id).await?;
             }
         }
-        let made = worktrees.make_again_for_undo(thread, missing, lease.cloned());
+        let made = worktrees.make_again_for_undo(thread, missing, lease.cloned(), attempt);
         made.await.map_err(RollbackError::Other)
     }
 
@@ -458,6 +470,7 @@ impl RollbackEffect {
         effect: &PendingEffect,
         target: &Target<'_>,
         restores: bool,
+        will_retry: bool,
         cancelled: &CancellationToken,
     ) -> Result<(), RollbackError> {
         let (thread_id, request_id) = (&effect.thread_id, &effect.command_id);
@@ -494,8 +507,13 @@ impl RollbackEffect {
         let mut replaced = None;
         let checkpoints = self.checkpoints.get();
         let conversation = async {
-            let restored = restores.then_some((request_id, task.as_ref()));
-            replaced = { self.bring_worktree_back(&checked, restored, lease.as_ref()) }.await?;
+            let restored = restores.then_some(task.as_ref());
+            let attempt = UndoAttempt {
+                request_id: request_id.clone(),
+                will_retry,
+            };
+            let bringing = self.bring_worktree_back(&checked, attempt, restored, lease.as_ref());
+            replaced = bringing.await?;
             let mut folders = None;
             if restores {
                 // Another thread can have come to the folder since the request.
@@ -516,34 +534,33 @@ impl RollbackEffect {
         };
         let conversation = cancelled.run_until_cancelled(conversation).await;
         let (after, folders) = conversation.ok_or(RollbackError::Cancelled)??;
-        let mut unrestored = None;
+        let mut left = Left {
+            unrestored: None,
+            kept: None,
+        };
         if let Some(folders) = &folders {
             // Cancelled, it still puts back what it changed.
             let checkpoints = checkpoints.with_cancel(cancelled.clone());
-            let (folders, request_id) = (folders.clone(), request_id.clone());
+            let (folders, request) = (folders.clone(), request_id.clone());
             // The engine drops an effect that is slow to end after its thread was
             // deleted. The folder must not stay half put back then, nor be free.
             let lease = lease.clone();
             let restoring = self.checkpoints.restores.spawn(async move {
-                let restored = folders.restore(&checkpoints, &request_id).await;
+                let restored = folders.restore(&checkpoints, &request).await;
                 drop(lease);
                 restored
             });
             let restored = restoring.await;
-            unrestored = restored.map_err(|error| RollbackError::Other(cause(error)))??;
+            left.unrestored = restored.map_err(|error| RollbackError::Other(cause(error)))??;
             if let Some(replaced) = replaced {
                 replaced.discard().await;
             }
+            // Also of an earlier attempt, which was cut off before the commit.
+            let kept = self.kept_aside(thread_id, request_id, true).await;
+            left.kept = kept.map(|kept| (request_id.clone(), kept));
         }
         let conversation = (before, after);
-        let commit = self.commit(
-            thread_id,
-            target,
-            conversation,
-            checkpoint,
-            unrestored,
-            cancelled,
-        );
+        let commit = self.commit(thread_id, target, conversation, checkpoint, left, cancelled);
         let recorded = commit.await?;
         let Some(gone) = recorded else {
             return Ok(());
@@ -597,7 +614,7 @@ impl RollbackEffect {
         target: &Target<'_>,
         (before, after): (&ProviderThread, ProviderThread),
         checkpoint: &Checkpoint,
-        unrestored: Option<Unrestored>,
+        left: Left,
         cancelled: &CancellationToken,
     ) -> Result<Option<Gone>, RollbackError> {
         let _lock = self.services.dispatcher.get().lock_thread(thread_id).await;
@@ -618,11 +635,15 @@ impl RollbackEffect {
             checkpoints: fresh.stale.clone(),
         };
         // First, so that a client that sees the runs gone knows what was left.
-        let left = unrestored.map(|it| unrestored_event(&gone.thread, it, env.now()));
+        let unrestored =
+            { left.unrestored }.map(|it| unrestored_event(&gone.thread, it, env.now()));
+        let run = fresh.kept.as_ref().map(|(run, _)| run.id.clone());
+        let kept = { left.kept }.and_then(|kept| kept_event(&gone.thread, run, kept, env.now()));
         let drafts = events(fresh, before, after, checkpoint, env.now());
-        let events = left
+        let events = unrestored
             .into_iter()
             .chain(drafts)
+            .chain(kept)
             .map(|draft| draft.with_id(env.event_id()));
         let write = Write {
             events: events.collect(),
@@ -633,17 +654,31 @@ impl RollbackEffect {
     }
 
     /// Where files are that this undo or an earlier one moved out of the way. They
-    /// can be large, and nothing deletes them by itself.
-    async fn kept_aside(&self, thread_id: &ThreadId) -> Option<String> {
+    /// can be large, and nothing deletes them by itself. With `only_new` without
+    /// those that the message of an earlier undo named.
+    async fn kept_aside(
+        &self,
+        thread_id: &ThreadId,
+        request_id: &CommandId,
+        only_new: bool,
+    ) -> Option<String> {
         let worktrees = self.rollback.worktrees.get()?;
         let found = self.services.reads.get().find_thread(thread_id).await;
-        let kept = worktrees.kept_by_undos(&found.ok()??).await;
-        (!kept.is_empty()).then(|| {
-            format!(
-                "Files that were in the way are kept in {}. Some may exist nowhere else, so look before you delete them.",
-                kept.join(" and ")
-            )
-        })
+        let thread = found.ok()??;
+        let mut kept = worktrees.kept_by_undos(&thread, request_id, only_new).await;
+        let more = kept.len().saturating_sub(MOST_NAMED);
+        kept.truncate(MOST_NAMED);
+        if more > 0 {
+            kept.push(format!("{more} more"));
+        }
+        let (last, others) = kept.split_last()?;
+        let kept = match others {
+            [] => last.clone(),
+            others => format!("{} and {last}", others.join(", ")),
+        };
+        Some(format!(
+            "Files that were in the way are kept in {kept}. Some may exist nowhere else, so look before you delete them."
+        ))
     }
 
     /// What an earlier attempt did to the files, or left in git: it can have
@@ -686,7 +721,9 @@ impl RollbackEffect {
             message = format!("{message} {earlier}");
         }
         if restored.is_some()
-            && let Some(kept) = self.kept_aside(&effect.thread_id).await
+            && let Some(kept) = self
+                .kept_aside(&effect.thread_id, &effect.command_id, false)
+                .await
         {
             message = format!("{message} {kept}");
         }
@@ -711,6 +748,47 @@ impl RollbackEffect {
             );
         }
     }
+}
+
+/// Tells of an undo that worked what [`RollbackEffect::kept_aside`] says, after the
+/// last turn that is left.
+fn kept_event(
+    thread: &Thread,
+    run: Option<RunId>,
+    (request_id, message): (CommandId, String),
+    now: Timestamp,
+) -> Option<EventDraft> {
+    let notice = Notice {
+        id: TurnItemId::new(format!("turn-item:undo-kept:{request_id}")).ok()?,
+        thread_id: thread.id.clone(),
+        run_id: run.clone(),
+        node_id: None,
+        provider_thread_id: None,
+        provider_turn_id: None,
+        native_item_ref: None,
+        parent_item_id: None,
+        // The sink puts it after the items the run has.
+        ordinal: 0,
+        status: ItemStatus::Completed,
+        title: Some("Files kept".to_owned()),
+        started_at: Some(now),
+        completed_at: Some(now),
+        updated_at: now,
+        r#type: lit::SystemNotice,
+        message,
+        level: None,
+        mcp_sign_in: None,
+        deferred_work: None,
+        tool_non_execution_kind: None,
+        tool_surface: None,
+        tool_icon: None,
+        tool_source: None,
+    };
+    let body = EventBody::TurnItemUpdated(Box::new(TurnItem::SystemNotice(Box::new(notice))));
+    Some(EventDraft {
+        run_id: run,
+        ..EventDraft::new(thread.id.clone(), now, body)
+    })
 }
 
 /// The folder is neither as it was before the rollback nor as it should be.
@@ -844,7 +922,7 @@ impl EffectHandler for RollbackEffect {
             scope: scope_id,
         };
         let restores = *restore_files != Some(false);
-        let done = self.run(effect, &target, restores, &cancelled);
+        let done = self.run(effect, &target, restores, will_retry, &cancelled);
         let Err(error) = done.await else {
             return Ok(());
         };

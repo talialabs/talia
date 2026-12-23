@@ -11,8 +11,10 @@ use sha2::{Digest, Sha256};
 use talia_git::{
     GitDriver, NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory,
 };
-use talia_kernel::{Cause, FolderLease, MissingWorktree, ReplacedFolder, WorktreeRestore, cause};
-use talia_model::Thread;
+use talia_kernel::{
+    Cause, FolderLease, MissingWorktree, ReplacedFolder, UndoAttempt, WorktreeRestore, cause,
+};
+use talia_model::{CommandId, Thread};
 use tokio_util::sync::CancellationToken;
 
 use crate::broadcaster::real_folder;
@@ -532,8 +534,14 @@ impl WorktreeRestore for Shared {
         self.restore_with(thread, Some(lease)).await
     }
 
-    async fn kept_by_undos(&self, thread: &Thread) -> Vec<String> {
-        self.get().kept_by_undos(thread).await
+    async fn kept_by_undos(
+        &self,
+        thread: &Thread,
+        request_id: &CommandId,
+        only_new: bool,
+    ) -> Vec<String> {
+        let services = self.get();
+        services.kept_by_undos(thread, request_id, only_new).await
     }
 
     async fn missing_for_undo(
@@ -550,8 +558,9 @@ impl WorktreeRestore for Shared {
         thread: &Thread,
         missing: MissingWorktree,
         lease: Option<Arc<FolderLease>>,
+        attempt: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
-        self.make_again(thread, missing, lease).await
+        self.make_again(thread, missing, lease, attempt).await
     }
 
     async fn needs_set_up(&self, thread: &Thread) -> bool {

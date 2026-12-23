@@ -15,7 +15,8 @@ use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
 use talia_kernel::{
     Cause, Dispatcher, EffectRequest, Env, EventSink, FolderLease, FolderLeases, FolderUser,
-    MissingWorktree, ProjectFolders, Reads, ReplacedFolder, SessionError, WorktreeRestore,
+    MissingWorktree, ProjectFolders, Reads, ReplacedFolder, SessionError, UndoAttempt,
+    WorktreeRestore,
 };
 use talia_model::*;
 use talia_vcs::Leases;
@@ -409,8 +410,8 @@ async fn an_undo_that_is_dropped_keeps_the_folder_until_it_is_whole() {
 }
 
 /// The thread's worktree is gone, or only files are left of it. Notes what
-/// happens to it.
-struct Missing(MissingWorktree, Arc<Mutex<Vec<&'static str>>>);
+/// happens to it. The last is how many folders an undo that works keeps.
+struct Missing(MissingWorktree, Arc<Mutex<Vec<&'static str>>>, usize);
 
 struct Left(Arc<Mutex<Vec<&'static str>>>);
 
@@ -433,6 +434,7 @@ impl WorktreeRestore for Missing {
         _: &Thread,
         missing: MissingWorktree,
         _: Option<Arc<FolderLease>>,
+        _: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         self.1.lock().unwrap().push("made");
         let left = || Box::new(Left(self.1.clone())) as Box<dyn ReplacedFolder>;
@@ -442,8 +444,15 @@ impl WorktreeRestore for Missing {
         );
         Ok(has_left.then(left))
     }
-    async fn kept_by_undos(&self, _: &Thread) -> Vec<String> {
+    async fn kept_by_undos(&self, _: &Thread, request: &CommandId, only_new: bool) -> Vec<String> {
+        assert_eq!(request.as_str(), "command:rollback");
         let notes = self.1.lock().unwrap();
+        if self.2 > 0 {
+            // They are told of once the undo is over with the folders.
+            assert!(only_new && notes.contains(&"discarded"));
+            let folder = |nth| format!("/made/up/.replaced-one-{nth}");
+            return (1..=self.2).map(folder).collect();
+        }
         let is_kept = notes.contains(&"dropped") && !notes.contains(&"discarded");
         Vec::from_iter(is_kept.then(|| "/made/up/.replaced-one-1".to_owned()))
     }
@@ -481,7 +490,7 @@ fn missing(
         change(agent);
     };
     let mut case = Accepted::with("restores-files", change, None);
-    case.rollback.worktrees = Want::ready(Arc::new(Missing(missing, notes.clone())) as _);
+    case.rollback.worktrees = Want::ready(Arc::new(Missing(missing, notes.clone(), 0)) as _);
     (case, notes)
 }
 
@@ -544,6 +553,7 @@ impl WorktreeRestore for Project {
         _: &Thread,
         _: MissingWorktree,
         _: Option<Arc<FolderLease>>,
+        _: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         if !self.worktree.join(".git").exists() {
             // A server killed after this finds a worktree, and the mark would say
@@ -633,6 +643,63 @@ async fn the_checkouts_of_a_task_are_there_before_others_are_looked_for() {
     case.rollback.imported = Want::ready(Arc::new(All) as _);
     case.run(false).await.unwrap_err();
     assert_eq!(*notes.lock().unwrap(), ["made"]);
+}
+
+/// The thread shows it after the last turn that is left, or alone.
+#[tokio::test]
+async fn an_undo_that_works_tells_what_it_kept() {
+    let folders = |named: &str| {
+        format!(
+            "Files that were in the way are kept in {named}. Some may exist nowhere else, so look before you delete them."
+        )
+    };
+    let ways = [
+        (0, None),
+        (1, Some("/made/up/.replaced-one-1")),
+        (
+            3,
+            Some("/made/up/.replaced-one-1, /made/up/.replaced-one-2 and /made/up/.replaced-one-3"),
+        ),
+        (
+            5,
+            Some(
+                "/made/up/.replaced-one-1, /made/up/.replaced-one-2, /made/up/.replaced-one-3 and 2 more",
+            ),
+        ),
+    ];
+    for (count, named) in ways {
+        let (mut case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
+        let worktrees = Missing(MissingWorktree::Leftover, notes, count);
+        case.rollback.worktrees = Want::ready(Arc::new(worktrees) as _);
+        case.run(false).await.unwrap();
+        assert_eq!(case.told(), None);
+        let items = case.events("turn-item.updated");
+        let items = items.iter().map(|event| &event["payload"]);
+        let notices = Vec::from_iter(items.filter(|item| item["type"] == "system_notice"));
+        let Some(named) = named else {
+            assert!(notices.is_empty(), "{notices:?}");
+            continue;
+        };
+        assert_eq!(notices.len(), 1);
+        let notice = notices[0];
+        assert_eq!(notice["message"], folders(named));
+        assert_eq!(notice["title"], "Files kept");
+        assert_eq!(notice["id"], "turn-item:undo-kept:command:rollback");
+        // Last, and in a run that is still there.
+        let last = case
+            .written()
+            .last()
+            .map(stored::to_value)
+            .unwrap()
+            .unwrap();
+        assert_eq!(&last["payload"], notice);
+        let gone = case.events("run.updated");
+        assert!(!gone.is_empty());
+        assert!(
+            gone.iter()
+                .all(|run| run["payload"]["id"] != notice["runId"])
+        );
+    }
 }
 
 /// What is left of a folder is removed only once the files are back.

@@ -844,12 +844,20 @@ pub trait WorktreeRestore: Send + Sync {
         _thread: &Thread,
         _missing: MissingWorktree,
         _lease: Option<Arc<FolderLease>>,
+        _attempt: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         Ok(None)
     }
     /// Folders with files that undos of this thread moved out of the way and that
-    /// did not go back. Once the last [`ReplacedFolder`] is dropped and done.
-    async fn kept_by_undos(&self, _thread: &Thread) -> Vec<String> {
+    /// did not go back, for the message to the person: from then on no undo deletes
+    /// what is in them. Once the last [`ReplacedFolder`] is dropped and done. With
+    /// `only_new` without those that the message of another request has named.
+    async fn kept_by_undos(
+        &self,
+        _thread: &Thread,
+        _request_id: &CommandId,
+        _only_new: bool,
+    ) -> Vec<String> {
         Vec::new()
     }
     /// Whether [`Self::set_up`] has something to do.
@@ -897,9 +905,19 @@ impl MissingWorktree {
     }
 }
 
+/// Which attempt of an undo wants a worktree again.
+#[derive(Clone, Debug)]
+pub struct UndoAttempt {
+    /// All attempts of one undo have the same.
+    pub request_id: CommandId,
+    /// If this one fails the next goes on with the checkout that it made.
+    pub will_retry: bool,
+}
+
 /// The folder that was in the way of a new checkout. Dropped before
-/// [`Self::merge`] it goes back in the place of that, unless an earlier undo made
-/// the checkout; dropped after it, the rest stays aside, the log says where, and
+/// [`Self::merge`] it goes back in the place of that, unless another undo made the
+/// checkout, or it has more than git's files and there is another attempt, which
+/// takes it; dropped after it, the rest stays aside, the log says where, and
 /// the next undo that puts files back takes it up. So an undo that fails, is
 /// stopped or dies with the server loses nothing.
 #[async_trait]

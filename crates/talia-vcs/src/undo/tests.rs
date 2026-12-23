@@ -1,0 +1,83 @@
+//! What a merge does to the disk, step by step.
+
+use super::*;
+
+/// A worktree and what was set aside for it.
+struct Beside {
+    _root: tempfile::TempDir,
+    worktree: PathBuf,
+    aside: Aside,
+}
+
+/// `files` with their contents are in the folder set aside.
+fn beside(files: &[(&str, &str)]) -> Beside {
+    let root = tempfile::tempdir().unwrap();
+    let worktree = root.path().join("one");
+    for (name, contents) in files {
+        write(&worktree, name, contents);
+    }
+    let (thread, request) = ("thread:t".to_owned(), "command:undo".to_owned());
+    let (thread, request) = (ThreadId::new(thread), CommandId::new(request));
+    let aside = Aside::set(&worktree, &thread.unwrap(), &request.unwrap(), "abcd").unwrap();
+    fs::create_dir(&worktree).unwrap();
+    Beside {
+        _root: root,
+        worktree,
+        aside,
+    }
+}
+
+fn write(folder: &Path, name: &str, contents: &str) {
+    let file = folder.join(name);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, contents).unwrap();
+}
+
+/// Killed in the middle of the moves, the next merge would bring back what the undo
+/// deleted since.
+#[test]
+fn what_must_not_come_back_is_on_disk_before_anything_moves() {
+    let it = beside(&[("a.txt", "mine"), ("b.txt", "mine"), ("new", "new")]);
+    write(&it.worktree, "a.txt", "theirs");
+    let superseded = it.aside.note_superseded(&it.worktree).unwrap();
+    assert_eq!(superseded, BTreeSet::from(["a.txt".into()]));
+    // Nothing has moved, and what decides is already there.
+    assert_eq!(fs::read_dir(&it.worktree).unwrap().count(), 1);
+    assert_eq!(fs::read(it.aside.0.join(SUPERSEDED)).unwrap(), b"a.txt\0");
+
+    fs::rename(it.aside.0.join("folder/new"), it.worktree.join("new")).unwrap();
+    fs::remove_file(it.worktree.join("a.txt")).unwrap();
+    it.aside.merge(&it.worktree).unwrap();
+    assert!(!it.worktree.join("a.txt").exists());
+    assert_eq!(fs::read(it.worktree.join("b.txt")).unwrap(), b"mine");
+}
+
+/// The mark that keeps the rest comes no later than the list that leaves it out.
+#[test]
+fn a_folder_left_out_is_marked_with_the_list() {
+    let it = beside(&[("vendor/.git/HEAD", "mine")]);
+    write(&it.worktree, "vendor/.git/HEAD", "theirs");
+    it.aside.note_superseded(&it.worktree).unwrap();
+    assert!(it.aside.has(UNSURE) && it.aside.is_spared());
+}
+
+#[test]
+fn a_folder_that_the_undo_deleted_comes_back_only_for_what_is_new() {
+    let it = beside(&[("sub/x", "mine"), ("other/x", "mine"), ("other/new", "new")]);
+    for name in ["sub/x", "other/x"] {
+        write(&it.worktree, name, "theirs");
+    }
+    let mode = |mode| fs::Permissions::from_mode(mode);
+    fs::set_permissions(it.aside.0.join("folder/other"), mode(0o751)).unwrap();
+    it.aside.note_superseded(&it.worktree).unwrap();
+    for name in ["sub", "other"] {
+        fs::remove_dir_all(it.worktree.join(name)).unwrap();
+    }
+    it.aside.merge(&it.worktree).unwrap();
+    assert!(!it.worktree.join("sub").exists());
+    let other = it.worktree.join("other");
+    assert_eq!(fs::read_dir(&other).unwrap().count(), 1);
+    assert!(other.join("new").exists());
+    let kind = fs::metadata(other).unwrap();
+    assert_eq!(kind.permissions().mode() & 0o777, 0o751);
+}
