@@ -360,6 +360,10 @@ impl Main {
                 // A new connection: an open page of links asks again.
                 self.links_opened();
             }
+            // A host that was turned off is left for the next one.
+            if self.publish.dialog.is_some() {
+                self.publish_settle();
+            }
             self.follow_action_form();
             self.sync_forget();
         }

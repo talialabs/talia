@@ -71,7 +71,7 @@ pub struct State {
 
 impl State {
     /// What a replaced connection had on its way; its answers will never come.
-    pub(crate) fn lost(&self) -> Vec<String> {
+    pub fn lost(&self) -> Vec<String> {
         self.pending
             .values()
             .map(|one| one.repository.clone())
@@ -525,7 +525,7 @@ impl Main {
     }
 
     /// A connection was replaced while something was being published over it.
-    pub(crate) fn publish_lost(&mut self, repositories: Vec<String>) {
+    pub fn publish_lost(&mut self, repositories: Vec<String>) {
         for repository in repositories {
             let title = format!("Publishing {repository}");
             self.notify(Notice::warning(title).text(may_have(&repository)));

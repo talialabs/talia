@@ -521,6 +521,13 @@ fn a_new_project_is_made_once_and_published() {
         Err(refused("The name is taken.")),
     );
     assert_eq!(said(&runtime, "Could not create the GitHub repository"), 1);
+    let words = "The name is taken. keeper/the-lamp-room may have been created";
+    assert!(
+        runtime
+            .elements()
+            .into_iter()
+            .any(|one| { one.accessible_name.is_some_and(|name| name.contains(words)) })
+    );
     // The notice is the one place to publish it again.
     let before = sent(&runtime, "sourceControl.publishRepository").len();
     press(&mut runtime, "action");
