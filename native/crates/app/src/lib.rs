@@ -547,18 +547,16 @@ fn panes(app: &App, main: &Main, dark: bool, beside: Option<app::PaneId>, room: 
                         thread::view(app, main, dark, beside, narrow)
                     };
                     let shown = pane_view::own(id, shown.pr(0.0).pb(0.0));
-                    // Alone, the card is right of the whole column; above a terminal, here.
+                    // Alone, the card is right of the whole column; above a terminal, here. The
+                    // row is there either way, so that nothing in the pane changes its place.
                     let card = (beside == Some(id) && split)
                         .then(|| panel::column(app, main, dark).pr(0.0).pb(0.0));
-                    let shown = match card {
-                        Some(card) => row()
-                            .grow(1.0)
-                            .min_h(0.0)
-                            .w_full()
-                            .child(shown.grow(1.0).min_w(0.0))
-                            .child(pane_view::own(id, card).key("details-column")),
-                        None => shown,
-                    };
+                    let shown = row()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .w_full()
+                        .child(shown.grow(1.0).min_w(0.0))
+                        .children(card.map(|card| pane_view::own(id, card).key("details-column")));
                     let pane = col()
                         .key(main.pane_key())
                         .grow(height)
