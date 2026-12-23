@@ -736,7 +736,12 @@ impl Main {
         old.hear_closing();
         old.hear_behind();
         let untold = old.tidy_let_go("The connection was replaced.");
-        let open = old.selected.clone();
+        // The tabs of the last time bring back what was shown. Without them a file's thread is
+        // where its text can be found again.
+        let open = old.selected.clone().or_else(|| {
+            let of = old.thread_id().filter(|_| !self.has_tabs());
+            of.map(str::to_owned)
+        });
         old.stop_writing();
         old.each_pane(|old| {
             // An answer in the field stays with its question; the message comes back.
