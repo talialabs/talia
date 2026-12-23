@@ -8,9 +8,20 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
 use crate::project_setup_view::icon;
 
-pub fn dialog(look: &Look, main: &Main) -> Option<El> {
+pub fn dialog(look: &Look, app: &App, main: &Main) -> Option<El> {
     let (editing, project) = main.edited()?;
-    let body = question(look, &editing.removing.question, editing.busy);
+    let mut lines = editing.removing.question.clone();
+    // Two servers may have a project of the same name at the same path: after the path, which.
+    if app.several_servers() {
+        let named = main.server_config().value()["environment"]["label"].as_str();
+        let label = if main.environment.is_empty() {
+            named.unwrap_or("Server")
+        } else {
+            &main.environment
+        };
+        lines.insert(2, format!("Environment: {label}"));
+    }
+    let body = question(look, &lines, editing.busy);
     let panel = col()
         .key("project-dialog")
         .role("dialog")

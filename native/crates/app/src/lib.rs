@@ -553,7 +553,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(handoff_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
-        .children(project_menu::dialog(look, main))
+        .children(project_menu::dialog(look, app, main))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))

@@ -3,7 +3,7 @@
 
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{ButtonVariant, ScrollBar, ScrollBarStyle, TextInput};
-use talia_native_client::places::projects;
+use talia_native_client::places::{projects, removal};
 use talia_native_client::project_setup::folders::{self, Declared, MAX_FOLDERS};
 use talia_native_client::starts::approval;
 use talia_native_client::wire;
@@ -105,7 +105,7 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
 fn command_row(look: &Look, one: &Declared, off: bool, allowed: bool) -> El {
     let approved = one.approved;
     let command = &one.command;
-    let kind = command.kind.clone();
+    let drawn = one.clone();
     let (words, variant, label) = if approved {
         ("Revoke", ButtonVariant::Ghost, "Revoke approval of the")
     } else {
@@ -116,15 +116,18 @@ fn command_row(look: &Look, one: &Declared, off: bool, allowed: bool) -> El {
         (true, true) => "Approved",
         (true, false) => "Needs approval",
     });
-    let act = button(
-        look,
-        &format!("approve-{}", command.kind),
-        words,
-        variant,
-        off || (!approved && !allowed),
-        move |main| main.approve_command(&kind, !approved),
-    )
-    .label(format!("{label} {} command", command.kind));
+    let act = rune_kit::Button::new(words)
+        .variant(variant)
+        .disabled(off || (!approved && !allowed))
+        .on_press(move |app: &mut App, _: &mut Tx| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.approve_command(&drawn, now);
+            }
+        })
+        .build(&look.kit)
+        .key(format!("approve-{}", command.kind))
+        .label(format!("{label} {} command", command.kind));
     let title = match command.kind.as_str() {
         "create" => "Create command",
         "remove" => "Remove command",
@@ -213,8 +216,13 @@ pub(super) fn worktree(look: &Look, main: &Main) -> Vec<El> {
     vec![heading(look, "Worktree layout"), card(look, all.collect())]
 }
 
-pub(super) fn danger(look: &Look, project: &wire::Project) -> Vec<El> {
+pub(super) fn danger(look: &Look, main: &Main, project: &wire::Project) -> Vec<El> {
     let id = project.id.clone();
+    let said = removal::described(
+        main.server_config().value(),
+        &project.workspace_root,
+        &project.id,
+    );
     let remove = rune_kit::Button::new("Remove project")
         .variant(ButtonVariant::Danger)
         .on_press(move |app: &mut App, _: &mut Tx| {
@@ -229,13 +237,7 @@ pub(super) fn danger(look: &Look, project: &wire::Project) -> Vec<El> {
         heading(look, "Danger"),
         card(
             look,
-            vec![setting(
-                look,
-                "Remove project",
-                "Deletes the project entry and its threads. Files on disk are not touched.",
-                None,
-                vec![remove],
-            )],
+            vec![setting(look, "Remove project", said, None, vec![remove])],
         ),
     ]
 }

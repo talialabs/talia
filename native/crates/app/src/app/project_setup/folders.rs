@@ -2,14 +2,19 @@
 //! Approving a command lets it run on the server's machine.
 
 use rune::TextEdit;
+use serde_json::Value;
 use talia_native_client::attached::Source;
 use talia_native_client::places::projects;
 use talia_native_client::project_setup::folders::{self, Added, Declared, Tracked};
 use talia_native_client::starts::approval;
-use talia_native_client::{Call, NOT_REACHED, usage};
+use talia_native_client::time::Millis;
+use talia_native_client::{Call, NOT_REACHED, Refusal, usage};
 
 use super::super::Main;
 use crate::app::notices::Notice;
+
+/// How long commands that have just come stand before a press on one counts.
+const READING: Millis = 500;
 
 /// What the server said of the open project's folders and commands.
 #[derive(Default)]
@@ -23,7 +28,9 @@ pub struct Places {
     pub saving: bool,
     pub commands: Vec<Declared>,
     pub commands_problem: Option<String>,
-    /// An approval was sent and not answered.
+    /// When the server last said what the commands are.
+    answered: Millis,
+    /// An approval was sent and not answered, or what came of it is not read yet.
     pub approving: bool,
     /// The session may not use the terminal, so it may neither approve nor revoke.
     pub barred: bool,
@@ -109,19 +116,38 @@ impl Main {
                 places.suggested = folders::suggested(tracked, &answer);
             }
         });
+        self.read_commands(project);
+    }
+
+    fn read_commands(&mut self, project: &str) {
         let of = project.to_owned();
         self.call(approval::read(project), move |main, answer| {
-            let Some(places) = main.places_of(&of) else {
-                return;
-            };
-            match answer {
-                Ok(answer) => places.commands = folders::declared(&answer),
-                Err(refusal) => places.commands_problem = Some(refusal.text),
-            }
-            if !places.commands.is_empty() {
+            if main.commands_came(&of, answer) {
                 main.ask_may_approve(of);
             }
         });
+    }
+
+    /// Takes what the server says of the commands; true where the page has some to show. After an
+    /// error there are none: what stood there may not hold.
+    fn commands_came(&mut self, project: &str, answer: Result<Value, Refusal>) -> bool {
+        let heard = self.time_noted();
+        let Some(places) = self.places_of(project) else {
+            return false;
+        };
+        places.approving = false;
+        places.answered = heard;
+        match answer {
+            Ok(answer) => {
+                places.commands = folders::declared(&answer);
+                places.commands_problem = None;
+            }
+            Err(refusal) => {
+                places.commands.clear();
+                places.commands_problem = Some(refusal.text);
+            }
+        }
+        !places.commands.is_empty()
     }
 
     /// A check that failed says nothing, and the server refuses what may not be done.
@@ -286,41 +312,45 @@ impl Main {
         self.track_folder(&project, &folder);
     }
 
-    /// Approves a command of the open project as it is shown, or takes the approval back.
-    pub fn approve_command(&mut self, kind: &str, approved: bool) {
+    /// Approves a command of the open project, or takes its approval back. `drawn` is what the
+    /// press was made on: nothing happens if that is not what stands there, or has not stood
+    /// long enough to be read.
+    pub fn approve_command(&mut self, drawn: &Declared, now: Millis) {
         let places = &mut self.project_setup.places;
-        if places.approving {
+        let unread = now - places.answered < READING || !places.commands.contains(drawn);
+        if places.approving || unread {
             return;
         }
-        let mut declared = places.commands.iter();
-        let Some(shown) = declared.find(|one| one.command.kind == kind) else {
-            return;
-        };
+        let approved = !drawn.approved;
         let call = if approved {
-            approval::approve(&places.project, std::slice::from_ref(&shown.command))
+            approval::approve(&places.project, std::slice::from_ref(&drawn.command))
         } else {
-            folders::revoke(&places.project, kind)
+            folders::revoke(&places.project, &drawn.command.kind)
         };
         places.approving = true;
         let of = places.project.clone();
         self.call(call, move |main, answer| {
-            let failed = match &answer {
-                Ok(_) => None,
-                Err(refusal) => Some(refusal.text.clone()),
+            let Err(refusal) = &answer else {
+                main.commands_came(&of, answer);
+                return;
             };
-            if let Some(places) = main.places_of(&of) {
+            let title = if approved {
+                "Could not approve the command"
+            } else {
+                "Could not revoke the approval"
+            };
+            let why = if refusal.tag != NOT_REACHED || refusal.never_sent() {
+                refusal.text.clone()
+            } else if approved {
+                "No answer; it may have been approved".to_owned()
+            } else {
+                "No answer; the approval may have been revoked".to_owned()
+            };
+            main.notify(Notice::error(title).text(why));
+            if !refusal.never_sent() {
+                main.read_commands(&of);
+            } else if let Some(places) = main.places_of(&of) {
                 places.approving = false;
-                if let Ok(answer) = &answer {
-                    places.commands = folders::declared(answer);
-                }
-            }
-            if let Some(why) = failed {
-                let title = if approved {
-                    "Could not approve the command"
-                } else {
-                    "Could not revoke the approval"
-                };
-                main.notify(Notice::error(title).text(why));
             }
         });
     }

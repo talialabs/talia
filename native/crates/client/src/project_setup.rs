@@ -228,11 +228,15 @@ mod tests {
         let project = |id: &str, title: &str| Project {
             id: id.into(),
             title: title.into(),
+            has_custom_title: false,
+            updated_at: String::new(),
             workspace_root: String::new(),
             scripts: Vec::new(),
             repository_identity: None,
             favicon_path: None,
             project_icon: None,
+            tracks_folders: false,
+            pinned: false,
         };
         let all = [
             project("a", "quay"),

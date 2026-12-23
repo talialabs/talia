@@ -177,6 +177,7 @@ impl Main {
         chosen: Option<&Chosen>,
     ) {
         if self.project_setup.giving {
+            self.notify(Notice::warning("The last icon is still being saved"));
             return;
         }
         self.project_setup.giving = true;

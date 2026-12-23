@@ -5,6 +5,7 @@ use rune::{El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, TextInput};
 use talia_native_client::project_setup::IMAGE_EXTENSIONS;
 
+use crate::app::notices::Notice;
 use crate::app::{App, Main, Screen};
 use crate::file_icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
@@ -135,7 +136,10 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                         .icon_files()
                         .is_some_and(|files| files.project == project)
                     {
-                        main.pick_icon_file(&path.to_string_lossy());
+                        match path.to_str() {
+                            Some(path) => main.pick_icon_file(path),
+                            None => main.notify(Notice::warning("This path cannot be used")),
+                        }
                     }
                 });
             })

@@ -7,8 +7,6 @@ pub mod folders;
 pub mod picker;
 mod pictures;
 
-use std::collections::HashMap;
-
 use rune::{Pixels, TextEdit};
 use serde_json::Value;
 use talia_native_client::places::projects;
@@ -23,10 +21,6 @@ use crate::app::settings::Page;
 pub struct State {
     /// The project whose page is open; none shows the list.
     open: Option<Open>,
-    /// Entries that were sent and not answered, with the number of the send: the page shows them
-    /// and builds the next change on them.
-    pending: HashMap<String, (Entry, u64)>,
-    sends: u64,
     /// The folder without a project was asked for, to start a chat.
     asking: bool,
     /// The list has not shown that folder yet.
@@ -56,6 +50,7 @@ impl Main {
     }
 
     pub fn open_project_page(&mut self, id: &str) {
+        self.leave_project_setup();
         let found = self.view.shell.projects.iter().find(|one| one.id == id);
         let Some(title) = found.map(|one| one.title.clone()) else {
             return;
@@ -70,9 +65,18 @@ impl Main {
     }
 
     pub fn leave_project_page(&mut self) {
-        self.save_project_title();
+        self.leave_project_setup();
         self.project_setup.open = None;
         self.close_choice();
+    }
+
+    /// Before the page that is shown goes: the written name is kept, and the page's dialogs go
+    /// with it.
+    pub(super) fn leave_project_setup(&mut self) {
+        self.save_project_title();
+        self.project_setup.picker = None;
+        self.project_setup.files = None;
+        self.project_setup.adding = None;
     }
 
     /// The open page and its project, while the list has it.
@@ -147,10 +151,7 @@ impl Main {
     /// What the project sets instead of the server's settings.
     #[must_use]
     pub fn project_entry(&self, project: &str) -> Entry {
-        match self.project_setup.pending.get(project) {
-            Some((entry, _)) => entry.clone(),
-            None => rules::entry(self.server_config().settings(), project),
-        }
+        rules::entry(&self.held_settings(), project)
     }
 
     #[must_use]
@@ -163,24 +164,8 @@ impl Main {
     /// Sets `key` for the project, or, with no value, lets it follow the server again.
     pub fn set_project(&mut self, project: &str, key: &str, value: Option<Value>) {
         let next = rules::with(&self.project_entry(project), key, value);
-        self.project_setup.sends += 1;
-        let mine = self.project_setup.sends;
         let call = rules::save(project, &next);
-        let pending = &mut self.project_setup.pending;
-        pending.insert(project.to_owned(), (next, mine));
-        let project = project.to_owned();
-        self.call(call, move |main, answer| {
-            let pending = &mut main.project_setup.pending;
-            if pending.get(&project).is_some_and(|(_, sent)| *sent == mine) {
-                pending.remove(&project);
-            }
-            match answer {
-                Ok(settings) => main.settings_saved(settings),
-                Err(refusal) => {
-                    main.notify(Notice::error("Setting not saved").text(refusal.text));
-                }
-            }
-        });
+        self.send_project_entry(project, call.payload);
     }
 
     /// Makes the folder of threads without a project, and starts a thread in it.

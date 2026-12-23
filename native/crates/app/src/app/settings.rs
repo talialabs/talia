@@ -231,6 +231,7 @@ impl Main {
 
     pub fn close_settings(&mut self) {
         self.commit_typed();
+        self.leave_project_setup();
         self.clear_search();
         self.unmark_setting();
         self.leave_scope();

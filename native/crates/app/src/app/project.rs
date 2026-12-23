@@ -106,7 +106,8 @@ impl Main {
 
     /// Asks whether the project is to be removed, with its threads.
     pub fn ask_removal(&mut self, id: &str, now: Millis) {
-        let Some(removing) = removal(&self.view.shell, id) else {
+        let config = self.server_config().value();
+        let Some(removing) = removal(&self.view.shell, config, id) else {
             return;
         };
         self.places.menu = false;

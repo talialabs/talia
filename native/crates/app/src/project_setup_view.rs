@@ -159,7 +159,7 @@ fn detail(
                 }
             }),
     );
-    // The folder without a project has no folders of its own and is not removed by hand.
+    // The folder without a project has no folders or commands of its own.
     // Each part by its key: the commands come later than the page.
     let part = |key: &'static str, rows: Vec<El>| {
         (!rows.is_empty()).then(|| col().key(key).gap(10.0).children(rows))
@@ -170,7 +170,7 @@ fn detail(
         below.extend(part("project-repositories", folders));
         below.extend(part("project-worktree", places::worktree(look, main)));
     }
-    below.extend(part("project-danger", places::danger(look, project)));
+    below.extend(part("project-danger", places::danger(look, main, project)));
     col()
         .key(format!("project-{id}"))
         .gap(10.0)

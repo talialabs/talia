@@ -1,12 +1,15 @@
 //! Setting up a project, the settings page "Projects".
 
+use std::cell::Cell;
+
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::settings::Page;
 use talia_native::{host_with, scenes};
 use talia_native_client::settings::defaults;
 use talia_native_client::shell::Access;
-use talia_native_client::{Action, Event, Store};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server};
 
 use crate::server::until;
@@ -34,9 +37,18 @@ fn entry(payload: &Value) -> &Value {
 /// Tall enough for the whole of a project's page.
 const TALL: (f32, f32) = (1360.0, 2000.0);
 
+thread_local! {
+    static LATER: Cell<i64> = const { Cell::new(0) };
+}
+
+/// Time goes by: what has just come has stood long enough to be pressed.
+fn wait() {
+    LATER.set(LATER.get() + 600);
+}
+
 fn page_of_p1() -> Runtime<App> {
     let folder = std::env::temp_dir().join("talia-native-no-session-here");
-    let host = host_with(Store::new(folder), || scenes::NOW);
+    let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
     let mut runtime = host.headless_runtime(TALL, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
         .find(|(scene, _)| *scene == "projects")
@@ -100,6 +112,20 @@ fn changes_that_are_not_answered_yet_keep_each_other() {
     assert_eq!(entry(&payload)["defaultAutoPull"], true);
     assert_eq!(entry(&payload)["defaultThreadEnvMode"], "worktree");
 
+    // Another page that sets something for this project builds on the same entry.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Threads);
+    main.set_settings_scope(Some("p1".to_owned()));
+    main.change_scoped("responseStreamingMode", json!("turn"));
+    settle(&mut runtime);
+    let (second, payload) = asked(&runtime, "server.updateSettings");
+    assert_eq!(entry(&payload)["defaultRuntimeMode"], "auto");
+    assert_eq!(entry(&payload)["defaultAutoPull"], true);
+    assert_eq!(entry(&payload)["responseStreamingMode"], "turn");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Projects);
+    settle(&mut runtime);
+
     // A refusal of the last one shows what the server still has.
     let main = runtime.state.main_mut().expect("the main screen");
     main.heard(Event::Answered {
@@ -136,6 +162,28 @@ fn a_name_is_saved_when_it_is_left_and_escape_takes_it_back() {
     let (_, payload) = asked(&runtime, "projects.mutate");
     assert_eq!(payload["title"], "Lighthouse two");
     assert!(runtime.find("open-project-p2").is_some());
+
+    // Neither another project's page nor the end of the settings drops a written name, and a
+    // dialog does not go along to them.
+    let (before, _) = asked(&runtime, "projects.mutate");
+    runtime.click("open-project-p2");
+    settle(&mut runtime);
+    runtime.click("project-name");
+    settle(&mut runtime);
+    enter_words(&mut runtime, " three");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_add_folder();
+    main.close_settings();
+    assert!(main.adding_folder().is_none());
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime, "projects.mutate");
+    assert_ne!(number, before);
+    assert_eq!(payload["projectId"], "p2");
+    assert!(
+        payload["title"]
+            .as_str()
+            .is_some_and(|title| title.ends_with(" three"))
+    );
 }
 
 fn enter_words(runtime: &mut Runtime<App>, words: &str) {
@@ -300,6 +348,11 @@ fn a_command_is_approved_as_it_reads_and_the_approval_taken_back() {
         ]})
     };
     reply_to(&mut runtime, "workspace.layoutCommands", commands(false));
+    // A press on what has only just come is not one on what was read.
+    runtime.click("approve-create");
+    settle(&mut runtime);
+    assert!(not_asked(&runtime, "workspace.approveLayoutCommands"));
+    wait();
     runtime.click("approve-create");
     settle(&mut runtime);
     let (number, payload) = asked(&runtime, "workspace.approveLayoutCommands");
@@ -309,13 +362,38 @@ fn a_command_is_approved_as_it_reads_and_the_approval_taken_back() {
         json!([{"kind": "create", "command": "./lay.sh --all"}])
     );
     answer(&mut runtime, number, commands(true));
+    // The button is another one now: the second press of a double click does not take back.
     runtime.click("approve-create");
     settle(&mut runtime);
-    let (_, payload) = asked(&runtime, "workspace.approveLayoutCommands");
+    assert_eq!(asked(&runtime, "workspace.approveLayoutCommands").0, number);
+    wait();
+    runtime.click("approve-create");
+    settle(&mut runtime);
+    let (revoke, payload) = asked(&runtime, "workspace.approveLayoutCommands");
     assert_eq!(
         payload["approvals"],
         json!([{"kind": "create", "command": null}])
     );
+
+    // No answer: it may have been done, so the server is asked what holds.
+    let (read, _) = asked(&runtime, "workspace.layoutCommands");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: revoke,
+        answer: Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The server did not answer.".to_owned(),
+        }),
+    });
+    settle(&mut runtime);
+    let (again, _) = asked(&runtime, "workspace.layoutCommands");
+    assert_ne!(again, read);
+    answer(&mut runtime, again, commands(false));
+    wait();
+    runtime.click("approve-create");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "workspace.approveLayoutCommands");
+    assert_eq!(payload["approvals"][0]["command"], "./lay.sh --all");
 }
 
 /// What the server keeps, which is what the web app reads.
