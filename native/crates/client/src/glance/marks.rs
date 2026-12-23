@@ -1,11 +1,13 @@
 //! The pull request and the issues a row names (`ThreadPullRequestBadgeControl`,
 //! `ThreadLinkedIssueBadgeControl`, and the rules of `source-control-core`'s
-//! `threadPullRequests`). The server is taken to keep several links per thread, which talia's does.
+//! `threadPullRequests`; the stacks are [`thread_pulls::chains`]). The server is taken to keep
+//! several links per thread, which talia's does.
 
 use serde_json::Value;
 
-use crate::commits::pulls::{Link, Linked, reference};
+use crate::commits::pulls::{Linked, reference};
 use crate::issues::IssueState;
+use crate::thread_pulls::{self, Chain, Link};
 use crate::time::millis;
 
 /// Asks the host how one pull request stands.
@@ -120,9 +122,7 @@ pub struct Badge {
 impl Pulls {
     #[must_use]
     pub fn of(links: &[Link], branch: Option<&Linked>) -> Self {
-        let visible: Vec<&Link> = { links.iter() }
-            .filter(|link| link.source != "stack-dismissed")
-            .collect();
+        let visible: Vec<&Link> = thread_pulls::visible(links).collect();
         if visible.is_empty() {
             return Self {
                 branch: branch.map(|found| Target {
@@ -134,10 +134,10 @@ impl Pulls {
                 ..Self::default()
             };
         }
-        let chains = chains(&visible);
+        let chains = thread_pulls::chains(links);
         let current = current(&visible, &chains).map(|link| {
             let target = Target {
-                host: link.host.clone(),
+                host: Some(link.host.clone()).filter(|host| !host.is_empty()),
                 repository: link.repository.clone(),
                 number: link.number,
                 url: link.url.clone(),
@@ -228,166 +228,31 @@ fn host_of(url: &str) -> Option<String> {
     (!host.is_empty()).then(|| host.to_owned())
 }
 
-/// Which repository of which host a link is in.
-fn repository(link: &Link) -> (String, String) {
-    let host = link.host.clone().or_else(|| host_of(&link.url));
-    (
-        host.unwrap_or_default().to_lowercase(),
-        link.repository.to_lowercase(),
-    )
-}
-
 fn open(link: &Link) -> bool {
     link.snapshot
         .as_ref()
         .is_none_or(|snapshot| snapshot.state == "open")
 }
 
-/// A chain of layers: the index of each in the links, and how far from the base it is.
-type Chain = Vec<(usize, usize)>;
-
-/// `resolveThreadPullRequestChains`: the stacks the host names, then those that the branches say.
-fn chains(links: &[&Link]) -> Vec<Chain> {
-    let mut chains: Vec<Chain> = Vec::new();
-    let mut placed = vec![false; links.len()];
-    let mut native: Vec<((String, String), &str, Vec<usize>)> = Vec::new();
-    for (index, link) in links.iter().enumerate() {
-        let Some(stack) = &link.stack else { continue };
-        let at = repository(link);
-        match native
-            .iter_mut()
-            .find(|one| one.0 == at && one.1 == stack.id)
-        {
-            Some(one) => one.2.push(index),
-            None => native.push((at, &stack.id, vec![index])),
-        }
-    }
-    for (_, _, mut members) in native {
-        // Saved snapshots can lag behind newer members of the same stack.
-        let layers_of = |index: usize| {
-            let stack = links.get(index).and_then(|link| link.stack.as_ref());
-            stack.map_or(&[][..], |stack| &stack.layers[..])
-        };
-        let covered = |index: usize| {
-            let numbers = |number: u64| {
-                (members.iter()).any(|&m| links.get(m).is_some_and(|l| l.number == number))
-            };
-            let layers = layers_of(index);
-            let covered = layers.iter().filter(|layer| numbers(layer.number)).count();
-            (covered, layers.len())
-        };
-        let mut best = members.first().copied().unwrap_or_default();
-        for &member in &members {
-            if covered(member) > covered(best) {
-                best = member;
-            }
-        }
-        let order = layers_of(best);
-        members.sort_by_key(|&member| {
-            let number = links.get(member).map(|link| link.number);
-            (order.iter())
-                .position(|layer| Some(layer.number) == number)
-                .unwrap_or(order.len())
-        });
-        for &member in &members {
-            if let Some(placed) = placed.get_mut(member) {
-                *placed = true;
-            }
-        }
-        chains.push(members.into_iter().zip(0..).collect());
-    }
-    let taken = |placed: &[bool], index: usize| placed.get(index).copied().unwrap_or(true);
-    let remaining: Vec<usize> = (0..links.len())
-        .filter(|&index| !taken(&placed, index))
-        .collect();
-    // The one pull request whose head is `branch`; of several the open one, if only one is.
-    let at_head = |of: &Link, branch: &str| {
-        let heads: Vec<usize> = { remaining.iter().copied() }
-            .filter(|&index| {
-                links.get(index).is_some_and(|link| {
-                    let head = link.snapshot.as_ref().map(|s| s.head_branch.as_str());
-                    head == Some(branch) && repository(link) == repository(of)
-                })
-            })
-            .collect();
-        let pick: Vec<usize> = if heads.len() == 1 {
-            heads
-        } else {
-            { heads.into_iter() }
-                .filter(|&index| links.get(index).is_some_and(|link| open(link)))
-                .collect()
-        };
-        (pick.len() == 1).then(|| pick.first().copied()).flatten()
-    };
-    let parent = |index: usize| {
-        let link = *links.get(index)?;
-        let snapshot = link.snapshot.as_ref()?;
-        let parent = at_head(link, &snapshot.base_branch).filter(|&found| found != index)?;
-        // One that landed on a branch before that branch's pull request was linked is no layer.
-        let landed = (snapshot.merged_at.as_deref()).or(snapshot.closed_at.as_deref());
-        let before = !open(link)
-            && matches!(
-                (landed.and_then(millis), links.get(parent).and_then(|p| millis(&p.linked_at))),
-                (Some(landed), Some(linked)) if landed < linked
-            );
-        (!before).then_some(parent)
-    };
-    let parents: Vec<Option<usize>> = (0..links.len()).map(parent).collect();
-    let parent_of = |index: usize| parents.get(index).copied().flatten();
-    for &base in &remaining {
-        if parent_of(base).is_some() {
-            continue;
-        }
-        let mut chain = Chain::new();
-        let mut pending = vec![(base, 0)];
-        while let Some((index, depth)) = pending.pop() {
-            match placed.get_mut(index) {
-                Some(done) if !*done => *done = true,
-                _ => continue,
-            }
-            chain.push((index, depth));
-            let above = remaining.iter().rev().copied();
-            pending.extend(
-                above
-                    .filter(|&child| parent_of(child) == Some(index))
-                    .map(|child| (child, depth + 1)),
-            );
-        }
-        if !chain.is_empty() {
-            chains.push(chain);
-        }
-    }
-    // Branches that point at each other have no base.
-    for index in remaining {
-        if !taken(&placed, index) {
-            chains.push(vec![(index, 0)]);
-        }
-    }
-    chains
-}
-
 /// `resolveThreadCurrentPullRequestLink`.
-fn current<'a>(links: &[&'a Link], chains: &[Chain]) -> Option<&'a Link> {
-    let at = |index: usize| links.get(index).copied();
+fn current<'a>(links: &[&'a Link], chains: &[Chain<'a>]) -> Option<&'a Link> {
     let opened = links.iter().filter(|link| open(link)).count();
     if opened == 1 {
         return links.iter().copied().find(|link| open(link));
     }
-    let from_top = |chain: &Chain| {
-        let mut layers: Vec<(usize, usize, usize)> = { chain.iter().enumerate() }
-            .map(|(place, &(index, depth))| (depth, place, index))
-            .collect();
+    let from_top = |chain: &Chain<'a>| {
+        let mut layers: Vec<(usize, usize)> = (chain.depths.iter().copied()).zip(0..).collect();
         layers.sort_unstable_by(|a, b| b.cmp(a));
-        layers.into_iter().map(|layer| layer.2)
+        let found: Vec<&'a Link> = { layers.into_iter() }
+            .filter_map(|(_, place)| chain.layers.get(place).copied())
+            .collect();
+        found.into_iter()
     };
     if opened > 1 {
         // The top of the chain that was linked to last.
         let mut best: Option<(i64, &'a Link)> = None;
         for chain in chains {
-            let layers: Vec<&Link> = { from_top(chain) }
-                .filter_map(at)
-                .filter(|link| open(link))
-                .collect();
+            let layers: Vec<&Link> = { from_top(chain) }.filter(|link| open(link)).collect();
             let newest = { layers.iter() }
                 .map(|link| millis(&link.linked_at).unwrap_or_default())
                 .max();
@@ -400,7 +265,7 @@ fn current<'a>(links: &[&'a Link], chains: &[Chain]) -> Option<&'a Link> {
         return best.map(|best| best.1);
     }
     if let [chain] = chains {
-        return from_top(chain).next().and_then(at);
+        return from_top(chain).next();
     }
     let updated = |link: &Link| {
         let updated = link.snapshot.as_ref().and_then(|s| s.updated_at.as_deref());

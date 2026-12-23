@@ -52,7 +52,7 @@ fn issue_key(link: &issues::Link) -> String {
 
 impl Main {
     #[must_use]
-    pub fn marks(&self, row: &ThreadRow) -> Marks {
+    pub fn row_marks(&self, row: &ThreadRow) -> Marks {
         let pulls = &row.glance.pull;
         let answered = pulls.branch.as_ref().and_then(|branch| {
             let key = pull_key(&row.project_id, &branch.repository, branch.number);
@@ -150,7 +150,7 @@ impl Main {
         let Some(row) = self.view.shell.thread(thread).cloned() else {
             return;
         };
-        let Some(badge) = self.marks(&row).pull else {
+        let Some(badge) = self.row_marks(&row).pull else {
             return;
         };
         self.open_thread(thread);

@@ -282,7 +282,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     when(thread, app.now)
                 };
                 let snoozable = thread.can_snooze(app.now);
-                let marks = main.marks(thread);
+                let marks = main.row_marks(thread);
                 let version = (
                     (
                         &thread.title,

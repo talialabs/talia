@@ -2,10 +2,10 @@
 //! (`tests/upstream/glance.mjs`).
 
 use serde_json::{Value, json};
-use talia_native_client::commits::pulls::Link as PullLink;
 use talia_native_client::glance::marks::{Pulls, State};
 use talia_native_client::glance::{Link, shown};
 use talia_native_client::shell::{Asking, Section, ShellFold, ThreadRow};
+use talia_native_client::thread_pulls::Link as PullLink;
 use talia_native_client::time::{Millis, millis};
 use talia_native_client::wire::ShellItem;
 
