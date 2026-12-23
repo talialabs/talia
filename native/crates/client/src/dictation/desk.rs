@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use hyper::body::Bytes;
-use hyper::{Method, Request, header};
+use hyper::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message as Frame;
 use url::form_urlencoded::byte_serialize;
 
+use super::keys;
 use super::models;
 use super::{
     Ask, Capabilities, Engine, Failure, Heard, OPENROUTER_MODEL, Offer, Options, Provider, Spoken,
@@ -25,7 +26,7 @@ use crate::client::Event;
 use crate::http::HttpError;
 use crate::keys::Keys;
 
-const PATIENCE: Duration = Duration::from_secs(30);
+pub(super) const PATIENCE: Duration = Duration::from_secs(30);
 /// `transcribeCloudPcm`.
 const CLOUD_PATIENCE: Duration = Duration::from_secs(130);
 /// A model on the server's own machine can take long.
@@ -81,7 +82,7 @@ impl Wires {
     }
 
     /// The status and the JSON of a request with the session. No redirect is followed: sound and
-    /// token stay with this server.
+    /// token stay with this server. A body is sound.
     pub(super) async fn request(
         &self,
         method: Method,
@@ -89,12 +90,40 @@ impl Wires {
         body: Vec<u8>,
         patience: Duration,
     ) -> Result<(bool, Value), Missed> {
+        self.send(method, path, "application/octet-stream", body, patience)
+            .await
+            .map(|(status, answer)| (status.is_success(), answer))
+    }
+
+    /// As [`Self::request`], with a body of JSON.
+    pub(super) async fn post_json(
+        &self,
+        method: Method,
+        path: &str,
+        body: &Value,
+        patience: Duration,
+    ) -> Result<(bool, Value), Missed> {
+        let body = talia_json::stringify(body).into_bytes();
+        self.send(method, path, "application/json", body, patience)
+            .await
+            .map(|(status, answer)| (status.is_success(), answer))
+    }
+
+    /// The request itself, with the status, for one that tells its refusals apart.
+    pub(super) async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        kind: &str,
+        body: Vec<u8>,
+        patience: Duration,
+    ) -> Result<(StatusCode, Value), Missed> {
         let mut request = Request::builder()
             .method(method)
             .uri(path)
             .header(header::CONTENT_LENGTH, body.len());
         if !body.is_empty() {
-            request = request.header(header::CONTENT_TYPE, "application/octet-stream");
+            request = request.header(header::CONTENT_TYPE, kind);
         }
         // A short drop of the client's own connection does not end it: this one is checked, and a
         // long transcription runs on.
@@ -106,7 +135,7 @@ impl Wires {
             _ => Missed::Lost,
         })?;
         let answer = serde_json::from_slice(&answer).unwrap_or(Value::Null);
-        Ok((status.is_success(), answer))
+        Ok((status, answer))
     }
 
     /// The answer of a `GET` that worked, or `None` for the server's "no".
@@ -159,6 +188,13 @@ impl Desk {
                     wires,
                 };
                 tokio::spawn(take.run(feed));
+            }
+            Ask::Key {
+                number,
+                provider,
+                key,
+            } => {
+                tokio::spawn(keys::set(wires, number, provider, key));
             }
             Ask::Models { number } => {
                 // The newest look replaces the one before.

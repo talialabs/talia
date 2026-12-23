@@ -767,8 +767,6 @@ impl Needs {
         // Upstream keeps them in `caches/pull-requests` of the state.
         let kept = options.base_dir.join("caches").join("pull-requests");
         let kept = Arc::new(Kept::new(kept, Arc::clone(&env.clock)));
-        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock);
-        let summaries = Arc::new(summaries.with_kept(Arc::clone(&kept)));
         let listing = Listing::new(
             github.clone(),
             git.clone(),
@@ -782,8 +780,11 @@ impl Needs {
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))
         .with_notices(Arc::clone(&notices))
-        .with_kept(kept)
+        .with_kept(Arc::clone(&kept))
         .with_store(self.store.get().as_ref().clone());
+        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock);
+        let summaries = summaries.with_readings(listing.readings()).with_kept(kept);
+        let summaries = Arc::new(summaries);
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(
             github.clone(),
@@ -1800,13 +1801,16 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
         app.provides::<dyn ForgeEnvironment>(Arc::new(services.clone()));
         register_methods(app, &services);
-        // The list, a pull request, its conversation and diff, and acting on
-        // it are built; what the other names stand for is not.
+        // What a client that sees each name asks or sends is built here.
         app.slot::<EnvironmentCapabilities>().announce(&[
             "pullRequests",
             "pullRequestChecks",
             "linkedThreadRefreshes",
+            // The one link of a thread, sent with `thread.metadata.update`.
+            "threadPullRequestLinking",
             "threadPullRequestWatch",
+            "threadPullRequests",
+            "pullRequestStackActions",
         ]);
         let reads = app.wants::<dyn Reads>();
         app.reactor(Arc::new(Follow {

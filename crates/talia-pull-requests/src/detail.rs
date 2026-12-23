@@ -543,6 +543,7 @@ impl Listing {
         if seen.len() >= SEEN_CAPACITY {
             seen.shift_remove_index(0);
         }
+        self.readings.note(about.clone(), detail);
         seen.insert(key.to_owned(), (about, detail.clone()));
         also();
     }

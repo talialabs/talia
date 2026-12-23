@@ -11,6 +11,13 @@ use talia_claude_cli::{Command, ProcessSpawner, Spawner, process_env};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 
+/// A Mac has no `setsid` program; `perl` does what it does.
+const SETSID: &str = if cfg!(target_os = "macos") {
+    "setsid() { exec /usr/bin/perl -MPOSIX -e 'setsid; exec @ARGV' \"$@\"; }\n"
+} else {
+    ""
+};
+
 /// A command in a process group of its own, which holds the agent's output.
 #[tokio::test]
 async fn what_runs_in_a_group_of_its_own_ends_with_the_agent() {
@@ -21,7 +28,7 @@ async fn what_runs_in_a_group_of_its_own_ends_with_the_agent() {
         args: vec![
             "-c".to_owned(),
             // It says its number only once it is in its own group.
-            "setsid sh -c 'echo $$; exec sleep 600' & exec sleep 600".to_owned(),
+            format!("{SETSID}setsid sh -c 'echo $$; exec sleep 600' & exec sleep 600"),
         ],
         env: process_env(),
         cwd: None,
@@ -32,7 +39,7 @@ async fn what_runs_in_a_group_of_its_own_ends_with_the_agent() {
     soon("the command to start", output.read_line(&mut line))
         .await
         .unwrap();
-    let left = format!("/proc/{}", line.trim());
+    let left = line.trim().to_owned();
     connection.control.kill();
     let mut rest = Vec::new();
     let ended = tokio::time::timeout(
@@ -53,7 +60,7 @@ async fn what_runs_in_a_group_of_its_own_ends_with_the_agent() {
     soon("the agent to be reaped", connection.control.wait()).await;
     soon("the command to be gone", async {
         // A killed process can be a zombie for a moment.
-        while std::fs::read(format!("{left}/environ")).is_ok_and(|it| !it.is_empty()) {
+        while runs(&left) {
             tokio::task::yield_now().await;
         }
     })
@@ -126,4 +133,14 @@ async fn an_agent_that_opens_another_page_goes_on() {
         agent.control.kill();
         soon("it to end", agent.control.wait()).await;
     }
+}
+
+/// Whether the process is there and has not ended.
+fn runs(pid: &str) -> bool {
+    let said = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output()
+        .expect("ps");
+    let state = String::from_utf8_lossy(&said.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
 }

@@ -24,7 +24,7 @@ use talia_prims::Clock;
 use self::probe::{Auth, Cli, Probed, Ran, Runner, TIMEOUT, describe, option};
 use crate::forgejo::ForgejoCli;
 use crate::github::{APP_NAME, Context, GitHub, GitHubError, HostSettings, RestRequest, Transport};
-use crate::hosted::{Api, Asked, Configured, bitbucket_user};
+use crate::hosted::{Api, Asked, Configured, OriginCli, bitbucket_user};
 use talia_kernel::{SecretReader, read_secret, secret_reference};
 
 /// How long a provider with no program may take to say who it is.
@@ -64,6 +64,8 @@ pub struct Discovery {
     runner: Runner,
     cwd: PathBuf,
     hosted: Option<Arc<Api>>,
+    /// Stands in for Cursor Origin's API.
+    origin_api: Option<String>,
 }
 
 const AUTH: &str = "source-control.discovery.auth";
@@ -319,6 +321,7 @@ impl Discovery {
             },
             cwd,
             hosted: None,
+            origin_api: None,
         }
     }
 
@@ -326,6 +329,13 @@ impl Discovery {
     #[must_use]
     pub fn with_hosted(mut self, api: Arc<Api>) -> Self {
         self.hosted = Some(api);
+        self
+    }
+
+    /// Asks `api` in the place of Cursor Origin's own, for a test to answer.
+    #[must_use]
+    pub fn with_origin_api(mut self, api: String) -> Self {
+        self.origin_api = Some(api);
         self
     }
 
@@ -354,7 +364,7 @@ impl Discovery {
                 ),
             )),
             Box::pin(self.github_item()),
-            Box::pin(self.tool(&ORIGIN)),
+            Box::pin(self.origin()),
             Box::pin(self.gitlab()),
             Box::pin(self.tool(&GITCAFE)),
             Box::pin(self.tanstack()),
@@ -542,12 +552,33 @@ impl Discovery {
         item
     }
 
-    /// `fj` comes first; without a login in it, `gt` when that is there.
-    async fn forgejo(&self) -> Item {
+    /// The variables the programs run with, as text.
+    fn variables(&self) -> HashMap<String, String> {
         let env = self.runner.env.iter().filter_map(|(name, value)| {
             Some((name.to_str()?.to_owned(), value.to_str()?.to_owned()))
         });
-        let forgejo = ForgejoCli::new(env.collect(), Arc::clone(&self.runner.clock));
+        env.collect()
+    }
+
+    /// The account of Cursor Origin is named by the namespace that owns its
+    /// repositories, which the publish dialog fills in; `origin auth status`
+    /// knows only the email address.
+    async fn origin(&self) -> Item {
+        let mut item = self.tool(&ORIGIN).await;
+        if item.probed.available && item.auth.status == "authenticated" {
+            let mut origin = OriginCli::new(self.variables(), Arc::clone(&self.runner.clock));
+            if let Some(api) = &self.origin_api {
+                origin.set_api(api.clone());
+            }
+            let name = origin.personal_namespace(&self.cwd.to_string_lossy()).await;
+            item.auth = item.auth.account(name.as_deref().unwrap_or_default());
+        }
+        item
+    }
+
+    /// `fj` comes first; without a login in it, `gt` when that is there.
+    async fn forgejo(&self) -> Item {
+        let forgejo = ForgejoCli::new(self.variables(), Arc::clone(&self.runner.clock));
         forgejo::item(&self.runner, &forgejo, &self.cwd).await
     }
 

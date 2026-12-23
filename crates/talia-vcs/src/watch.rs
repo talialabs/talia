@@ -51,11 +51,22 @@ impl Shared {
         );
         let mut listeners = self.lock();
         for path in &event.paths {
-            if removed && let Some(gone) = listeners.folders.get(path) {
-                for (_, listener) in gone {
-                    let _ = listener.send(FolderEvent::Gone);
+            if removed && let Some(known) = listeners.folders.get(path) {
+                // macOS can tell of the end of a folder again after another
+                // was made under its name and watched: with one there, which
+                // one is meant cannot be told.
+                let unsure = cfg!(target_os = "macos") && path.is_dir();
+                let told = if unsure {
+                    FolderEvent::Changed
+                } else {
+                    FolderEvent::Gone
+                };
+                for (_, listener) in known {
+                    let _ = listener.send(told.clone());
                 }
-                listeners.folders.remove(path);
+                if !unsure {
+                    listeners.folders.remove(path);
+                }
             }
             let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
                 continue;
@@ -308,6 +319,11 @@ mod tests {
         std::fs::create_dir(&folder).unwrap();
         let mut again = folders.watch(&folder).unwrap();
         std::fs::write(folder.join("index"), "x").unwrap();
-        assert!(matches!(next(&mut again).await, FolderEvent::File { .. }));
+        let mut heard = next(&mut again).await;
+        // A Mac may tell again that the one before was removed.
+        while cfg!(target_os = "macos") && heard == FolderEvent::Changed {
+            heard = next(&mut again).await;
+        }
+        assert!(matches!(heard, FolderEvent::File { .. }), "{heard:?}");
     }
 }

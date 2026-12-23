@@ -81,7 +81,8 @@ pub fn view(row: &Row, shown: &Shown) -> El {
         Row::Viewed { pictures, .. } => media::strip(look, pictures, shown.seen, shown.beside),
         Row::Item(item) if is_step(item) => {
             let room = if shown.tight { 0.0 } else { 8.0 };
-            item_row(item, shown).pb(room)
+            // Wrapped as a group's member is, so that a step keeps its place when its group goes.
+            col().pb(room).child(item_row(item, shown))
         }
         Row::Item(item) => item_row(item, shown),
         Row::Member(item) => col().pl(16.0).pb(4.0).child(item_row(item, shown)),
@@ -123,6 +124,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
         } => fold(look, key, label, *open, *diff),
         Row::More { key, count, open } => subagent::more(look, key, *count, *open),
         Row::Working {
+            preview,
             since,
             paused,
             compacting,
@@ -143,13 +145,19 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
-            working(look, words, warnings, shown.open)
+            working(look, words, preview.as_deref(), warnings, shown.open)
         }
     }
 }
 
 /// The line at the head of a running turn, with what the turn warns of at its end.
-fn working(look: &Look, words: String, warnings: &[Warning], open: bool) -> El {
+fn working(
+    look: &Look,
+    words: String,
+    preview: Option<&str>,
+    warnings: &[Warning],
+    open: bool,
+) -> El {
     let list = match open {
         true => warnings_view::list(look, warnings),
         false => Vec::new(),
@@ -166,6 +174,14 @@ fn working(look: &Look, words: String, warnings: &[Warning], open: bool) -> El {
                     .color(look.muted)
                     .font_features([(*b"tnum", 1)]),
             )
+            .children(preview.map(|line| {
+                text(line)
+                    .key("answer-preview")
+                    .font(SMALL)
+                    .color(look.faint)
+                    .truncate()
+                    .min_w(0.0)
+            }))
             .child(el().grow(1.0))
             .children(warnings_view::chip(look, warnings, open)),
     );

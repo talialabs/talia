@@ -9,6 +9,7 @@ mod forge;
 mod gitlab;
 mod http;
 mod login;
+mod origin;
 mod token;
 
 pub use api::{Api, ApiError};
@@ -31,6 +32,7 @@ use crate::github::{HostSettings, Transport};
 use crate::gitlab::Glab;
 
 pub(crate) use bitbucket::{Asked, Configured, slug as bitbucket_slug, user as bitbucket_user};
+pub(crate) use origin::OriginCli;
 
 /// Where a repository is cloned from.
 pub(crate) struct Urls {
@@ -39,7 +41,7 @@ pub(crate) struct Urls {
     pub(crate) ssh_url: String,
 }
 
-/// Why a forge did not say. `told` is what upstream passes on to the reader;
+/// Why a forge did not say, or did not make a repository. `told` is what upstream passes on to the reader;
 /// without it the reader gets upstream's one sentence for every failure.
 #[derive(Debug, Default)]
 pub(crate) struct Unanswered {
@@ -70,6 +72,7 @@ pub(crate) struct Hosted {
     settings: Arc<dyn HostSettings>,
     glab: Glab,
     forgejo: ForgejoCli,
+    pub(crate) origin: OriginCli,
     http: Transport,
 }
 
@@ -100,6 +103,7 @@ impl Hosted {
         Self {
             glab: Glab::new(env.clone(), git.clone(), Arc::clone(&clock)),
             forgejo: ForgejoCli::new(env.clone(), Arc::clone(&clock)),
+            origin: OriginCli::new(env.clone(), Arc::clone(&clock)),
             http: Transport::default(),
             env,
             git,

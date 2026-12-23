@@ -73,6 +73,19 @@ export function withoutRaces(side, racing) {
   return { ...side, records: records.map((record) => settled(record, types)) };
 }
 
+// Refs of the project that upstream has or lacks by how fast it is. A scenario
+// names how their names end, with the reason:
+//
+//   racingRefs: { "/ordinal/0": "why" }
+export function withoutRacingRefs(side, racing) {
+  if (!racing) return side;
+  const ends = Object.keys(racing);
+  const stays = (ref) => !ends.some((end) => ref.split(" ")[0].endsWith(end));
+  const records = side.records.map((record) =>
+    record.label === "project" ? { ...record, value: { ...record.value, refs: record.value.refs.filter(stays) } } : record);
+  return { ...side, records };
+}
+
 // Keys that talia writes and the pinned upstream does not have, on purpose. A
 // scenario names them with the reason, as it does with `racing`, and everything
 // else is compared as ever. Only a test in the crate says that the key is there.

@@ -1,0 +1,975 @@
+[
+ {
+  "name": "a project's repository",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "public asks the same",
+  "repository": "Shop/made",
+  "visibility": "public",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "spaces around the parts",
+  "repository": " My Shop / made ",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=My Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "in a checkout of the organization",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [
+   [
+    "other",
+    "https://acme@dev.azure.com/acme/Shop%20Two/_git/other"
+   ]
+  ],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "false",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json",
+     "--organization",
+     "https://dev.azure.com/acme"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a name alone in a checkout of the organization",
+  "repository": "made",
+  "visibility": "private",
+  "remotes": [
+   [
+    "origin",
+    "https://acme@dev.azure.com/acme/Shop%20Two/_git/other"
+   ]
+  ],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "false",
+     "--name=made",
+     "--only-show-errors",
+     "--output",
+     "json",
+     "--organization",
+     "https://dev.azure.com/acme",
+     "--project=Shop Two"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a name alone",
+  "repository": "made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "origin is elsewhere",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [
+   [
+    "origin",
+    "git@github.com:octo/other.git"
+   ],
+   [
+    "other",
+    "https://acme@dev.azure.com/acme/Shop%20Two/_git/other"
+   ]
+  ],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "by its full URL",
+  "repository": "https://dev.azure.com/acme/My%20Shop/_git/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=My Shop",
+     "--organization",
+     "https://dev.azure.com/acme",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "by a full URL with a password, which stays here",
+  "repository": "https://octo:hunter2@dev.azure.com/acme/Shop/_git/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--organization",
+     "https://dev.azure.com/acme",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "by its URL of a legacy host",
+  "repository": "https://acme.visualstudio.com/DefaultCollection/Shop/_git/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--organization",
+     "https://acme.visualstudio.com",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "by its SSH address",
+  "repository": "git@ssh.dev.azure.com:v3/acme/Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--organization",
+     "https://dev.azure.com/acme",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a URL rather than the checkout's organization",
+  "repository": "https://dev.azure.com/zeta/Shop/_git/made",
+  "visibility": "private",
+  "remotes": [
+   [
+    "origin",
+    "https://acme@dev.azure.com/acme/Shop%20Two/_git/other"
+   ]
+  ],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--organization",
+     "https://dev.azure.com/zeta",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a name that az would read as a file",
+  "repository": "Shop/@made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=@-",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ],
+    "stdin": "@made"
+   }
+  ]
+ },
+ {
+  "name": "a project that az would read as a file",
+  "repository": "@Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=@-",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ],
+    "stdin": "@Shop"
+   }
+  ]
+ },
+ {
+  "name": "both",
+  "repository": "@Shop/@made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"id\":\"0f0f0f0f-1111-2222-3333-444444444444\"}"
+   },
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "devops",
+     "project",
+     "show",
+     "--detect",
+     "true",
+     "--project=@-",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ],
+    "stdin": "@Shop"
+   },
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=@-",
+     "--project=0f0f0f0f-1111-2222-3333-444444444444",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ],
+    "stdin": "@made"
+   }
+  ]
+ },
+ {
+  "name": "both, and the project cannot be read",
+  "repository": "@Shop/@made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: VS800075: The project with id '@Shop' does not exist.",
+    "code": 1
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "devops",
+     "project",
+     "show",
+     "--detect",
+     "true",
+     "--project=@-",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ],
+    "stdin": "@Shop"
+   }
+  ]
+ },
+ {
+  "name": "a name that starts with a dash",
+  "repository": "Shop/-made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\",\"project\":{\"name\":\"Shop\",\"visibility\":\"private\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/made\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/made\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/made\"}"
+   }
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "Shop/made",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/made",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/made"
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=-made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the name is taken",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: TF400948: A Git repository with the name made already exists.",
+    "code": 1
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "no such project",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: TF200016: The following project does not exist: Shop. Verify that the name of the project is correct.",
+    "code": 1
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "signed out",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: Before you can run Azure DevOps commands, you need to run the login command (az login if using AAD/MSA identity else az devops login if using PAT token) to setup credentials.",
+    "code": 1
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "throttled",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: TF400733: The request has been canceled: Request was blocked due to exceeding usage of resource.",
+    "code": 1
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "arguments az does not take",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: 'repos' is misspelled or not recognized by the system.",
+    "code": 2
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "no organization is known",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: --organization must be specified. The value should be the URI of your Azure DevOps organization, for example: https://dev.azure.com/MyOrganization/.",
+    "code": 1
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "no project is known",
+  "repository": "made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: --project must be specified. The value should be the ID or name of a team project.",
+    "code": 1
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the server fails",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: Operation returned an invalid status code 'Bad Gateway'",
+    "code": 1
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the server says that it failed",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: TF400898: An Internal Error Occurred. Activity Id: 1.",
+    "code": 1
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the connection is lost",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stderr": "ERROR: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))",
+    "code": 1
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "an answer that cannot be read",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "<html>"
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "an answer without addresses",
+  "repository": "Shop/made",
+  "visibility": "private",
+  "remotes": [],
+  "replies": [
+   {
+    "stdout": "{\"name\":\"made\"}"
+   }
+  ],
+  "published": {
+   "refused": null
+  },
+  "asked": [
+   {
+    "args": [
+     "repos",
+     "create",
+     "--detect",
+     "true",
+     "--name=made",
+     "--project=Shop",
+     "--only-show-errors",
+     "--output",
+     "json"
+    ]
+   }
+  ]
+ }
+]

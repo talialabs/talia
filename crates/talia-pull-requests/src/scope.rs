@@ -118,6 +118,7 @@ impl Listing {
     /// Forgets every answer about one pull request; listings stay.
     pub(crate) fn forget_reads(&self) {
         lock(&self.marks).forgot_all();
+        self.readings.forget(|_| true);
         lock(&self.cache).retain(|key, _| key.starts_with("list "));
     }
 }

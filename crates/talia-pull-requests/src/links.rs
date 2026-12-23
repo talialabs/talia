@@ -9,7 +9,9 @@ use talia_contracts::{
     OrchestrationV2CommandThreadPullRequestSync as BranchCommand, ThreadLinkedPullRequest,
     ThreadPullRequestLinkSource as Source, TrimmedNonEmptyString,
 };
-use talia_fold::{PullRequestKey, legacy_pull_request_key, pull_request_key, pull_request_links};
+use talia_fold::{
+    PullRequestKey, legacy_pull_request_key, pull_request_key, pull_request_links, relinked,
+};
 use talia_kernel::{
     CommandHandler, Decide, DispatchError, EventSink, ProjectFolders, ReadError, cause,
 };
@@ -310,44 +312,12 @@ fn with_links(thread: &Thread, links: Vec<PullRequestLink>, updated_at: Timestam
 /// clients keep. The thread keeps its place in the list.
 fn sync_branch(mut thread: Thread, found: &BranchCommand, now: Timestamp) -> Thread {
     if let Some(linked) = value(&found.linked_pull_request) {
-        let replaced: Vec<PullRequestKey> = value(&thread.linked_pull_request)
-            .into_iter()
-            .chain([linked])
-            .map(|linked| normal(&legacy_key_of(linked)))
-            .collect();
-        let mut links: Vec<PullRequestLink> = pull_request_links(&thread)
-            .into_iter()
-            .filter(|link| !replaced.contains(&key_of(link)))
-            .collect();
-        links.extend(legacy_link(&thread, linked, now));
+        let links = relinked(&thread, Some(linked), now);
         thread.linked_pull_request = Some(Some(linked.clone()));
         thread.pull_requests = Some(Some(links));
     }
     thread.branch_pull_request = Some(found.branch_pull_request.clone());
     thread
-}
-
-/// The link that stands for a thread's one linked pull request
-/// (`legacyPullRequestLink`).
-fn legacy_link(
-    thread: &Thread,
-    linked: &ThreadLinkedPullRequest,
-    now: Timestamp,
-) -> Option<PullRequestLink> {
-    let key = legacy_key_of(linked);
-    let wanted = normal(&key);
-    let existing = pull_request_links(thread)
-        .into_iter()
-        .find(|link| key_of(link) == wanted);
-    let mut link = fresh(&key, linked.url.clone(), Source::Manual, now).ok()?;
-    if let Some(existing) = existing {
-        link.repository_web_url = existing.repository_web_url;
-        match existing.watch {
-            Some(watch) => link.watch = Some(watch),
-            None => link.ended_watch = existing.ended_watch.filter(Option::is_some),
-        }
-    }
-    Some(link)
 }
 
 /// A link the host has said nothing about yet.
