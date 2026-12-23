@@ -83,6 +83,42 @@ fn lines_are_clean(runtime: &Runtime<App>) {
     }
 }
 
+/// The pull request list in a narrow window: the search stays wide enough to type in, and no
+/// button leaves the list. 512 and 640 points are a window of 640 and 800 at 20 px text.
+#[test]
+fn the_tools_of_the_pull_request_list_stay_on_a_narrow_page() {
+    for width in [512.0, 640.0, 800.0, 1360.0] {
+        let runtime = crate::scene_in("pulls", (width, 700.0), || scenes::NOW);
+        let all = runtime.elements();
+        let found = |end: &str| {
+            let one = all
+                .iter()
+                .find(|one| !one.exiting && one.path.ends_with(end));
+            one.unwrap_or_else(|| panic!("no {end} at {width}")).rect
+        };
+        let panel = found("/pulls-column/panel");
+        let search = found("/pull-search");
+        assert!(
+            search[2] >= (panel[2] - 40.0).min(224.0) - 0.5,
+            "search {search:?} in {panel:?} at {width}"
+        );
+        for end in [
+            "/pull-search",
+            "/pull-sort",
+            "/pull-filters",
+            "/pull-host",
+            "/saved-views",
+            "/pulls-refresh",
+        ] {
+            let one = found(end);
+            assert!(
+                holds(panel, one),
+                "{end} {one:?} leaves {panel:?} at {width}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_choices_under_a_narrow_field_are_drawn_beside_each_other() {
     lines_are_clean(&three_side_by_side());
