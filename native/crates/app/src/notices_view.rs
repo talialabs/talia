@@ -2,7 +2,7 @@
 //! more peek under it, and all of them are spread out while the pointer is over them. The state is
 //! in `app/notices.rs`.
 
-use rune::{Edge, El, Icon, LoopSpec, ScrollSpec, Transition, Tx, col, el, icon, row, text};
+use rune::{Edge, El, Icon, ScrollSpec, Transition, Tx, col, el, icon, row, text};
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
 use crate::app::notices::{Kind, Notice};
@@ -90,28 +90,25 @@ fn sign(look: &Look, kind: Kind) -> (&'static Icon, rune::Color) {
 fn card(look: &Look, id: u64, notice: &Notice, copied: bool, whole: bool) -> El {
     let card = col()
         .key(format!("notice-{id}"))
-        .w_full()
         .radius(12.0)
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .hit()
         .transition(Transition::move_edge(Edge::Trailing));
+    // One that peeks has no width of its own: the pins that hold it make it narrower.
     if !whole {
         return card.a11y_hidden();
     }
+    let card = card.w_full();
     let role = if notice.kind == Kind::Error {
         "alert"
     } else {
         "status"
     };
     let (mark, ink) = sign(look, notice.kind);
+    // The spinner stands still, as the list's does: a turning one draws the window without end.
     let mark = icon(mark, 15.0).color(ink);
-    let mark = if notice.kind == Kind::Loading {
-        mark.looping(LoopSpec::rotation(1.0))
-    } else {
-        mark
-    };
     card.role(role)
         .label(notice.title.clone())
         .child(
