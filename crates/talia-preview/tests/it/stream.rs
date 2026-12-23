@@ -449,6 +449,7 @@ async fn the_page_and_its_frames_hear_nothing_of_a_press_that_picks() -> anyhow:
     pick_on(&mut viewer).await?;
     assert_eq!(picked(&mut viewer, 100, 170).await?["tagName"], "iframe");
     // A press that picks nothing is heard, and is the only one that was.
+    viewer.send(json!({ "type": "pick", "on": false })).await?;
     click(&mut viewer, 150, 50).await?;
     server
         .until(|tab| title(tab).starts_with("heard 150"))

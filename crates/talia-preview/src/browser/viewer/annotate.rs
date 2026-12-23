@@ -250,10 +250,14 @@ fn pick_call(context: i64, op: &str, arg: &Value, by_value: bool) -> Value {
     json!({ "contextId": context, "expression": expression, "returnByValue": by_value })
 }
 
+/// A field of the page's answer: text, or nothing.
+fn words(value: &Value, most: usize) -> Option<&str> {
+    value.as_str().map(|one| text::cut(one, most))
+}
+
 /// The component and source of what the page's own world answered: these fields, each of its
 /// type and cut, whatever else the page put there.
 fn react_fields(answer: &Value) -> serde_json::Map<String, Value> {
-    let words = |value: &Value, most: usize| value.as_str().map(|one| text::cut(one, most));
     let source = &answer["source"];
     let source = source.is_object().then(|| {
         json!({

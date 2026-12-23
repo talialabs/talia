@@ -117,7 +117,7 @@ impl Main {
             return;
         };
         let sheet = Sheet {
-            url: picked::page_url(&page.url),
+            url: browser_draw::picked::page_url(&page.url),
             title: Some(page.title.clone()).filter(|title| !title.is_empty()),
             picture: Pixels::from_rgba(width, height, rgba.clone()),
             size: (width, height),

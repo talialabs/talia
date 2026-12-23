@@ -356,9 +356,9 @@ mod tests {
 
     #[test]
     fn a_page_of_an_opened_file_keeps_no_token_and_a_huge_text_is_read_in_part() {
-        let token = "eyJ2IjoxfQ.c2lnbmF0dXJl";
+        let token = format!("eyJ-made_up.{}", "s".repeat(43));
         let url = format!("http://127.0.0.1:3773/api/assets/{token}/shots/a.html");
-        assert!(!super::page_url(&url).contains(token));
+        assert!(!super::page_url(&url).contains(&token));
         assert_eq!(
             super::page_url("http://127.0.0.1:5173/x"),
             "http://127.0.0.1:5173/x"
