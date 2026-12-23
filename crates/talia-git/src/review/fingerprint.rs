@@ -796,7 +796,8 @@ impl GitDriver {
                 }
                 Entry::File(pending, _) => {
                     let Some(content) = content else { continue };
-                    let index = if !consulted.contains(&file.path) {
+                    // Sorted above, and one entry for each of many files.
+                    let index = if consulted.binary_search(&file.path).is_err() {
                         Some(IndexEntry::default())
                     } else if probe_eol {
                         probed

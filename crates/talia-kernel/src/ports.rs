@@ -3116,9 +3116,14 @@ pub struct ModelQuestion {
 /// commit messages and change request texts. `talia-launch`.
 #[async_trait]
 pub trait SourceControlModel: Send + Sync {
-    /// The object the model answered with. The error is upstream's
-    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    /// The object the model answered with, which fits the question's schema.
+    /// The error is upstream's `TextGenerationError.detail`. Dropping the
+    /// future stops the model.
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+
+    /// Whether Claude is the writer chosen for the project (`isClaudeWriter`):
+    /// only its question takes the repository's `CLAUDE.md` along.
+    fn claude_writes(&self, project_id: Option<&str>) -> bool;
 }
 
 /// Upstream's `textGeneration.generateTranscriptionPostProcessing`, with the

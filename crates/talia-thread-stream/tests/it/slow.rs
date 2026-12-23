@@ -10,8 +10,9 @@ use talia_app::{RpcError, RpcRequest, RpcSink, SinkClosed, Streaming as _};
 use talia_kernel::testing::env;
 use talia_kernel::{EventSink as _, Write};
 use talia_log::Log;
-use talia_model::Event;
-use talia_thread_stream::ThreadStream;
+use talia_model::{Event, ThreadId};
+use talia_thread_stream::shared::{SharedOptions, SharedThreads};
+use talia_thread_stream::{CommandOutputHub, ThreadStream};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::support::database;
@@ -103,5 +104,35 @@ async fn large_tool_outputs_count_as_they_are_sent() -> anyhow::Result<()> {
         acknowledge.send(()).expect("the stream waits");
     }
     running.abort();
+    Ok(())
+}
+
+/// The guest of a link has the same limits as the owner: its events are taken
+/// as they come, also while it is not asking for the next ones.
+#[tokio::test]
+async fn a_slow_guest_counts_large_tool_outputs_as_they_are_sent() -> anyhow::Result<()> {
+    let fixture: Value = talia_json::from_str(include_str!("../fixtures/syn_long_turn.json"))?;
+    let (_directory, store) = database(&fixture["rows"]).await?;
+    let log = Arc::new(Log::new(store.clone(), env()));
+    let hub = Arc::new(CommandOutputHub::default());
+    let guests = SharedThreads::new(Arc::new(store), log.clone(), hub);
+    let thread = ThreadId::try_from(THREAD.to_owned())?;
+    let mut live = guests.open(&thread, SharedOptions::default()).await?.live;
+
+    store_one(&log, command(0, 100)?).await?;
+    let first = live.next().await?.expect("an event");
+    assert_eq!(live.encode(first)?.len(), 1);
+    // The guest takes long: over 8 MiB of them are stored meanwhile.
+    for number in 1..=6 {
+        store_one(&log, command(number, 3 * 1024 * 1024)?).await?;
+    }
+    let mut ids = BTreeSet::new();
+    while ids.len() < 6 {
+        let events = live.next().await?.expect("the stream goes on");
+        for item in live.encode(events)? {
+            let id = item["event"]["payload"]["id"].as_str().expect("an id");
+            ids.insert(id.to_owned());
+        }
+    }
     Ok(())
 }

@@ -16,7 +16,7 @@ use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, scene_timed, settle};
 
 /// What was sent with each request of this method, the oldest first.
-fn asked(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
     let calls = actions(runtime).iter().filter_map(|action| match action {
         Action::Call { call, .. } if call.method == method => Some(call.payload.clone()),
         _ => None,
@@ -30,7 +30,7 @@ fn last(runtime: &Runtime<App>) -> Value {
 }
 
 /// Answers the newest request of this method.
-fn heard(runtime: &mut Runtime<App>, method: &str, value: Value) {
+pub(crate) fn heard(runtime: &mut Runtime<App>, method: &str, value: Value) {
     let main = runtime.state.main_mut().expect("the main screen");
     issues_scenes::answer(main, method, Ok(value));
     settle(runtime);
@@ -41,18 +41,18 @@ fn answer(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
     runtime.click(key);
     settle(runtime);
 }
 
-fn says(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let mut names = runtime.elements().into_iter();
     names.any(|one| one.accessible_name.is_some_and(|name| name.contains(words)))
 }
 
-fn row(number: u64) -> String {
+pub(crate) fn row(number: u64) -> String {
     format!("pull:github.com:Harbour/Lighthouse#{number}")
 }
 
