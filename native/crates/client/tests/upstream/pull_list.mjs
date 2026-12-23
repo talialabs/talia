@@ -1,6 +1,6 @@
 // Writes expected/pull_list.json: what the redesigned web app's own code makes of made-up pull
 // requests: the search field's qualifiers, a change in the filters menu, the shown groups, and
-// the stacks folded in them.
+// the stacks folded in them and those that the links of the threads keep.
 // Needs `. scripts/upstream-env.sh`, then `node pull_list.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -34,6 +34,7 @@ const pick = (path, names) => {
 const WEBDIR = "apps/web/src/components/pullRequest";
 const logic = [
   "const msg = (text) => text;",
+  "const mSource = (text) => text;",
   "const pullRequestSurfaceId = (entry) => entry.url;",
   "const pullRequestListEntryId = (entry) => entry.url;",
   pick("packages/shared/src/path.ts", ["foldSearchText"]),
@@ -71,6 +72,9 @@ const logic = [
   ]),
   pick(`${WEBDIR}/pullRequestListGroups.logic.ts`, ["pullRequestGroups"]),
   pick(`${WEBDIR}/PullRequestStackGroup.tsx`, ["layerRank", "CHAIN_LIMIT", "chainLinks"]),
+  pick("packages/client-runtime/src/pullRequestStack.ts", ["savedPullRequestStack"]),
+  pick(`${WEBDIR}/pullRequestStackSnapshot.ts`, ["pullRequestStackView"]),
+  "export { savedPullRequestStack, pullRequestStackView };",
   "export { pullRequestGroups, sortPullRequestGroups };",
   "export { clusterPullRequestStacks, layerRank, chainLinks };",
 ].join("\n");
@@ -101,6 +105,8 @@ const {
   clusterPullRequestStacks,
   layerRank,
   chainLinks,
+  savedPullRequestStack,
+  pullRequestStackView,
 } = await import(join(folder, "logic.ts"));
 const query = await import(join(folder, "query.ts"));
 rmSync(folder, { recursive: true });
@@ -349,9 +355,81 @@ const stacks = STACKED.map((rows) => ({
   }),
 }));
 
+// Links of threads, and the stack they keep of a pull request.
+const link = (number, layers, more = {}) => ({
+  host: "github.com", repository: "Harbour/Lighthouse", number,
+  url: `https://github.com/Harbour/Lighthouse/pull/${number}`, source: "agent",
+  linkedAt: "2026-12-01T08:00:00.000Z", snapshot: null,
+  stack: layers === null ? null : {
+    kind: "native", id: "s7", number: 7, url: "https://github.com/Harbour/Lighthouse/stacks/7",
+    base: "main",
+    layers: layers.map((one) => ({ number: one, headBranch: `work/${one}`, state: "open" })),
+  },
+  ...more,
+});
+const told = (title, syncedAt, isDraft = false) =>
+  ({ snapshot: { title, state: "open", isDraft, headBranch: "h", baseBranch: "main", syncedAt } });
+const LINKS = [
+  [],
+  [link(42, null)],
+  [link(42, [42, 43, 45])],
+  [link(42, [42, 43, 45], told("Horn", "2026-12-02T08:00:00.000Z")),
+    link(43, null, { ...told("Tones", "2026-12-01T09:00:00.000Z", true) })],
+  // A newer link without a stack takes it away, from its own pull request only.
+  [link(42, [42, 43], told("Horn", "2026-12-02T08:00:00.000Z")),
+    link(42, null, told("Horn!", "2026-12-03T08:00:00.000Z"))],
+  // A newer neighbour knows of one more layer.
+  [link(43, [42, 43], told("Tones", "2026-12-02T08:00:00.000Z")),
+    link(42, [42, 43, 45], told("Horn", "2026-12-04T08:00:00.000Z"))],
+  [link(42, [42, 43], { source: "stack-dismissed" })],
+  [link(42, [42, 43]), link(42, null, { source: "stack-dismissed", linkedAt: "2026-12-05T08:00:00.000Z" })],
+  // Two of the same moment, and one whose stack is without itself.
+  [link(42, [42, 43]), link(43, [43, 42])],
+  [link(42, [43, 45])],
+  [link(42, [42, 43], { host: "GitHub.com", repository: "harbour/lighthouse", ...told("", null) })],
+];
+const saved = LINKS.flatMap((links) =>
+  [
+    ["github.com", "Harbour/Lighthouse", 42], ["github.com", "Harbour/Lighthouse", 43],
+    ["github.com", "Harbour/Lighthouse", 45], ["github.com", "harbour/LIGHTHOUSE", 42],
+    ["code.example", "Harbour/Lighthouse", 42], ["github.com", "Harbour/Weather", 42],
+  ].map(([host, repository, number]) => {
+    const found = savedPullRequestStack(links, { projectId: "p1", host, repository, number });
+    return {
+      links, host, repository, number,
+      found: found && {
+        number: found.number,
+        base: found.base,
+        layers: found.layers.map((one) =>
+          [one.number, one.title || one.headBranch, one.isDraft ?? false, one.headBranch, one.state]),
+      },
+    };
+  }),
+);
+// The host's answer (by its number; "none": it has not answered) beside the kept stack.
+const views = ["none", null, 1].flatMap((answered) =>
+  [false, true].flatMap((failed) =>
+    [false, true].flatMap((loading) =>
+      [null, 2].map((kept) => {
+        const stack = (number) => (number === null ? null : { number });
+        const view = pullRequestStackView(
+          {
+            data: answered === "none" ? null : stack(answered),
+            isSuccess: answered !== "none" && !failed,
+            isPending: loading,
+            error: failed ? "no answer" : null,
+          },
+          stack(kept),
+        );
+        return { answered, failed, loading, saved: kept, view: [view.data?.number ?? null, view.notice] };
+      }),
+    ),
+  ),
+);
+
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("expected/pull_list.json", import.meta.url),
-  `${JSON.stringify({ rows: ROWS, providers: PROVIDERS, viewers: VIEWERS, parses, changes, lists, stacks })}\n`,
+  `${JSON.stringify({ rows: ROWS, providers: PROVIDERS, viewers: VIEWERS, parses, changes, lists, stacks, saved, views })}\n`,
 );
-console.log(parses.length, changes.length, lists.length, stacks.length);
+console.log(parses.length, changes.length, lists.length, stacks.length, saved.length, views.length);

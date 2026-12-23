@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::scenes::Scene;
 use crate::{issues_scenes, pull_review_scenes};
@@ -43,6 +44,21 @@ pub fn link(main: &mut Main) {
         .collect();
     let said = json!({ "threads": threads });
     issues_scenes::answer(main, "pullRequests.linkedThreads", Ok(said));
+}
+
+/// Two servers side by side, each with this one in a tab of its thread.
+pub fn on_two_servers(app: &mut App) {
+    let tools = |app: &mut App| crate::scenes::tools(app, false);
+    crate::beside_scenes::both(app, tools, |main| {
+        main.open_surface(Surface::PullRequest {
+            project: Some("p1".into()),
+            host: Some("github.com".into()),
+            repository: "Harbour/Lighthouse".into(),
+            number: 44,
+        });
+        crate::scenes::answer_pull(main, &detail(), &pull_review_scenes::talk_activity());
+        link(main);
+    });
 }
 
 fn open(app: &mut App, dark: bool) {
