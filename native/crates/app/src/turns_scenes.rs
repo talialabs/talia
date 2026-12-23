@@ -242,7 +242,6 @@ pub(crate) fn limited(app: &mut App, dark: bool) {
     show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
     let Some(main) = app.main_mut() else { return };
     row(main, |row| {
-        row.status = "failed".into();
         row.error = Some(said.into());
         row.limited = Some(Arc::new(Limited {
             run: "r1".into(),

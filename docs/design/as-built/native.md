@@ -3429,3 +3429,13 @@ changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titl
 read again on the next connection. Sent before the folder of a project of several was read, the new
 worktrees name no base and the server decides, as in the web app (`planComposerTurn`,
 `worktreeLaunchWithoutBaseRef`).
+
+## A usage limit is said once
+
+While a thread stands at a usage limit the strip over the field is the one place that says so, as in
+the web app: the run's limit error, Claude's pause notice and the provider's own words of the limit
+are left out of the thread (`client/src/thread/limit.rs`, compared with upstream's own
+`deriveUsageLimitNoticeRows` in `tests/upstream/limit_rows.mjs`), and there is no "Run failed"
+strip. The rows are back once another run executes, and putting the limit's strip away brings none of
+them back. Where the strip is narrow its buttons take a second line. Missing: the web app's folded
+turn says "Limited at" (and "Failed after") where this app says "Worked for".
