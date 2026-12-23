@@ -44,11 +44,11 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                 .pt(12.0)
                 // With an action's form open it is taller than a low window.
                 .scroll(crate::issues_view::scrolls())
-                .child(card(look, main, app.now)),
+                .child(card(look, app, main, app.now)),
         )
 }
 
-fn card(look: &Look, main: &Main, now: Millis) -> El {
+fn card(look: &Look, app: &App, main: &Main, now: Millis) -> El {
     let dark = look.kit.dark;
     let soft = |y, blur, alpha: f32| Shadow {
         y,
@@ -67,7 +67,7 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
         })
         .border(1.0, look.text.alpha(0.03))
         .box_shadow(soft(2.0, 8.0, 0.055))
-        .children(blocks(look, main, now, |rows| {
+        .children(blocks(look, app, main, now, |rows| {
             rows.padding(2.0)
                 .radius(10.0)
                 .fill(look.raised)
@@ -83,7 +83,7 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
 
 /// The blocks that are on the card, in the chosen order. Rows that stand together share one
 /// raised box, which `tray` draws.
-fn blocks(look: &Look, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec<El> {
+fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec<El> {
     let thread = main.thread_row();
     let checkout = if thread.is_some_and(|thread| thread.worktree) {
         "Worktree"
@@ -195,7 +195,7 @@ fn blocks(look: &Look, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec
                 "scripts" => actions::rows(look, main),
                 // What follows is not a row of the tray.
                 block => {
-                    let drawn = standing(look, main, now, block);
+                    let drawn = standing(look, app, main, now, block);
                     if !drawn.is_empty() {
                         flush(&mut parts, &mut rows);
                         parts.extend(workflows.take());
@@ -226,7 +226,7 @@ fn blocks(look: &Look, main: &Main, now: Millis, tray: impl Fn(El) -> El) -> Vec
 }
 
 /// What a block that is not a row of the tray draws.
-fn standing(look: &Look, main: &Main, now: Millis, block: &str) -> Vec<El> {
+fn standing(look: &Look, app: &App, main: &Main, now: Millis, block: &str) -> Vec<El> {
     let mut drawn = Vec::new();
     match block {
         "usage" if main.card_shows("usage") => {
@@ -241,7 +241,7 @@ fn standing(look: &Look, main: &Main, now: Millis, block: &str) -> Vec<El> {
         }
         "relationships" => {
             if main.card_shows("lineage") {
-                drawn.extend(crate::forks_view::lineage(look, main, now));
+                drawn.extend(crate::forks_view::lineage(look, app, main, now));
             }
             if main.card_shows("sideChats") {
                 drawn.extend(crate::forks_view::side_chats(look, main));
@@ -435,7 +435,7 @@ pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 
         .fill(look.panel)
         .box_shadow(look.raised_shadow)
         .scroll(crate::issues_view::scrolls())
-        .child(card(look, main, app.now));
+        .child(card(look, app, main, app.now));
     [behind, shown]
 }
 
@@ -450,9 +450,10 @@ pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
         .center()
         .expanded(shown)
         .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
+        .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.toggle_card();
+                main.move_panels(tx);
             }
         })
         .child(icon(&icons::FILTER, 14.0).color(look.muted))

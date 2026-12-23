@@ -458,3 +458,46 @@ fn an_archived_subagent_is_listed_and_opens_its_thread() {
     let beside = Surface::Side("thread:subagent:buoy".into());
     assert_eq!(main_of(&runtime).surface(), Some(&beside));
 }
+
+#[test]
+fn relatives_on_linked_machines_are_listed_and_each_opens_where_it_can() {
+    let mut runtime = scene("lineage-remote");
+    let label = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let one = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        one.expect(key).label.clone().expect("a label")
+    };
+    let parent = label(&runtime, "lineage-parent");
+    assert_eq!(parent, "Plan the survey on Reef");
+    // The paired machine's title for the thread it runs is the row's.
+    let paired = "agent-open:remote:env-reef:reef-thread";
+    assert!(label(&runtime, paired).starts_with("Sound the reef"));
+    let other = "agent-open:remote:env-tide:tide-thread";
+    let found = runtime.find("lineage-parent").expect("the parent");
+    assert!(found.1 < runtime.find(paired).expect("a child").1);
+
+    runtime.click("lineage-parent");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("reef-plan"));
+
+    // One on a machine that is not paired is read in a tab beside the thread.
+    let mut runtime = scene("lineage-remote");
+    runtime.click("lineage-previous");
+    settle(&mut runtime);
+    runtime.click(other);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    assert!(matches!(
+        main_of(&runtime).surface(),
+        Some(Surface::Linked { .. })
+    ));
+}
+
+#[test]
+fn a_parent_on_a_machine_that_is_not_paired_is_named_and_not_opened() {
+    let mut runtime = scene("lineage-remote-away");
+    runtime.click("lineage-parent");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    assert_eq!(main_of(&runtime).notice, None);
+}

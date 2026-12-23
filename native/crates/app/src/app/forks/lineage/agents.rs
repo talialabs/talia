@@ -10,7 +10,7 @@ use talia_native_client::forks::lineage::Kin;
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread::agent::{self, Record, Remote, State as Doing};
 use talia_native_client::thread::agent_model::{self, Place};
-use talia_native_client::thread::panel::{self, Line, Target};
+use talia_native_client::thread::panel::{self, Elsewhere, Line, Target};
 use talia_native_client::time::{Millis, millis};
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, commands, commits};
@@ -113,11 +113,11 @@ fn finished(status: &str) -> bool {
 
 impl Main {
     /// Every subagent of the open thread, the newest first.
-    fn lineage_rows(&self) -> Vec<Agent> {
+    fn lineage_rows(&self, elsewhere: &dyn Fn(&Remote) -> Option<Elsewhere>) -> Vec<Agent> {
         let Some(thread) = self.thread() else {
             return Vec::new();
         };
-        let lines = self.subagent_lines();
+        let lines = self.subagent_lines_with(elsewhere);
         let own =
             |line: &&Line| line.depth == 0 && (line.thread.is_some() || line.remote.is_some());
         let mut rows: Vec<Agent> = (lines.iter().filter(own))
@@ -397,11 +397,16 @@ impl Main {
     /// The row whose hover card is up.
     #[must_use]
     pub fn lineage_row(&self, key: &str) -> Option<Agent> {
-        self.lineage_rows().into_iter().find(|one| one.key == key)
+        self.lineage_rows(&|_| None)
+            .into_iter()
+            .find(|one| one.key == key)
     }
 
     /// The card's subagents.
-    pub(super) fn lineage_agents(&self) -> Agents {
+    pub(super) fn lineage_agents(
+        &self,
+        elsewhere: &dyn Fn(&Remote) -> Option<Elsewhere>,
+    ) -> Agents {
         let Some(thread) = self.thread() else {
             return Agents::default();
         };
@@ -411,7 +416,7 @@ impl Main {
             more.map_or(FIRST, |(_, shown)| *shown).min(rows.len())
         };
         let (active, previous): (Vec<Agent>, Vec<Agent>) =
-            self.lineage_rows().into_iter().partition(|one| one.active);
+            (self.lineage_rows(elsewhere).into_iter()).partition(|one| one.active);
         let preparing = (thread.subagents.iter())
             .filter(|record| {
                 record.child_thread_id.is_none()
@@ -452,7 +457,7 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        let agents = self.lineage_agents();
+        let agents = self.lineage_agents(&|_| None);
         let group = if previous {
             agents.previous
         } else {
@@ -500,7 +505,7 @@ impl Main {
         if self.details_hidden || !self.card_shows("lineage") {
             return None;
         }
-        let counts = self.lineage_rows();
+        let counts = self.lineage_rows(&|_| None);
         let counts = counts.iter().any(|one| one.active && one.times.is_some());
         counts.then(|| now - now % 1_000 + 1_000)
     }

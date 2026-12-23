@@ -26,7 +26,7 @@ fn hex(text: &str) -> Color {
 }
 
 /// The soft round picture of one appearance of a theme, `size` wide.
-fn spots(colors: &Colors, mode: Mode, size: f32) -> El {
+pub(crate) fn spots(colors: &Colors, mode: Mode, size: f32) -> El {
     let spec = theme_preview::spec(mode);
     // The web app draws the spots a little larger than the circle, which cuts them off.
     let placed = |center: [f32; 2]| {

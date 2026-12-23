@@ -28,7 +28,13 @@ impl Main {
 
     /// Writes `prompt` and the chips of `records` into the message of the thread on the screen,
     /// and says `added`.
-    fn write_for_thread(&mut self, thread: &str, prompt: &str, records: Vec<Record>, added: &str) {
+    pub(super) fn write_for_thread(
+        &mut self,
+        thread: &str,
+        prompt: &str,
+        records: Vec<Record>,
+        added: &str,
+    ) {
         let added = added.to_owned();
         self.in_message_of(thread, |main| {
             let mut words = main.own_draft_words();
@@ -50,7 +56,7 @@ impl Main {
     }
 
     /// A new thread in the project, and its id.
-    fn asked_thread(&mut self, project: &str) -> Option<String> {
+    pub(super) fn asked_thread(&mut self, project: &str) -> Option<String> {
         self.new_thread_in(project);
         let draft = self.new_draft().filter(|one| one.row.project_id == project);
         let id = draft.map(|draft| draft.row.id.clone());

@@ -503,7 +503,7 @@ impl App {
 
     /// The user who moved a thread makes it theirs where it landed, when this app has its own
     /// connection there (`peerLinks.ts`, `start`); else the thread offers that itself. A failure
-    /// says nothing, as there. True when something was sent.
+    /// says nothing, as there, but for a session that may not. True when something was sent.
     pub(super) fn relay_adoptions(&mut self) -> bool {
         let mut arrived = Vec::new();
         for server in self.all_servers() {
@@ -514,7 +514,11 @@ impl App {
         let mut sent = false;
         for (environment, thread) in arrived {
             if let Some(there) = self.server_mut(&environment) {
-                there.call(handoff::adopt(&thread), |_, _| {});
+                there.call(handoff::adopt(&thread), |main, answer| {
+                    if let Err(refusal) = answer {
+                        main.say_denied("Could not make it a normal thread", &refusal);
+                    }
+                });
                 sent = true;
             }
         }

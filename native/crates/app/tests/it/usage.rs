@@ -84,38 +84,6 @@ fn figures_periods_and_tables_follow_the_choices() {
 }
 
 #[test]
-fn new_prices_refused_to_a_read_only_login_are_said() {
-    let mut runtime = scene("usage");
-    runtime.click("usage-refresh");
-    settle(&mut runtime);
-    let number = actions(&runtime).iter().find_map(|action| match action {
-        Action::Call { number, call } if call.method == RATES => Some(*number),
-        _ => None,
-    });
-    let reads = asked(&runtime, SUMMARY);
-    heard(
-        &mut runtime,
-        Event::Answered {
-            number: number.expect("new prices are asked for"),
-            answer: Err(Refusal {
-                tag: "EnvironmentAuthorizationError".to_owned(),
-                text: "The authenticated token is missing required scope: diagnostics:read."
-                    .to_owned(),
-            }),
-        },
-    );
-    settle(&mut runtime);
-    let said = runtime
-        .elements()
-        .into_iter()
-        .filter_map(|one| one.accessible_name)
-        .find(|name| name.starts_with("Could not refresh prices"));
-    assert!(said.is_some_and(|one| one.contains("diagnostics:read")));
-    // The period is read all the same.
-    assert_eq!(asked(&runtime, SUMMARY), reads + 1);
-}
-
-#[test]
 fn a_models_row_opens_its_details_until_escape() {
     let mut runtime = scene("usage");
     runtime.click("usage-model-row-claude-claude-opus-5-5");
@@ -791,4 +759,35 @@ fn a_login_removed_from_the_settings_first_is_not_written_anew() {
         .map(|(agent, _)| agent)
         .collect();
     assert_eq!(agents, ["claudeAgent", "codex"]);
+}
+
+#[test]
+fn a_refresh_the_session_may_not_ask_for_says_why() {
+    let why = "The authenticated token is missing required scope: diagnostics:read.";
+    let said = |tag: &str| {
+        let mut runtime = scene("usage");
+        runtime.click("usage-refresh");
+        settle(&mut runtime);
+        let number = actions(&runtime).iter().find_map(|action| match action {
+            Action::Call { number, call } if call.method == RATES => Some(*number),
+            _ => None,
+        });
+        let number = number.expect("the prices were asked for");
+        let answer = Err(Refusal {
+            tag: tag.to_owned(),
+            text: why.to_owned(),
+        });
+        heard(&mut runtime, Event::Answered { number, answer });
+        // The figures are counted all the same.
+        assert!(asked(&runtime, SUMMARY) > 1);
+        main_of(&runtime).notices_said()
+    };
+    let refused = said("EnvironmentAuthorizationError");
+    let [(_, title, text)] = refused.as_slice() else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(title, "Model prices were not refreshed");
+    assert_eq!(text.as_deref(), Some(why));
+    // A price list that cannot be read for another reason says nothing, as the web app.
+    assert_eq!(said("NotReached"), []);
 }

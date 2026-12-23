@@ -2,8 +2,8 @@
 //! with its own field (`SideThreadPane`), which also shows a subagent.
 
 use rune::{
-    ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, ScrollSpec, Shadow,
-    Tx, col, el, icon, memo, row, text,
+    ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, PointerPress,
+    ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -13,7 +13,9 @@ use talia_native_client::timeline::Row;
 use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
 use crate::app::{App, Main, handoff_request};
+use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::opened::opened_in_pane;
 use crate::rows::{self, Shown};
 use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
 
@@ -196,7 +198,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     let read = if let Some(problem) = chat.problem().filter(|_| !chat.loaded()) {
         hint(look, problem)
     } else {
-        conversation(main, dark, chat, thread, words.log)
+        conversation(main, look, dark, chat, thread, words.log)
     };
     let above = match words.above {
         Above::Side => Some(
@@ -280,6 +282,8 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
         .pt(8.0)
         .gap(6.0)
         .items_center();
+    // It has the keyboard, so that a second press of the key that asked says no.
+    let keep = opened_in_pane(keep.press_on_return(), "keep-side");
     Some(line.child(asked).child(keep).child(delete))
 }
 
@@ -364,7 +368,14 @@ fn hint(look: &Look, words: &str) -> El {
         .child(text(words).font(SMALL).color(look.muted).wrap())
 }
 
-fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str) -> El {
+fn conversation(
+    main: &Main,
+    look: &Look,
+    dark: bool,
+    chat: &Chat,
+    thread: &str,
+    label: &str,
+) -> El {
     let (of_key, of_row, of_height) = (thread.to_owned(), thread.to_owned(), thread.to_owned());
     let (pane, revision) = (main.pane(), main.side_revision());
     let rows = col()
@@ -384,15 +395,18 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                 let row = chat.and_then(|chat| chat.rows.get(index));
                 row.map_or("", Row::key).into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let row = |main: &Main| side_row(app, main, &of_row, index, revision, dark);
                 app.drawn_pane(pane, row).unwrap_or_else(el)
-            },
+            }),
         )
         .virtual_rows_version(
-            revision
-                .wrapping_mul(1_000_003)
-                .wrapping_add(main.viewer_version()),
+            look.versioned(broadcast_view::of_main(
+                main,
+                revision
+                    .wrapping_mul(1_000_003)
+                    .wrapping_add(main.viewer_version()),
+            )),
         )
         .virtual_row_estimates(move |app: &App, index| {
             let chat = app.main_with(pane)?.side_chat(&of_height)?;
@@ -473,10 +487,13 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         now,
         drawn,
         talia_native_client::time::hour12(),
+        broadcast_view::on(app),
+        app.look(dark).stamp,
     );
     // It is built when it is scrolled to, so the walk over the pane misses it.
     memo(line.key(), deps, || {
-        pane_view::own(main.pane(), rows::view(line, &shown))
+        let row = pane_view::own(main.pane(), rows::view(line, &shown));
+        broadcast_view::shown(app, row)
     })
 }
 
@@ -499,7 +516,10 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         // A quoted answer is a chip in the field, as in the thread's.
         .pill_icon(crate::composer::pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
-        .pill_copy_text(|link| Some(link.to_owned()))
+        .pill_copy_text(crate::app::quotes::copy_of)
+        .on_pill_press(|app: &mut App, link, _: PointerPress, _: &mut Tx| {
+            app.main_mut().is_some_and(|main| main.open_mention(link))
+        })
         .on_edit(move |app: &mut App| app.field_of(pane, |main| main.side_field(&edited)))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             composer::paste(app, event, &pasted)
@@ -519,8 +539,10 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 if crate::writing_view::picture_of(main, content, &secret) {
                     return true;
                 }
-                let linked = { main.side_field(&secret) }
-                    .and_then(|field| crate::writing_view::with_links(content, field));
+                let linked = crate::app::quotes::foreign(content.text()).or_else(|| {
+                    { main.side_field(&secret) }
+                        .and_then(|field| crate::writing_view::with_links(content, field))
+                });
                 match linked {
                     Some(text) => {
                         main.paste_side_linked(&secret, &text);

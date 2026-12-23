@@ -4,11 +4,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use talia_native_client::forks::Origins;
-use talia_native_client::forks::lineage::{Kin, Sessions, Transfer};
+use talia_native_client::forks::lineage::{Delegator, Kin, Sessions, Transfer};
+use talia_native_client::shell::{ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, RunStatus, Status};
 
 use crate::app::App;
-use crate::scenes::{answer, item, show, thread_of, user};
+use crate::app::right::Surface;
+use crate::scenes::{NOW, answer, item, show, thread_of, user};
+use crate::subagent_scenes;
 
 /// A thread that goes on from another: what it has from there, the line that says so, and a turn of
 /// its own.
@@ -77,6 +80,40 @@ fn related(app: &mut App, dark: bool, parent: &str) {
             status: status.to_owned(),
             ..Kin::default()
         };
+    }
+    view.shell = Arc::new(shell);
+    main.show_at_once(view);
+}
+
+/// A thread that the agent of "Reef", which is paired, delegated, and that has sent work on to
+/// "Reef" and to "Tide", which is not. `parent` is the machine that delegated it.
+pub(crate) fn lineage_remote(app: &mut App, dark: bool, parent: &str, label: &str) {
+    subagent_scenes::linked(app, dark);
+    if let Some(far) = app.scripted_aside("env-reef") {
+        let row = ThreadRow::sample(
+            "reef-plan",
+            "Plan the survey",
+            "Reef charts",
+            ThreadState::Idle,
+            NOW - 600_000,
+        );
+        Arc::make_mut(&mut far.view.shell)
+            .threads
+            .push(Arc::new(row));
+    }
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.close_surface(&Surface::Subagents.id());
+    let mut view = main.view.clone();
+    let mut shell = (*view.shell).clone();
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).kin.delegator = Some(Delegator {
+            environment_id: parent.to_owned(),
+            thread_id: "reef-plan".to_owned(),
+            title: "Plan the survey".to_owned(),
+            label: Some(label.to_owned()),
+        });
     }
     view.shell = Arc::new(shell);
     main.show_at_once(view);

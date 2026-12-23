@@ -1,0 +1,166 @@
+[
+ {
+  "words": "See :codex-file-citation{path=\"src/tide.rs\" line_range_start=\"12\" line_range_end=\"20\"}.",
+  "shown": "See [tide.rs](<src/tide.rs#L12>)."
+ },
+ {
+  "words": ":codex-file-citation{path=\"/home/keeper/log.txt\"}",
+  "shown": "[log.txt](</home/keeper/log.txt>)"
+ },
+ {
+  "words": ":codex-file-citation{path='notes/two words.md'}",
+  "shown": "[two words.md](<notes/two words.md>)"
+ },
+ {
+  "words": ":codex-file-citation{path=src/lamp.rs}",
+  "shown": "[lamp.rs](<src/lamp.rs>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"C:\\\\boats\\\\list.txt\" line_range_start=\"3\"}",
+  "shown": "[list.txt](<C:%5C%5Cboats%5C%5Clist.txt#L3>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"file:///tmp/a%20b.txt\"}",
+  "shown": "[a b.txt](<file:///tmp/a%20b.txt>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"sandbox:/mnt/data/out.csv\"}",
+  "shown": "[out.csv](<sandbox:/mnt/data/out.csv>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"docs/100%#1?.md\"}",
+  "shown": "[100%#1?.md](<docs/100%25%231%3F.md>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"a:b/c.rs\"}",
+  "shown": "[c.rs](<./a:b/c.rs>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"Makefile\"}",
+  "shown": "[Makefile](<Makefile>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"/etc/hosts\"}",
+  "shown": "[hosts](</etc/hosts>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"src/[id]/a_b*.ts\"}",
+  "shown": "[a\\_b\\*.ts](<./src/[id]/a_b*.ts>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"a&amp;b.txt\"}",
+  "shown": "[a\\&b.txt](<a%26b.txt>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"x.rs\" line_range_start=\"0\"}",
+  "shown": "[x.rs](<x.rs>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"x.rs\" line_range_start=\"one\"}",
+  "shown": "[x.rs](<x.rs>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"https://example.invalid/a\"}",
+  "shown": "[a](<https://example.invalid/a>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"//box/share/file.txt\"}",
+  "shown": "[file.txt](<%5C%5Cbox%5Cshare%5Cfile.txt>)"
+ },
+ {
+  "words": ":codex-file-citation{line_range_start=\"2\"}",
+  "shown": ":codex-file-citation{line_range_start=\"2\"}"
+ },
+ {
+  "words": ":codex-file-citation{path=\"  \"}",
+  "shown": ":codex-file-citation{path=\"  \"}"
+ },
+ {
+  "words": ":codex-file-citation[named]{path=\"src/a.rs\"}",
+  "shown": "[a.rs](<src/a.rs>)"
+ },
+ {
+  "words": ":codex-file-citation and words",
+  "shown": ":codex-file-citation and words"
+ },
+ {
+  "words": ":codex-file-citations{path=\"a\"}",
+  "shown": ":codex-file-citations{path=\"a\"}"
+ },
+ {
+  "words": "::codex-file-citation{path=\"a\"}",
+  "shown": "[a](<./a>)"
+ },
+ {
+  "words": "\\:codex-file-citation{path=\"a.rs\"}",
+  "shown": "\\:codex-file-citation{path=\"a.rs\"}"
+ },
+ {
+  "words": "`:codex-file-citation{path=\"a.rs\"}`",
+  "shown": "`:codex-file-citation{path=\"a.rs\"}`"
+ },
+ {
+  "words": "```\n:codex-file-citation{path=\"a.rs\"}\n```",
+  "shown": "```\n:codex-file-citation{path=\"a.rs\"}\n```"
+ },
+ {
+  "words": "    :codex-file-citation{path=\"a.rs\"}",
+  "shown": "    :codex-file-citation{path=\"a.rs\"}"
+ },
+ {
+  "words": "[in :codex-file-citation{path=\"a.rs\"}](https://example.invalid)",
+  "shown": "[in :codex-file-citation{path=\"a.rs\"}](https://example.invalid)"
+ },
+ {
+  "words": "- :codex-file-citation{path=\"a.rs\"}\n> :codex-file-citation{path=\"b.rs\"}",
+  "shown": "- [a.rs](<a.rs>)\n> [b.rs](<b.rs>)"
+ },
+ {
+  "words": "| file |\n|---|\n| :codex-file-citation{path=\"a|b.rs\"} |",
+  "shown": "| file |\n|---|\n| :codex-file-citation{path=\"a|b.rs\"} |"
+ },
+ {
+  "words": ":codex-file-citation{path=\"a.rs\"}:codex-file-citation{path=\"b.rs\"}",
+  "shown": "[a.rs](<a.rs>)[b.rs](<b.rs>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"a.rs\"\nline_range_start=\"4\"}",
+  "shown": "[a.rs](<a.rs#L4>)"
+ },
+ {
+  "words": ":codex-file-citation{path=\"a.rs\"",
+  "shown": ":codex-file-citation{path=\"a.rs\""
+ },
+ {
+  "words": "Then :codex-followup[Run the tests]{prompt=\"Run all the tests\"}",
+  "shown": "Then Run the tests"
+ },
+ {
+  "words": ":codex-followup[**Bold** one]{prompt=\"p\"}",
+  "shown": "**Bold** one"
+ },
+ {
+  "words": ":codex-followup[]{prompt=\"p\"}",
+  "shown": ":codex-followup[]{prompt=\"p\"}"
+ },
+ {
+  "words": ":codex-followup[No prompt]",
+  "shown": ":codex-followup[No prompt]"
+ },
+ {
+  "words": ":codex-followup[Blank]{prompt=\" \"}",
+  "shown": ":codex-followup[Blank]{prompt=\" \"}"
+ },
+ {
+  "words": ":codex-followup[a [nested] one]{prompt=\"p\"}",
+  "shown": "a [nested] one"
+ },
+ {
+  "words": ":codex-followup[see :codex-file-citation{path=\"a.rs\"}]{prompt=\"p\"}",
+  "shown": "see [a.rs](<a.rs>)"
+ },
+ {
+  "words": "::artifact-template{skill_name=\"x\"}",
+  "shown": "::artifact-template{skill_name=\"x\"}"
+ }
+]

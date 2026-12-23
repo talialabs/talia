@@ -158,11 +158,15 @@ pub struct Check {
     pub status: String,
     pub description: Option<String>,
     pub url: Option<String>,
+    #[serde(rename = "startedAt")]
+    pub started_at: Option<String>,
+    #[serde(rename = "completedAt")]
+    pub completed_at: Option<String>,
 }
 
 impl Check {
     /// A run of a workflow that waits to be let run.
-    fn waits_for_approval(&self) -> bool {
+    pub(crate) fn waits_for_approval(&self) -> bool {
         self.status == "action-required"
             && self.url.as_deref().is_some_and(|url| {
                 url.split_once("/actions/runs/").is_some_and(|(_, rest)| {
@@ -214,6 +218,8 @@ pub struct Abilities {
     /// What the host lets be rewritten.
     pub edit: Option<EditAbilities>,
     pub edit_change_request: Option<bool>,
+    /// The person may switch whether maintainers may push to the branch.
+    pub maintainer_edits: Option<bool>,
     /// What a markdown field completes: logins after `@`, and after which other signs.
     pub mentions: Option<bool>,
     #[serde(deserialize_with = "lenient::rows")]
@@ -233,6 +239,8 @@ pub struct ReviewerAbilities {
 pub struct EditAbilities {
     pub change_request: bool,
     pub comment: bool,
+    #[serde(deserialize_with = "lenient::or_default")]
+    pub maintainer_edits: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -311,10 +319,16 @@ pub struct Detail {
     pub workflow_approvals_required: Option<u64>,
     /// Who is signed in on the host.
     pub viewer: Option<String>,
+    /// `private`, where the host has private requests and names it.
+    pub visibility: Option<String>,
+    /// Whether maintainers may push to the branch of this request.
+    pub maintainer_can_modify: Option<bool>,
     #[serde(deserialize_with = "lenient::rows")]
     pub labels: Vec<crate::issues::Label>,
     #[serde(deserialize_with = "lenient::rows")]
     pub reviewers: Vec<Actor>,
+    /// `approved`, `review-required`, where the host has rules that decide it.
+    pub review_decision: Option<String>,
 }
 
 impl Detail {

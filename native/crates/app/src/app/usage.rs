@@ -9,7 +9,6 @@ use talia_native_client::usage::{self, Ask, Provider, Usage, Window};
 use talia_native_client::{Call, settings};
 
 use super::Main;
-use super::notices::Notice;
 use super::pages::Page;
 
 /// A first scan of years of transcripts takes its time.
@@ -549,13 +548,9 @@ impl Main {
         self.usage.rates_pending = true;
         let call = Call::read(usage::RATES, json!({}));
         self.call(call, move |main, answer| {
-            // A price list that cannot be read is no reason not to count. That this session may
-            // not ask for one is said: the button would seem to have done it.
-            if let Err(refusal) = answer
-                && refusal.tag == "EnvironmentAuthorizationError"
-            {
-                let title = "Could not refresh prices";
-                main.notify(Notice::error(title).text(refusal.text));
+            // A price list that cannot be read is no reason not to count.
+            if let Err(refusal) = &answer {
+                main.say_denied("Model prices were not refreshed", refusal);
             }
             main.usage.rates_round = main.usage.asked + 1;
             main.load_usage(now);

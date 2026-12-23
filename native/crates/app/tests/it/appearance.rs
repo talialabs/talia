@@ -1,16 +1,16 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
 use rune::text::FontSmoothing;
-use rune::{Key, KeyEvent, Mods, Runtime, hex};
+use rune::{Env, Key, KeyEvent, Mods, Runtime, hex};
 use rune_kit::syntax::Syntax;
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native_client::appearance::{
-    CONTRAST, Face, Width, black_chrome, chat_width, contrast, size,
+    CONTRAST, Face, Style, Width, black_chrome, chat_width, contrast, size, style,
 };
 use talia_native_client::layout_prefs::SHARED_WIDTH;
-use talia_native_client::preferences::effort_bars;
+use talia_native_client::preferences::{HIDE_WINDOW_CONTROLS, effort_bars};
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
 use talia_native_client::themes::open_vsx::Extension;
 use talia_native_client::themes::{self, Mode, color};
@@ -19,7 +19,8 @@ use crate::threads::wait_out_a_double_click;
 use crate::window::main_of;
 use crate::workflows::calls;
 use crate::{scene, scene_with, settle};
-use talia_native::{SIZE, scenes};
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::Store;
 
 /// The page with files of its own: the appearance and the word wrap are kept in the folder that
 /// all other scenes share.
@@ -151,6 +152,37 @@ fn the_shared_panel_width_is_turned_on_listed_and_reset() {
     assert!(listed.iter().any(|(name, _)| *name == "Shared panel width"));
     click(&mut runtime, "reset-shared-panel-width");
     assert!(!main_of(&runtime).device().on(SHARED_WIDTH));
+}
+
+#[test]
+fn the_window_buttons_leave_with_a_collapsed_sidebar() {
+    let (_home, mut runtime) = alone();
+    let button = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let found = elements
+            .iter()
+            .find(|one| one.path.ends_with("/show-sidebar"));
+        found.expect("the rail").rect[1]
+    };
+    click(&mut runtime, "close-settings");
+    runtime.update(|app, _| app.main_mut().expect("main").sidebar_hidden = true);
+    settle(&mut runtime);
+    let below = button(&runtime);
+    assert!(!main_of(&runtime).window_controls_hidden());
+    // Its row is only on a Mac; what it does is the same wherever it is turned on.
+    runtime.update(|app, _| app.set_look(HIDE_WINDOW_CONTROLS, true.into()));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).window_controls_hidden());
+    assert!(button(&runtime) < below, "nothing to stand below");
+    let listed = runtime.state.restore_lines(main_of(&runtime));
+    assert!(
+        listed
+            .iter()
+            .any(|(name, _)| *name == "Hide window controls")
+    );
+    // With the sidebar open the buttons are there.
+    runtime.update(|app, _| app.main_mut().expect("main").sidebar_hidden = false);
+    assert!(!main_of(&runtime).window_controls_hidden());
 }
 
 #[test]
@@ -545,6 +577,102 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
 }
 
 #[test]
+fn every_choice_of_this_device_that_is_turned_over_is_named_and_put_back() {
+    let (_home, mut runtime) = alone();
+    // The scene chose a look: put it as it starts, and the server's model with it.
+    runtime.state.set_appearance(Appearance::System);
+    let mut settings = main_of(&runtime).server_config().settings().clone();
+    settings["textGenerationModelSelection"] = text_generation_default();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.configured(&json!({"type": "settingsUpdated", "payload": {"settings": settings}}));
+    settle(&mut runtime);
+    assert!(runtime.state.restore_lines(main_of(&runtime)).is_empty());
+    let turned = [
+        ("usageLimitsShowUsed", json!(true)),
+        ("timestampFormat", json!("24-hour")),
+        ("sidebarProjectGroupingMode", json!("separate")),
+        ("sidebarProjectSortOrder", json!("manual")),
+        ("proactivePanelsEnabled", json!(true)),
+        ("resizeImageAttachments", json!(false)),
+        ("toolCallVisibility", json!("zen")),
+        ("openThreadsAtLastUserMessage", json!(true)),
+        ("screenReaderAnnouncements", json!("everything")),
+        ("screenReaderWindowTitle", json!(true)),
+        ("confirmThreadArchive", json!(true)),
+        // Put back with the others, and not named, as in the web app.
+        ("browserDefaultZoomFactor", json!(1.25)),
+    ];
+    let main = runtime.state.main_mut().expect("the main screen");
+    let starts: Vec<_> = { turned.iter() }
+        .map(|(key, _)| main.device().value(key))
+        .collect();
+    for ((key, value), start) in turned.iter().zip(&starts) {
+        assert_ne!(start, value, "{key} is not turned over");
+        main.keep_preference(key, value.clone());
+    }
+    settle(&mut runtime);
+
+    click(&mut runtime, "restore-defaults");
+    let said = format!("{:?}", runtime.elements());
+    let listed = "This will reset: Show usage consumed, Time format, Project Grouping, Project \
+        order, Open subagents, pull requests, and changes panels proactively, Resize image \
+        attachments, Tool calls in chat, Open threads at your last message, Screen reader \
+        announcements, Screen reader window title, Archive confirmation.";
+    assert!(said.contains(listed), "{said}");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("restore-confirm");
+    settle(&mut runtime);
+
+    let left = runtime.state.restore_lines(main_of(&runtime));
+    assert!(left.is_empty(), "{left:?}");
+    for ((key, _), start) in turned.iter().zip(&starts) {
+        assert_eq!(&main_of(&runtime).device().value(key), start, "{key}");
+    }
+}
+
+#[test]
+fn the_row_thread_details_counts_the_card_and_has_the_cards_menu() {
+    let (_home, mut runtime) = alone();
+    let said = |runtime: &Runtime<App>, words: &str| {
+        let elements = runtime.elements();
+        let mut names = elements
+            .iter()
+            .filter_map(|one| one.accessible_name.clone());
+        names.any(|name| name.contains(words))
+    };
+    click(&mut runtime, "thread-details-menu-trigger");
+    assert!(said(&runtime, "Thread details: 13 of 16 on"));
+    assert!(runtime.find("reset-thread-details").is_none());
+
+    // The menu stays for the next choice.
+    runtime.click("card-item-environment");
+    settle(&mut runtime);
+    runtime.click("card-item-gitActions");
+    runtime.click("card-item-tasks");
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).card_shows("environment"));
+    assert!(said(&runtime, "Thread details: 14 of 16 on"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("card-item-environment").is_none());
+    let lines = runtime.state.restore_lines(main_of(&runtime));
+    assert!(lines.iter().any(|(label, _)| *label == "Thread details"));
+
+    click(&mut runtime, "reset-thread-details");
+    assert!(said(&runtime, "Thread details: 13 of 16 on"));
+    assert!(main_of(&runtime).card_is_first());
+
+    // The way back that the menu has closes it, as on the card.
+    click(&mut runtime, "thread-details-menu-trigger");
+    runtime.click("card-item-usage");
+    settle(&mut runtime);
+    // The last of the menu, which is longer than the room it has.
+    take(&mut runtime, Key::End);
+    assert!(runtime.find("card-items-reset").is_none());
+    assert!(main_of(&runtime).card_is_first());
+}
+
+#[test]
 fn black_chrome_is_the_light_appearance_with_a_dark_window() {
     let (_home, mut runtime) = alone();
     runtime.state.set_appearance(Appearance::Light);
@@ -623,6 +751,33 @@ fn font_smoothing_is_a_switch_on_a_mac_only() {
 }
 
 #[test]
+fn a_style_is_chosen_by_its_picture_and_restored_with_the_rest() {
+    let (_home, mut runtime) = alone();
+    let standard = runtime.state.look(false).raised;
+    click(&mut runtime, "style-flat");
+    assert_eq!(style(main_of(&runtime).device()), Style::Flat);
+    assert_ne!(runtime.state.look(false).raised, standard);
+    click(&mut runtime, "restore-defaults");
+    let said = format!("{:?}", runtime.elements());
+    let listed = said
+        .split("This will reset: ")
+        .nth(1)
+        .expect("the question");
+    assert!(
+        listed
+            .split('.')
+            .next()
+            .expect("its list")
+            .contains("Style")
+    );
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("restore-confirm");
+    settle(&mut runtime);
+    assert_eq!(style(main_of(&runtime).device()), Style::Standard);
+    assert_eq!(runtime.state.look(false).raised, standard);
+}
+
+#[test]
 fn a_circle_of_a_theme_chooses_it_for_one_appearance() {
     let mut runtime = scene("appearance");
     click(&mut runtime, "theme-half-grove-dark");
@@ -671,6 +826,141 @@ fn a_pasted_theme_shows_its_colours_before_it_is_added() {
     write(&mut runtime, "theme-pasted", file);
     assert!(runtime.find("theme-staged").is_some());
     assert!(themes::installed(main_of(&runtime).device()).is_empty());
+}
+
+/// A theme of the package "Reef", as a file the web app exports names it.
+fn reef(app: &mut App, name: &str, appearance: &str, canvas: &str) {
+    app.add_theme();
+    app.theme_paste_field().replace_text(format!(
+        r##"{{"version":1,"name":"{name}","appearance":"{appearance}",
+            "colors":{{"canvas":"{canvas}"}},"collection":{{"id":"reef","label":"Reef"}}}}"##
+    ));
+    app.import_pasted_theme();
+    app.close_add_theme();
+}
+
+#[test]
+fn a_packages_themes_share_a_card_with_a_fan_of_variants() {
+    let mut runtime = scene("appearance");
+    reef(&mut runtime.state, "Reef Day", "light", "#f0f8ff");
+    reef(&mut runtime.state, "Reef Night", "dark", "#001020");
+    reef(&mut runtime.state, "Reef Dusk", "dark", "#201030");
+    settle(&mut runtime);
+    assert!(runtime.find("theme-card-reef-day").is_none());
+    assert!(runtime.find("theme-fan-reef-dusk-dark").is_none());
+
+    click(&mut runtime, "theme-card-collection-reef");
+    assert_eq!(worn(&runtime, Mode::Light), "reef-day");
+    assert_eq!(worn(&runtime, Mode::Dark), "reef-night");
+
+    // Over the dark circle the package's dark themes fan out, and one of them is taken.
+    let elements = runtime.elements();
+    let root = elements
+        .iter()
+        .find(|one| one.path.ends_with("theme-fan-root-reef-dark"))
+        .expect("the dark circle");
+    let [x, y, w, h] = root.rect;
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-night-dark").is_some());
+    runtime.click("theme-fan-reef-dusk-dark");
+    settle(&mut runtime);
+    assert_eq!(worn(&runtime, Mode::Dark), "reef-dusk");
+    assert_eq!(worn(&runtime, Mode::Light), "reef-day");
+    // The pointer leaves the circles and the fan is gone.
+    runtime.pointer_move(400.0, 300.0);
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-dusk-dark").is_none());
+
+    // The keyboard opens it too, goes into it, and Escape brings it back to the circle.
+    let circle = "Choose dark variant, 2 options, currently Dusk";
+    runtime.focus_by_role("button", circle);
+    settle(&mut runtime);
+    runtime.focus_by_role("button", "Use Night for dark mode");
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-night-dark").is_none());
+    let elements = runtime.elements();
+    let focused = elements.iter().find(|one| one.focused).expect("a focus");
+    assert!(
+        focused.path.ends_with("theme-fan-root-reef-dark"),
+        "{}",
+        focused.path
+    );
+    // And it closes when the keyboard leaves the package's circles.
+    runtime.focus_by_role("button", "Use light variant, currently Day");
+    settle(&mut runtime);
+    runtime.focus_by_role("button", circle);
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-night-dark").is_some());
+    runtime.focus_by_role("button", "Duplicate Reef Dusk");
+    settle(&mut runtime);
+    assert!(runtime.find("theme-fan-reef-night-dark").is_none());
+
+    click(&mut runtime, "theme-remove-collection-reef");
+    click(&mut runtime, "theme-leaving-reef-dusk");
+    click(&mut runtime, "theme-leaving-remove");
+    let left: Vec<String> = (themes::installed(main_of(&runtime).device()).iter())
+        .map(|one| one.id.clone())
+        .collect();
+    assert_eq!(left, ["reef-day", "reef-night"]);
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+}
+
+#[test]
+fn a_wide_html_preview_reaches_past_the_messages_and_goes_back() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "html-page", SIZE, || scenes::NOW);
+    settle(&mut runtime);
+    let page = width(&runtime, "page-light");
+    let messages = width(&runtime, "composer");
+    runtime.state.set_look("htmlPreviewWidth", json!("full"));
+    settle(&mut runtime);
+    let wide = width(&runtime, "page-light");
+    // With the details' column beside it there is not much more room than that.
+    assert!(wide > page + 40.0, "{wide} {page}");
+    // The messages and the field stay as wide as they were.
+    assert!((width(&runtime, "composer") - messages).abs() < 1.0);
+    runtime.state.set_look("htmlPreviewWidth", json!("chat"));
+    settle(&mut runtime);
+    assert!((width(&runtime, "page-light") - page).abs() < 1.0);
+}
+
+#[test]
+fn panels_open_and_close_in_the_chosen_time_and_at_once_at_zero() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "html-page", SIZE, || scenes::NOW);
+    settle(&mut runtime);
+    let open = width(&runtime, "/sidebar");
+    // One frame after the press, the sidebar is as wide as it will be, or on its way there.
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.click(key);
+        runtime.update(|_, _| ());
+        runtime.frame(crate::FRAME);
+        let first = width(runtime, "/sidebar");
+        settle(runtime);
+        (first, width(runtime, "/sidebar"))
+    };
+
+    runtime.state.set_look("panelAnimationDurationMs", json!(0));
+    let (first, rest) = press(&mut runtime, "hide-sidebar");
+    assert!(rest < open && (first - rest).abs() < 0.5, "{first} {rest}");
+
+    runtime
+        .state
+        .set_look("panelAnimationDurationMs", json!(400));
+    let (first, rest) = press(&mut runtime, "show-sidebar");
+    assert!(
+        (rest - open).abs() < 0.5 && first < rest - 1.0,
+        "{first} {rest}"
+    );
+
+    runtime.set_system_reduced_motion(true);
+    let (first, rest) = press(&mut runtime, "hide-sidebar");
+    assert!(rest < open && (first - rest).abs() < 0.5, "{first} {rest}");
 }
 
 #[test]
@@ -740,4 +1030,110 @@ fn code_has_the_colours_the_theme_brings_and_the_apps_own_without_it() {
     runtime.state.choose_theme("");
     assert_eq!(of(&runtime, false, Syntax::Keyword), is("#b12251"));
     assert_eq!(of(&runtime, true, Syntax::Function), is("#9d6afb"));
+}
+
+#[test]
+fn the_library_is_read_once_for_each_change_of_it() {
+    let (_home, mut runtime) = alone();
+    let add = |runtime: &mut Runtime<App>, name: &str| {
+        let theme = format!(
+            r##"{{"version":1,"name":"{name}","appearance":"dark","colors":{{"canvas":"#001020"}}}}"##
+        );
+        click(runtime, "theme-bring");
+        write(runtime, "theme-pasted", &theme);
+        click(runtime, "theme-add");
+    };
+    for name in ["Harbour", "Lantern", "Quay"] {
+        add(&mut runtime, name);
+    }
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 3);
+    let read = themes::reads();
+    assert!(read > 0);
+
+    // Every card asks which themes are worn, and the search which are installed.
+    click(&mut runtime, "theme-bring");
+    runtime.state.open_theme_search();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let found = vec![Extension::made_up("keeper", "Harbour Night", "", 12.0)];
+    main.show_theme_results("harbour", found);
+    settle(&mut runtime);
+    assert!(runtime.find("theme-install-keeper.harbour-night").is_some());
+    let elements = runtime.elements();
+    let source = { elements.iter() }
+        .find(|one| one.key.as_deref() == Some("theme-source-keeper.harbour-night"));
+    assert_eq!(
+        source.expect("a source").help.as_deref(),
+        Some("Opens github.com")
+    );
+    click(&mut runtime, "theme-search-back");
+    click(&mut runtime, "theme-cancel");
+    assert_eq!(themes::reads(), read);
+
+    add(&mut runtime, "Skiff");
+    assert_eq!(themes::reads(), read + 1);
+}
+
+/// A window on the thread of `appearance-thread`, with `choose` made before anything was drawn.
+fn thread_window(choose: impl FnOnce(&mut App)) -> (tempfile::TempDir, Runtime<App>) {
+    let home = tempfile::tempdir().expect("a folder");
+    let host = host_with(Store::new(home.path().to_path_buf()), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "appearance-thread")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    choose(&mut runtime.state);
+    settle(&mut runtime);
+    (home, runtime)
+}
+
+/// Where everything painted over the thread's rows is, and its colours.
+fn painted_thread(runtime: &Runtime<App>) -> Vec<String> {
+    let rows = { runtime.elements().into_iter() }
+        .find(|one| one.role == "log")
+        .expect("the thread");
+    let [x, y, wide, high] = rows.rect;
+    let within =
+        |[left, top, ..]: [f32; 4]| left >= x && left < x + wide && top >= y && top < y + high;
+    let mut painted: Vec<String> = { runtime.instances().iter() }
+        .filter(|one| within(one.rect))
+        .map(|one| format!("{:?} {:?} {:?}", one.rect, one.fill, one.border))
+        .collect();
+    painted.sort();
+    painted
+}
+
+/// A choice of this device, by what it is called.
+type Choice = (&'static str, fn(&mut App));
+
+/// What is drawn keeps no colour of what was chosen before: a thread that is on screen when the
+/// colours change looks as it does in a window that had them from its start.
+#[test]
+fn a_change_of_colours_reaches_a_thread_that_is_already_drawn() {
+    let theme = |app: &mut App| {
+        let [light, dark] = [Mode::Light, Mode::Dark].map(themes::half);
+        app.set_looks([(light, json!("grove")), (dark, json!("grove"))]);
+    };
+    let dark = |app: &mut App| app.set_appearance(Appearance::Dark);
+    let choices: [Choice; 2] = [("a theme", theme), ("dark", dark)];
+    let mut wrong = Vec::new();
+    for (name, choose) in choices {
+        let (_home, mut runtime) = thread_window(|_| ());
+        let before = painted_thread(&runtime);
+        runtime.update(|app, _| choose(app));
+        settle(&mut runtime);
+        let after = painted_thread(&runtime);
+        let (_fresh_home, fresh) = thread_window(choose);
+        let fresh = painted_thread(&fresh);
+        assert_ne!(before, fresh, "{name} changes nothing in the thread");
+        let stale = after.iter().filter(|one| !fresh.contains(one)).count();
+        if after != fresh {
+            wrong.push(format!(
+                "{name}: {stale} of {} shapes are not as in a new window of {}",
+                after.len(),
+                fresh.len()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
