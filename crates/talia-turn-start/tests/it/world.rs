@@ -200,10 +200,16 @@ impl World {
         let records = records(&scenario.records);
         let others = scenario.others.iter().map(self::records).collect();
         let now = Timestamp::parse(&scenario.now).unwrap().epoch_millis();
+        let run = records.runs.iter().find(|run| run.id == scenario.run_id);
+        let thread = run.and_then(|run| run.provider_thread_id.as_ref());
+        let mut threads = records.provider_threads.iter();
+        let thread = threads.find(|it| Some(&it.id) == thread);
+        let driver = thread.map(|thread| thread.driver.clone());
+        let driver = driver.unwrap_or_else(|| records.provider_sessions[0].driver.clone());
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
             session: records.provider_sessions[0].clone(),
-            driver: records.provider_sessions[0].driver.clone(),
+            driver,
             starts: Mutex::new(scenario.agent.start.clone()),
             records: Mutex::new(records),
             others,
