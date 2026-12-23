@@ -7,3 +7,4 @@ mod prompt;
 #[cfg(target_os = "linux")]
 mod scope;
 mod session;
+mod told;

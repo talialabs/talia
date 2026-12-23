@@ -12,8 +12,8 @@ use talia_git::{
     GitDriver, NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory,
 };
 use talia_kernel::{
-    Cause, FolderLease, KeptByUndos, MissingWorktree, ReplacedFolder, UndoAttempt, WorktreeRestore,
-    cause,
+    Cause, FolderLease, KeptByUndos, MissingWorktree, ReplacedFolder, UndoAttempt, WorktreeLocked,
+    WorktreeRestore, cause,
 };
 use talia_model::{CommandId, Thread};
 use tokio_util::sync::CancellationToken;
@@ -455,7 +455,18 @@ impl Services {
         })?;
         let repository = cwd.to_string_lossy();
         let made = self.recreate(&repository, worktree, &request, git).await;
-        made.map_err(failed)
+        let Err(error) = made else {
+            return Ok(());
+        };
+        let source = self.why_not_made(cwd, worktree, error).await;
+        if source.is::<WorktreeLocked>() {
+            return Err(RestoreError::NotSaved {
+                branch: branch.to_owned(),
+                path: path.to_string(),
+                source,
+            });
+        }
+        Err(failed(source))
     }
 }
 

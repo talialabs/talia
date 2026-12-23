@@ -12,9 +12,10 @@ outlive it, the terminals do not say what runs in them, and there are no process
 - **Data:** `~/.talia` (`--base-dir` names another folder). Log: `~/.talia/userdata/logs/talia.log`.
 - **From T3 Code:** `./talia import`, before the first start, copies your projects and threads.
   T3 Code is not changed.
-- **Update:** talia does not update itself and has no button for it. Stop it, put the newer folder
-  in this one's place, start it. A newer version keeps a copy of the database before it changes it;
-  an older talia may not open the changed one.
+- **Update:** `./talia update` fetches the newest release, checks it, installs it below
+  `~/.local/share` (it needs `python3`, of Apple's command line tools) and says how to start it. A
+  newer version keeps a copy of the database before it changes it; an older talia may not open the
+  changed one.
 - **Remove:** delete this folder and `~/.talia` (the worktrees that talia made are in it).
 
 More: https://github.com/talialabs/talia/blob/main/docs/running.md

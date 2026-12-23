@@ -23,6 +23,8 @@
 
 `tasks/`: upstream's `TaskFolders.ts` for a project with several repositories, those found in its folder and those added. A worktree there is one folder with a checkout of each repository on the same branch, and links to what belongs to none. `workspace.taskFolder`, `addTaskFolderRepository`, `layoutCommands`, `approveLayoutCommands`, `vcs.createWorktree` and `removeWorktree` of the project's folder, a launch with several repositories (and of a plain folder that has some; past eight a launch takes none by default, a scheduled run all), the rename of a thread's branch in all of them, and the kernel's `ThreadFolders`: an agent is told about and granted the worktrees, never the checkouts they were made from, and also a tracked repository that was checked out in its place in the folder later. The checkouts of one folder run four at once, a repository after the one that holds it, and the progress counts the skipped ones. `talia-projects` lists the repositories it finds on the project (`syncFolders`), without which the web app offers no worktree.
 
+**What the agent may write to besides its own folder** (`folders_of_thread`, `extra_roots`) is stricter than upstream (`forThread`, `forTaskFolder`), which resolves each folder and grants whatever that gives: an agent below full access could replace a folder with a link and be given the target in its next session. A folder reached through a link lying in the thread's folder, in its task folder or in another granted folder gives no root; it stays in the list. Judged in two passes, so that a folder that now leads to a large place (the home folder) does not count that place against folders a person linked there. A folder inside another granted one is not named: it is writable with it, and its name could become a link during the session. The folders left out as inside another are in `Workspace::nested_roots`, which only Codex gets: it protects `.git`, `.codex`, `.agents` and `.aws` at the top of each root it is named, and those of a nested repository would else be writable without asking. So Codex, as upstream, can still be given what such a name is swapped for during a session. Only the places of this thread count. Still followed: a folder that someone else who may write to its parent replaced, such as an agent of another project (in `~/mono`, say, where this one tracks `~/mono/shared`), and, unless the new link leads to a folder that contains it, a granted folder that its own agent replaced, which macOS sandboxes may allow. Others that resolve the same folders still follow such a link: checkpoints snapshot the repository it leads to (nothing is rewound there outside a task folder; in one, a checkout that leads elsewhere blocks the undo, except a link to another worktree of the same repository), a new task folder gets a worktree of it, and `pull_request_create` in a plain folder with one repository pushes from it. Discovery never lists a repository that a link leads out of the project, so only folders added by hand are concerned.
+
 `thread_repositories.rs`: the kernel's `ThreadRepositories`, for the checkpoints: the tracked repositories of a thread and the submodules below them and its own folder (`WorkspaceFolders.forThread`, `submodules`), and what a rewind has to know of its task folder. `tests/upstream/repositories.sh` records upstream's answers.
 
 `tests/upstream/tasks.sh` records upstream's service over ten scripted cases (a plain folder, a repository with others beside it, names that are taken, a failing hook, a layout command, undos); `tests/it/tasks.rs` compares answers, what is on disk and the branches. The walk has a step in both looks.
@@ -70,7 +72,7 @@ These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandErro
 
 `cleanup.rs` is the kernel's `WorktreeCleanup` for `talia-storage`: it removes one worktree if nothing in it can be lost, and looks at everything twice. What it adds to the list above: it is only for folders really inside `<home>/worktrees`, or at `<repository>/<name>-<hash>`, as the server makes them, in a folder that the settings name or named (not one that T3 Code may use too); the branch must be the thread's; no lock; no mount in it; no project, task or other thread that uses it. Without `/proc` everything stays. The server's own refresh of a new worktree's index, a second after it was made, is waited for. It deletes no branch. Unlike the removal after the question it also removes a worktree with submodules, if they have nothing of their own. `cleanup/scratch.rs` does the same for the folder of a thread without a project, `<home>/scratch/<name>`: only an empty one, or one with nothing but `node_modules`. `cleanup/task.rs` looks at the folder of a task in several repositories, and `tasks/remove.rs` removes what it finds free. `restore.rs`, `vcs.removeWorktree` and the cleanup take the folder's lease, so that a worktree is not made again while it is being removed; the cleanup of a task folder takes that of the folder and of every checkout in it. Right before each checkout goes, after git's own checks, it is looked at once more whether the rules still want the folder gone, who uses any part of it, whether a program runs anywhere in it, and which files came; one who comes between two checkouts keeps the rest. The project's remove command is asked for the same, with every checkout in full, once its turn has come. A checkout that is not in its place any more stays registered: a person who moved it with `mv` can still run `git worktree repair` (upstream prunes it). If the server ends half-way, the record still lists what a checkout that is left holds; the next cleanup finishes it, or the thread's next turn makes only what is missing.
 
-`cleanup/leftovers.rs` finishes a removal by a rule that ended half-way. Right before the folder moves, after every check, the removal is written to `storage-cleanup-leftovers.json` in the state folder (upstream's file and fields, and `mine` with more; notes without `mine` are left alone). It says which folder, which metadata (device, inode and birth, as text: `talia-json` rounds numbers as JavaScript does), `HEAD`, the index's time, and the exact name of the `<folder>.removing-<6 hex>` beside it. The note goes when the removal ends. `.git` is the last file to move there, the first to come back, and is deleted only when git has forgotten the worktree. So `.removing-*` has it only while all other files are there too or deleted, which tells the next sweep where the removal stopped:
+`cleanup/leftovers.rs` finishes a removal by a rule that ended half-way. Its record is written and synced as upstream's (`talia_settings::write_atomically`); one without a byte, which a power cut can leave, counts as no notes (upstream reports it in every sweep), and the folders set aside stay, listed as unused. Right before the folder moves, after every check, the removal is written to `storage-cleanup-leftovers.json` in the state folder (upstream's file and fields, and `mine` with more; notes without `mine` are left alone). It says which folder, which metadata (device, inode and birth, as text: `talia-json` rounds numbers as JavaScript does), `HEAD`, the index's time, and the exact name of the `<folder>.removing-<6 hex>` beside it. The note goes when the removal ends. `.git` is the last file to move there, the first to come back, and is deleted only when git has forgotten the worktree. So `.removing-*` has it only while all other files are there too or deleted, which tells the next sweep where the removal stopped:
 
 - The folder is in its place, and `.removing-*` has some of its files: they are put back, all or none, unless a program runs in either. A rename that replaces nothing (`renameat2` on Linux, `renamex_np` on macOS; a file system without it is looked at first) keeps a file that comes meanwhile. The rules then look at the worktree anew.
 - `.removing-*` has the worktree's `.git`: every file had passed the checks and was moved, so the rest is deleted, and git's metadata. Not if anybody worked there since: the metadata must be as noted, `git status` there may show nothing but deletions, no file may be newer than the folder (that finds ignored ones; without a birth time from the file system it stays), and no program, project or thread may use it. If git has made another worktree of that name by now, the files are compared with that one.
@@ -110,7 +112,7 @@ A removal that a person asked for writes no note. If the server is killed during
 | `merged` | nothing is left to move |
 | `changed` | a new checkout that gave way, with anything in it that git did not put there, or before that is known. Never deleted |
 | `checkout` | such a checkout in which nothing was written since git was asked. Deleted |
-| `modules` | the repositories of the submodules in `changed`, with their branches and stashes |
+| `modules`, `modules-2`, … | the repositories of the submodules in `changed`, with their branches and stashes. The later ones are of a checkout that got the same record of git since |
 | `record` | a link to git's record of the worktree, while our lock is on that |
 | `kept` | the rest of `folder`. Never deleted |
 | `told` | the request whose message named it, written before the message |
@@ -122,7 +124,10 @@ A removal that a person asked for writes no note. If the server is killed during
   folder that is not merged yet becomes `kept` before the next merge, so nothing of it
   moves into the worktree, where the undo could delete it. It also becomes `kept` when a
   file is left that differs and is not in `superseded`, or has a ctime that is not older
-  than that list: something that still runs in the folder wrote it after the merge. A folder in which `told` cannot be
+  than that list: something that still runs in the folder wrote it after the merge. Below a
+  listed folder that goes for each folder on the way too, since what is moved in keeps its
+  own times. When a merge that was cut off goes on, its list keeps the time of the first
+  one, and a path that the first one lacks gives `unsure`. A folder in which `told` cannot be
   written is not named while it still has a `folder`.
 - A folder that cannot be read, on either side, is left out by itself; the rest arrives.
   A folder with a `.git` on both sides (a clone in `vendor/`) is one unit and stays whole.
@@ -131,12 +136,33 @@ A removal that a person asked for writes no note. If the server is killed during
   what only the record has is saved, since the next prune deletes it: `modules` moves into
   the aside (copied if the repository is on another disk, without sockets and pipes), and if
   no branch is checked out the commit gets the ref `refs/talia/undo/<random>`. Nothing
-  removes that ref: delete it with the folder (`git update-ref -d`). After a kill in
+  removes that ref: delete it with the folder (`git update-ref -d`). A ref of another commit
+  and a `modules` with something else in it are never replaced: the next ones are called
+  `<random>-2` and `modules-2`, and so on. Only if `modules` has all that is still in git's
+  record is it a copy that was cut off, and then only the rest of the source is removed. After a kill in
   between, the next undo or start of a turn in that worktree, of any thread, does all this
   before it prunes, and fails with the reason if it cannot.
 - Until that is done the record has git's `locked` file, so that no prune drops it, not
-  even one for another thread's worktree or by a person. The file says that talia made it;
-  one that a person made stays, and then git makes no worktree there until they unlock it.
+  even one for another thread's worktree or by a person. The file says that talia made it,
+  and for which aside: only that aside removes it, or saves from a record it does not lead
+  to. One without that part, of an earlier version, belongs to the only aside with a
+  `record`, else to none. One that a person made stays, and then git makes no worktree
+  there until they unlock it. Our lock never goes by itself when its aside is not found: a
+  disk that is away, a folder that was moved and one that was deleted look the same. Git
+  refuses the worktree then, and the message of the turn or undo says what happened, what
+  to keep first and how to unlock it (`WorktreeLocked`).
+- The record counts as the aside's if it names the worktree (also through a folder that is a
+  link since), names `changed` (`git worktree repair`), or has the aside's lock, but not if
+  another aside's lock is on it. Not told apart: a clone put exactly where the repository
+  was, with a record of the same name for the same worktree and no lock. If `changed`
+  was moved out, commits and `modules` are saved all the same. If it cannot be read, that is
+  an error. If something at the worktree's path has a `.git` that does not say which record
+  it uses (a folder, or not readable), nothing is saved and nothing is unlocked: lock,
+  `record` and `changed/.git` stay for the next look.
+- If the repository was moved, `record` leads nowhere. The record of the same name in the
+  project's repository is taken if it has this aside's lock; a clone's has not. If there is
+  none, `record` stays until the repository it belongs to is back, and nothing waits for it.
+  An aside of a version before the lock has no `record`, and is not followed.
 - Not saved: what else only the record names, which is the reflog, what was staged and then
   changed again, and the autostash and state of a rebase. The objects stay in the
   repository until git's gc removes them, by default after two weeks: `git fsck
@@ -154,5 +180,13 @@ A removal that a person asked for writes no note. If the server is killed during
   the next one goes on with it, so an undo leaves one `changed`, not five with a
   `node_modules` each. If git made the checkout only in part (a hook failed), the
   attempts after it give the same error without trying again; a new undo does try.
+- Known limit: a program that still runs in the old folder after the merge, such as an editor
+  or a dev server, writes into `folder`. Its edit of a file that the checkout has too is
+  noticed only by the times of the file, and `folder` is then kept. It is not noticed, and is
+  deleted with `folder`, if the clock was set back since the merge, or if the program writes
+  through a memory-mapped file, whose times the system can update later.
+- Known limit: with a git older than 2.31, a project folder that is a link into a subfolder of
+  its repository cannot have its worktree made again while a folder with `changed` that an undo
+  set aside is beside it. Nothing is lost, and a newer git solves it.
 - Not covered: folders that become unreadable or change while they are compared, and a
   clock that was set back between a merge and what is written after it.

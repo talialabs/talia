@@ -60,7 +60,9 @@ fn to_maintenance(runtime: &mut Runtime<App>) {
             settle(runtime);
             return;
         }
-        runtime.wheel(100.0, 500.0, -60.0);
+        // Over the list, wherever the sheet stands in the window.
+        let (x, _) = runtime.find("nav-maintenance").expect("the page's entry");
+        runtime.wheel(x, 500.0, -60.0);
         settle(runtime);
     }
     panic!("Maintenance is not in the list of pages");

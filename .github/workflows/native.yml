@@ -34,28 +34,62 @@ env:
   CARGO_BUILD_JOBS: 4
 
 jobs:
-  check:
+  # In three parts at once: on one machine the tests alone had grown to 23 minutes. Part 0 has the lint and everything
+  # but the app's own tests; parts 1 and 2 each take every second one of those.
+  parts:
     # A later try is for the Mac only.
     if: ${{ !inputs.attempt || inputs.attempt == '1' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
       # Saved on main only: 1.2 and 0.7 GB for each branch pushed the server's caches out of the 10 GB.
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: check
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part == 0 }}
           workspaces: |
             native
             .
-      - run: cargo fmt --all --check
+      - if: matrix.part == 0
+        run: cargo fmt --all --check
         working-directory: native
-      - run: cargo clippy --all-targets --locked -- -D warnings
+      - if: matrix.part == 0
+        run: cargo clippy --all-targets --locked -- -D warnings
         working-directory: native
       - name: The server that the tests run against
         run: cargo build -p talia-server --bins --locked
-      - run: cargo test --locked --no-fail-fast
+      - name: All tests but the app's own
+        if: matrix.part == 0
+        run: |
+          failed=0
+          cargo test --locked --no-fail-fast --workspace --exclude talia-native || failed=1
+          cargo test --locked --no-fail-fast -p talia-native --lib --bins || failed=1
+          exit $failed
         working-directory: native
+      - name: Every second test of the app
+        if: matrix.part != 0
+        run: |
+          cargo test --locked -p talia-native --test it --no-run
+          cargo test --locked -p talia-native --test it -- --list --format terse | sed -n 's/: test$//p' > "$RUNNER_TEMP/all"
+          awk -v part=${{ matrix.part }} 'NR % 2 == part % 2' "$RUNNER_TEMP/all" > "$RUNNER_TEMP/mine"
+          echo "$(wc -l < "$RUNNER_TEMP/mine") of $(wc -l < "$RUNNER_TEMP/all") tests"
+          test "$(wc -l < "$RUNNER_TEMP/mine")" -gt 100
+          mapfile -t names < "$RUNNER_TEMP/mine"
+          cargo test --locked --no-fail-fast -p talia-native --test it -- --exact "${names[@]}"
+        working-directory: native
+
+  # One name for the three, which tools wait for.
+  check:
+    needs: parts
+    if: ${{ always() && (!inputs.attempt || inputs.attempt == '1') }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.parts.result }}" = success
 
   mac:
     # Empty after a push.

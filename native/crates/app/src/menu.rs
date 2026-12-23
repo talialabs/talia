@@ -12,9 +12,12 @@ use crate::app::settings::Page;
 use crate::{keys, right_panel, terminal_view};
 
 /// The entries, for [`rune::App::menu_item`], with the keys that `rules` give their commands.
-/// Without a server there is nothing for them to do, and they are off.
+/// Without a server there is nothing for them to do, and they are off. `released`: this build has a
+/// release version, so it can look for a newer one.
 #[must_use]
-pub fn items(paired: bool, rules: &[Rule]) -> Vec<MenuItem<App>> {
+pub fn items(paired: bool, released: bool, rules: &[Rule]) -> Vec<MenuItem<App>> {
+    // No key does this, so it is not one of `item`'s.
+    let updates = released.then(|| MenuItem::new("Check for Updates…", check_updates));
     let mac = cfg!(target_os = "macos");
     // An entry keeps the key it had while that still does the same.
     let keys = |command, usual| menu_keys(rules, command, usual, mac);
@@ -44,9 +47,18 @@ pub fn items(paired: bool, rules: &[Rule]) -> Vec<MenuItem<App>> {
         own("Zoom Out", "mod+-", zoom_out),
         own("Toggle Full Screen", "ctrl+mod+f", full_screen),
     ];
-    { items.map(|item| item.enabled(paired)).into_iter() }
+    { updates.into_iter().chain(items) }
+        .map(|item| item.enabled(paired))
         .chain(window)
         .collect()
+}
+
+/// The About page says what the look found.
+fn check_updates(app: &mut App, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::About);
+        app.check_releases();
+    }
 }
 
 fn actual_size(app: &mut App, _: &mut Tx) {

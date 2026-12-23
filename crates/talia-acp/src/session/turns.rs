@@ -10,7 +10,7 @@ use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_contracts::OrchestrationV2ProviderThreadStatus as ProviderThreadStatus;
 use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_model::*;
-use talia_provider::failure::{FailureInput, UserFacing, provider_failure};
+use talia_provider::failure::{FailureInput, provider_failure};
 use talia_provider::{
     AdapterError, AdapterEvent, AppContext, AwaitTasks, Disposition, EnsureThread, ForkThread,
     InterruptTurn, RequestResponse, ResumeThread, RollbackThread, RuntimePolicy, SessionFeatures,
@@ -346,14 +346,10 @@ impl State {
 impl Shared {
     fn failure(&self, error: &AcpError) -> ProviderFailure {
         let class = Some(FailureClass::ProviderError);
-        let text = self.adapter.flavor.failure(error).map(UserFacing);
         let code = self.adapter.flavor.failure_code(error);
-        let cause: &(dyn std::error::Error + 'static) = match &text {
-            Some(text) => text,
-            None => error,
-        };
+        let cause = self.cause(error.clone());
         provider_failure(FailureInput {
-            cause: Some(cause),
+            cause: Some(&*cause),
             class,
             code: code.map(|(code, _)| code),
             retryable: code.map(|(_, retryable)| retryable),
