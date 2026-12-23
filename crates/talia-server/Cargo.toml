@@ -134,6 +134,8 @@ url.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+p256.workspace = true
+sha2.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
