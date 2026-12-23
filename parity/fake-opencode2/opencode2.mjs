@@ -462,6 +462,8 @@ async function turn(sessionID, inboxID, words, reply, reached) {
     const id = `call_parity${messages}`;
     step("session.tool.input.started", { id, name });
     step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    // Apart: a server writes two changes of a row that come at once as one or two.
+    await delay(150);
     step("session.tool.called", { id, input, executed: false });
     // What it runs must not overtake the call.
     await delay(150);

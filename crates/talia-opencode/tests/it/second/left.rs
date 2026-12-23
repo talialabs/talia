@@ -366,3 +366,15 @@ async fn a_thread_is_forgotten_only_when_it_rests() {
     let turn = start_turn(&second.thread, 2, "two");
     second.runtime.start_turn(turn).await.unwrap_err();
 }
+
+#[tokio::test]
+async fn a_run_that_begins_is_told_the_state_the_session_is_in() {
+    let mut second = Second::open().await;
+    let state = |second: &Second| second.runtime.shown_session().status;
+    let before = state(&second);
+    running(&mut second).await;
+    assert_ne!(state(&second), before);
+    second.over().await;
+    second.ended().await;
+    assert_eq!(state(&second), before);
+}

@@ -2282,6 +2282,11 @@ impl SessionRuntime for Session {
         &self.shared.opened
     }
 
+    /// As it is now: a run that begins stores what this says.
+    fn shown_session(&self) -> ProviderSession {
+        self.shared.lock().session.clone()
+    }
+
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             compact: true,
