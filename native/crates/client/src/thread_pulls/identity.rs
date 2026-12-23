@@ -21,7 +21,7 @@ pub struct Identity {
     pub owner: Option<String>,
     pub name: Option<String>,
     /// A fork's parent, which names the group it is shown in (`repositoryGroupingKeyOf`).
-    pub origin: Option<Grouping>,
+    pub origin: Option<Box<Grouping>>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

@@ -14,13 +14,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{TextEdit, Tx, WakeKey};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::outside::link::{NewThread, Prompt, choice, host_of};
 #[cfg(unix)]
 use talia_native_client::outside::socket::{self, Claim, Primary};
-use talia_native_client::outside::link::{NewThread, Prompt, choice, host_of};
 use talia_native_client::outside::{self, Arguments, Link, Request, Target, ThreadLink};
 use talia_native_client::starts;
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, Store};
+use talia_native_client::{Call, Refusal, Store};
 
 use super::notices::Notice;
 use super::right::Surface;
@@ -34,6 +34,8 @@ const MOST: usize = 8;
 /// How long after a link filled the pairing screen Connect takes no press: one that was under way
 /// is not a press on what the link wrote.
 const READING: Millis = 500;
+/// What a question says after another link arrived.
+const LEFT_OUT: &str = " Another link arrived: answer this, then open that one again.";
 /// How much of an address a question shows.
 const SHOWN: usize = 300;
 const NOT_HERE: &str = "The app does not find the data of the server shown on this computer, \
@@ -299,7 +301,7 @@ impl App {
             Opening::File(path) => main.open_in_browser(Page::File(path)),
             Opening::Thread(link, prompt) => main.open_linked(&link, prompt),
             Opening::New(new) => main.open_new(new),
-            Opening::Web(address) => main.ask_page(address),
+            Opening::Web(address) => main.ask_web_page(address),
         }
     }
 }
@@ -421,19 +423,21 @@ impl Main {
 
     /// Asks before a link does something. One question stands at a time, so that no other takes
     /// the place of its button.
-    fn ask(
+    fn ask_first(
         &mut self,
         title: impl Into<String>,
         words: String,
         yes: &str,
         then: impl FnOnce(&mut Main, &mut Tx) + 'static,
     ) {
-        let standing = self.outside.question.is_some_and(|id| {
-            { self.notices.stack.entries().iter() }.any(|entry| entry.id == id)
-        });
-        if standing {
-            let why = "Answer the question about the first link, then open this one again.";
-            self.notify(Notice::info("Another link waits for your answer").text(why));
+        // The one that stands comes to the front again and says that the other was not taken.
+        let standing = self.outside.question.take();
+        if let Some(mut asked) = standing.and_then(|id| self.notices.stack.remove(id)) {
+            let said = asked.text.get_or_insert_default();
+            if !said.ends_with(LEFT_OUT) {
+                said.push_str(LEFT_OUT);
+            }
+            self.outside.question = Some(self.notify(asked));
             return;
         }
         let notice = Notice::warning(title).text(words).action_tx(yes, then);
@@ -442,13 +446,13 @@ impl Main {
 
     fn ask_switch(&mut self, url: String, label: &str, origin: &str) {
         let words = format!("The thread of a link is on {label} ({origin}).");
-        self.ask("Switch servers?", words, "Switch", move |main, tx| {
+        self.ask_first("Switch servers?", words, "Switch", move |main, tx| {
             main.outside.agreed = Some(url);
             tx.wake_at_unix_key(WAKE, 0);
         });
     }
 
-    fn ask_page(&mut self, address: String) {
+    fn ask_web_page(&mut self, address: String) {
         if !self.browser_supported() {
             let why = "The integrated browser is unavailable in this runtime.";
             self.notify(Notice::error("Could not open the link").text(why));
@@ -459,7 +463,7 @@ impl Main {
         if words.len() < address.len() {
             words.push('…');
         }
-        self.ask(title, words, "Open", move |main, _| {
+        self.ask_first(title, words, "Open", move |main, _| {
             main.open_in_browser(Page::Address(address));
         });
     }
@@ -522,7 +526,7 @@ impl Main {
             let used = |project: &str| {
                 let threads = self.view.shell.threads.iter();
                 let of = threads.filter(|thread| thread.project_id == project);
-                of.map(|thread| thread.updated_at.clone()).max()
+                of.map(|thread| thread.at).max()
             };
             let of = projects.filter(|project| repository.is_of(project));
             match of.min_by_key(|project| Reverse(used(&project.id))) {
@@ -548,7 +552,7 @@ impl Main {
         } else if self.scratch_root().is_some() {
             let words = "The server makes a folder for threads without a project.".to_owned();
             let title = "Start a thread for a linked prompt?";
-            self.ask(title, words, "Start", move |main, _| {
+            self.ask_first(title, words, "Start", move |main, _| {
                 main.await_scratch(Then::Prompt(linked));
             });
         } else {
@@ -582,8 +586,9 @@ impl Main {
         if linked.prompt.hidden > 0 {
             let many = linked.prompt.hidden;
             let plural = if many == 1 { "" } else { "s" };
-            let words =
-                format!("{many} hidden character{plural} removed. Read the prompt before you send it.");
+            let words = format!(
+                "{many} hidden character{plural} removed. Read the prompt before you send it."
+            );
             let title = "This prompt had hidden characters, it may be malicious";
             self.notify(Notice::warning(title).text(words).stays());
         }
@@ -597,14 +602,19 @@ impl Main {
         } else if self.draft_words() != linked.prompt.text {
             let words = "This thread already has a draft. Replace it with the linked prompt?";
             let words = words.to_owned();
-            self.ask("Linked prompt ready", words, "Replace draft", move |main, _| {
-                main.close_settings();
-                main.close_page();
-                main.open_thread(&thread);
-                if main.thread_id() == Some(&thread) && main.editing_queued().is_none() {
-                    main.fill_field(&linked);
-                }
-            });
+            self.ask_first(
+                "Linked prompt ready",
+                words,
+                "Replace draft",
+                move |main, _| {
+                    main.close_settings();
+                    main.close_page();
+                    main.open_thread(&thread);
+                    if main.thread_id() == Some(&thread) && main.editing_queued().is_none() {
+                        main.fill_field(&linked);
+                    }
+                },
+            );
         }
     }
 
@@ -731,12 +741,9 @@ impl Main {
     }
 
     fn show_page(&mut self, thread: String, page: Page) {
-        let failed = |why: String| Notice::error("Could not open the page").text(why);
         let path = match page {
             Page::Address(address) => {
-                self.new_browser_tab_in(thread, Some(address), move |refusal| {
-                    failed(refusal.text.clone())
-                });
+                self.new_browser_tab_in(thread, Some(address), no_tab);
                 return;
             }
             Page::File(path) => path,
@@ -750,15 +757,21 @@ impl Main {
                     .ok_or_else(|| "The server gave no address for it.".to_owned())
             });
             match address {
-                Ok(address) => main.new_browser_tab_in(thread, Some(address), move |refusal| {
-                    failed(refusal.text.clone())
-                }),
+                Ok(address) => main.new_browser_tab_in(thread, Some(address), no_tab),
                 Err(why) => {
-                    main.notify(failed(why));
+                    main.notify(no_page(why));
                 }
             }
         });
     }
+}
+
+fn no_page(why: impl Into<String>) -> Notice {
+    Notice::error("Could not open the page").text(why)
+}
+
+fn no_tab(refusal: &Refusal) -> Notice {
+    no_page(refusal.text.clone())
 }
 
 /// A link the system opened the running app with (macOS).
@@ -870,9 +883,7 @@ impl Start {
         // Elsewhere the system passes links and files as arguments; with these the host would
         // read the arguments itself.
         #[cfg(target_os = "macos")]
-        let host = host
-            .on_open_url(opened_link)
-            .on_open_files(opened_files);
+        let host = host.on_open_url(opened_link).on_open_files(opened_files);
         let handle = host.handle();
         let request = self.request;
         // The first of an empty queue is never refused.
