@@ -1328,8 +1328,7 @@ fn two_parts_are_two_shells_of_the_server_and_come_back_after_a_restart() {
 
 /// The one split tab that the device keeps, and at which server.
 fn kept(store: &Store) -> (String, Split) {
-    let session = store.load().expect("the sessions");
-    let server = session.expect("a session").environment_id;
+    let server = store.load().expect("a session").environment_id;
     let mut splits = store.terminal_splits(&server);
     assert_eq!(splits.len(), 1);
     (server, splits.remove(0))
