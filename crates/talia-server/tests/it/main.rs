@@ -5,6 +5,7 @@ mod client;
 mod clone_killed;
 mod commands;
 mod desktop;
+mod documents;
 mod first_turn;
 mod import;
 mod install;

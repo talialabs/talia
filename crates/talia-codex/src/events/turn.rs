@@ -99,6 +99,9 @@ pub(super) struct Turn {
     pub searches: IndexMap<String, Value>,
     pub commands: IndexMap<String, Command>,
     pub tools: IndexMap<String, Value>,
+    /// Calls whose app is being read (`pendingMcpAppCaptures`). Their rows
+    /// stay running until then.
+    pub captures: IndexMap<String, Value>,
     pub images: Images,
     /// The context's size when a compaction began.
     pub compactions: IndexMap<String, Option<u64>>,
@@ -162,6 +165,7 @@ impl Turn {
             searches: IndexMap::new(),
             commands: IndexMap::new(),
             tools: IndexMap::new(),
+            captures: IndexMap::new(),
             images: Images::default(),
             compactions: IndexMap::new(),
             context_used: None,
@@ -214,6 +218,7 @@ impl Turn {
     /// `turnHasRetainedBackgroundWork`.
     pub fn has_background_work(&self) -> bool {
         !self.commands.is_empty()
+            || !self.captures.is_empty()
             || !self.images.running.is_empty()
             || !self.images.saved.is_empty()
             || self.tools.values().any(is_persistent)
