@@ -188,6 +188,9 @@ struct State {
     transcripts: transcripts::Followers,
     /// Subagents that work on after their turn.
     carried: Vec<subagents::Subagent>,
+    /// The turn that left them was cut short: nothing reads them until the
+    /// next one begins (`projectsLateUpdates`).
+    carried_quiet: bool,
     /// Cancelled when the running turn is over.
     turn_over: CancellationToken,
     usage: HashMap<String, Value>,

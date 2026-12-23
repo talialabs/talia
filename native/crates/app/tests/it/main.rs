@@ -12,12 +12,14 @@ mod acp_registry;
 mod actions;
 mod activity;
 mod alerts;
+mod annotation_card;
 mod app_sign_in;
 mod appearance;
 mod approval_text;
 mod archive;
 mod background;
 mod beside;
+mod broadcast;
 mod browse;
 mod browser;
 mod browser_draw;
@@ -26,6 +28,7 @@ mod browser_float;
 mod browser_pick;
 mod browser_record;
 mod browser_settings;
+mod browser_style;
 mod calls;
 mod cards_beside;
 mod changes;
@@ -113,11 +116,14 @@ mod providers;
 mod publish;
 mod pull_ask;
 mod pull_branch;
+mod pull_checks;
 mod pull_code;
 mod pull_diff;
 mod pull_guide;
 mod pull_guide_real;
+mod pull_head;
 mod pull_lines;
+mod pull_list_rest;
 mod pull_media;
 mod pull_real;
 mod pull_review;
@@ -126,6 +132,7 @@ mod pull_sharing_two;
 mod pull_stack;
 mod pull_timeline;
 mod pulls;
+mod pulls_empty;
 mod pulls_reconnect;
 mod pullwork;
 mod quotes;
@@ -151,6 +158,7 @@ mod settings_chat;
 mod shortcuts;
 mod sign_in;
 mod sign_in_terminal;
+mod small_menus;
 mod snapshot;
 mod split;
 mod spread;
@@ -173,6 +181,7 @@ mod tidy;
 mod tool_calls;
 mod tools;
 mod trackers;
+mod turn_fold;
 mod turns;
 mod two_servers;
 mod updater;
@@ -215,9 +224,25 @@ fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
     scene_in(name, SIZE, clock)
 }
 
+/// A folder of its own for each scene: what one keeps (a theme, a width) no other finds. It is
+/// made only when something is kept, inside the build's own folder.
+fn scene_folder() -> std::path::PathBuf {
+    static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static RUN: std::sync::LazyLock<std::path::PathBuf> = std::sync::LazyLock::new(|| {
+        let run = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join("scenes")
+            .join(std::process::id().to_string());
+        // An earlier run may have had the same number.
+        let _ = std::fs::remove_dir_all(&run);
+        run
+    });
+    let number = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    RUN.join(number.to_string())
+}
+
 /// A scene in a window of a given size.
 fn scene_in(name: &str, size: (f32, f32), clock: fn() -> i64) -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = scene_folder();
     scene_with(folder, name, size, clock)
 }
 

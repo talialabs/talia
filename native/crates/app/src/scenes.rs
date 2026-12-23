@@ -33,12 +33,12 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
-use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
 use crate::browser_mark_scenes;
 use crate::browser_record_scenes;
 use crate::browser_scenes;
+use crate::browser_style_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
 use crate::devices_tools_scenes;
@@ -102,6 +102,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
     crate::folders_scenes::ALL,
+    crate::turn_fold_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
     crate::drag_scenes::ALL,
@@ -144,10 +145,15 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_review_scenes::ALL,
     crate::comment_help_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_checks_scenes::ALL,
     crate::pull_stack_scenes::ALL,
     crate::pull_guide_scenes::ALL,
+    crate::pull_head_scenes::ALL,
     crate::pull_media_scenes::ALL,
+    crate::pulls_empty_scenes::ALL,
+    crate::pull_list_rest_scenes::ALL,
     crate::navigate_scenes::ALL,
+    crate::broadcast_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -181,6 +187,12 @@ const fn joined<const COUNT: usize>() -> [(&'static str, Scene); COUNT] {
 const FIRST: &[(&str, Scene)] = &[
     ("environments", |app| environments::scene(app, false)),
     ("environments-dark", |app| environments::scene(app, true)),
+    ("rename-environment", |app| {
+        environments::renaming(app, false)
+    }),
+    ("rename-environment-dark", |app| {
+        environments::renaming(app, true);
+    }),
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("git", |app| git(app, false)),
@@ -553,6 +565,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)
     }),
+    ("callouts", |app| code_blocks_scenes::callouts(app, false)),
+    ("callouts-dark", |app| {
+        code_blocks_scenes::callouts(app, true)
+    }),
     ("diagram", |app| {
         code_blocks_scenes::diagram(app, false, false)
     }),
@@ -623,6 +639,18 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("unshown", |app| waits_scenes::unshown(app, false)),
     ("unshown-dark", |app| waits_scenes::unshown(app, true)),
+    ("lineage-remote", |app| {
+        forks_scenes::lineage_remote(app, false, "env-reef", "Reef")
+    }),
+    ("lineage-remote-dark", |app| {
+        forks_scenes::lineage_remote(app, true, "env-reef", "Reef")
+    }),
+    ("lineage-remote-away", |app| {
+        forks_scenes::lineage_remote(app, false, "env-cove", "Cove")
+    }),
+    ("lineage-remote-away-dark", |app| {
+        forks_scenes::lineage_remote(app, true, "env-cove", "Cove")
+    }),
     ("lineage", |app| forks_scenes::lineage(app, false)),
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
     ("lineage-unlisted", |app| {
@@ -646,6 +674,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-running-dark", |app| {
         events_scenes::running(app, true)
     }),
+    ("events-steer", |app| events_scenes::steer(app, false)),
+    ("events-steer-dark", |app| events_scenes::steer(app, true)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-tall", |app| events_scenes::tall(app, false)),
     ("pressure", |app| {
@@ -701,11 +731,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
-    ("browser-draw", |app| {
-        browser_draw_scenes::drawing(app, false)
+    ("browser-style", |app| {
+        browser_style_scenes::styling(app, false)
     }),
-    ("browser-draw-dark", |app| {
-        browser_draw_scenes::drawing(app, true)
+    ("browser-style-dark", |app| {
+        browser_style_scenes::styling(app, true)
     }),
     ("browser-mark", |app| {
         browser_mark_scenes::marking(app, false)
@@ -1185,6 +1215,7 @@ fn pull(app: &mut App, dark: bool) {
     main.open_pull();
     let check = |name: &str, status: &str, description: &str| serde_json::json!({"name": name, "status": status, "description": description, "url": null});
     let detail = serde_json::json!({
+        "provider": "github",
         "title": "Start the fog signal at once",
         "body": "The signal waited for **two** readings. It now starts with the first one.",
         "url": "https://github.com/keeper/lighthouse/pull/12",
@@ -1340,6 +1371,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 started: Some(NOW - 83_000),
                 completed: (*status != RunStatus::Running).then_some(NOW - 2_000),
                 stop_asked: false,
+                limited: false,
                 retry_preparation: false,
             })
             .collect(),
@@ -1373,6 +1405,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
 
 pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
+        steer: None,
         text: text.into(),
         attachments: Vec::new(),
         context: serde_json::Value::Null,
@@ -1500,7 +1533,7 @@ pub(crate) fn tools(app: &mut App, dark: bool) {
 }
 
 /// The panel beside the thread, at the changes.
-fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
+pub(crate) fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
     tools(app, dark);
     then(app);
 }
@@ -1905,6 +1938,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
     };
     let sent = |id: &str, run: &str, words: &str, attachments: Vec<serde_json::Value>| {
         let kind = Kind::User {
+            steer: None,
             text: words.into(),
             attachments,
             context: serde_json::Value::Null,

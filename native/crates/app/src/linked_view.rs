@@ -6,9 +6,10 @@ use talia_native_client::linked::{self, Failure};
 use talia_native_client::thread::Older;
 use talia_native_client::timeline::Row;
 
-use crate::app::linked::Read;
+use crate::app::linked::{Connect, Read};
 use crate::app::right::Surface;
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
+use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{icons, pane_view, thread};
 
@@ -31,7 +32,12 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
     let via = main.machine_name().to_owned();
     let working = read.view().is_some_and(linked::working);
     let body = match read.view() {
-        Some(_) => conversation(main, dark, read, machine, thread),
+        Some(_) => conversation(
+            dark,
+            read,
+            main.pane(),
+            look.versioned(broadcast_view::of_main(main, main.linked_revision())),
+        ),
         None => waiting(look, read, machine, thread),
     };
     let warning = read.view().and(read.failure()).map(|failure| {
@@ -46,7 +52,8 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
         .child(header(look, main, read))
         .child(body)
         .children(warning)
-        .child(footer(look, read.label(), &via, working))
+        .children(connect_notice(look, read))
+        .child(footer(look, read, &via, working))
 }
 
 /// Its title, the way back to the subagents where it was opened from them, and where it is.
@@ -153,8 +160,89 @@ fn alert(look: &Look, failure: &Failure, ink: rune::Color, machine: &str, thread
     col().px(INSET).py(8.0).child(card)
 }
 
+/// How "Connect to interact" goes.
+fn connect_notice(look: &Look, read: &Read) -> Option<El> {
+    let (title, detail, host) = match read.connect() {
+        Connect::Idle => return None,
+        Connect::Connecting => (format!("Connecting to {}…", read.label()), None, None),
+        Connect::Unreachable(label) => (
+            format!("{label} is not reachable from this device"),
+            Some(
+                "Join a network it is on, such as its Tailscale network, and try again. You can \
+                 keep reading here.",
+            ),
+            None,
+        ),
+        Connect::Code { label, host } => (
+            format!("{label} needs a pairing code"),
+            Some("Create one on it, then add it to this device as an environment."),
+            Some(host.clone()),
+        ),
+    };
+    let detail = detail.map(|detail| text(detail).font(SMALL).color(look.muted).wrap());
+    let enter = host.map(|host| {
+        row().justify_end().child(
+            button(look, "linked-enter-code", "Enter code", false)
+                .on_press(move |app: &mut App| app.pair_by_hand(host.as_deref())),
+        )
+    });
+    let card = col()
+        .role("status")
+        .label(title.clone())
+        .padding(12.0)
+        .gap(6.0)
+        .radius(10.0)
+        .border(1.0, look.line)
+        .child(text(title).font(SMALL_MEDIUM).color(look.text).wrap())
+        .children(detail)
+        .children(enter);
+    Some(
+        col()
+            .key("linked-connect")
+            .px(COLUMN_PAD)
+            .py(4.0)
+            .child(card),
+    )
+}
+
+/// A small bordered button; `off` shows it but takes no press.
+fn button(look: &Look, key: &str, label: &str, off: bool) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .aria_disabled(off)
+        .h(28.0)
+        .px(10.0)
+        .gap(6.0)
+        .radius(8.0)
+        .items_center()
+        .border(1.0, look.line)
+        .hover_fill(look.hover)
+        .child(
+            text(label)
+                .font(SMALL_MEDIUM)
+                .color(if off { look.muted } else { look.text }),
+        )
+}
+
 /// What stands in place of the message field: nothing can be sent from here.
-fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
+fn footer(look: &Look, read: &Read, via: &str, working: bool) -> El {
+    let label = read.label();
+    let connecting = matches!(read.connect(), Connect::Connecting);
+    let (machine, thread) = read.at();
+    let (machine, thread) = (machine.to_owned(), thread.to_owned());
+    let connect = button(
+        look,
+        "linked-connect-button",
+        "Connect to interact",
+        connecting,
+    );
+    let connect = match connecting {
+        true => connect,
+        false => connect.on_press(move |app: &mut App| app.connect_linked(&machine, &thread)),
+    };
     let bar = row()
         .key("linked-bar")
         .role("group")
@@ -177,7 +265,8 @@ fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
-        .children(working.then(|| text("Working").font(SMALL).color(look.muted)));
+        .children(working.then(|| text("Working").font(SMALL).color(look.muted)))
+        .child(connect);
     col()
         .key("linked-foot")
         .px(COLUMN_PAD)
@@ -186,13 +275,12 @@ fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
         .child(bar)
 }
 
-fn conversation(main: &Main, dark: bool, read: &Read, machine: &str, thread: &str) -> El {
-    // Its rows are built when they are scrolled to: they ask for the server of this pane by it.
-    let (pane, revision) = (main.pane(), main.linked_revision());
+fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
+    let (machine, thread) = read.at();
     let at = (machine.to_owned(), thread.to_owned());
     let (of_key, of_row, of_height, of_older) = (at.clone(), at.clone(), at.clone(), at.clone());
     let older = read.view().map_or(Older::None, |view| view.older);
-    let count = read.rows.len();
+    let count = read.rows(pane).len();
     let drawn = col()
         .key("rows")
         .role("log")
@@ -206,27 +294,62 @@ fn conversation(main: &Main, dark: bool, read: &Read, machine: &str, thread: &st
             count,
             80.0,
             move |app: &App, index| {
-                let read =
-                    { app.main_with(pane) }.and_then(|main| main.linked(&of_key.0, &of_key.1));
-                let row = read.and_then(|read| read.rows.get(index));
+                let read = app
+                    .main_with(pane)
+                    .and_then(|main| main.linked(&of_key.0, &of_key.1));
+                let row = read.and_then(|read| read.rows(pane).get(index));
                 row.map_or("", Row::key).into()
             },
-            move |app: &App, index| {
-                let row = |main: &Main| conversation_row(app, main, &of_row, index, dark);
+            broadcast_view::rows(move |app: &App, index| {
+                let row = |main: &Main| {
+                    let Some(read) = main.linked(&of_row.0, &of_row.1) else {
+                        return el();
+                    };
+                    let lines = read.rows(pane);
+                    let Some(line) = lines.get(index) else {
+                        return el();
+                    };
+                    let tight = lines.get(index + 1).is_some_and(|next| match next {
+                        Row::Item(item) => crate::rows::is_step(item),
+                        Row::Group { .. } | Row::Live { .. } => true,
+                        _ => false,
+                    });
+                    let aside = main.linked_aside(read, line);
+                    let now = matches!(line, Row::Working { paused: None, .. })
+                        .then_some(app.now / 1_000);
+                    let deps = (
+                        main.linked_revision(),
+                        dark,
+                        now,
+                        main.code_blocks.version(),
+                        main.pane(),
+                        talia_native_client::time::hour12(),
+                        broadcast_view::on(app),
+                        app.look(dark).stamp,
+                    );
+                    // It is built when it is scrolled to, so the walk over the pane misses it.
+                    memo(line.key(), deps, || {
+                        let look = app.look(dark);
+                        let open = main.open.contains(line.key());
+                        let row =
+                            rows::view(app, main, look, dark, read, line, &aside, open, tight);
+                        broadcast_view::shown(app, pane_view::own(main.pane(), row))
+                    })
+                };
                 app.drawn_pane(pane, row).unwrap_or_else(el)
-            },
+            }),
         )
         .virtual_rows_version(revision)
         .virtual_row_estimates(move |app: &App, index| {
             let read = app.main_with(pane)?.linked(&of_height.0, &of_height.1)?;
-            Some(thread::estimate(read.rows.get(index)?))
+            Some(thread::estimate(read.rows(pane).get(index)?))
         })
         .on_visible_rows(move |app: &mut App, visible| {
             let asks = matches!(older, Older::More);
             if visible.start != 0 || !asks {
                 return false;
             }
-            let Some(main) = app.main_mut() else {
+            let Some(main) = app.main_with_mut(pane) else {
                 return false;
             };
             main.load_older_linked(&of_older.0, &of_older.1);
@@ -239,41 +362,4 @@ fn conversation(main: &Main, dark: bool, read: &Read, machine: &str, thread: &st
         .scroll(ScrollSpec { stick_bottom: true })
         .scroll_anchor_off_top()
         .child(drawn)
-}
-
-fn conversation_row(
-    app: &App,
-    main: &Main,
-    (machine, thread): &(String, String),
-    index: usize,
-    dark: bool,
-) -> El {
-    let Some(read) = main.linked(machine, thread) else {
-        return el();
-    };
-    let Some(line) = read.rows.get(index) else {
-        return el();
-    };
-    let tight = read.rows.get(index + 1).is_some_and(|next| match next {
-        Row::Item(item) => crate::rows::is_step(item),
-        Row::Group { .. } | Row::Live { .. } => true,
-        _ => false,
-    });
-    let aside = main.linked_aside(read, line);
-    let now = matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-    let deps = (
-        main.linked_revision(),
-        dark,
-        now,
-        main.code_blocks.version(),
-        main.pane(),
-        talia_native_client::time::hour12(),
-    );
-    // It is built when it is scrolled to, so the walk over the pane misses it.
-    memo(line.key(), deps, || {
-        let look = app.look(dark);
-        let open = main.open.contains(line.key());
-        let row = rows::view(app, main, look, dark, read, line, &aside, open, tight);
-        pane_view::own(main.pane(), row)
-    })
 }

@@ -8,27 +8,30 @@ use talia_native_client::thread::agent::elapsed_compact;
 use talia_native_client::thread::panel::Target;
 use talia_native_client::time::Millis;
 
-use crate::app::forks::{Agent, Agents, Group, Line, Merge, Section};
+use crate::app::forks::{Agent, Agents, Group, Line, Merge, Parent, Section};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 
 /// The section, which a thread with no relatives and no subagents does not have.
-pub fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
-    let section = main.lineage()?;
+pub fn section(look: &Look, app: &App, main: &Main, now: Millis) -> Option<El> {
+    let section = app.lineage(main)?;
     let column = col()
         .key("lineage")
         .role("group")
         .label("Lineage")
         .gap(4.0)
         .child(head(look, &section));
-    Some(column.children((!section.folded).then(|| body(look, &section, now))))
+    Some(column.children((!section.folded).then(|| body(look, app, &section, now))))
 }
 
 fn head(look: &Look, section: &Section) -> El {
     let running = section.agents.running();
     let count = match running {
-        0 => (section.folded).then(|| (section.lines.len() + section.agents.count()).to_string()),
+        0 => (section.folded).then(|| {
+            let parent = usize::from(section.parent.is_some());
+            (parent + section.lines.len() + section.agents.count()).to_string()
+        }),
         running => Some(format!("{running} running")),
     };
     let heading = row()
@@ -99,7 +102,7 @@ fn head(look: &Look, section: &Section) -> El {
     row().child(heading).children(panel).children(actions)
 }
 
-fn body(look: &Look, section: &Section, now: Millis) -> El {
+fn body(look: &Look, app: &App, section: &Section, now: Millis) -> El {
     let dark = look.kit.dark;
     let alpha = if dark { 0.24 } else { 0.06 };
     let menu = section
@@ -113,14 +116,14 @@ fn body(look: &Look, section: &Section, now: Millis) -> El {
     let related = (section.lines.len(), section.shown);
     let related = paged(look, "lineage-more", related, |main| main.more_lineage());
     let agents = &section.agents;
-    let at_work = group(look, agents, &agents.active, now);
+    let at_work = group(look, app, agents, &agents.active, now);
     let at_work_more = (agents.active.rows.len(), agents.active.shown);
     let at_work_more = paged(look, "lineage-more-agents", at_work_more, |main| {
         main.more_agents(false);
     });
     let earlier = (!agents.previous.rows.is_empty()).then(|| previous(look, agents));
     let open = agents.previous_open;
-    let gone = open.then(|| group(look, agents, &agents.previous, now));
+    let gone = open.then(|| group(look, app, agents, &agents.previous, now));
     let gone_more = (agents.previous.rows.len(), agents.previous.shown);
     let gone_more = paged(look, "lineage-more-previous", gone_more, |main| {
         main.more_agents(true);
@@ -137,6 +140,7 @@ fn body(look: &Look, section: &Section, now: Millis) -> El {
             ..Shadow::default()
         })
         .children(menu)
+        .children(section.parent.as_ref().map(|one| delegator(look, one)))
         .children(lines)
         .children(related)
         .children(at_work)
@@ -149,16 +153,17 @@ fn body(look: &Look, section: &Section, now: Millis) -> El {
 
 fn group<'a>(
     look: &'a Look,
+    app: &'a App,
     agents: &'a Agents,
     group: &'a Group,
     now: Millis,
 ) -> impl Iterator<Item = El> + 'a {
     let shown = group.rows.iter().take(group.shown);
-    shown.map(move |one| agent(look, agents, one, now))
+    shown.map(move |one| agent(look, app, agents, one, now))
 }
 
 /// A subagent's row: a press goes to it, and its Stop shows under the pointer.
-fn agent(look: &Look, agents: &Agents, one: &Agent, now: Millis) -> El {
+fn agent(look: &Look, app: &App, agents: &Agents, one: &Agent, now: Millis) -> El {
     let stopping = agents.stopping.is_some() && agents.stopping == one.thread;
     let trail = if one.failed {
         Some(
@@ -187,7 +192,11 @@ fn agent(look: &Look, agents: &Agents, one: &Agent, now: Millis) -> El {
         .collect::<Vec<_>>()
         .join("  ");
     let hint = match &one.remote {
-        Some(remote) => format!("Open on {}", remote.label),
+        Some(remote) => {
+            let paired = (app.machines.known.iter())
+                .any(|machine| machine.environment_id == remote.environment_id);
+            crate::subagent::open_hint(paired, &remote.label)
+        }
         None => "Open subagent".to_owned(),
     };
     let open = row()
@@ -234,11 +243,15 @@ fn agent(look: &Look, agents: &Agents, one: &Agent, now: Millis) -> El {
                 crate::subagent::open_on(app, tx, &remote, &title);
             })
         }
-        None => open.on_press(move |app: &mut App| {
-            if let (Some(main), Some(thread)) = (app.main_mut(), &thread) {
-                main.open_related(thread);
-            }
-        }),
+        None => {
+            let menu = crate::small_menu_view::side(thread.as_deref().unwrap_or_default());
+            let open = open.on_secondary_press(menu);
+            open.on_press(move |app: &mut App| {
+                if let (Some(main), Some(thread)) = (app.main_mut(), &thread) {
+                    main.open_related(thread);
+                }
+            })
+        }
     };
     let stop = { one.stop.clone() }.map(|target| stop(look, agents, one, target, stopping));
     row()
@@ -346,6 +359,53 @@ fn preparing(look: &Look, count: usize) -> El {
         .child(text(words).font(TINY).color(look.muted))
 }
 
+/// The parent on a linked machine, which opens there where this app has that machine.
+fn delegator(look: &Look, parent: &Parent) -> El {
+    let on = parent.on.as_deref();
+    let hint = match (parent.paired, on) {
+        (true, Some(on)) => format!("Open parent agent on {on}"),
+        (true, None) => "Open parent agent".to_owned(),
+        (false, Some(on)) => {
+            format!("Delegated from {on}. Connect to it to open the parent thread.")
+        }
+        (false, None) => {
+            "Delegated from a linked environment. Connect to it to open the parent thread."
+                .to_owned()
+        }
+    };
+    let on = on.map(|on| format!("on {on}"));
+    let name = [Some(parent.title.clone()), on.clone()];
+    let line = row()
+        .key("lineage-parent")
+        .role("button")
+        .focusable(true)
+        .label(name.into_iter().flatten().collect::<Vec<_>>().join(" "))
+        .help(format!("{}. {hint}", parent.title))
+        .h(36.0)
+        .min_w(0.0)
+        .pl(10.0)
+        .pr(8.0)
+        .gap(10.0)
+        .items_center()
+        .radius(7.0)
+        .child(icon(&icons::PARENT, 14.0).color(look.muted))
+        .child(
+            text(parent.title.as_str())
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .children(on.map(|on| text(on).font(TINY).color(look.muted).truncate()));
+    if !parent.paired {
+        return line.aria_disabled(true);
+    }
+    let (machine, thread) = (parent.machine.clone(), parent.thread.clone());
+    line.hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| app.open_delegator(tx, &machine, &thread))
+}
+
 fn relative(look: &Look, line: &Line, merge: Option<&Merge>) -> El {
     let thread = line.thread.clone();
     // The menu and other relatives come and go before it.
@@ -384,6 +444,7 @@ fn relative(look: &Look, line: &Line, merge: Option<&Merge>) -> El {
         .items_center()
         .radius(7.0)
         .hover_fill(look.hover)
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);

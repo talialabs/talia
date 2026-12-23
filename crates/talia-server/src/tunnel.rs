@@ -81,6 +81,7 @@ pub(crate) const OPEN: &[&str] = &[
     "/api/voice/cloud/openrouter/callback",
     // Webhooks of a workflow, with the token in the address.
     "/api/hooks/{hook_id}/{token}",
+    "/api/hooks/{hook_id}/{token}/",
     // The guest of a link, who has no session. The first takes the invite of the
     // link, 128 bits of signature, once; the others its cookie, and look each
     // time whether the share still works.

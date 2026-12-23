@@ -26,6 +26,7 @@ pub mod add_project;
 mod agent_sign;
 mod alerts_scenes;
 mod alerts_view;
+mod annotation_card;
 mod answer;
 pub mod app;
 mod appearance_scenes;
@@ -41,10 +42,10 @@ pub mod background_view;
 mod banners_view;
 mod beside_scenes;
 mod beside_view;
+mod broadcast_scenes;
+mod broadcast_view;
 mod browse_scenes;
 mod browse_view;
-pub mod browser_draw_scenes;
-mod browser_draw_view;
 mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
@@ -57,12 +58,16 @@ mod browser_record_scenes;
 pub mod browser_scenes;
 mod browser_settings_scenes;
 mod browser_settings_view;
+mod browser_style_scenes;
+mod browser_style_view;
 mod browser_view;
+mod callouts;
 pub mod choose;
 pub mod clipboard;
 mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
+mod code_colours;
 pub mod codex_setup_scenes;
 mod codex_setup_view;
 pub mod comment_help_scenes;
@@ -162,6 +167,7 @@ pub mod microphone;
 mod model_editor_view;
 mod model_picker_scenes;
 pub mod model_picker_view;
+mod motion_preview;
 pub mod navigate_scenes;
 pub mod navigate_view;
 mod network_view;
@@ -202,13 +208,19 @@ mod publish_view;
 mod pull_ask_view;
 pub mod pull_branch_scenes;
 mod pull_branch_view;
+pub mod pull_checks_scenes;
+mod pull_checks_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
 mod pull_guide_lines_view;
 pub mod pull_guide_scenes;
 mod pull_guide_view;
+pub mod pull_head_scenes;
+mod pull_head_view;
 mod pull_lines_view;
+pub mod pull_list_rest_scenes;
+mod pull_list_rest_view;
 pub mod pull_media_scenes;
 mod pull_media_view;
 pub mod pull_review_scenes;
@@ -219,6 +231,8 @@ mod pull_stack_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
+pub mod pulls_empty_scenes;
+mod pulls_empty_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;
@@ -233,6 +247,7 @@ mod recent_scenes;
 mod recent_view;
 mod release_scenes;
 mod release_view;
+mod rename_view;
 pub mod rest_scenes;
 mod restore_view;
 pub mod rewind_scenes;
@@ -263,6 +278,7 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_terminal_view;
 mod sign_in_view;
+mod small_menu_view;
 mod snapshot_settings_scenes;
 mod snapshot_settings_view;
 mod snooze_dialog;
@@ -276,8 +292,10 @@ mod ssh_view;
 mod starts_scenes;
 mod starts_view;
 mod strip_view;
+mod style_view;
 pub mod subagent;
 mod subagent_scenes;
+mod surface_style;
 pub mod surfaces;
 mod tables;
 mod tabs_scenes;
@@ -287,6 +305,7 @@ mod task_line_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod theme_collections;
 mod theme_previews;
 mod theme_search_view;
 mod themes_view;
@@ -307,6 +326,8 @@ mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
 mod trackers_writing_view;
+mod turn_fold_scenes;
+mod turn_fold_view;
 pub mod turns_scenes;
 mod updater_view;
 pub mod updates_scenes;
@@ -330,6 +351,7 @@ mod voice_device_view;
 mod voice_engines_view;
 mod voice_keys_view;
 mod voice_mic_view;
+mod voice_models_view;
 mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
@@ -746,6 +768,11 @@ fn claims(pane: El, id: app::PaneId) -> El {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    broadcast_view::frame(app);
+    broadcast_view::shown(app, drawn(app, cx))
+}
+
+fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // Before anything reads the window's size, which is in the app's points.
     // The interface's font size makes everything larger, as the web app's root size does.
     let zoom = app.window_frame.zoom() * app.look(false).scale;
@@ -771,6 +798,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    // The Mac's alone, and in full screen they are the system's.
+    if cfg!(target_os = "macos") {
+        let shown = !main.window_controls_hidden() || cx.is_full_screen();
+        cx.set_titlebar(Titlebar::new(44.0).controls(shown));
+    }
     if pane_view::loses_focus(app) {
         cx.no_focus_rescue();
     }
@@ -833,6 +865,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let mut browser = Vec::new();
         main.with_pane(pane, |main| {
             browser_extras_more::menus(app, main, dark, &mut browser);
+            pull_head_view::menus(app, main, dark, &mut browser);
+            browser_style_view::menus(app, main, dark, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }
@@ -844,6 +878,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     links_view::card(app, main, dark, &mut menus);
     glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
+    small_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
@@ -852,6 +887,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    rename_view::dialog(app, dark, &mut questions);
     pull_stack_view::dialog(app, main, dark, &mut questions);
     restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
@@ -881,6 +917,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
+        .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
@@ -897,6 +934,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
+        .children(pull_checks_view::overlay(look, main).into_iter().flatten())
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
@@ -921,6 +959,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(
             app.main()
                 .and_then(|main| themes_view::adding(app, main, dark)),
+        )
+        .children(
+            app.main()
+                .and_then(|main| theme_collections::removing(app, main, dark)),
         )
         .children(notices_view::all(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))

@@ -105,11 +105,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
-        .pill_copy_text(|link| Some(link.to_owned()))
+        .pill_copy_text(crate::app::quotes::copy_of)
         .on_pill_press(|app: &mut App, link, press: PointerPress, tx: &mut Tx| {
             let Some(main) = app.main_mut() else {
                 return false;
             };
+            if main.open_mention(link) {
+                return true;
+            }
             let opened = main.open_comment(link, [press.x, press.y]);
             // Escape closes a comment's card.
             if main.quotes.peek.is_some() {
@@ -119,6 +122,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         })
         .on_submit(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
         .build(&look.field)
+        // A page's own writing in the web app, not a form field.
+        .data(crate::broadcast_view::Mask::Written)
         .key(FIELD);
     // A column, here and in every line over the field: in a row, words keep their one line and
     // run out of a narrow pane.
@@ -130,16 +135,15 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             .py(8.0)
             .child(text(notice.as_str()).font(TINY).color(look.failed).wrap())
     });
-    // The card has the branches' list while it is there.
-    let elsewhere = details && main.menu() == Some(Menu::Branch);
+    // The card has the branches' list while it is there, beside the conversation or over it.
+    let on_card = (details || main.card_floats()) && main.card_shows("branch");
+    let elsewhere = on_card && main.menu() == Some(Menu::Branch);
     // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
     // the left pane's.
     let over = pane_view::way_back(main, "written");
-    let written = col()
-        .key(over.clone())
-        .radius(18.0)
-        .fill(look.raised)
-        .box_shadow(look.raised_shadow)
+    let written = col().key(over.clone()).radius(18.0);
+    let written = look
+        .composer_face(written)
         .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
@@ -536,12 +540,15 @@ fn compaction(look: &Look, main: &Main) -> Option<El> {
 }
 
 fn round(look: &Look, key: &str, name: &str, sign: &'static rune::Icon, on: bool) -> El {
-    let (fill, ink) = if on {
-        (look.text, look.raised)
-    } else {
-        (look.code, look.muted)
+    // A style has a send button of its own; the Standard one is the words' color, filled.
+    let pill = look.finishes.filter(|_| on).map(|finishes| finishes.pill);
+    let (fill, ink) = match pill {
+        Some(pill) => (pill.middle(), pill.ink.unwrap_or(look.text)),
+        None if on => (look.text, look.raised),
+        None => (look.code, look.muted),
     };
-    el().key(key)
+    let button = el()
+        .key(key)
         .role("button")
         .label(name)
         .aria_disabled(!on)
@@ -549,5 +556,9 @@ fn round(look: &Look, key: &str, name: &str, sign: &'static rune::Icon, on: bool
         .radius(10.0)
         .center()
         .fill(fill)
-        .child(icon(sign, 16.0).color(ink))
+        .child(icon(sign, 16.0).color(ink));
+    match pill {
+        Some(pill) => pill.paint(button, 32.0),
+        None => button,
+    }
 }

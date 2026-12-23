@@ -634,5 +634,197 @@
         "Worked for 6s"
       ]
     }
+  ],
+  "runningRun": {
+    "runId": "r2",
+    "status": "running",
+    "startedAt": "2026-12-21T10:01:40.000Z",
+    "completedAt": null
+  },
+  "steers": [
+    {
+      "steer": "pending",
+      "items": [
+        {
+          "id": "r2-asked",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 63,
+          "status": "completed",
+          "messageId": "r2-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:40.000Z"
+        },
+        {
+          "id": "r2-first",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 64,
+          "status": "completed",
+          "messageId": "r2-first-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:41.000Z",
+          "completedAt": "2026-12-21T10:01:42.000Z",
+          "updatedAt": "2026-12-21T10:01:42.000Z"
+        },
+        {
+          "id": "r2-steer",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 65,
+          "status": "pending",
+          "messageId": "r2-steer-message",
+          "text": "Count the herons.",
+          "inputIntent": "steer",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:43.000Z"
+        },
+        {
+          "id": "r2-work",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 66,
+          "status": "running",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:44.000Z",
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:00:00.000Z"
+        },
+        {
+          "id": "r2-second",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 67,
+          "status": "completed",
+          "messageId": "r2-second-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:45.000Z",
+          "completedAt": "2026-12-21T10:01:46.000Z",
+          "updatedAt": "2026-12-21T10:01:46.000Z"
+        },
+        {
+          "id": "r2-more",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 68,
+          "status": "running",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:47.000Z",
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:00:00.000Z"
+        }
+      ],
+      "messages": [
+        "r2-asked",
+        "r2-first",
+        "r2-second",
+        "r2-steer"
+      ],
+      "last": "message"
+    },
+    {
+      "steer": "completed",
+      "items": [
+        {
+          "id": "r2-asked",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 69,
+          "status": "completed",
+          "messageId": "r2-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:40.000Z"
+        },
+        {
+          "id": "r2-first",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 70,
+          "status": "completed",
+          "messageId": "r2-first-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:41.000Z",
+          "completedAt": "2026-12-21T10:01:42.000Z",
+          "updatedAt": "2026-12-21T10:01:42.000Z"
+        },
+        {
+          "id": "r2-steer",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 71,
+          "status": "completed",
+          "messageId": "r2-steer-message",
+          "text": "Count the herons.",
+          "inputIntent": "steer",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:43.000Z"
+        },
+        {
+          "id": "r2-work",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 72,
+          "status": "running",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:44.000Z",
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:00:00.000Z"
+        },
+        {
+          "id": "r2-second",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 73,
+          "status": "completed",
+          "messageId": "r2-second-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:45.000Z",
+          "completedAt": "2026-12-21T10:01:46.000Z",
+          "updatedAt": "2026-12-21T10:01:46.000Z"
+        },
+        {
+          "id": "r2-more",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 74,
+          "status": "running",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:47.000Z",
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:00:00.000Z"
+        }
+      ],
+      "messages": [
+        "r2-asked",
+        "r2-first",
+        "r2-steer",
+        "r2-second"
+      ],
+      "last": "work-live"
+    }
   ]
 }
