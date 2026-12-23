@@ -351,6 +351,9 @@ async function turn(sessionID, inboxID, words, reply, reached) {
   };
   await delay(30);
   leave(session, inboxID);
+  // One that nobody asked for can be stopped from its start.
+  const woken = /_(synthetic|user)\d/.test(inboxID);
+  const stopped = woken && new Promise((resolve) => held.set(sessionID, () => resolve(true)));
   // The execution that nobody asked for begins before it reads what it is for.
   if (reply !== undefined) tell(sessionID, "session.execution.started", {});
   tell(sessionID, "session.inbox.delivered", { inboxID });
@@ -444,8 +447,7 @@ async function turn(sessionID, inboxID, words, reply, reached) {
   }
   if (words === "REPLY") {
     // A model takes its time: the run that is asked for begins before it speaks.
-    if (/_(synthetic|user)\d/.test(inboxID)) {
-      const stopped = new Promise((resolve) => held.set(sessionID, () => resolve(true)));
+    if (stopped) {
       const cut = await Promise.race([delay(2500), stopped]);
       held.delete(sessionID);
       if (cut) {
@@ -649,9 +651,10 @@ async function work(parent, childID, asks) {
   tell(childID, "session.created", { projectID: "global", parentID: parent, slug: "child", version: VERSION, ...about });
   const assistantMessageID = `msg_parity_child${messages}`;
   const say = (type, data, version) => tell(childID, type, { assistantMessageID, ...data }, version);
-  await delay(300);
   const stopped = new Promise((resolve) => working.set(childID, () => resolve("stopped")));
   const over = Promise.race([ends("subagent"), stopped]);
+  // After the turn that called it: a server writes the two threads side by side.
+  await delay(1500);
   tell(childID, "session.execution.started", {});
   say("session.step.started", { agent: "general", model, started: Date.now() });
   if ((await over) === "stopped") {

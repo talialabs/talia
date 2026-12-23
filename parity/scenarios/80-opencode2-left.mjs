@@ -72,6 +72,9 @@ export default {
 
     await sendMessage(t, threadId, "asks", "PARITY DELEGATE BACKGROUND PERMIT");
     await ended();
+    // The subagent begins after its caller's turn.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await t.settle();
     wake("subagent");
     const asked = await watched.waitFor(itemIs("approval_request", "waiting"), "the subagent's question");
     await t.settle();

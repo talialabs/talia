@@ -34,6 +34,9 @@ export default {
       await sendMessage(t, threadId, what.toLowerCase(), `PARITY ${what} BACKGROUND`);
       await ended();
     }
+    // The subagent begins after its caller's turn.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await t.settle();
     await sendMessage(t, threadId, "hold", "PARITY HOLD");
     await thread.waitFor((item) => JSON.stringify(item).includes("Holding until interrupted."), "the reply so far");
     const run = await thread.waitFor(runIs("running", runs + 1), "the run to stop");
