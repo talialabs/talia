@@ -146,6 +146,8 @@ struct BranchBase {
 struct Made {
     branch: bool,
     claimed: bool,
+    /// Its removal was tried and failed, so what is left stays locked.
+    stays_locked: bool,
 }
 
 pub(crate) fn refuse_option_like(operation: &'static str, cwd: &Path, name: &str) -> Result<()> {
@@ -679,6 +681,7 @@ impl GitDriver {
                 }
                 _ => Ok(()),
             };
+            made.stays_locked |= released.is_err();
             let deleted = match released {
                 Ok(()) => cleanup.delete_local_branch(cwd, branch, true).await,
                 failed => failed,
@@ -688,6 +691,7 @@ impl GitDriver {
             }
         }
         if let Some(reason) = &lock_reason
+            && !made.stays_locked
             && let Err(error) = cleanup.release_registration(cwd, reason, false).await
         {
             tracing::warn!(%error, "could not unlock a created worktree");
@@ -856,6 +860,7 @@ impl GitDriver {
                     }
                 };
                 if let Err(failed) = removed {
+                    made.stays_locked = true;
                     tracing::warn!(error = %failed, "could not remove an empty worktree");
                 }
                 return Err(error);

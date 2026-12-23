@@ -814,7 +814,9 @@ impl GitDriver {
     }
 
     /// Unlocks the registration carrying `reason`, or removes it if asked.
-    pub(super) async fn release_registration(
+    /// One without an `index` is not unlocked: git writes it when all files
+    /// are there, so the lock is what says that they are not.
+    pub(crate) async fn release_registration(
         &self,
         cwd: &Path,
         reason: &str,
@@ -860,7 +862,10 @@ impl GitDriver {
                 let done = Box::pin(self.remove_worktree_inner(&request, None, None, held)).await;
                 self.invalidate_refs(cwd).await;
                 done?;
-            } else {
+            } else if tokio::fs::try_exists(admin.join("index"))
+                .await
+                .unwrap_or(false)
+            {
                 let exec = Exec::new(
                     "GitVcsDriver.createWorktree.unlock",
                     cwd,

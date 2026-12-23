@@ -1212,3 +1212,67 @@ async fn another_creation_s_lock_still_refuses_the_clean_up() {
         .unwrap();
     assert!(!worktree.exists());
 }
+
+/// Git writes a worktree's `index` when all files are there.
+#[tokio::test]
+async fn a_worktree_without_an_index_is_never_unlocked() {
+    let fixture = Fixture::new();
+    let worktree = fixture.path("half");
+    let folder = worktree.to_string_lossy().into_owned();
+    let own = "t3-create-12345678-0000-4000-8000-000000000001";
+    fixture.git(&[
+        "worktree",
+        "add",
+        "-q",
+        "--no-checkout",
+        "--lock",
+        "--reason",
+        own,
+        "-b",
+        "half",
+        &folder,
+    ]);
+    fixture
+        .driver
+        .release_registration(&fixture.repo, own, false)
+        .await
+        .unwrap();
+    assert!(fixture.record(&worktree).join("locked").exists());
+}
+
+/// A cancel whose clean-up cannot remove the folder.
+#[tokio::test]
+async fn a_removal_that_fails_leaves_the_lock_on() {
+    let fixture = Fixture::new();
+    let (held, reached) = (fixture.path("held"), fixture.path("reached"));
+    fs::create_dir(&held).unwrap();
+    // As a checkout cut short leaves it, in a folder nothing can leave.
+    hook(
+        &fixture,
+        "post-checkout",
+        &format!(
+            "rm \"$(git rev-parse --absolute-git-dir)/index\"; chmod a-w '{}'; : > '{}'; while :; do sleep 1; done",
+            held.display(),
+            reached.display()
+        ),
+    );
+    let cancel = CancellationToken::new();
+    let driver = fixture.driver.with_cancel(cancel.clone());
+    let mut request = fixture.request("fast");
+    let worktree = held.join("fast");
+    request.path = Some(worktree.to_string_lossy().into_owned());
+    let settings = fixture.settings(false);
+    let made = tokio::join!(driver.create_worktree(&request, &settings, None), async {
+        while !reached.exists() {
+            tokio::task::yield_now().await;
+        }
+        cancel.cancel();
+    })
+    .0;
+    fs::set_permissions(&held, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(made.unwrap_err().is_cancelled());
+    assert!(worktree.join("README.md").exists());
+    let record = fixture.record(&worktree);
+    assert!(!record.join("index").exists());
+    assert!(record.join("locked").exists());
+}
