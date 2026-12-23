@@ -96,6 +96,8 @@ pub struct State {
     /// The run that was sent again. It stays so until the server says how it goes on, so that a
     /// slow one gives no second press.
     retrying: Option<String>,
+    /// The threads whose "Resume" is on its way.
+    pub(super) resuming: HashSet<String>,
     /// The runs whose workspace is asked to be prepared again.
     preparing: HashSet<String>,
     /// By attachment.

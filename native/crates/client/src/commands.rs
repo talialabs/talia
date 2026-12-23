@@ -44,6 +44,26 @@ pub fn message(command: &str, thread: &str, text: &str, delivery: Delivery) -> V
     value
 }
 
+/// Goes on with a run that was stopped. The person writes nothing, and these words go in their
+/// place, as from the web app (`MANUAL_CONTINUATION_FALLBACK_TEXT`).
+#[must_use]
+pub fn continuation(command: &str, thread: &str, run: &str, model: Value) -> Value {
+    let words = "Continue where you left off.";
+    let mut value = message(command, thread, words, Delivery::Auto);
+    value["manualContinuationOfRunId"] = run.into();
+    value["modelSelection"] = model;
+    if let Some(value) = value.as_object_mut() {
+        value.remove("deliveryIntent");
+    }
+    value
+}
+
+/// Lets the messages that are held in a thread's queue go.
+#[must_use]
+pub fn resume_queue(command: &str, thread: &str) -> Value {
+    json!({"type": "queue.resume", "commandId": command, "threadId": thread})
+}
+
 /// Changes what the agent may do without asking.
 #[must_use]
 pub fn access(command: &str, thread: &str, mode: &str) -> Value {
@@ -170,6 +190,13 @@ mod tests {
             stop_subagent(&id, "thread", "run", "subagent"),
             branch(&id, "thread", "main"),
             steer_queued(&id, "thread", "run", "now"),
+            continuation(
+                &id,
+                "thread",
+                "run",
+                json!({"instanceId": "codex", "model": "m"}),
+            ),
+            resume_queue(&id, "thread"),
         ];
         for sent in others {
             serde_json::from_value::<Command>(sent).unwrap();
