@@ -227,7 +227,7 @@ impl Main {
             return;
         }
         // Not into the answer of the question that waits now, nor into a queued message's words.
-        let words = match self.own_words().trim_end() {
+        let words = match self.own_draft_words().trim_end() {
             "" => typed.to_owned(),
             draft => format!("{draft}\n\n{typed}"),
         };
