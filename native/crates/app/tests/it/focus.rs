@@ -289,7 +289,11 @@ fn the_reason_of_a_workflows_question_is_typed_on_the_page_beside_a_thread() {
     let main = main_mut(&mut runtime);
     main.focus_pane(right);
     main.set_config(&workflows_scenes::config());
-    main.open_page(Page::Workflows);
+    settle(&mut runtime);
+    runtime.click("open-workflows");
+    settle(&mut runtime);
+    let main = main_mut(&mut runtime);
+    assert_eq!((main.pane(), main.page()), (right, Some(Page::Workflows)));
     main.set_workflows(&[workflows_scenes::list()]);
     main.set_workflows_scope(Scope::NeedsYou);
     main.set_workflow_detail(&workflows_scenes::release());
