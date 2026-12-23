@@ -248,8 +248,6 @@ fn labels_of(pull: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// A pull request's fields as the list and the page say them
-/// (`forgejoChangeRequest`); `None` for one without what they need.
 /// A pull request's commit statuses, those its base branch requires marked.
 async fn checks_of(forge: &Forge<'_>, pull: &Value) -> Result<Vec<Value>, ForgejoError> {
     let head = pull["head"]["sha"].as_str().ok_or_else(invalid)?;
@@ -270,6 +268,8 @@ async fn checks_of(forge: &Forge<'_>, pull: &Value) -> Result<Vec<Value>, Forgej
     Ok(mark_required(checks(&statuses?.0, url), &branch))
 }
 
+/// A pull request's fields as the list and the page say them
+/// (`forgejoChangeRequest`); `None` for one without what they need.
 fn fields(pull: &Value) -> Option<Map<String, Value>> {
     let mut fields = Map::new();
     let mut put = |key: &str, value: Value| {
