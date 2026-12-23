@@ -13,7 +13,7 @@ use crate::window::main_of;
 use crate::{FRAME, enter, scene, settle};
 
 /// ⌘ on macOS, Control elsewhere, as the window system reports it.
-fn primary() -> Mods {
+pub(crate) fn primary() -> Mods {
     Mods {
         cmd: true,
         ctrl: !cfg!(target_os = "macos"),

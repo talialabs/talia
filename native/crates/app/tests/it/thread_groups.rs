@@ -312,3 +312,52 @@ fn a_new_thread_from_a_heading_starts_in_its_group() {
     let (_, launch) = asked(&runtime, "orchestration.launchThread").expect("a launch");
     assert_eq!(launch.payload["group"]["id"], "g-lamps");
 }
+
+#[test]
+fn with_groups_the_numbers_beside_the_rows_count_as_the_list_is_drawn() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    runtime.update(|app, tx| app.hold_modifiers(crate::keyboard::primary(), tx));
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let now = app.time();
+        app.hints_due(now + 300);
+    });
+    settle(&mut runtime);
+    let number = |runtime: &Runtime<App>, thread| runtime.state.row_hint("", thread);
+    let key = |number: usize| {
+        let key = if cfg!(target_os = "macos") {
+            "⌘"
+        } else {
+            "Ctrl+"
+        };
+        Some(format!("{key}{number}"))
+    };
+    // The groups are drawn above the rest: Lamps (t2, t3), Harbour (t5), then t1 and t4.
+    for (at, thread) in ["t2", "t3", "t5", "t1", "t4"].into_iter().enumerate() {
+        assert_eq!(number(&runtime, thread), key(at + 1), "{thread}");
+    }
+    // And the numbers that are drawn run down the list in that order.
+    let elements = runtime.elements();
+    let mut drawn: Vec<(f32, String)> = (elements.iter())
+        .filter(|one| one.key.as_deref() == Some("jump-hint"))
+        .filter_map(|cap| {
+            let [x, y, w, h] = cap.rect;
+            let inside = |at: [f32; 4]| at[0] >= x && at[1] >= y && at[0] < x + w && at[1] < y + h;
+            let text = elements.iter().filter(|one| inside(one.rect));
+            let mut text = text.filter_map(|one| one.text.clone());
+            Some((
+                y,
+                text.find(|text| text.starts_with("Ctrl+") || text.starts_with('⌘'))?,
+            ))
+        })
+        .collect();
+    drawn.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let drawn: Vec<Option<String>> = drawn.into_iter().map(|(_, text)| Some(text)).collect();
+    assert_eq!(drawn, (1..=5).map(key).collect::<Vec<_>>());
+    // A closed group's threads have no key, and those below move up.
+    runtime.click("group-active-g-lamps");
+    settle(&mut runtime);
+    assert_eq!(number(&runtime, "t2"), None);
+    assert_eq!(number(&runtime, "t5"), key(1));
+    assert_eq!(number(&runtime, "t4"), key(3));
+}
