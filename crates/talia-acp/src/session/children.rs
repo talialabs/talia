@@ -80,7 +80,10 @@ impl Children {
     /// Whether `turn` shows this subagent as one of these children.
     pub fn shows(&self, subagent: &Subagent, turn: &Turn) -> bool {
         let child = subagent.session().and_then(|it| self.known.get(it));
-        child.is_some_and(|child| child.owner.as_ref() == Some(&turn.id))
+        // Not another launch of it, which the turn carries as its own.
+        child.is_some_and(|child| {
+            child.owner.as_ref() == Some(&turn.id) && child.task.as_deref() == Some(subagent.task())
+        })
     }
 
     /// The cards `turn` shows of them, by their tasks.
@@ -107,7 +110,7 @@ impl Children {
     /// The best claim of a card that a finished turn shows to what `call` says.
     pub fn claim(&self, report: &SubagentReport, call: &str) -> Option<(bool, bool)> {
         let cards = self.kept.iter().flat_map(|turn| turn.subagents.values());
-        cards.filter_map(|it| it.claim(report, call)).max()
+        cards.filter_map(|it| it.claim_of_child(report, call)).max()
     }
 
     /// Takes in what `call` says of a child that a finished turn shows.
@@ -119,7 +122,7 @@ impl Children {
         let mut kept = self.kept.iter_mut();
         let turn = kept.find(|turn| {
             let mut cards = turn.subagents.values();
-            cards.any(|it| it.claim(&report, call) == Some(best))
+            cards.any(|it| it.claim_of_child(&report, call) == Some(best))
         });
         turn.map(|turn| turn.subagent(emit, report)).is_some()
     }
