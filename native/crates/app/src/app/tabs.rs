@@ -140,6 +140,7 @@ impl Main {
             if let Some(before) = &before {
                 layout.arrange(before, room, NoRoom::Shrink);
             }
+            companions.take_sizes(&mut layout);
             layout
         });
         let changed = before.as_ref() != Some(&layout) || companions != self.tabs.companions;
