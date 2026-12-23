@@ -384,6 +384,29 @@ pub enum Refusal {
     Failed(String),
 }
 
+/// What the app is told of a call the server turned down. `McpAppRequestError.message` of the web
+/// is made from the reason and is not on the wire; the cause stays with us, as it does there.
+#[must_use]
+pub fn server_words(tag: &str, text: &str) -> String {
+    if tag != "McpAppRequestError" {
+        return text.to_owned();
+    }
+    let error: Value = serde_json::from_str(text).unwrap_or_default();
+    match error["reason"].as_str() {
+        Some("not-an-app") => "This tool call has no MCP app.",
+        Some("provider-unsupported") => "This thread's provider cannot run MCP app requests.",
+        Some("session-stopped") => {
+            "The app's thread is not running. Send a message in the thread that created it to use \
+             the app again."
+        }
+        Some("tool-not-callable") => "This app cannot call that tool.",
+        Some("unsupported-content") => "Only text and structured content are supported.",
+        Some("request-failed") => "The app's MCP server request failed.",
+        _ => "Request failed.",
+    }
+    .to_owned()
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Kind {
     Tool,
