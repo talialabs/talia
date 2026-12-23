@@ -16,7 +16,7 @@ use talia_native_client::browser::stream::Seen;
 use talia_native_client::connection::State;
 use talia_native_client::details_card::forward::Forward;
 use talia_native_client::{Action, Event, News, Refusal, Store};
-use talia_native_testing::{Home, PATIENCE, PROJECT, Server as Talia, call};
+use talia_native_testing::{Home, PATIENCE, PROJECT, Server as Talia, ask, call};
 
 use crate::server::{now, until};
 use crate::{FRAME, enter, scene, settle};
@@ -1060,6 +1060,232 @@ fn a_repository_is_added_by_hand_and_removed_from_the_thread() {
     settle(&mut runtime);
     assert!(!has(&runtime, "Repository api"));
     assert!(runtime.find("repositories-other").is_some());
+}
+
+/// The names that the list of repositories to add offers.
+fn offered(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements().into_iter();
+    elements
+        .filter(|element| {
+            element.path.contains("repositories-picker/") && element.role == "menuitem"
+        })
+        .filter_map(|element| element.accessible_name)
+        .collect()
+}
+
+#[test]
+fn a_worktree_is_added_to_a_task_folder_once_and_never_removed() {
+    let mut runtime = scene("details-repositories-task");
+    let listed = |runtime: &Runtime<App>| -> Vec<(String, String)> {
+        let main = runtime.state.main().expect("a screen");
+        let all = main.repositories().into_iter();
+        all.map(|one| (one.name, one.cwd)).collect()
+    };
+    let both = |names: [&str; 2]| -> Vec<(String, String)> {
+        let of = |name: &str| (name.to_owned(), format!("/task/{name}"));
+        names.into_iter().map(of).collect()
+    };
+    // The changed one first, and each is followed in its worktree, not in the project's folder.
+    assert_eq!(listed(&runtime), both(["web", "api"]));
+    assert_eq!(status_follows(&runtime, "/task/api").len(), 1);
+    assert_eq!(offered(&runtime), ["lantern", "quay"]);
+
+    let lantern = "repositories-picker/add-repository:|work|lantern";
+    press(&mut runtime, lantern);
+    let asked = calls(&runtime, "workspace.addTaskFolderRepository");
+    assert_eq!(asked.len(), 1);
+    let thread = runtime.state.main().and_then(Main::thread_id);
+    assert_eq!(
+        asked[0].1,
+        json!({"threadId": thread.expect("open"), "repositoryPath": "/work/lantern"})
+    );
+    // Until the answer the row says so, and opens nothing.
+    assert!(has(&runtime, "Adding a worktree of lantern..."));
+    press(&mut runtime, "repositories-other");
+    assert!(runtime.find("repositories-picker").is_none());
+
+    // A refusal is said in the server's words, and nothing is asked again.
+    let answer = Err(Refusal {
+        tag: "AddRepositoryError".to_owned(),
+        text: "lantern has no branch to start from".to_owned(),
+    });
+    let number = asked[0].0;
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert!(
+        has(&runtime, "Could not add lantern"),
+        "{:?}",
+        names(&runtime)
+    );
+    assert!(has(&runtime, "Other repositories..."));
+    assert_eq!(
+        calls(&runtime, "workspace.addTaskFolderRepository").len(),
+        1
+    );
+
+    // A worktree cannot be taken out of the list.
+    press(&mut runtime, "repository:|work|api/repository-head");
+    assert!(!has(&runtime, "Remove from this thread"));
+
+    press(&mut runtime, "repositories-other");
+    let number = calls(&runtime, "workspace.listFolders")
+        .last()
+        .map(|one| one.0);
+    let answer = Ok(json!({"folders": [
+        {"name": "quay", "path": "/work/quay", "state": "git"}]}));
+    let number = number.expect("asked for");
+    hear(&mut runtime, Event::Answered { number, answer });
+    press(
+        &mut runtime,
+        "repositories-picker/add-repository:|work|quay",
+    );
+    let asked = calls(&runtime, "workspace.addTaskFolderRepository");
+    let worktree = |name: &str| {
+        json!({"repositoryPath": format!("/work/{name}"),
+            "worktreePath": format!("/task/{name}"), "name": name})
+    };
+    let answer = Ok(
+        json!({"root": "/task", "projectRoot": "/work", "projectIsWorktree": false,
+        "repositories": [worktree("api"), worktree("web"), worktree("quay")]}),
+    );
+    let number = asked.last().expect("asked").0;
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert!(has(&runtime, "Repository quay"), "{:?}", names(&runtime));
+    assert_eq!(listed(&runtime).len(), 3);
+    assert_eq!(status_follows(&runtime, "/task/quay").len(), 1);
+
+    // Nothing is offered while the server cannot be reached.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.view.connection = State::Connecting { failures: 0 };
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("repositories-other").is_none());
+}
+
+#[test]
+fn a_real_servers_task_folder_gets_one_more_worktree() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let user = home.path().join("home");
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&user).expect("the home");
+    let identity = "[user]\n\tname = Keeper\n\temail = keeper@example.invalid\n";
+    std::fs::write(user.join(".gitconfig"), identity).expect("who commits");
+    let git = |directory: &std::path::Path, args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(directory)
+            .env("HOME", &user)
+            .output()
+            .expect("git");
+        assert!(output.status.success(), "git {args:?}");
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    };
+    for name in ["api", "web", "quay"] {
+        let repository = folder.join(name);
+        std::fs::create_dir_all(&repository).expect("a repository's folder");
+        git(&repository, &["init", "--quiet", "--initial-branch=main"]);
+        std::fs::write(repository.join("lamp.txt"), "off\n").expect("a file");
+        git(&repository, &["add", "-A"]);
+        git(&repository, &["commit", "--quiet", "--message=start"]);
+    }
+    let tracked =
+        |name: &str| json!({"path": folder.join(name).display().to_string(), "name": name});
+    let (_server, link, worktree) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        let project = json!({
+            "type": "project.create", "commandId": "command-project",
+            "projectId": PROJECT, "title": "Lighthouse",
+            "workspaceRoot": folder.display().to_string(),
+            "trackedFolders": [tracked("api"), tracked("web")],
+        });
+        call(&session, "projects.mutate", &project).await;
+        let created = json!({"cwd": folder.display().to_string(), "refName": "main",
+            "newRefName": "task-fog", "path": null});
+        let created = ask(&session, "vcs.createWorktree", &created).await;
+        let worktree = created["worktree"]["path"]
+            .as_str()
+            .expect("a path")
+            .to_owned();
+        let thread = json!({
+            "type": "thread.create", "createdBy": "user", "creationSource": "web",
+            "commandId": "command-one", "threadId": "one", "projectId": PROJECT,
+            "title": "First thread",
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "full-access", "interactionMode": "default",
+            "branch": "task-fog", "worktreePath": worktree,
+        });
+        call(&session, "orchestration.dispatchCommand", &thread).await;
+        // Tracked only after the task folder was made, so it has no worktree there.
+        let more = json!({
+            "type": "project.update", "commandId": "command-more", "projectId": PROJECT,
+            "trackedFolders": [tracked("api"), tracked("web"), tracked("quay")],
+        });
+        call(&session, "projects.mutate", &more).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link, worktree)
+    });
+    let task = std::path::PathBuf::from(&worktree);
+    assert!(task.starts_with(home.path()), "{worktree}");
+    let store = Store::in_home(&user);
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.thread_row().is_some())
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("repositories", true);
+    });
+    until(&mut runtime, "the task folder's repositories", |runtime| {
+        has(runtime, "Repository api")
+            && has(runtime, "Repository web")
+            && runtime.find("repositories-other").is_some()
+    });
+    assert!(!has(&runtime, "Repository quay"));
+    press(&mut runtime, "repositories-other");
+    until(&mut runtime, "what can be added", |runtime| {
+        offered(runtime) == ["quay"]
+    });
+    let quay = folder.join("quay").display().to_string();
+    press(
+        &mut runtime,
+        &format!(
+            "repositories-picker/add-repository:{}",
+            quay.replace('/', "|")
+        ),
+    );
+    until(&mut runtime, "the new worktree", |runtime| {
+        has(runtime, "Repository quay")
+    });
+    let listed = runtime.state.main().expect("a screen").repositories();
+    let added = listed.iter().find(|one| one.name == "quay").expect("quay");
+    let made = std::path::PathBuf::from(&added.cwd);
+    assert!(
+        made.starts_with(home.path()) && made != folder.join("quay"),
+        "{}",
+        added.cwd
+    );
+    assert_eq!(
+        std::fs::read_to_string(made.join("lamp.txt")).expect("checked out"),
+        "off\n"
+    );
+    assert_eq!(
+        git(&made, &["rev-parse", "--abbrev-ref", "HEAD"]),
+        "task-fog"
+    );
+    // The repository itself stays where it was.
+    assert_eq!(
+        git(&folder.join("quay"), &["rev-parse", "--abbrev-ref", "HEAD"]),
+        "main"
+    );
 }
 
 #[test]
