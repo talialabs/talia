@@ -58,15 +58,44 @@ pub const GONE: u16 = 4404;
 pub const UNAVAILABLE: u16 = 4500;
 /// The server refused the session.
 pub const REFUSED: u16 = 4401;
-const SET_UP_THE_HOST: u16 = 4501;
+/// The server's machine has to be set up for the browser once
+/// (`PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE`).
+pub const SET_UP_THE_HOST: u16 = 4503;
 /// A device pool took the device back.
 pub const LEASE_ENDED: u16 = 4001;
 const POLICY: u16 = 1008;
+/// The server has no socket at this address: it is one from before what was asked of it. Our own
+/// number, which no server sends.
+pub const NOT_SERVED: u16 = 4999;
 /// As the web app waits.
 const FIRST_WAIT: Duration = Duration::from_millis(500);
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
 const ACK: &str = r#"{"type":"ack"}"#;
+
+/// What the person has to do on the server's machine (`decodeHostSetup`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostSetup {
+    /// The host has no sandbox for the browser; otherwise it lacks libraries.
+    pub sandbox: bool,
+    pub command: String,
+}
+
+/// The setup that the reason of a [`SET_UP_THE_HOST`] close asks for.
+#[must_use]
+pub fn host_setup(reason: &str) -> HostSetup {
+    let told: Value = serde_json::from_str(reason).unwrap_or_default();
+    match (told["need"].as_str(), told["command"].as_str()) {
+        (Some(need @ ("sandbox" | "libraries")), Some(command)) => HostSetup {
+            sandbox: need == "sandbox",
+            command: command.to_owned(),
+        },
+        _ => HostSetup {
+            sandbox: true,
+            command: "sudo npx t3 browser setup".to_owned(),
+        },
+    }
+}
 
 /// How the messages of a socket are framed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -203,6 +232,9 @@ async fn connection(
                 Ok(Err(Unopened::SignIn)) => {
                     return End::Over { code: REFUSED, reason: String::new() };
                 }
+                Ok(Err(Unopened::Failed(why))) if not_served(&why) => {
+                    return End::Over { code: NOT_SERVED, reason: String::new() };
+                }
                 _ => return End::Lost,
             },
             message = inbox.recv() => if message.is_none() {
@@ -267,6 +299,10 @@ async fn connection(
                         if value["type"] == "unavailable" {
                             why = value["message"].as_str().map(str::to_owned);
                         }
+                        // The message has the whole command, the close's reason a cut one.
+                        if value["type"] == "hostSetup" {
+                            why = Some(text.to_string());
+                        }
                         tell(Seen::Said(value));
                     }
                 }
@@ -305,4 +341,11 @@ async fn connection(
             },
         }
     }
+}
+
+/// An address a server does not know is answered with "not found" or with its web app's page.
+/// Anything else may pass, and is tried again.
+fn not_served(why: &str) -> bool {
+    let said = |status| why == crate::http::HttpError::Status(status).to_string();
+    said(hyper::StatusCode::NOT_FOUND) || said(hyper::StatusCode::OK)
 }

@@ -1,13 +1,20 @@
 //! A thread of a linked machine read through the shown server, with made-up answers for each
 //! state.
 
-use rune::Runtime;
+use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native_client::{Action, Event, News, Refusal};
+use talia_native::app::pages::Page;
+use talia_native::app::right::Surface;
+use talia_native::{SIZE, host_with};
+use talia_native_client::http::{environment, pair_blocking_expecting};
+use talia_native_client::pairing::Pairing;
+use talia_native_client::{Action, Event, News, Refusal, Session, Store};
+use talia_native_testing::{Home, Server, call};
 
+use crate::server::{now, until};
 use crate::window::actions;
-use crate::{FRAME, scene, settle};
+use crate::{FRAME, enter, scene, settle};
 
 const ROW: &str = "subagent-open:remote:env-tide:tide-thread";
 
@@ -251,4 +258,470 @@ fn what_cannot_be_read_is_said_as_the_web_app_says_it() {
         .iter()
         .any(|one| one.label.as_deref() == Some("Try again"));
     assert!(!again, "a link that is gone does not come back by asking");
+}
+
+fn revision(runtime: &mut Runtime<App>) -> u64 {
+    let mut revision = 0;
+    runtime.update(|app, _| {
+        revision = app.main_mut().expect("the main screen").linked_revision();
+    });
+    revision
+}
+
+/// Every label and text on the screen.
+fn words(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements().into_iter();
+    elements
+        .flat_map(|one| [one.label, one.text.map(|text| text.to_string())])
+        .flatten()
+        .collect()
+}
+
+#[test]
+fn an_open_step_leads_nowhere_on_this_server() {
+    let (mut runtime, number) = opened();
+    let items = [
+        item(
+            "far-edit",
+            "file_change",
+            2,
+            json!({"fileName": "/srv/tide/tables/signal.rs", "diffStr": "@@ -1 +1 @@\n-a\n+b\n",
+                "additions": 1, "deletions": 1}),
+        ),
+        item(
+            "far-command",
+            "command_execution",
+            3,
+            json!({"input": "cat /srv/tide/tables/december.txt"}),
+        ),
+    ];
+    let visible: Vec<Value> = items.iter().map(listed).collect();
+    let snapshot = json!({"kind": "snapshot", "snapshotSequence": 7, "hasMoreHistory": false,
+    "projection": {
+        "thread": {"id": "tide-thread", "title": "Tides of December"},
+        "runs": [{"id": "far-run", "status": "running"}],
+        "turnItems": items, "visibleTurnItems": visible,
+    }});
+    streamed(&mut runtime, number, News::Values(vec![snapshot]));
+    let before = revision(&mut runtime);
+    streamed(&mut runtime, number, News::Values(Vec::new()));
+    assert_eq!(
+        revision(&mut runtime),
+        before,
+        "nothing changed in its rows"
+    );
+
+    // The window has asked for pictures of its own by now, such as a project's icon.
+    let asked_before = calls(&runtime, "assets.createUrl");
+    // The newest step of a running turn stands for those before it, and opens to them.
+    for (row, last) in [
+        ("december", false),
+        ("signal.rs", false),
+        ("december", true),
+    ] {
+        let elements = runtime.elements();
+        let has = |one: &&rune::ElementInfo| {
+            let text = one.text.as_deref();
+            text.is_some_and(|text| text.contains(row))
+        };
+        let found = match last {
+            true => elements.iter().rev().find(has),
+            false => elements.iter().find(has),
+        };
+        let path = found.map(|found| found.path.clone());
+        let path = path.unwrap_or_else(|| panic!("no {row} in {:?}", words(&runtime)));
+        press(&mut runtime, &path);
+    }
+    // The second step's whole item says it has a picture, which is on the other machine.
+    let asked = calls(&runtime, "peerLinks.threadItem");
+    assert_eq!(asked.len(), 2, "both steps are open");
+    for (number, payload) in &asked {
+        // Only a tool's answer holds pictures.
+        let whole = match payload["itemId"].as_str() {
+            Some("far-edit") => json!({"item": {"type": "file_change", "status": "completed",
+                "fileName": "/srv/tide/tables/signal.rs", "diffStr": "@@ -1 +1 @@\n-a\n+b\n"}}),
+            _ => json!({"item": {"type": "dynamic_tool", "status": "completed",
+                "output": {"content": [
+                    {"type": "text", "text": "/srv/tide/notes.md\n![tide](/srv/tide/tide.png)"},
+                    {"type": "image", "data": "AA==", "mimeType": "image/png"}]}}}),
+        };
+        heard(
+            &mut runtime,
+            Event::Answered {
+                number: *number,
+                answer: Ok(whole),
+            },
+        );
+    }
+    assert!(says(&runtime, "/srv/tide/notes.md"));
+    let on_screen = words(&runtime);
+    // No tile waits for a picture that nothing here asks for.
+    assert!(!says(&runtime, "Loading image"));
+    for offered in ["Open diff", "Open file", "Open chat", "Open subagent"] {
+        assert!(!on_screen.iter().any(|one| one == offered), "{offered}");
+    }
+    for method in [
+        "orchestration.getTurnItem",
+        "orchestration.getTurnDiff",
+        "orchestration.getFullThreadDiff",
+        "projects.readFile",
+    ] {
+        assert!(calls(&runtime, method).is_empty(), "{method}");
+    }
+    let pictures = calls(&runtime, "assets.createUrl");
+    assert_eq!(pictures, asked_before, "nothing of the other machine's");
+}
+
+#[test]
+fn connect_to_interact_says_how_far_it_is() {
+    let (mut runtime, number) = opened();
+    streamed(&mut runtime, number, News::Values(vec![snapshot()]));
+    let connect = |runtime: &mut Runtime<App>| {
+        let path = named(runtime, "Connect to interact");
+        press(runtime, &path);
+        let asked = calls(runtime, "peerLinks.pairClient");
+        let (number, payload) = asked.last().expect("asked for a pairing").clone();
+        assert_eq!(payload["environmentId"], "env-tide");
+        number
+    };
+    let answered = |runtime: &mut Runtime<App>, number, answer| {
+        heard(runtime, Event::Answered { number, answer });
+    };
+    let asked = connect(&mut runtime);
+    assert!(says(&runtime, "Connecting to Tide…"));
+    let no_address = json!({"type": "credential", "environmentId": "env-tide", "label": "Tide",
+        "urls": [], "credential": "ABCDEFGH2345", "expiresAt": "2026-12-21T12:00:00.000Z"});
+    answered(&mut runtime, asked, Ok(no_address));
+    until(&mut runtime, "the end of the attempt", |runtime| {
+        says(runtime, "Tide is not reachable from this device")
+    });
+    assert!(says(&runtime, "High water is at four."), "still read here");
+
+    // A session that may not ask for one pairs by hand: the form opens at once, as in the web
+    // app.
+    let asked = connect(&mut runtime);
+    let refused = Refusal {
+        tag: "EnvironmentAuthorizationError".to_owned(),
+        text: "access:write is required".to_owned(),
+    };
+    answered(&mut runtime, asked, Err(refused));
+    until(&mut runtime, "the form", |runtime| {
+        runtime.find("link").is_some()
+    });
+}
+
+/// Two real servers, "Desk" linked to "Tower", and the app paired with "Desk" only. Tower's
+/// thread "far" has one question and its answer.
+struct Two {
+    tokio: tokio::runtime::Runtime,
+    here: Home,
+    _there: Home,
+    from: Server,
+    to: Server,
+    desk: String,
+    tower: String,
+    /// Where the app pairs with "Desk", and a code of "Desk" that is not used.
+    link: String,
+    spare: String,
+}
+
+fn two() -> Two {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (here, there) = (Home::new(), Home::new());
+    crate::handoff::named(&here, "Desk");
+    crate::handoff::named(&there, "Tower");
+    let (from, to, desk, tower, link, spare) = tokio.block_on(async {
+        let from = Server::start(&here, 0).await;
+        let to = Server::start(&there, 0).await;
+        let mine = from.pair().await;
+        let theirs = to.pair().await;
+        from.create_project(&here, &mine).await;
+        from.create_thread(&mine, "one", "The lamp").await;
+        to.create_project(&there, &theirs).await;
+        to.create_thread(&theirs, "far", "Tide tables").await;
+        let message = json!({
+            "type": "message.dispatch", "commandId": "command-ask",
+            "createdBy": "user", "creationSource": "web",
+            "threadId": "far", "messageId": "command-ask",
+            "text": "When is high water?", "attachments": [],
+            "dispatchMode": {"type": "start_immediately"},
+        });
+        call(&theirs, "orchestration.dispatchCommand", &message).await;
+        let code = to.new_pairing_url(&theirs).await;
+        let (_, code) = code.split_once("#token=").expect("a code");
+        let body = json!({"url": to.origin, "pairingCode": code, "access": "full-access"});
+        call(&mine, "peerLinks.link", &body).await;
+        let desk = environment(&from.origin).await.expect("this server");
+        let tower = environment(&to.origin).await.expect("the other server");
+        let link = from.new_pairing_url(&mine).await;
+        let spare = from.new_pairing_url(&mine).await;
+        (
+            from,
+            to,
+            desk.environment_id,
+            tower.environment_id,
+            link,
+            spare,
+        )
+    });
+    Two {
+        tokio,
+        here,
+        _there: there,
+        from,
+        to,
+        desk,
+        tower,
+        link,
+        spare,
+    }
+}
+
+impl Two {
+    fn store(&self) -> Store {
+        Store::in_home(&self.here.path().join("home"))
+    }
+
+    /// The app on "Desk", with its thread open.
+    fn app(&self) -> Runtime<App> {
+        let host = host_with(self.store(), now);
+        let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        runtime.frame(FRAME);
+        runtime.click("link");
+        enter(&mut runtime, &self.link);
+        until(&mut runtime, "the thread here", |runtime| {
+            let main = runtime.state.main();
+            main.is_some_and(|main| main.thread().is_some())
+        });
+        runtime
+    }
+
+    /// Reads Tower's thread through "Desk".
+    fn read(&self, runtime: &mut Runtime<App>) {
+        let at = self.tower.clone();
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the screen");
+            main.open_linked_thread(&at, "far", "Tower", None);
+        });
+        until(runtime, "the thread over there", |runtime| {
+            says(runtime, "You said: When is high water?")
+        });
+        assert!(says(runtime, "On Tower via Desk"));
+    }
+}
+
+fn connect_now(runtime: &mut Runtime<App>) {
+    let button = named(runtime, "Connect to interact");
+    runtime.click(&button);
+}
+
+fn follow(runtime: &mut Runtime<App>, link: String) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.follow_link(&link, false);
+    });
+}
+
+#[test]
+fn a_thread_of_a_linked_server_is_read_and_then_joined() {
+    let two = two();
+    // A code goes only to the machine it is meant for.
+    let spare = Pairing::parse(&two.spare).expect("a link");
+    assert!(pair_blocking_expecting(&spare, &two.tower).is_err());
+    assert!(pair_blocking_expecting(&spare, &two.desk).is_ok());
+
+    let mut runtime = two.app();
+    two.read(&mut runtime);
+    connect_now(&mut runtime);
+    until(&mut runtime, "the thread on its own machine", |runtime| {
+        let open = runtime.state.main().and_then(|main| main.thread_id());
+        open == Some("far")
+            && says(runtime, "Connected to Tower")
+            && says(runtime, "You said: When is high water?")
+    });
+    // The server one came from goes on beside it.
+    assert!(runtime.state.machines.parked(&two.desk).is_some());
+
+    // A link back to a thread of it opens there.
+    follow(&mut runtime, format!("t3-thread://v2/{}/one", two.desk));
+    until(&mut runtime, "the thread of this server", |runtime| {
+        let open = runtime.state.main().and_then(|main| main.thread_id());
+        open == Some("one") && runtime.state.machines.parked(&two.tower).is_some()
+    });
+    two.tokio.block_on(async {
+        two.from.kill().await;
+        two.to.kill().await;
+    });
+}
+
+#[test]
+fn a_machine_saved_with_another_address_keeps_it_until_asked() {
+    let two = two();
+    let mut runtime = two.app();
+    let old = "http://127.0.0.1:1";
+    let saved = Session {
+        origin: old.to_owned(),
+        environment_id: two.tower.clone(),
+        label: "Tower".to_owned(),
+        token: "old".into(),
+    };
+    two.store().save(&saved).expect("saved");
+    two.read(&mut runtime);
+    connect_now(&mut runtime);
+    until(&mut runtime, "the question", |runtime| {
+        says(runtime, "Replace the address")
+    });
+    let machines = two.store().machines();
+    let tower = machines
+        .iter()
+        .find(|one| one.environment_id == two.tower)
+        .expect("Tower");
+    assert_eq!(tower.origin, old);
+}
+
+#[test]
+fn one_who_left_the_tab_is_not_moved_and_the_machine_is_connected() {
+    let two = two();
+    let mut runtime = two.app();
+    two.read(&mut runtime);
+    connect_now(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.open_surface(Surface::Subagents);
+    });
+    until(&mut runtime, "the other machine", |runtime| {
+        runtime.state.machines.parked(&two.tower).is_some()
+    });
+    let open = runtime.state.main().and_then(|main| main.thread_id());
+    assert_eq!(open, Some("one"));
+}
+
+#[test]
+fn one_who_opened_a_page_over_the_thread_stays_on_it() {
+    let two = two();
+    let mut runtime = two.app();
+    two.read(&mut runtime);
+    connect_now(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.open_page(Page::Pulls);
+    });
+    until(&mut runtime, "the other machine", |runtime| {
+        runtime.state.machines.parked(&two.tower).is_some()
+    });
+    let main = runtime.state.main().expect("the screen");
+    assert_eq!(main.page(), Some(Page::Pulls));
+}
+
+#[test]
+fn one_on_the_pairing_screen_stays_there_and_the_machine_is_connected() {
+    let two = two();
+    let mut runtime = two.app();
+    two.read(&mut runtime);
+    connect_now(&mut runtime);
+    runtime.update(|app, _| app.add_machine());
+    until(&mut runtime, "the other machine", |runtime| {
+        runtime.state.machines.parked(&two.tower).is_some()
+    });
+    assert!(runtime.state.main().is_none());
+    assert!(runtime.state.machines.parked(&two.desk).is_some());
+}
+
+#[test]
+fn whether_to_replace_an_address_is_not_asked_over_something_else() {
+    let two = two();
+    let mut runtime = two.app();
+    let saved = Session {
+        origin: "http://127.0.0.1:1".to_owned(),
+        environment_id: two.tower.clone(),
+        label: "Tower".to_owned(),
+        token: "old".into(),
+    };
+    two.store().save(&saved).expect("saved");
+    two.read(&mut runtime);
+    connect_now(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.open_surface(Surface::Subagents);
+    });
+    until(&mut runtime, "what it ended with", |runtime| {
+        says(runtime, "saved here with another address")
+    });
+    assert!(runtime.state.main().is_some());
+    let machines = two.store().machines();
+    let tower = { machines.iter() }.find(|one| one.environment_id == two.tower);
+    assert_eq!(tower.expect("Tower").origin, saved.origin);
+}
+
+#[test]
+fn a_link_to_a_thread_of_a_linked_machine_opens_it() {
+    let mut runtime = scene("subagent-panel-linked");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.follow_link("t3-thread://v2/env-tide/tide-thread", false);
+    });
+    settle(&mut runtime);
+    let asked = calls(&runtime, "peerLinks.names");
+    let (number, _) = asked
+        .last()
+        .expect("asked which machines are linked")
+        .clone();
+    let names = json!({"links": [{"environmentId": "env-tide", "label": "Tide"}]});
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number,
+            answer: Ok(names),
+        },
+    );
+    assert_eq!(follows(&runtime).len(), 1);
+    assert!(says(&runtime, "Reading from Tide…"));
+}
+
+#[test]
+fn a_link_that_nothing_reaches_is_said_so() {
+    let mut runtime = scene("subagent-panel-linked");
+    follow(&mut runtime, "t3-thread://v2/env-nowhere/lost".to_owned());
+    settle(&mut runtime);
+    let asked = calls(&runtime, "peerLinks.names");
+    let (number, _) = asked
+        .last()
+        .expect("asked which machines are linked")
+        .clone();
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number,
+            answer: Ok(json!({"links": []})),
+        },
+    );
+    assert!(says(&runtime, "that machine is not connected"));
+}
+
+#[test]
+fn a_thread_that_moved_to_a_linked_machine_is_followed_and_paired_with_by_itself() {
+    let mut runtime = scene("handoff-moved");
+    settle(&mut runtime);
+    until(&mut runtime, "the pairing asked for", |runtime| {
+        !calls(runtime, "peerLinks.pairClient").is_empty()
+    });
+    assert_eq!(follows(&runtime).len(), 1);
+    assert!(says(&runtime, "Connecting to "));
+    let (number, _) = calls(&runtime, "peerLinks.pairClient")[0].clone();
+    let refused = Refusal {
+        tag: "EnvironmentAuthorizationError".to_owned(),
+        text: "access:write is required".to_owned(),
+    };
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number,
+            answer: Err(refused),
+        },
+    );
+    until(&mut runtime, "what it ended with", |runtime| {
+        says(runtime, "needs a pairing code")
+    });
+    // Nobody pressed, so the form does not open over the person.
+    assert!(runtime.find("link").is_none());
 }

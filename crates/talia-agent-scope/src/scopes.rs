@@ -341,6 +341,7 @@ impl Scopes {
             runtime: Some(Path::new(&runtime_dir))
                 .filter(|folder| folder.is_dir())
                 .map(|folder| folder.join("talia/agent-scopes").join(&self.owned)),
+            slice: self.owned.clone(),
         };
         // Before anything runs in the slice that another server might stop.
         let own = host.uuids.v4();

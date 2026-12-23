@@ -30,10 +30,12 @@ and what it stands on. What is special about one agent is a `Flavor`:
   the end of a turn is taken over by the thread's selection (`selection.rs`).
 - Subagents (`session/subagents.rs`): a call that the flavor reads as one is a thread
   and a task of its own instead of a tool row. They are idle when the turn ends, and
-  interrupted after Stop. Where the flavor's subagents outlive turns, a completed turn
-  leaves them running and `session/carried.rs` keeps them until the agent's own
-  notification (`Rewrite::notified`) says they are over, or Stop or the process ends
-  them.
+  interrupted after Stop. Where the flavor's subagents outlive turns, they are left
+  running however the turn ends, and `session/carried.rs` keeps them until the agent
+  says they are over, or Stop or the loss of its process ends them (also an unanswered
+  prompt failure). After a turn that neither completed nor failed as the agent says,
+  what they say between turns is dropped and an end waits for the next turn
+  (`projectsLateUpdates`).
 - After the prompt (`session/background.rs`), for a flavor that says it
   `works_after_prompt`: the turn stays open while a command or a subagent works or a
   reply is not over, then ends 3 s after the last word (2 min while a reply is open); a
@@ -56,12 +58,21 @@ and what it stands on. What is special about one agent is a `Flavor`:
   shown as the calls that name them, and those it runs behind its turns are listed on
   the thread. Parity: `85-acp-v2-work`, with `parity/fake-acp2`.
 - Such an agent's subagents that are sessions of their own (`subagent_update` and
-  `session_message`, `session/children.rs`): a card with a thread, which works on when the
-  turn completes and is taken over by a later turn that gives it more. Claude over ACP is
+  `session_message`, `session/children.rs`): a card with a thread. Its turn is kept for
+  the card (and nothing else of it), over or not, however the turn ended. A turn that
+  completed hands it on only when a later one gives the child more; one that was cut
+  short (a message that takes its place, a failure) holds what the child says for the
+  next turn. Only Stop, the agent's exit or the child's own word ends it. Claude over ACP is
   asked for version 2 (`CLAUDE_AGENT_ACP_EXPERIMENTAL_V2`) and its `Agent`/`Task` calls
   are subagents (`talia-acp-registry/src/claude.rs`, compared with upstream's
-  `claudeAcp.ts`; parity `86-acp-claude`). Not as upstream: a turn that fails ends the
-  subagents it started, where upstream lets those of such sessions go on.
+  `claudeAcp.ts`; parity `86-acp-claude`). Not as upstream, the first seen in code and the
+  rest in made-up turns:
+  - A running subagent that is told of by calls, named again by a later turn, is not
+    written again; upstream writes it with its words so far as its result.
+  - A call of a session below a child keeps the child's ids (upstream prefixes
+    `session:<id>:`), so two with one id are shown as one.
+  - Some replies of the parent lack upstream's `final_answer` phase.
+  - What a child says after its turn is written at once; upstream holds it 400 ms.
 - A command that a reply leaves running is listed on its thread
   (`pendingBackgroundTasks`, `session/roster.rs`) until the turn its end asks for has
   started, or that turn never runs, or it has said nothing for 30 min. It keeps the
@@ -76,6 +87,8 @@ and what it stands on. What is special about one agent is a `Flavor`:
   `previous_turn_active`. A turn the agent goes on with by itself is still refused so.
   The wait for idle subagents at a turn's start runs in a task of its own, so that a Stop
   which gives up the start cannot leave the prompt's answer unfollowed (no test).
+- A to-do list with a `planId` is the session's; version 1's `plan`, which has
+  none, is the turn's own (`Turn::own_plan`).
 - `/compact` goes to an agent that compacts by its own command only if it offers
   one, and a completed one is shown as "Context compacted".
 - An agent's own requests (`native.rs`, used by `session/native.rs`; only Kiro
@@ -131,10 +144,6 @@ shown.
   while it goes on, as upstream. Missing:
   - A child session of version 2 that starts a subagent by a call of its own: the call
     is shown, no subagent is made of it (`child_frame`).
-  - Kiro's subagents go idle at the end of a turn, where upstream leaves them
-    running.
-  - Talia's ingestion does not unsettle a settled subagent thread whose work is
-    resumed.
 - No watch for an agent that has gone silent (upstream has one for Antigravity).
 - Prompt suggestions are not asked for (of an agent of
   version 2 upstream asks when the setting is on). A question that

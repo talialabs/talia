@@ -234,6 +234,18 @@ fn a_provider_that_is_not_ready_says_why_and_offers_nothing() {
 }
 
 #[test]
+fn a_provider_that_the_server_can_set_up_leads_to_its_card() {
+    let mut runtime = scene("model-setup");
+    assert!(runtime.find("no-models").is_none());
+    let said = label(&runtime, "model-setup:cursor").expect("why");
+    assert_eq!(said, "Sign in to Cursor to use its models.");
+    press(&mut runtime, "model-setup-open:cursor");
+    assert!(!open(&runtime));
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert_eq!(main_of(&runtime).shown_provider(), Some("cursor"));
+}
+
+#[test]
 fn a_backend_that_cannot_be_used_says_why() {
     let runtime = scene("model-backends");
     assert!(runtime.find("model:opencode:openrouter/kimi-k3").is_some());
@@ -269,6 +281,7 @@ fn the_keys_open_the_list_walk_its_tabs_and_take_a_numbered_model() {
     stroke(&mut runtime, command(Key::Command('m'), true));
     assert!(open(&runtime));
     assert!(runtime.find("model:codex:gpt-6").is_some(), "favourites");
+    assert!(runtime.find("model-jump:gpt-6").is_some(), "its keys");
     stroke(&mut runtime, command(Key::Down, true));
     assert!(runtime.find("model:claude-opus-5-5").is_some(), "Claude");
     stroke(&mut runtime, command(Key::Down, true));
@@ -423,4 +436,15 @@ fn the_reason_a_provider_cannot_be_used_is_shown_whole() {
         // Far too long for one line.
         assert!(parts.iter().any(|one| one[3] > 40.0), "{tab}: {parts:?}");
     }
+}
+
+#[test]
+fn a_provider_that_is_not_installed_still_names_the_model_and_offers_its_effort() {
+    let mut runtime = scene("model-provider-missing");
+    let says = |runtime: &Runtime<App>, key: &str| label(runtime, key);
+    assert_eq!(says(&runtime, "model").as_deref(), Some("Model: Opus 5.5"));
+    assert_eq!(says(&runtime, "effort").as_deref(), Some("Effort: Medium"));
+    press(&mut runtime, "effort");
+    press(&mut runtime, "option:effort:High");
+    assert_eq!(says(&runtime, "effort").as_deref(), Some("Effort: High"));
 }

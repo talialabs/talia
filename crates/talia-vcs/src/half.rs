@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use talia_git::resolve_path;
 
@@ -17,6 +18,16 @@ use crate::undo::{as_git_writes, is_record_of, quoted};
 
 const WAIT: &str = "If git is still at work there, wait for it.";
 
+/// How long a creation of this server's is waited for: a filter that hangs must
+/// not hold every terminal and git action for good.
+const CREATION_WAIT: Duration = Duration::from_secs(30);
+/// Said of one that this server is still making: no command, which would take
+/// it from under the making.
+const STILL_MADE: &str = "This worktree is still being made. Try again when it is done.";
+
+/// This server was still making it after [`CREATION_WAIT`].
+struct StillMade;
+
 /// An unfinished worktree, as git has it.
 #[derive(Clone)]
 struct Half {
@@ -24,6 +35,8 @@ struct Half {
     at: PathBuf,
     /// The repository it is of, to run git in.
     repository: PathBuf,
+    /// The git folder of that.
+    common: PathBuf,
     /// Git's record of it.
     record: PathBuf,
 }
@@ -35,8 +48,13 @@ impl Half {
     }
 
     fn command(&self) -> String {
-        let (repository, at) = (quoted(&self.repository), quoted(&self.at));
-        format!("`git -C {repository} worktree remove -f -f {at}`")
+        // Where `safe.bareRepository` is `explicit`, git does not find a bare
+        // repository, or a submodule's git folder, unless it is named.
+        let of = match self.common.ends_with(".git") {
+            true => format!("-C {}", quoted(&self.repository)),
+            false => format!("--git-dir={}", quoted(&self.common)),
+        };
+        format!("`git {of} worktree remove -f -f {}`", quoted(&self.at))
     }
 
     /// Why nothing may work in it, with `again` for what happens afterwards.
@@ -57,37 +75,57 @@ pub async fn unfinished_worktree(folder: &Path) -> Option<String> {
     Some(half.refusal(""))
 }
 
-/// [`is_unfinished`], but a plain worktree can be a person's own, so a lock that
-/// is neither git's nor this server's while making one is left to them: who locks
-/// their `--no-checkout` worktree is not refused.
+/// [`is_unfinished`], but a plain worktree can be a person's own, and to refuse
+/// theirs would offer to delete their files. So it takes a `locked`, saying what
+/// git or this server says while making one; git translates its word, and then
+/// only the `index.lock` beside it tells. An `index.lock` alone is what a killed
+/// first `git add` leaves in a person's `--no-checkout` worktree.
 fn is_half(record: &Path) -> bool {
+    let locked = record.join("locked");
     let making =
         |reason: String| reason.trim_end() == "initializing" || reason.starts_with("t3-create-");
     is_unfinished(record)
+        && fs::symlink_metadata(&locked).is_ok()
         && (fs::symlink_metadata(record.join("index.lock")).is_ok()
-            || fs::read_to_string(record.join("locked")).is_ok_and(making))
+            || fs::read_to_string(&locked).is_ok_and(making))
+}
+
+/// The command that removes the worktree whose top folder is `folder`, if its
+/// lock says `reason`: for one of this server's that has an index, which
+/// [`is_half`] leaves alone.
+pub async fn locked_worktree(folder: &Path, reason: &str) -> Option<String> {
+    let (folder, reason) = (folder.to_owned(), reason.to_owned());
+    looked(move || {
+        let found = worktree_around(&folder).filter(|it| it.at == folder)?;
+        let lock = fs::read_to_string(found.record.join("locked")).ok()?;
+        (lock.trim_end() == reason).then(|| found.command())
+    })
+    .await
 }
 
 /// The unfinished worktree that `folder` is in.
 fn half_around(folder: &Path) -> Option<Half> {
+    worktree_around(folder).filter(|it| is_half(&it.record))
+}
+
+/// The linked worktree that `folder` is in, in any state.
+fn worktree_around(folder: &Path) -> Option<Half> {
     let at = folder
         .ancestors()
         .find(|it| fs::symlink_metadata(it.join(".git")).is_ok())?;
     let file = fs::read_to_string(at.join(".git")).ok()?;
     let target = file.strip_prefix("gitdir: ")?;
     let record = resolve_path(at, target.trim_end_matches(['\r', '\n']));
-    if !is_half(&record) {
-        return None;
-    }
     let common = fs::read_to_string(record.join("commondir")).ok()?;
     let common = resolve_path(&record, common.trim_end());
     let repository = match common.parent() {
         Some(parent) if common.ends_with(".git") => parent.to_owned(),
-        _ => common,
+        _ => common.clone(),
     };
     Some(Half {
         at: at.to_owned(),
         repository,
+        common,
         record,
     })
 }
@@ -105,6 +143,7 @@ fn half_gone(common: &Path, repository: &Path, worktree: &Path) -> Option<Half> 
     Some(Half {
         at: worktree.to_owned(),
         repository: repository.to_owned(),
+        common: common.to_owned(),
         record,
     })
 }
@@ -118,8 +157,10 @@ impl Services {
     /// is in. Waits first while this server is still making that.
     pub(crate) async fn unfinished_in(&self, folder: &Path) -> Option<String> {
         let at = folder.to_owned();
-        let Some(half) = self.settled(move || half_around(&at)).await else {
-            return self.unfinished_left(folder).await;
+        let half = match self.settled(move || half_around(&at)).await {
+            None => return self.unfinished_left(folder).await,
+            Some(Err(StillMade)) => return Some(STILL_MADE.to_owned()),
+            Some(Ok(half)) => half,
         };
         let makes_it = self.is_managed_worktree(&half.at.to_string_lossy()).await;
         let again = match makes_it {
@@ -180,7 +221,9 @@ impl Services {
         let common = self.git_folder_of(repository).await.ok()?;
         let (repository, worktree) = (repository.to_owned(), worktree.to_owned());
         let half = self.settled(move || half_gone(&common, &repository, &worktree));
-        let half = half.await?;
+        let Ok(half) = half.await? else {
+            return Some(STILL_MADE.to_owned());
+        };
         // git removes no worktree from a folder that has no checkout in it.
         let in_the_way = match tokio::fs::symlink_metadata(&half.at).await {
             Ok(_) => "Move that folder away, then ",
@@ -197,13 +240,16 @@ impl Services {
     async fn settled(
         &self,
         look: impl Fn() -> Option<Half> + Clone + Send + 'static,
-    ) -> Option<Half> {
+    ) -> Option<Result<Half, StillMade>> {
         let half = looked(look.clone()).await?;
         let Some(branch) = half.branch() else {
-            return Some(half);
+            return Some(Ok(half));
         };
         let git = &self.workflow.git;
-        git.creation_over(&half.repository, &branch).await;
-        looked(look).await
+        let over = git.creation_over(&half.repository, &branch);
+        let waited = tokio::time::timeout(CREATION_WAIT, over).await;
+        // Over or not, what is there now is what counts.
+        let half = looked(look).await?;
+        Some(waited.map(|()| half).map_err(|_| StillMade))
     }
 }

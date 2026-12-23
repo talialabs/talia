@@ -15,7 +15,10 @@ use serde_json::{Value, json};
 
 use crate::Refusal;
 
+pub mod app_text;
+pub mod linux;
 pub mod mac;
+mod mac_text;
 
 /// The most of a name, as the contract bounds it.
 const APP_NAME: usize = 255;
@@ -40,6 +43,9 @@ pub enum Failure {
     Refused,
     #[error("The active window is not available for capture.")]
     NoWindow,
+    /// Something has to be set up first; the words say what (`CaptureSetupRequiredError`).
+    #[error("{0} Open Settings → SnapShots to continue setup.")]
+    Setup(String),
     /// What went wrong underneath is for the log; a person is told the web app's words.
     #[error("Could not capture the active window.")]
     Failed(String),
@@ -58,6 +64,9 @@ pub struct Ask {
     pub not_process: Option<u32>,
     /// Whether to show which window was taken.
     pub flash: bool,
+    /// Whether to read the window's text too (`snapShotIncludeAccessibility`): only where the
+    /// system has allowed it.
+    pub text: bool,
 }
 
 /// One desktop's way of taking a picture. It blocks: not for the thread that draws.
@@ -65,6 +74,20 @@ pub trait Desktop: std::fmt::Debug + Send + Sync {
     /// # Errors
     /// When nothing was taken.
     fn take(&self, ask: &Ask) -> Result<Taken, Failure>;
+
+    /// The picture, the app's icon, and what the window says where [`Ask::text`] asks for it
+    /// and it could be read.
+    ///
+    /// # Errors
+    /// When nothing was taken.
+    fn take_with_text(&self, ask: &Ask) -> Result<(Taken, Option<app_text::Context>), Failure> {
+        Ok((self.take(ask)?, None))
+    }
+
+    /// Whether it can read a window's text at all (macOS, behind Accessibility).
+    fn can_read_text(&self) -> bool {
+        false
+    }
 
     /// Whether the system asks the person to allow looking at their screen first (macOS).
     fn needs_screen_recording(&self) -> bool {
@@ -75,18 +98,49 @@ pub trait Desktop: std::fmt::Debug + Send + Sync {
     fn can_flash(&self) -> bool {
         false
     }
+
+    /// The Linux desktop, whose page has a set-up of its own. None elsewhere.
+    fn linux(&self) -> Option<&linux::Env> {
+        None
+    }
 }
 
-/// The way of the system this app runs on. A Mac only: no other system has SnapShots here.
+/// The way of the system this app runs on: a Mac, or a Linux session on Wayland.
 #[must_use]
 pub fn desktop() -> Option<Box<dyn Desktop>> {
-    cfg!(target_os = "macos").then(|| Box::new(mac::Mac::system()) as Box<dyn Desktop>)
+    if cfg!(target_os = "macos") {
+        return Some(Box::new(mac::Mac::system()));
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let env = linux::Env::from_process();
+        if linux::wayland(&env) {
+            return Some(Box::new(linux::Linux { env }));
+        }
+    }
+    None
 }
 
 /// What the files a capture writes are called.
 const FILE: &str = "talia-snapshot-";
 /// Older than this, a capture's file belongs to no capture that still runs.
 const LEFT: Duration = Duration::from_secs(120);
+
+/// What the folders are called in which Niri's and Hyprland's captures write their picture.
+#[cfg(all(unix, not(target_os = "macos")))]
+const FOLDERS: [&str; 2] = ["talia-niri-", "talia-hyprland-"];
+
+/// One of those folders, left behind: its picture, and then the folder if nothing else is in it.
+/// The temporary folder is everybody's, so only a real folder of this user's is looked into, and
+/// no link is followed.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn sweep_capture(folder: &Path, data: &std::fs::Metadata) {
+    use std::os::unix::fs::MetadataExt as _;
+    if data.is_dir() && data.uid() == rustix::process::getuid().as_raw() {
+        std::fs::remove_file(folder.join("capture.png")).ok();
+        std::fs::remove_dir(folder).ok();
+    }
+}
 
 /// Removes the pictures that an earlier run of the app left in `folder` by ending in the middle
 /// of a capture.
@@ -99,10 +153,24 @@ pub fn sweep(folder: &Path, now: SystemTime) {
         let ours = name.to_str().is_some_and(|name| {
             name.starts_with(FILE) && Path::new(name).extension().is_some_and(|e| e == "png")
         });
-        let written = entry.metadata().and_then(|data| data.modified()).ok();
+        // Of a link itself, not of what it points to.
+        let Ok(data) = entry.metadata() else {
+            continue;
+        };
+        let written = data.modified().ok();
         let old = written.and_then(|at| now.duration_since(at).ok());
-        if ours && old.is_some_and(|old| old > LEFT) {
+        if old.is_none_or(|old| old <= LEFT) {
+            continue;
+        }
+        if ours {
             std::fs::remove_file(entry.path()).ok();
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if FOLDERS.iter().any(|prefix| {
+            let name = name.to_str();
+            name.is_some_and(|name| name.starts_with(prefix))
+        }) {
+            sweep_capture(&entry.path(), &data);
         }
     }
 }
@@ -174,14 +242,20 @@ pub fn answer(desktop: &dyn Desktop, ask: &Ask, captured_at: &str) -> Result<Val
     // Cleared however the capture ends, or no other one could ever begin.
     let taken = {
         let _running = Running(&ask.running);
-        desktop.take(ask)
+        desktop.take_with_text(ask)
     };
     match taken {
-        Ok(taken) => Ok(json!({
-            "png": STANDARD.encode(&taken.png),
-            "name": file_name(captured_at),
-            "source": source(&taken, captured_at),
-        })),
+        Ok((taken, read)) => {
+            let mut source = source(&taken, captured_at);
+            if let Some(read) = read {
+                read.put(&mut source);
+            }
+            Ok(json!({
+                "png": STANDARD.encode(&taken.png),
+                "name": file_name(captured_at),
+                "source": source,
+            }))
+        }
         Err(failure) => {
             if let Failure::Failed(why) = &failure {
                 eprintln!("talia: no SnapShot: {why}");
@@ -194,6 +268,16 @@ pub fn answer(desktop: &dyn Desktop, ask: &Ask, captured_at: &str) -> Result<Val
         }
     }
 }
+
+/// The PNG of the app's icon in a picture's source.
+#[must_use]
+pub fn icon_png(source: &Value) -> Option<Vec<u8>> {
+    let url = source["appIconDataUrl"].as_str()?;
+    STANDARD.decode(url.strip_prefix(ICON)?).ok()
+}
+
+/// How an icon's data URL begins.
+const ICON: &str = "data:image/png;base64,";
 
 /// The picture of an answer, as it was taken: it is not yet brought to what the server takes.
 #[derive(Debug, Clone, PartialEq)]
@@ -242,7 +326,8 @@ fn run(program: &Path, args: &[&str], input: &str, limit: Duration) -> Result<St
         std::thread::spawn(move || {
             let mut text = Vec::new();
             if let Some(pipe) = pipe {
-                pipe.take(1 << 20).read_to_end(&mut text).ok();
+                // Room for the elements of a large window.
+                pipe.take(16 << 20).read_to_end(&mut text).ok();
             }
             String::from_utf8_lossy(&text).into_owned()
         })

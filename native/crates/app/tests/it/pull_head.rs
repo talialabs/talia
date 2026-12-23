@@ -36,6 +36,10 @@ fn the_header_says_where_it_is_who_changed_it_and_copies_its_head() {
     ] {
         assert!(says(&runtime, words), "{words}");
     }
+    // The branch's name can be read: as in the web app, no ground of its own stands behind it.
+    let chip = runtime.elements().into_iter();
+    let mut chip = chip.filter(|one| one.key.as_deref() == Some("pull-head-branch"));
+    assert!(chip.next().expect("the head").fill.a < f32::EPSILON);
     let board = clipboard::memory();
     runtime.use_clipboard(&board);
     press(&mut runtime, "pull-head-branch");
@@ -74,7 +78,7 @@ fn a_count_that_could_not_be_read_is_asked_for_again() {
     answered(
         &mut runtime,
         Err(Refusal {
-            tag: "PullRequestError".to_owned(),
+            tag: "PullRequestOperationError".to_owned(),
             text: "no".to_owned(),
         }),
     );
@@ -214,7 +218,7 @@ fn maintainer_edits_are_switched_once_and_go_back_when_refused() {
     reply(
         &mut runtime,
         "pullRequests.update",
-        Err(refusal("PullRequestError", "no")),
+        Err(refusal("PullRequestOperationError", "no")),
     );
     assert!(says(&runtime, "Could not save maintainer access"));
     press(&mut runtime, "pull-maintainer-edits");

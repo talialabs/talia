@@ -109,7 +109,7 @@ pub enum Command {
     NewThread(String),
     ChooseProject,
     AddProject,
-    /// A picture of another window for the message ([`super::snapshot`]).
+    /// A picture of a window for the message ([`super::snapshot`]).
     TakeSnapShot,
     ChooseAppearance,
     Appearance(Appearance),
@@ -230,6 +230,8 @@ pub enum Shape {
     Thread {
         project: String,
         time: String,
+        /// Why it is listed, where its title shows nothing of what is typed.
+        why: Option<String>,
     },
     /// A thread listed for the words of a message.
     Message {
@@ -1332,6 +1334,7 @@ impl Main {
             shape: Shape::Thread {
                 project: one.row.project.clone(),
                 time: ago(last_used(&one.row), now),
+                why: None,
             },
         }
     }
@@ -1460,7 +1463,13 @@ impl Main {
                 Kind::Suggestions => nested[at].entry.clone(),
                 Kind::Projects => projects[at].entry.clone(),
                 Kind::Settings => settings[at].entry.clone(),
-                Kind::Threads => self.thread_entry(&threads[at], now),
+                Kind::Threads => {
+                    let mut entry = self.thread_entry(&threads[at], now);
+                    if let Shape::Thread { why, .. } = &mut entry.shape {
+                        *why = rank::hint(typed, &threads[at].row);
+                    }
+                    entry
+                }
                 Kind::Phrases | Kind::Messages => {
                     let (one, hit) = hits[at];
                     let written = hit.created_at().and_then(millis);

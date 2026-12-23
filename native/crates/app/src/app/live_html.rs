@@ -5,9 +5,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rune::{KeyEvent, Pixels, Tx, WakeKey};
+use rune::{KeyEvent, Pixels, WakeKey};
 use talia_native_client::Action;
-use talia_native_client::browser::stream::{Seen, Watch};
+use talia_native_client::browser::stream::{NOT_SERVED, Seen, Watch};
 use talia_native_client::browser::{self, Act, Button, Input, Mouse, Said, SelectMenu};
 use talia_native_client::html::{self, Page, Told};
 
@@ -25,7 +25,7 @@ pub const PRESSED: Millis = 5_000;
 /// How long the pointer rests on a still page before it is run: one that only passes over starts
 /// no browser.
 const REST: Millis = 150;
-const REST_WAKE: WakeKey = WakeKey::new(140);
+pub(super) const REST_WAKE: WakeKey = WakeKey::new(140);
 /// The server takes no more of one paste.
 const MOST_TYPED: usize = 10_000;
 
@@ -326,9 +326,16 @@ impl Main {
             // What it had is gone with the connection: the still picture is shown again, and
             // the next point at it runs it anew.
             Seen::Lost => self.close_live(number),
-            Seen::Over { reason, .. } => {
+            Seen::Over { code, reason } => {
                 let key = (live.spot, live.page.attachment.clone());
-                let why = if reason.is_empty() {
+                let app = live.app.as_ref().filter(|_| *code == NOT_SERVED);
+                let why = if let Some(run) = app {
+                    let server = &run.app.app.server;
+                    format!(
+                        "The {server} app needs a newer talia server on this environment. Update \
+                         the server to use it."
+                    )
+                } else if reason.is_empty() {
                     "This page cannot be run.".to_owned()
                 } else {
                     reason.clone()
@@ -600,15 +607,12 @@ impl Main {
     }
 }
 
-/// Looks at whether the pointer has rested on a page.
-pub(super) fn tick(app: &mut super::App, now: Millis, tx: &mut Tx) -> bool {
-    let Some(main) = app.main_mut() else {
-        return false;
-    };
-    main.page_time(now);
-    let ran = main.run_rested(now);
-    if let Some((_, _, due)) = &main.html.live.resting {
-        tx.wake_at_unix_key(REST_WAKE, *due);
+impl Main {
+    /// Looks at whether the pointer has rested on a page. And when to look again.
+    pub(super) fn rest_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        self.page_time(now);
+        let ran = self.run_rested(now);
+        let resting = self.html.live.resting.as_ref();
+        (ran, resting.map(|(_, _, due)| *due))
     }
-    ran
 }

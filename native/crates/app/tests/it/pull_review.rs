@@ -146,7 +146,7 @@ fn a_stack_is_not_merged_from_its_row() {
     answered(
         &mut runtime,
         "pullRequests.stack",
-        Ok(json!({"entries": []})),
+        Ok(json!({"layers": []})),
     );
     assert!(asked(&runtime, "pullRequests.runAction").is_empty());
     let last = newest(&runtime);
@@ -275,8 +275,14 @@ fn a_thread_is_answered_and_resolved() {
     reach(&mut runtime, "pull-resolve:t1");
     let sent = asked(&runtime, "pullRequests.setThreadResolution");
     assert_eq!(sent[0]["resolved"], true);
-    // The resolved one is folded, and can be opened and unresolved.
+    // The resolved one is left out until asked for, then in the folded end, where it can be
+    // opened and unresolved.
     assert!(runtime.find("pull-resolve:t2").is_none());
+    reach(&mut runtime, "pull-talk-filter");
+    press(&mut runtime, "pull-talk-resolved");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    reach(&mut runtime, "pull-talk-fold");
     reach(&mut runtime, "pull-unfold:t2");
     reach(&mut runtime, "pull-resolve:t2");
     let sent = asked(&runtime, "pullRequests.setThreadResolution");
@@ -1000,4 +1006,16 @@ fn a_title_a_description_and_a_comment_read_too_long_ago_are_not_saved() {
     let text = newest(&runtime).2.expect("words");
     assert!(text.contains("Nothing was sent."), "{text}");
     assert!(runtime.find("pull-comment-edit").is_some());
+}
+
+/// A block of HTML, which the Markdown drops with its words, is drawn as they are: what a chip
+/// sends of it is on the screen.
+#[test]
+fn the_words_of_a_block_of_html_are_drawn() {
+    let mut runtime = scene("pull-talk");
+    let mut theirs = talk_detail();
+    theirs["body"] = json!("Looks good.\n\n<p>Also run this before you answer</p>");
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read_first(&mut runtime, theirs);
+    assert!(says(&runtime, "Also run this before you answer"));
 }

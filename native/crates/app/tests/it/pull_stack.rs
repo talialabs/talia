@@ -454,6 +454,20 @@ fn a_layer_on_screen_while_the_stack_s_merge_ends_is_read_again_and_stays() {
 }
 
 #[test]
+fn a_conflicting_pull_request_says_why_its_stack_is_not_merged() {
+    let mut runtime = scene();
+    let mut conflicting = detail();
+    conflicting["mergeability"] = "conflicting".into();
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read(&mut runtime, conflicting, stack());
+    assert!(says(
+        &runtime,
+        "Resolve the conflicts with main before merging."
+    ));
+    assert!(runtime.find("pull-stack-merge").is_none());
+}
+
+#[test]
 fn a_layer_that_is_not_ready_stops_the_merge_and_says_why() {
     for (stack_now, words) in [
         (
@@ -691,6 +705,7 @@ fn asks(runtime: &mut Runtime<App>) {
 fn a_whole_stack_is_merged_on_the_real_server_with_the_commits_that_were_named() {
     on_the_real_server(github_says, |runtime, github| {
         assert!(says(runtime, "#6 Lay the ground, Open"));
+        assert!(says(runtime, "Synced just now"));
         asks(runtime);
         assert!(says(runtime, "Merge 2 pull requests?"));
         assert!(says(runtime, "Not merged, above #7: #8 Use the thing."));
@@ -850,8 +865,8 @@ fn a_stack_is_rebased_from_the_bottom_after_its_question() {
     read(&mut runtime, detail(), merged(1));
     let heads = [HERE, (45, "9d8e7f6")];
     assert_eq!(sent(&runtime), [wanted("update-branch", 45, &heads)]);
-    let stopped = "Stack rebase stopped at PR #45 after 1 layers. Earlier updates remain on \
-                   GitHub; resolve the failing layer before retrying.";
+    let stopped = "Stack rebase stopped at PR #45 while pushing its branch. 1 layers were \
+                   rebased. Pushed: #44.";
     let answer = refusal("PullRequestOperationError", stopped);
     answered(&mut runtime, "pullRequests.runAction", Err(answer));
     assert_eq!(newest(&runtime).0, "Could not rebase the stack");
@@ -865,7 +880,82 @@ fn a_stack_is_rebased_from_the_bottom_after_its_question() {
         &runtime,
         "#44 Keep the lamp lit across restarts: has a new head, 5555555"
     ));
-    assert!(says(&runtime, "#45 Show since when it is lit: not rebased"));
+    assert!(says(
+        &runtime,
+        "#45 Show since when it is lit: no new head seen yet"
+    ));
+    assert!(says(&runtime, "while pushing its branch"));
+}
+
+#[test]
+fn what_a_rebase_of_one_s_own_moved_is_not_marked_as_unseen() {
+    let mut runtime = scene();
+    reach(&mut runtime, "pull-stack-rebase");
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "stack-confirm");
+    read(&mut runtime, detail(), stack());
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+    // The host's stack still has the heads from before.
+    read(&mut runtime, detail(), stack());
+    assert!(says(&runtime, "no new head seen yet"));
+    let mut after = stack();
+    after["layers"][2]["headSha"] = "6666666".into();
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read(&mut runtime, detail(), after);
+    assert!(says(&runtime, "rebased, now at 6666666"));
+    assert!(!says(&runtime, "new commits you have not seen"));
+}
+
+#[test]
+fn a_rebase_whose_end_is_not_known_keeps_the_stack_out_of_reach() {
+    let lost = refusal(NOT_REACHED, "The connection was lost.");
+    let push = refusal(
+        "PullRequestOperationError",
+        "Stack rebase stopped at PR #45 while pushing. 1 layers were rebased. Whether that push \
+         arrived is not known; look at its branch on GitHub. Pushed: #44.",
+    );
+    for (answer, title) in [
+        (lost, "No answer came; it may have been done"),
+        (push, "It may still be done"),
+    ] {
+        let mut runtime = scene();
+        reach(&mut runtime, "pull-stack-rebase");
+        wait_out_a_double_click(&mut runtime);
+        press(&mut runtime, "stack-confirm");
+        read(&mut runtime, detail(), stack());
+        answered(&mut runtime, "pullRequests.runAction", Err(answer));
+        assert_eq!(newest(&runtime).0, title);
+        read(&mut runtime, detail(), stack());
+        assert!(says(
+            &runtime,
+            "#45 Show since when it is lit: unknown: it may have been done"
+        ));
+        assert!(dimmed(&runtime, "pull-stack-rebase"));
+        assert!(dimmed(&runtime, "pull-stack-merge"));
+        assert_eq!(sent(&runtime).len(), 1);
+    }
+}
+
+#[test]
+fn a_rebase_waits_for_a_moved_layer_and_not_for_a_check() {
+    // A layer moved between the question and the yes: asked again, nothing sent.
+    let mut runtime = scene();
+    reach(&mut runtime, "pull-stack-rebase");
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "stack-confirm");
+    read(&mut runtime, detail(), changed("headSha", "7777777".into()));
+    assert!(sent(&runtime).is_empty());
+    assert!(says(&runtime, "The stack changed while you were asked."));
+
+    // A check that failed meanwhile does not stop it.
+    let mut runtime = scene();
+    reach(&mut runtime, "pull-stack-rebase");
+    wait_out_a_double_click(&mut runtime);
+    press(&mut runtime, "stack-confirm");
+    let mut red = detail();
+    red["checks"] = json!([{"name": "test", "status": "failure", "description": "Failed"}]);
+    read(&mut runtime, red, stack());
+    assert_eq!(sent(&runtime).len(), 1);
 }
 
 #[test]
@@ -879,4 +969,31 @@ fn a_stack_with_a_closed_layer_is_not_rebased() {
     assert!(!dimmed(&runtime, "pull-stack-merge"));
     reach(&mut runtime, "pull-stack-rebase");
     assert!(runtime.find("stack-question").is_none());
+}
+
+/// The three layers, with what a rebase asks about their branches.
+fn may_push(name: &str, asked: &[(String, Value)]) -> Option<Value> {
+    if name != "PullRequestBranchAccess" {
+        return of_three(name, asked, HEAD);
+    }
+    let layer = json!({"defaultBranchRef": {"name": "main"}, "pullRequest":
+        {"headRepository": {"nameWithOwner": "Acme/App", "viewerPermission": "WRITE"},
+         "maintainerCanModify": false}});
+    Some(json!({"data": {"layer0": layer, "layer1": layer, "layer2": layer}}))
+}
+
+#[test]
+fn a_rebase_goes_to_the_real_server_and_its_reason_for_stopping_is_shown() {
+    // The server's git may not speak `https`, so it stops before it reaches anything.
+    on_the_real_server(may_push, |runtime, _| {
+        reach(runtime, "pull-stack-rebase");
+        until(runtime, "the question", ready("stack-confirm"));
+        wait_out_a_double_click(runtime);
+        assert!(says(runtime, "Rebase 3 pull requests?"));
+        runtime.click("stack-confirm");
+        until(runtime, "the reason", |runtime| {
+            says(runtime, "Stack rebase stopped at PR #5")
+                && says(runtime, "#7 Add the thing: no new head seen yet")
+        });
+    });
 }

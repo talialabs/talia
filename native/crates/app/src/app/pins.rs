@@ -33,6 +33,25 @@ pub(crate) fn boundary(pinned: impl IntoIterator<Item = bool>, index: usize) -> 
     index > 0 && rows.by_ref().take(index).all(|one| one) && rows.next() == Some(false)
 }
 
+/// `items` with the pinned ones first, each part in the order it had
+/// (`orderPinnedEnvironmentsFirst`).
+pub(crate) fn pinned_first<T>(items: &mut [T], pinned: &[String], id: impl Fn(&T) -> &str) {
+    items.sort_by_key(|one| !pinned.iter().any(|held| held == id(one)));
+}
+
+/// The machine after `current` in the order the list shows them.
+pub(super) fn next_shown<'a>(
+    mut by_name: Vec<&'a str>,
+    pinned: &[String],
+    current: Option<&str>,
+) -> Option<&'a str> {
+    pinned_first(&mut by_name, pinned, |id| id);
+    let here = { by_name.iter() }
+        .position(|id| Some(*id) == current)
+        .unwrap_or(0);
+    by_name.get((here + 1) % by_name.len().max(1)).copied()
+}
+
 impl App {
     /// Pins a machine, or unpins it.
     pub fn pin_machine(&mut self, id: &str, pinned: bool) {
@@ -46,7 +65,9 @@ impl App {
     pub(super) fn pin_highlighted_machine(&mut self, tx: &Tx) -> bool {
         let Some(id) = tx.focused().and_then(|key| {
             let run_on = key.strip_prefix("run-on:").filter(|id| *id != "auto");
-            run_on.or_else(|| key.strip_prefix("usage-machine-"))
+            run_on
+                .or_else(|| key.strip_prefix("usage-machine-"))
+                .or_else(|| key.strip_prefix("environment:"))
         }) else {
             return false;
         };
@@ -85,6 +106,16 @@ impl Main {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_next_machine_by_key_is_the_next_one_shown() {
+        let pinned = ["cellar".to_owned()];
+        let next = |current| super::next_shown(vec!["attic", "barn", "cellar"], &pinned, current);
+        // Shown: cellar, attic, barn.
+        assert_eq!(next(Some("cellar")), Some("attic"));
+        assert_eq!(next(Some("attic")), Some("barn"));
+        assert_eq!(next(Some("barn")), Some("cellar"));
+    }
+
     #[test]
     fn the_line_stands_once_under_the_pinned_rows() {
         let at = |rows: &[bool]| {

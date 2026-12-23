@@ -1,17 +1,18 @@
 //! The Guide tab of a pull request's page (`PullRequestGuideTab`, `GuideTour`, `GuideStop`,
 //! `GuideRail`).
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, Icon, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_guide::{self, Answer, Guide, Stop};
 
+use crate::app::pull_code::Tab;
 use crate::app::pull_guide::Page;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{card, heading, quiet};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::palette_view::keycap;
+use crate::{icons, keys};
 
 const WHAT: &str = "A guide is a tour of the change: stops through the code in reading order, \
 with the calls only a maintainer can make.";
@@ -66,6 +67,8 @@ fn write(look: &Look, main: &Main, running: bool, words: &str) -> Option<El> {
 const NARROW: f32 = 896.0;
 const NOTES_BESIDE: f32 = 1440.0;
 const TINY_WIDE: f32 = 480.0;
+/// Rail and stop together are this wide at most, in the middle (100rem).
+const WIDEST: f32 = 1600.0;
 /// Title and summary of a stop are this wide at most (60rem).
 const READABLE: f32 = 960.0;
 
@@ -190,9 +193,17 @@ fn none(look: &Look, main: &Main, page: &Page) -> El {
     } else {
         "Try again"
     };
+    // In the middle, as in the web app.
     body()
+        .items_center()
+        .justify_center()
         .child(heading(look, title).key("pull-guide-title"))
-        .child(said(words, look.muted).key("pull-guide-said"))
+        .child(
+            col()
+                .key("pull-guide-said")
+                .max_w(448.0)
+                .child(said(words, look.muted)),
+        )
         .children(write(look, main, running, asked))
         .children(
             failure
@@ -281,32 +292,60 @@ fn stops(look: &Look, main: &Main, guide: &Guide, at: usize) -> Vec<El> {
             .radius(7.0)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, index))
-            .child(col().w(16.0).items_center().child(number))
+            .child(
+                col()
+                    .size(20.0, 20.0)
+                    .radius(10.0)
+                    .center()
+                    .border(
+                        1.0,
+                        if seen {
+                            look.done.alpha(0.4)
+                        } else {
+                            look.line
+                        },
+                    )
+                    .child(number),
+            )
             .child(words);
         if on { line.fill(look.hover) } else { line }
     });
     rows.collect()
 }
 
-/// "J" and "K" walk the tour, as in the web app.
-fn walked(what: El, at: usize, count: usize) -> El {
-    what.focusable(true)
-        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            let Key::Text(typed) = &event.key else {
-                return false;
-            };
-            let mods = event.mods;
-            let forward = match typed.as_str() {
-                "j" => true,
-                "k" => false,
-                _ => return false,
-            };
-            if mods.cmd || mods.ctrl || mods.alt || mods.shift {
-                return false;
-            }
-            go(app, tx, pull_guide::step(at, forward, count));
-            true
-        })
+/// "J" and "K" walk the tour while the Guide tab is shown, wherever the keyboard is but in a
+/// field or under a dialog or a list: the web app listens on the whole document.
+pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let forward = match keys::letter(event) {
+        Some('j') => true,
+        Some('k') => false,
+        _ => return false,
+    };
+    let mods = event.mods;
+    if mods.cmd || mods.ctrl || mods.alt || mods.shift || tx.text_focused() {
+        return false;
+    }
+    let Some(main) = app.main() else {
+        return false;
+    };
+    let under = main.shows_shortcut_sheet()
+        || main.asking_delete().is_some()
+        || main.add_secret_dialog().is_some()
+        || main.snooze_form().is_some()
+        || main.places.adding.is_some()
+        || main.pulls.menu().is_some();
+    if under || main.pull_tab() != Tab::Guide || !main.pull_guides() {
+        return false;
+    }
+    let answer = main.pull_guide().and_then(|page| page.answer.as_ref());
+    let Some(guide) = answer.and_then(|answer| answer.guide.as_ref()) else {
+        return false;
+    };
+    let count = guide.stops.len();
+    let at = main.pull_guide_progress().position;
+    let at = at.min(count.saturating_sub(1));
+    go(app, tx, pull_guide::step(at, forward, count));
+    true
 }
 
 fn tour(
@@ -366,15 +405,15 @@ fn tour(
             .children(stops(look, main, guide, at))
     });
     // The same at every width, so that a field keeps the keyboard while the panel is widened.
-    let beside = row()
+    row()
         .key("pull-guide-wide")
         .grow(1.0)
         .min_h(0.0)
         .gap(10.0)
+        .px(((wide - WIDEST) / 2.0).max(0.0))
         .items_stretch()
         .children(rail)
-        .child(column.min_w(0.0));
-    walked(beside, at, count)
+        .child(column.min_w(0.0))
 }
 
 /// A question of the stop as a button that takes it to an agent; "Ask about this stop" where
@@ -422,12 +461,8 @@ pub(crate) fn letter(look: &Look, marker: &str) -> El {
         .size(18.0, 18.0)
         .radius(9.0)
         .center()
-        .fill(look.waiting.alpha(0.16))
-        .child(
-            text(marker.to_owned())
-                .font(TINY_MEDIUM)
-                .color(look.waiting),
-        )
+        .fill(look.link.alpha(0.16))
+        .child(text(marker.to_owned()).font(TINY_MEDIUM).color(look.link))
 }
 
 /// "Notes on this stop", each under its letter (`GuideNotes`).
@@ -700,26 +735,35 @@ fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
         Some(after) => Some(
             Button::new(format!("Next: {}", after.title))
                 .variant(ButtonVariant::Contrast)
+                .trailing_with(|ink| icon(&icons::ARROW_RIGHT, 14.0).color(ink))
                 .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, next))
                 .build(&look.kit)
                 .key("pull-stop-on"),
         ),
         None => may_review(main, detail).then(|| {
-            button(
-                look,
-                "pull-stop-finish",
-                "Finish review",
-                ButtonVariant::Contrast,
-                false,
-                Main::finish_pull_guide,
-            )
+            Button::new("Finish review")
+                .variant(ButtonVariant::Contrast)
+                .leading_with(|ink| icon(&icons::MESSAGE_SQUARE, 14.0).color(ink))
+                .on_press(|app: &mut App| act(app, Main::finish_pull_guide))
+                .build(&look.kit)
+                .key("pull-stop-finish")
         }),
     };
-    let view = view.children(foot.map(|foot| row().key("pull-stop-foot").child(foot)));
+    // Under a line, at the right.
+    let view = view.child(
+        row()
+            .key("pull-stop-foot")
+            .pt(12.0)
+            .justify_end()
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(foot),
+    );
     let noted = beside.then(|| {
         col()
             .key("pull-notes-beside")
             .w(320.0)
+            // In sight while the stop is scrolled (`sticky top-4`).
+            .sticky_top(16.0)
             .children(notes(look, stop, at, &words))
     });
     // The same with and without the column of notes, as above.

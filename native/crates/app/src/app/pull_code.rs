@@ -26,6 +26,7 @@ pub enum Tab {
     Guide,
     Timeline,
     Code,
+    Artifacts,
 }
 
 /// A file the host kept back, asked for on its own.
@@ -87,6 +88,8 @@ pub struct Code {
     /// The digest of the last link followed: its file is shown even while tests are hidden.
     revealed: Option<String>,
     files: Vec<File>,
+    /// How many conversations and held comments stand under lines of each file.
+    pub(super) notes: HashMap<usize, usize>,
     hidden_tests: usize,
     /// Counts what changes the files that the view is given.
     version: u64,
@@ -99,6 +102,11 @@ pub struct Code {
 }
 
 impl Code {
+    #[must_use]
+    pub fn notes(&self, file: usize) -> usize {
+        self.notes.get(&file).copied().unwrap_or(0)
+    }
+
     #[must_use]
     pub fn files(&self) -> &[File] {
         &self.files
@@ -268,7 +276,7 @@ fn without_spaces(mut file: FileDiff) -> FileDiff {
     file
 }
 
-fn change_of(file: &FileDiff) -> &'static str {
+pub(super) fn change_of(file: &FileDiff) -> &'static str {
     use rune_kit::diff::FileStatus;
     match file.status {
         FileStatus::Added => "new",
@@ -385,6 +393,7 @@ impl Main {
     }
 
     pub(crate) fn follow_pull_code(&mut self) {
+        self.follow_pull_artifacts();
         let Some(shown) = self.shown_pull() else {
             // The lists are of the pane with the keyboard.
             if self.is_front() {
@@ -859,6 +868,8 @@ impl Main {
             code.version += 1;
         }
         self.follow_pull_code();
+        // The changes panel of a thread goes by the same setting.
+        self.every_pane(Self::follow_diff);
     }
 
     #[must_use]

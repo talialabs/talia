@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use hyper::body::Bytes;
 use hyper::{Method, Request, header};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
-use super::{Ask, Catalog, Heard, Provider, Recording, Settings, Speed};
+use super::{Ask, Catalog, Formula, Heard, Provider, Recording, Settings, Speed, Timings};
 use super::{audio_path, catalog_path, refusal, start};
 use crate::client::Event;
 use crate::dictation::Wires;
@@ -47,8 +47,25 @@ impl Desk {
                 text,
             } => {
                 let task = tokio::spawn(async move {
-                    let made = make(&wires, &settings, &text).await;
+                    let (made, token) = match make(&wires, &settings, &text).await {
+                        Ok((recording, token)) => (Ok(recording), Some(token)),
+                        Err(why) => (Err(why), None),
+                    };
                     tell(&wires, number, Heard::Recording(made));
+                    if let Some(token) = token {
+                        follow(&wires, number, &token, settings.provider).await;
+                    }
+                });
+                (number, task)
+            }
+            Ask::Formulas {
+                number,
+                provider,
+                formulas,
+            } => {
+                let task = tokio::spawn(async move {
+                    let words = say(&wires, provider, &formulas).await;
+                    tell(&wires, number, Heard::Formulas(words));
                 });
                 (number, task)
             }
@@ -111,7 +128,52 @@ async fn catalog(wires: &Wires, provider: Provider) -> Result<Catalog, String> {
     serde_json::from_slice(&answer).map_err(|_| "The server's voices could not be read.".to_owned())
 }
 
-async fn make(wires: &Wires, settings: &Settings, text: &str) -> Result<Recording, String> {
+/// The words the server has for formulas. Without them they are read as their TeX.
+async fn say(wires: &Wires, provider: Provider, formulas: &[Formula]) -> Vec<Option<String>> {
+    let body = json!({"formulas": formulas, "language": "en"});
+    let body = talia_json::stringify(&body).into_bytes();
+    let path = "/api/voice/synthesis/math";
+    let answer = ask(wires, Method::POST, path, body, MAKING, provider).await;
+    let answer: Option<Value> = answer
+        .ok()
+        .and_then(|answer| serde_json::from_slice(&answer).ok());
+    let words = answer.and_then(|mut answer| {
+        let words = answer.get_mut("words").map(Value::take);
+        words.and_then(|words| serde_json::from_value(words).ok())
+    });
+    words.unwrap_or_default()
+}
+
+/// Tells the word timings and the loudness of a started speech until the server has them all.
+/// They mark the words and move the meter; the audio plays without them, so a failure ends it.
+async fn follow(wires: &Wires, number: u64, token: &str, provider: Provider) {
+    let (mut words, mut levels) = (0, 0);
+    loop {
+        let body = json!({"token": token, "after": words, "levelsAfter": levels});
+        let body = talia_json::stringify(&body).into_bytes();
+        let path = "/api/voice/synthesis/timings";
+        let answer = ask(wires, Method::POST, path, body, MAKING, provider).await;
+        let timings: Option<Timings> = answer
+            .ok()
+            .and_then(|answer| serde_json::from_slice(&answer).ok());
+        let Some(timings) = timings else { return };
+        let done = timings.done;
+        words += timings.words.len();
+        levels += timings.levels.len();
+        // An answer with nothing new that is not the last would be asked for without end.
+        let stuck = !done && timings.words.is_empty() && timings.levels.is_empty();
+        tell(wires, number, Heard::Timings(timings));
+        if done || stuck {
+            return;
+        }
+    }
+}
+
+async fn make(
+    wires: &Wires,
+    settings: &Settings,
+    text: &str,
+) -> Result<(Recording, String), String> {
     let provider = settings.provider;
     let catalog = catalog(wires, provider).await?;
     if let Some(error) = &catalog.error {
@@ -127,8 +189,10 @@ async fn make(wires: &Wires, settings: &Settings, text: &str) -> Result<Recordin
     if mp3.is_empty() {
         return Err(unreadable());
     }
-    Ok(Recording {
+    let recording = Recording {
         mp3: mp3.to_vec().into(),
         made_at: Speed::of(catalog.made_at(settings)),
-    })
+    };
+    let token = answer["token"].as_str().unwrap_or_default().to_owned();
+    Ok((recording, token))
 }

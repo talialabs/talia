@@ -22,7 +22,7 @@ pub enum Ask {
 
 impl Main {
     /// The shown page's project, number and pull request.
-    fn pull_asked(&self, page: &str) -> Option<(String, u64)> {
+    pub(super) fn pull_asked(&self, page: &str) -> Option<(String, u64)> {
         let shown = self.shown_pull().filter(|shown| shown.key == page)?;
         let project = shown.payload["projectId"].as_str()?.to_owned();
         Some((project, shown.number))

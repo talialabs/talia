@@ -8,6 +8,7 @@ use rune::{
 };
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
+use crate::app::beside::Block;
 use crate::app::notices::{Kind, Notice};
 use crate::app::{App, Main};
 use crate::icons;
@@ -17,6 +18,8 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 pub(crate) const NOTICES: &str = "notices";
 /// Below the title bar.
 const TOP: f32 = 52.0;
+/// The height of the row of tools of a page or a device under it.
+const TOOLS: f32 = 50.0;
 const INSET: f32 = 16.0;
 const WIDTH: f32 = 360.0;
 /// How far one behind the front peeks out below it, and how much narrower it is on each side.
@@ -25,12 +28,47 @@ const NARROWER: f32 = 18.0;
 /// A long text that was opened scrolls from this height.
 const OPEN: f32 = 192.0;
 
-pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
-    let shown: Vec<(u64, &Notice)> = { main.notices.stack.entries().iter() }
+/// The messages of every server on the window: those of one beside the one with the keyboard stand
+/// left of its, and what is pressed there is done on that server.
+pub fn all(app: &App, main: &Main, dark: bool, window: f32) -> Vec<El> {
+    let mut all: Vec<El> = view(app, main, dark, window).into_iter().collect();
+    for block in app.blocks(main) {
+        let Block::Open(server, beside) = block else {
+            continue;
+        };
+        if server == app.fronted() {
+            continue;
+        }
+        let right = INSET + depth(all.len()) * (WIDTH + INSET);
+        let region = app.drawn_in(server, || view(app, beside, dark, window));
+        all.extend(region.map(|region| {
+            let region = region
+                .key(format!("{NOTICES}:{server}"))
+                .label(format!("Notifications of {}", beside.environment))
+                .pin(None, Some(top(beside)), Some(right), None);
+            crate::pane_view::own(beside.pane(), region)
+        }));
+    }
+    all
+}
+
+/// The messages that are on the screen, the newest first.
+fn visible(main: &Main) -> Vec<(u64, &Notice)> {
+    { main.notices.stack.entries().iter() }
         .filter(|entry| main.shows_notice(&entry.item))
         .take(VISIBLE)
         .map(|entry| (entry.id, &entry.item))
-        .collect();
+        .collect()
+}
+
+/// Where the stack starts. The web app's always starts below the title bar.
+fn top(main: &Main) -> f32 {
+    let under = visible(main).iter().any(|(_, one)| one.below_tools);
+    if under { TOP + TOOLS } else { TOP }
+}
+
+pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
+    let shown = visible(main);
     if shown.is_empty() {
         return None;
     }
@@ -58,7 +96,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
             .key(NOTICES)
             .role("region")
             .label("Notifications")
-            .pin(None, Some(TOP), Some(INSET), None)
+            .pin(None, Some(top(main)), Some(INSET), None)
             .w(WIDTH.min(window - 2.0 * INSET))
             .gap(PEEK)
             // Over Settings and every dialog, and pressable there.
@@ -138,8 +176,10 @@ pub fn undo(app: &App, look: &Look, main: &Main) -> Option<El> {
                 .mr(4.0),
         );
     // Where not even the icon has room, the whole offer goes to the line that is cut away.
+    // It has a key, because the buttons before it in the foot are not the same on every page.
     Some(
         row()
+            .key("undo")
             .grow(1.0)
             .min_w(0.0)
             .h(24.0)

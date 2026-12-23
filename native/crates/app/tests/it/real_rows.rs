@@ -1,7 +1,7 @@
 //! Rows that were only tried with scripted answers, once each against a real server. Its `gh` is
 //! a program of the test that answers for the made-up `Acme/App`.
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with};
@@ -389,7 +389,14 @@ fn a_pull_request_is_reviewed_on_a_real_server() {
     real.press("pull-resolve:T_1");
     let sent = real.sent("ResolveReviewThread");
     assert_eq!(sent["variables"], json!({"threadId": "T_1"}));
-    // Resolved, it folds.
+    // Resolved, it leaves the conversation, as in the web app; asked for, it is in the folded end.
+    until(&mut real.runtime, "the thread left out", |runtime| {
+        runtime.find("pull-reply:T_1").is_none()
+    });
+    real.press("pull-talk-filter");
+    real.press("pull-talk-resolved");
+    real.runtime.key(KeyEvent::from(Key::Escape));
+    real.press("pull-talk-fold");
     real.reads("Show 3 comments");
 
     real.press("pull-labels");
@@ -434,6 +441,7 @@ fn a_branch_is_updated_and_set_to_merge_by_itself_on_a_real_server() {
     real.opens_the_pull_request();
 
     real.reads("2 commits behind");
+    real.press("pull-conflicts");
     real.twice("pull-update:rebase");
     let sent = real.sent("UpdatePullRequestBranch");
     assert_eq!(sent["variables"]["updateMethod"], "REBASE", "{sent}");
@@ -485,6 +493,7 @@ fn lines_are_opened_a_question_asked_and_reviewers_named_on_a_real_server() {
         json!({"subjectId": "PR_7", "content": "HEART"})
     );
 
+    real.press("pull-reviews");
     real.press("pull-reviewers");
     real.press("pick-person:user:toucher");
     real.press("pick-send");

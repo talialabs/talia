@@ -89,7 +89,7 @@ fn ready_is_asked_once_and_a_refusal_is_said() {
     settle(&mut runtime);
     assert_eq!(sent(&runtime, "pullRequests.runAction").len(), asked.len());
     let why = Refusal {
-        tag: "Refused".into(),
+        tag: "PullRequestOperationError".into(),
         text: "You may not.".into(),
     };
     answer(&mut runtime, number, Err(why));

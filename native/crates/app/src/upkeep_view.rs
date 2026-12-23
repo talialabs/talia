@@ -349,7 +349,7 @@ fn section(look: &Look, key: &str, name: &str, rows: Vec<El>) -> El {
 }
 
 fn note(look: &Look, key: &str, words: &str) -> El {
-    row().key(key.to_owned()).role("status").child(
+    col().key(key.to_owned()).role("status").child(
         text(words.to_owned())
             .font(SMALL.lh(18.0))
             .color(look.muted)
@@ -563,7 +563,7 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
                 setting_noted(
                     look,
                     "Branch prefix",
-                    "For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.",
+                    "For example, talia or talia/ produces talia/add-search. Leave empty for no prefix.",
                     source(look, main, "branchNamePrefix"),
                     reset,
                     vec![locked(field, why.as_deref())],
@@ -707,13 +707,21 @@ fn age_row(look: &Look, main: &Main, layer: &mut Vec<El>, age: Age) -> El {
     );
     let mut controls = vec![list];
     if custom {
-        let field = input(
+        let mut field = input(
             look,
             main,
             Field::Days(age),
             (days_key, format!("{} in days", age.title()), ""),
             72.0,
         );
+        if main.age_asked(age) {
+            field = field.on_mount(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.age_field_shown();
+                    tx.focus(days_key, false);
+                }
+            });
+        }
         let unit = if main.upkeep_field(Field::Days(age)).text.trim() == "1" {
             "day"
         } else {

@@ -65,6 +65,8 @@ pub struct Editor {
     /// The installed theme that is changed; none makes a new one.
     pub editing: Option<String>,
     pub name: TextEdit,
+    /// What narrows the colours of the advanced list.
+    pub filter: TextEdit,
     /// The appearance that was picked; until then the one on the screen.
     pub picked: Option<Mode>,
     pub advanced: bool,
@@ -72,6 +74,7 @@ pub struct Editor {
     pub colors: [Colors; 2],
     /// The appearances the changed theme has.
     modes: Vec<Mode>,
+    syntax: Option<Value>,
     /// The fields of the colours, by appearance and role.
     fields: [BTreeMap<&'static str, TextEdit>; 2],
     pub problem: Option<String>,
@@ -96,15 +99,19 @@ impl Editor {
                 modes.push(one);
             }
         }
+        // The code colours of the theme it is made from, which the draft keeps.
+        let syntax = source.and_then(|theme| theme.syntax.clone());
         let label = source.filter(|_| editing.is_some());
         let mut editor = Self {
             name: TextEdit::new(label.map_or("", |theme| theme.label.as_str())),
             editing,
+            filter: TextEdit::new(""),
             picked: None,
             // A theme not made from two colours keeps the colours it has.
             advanced: source.is_some_and(|theme| !theme.managed),
             colors,
             modes,
+            syntax,
             fields: [BTreeMap::new(), BTreeMap::new()],
             problem: None,
         };
@@ -158,6 +165,11 @@ impl Editor {
 
     fn field_mut(&mut self, mode: Mode, role: &'static str) -> &mut TextEdit {
         self.fields[at(mode)].entry(role).or_default()
+    }
+
+    /// The code colours the draft has: those of the theme it is made from.
+    pub fn syntax(&self) -> Option<&Value> {
+        self.syntax.as_ref()
     }
 
     /// The draft for the light and the dark screen, and the appearance both show where one was
@@ -680,6 +692,14 @@ impl App {
         }
     }
 
+    /// The field that filters the editor's colours.
+    pub fn theme_filter(&mut self) -> &mut TextEdit {
+        match self.theme_editor.as_mut() {
+            Some(editor) => &mut editor.filter,
+            None => &mut self.nowhere,
+        }
+    }
+
     /// A colour's field of the editor.
     pub fn theme_color(&mut self, mode: Mode, role: &'static str) -> &mut TextEdit {
         match self.theme_editor.as_mut() {
@@ -726,6 +746,28 @@ impl App {
         }
     }
 
+    /// What the editor's button says: it makes a theme, changes one, or gives the theme of the
+    /// same name the appearance it lacks.
+    #[must_use]
+    pub fn theme_save_words(&self, mode: Mode) -> &'static str {
+        let editor = self.theme_editor.as_ref();
+        if editor.is_some_and(|editor| editor.editing.is_some()) {
+            return "Save changes";
+        }
+        let name = editor.map_or("", |editor| editor.name.text.trim());
+        let held = self.main().and_then(|main| {
+            let installed = themes::installed(main.device());
+            same_name(&installed, name, None).cloned()
+        });
+        match held {
+            Some(held) if held.colors(mode).is_none() => match mode {
+                Mode::Light => "Add light palette",
+                Mode::Dark => "Add dark palette",
+            },
+            _ => "Create theme",
+        }
+    }
+
     fn theme_problem(&mut self, words: String) {
         if let Some(editor) = self.theme_editor.as_mut() {
             editor.problem = Some(words);
@@ -755,6 +797,15 @@ pub(crate) fn own_look() -> Theme {
     }
 }
 
+/// The installed theme, other than `editing`, that a theme of this name would be one with.
+fn same_name<'a>(installed: &'a [Theme], name: &str, editing: Option<&str>) -> Option<&'a Theme> {
+    let id = themes::id_from_name(name);
+    installed.iter().find(|one| {
+        Some(one.id.as_str()) != editing
+            && (one.id == id || one.label.to_lowercase() == name.to_lowercase())
+    })
+}
+
 impl Main {
     /// The theme the editor's state comes to, or why it cannot be saved.
     fn save_theme(
@@ -770,10 +821,7 @@ impl Main {
         }
         let installed = themes::installed(self.device());
         let id = themes::id_from_name(name);
-        let same = installed.iter().find(|one| {
-            Some(one.id.as_str()) != editing
-                && (one.id == id || one.label.to_lowercase() == name.to_lowercase())
-        });
+        let same = same_name(&installed, name, editing);
         if let Some(editing) = editing {
             if same.is_some() {
                 return Err(format!("A theme named \"{name}\" is already installed."));

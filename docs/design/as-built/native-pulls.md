@@ -9,32 +9,32 @@ and the words and narrow layout of a row are other builders'.
 
 | Upstream | Ours | State |
 |---|---|---|
-| Search field, sends after a pause | `pulls_view.rs:101` | same |
-| Enter on a pasted pull request address or checkout command opens it | `app/pulls.rs:729` | missing |
-| Forge menu | `pull_review_view.rs:101` | same |
+| Search field, sends after a pause | `pulls_view.rs` | same |
+| Enter on a pasted pull request address or checkout command opens it | `app/pulls/rest.rs` | same |
+| Forge menu | `pull_review_view.rs` | same |
 | Server menu | the window is one machine's | differs |
-| Sort menu | `pulls_view.rs:101` | same |
-| Filters: state, involvement, draft, review, checks, author, labels, project | `pulls_view.rs:344` | same |
+| Sort menu | `pulls_view.rs` | same |
+| Filters: state, involvement, draft, review, checks, author, labels, project | `pulls_view.rs` | same |
 | Saved views | `saved_views_view.rs` | same |
-| Choices kept across starts | `app/pulls.rs:491` | same |
-| Refresh | `app/pulls.rs:512` | same |
-| Groups by involvement, with counts | `pulls_view.rs:702` | same |
-| Row: state, title, number, checks, review, size, author, branch, labels | `pulls_view.rs:777` | same |
-| Row: labels that do not fit fold into "+N" | three at most, the rest unsaid | missing |
-| Row: right click on the number (open on the host, copy the link) | | missing |
-| Row: quick actions with Shift | `pull_review_view.rs:31` | same |
-| Row: drag over "Close" closes several | | missing |
-| Key: copy the link of the pull request that is open | `app/palette_rest.rs:101` | missing |
-| First load: placeholder rows | a line of words | differs |
-| Empty: no projects, "Add project" | | missing |
-| Empty: no host signed in, "Open settings" | a line per host `pulls_view.rs:619` | missing |
-| Empty: nothing matches the words, "Clear search" | | missing |
-| Empty: filters match nothing, "Clear filters" | words only `pulls_view.rs:666` | missing |
-| Empty: nothing open, "Show all" | words only `pulls_view.rs:659` | missing |
-| Error with nothing read: Retry, "Open settings" on a sign-in failure | `pulls_view.rs:594` | missing ("Open settings") |
-| Error over rows: "Showing the last pull requests loaded." | error and Retry `pulls_view.rs:599` | differs |
-| Repositories that could not be read | `pulls_view.rs:627` | same |
-| "Load more", then "Narrow your search to find more" | `pulls_view.rs:680` | missing (the second) |
+| Choices kept across starts | `app/pulls.rs` | same |
+| Refresh | `app/pulls.rs` | same |
+| Groups by involvement, with counts | `pulls_view.rs` | same |
+| Row: state, title, number, checks, review, size, author, branch, labels | `pulls_view.rs` | same |
+| Row: labels that do not fit fold into "+N" | `pull_list_rest_view.rs` | differs: by count (three, one in a narrow list), not by the room left |
+| Row: right click on the number (open on the host, copy the link) | `pull_list_rest_view.rs` | same: anywhere on the row, and Shift+F10 on it |
+| Row: quick actions with Shift | `pull_review_view.rs` | same |
+| Row: drag over "Close" closes several (writes) | `app/pull_review/sweep.rs` | same |
+| Key: copy the link of the pull request that is open | `app/pulls/rest.rs` | same |
+| First load: placeholder rows | `pull_list_rest_view.rs` | same: they do not pulse |
+| Empty: no projects, "Add project" | `pulls_empty_view.rs` | same |
+| Empty: no host signed in, "Open settings" | `pulls_empty_view.rs` | same |
+| Empty: nothing matches the words, "Clear search" | `pulls_empty_view.rs` | same |
+| Empty: filters match nothing, "Clear filters" | `pulls_empty_view.rs` | same |
+| Empty: nothing open, "Show all" | `pulls_empty_view.rs` | same |
+| Error with nothing read: Retry, "Open settings" on a sign-in failure | `pull_list_rest_view.rs` | same |
+| Error over rows: "Showing the last pull requests loaded." | `pull_list_rest_view.rs` | same |
+| Repositories that could not be read | `pulls_view.rs` | same |
+| "Load more", then "Narrow your search to find more" | `pulls_view.rs` | same |
 
 ## Code tab
 
@@ -45,14 +45,14 @@ and the words and narrow layout of a row are other builders'.
 | Side by side, wrap, whitespace, hide tests, collapse all | `pull_code_view.rs:483` | same |
 | File tree, resizable, "Load more files" | `pull_code_view.rs:321`, `diff_tree.rs` | same |
 | File header: fold, change kind, name, sizes, "viewed" box | `pull_code_view.rs:660` | same |
-| File header: number of comments on the file | | missing |
-| File header: "Changed since viewed" to be seen | only the box's label | missing |
+| File header: number of comments on the file | `pull_code_view.rs` | same; also shown in a narrow header |
+| File header: "Changed since viewed" to be seen | `pull_code_view.rs`, with its words on hover | differs: not shown in a header under 512 points (upstream: under 288) |
 | Lines the host withheld, "Load diff" | `pull_code_view.rs:757` | same |
 | Unchanged lines opened | `client/src/pull_code/context.rs` | same |
 | Comment on a line or a range, held for the review | `pull_lines_view.rs:200` | same |
 | Held comment: discard | `pull_lines_view.rs:65` | same |
 | Conversation: reply, resolve, react, edit, add to chat | `pull_talk_view.rs:258` | same |
-| Conversation: "Load more replies" | "N more on the host" | missing |
+| Conversation: "Load more comments", "N more replies · View on host" | `app/pull_more.rs`, `pull_comment_view.rs` | differs: the next read of the page folds what was loaded away again |
 | Conversations not on the current diff | `pull_lines_view.rs:252` | same |
 | Changed pictures | `pull_media_view.rs` | same |
 | A link to a file and line opens there | `app/pull_code/link.rs` | same |
@@ -70,9 +70,9 @@ and the words and narrow layout of a row are other builders'.
 | Add to chat, open on the host | `pull_timeline_view.rs:263` | same |
 | Newest or oldest first | `pull_timeline_view.rs:23` | same |
 | "New since you looked" | `pull_timeline_view.rs:140` | same |
-| Who did it, with their picture | the name alone | missing |
-| The full date on a time | | missing |
-| Where it was scrolled to, on the way back | | missing |
+| Who did it, with their picture | the first letter and the name | differs: no pictures of people are fetched anywhere in the app |
+| The full date on a time | `client/src/pull_timeline.rs` `full_date`, on hover | same |
+| Where it was scrolled to, on the way back | `pull_timeline_view.rs` | same |
 
 ## Header, checks, merge box, people, narrow
 
@@ -99,7 +99,7 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 | Ask a question, explain | in the menu of more actions | same |
 | "Fix … in a thread" for all findings | in the menu | same |
 | Check out in a worktree, or in this repository | in the menu | same |
-| Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | no Artifacts | missing (not mine) |
+| Tabs Summary, Guide, Timeline, Code, Artifacts; no counts | `pull_artifacts_view.rs` | differs: an HTML report shows its source only, no sandboxed preview |
 | Refresh, open on the host, copy link, number, command | Refresh and open on the header, open in the menu too; the copies stay in the row under the title | differs (place) |
 | A short header once the page is scrolled | | same |
 | "Allow edits from maintainers" (writes) | in the menu | same |
@@ -108,38 +108,38 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 
 | Upstream | Ours | State |
 |---|---|---|
-| One line: "All checks passed" or what failed, "N of M" passed | what failed, no count | differs |
-| Folded until pressed | always open | differs |
-| A run: sign, name, how long it took or its state in words | name, description; state only for the screen reader | missing |
-| "Awaiting approval" for a workflow held back | "awaiting action" | differs |
-| "Fix in a thread" on a failing run | | missing |
-| "Approve workflows to run" in the checks (writes) | with the other actions | differs |
-| "No checks reported." | "No checks reported" | same |
-| Out of date against the list's read, "Refresh" | | missing |
+| One line: "All checks passed" or what failed, "N of M" passed | `pull_checks_view.rs` | same |
+| Folded until pressed | `app/pull_checks.rs` | same |
+| A run: sign, name, how long it took or its state in words | `pull_checks_view.rs` | same |
+| "Awaiting approval" for a workflow held back | `client/src/pull_checks.rs` | same |
+| "Fix in a thread" on a failing run | a new thread gets no checkout of its own, and is told to see to it | differs |
+| "Approve workflows to run" in the checks (writes) | `pull_branch_view.rs` | same |
+| "No checks reported." | `pull_checks_view.rs` | same |
+| Out of date against the list's read, "Refresh" | `app/pull_checks.rs` | same |
 | A press opens the run | | same |
 
 ### Reviews
 
 | Upstream | Ours | State |
 |---|---|---|
-| "Approved by X and N more", "Changes requested by …", "Waiting on reviews", "No reviews yet" | | missing |
-| "N of M approved" | | missing |
-| Each reviewer with the verdict, those who reviewed unasked too | names of those asked | missing |
+| "Approved by X and N more", "Changes requested by …", "Waiting on reviews", "No reviews yet" | `pull_checks_view.rs` | same |
+| "N of M approved" | `pull_checks_view.rs` | same |
+| Each reviewer with the verdict, those who reviewed unasked too | the name and the verdict's sign, no picture | differs |
 | Request a review (writes) | | same |
 
 ### Merge box
 
 | Upstream | Ours | State |
 |---|---|---|
-| Conflicts with, checking, no conflicts, N commits behind | two lines | same |
-| Number of commits beside it | | missing |
+| Conflicts with, checking, no conflicts, N commits behind | a folded row | same |
+| Number of commits beside it | `pull_checks_view.rs` | same |
 | Update branch, update with rebase (writes) | rebase asks twice | same |
 | Resolve conflicts in a thread | | same |
 | Merge, by the method, on a second press (writes) | | same |
 | Auto-merge instead while checks have not passed (writes) | | same |
 | Ready for review (writes) | | same |
-| Methods in a menu beside the button | radios above it | differs |
-| "… is on: the host merges this once its requirements are met" | the method alone | missing |
+| Methods in a menu beside the button | the list holds the methods; merge now, auto-merge and updating stay on the page | differs |
+| "… is on: the host merges this once its requirements are met" | `pull_checks_view.rs` | same |
 | Queued with place and state; remove, disable (writes) | | same |
 | Merged into, closed without merging | | same |
 | Reopen, revert, delete branch, convert to draft, close (writes) | a row under the title | differs (place) |
@@ -159,5 +159,5 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 |---|---|---|
 | Header is one line each; branches and counts give way | title and counts wrap | same |
 | Ask buttons are in the menu | the same | same |
-| Merge methods are in the menu | the radios above the button wrap | differs |
+| Merge methods are in the menu | in a menu beside the button | same |
 | A check's name wraps | cut short | differs |

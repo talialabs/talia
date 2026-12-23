@@ -57,7 +57,8 @@ fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusa
 
 fn refused(text: &str) -> Result<Value, Refusal> {
     Err(Refusal {
-        tag: "DeviceError".to_owned(),
+        // The one that every one of these methods has.
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: text.to_owned(),
     })
 }
@@ -217,7 +218,11 @@ fn a_host_is_checked_as_written_saved_and_removed() {
     assert_eq!(list.len(), 3);
     assert_eq!(list[2]["target"], "me@cellar.test2");
     assert_eq!(list[2]["label"], "Cellar");
-    answer(&mut runtime, "server.updateSettings", refused("Read only."));
+    let refusal = Refusal {
+        tag: "ServerSettingsError".to_owned(),
+        text: "Read only.".to_owned(),
+    };
+    answer(&mut runtime, "server.updateSettings", Err(refusal));
     assert_eq!(
         newest(&runtime),
         ("Cellar was not saved".into(), "Read only.".into())
@@ -434,7 +439,7 @@ fn an_expo_key_is_checked_saved_once_and_never_shown() {
     assert!(said(&runtime).contains("The key was refused."));
     unshown(&runtime);
     click(&mut runtime, "device-key-check");
-    let account = json!({"signedInAs": "harbour", "credentialSource": "stored",
+    let account = json!({"signedInAs": "harbour", "credentialSource": "settings",
                          "apps": [{"id": "app-1", "fullName": "@harbour/tide"}]});
     answer(&mut runtime, "device.easAccount", Ok(account));
     assert!(said(&runtime).contains("Signed in as harbour with the access token saved here."));
@@ -661,5 +666,62 @@ fn a_saved_token_is_not_taken_to_another_gateway() {
             payload["patch"]["simlockDeviceHosts"][0]["agentToken"],
             held
         );
+    }
+}
+
+/// In a narrow window every button stays on the page, and none lies over the words of its source.
+#[test]
+fn the_buttons_of_a_narrow_window_stay_on_the_page() {
+    for width in [700.0, 1360.0] {
+        let runtime = crate::scene_in("settings-devices", (width, 1100.0), || scenes::NOW);
+        let all = runtime.elements();
+        let drawn: Vec<_> = all.iter().filter(|one| !one.exiting).collect();
+        let keyed = |start: &str| {
+            let start = start.to_owned();
+            (drawn.iter()).filter(move |one| {
+                one.key
+                    .as_deref()
+                    .is_some_and(|key| key.starts_with(&start))
+            })
+        };
+        let [left, _, wide, _] = keyed("devices-page").next().expect("the page").rect;
+        assert!(
+            keyed("device-add").count() > 1,
+            "the offers to add a source"
+        );
+        for one in keyed("device-") {
+            let [x, _, w, _] = one.rect;
+            assert!(
+                x >= left - 0.5 && x + w <= left + wide + 0.5,
+                "{:?} {:?} leaves the page at {width}",
+                one.key,
+                one.rect
+            );
+        }
+        let mut with_controls = 0;
+        for row in keyed("device-source-") {
+            let inside = format!("{}/", row.path);
+            let parts = || drawn.iter().filter(|one| one.path.starts_with(&inside));
+            let Some(controls) = parts().find(|one| one.key.as_deref() == Some("controls")) else {
+                continue;
+            };
+            with_controls += 1;
+            let [x, y, w, h] = controls.rect;
+            let buttons = format!("{}/", controls.path);
+            for words in parts().filter(|one| one.text.is_some()) {
+                if words.path.starts_with(&buttons) {
+                    continue;
+                }
+                let [a, b, c, d] = words.rect;
+                assert!(
+                    a + c <= x + 0.5 || x + w <= a + 0.5 || b + d <= y + 0.5 || y + h <= b + 0.5,
+                    "the buttons {:?} lie over {:?} {:?} at {width}",
+                    controls.rect,
+                    words.text,
+                    words.rect
+                );
+            }
+        }
+        assert!(with_controls > 1, "no source with buttons at {width}");
     }
 }

@@ -17,8 +17,9 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
 
+use crate::palette::chord;
 use crate::server::{has_answer, now, until};
-use crate::threads::{git, right_click, wait_out_a_double_click};
+use crate::threads::{choose, git, right_click, wait_out_a_double_click};
 use crate::window::actions;
 use crate::{FRAME, enter, scene, settle};
 
@@ -92,6 +93,8 @@ fn notices(runtime: &Runtime<App>) -> Vec<String> {
     said.map(|(_, title, text)| format!("{title} {}", text.unwrap_or_default()))
         .collect()
 }
+
+const MOVE: &str = "Continue on another machine…";
 
 fn open_thread(runtime: &Runtime<App>) -> String {
     let thread = runtime.state.main().and_then(|main| main.thread_id());
@@ -361,12 +364,76 @@ fn the_menu_of_a_row_opens_the_question() {
     assert!(says(&runtime, "Continue on another machine…"));
 }
 
+/// Goes down the open menu to the move and presses Enter.
+fn key_to_the_move(runtime: &mut Runtime<App>) {
+    let there = |runtime: &Runtime<App>| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.focused && one.accessible_name.as_deref() == Some(MOVE))
+    };
+    for _ in 0..30 {
+        if there(runtime) {
+            break;
+        }
+        runtime.key(KeyEvent::from(Key::Down));
+        settle(runtime);
+    }
+    assert!(there(runtime), "no key leads to the move");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+}
+
+#[test]
+fn a_menu_gives_way_to_the_question_of_a_move_pressed_or_keyed() {
+    let mut runtime = scene("handoff");
+    press(&mut runtime, "handoff-cancel");
+    let thread = open_thread(&runtime);
+    for way in ["row, pressed", "row, keyed", "title, keyed", "palette"] {
+        match way {
+            "row, pressed" => {
+                right_click(&mut runtime, &thread);
+                choose(&mut runtime, MOVE);
+            }
+            "row, keyed" => {
+                right_click(&mut runtime, &thread);
+                key_to_the_move(&mut runtime);
+            }
+            "title, keyed" => {
+                wait_out_a_double_click(&mut runtime);
+                press(&mut runtime, "tab");
+                key_to_the_move(&mut runtime);
+            }
+            _ => {
+                chord(&mut runtime);
+                for letter in "Continue on another".chars() {
+                    runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+                }
+                settle(&mut runtime);
+                runtime.key(KeyEvent::from(Key::Enter));
+                settle(&mut runtime);
+            }
+        }
+        let elements = runtime.elements();
+        let left = elements.iter().filter(|one| one.role == "menuitem").count();
+        assert_eq!(left, 0, "{way}: the menu stays over the question");
+        let focused = elements.iter().find(|one| one.focused);
+        let focused = focused.map(|one| one.path.as_str()).unwrap_or_default();
+        assert!(
+            focused.contains("handoff-dialog"),
+            "{way}: the keyboard is at {focused:?}"
+        );
+        // One Escape is enough.
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(runtime.find("handoff-dialog").is_none(), "{way}");
+    }
+}
+
 #[test]
 fn a_thread_that_left_takes_no_message() {
     let mut runtime = scene("handoff-moved");
     assert!(says(&runtime, "This thread continues on Tower"));
-    // The app is not paired with that machine, so there is nothing to open.
-    assert!(runtime.find("handoff-open:h1").is_none());
+    // The app is not paired with that machine: "Open on" reads it through this server.
+    assert!(runtime.find("handoff-open:h1").is_some());
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         assert!(main.handoff_closes_composer());
@@ -622,7 +689,7 @@ fn repository(home: &Home) {
     ]);
 }
 
-fn named(home: &Home, name: &str) {
+pub(crate) fn named(home: &Home, name: &str) {
     let path = home.path().join("base/userdata/settings.json");
     let kept = std::fs::read_to_string(&path).expect("the settings");
     let mut settings: Value = serde_json::from_str(&kept).expect("JSON");
@@ -764,24 +831,42 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
     assert_eq!(machine.label, "Tower");
     let project = machine.project_id.clone().expect("the project there");
     let key = format!("handoff-move:one:{}:{project}", machine.environment_id);
+    let desk = runtime
+        .state
+        .machines
+        .current
+        .clone()
+        .expect("Desk is shown");
     press(&mut runtime, &key);
+    // The app is connected to Tower, so it goes after the thread by itself.
     until(&mut runtime, "the move", |runtime| {
-        assert_eq!(notices(runtime), Vec::<String>::new());
-        on_the_open_thread(runtime).is_some_and(|handoff| {
+        if let Some(handoff) = on_the_open_thread(runtime) {
             assert_ne!(handoff.state, "failed", "{:?}", handoff.last_error);
-            handoff.state == "departed"
-        })
+            assert_eq!(notices(runtime), Vec::<String>::new());
+        }
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread_id().is_some_and(|id| id != "one"))
+            && has_answer(runtime, "You said: Is the lamp on?")
     });
+    let moved = runtime.state.main().and_then(|main| main.thread_id());
+    let moved = moved.expect("its id there").to_owned();
+    // Coming back by the list of machines shows the copy that was left, and stays on it.
+    runtime.update(|app, tx| app.switch_machine(&desk, tx));
+    until(&mut runtime, "the copy left here", |runtime| {
+        on_the_open_thread(runtime).is_some()
+    });
+    for _ in 0..3 {
+        settle(&mut runtime);
+    }
     let handoff = on_the_open_thread(&runtime).expect("the move").clone();
-    let moved = handoff.thread_id.clone().expect("its id there");
-    press(
-        &mut runtime,
-        &format!("handoff-open:{}", handoff.handoff_id),
-    );
+    assert_eq!(handoff.thread_id.as_ref(), Some(&moved));
+    let open = format!("handoff-open:{}", handoff.handoff_id);
+    assert!(runtime.find(&open).is_some(), "no {open}");
+    // Chosen again, it takes one after it.
+    runtime.update(|app, _| app.main_mut().expect("the screen").open_thread("one"));
     until(&mut runtime, "the thread over there", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.thread_id() == Some(moved.as_str()))
-            && has_answer(runtime, "You said: Is the lamp on?")
     });
     let folder = runtime.state.main().and_then(|main| main.thread_row());
     let folder = std::path::PathBuf::from(&folder.expect("its row").cwd);
@@ -931,33 +1016,26 @@ fn add_and_move(below: &str) {
     });
     assert!(!says(&runtime, "not-a-real-key"));
     press(&mut runtime, &go);
+    // The app is connected to Tower, so it goes after the thread by itself.
     until(&mut runtime, "the clone and the move", |runtime| {
         let said = notices(runtime);
         assert!(
             !said.iter().any(|one| one.starts_with("Could not")),
             "{said:?}"
         );
-        on_the_open_thread(runtime).is_some_and(|handoff| {
+        if let Some(handoff) = on_the_open_thread(runtime) {
             assert_ne!(handoff.state, "failed", "{:?}", handoff.last_error);
-            handoff.state == "departed"
-        })
+        }
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread_id().is_some_and(|id| id != "one"))
     });
     let said = notices(&runtime);
+    // What was said here came along, with where it was said.
     assert!(
         said.iter()
-            .any(|one| one.trim() == "Added “Lighthouse” to Tower"),
+            .any(|one| one.starts_with("Added “Lighthouse” to Tower")),
         "{said:?}"
     );
-    let handoff = on_the_open_thread(&runtime).expect("the move").clone();
-    press(
-        &mut runtime,
-        &format!("handoff-open:{}", handoff.handoff_id),
-    );
-    let moved = handoff.thread_id.clone().expect("its id there");
-    until(&mut runtime, "the thread over there", |runtime| {
-        let main = runtime.state.main();
-        main.is_some_and(|main| main.thread_id() == Some(moved.as_str()))
-    });
     // The ignored file went into the clone, which is the project's folder there.
     let main = runtime.state.main().expect("the screen");
     let project = main.view.shell.projects.first().expect("the project");

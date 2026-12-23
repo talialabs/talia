@@ -211,7 +211,7 @@ fn adding(app: &mut App, dark: bool) {
         "settings": {"offeredSourceControlProviders": {"gitlab": true}}}));
     main.open_add_project();
     let signed_in = |kind: &str, label: &str, status: &str| {
-        json!({"kind": kind, "label": label, "status": "available", "installHint": "",
+        json!({"kind": kind, "label": label, "status": "available", "installHint": "Installed.",
             "auth": {"status": status, "account": {"_tag": "Some", "value": "keeper"},
             "detail": {"_tag": "None"}}})
     };
@@ -233,7 +233,7 @@ fn new_project(app: &mut App, dark: bool) {
         *publish = true;
     }
     let hosts = json!({"sourceControlProviders": [{"kind": "github", "label": "GitHub",
-        "status": "available", "installHint": "", "auth": {"status": "authenticated",
+        "status": "available", "installHint": "Installed.", "auth": {"status": "authenticated",
         "account": {"_tag": "Some", "value": "keeper"}, "detail": {"_tag": "None"}}}]});
     answer_call(main, "server.discoverSourceControl", hosts);
 }

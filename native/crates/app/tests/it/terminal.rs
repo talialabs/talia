@@ -1,6 +1,7 @@
 //! A terminal in its tab below its thread: what its keys send, the question before it is closed, and one shell of
 //! the real server from the first letter to the last.
 
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
@@ -19,7 +20,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, scene, scene_timed, settle};
 
 const SCREEN: &str = "screen:term-1";
 
@@ -45,26 +46,34 @@ fn typed(runtime: &Runtime<App>) -> String {
 
 /// Answers every call that waits, so that what came after it is asked for.
 pub(crate) fn answer(runtime: &mut Runtime<App>) {
-    let numbers: Vec<u64> = {
+    let waiting: Vec<(u64, Value)> = {
         let main = runtime.state.main().expect("the main screen");
         let Server::Scripted(actions) = &main.server else {
             panic!("a scripted server");
         };
         { actions.iter() }
             .filter_map(|action| match action {
-                Action::Call { number, .. } => Some(*number),
+                Action::Call { number, call, .. } => Some((*number, nothing(call.method))),
                 _ => None,
             })
             .collect()
     };
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        for number in numbers {
-            let answer = Ok(Value::Null);
+        for (number, value) in waiting {
+            let answer = Ok(value);
             main.heard(Event::Answered { number, answer });
         }
     });
     settle(runtime);
+}
+
+/// An answer that says nothing: an empty object where the method answers with an object.
+pub(crate) fn nothing(method: &str) -> Value {
+    match method {
+        "terminal.open" | "assets.createUrl" | "orchestration.dispatchCommand" => json!({}),
+        _ => Value::Null,
+    }
 }
 
 fn key(runtime: &mut Runtime<App>, key: Key, mods: Mods) {
@@ -1467,7 +1476,10 @@ fn a_terminals_tab_says_what_its_shell_is_doing() {
 
 /// A terminal whose history is far longer than what is in sight.
 fn long_history() -> Runtime<App> {
-    let mut runtime = scene("tools");
+    long_history_in(scene("tools"))
+}
+
+fn long_history_in(mut runtime: Runtime<App>) -> Runtime<App> {
     let history: String = (1..=200)
         .map(|line| format!("line {line} of it\r\n"))
         .collect();
@@ -1596,4 +1608,70 @@ fn concealed_words_do_not_go_into_the_message() {
     let text = records[0]["text"].as_str().expect("the words");
     assert!(text.contains("token:") && text.contains("end"), "{text}");
     assert!(!text.contains("not-to-be-seen"), "{text}");
+}
+
+thread_local! {
+    static CLOCK: Cell<i64> = const { Cell::new(NOW) };
+}
+
+const NOW: i64 = talia_native::scenes::NOW;
+
+/// A terminal with the keyboard, on a clock the test moves.
+fn timed() -> Runtime<App> {
+    CLOCK.set(NOW);
+    let mut runtime = long_history_in(scene_timed("tools", || CLOCK.get()));
+    later(&mut runtime, 0);
+    runtime
+}
+
+/// `millis` go by, and the app is woken.
+fn later(runtime: &mut Runtime<App>, millis: i64) {
+    CLOCK.set(CLOCK.get() + millis);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn the_cursor_blinks_where_it_is_typed_into_and_stands_under_reduced_motion() {
+    let mut runtime = timed();
+    let drawn = |runtime: &Runtime<App>| runtime.find("cursor").is_some();
+    assert!(drawn(&runtime));
+    later(&mut runtime, 500);
+    assert!(!drawn(&runtime));
+    later(&mut runtime, 500);
+    assert!(drawn(&runtime));
+    later(&mut runtime, 500);
+    assert!(!drawn(&runtime));
+
+    runtime.set_system_reduced_motion(true);
+    settle(&mut runtime);
+    for _ in 0..3 {
+        later(&mut runtime, 500);
+        assert!(drawn(&runtime));
+    }
+}
+
+#[test]
+fn a_selection_held_past_an_edge_scrolls_on_until_it_is_let_go() {
+    let mut runtime = timed();
+    let (x, y) = point(&runtime, SCREEN, 3, 2, false);
+    let top = y - 2.5 * 17.0 - 60.0;
+    runtime.pointer_down(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_move(x, top);
+    settle(&mut runtime);
+    // The move itself scrolls nothing: time does, fifteen lines a tick this far out.
+    assert_eq!(above(&runtime).0, 0);
+    later(&mut runtime, 80);
+    assert_eq!(above(&runtime).0, 15);
+    later(&mut runtime, 80);
+    assert_eq!(above(&runtime).0, 30);
+    runtime.pointer_up(x, top);
+    settle(&mut runtime);
+    later(&mut runtime, 80);
+    assert_eq!(above(&runtime).0, 30);
+    let copied = copied(&mut runtime).expect("the selection");
+    assert!(copied.lines().count() > 30, "{copied}");
 }

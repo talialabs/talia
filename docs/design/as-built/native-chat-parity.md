@@ -41,8 +41,8 @@ counts as "same" where the same can be done.
 | Several models with Shift | `app/many.rs:129` | same |
 | Previous/next provider and jump keys | `app/shortcuts.rs:625`, `:971` | same |
 | Arrows, Enter, Escape in the search | `model_picker_view.rs:78` | same |
-| The jump key written on each row | none | missing |
-| Provider's setup message and "Open provider setup" / "Set up X" | only the rail's tip | missing |
+| The jump key written on each row | `model_picker_view.rs` (`lines`) | same |
+| Provider's setup message and "Open provider setup" / "Set up X" | `model_picker_view.rs` (`setup`), `client/src/model_list/setup.rs` | same |
 | "Add provider" under the rail | none | missing |
 | Left (empty search) or Shift+Tab to the rail, Right from the rail back | Tab only | missing |
 | A cut-off name in full on hover; tips on rail and star | none | missing |
@@ -62,6 +62,6 @@ counts as "same" where the same can be done.
 | Open original / in the file viewer | `viewer_view.rs:281` | same |
 | "Could not be loaded" states | `viewer_view.rs:327` | same |
 | Right-click: copy paths or URL, open, save, copy image | none in the viewer | missing |
-| The picture's size in pixels in the bar | none | missing |
+| The picture's size in pixels in the bar | `viewer_view.rs` (`bar`) | same |
 | Snapshot's accessibility text in place of the picture | none | missing |
 | Video in the viewer and in an answer, with controls | a card; the system's player opens it (`media.rs:365`) | differs |

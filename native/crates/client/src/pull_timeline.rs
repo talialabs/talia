@@ -13,6 +13,27 @@ use crate::lenient;
 use crate::store::Store;
 use crate::time::{Millis, millis};
 
+/// The whole date and time of a row, as the web app says it over the age: `12/20/2026, 3:00:00 PM`.
+#[must_use]
+pub fn full_date(at: &str) -> String {
+    full_date_in(at, &jiff::tz::TimeZone::system(), crate::time::hour12())
+}
+
+fn full_date_in(at: &str, zone: &jiff::tz::TimeZone, hour12: bool) -> String {
+    let Some(instant) = millis(at).and_then(|at| jiff::Timestamp::from_millisecond(at).ok()) else {
+        return String::new();
+    };
+    let format = if hour12 {
+        "%-m/%-d/%Y, %-I:%M:%S %p"
+    } else {
+        "%d/%m/%Y, %H:%M:%S"
+    };
+    instant
+        .to_zoned_datetime(zone.clone())
+        .strftime(format)
+        .to_string()
+}
+
 /// Line comments are drafted before the review is submitted, so they may predate it a little.
 const THREAD_WINDOW: Millis = 60_000;
 
@@ -552,5 +573,19 @@ mod tests {
         assert_eq!(divider(&newest, true, Some(0)), None);
         assert_eq!(divider(&newest, true, millis("2027-01-01T00:00:00Z")), None);
         assert_eq!(divider(&newest, true, None), None);
+    }
+}
+
+#[cfg(test)]
+mod full_date_tests {
+    use super::*;
+
+    #[test]
+    fn a_row_says_its_whole_date() {
+        let zone = jiff::tz::TimeZone::UTC;
+        let at = "2026-12-03T15:04:05.000Z";
+        assert_eq!(full_date_in(at, &zone, true), "12/3/2026, 3:04:05 PM");
+        assert_eq!(full_date_in(at, &zone, false), "03/12/2026, 15:04:05");
+        assert_eq!(full_date_in("soon", &zone, true), "");
     }
 }

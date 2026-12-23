@@ -82,9 +82,15 @@ pub(crate) struct Turn {
     /// The message the agent said that prompt back as.
     echoed: Option<String>,
     pub tools: IndexMap<String, ToolCall>,
+    /// The to-do list that has no name (`context.plans`).
+    pub own_plan: Option<PlanState>,
     pub subagents: IndexMap<String, Subagent>,
     /// Its subagents work on after it (`Flavor::subagents_outlive_turns`).
     pub subagents_outlive: bool,
+    /// Stop, or the loss of what ran them, ends them with the turn.
+    pub subagents_end: bool,
+    /// It failed as the agent says, so what they say is still read after it.
+    pub subagents_heard: bool,
     /// The turn before it left a subagent at work.
     pub inherited_subagents: bool,
     /// The calls that are shown as the subagent they are about.
@@ -99,6 +105,9 @@ pub(crate) struct Turn {
     tool_started: HashMap<String, Timestamp>,
     skipped: HashMap<String, usize>,
     pub interrupted: bool,
+    /// It is over and did not complete, which counts where it is kept for its
+    /// children.
+    pub cut_short: bool,
     /// What holds the turn once its prompt is answered.
     pub held: Held,
     pub usage: Option<Object>,
@@ -214,6 +223,30 @@ impl Turn {
         }
     }
 
+    /// Drops what the turn showed itself: what is kept of it for children
+    /// writes on their cards alone, and is no larger than those.
+    pub(super) fn keep_cards_only(&mut self, cards: &HashSet<String>) {
+        self.subagents.retain(|task, _| cards.contains(task));
+        self.tools = IndexMap::new();
+        self.messages = Vec::new();
+        self.texts = Texts::default();
+        self.own_plan = None;
+        self.outgoing = None;
+        self.input.message.text = String::new();
+        self.input.message.attachments = Vec::new();
+        self.input.app_context = Vec::new();
+        self.input.agent_feedback = None;
+        self.terminal_commands = HashMap::new();
+        self.tool_started = HashMap::new();
+        self.skipped = HashMap::new();
+        self.subagent_calls = HashSet::new();
+        self.stopped_calls = HashSet::new();
+        self.offered = HashMap::new();
+        self.steers = Vec::new();
+        self.boundary = None;
+        self.completed_step = None;
+    }
+
     pub fn new(
         input: StartTurn,
         id: ProviderTurnId,
@@ -236,8 +269,12 @@ impl Turn {
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
             subagents_outlive: false,
+            subagents_end: false,
+            subagents_heard: false,
             inherited_subagents: false,
+            cut_short: false,
             subagent_calls: HashSet::new(),
+            own_plan: None,
             cancel_check: None,
             running: false,
             posted: 0,
@@ -283,6 +320,13 @@ impl Turn {
         if self.interrupted && incoming.status == Some(CallStatus::Failed) && !over {
             self.stopped_calls.insert(incoming.id.clone());
         }
+    }
+
+    /// Keeps a call that tells of a subagent of an earlier turn, so that what
+    /// is said of it later is read with it. It has no row.
+    pub fn keep_subagent_call(&mut self, call: ToolCall) {
+        self.subagent_calls.insert(call.id.clone());
+        self.tools.insert(call.id.clone(), call);
     }
 
     /// What the commands in the terminals of a call say it is.

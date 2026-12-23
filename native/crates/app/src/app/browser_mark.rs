@@ -15,6 +15,7 @@ use talia_native_client::browser_draw::{self, Annotation, Mark, picked};
 use talia_native_client::time::Millis;
 
 use crate::app::Main;
+use crate::app::comment_help::Field;
 use crate::app::notices::Notice;
 
 /// How long a server has to answer.
@@ -25,10 +26,10 @@ const SMALLEST: f64 = 3.0;
 pub const STROKE: f64 = 4.0;
 pub const EDGE: f64 = 2.0;
 
-/// Why only boxes and lines can be marked.
 /// How long the panel's buttons take no press after it came: it may come under the pointer between
 /// the two presses of a double click.
 const GUARDED: Millis = 400;
+/// Why only boxes and lines can be marked.
 const NOT_YOURS: &str = "Take control of the page to select elements";
 const NO_ANSWER: &str = "The page did not answer, so no element can be selected";
 const TOO_OLD: &str = "This machine's server cannot pick elements. Update talia there.";
@@ -365,6 +366,26 @@ impl Main {
         self.browser_mark.comments.get_mut(&key)
     }
 
+    /// The comment's field of the marking that goes on, once something is marked.
+    pub(super) fn mark_field(&self) -> Option<&TextEdit> {
+        let on = self.marking().filter(|_| self.marked() > 0)?;
+        self.mark_comment(&on.thread, &on.tab)
+    }
+
+    pub(super) fn mark_field_mut(&mut self) -> Option<&mut TextEdit> {
+        self.mark_field()?;
+        let on = self.browser_mark.on.as_ref()?;
+        let key = (on.thread.clone(), on.tab.clone());
+        self.browser_mark.comments.get_mut(&key)
+    }
+
+    /// Which field that is, so that words which were spoken go to it and to no other: the thread,
+    /// and the page with the socket it is marked over.
+    pub(super) fn mark_field_at(&self) -> Option<(String, String)> {
+        let on = self.marking().filter(|_| self.marked() > 0)?;
+        Some((on.thread.clone(), format!("{}#{}", on.tab, on.socket)))
+    }
+
     /// Whether the server was asked to pick on the page that is shown and has not answered.
     #[must_use]
     pub(crate) fn asked_to_pick(&self) -> bool {
@@ -421,6 +442,7 @@ impl Main {
         let key = (thread.clone(), tab.clone());
         let comments = &mut self.browser_mark.comments;
         comments.entry(key).or_insert_with(|| TextEdit::new(""));
+        self.style_begins();
         self.browser_mark.on = Some(Marking {
             picks,
             asked_to_type: false,
@@ -461,10 +483,19 @@ impl Main {
             return;
         }
         let had = self.marked() > 0;
+        let spoken = self.field_is_held(Field::Mark);
+        if spoken {
+            self.cancel_dictation();
+        }
         self.end_element_pick();
         if had {
+            let lost = if spoken {
+                " What you were saying was not added."
+            } else {
+                ""
+            };
             self.notify(Notice::error(format!(
-                "{why} What you marked is gone; your comment is kept."
+                "{why} What you marked is gone; your comment is kept.{lost}"
             )));
         }
     }
@@ -499,6 +530,7 @@ impl Main {
 
     /// "Cancel": ends it and forgets what was typed about it.
     pub fn discard_marking(&mut self) {
+        self.cancel_field_dictation(Field::Mark);
         if let Some(on) = self.marking() {
             let key = (on.thread.clone(), on.tab.clone());
             self.browser_mark.comments.remove(&key);
@@ -560,6 +592,7 @@ impl Main {
         {
             on.selected = count;
             on.places = places;
+            self.style_selection(message);
         }
         self.mark_emptied();
     }
@@ -786,6 +819,11 @@ impl Main {
     /// hear those.
     pub(super) fn marking_key(&mut self, down: bool, event: &KeyEvent) -> bool {
         let picking = self.picking_element() || self.asked_to_pick();
+        // Escape first drops what is being spoken, and only then the marking.
+        if down && event.key == Key::Escape && self.field_is_held(Field::Mark) {
+            self.cancel_dictation();
+            return true;
+        }
         if down && event.key == Key::Escape && picking {
             self.end_element_pick();
             return true;

@@ -13,6 +13,7 @@ use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
 use talia_native_client::reactions::{self, Reaction};
+use talia_native_client::workflows::Pull;
 
 use crate::app::issues::{self as state, Dropdown, IssueViews, Opened, Rewriting, Sub, Wording};
 use crate::app::pages::Page;
@@ -191,17 +192,20 @@ fn dropper(main: &Main, key: &str, element: El, menu: Dropdown) -> El {
 
 /// A list under the button of this key, and what closes it on a press beside it.
 fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
-    let anchor = pane_view::way_back(main, key);
     let scrim = el()
         .key("issue-scrim")
         .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(anchor.clone())
+        .anchored_backdrop(pane_view::way_back(main, key))
         .on_press(|app: &mut App| act(app, Main::close_issue_menu));
-    let list =
-        list(look, "issue-menu", label, rows).anchored(anchor, Side::Bottom, rune::Align::End, 4.0);
+    let list = list(look, "issue-menu", label, rows).anchored(
+        pane_view::way_back(main, key),
+        Side::Bottom,
+        rune::Align::End,
+        4.0,
+    );
     [scrim, list]
 }
 
@@ -218,6 +222,8 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
         .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             if event.key != Key::Escape {
                 return false;
@@ -291,16 +297,34 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .pb(24.0)
                 .children(listed(look, main, app.now)),
         )]);
-    let beside = main.issues.selected().and_then(|id| {
-        let opened = main.issues.opened(id)?;
-        let detail = opened.detail.as_ref().map(|detail| &detail.entry);
-        let entry = detail.or(opened.seed.as_ref());
-        Some(Beside {
-            key: "issues-beside",
-            title: entry.map_or_else(String::new, |entry| entry.display_key.clone()),
-            close: ("issue-close", "Back to issues", "Close issue"),
-            on_close: Main::close_issue,
-            shown: issue(app, main, dark, id, false),
+    let pull = main.panel_pull().map(|one| Beside {
+        key: "issues-beside",
+        title: format!("#{}", one.number),
+        close: ("issue-close", "Back to issues", "Close pull request"),
+        on_close: |main| main.hide_panel(Page::Issues),
+        shown: col()
+            .key(format!("pulls-page:{}", one.key()))
+            .grow(1.0)
+            .min_h(0.0)
+            .child(crate::pull_code_view::page(
+                app,
+                main,
+                dark,
+                pages_view::beside_width(wide),
+            )),
+    });
+    let beside = pull.or_else(|| {
+        main.issues.selected().and_then(|id| {
+            let opened = main.issues.opened(id)?;
+            let detail = opened.detail.as_ref().map(|detail| &detail.entry);
+            let entry = detail.or(opened.seed.as_ref());
+            Some(Beside {
+                key: "issues-beside",
+                title: entry.map_or_else(String::new, |entry| entry.display_key.clone()),
+                close: ("issue-close", "Back to issues", "Close issue"),
+                on_close: Main::close_issue,
+                shown: issue(app, main, dark, id, false),
+            })
         })
     });
     let mut page = pages_view::with_beside(
@@ -462,6 +486,7 @@ fn opener(look: &Look, main: &Main, sub: Sub, words: &str, chosen: String) -> El
                 }
             });
         });
+    let line = pane_view::opens(main, sub_key(sub), line);
     if open { line.fill(look.hover) } else { line }
 }
 
@@ -529,7 +554,7 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
     if let Some(sub) = main.issues.sub() {
         let (label, rows) = sublist(look, main, sub);
         shown.push(list(look, "issue-submenu", label, rows).anchored(
-            sub_key(sub),
+            pane_view::way_back(main, sub_key(sub)),
             Side::Left,
             rune::Align::Start,
             6.0,
@@ -657,6 +682,7 @@ pub(crate) fn choice(
         .key(key)
         .role("menuitemcheckbox")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words)
         .checked(on)
         .min_h(28.0)
@@ -995,7 +1021,7 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     for (index, group) in groups.iter().enumerate() {
         rows.push(group_head(look, group, index > 0));
         let note = |key: String, words: String, color: Color| {
-            row()
+            col()
                 .key(key)
                 .pl(36.0)
                 .pr(12.0)
@@ -1278,7 +1304,7 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
                 .scroll(scrolls())
                 // By key: a linked pull request appears above the activity.
                 .child(description(look, main, id, opened, detail).key("issue-description"))
-                .children(pulls(look, detail).map(|pulls| pulls.key("issue-pulls")))
+                .children(pulls(look, main, opened, detail).map(|pulls| pulls.key("issue-pulls")))
                 .child(activity(look, main, id, opened, detail, app.now).key("issue-activity")),
         )
         .children(
@@ -1548,7 +1574,7 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
         .chain(opened.problem.clone())
         .enumerate()
         .map(|(index, words)| {
-            row()
+            col()
                 .key(format!("issue-alert:{index}"))
                 .role("alert")
                 .px(10.0)
@@ -1561,6 +1587,7 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
 }
 
 fn markdown(look: &Look, key: String, words: &str) -> El {
+    let words = &*talia_native_client::pull_html::readable(words);
     look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
@@ -1573,6 +1600,7 @@ fn markdown(look: &Look, key: String, words: &str) -> El {
                 });
             }
         })
+        .on_link_secondary(crate::links_view::secondary)
         .wrap_code(true)
         .build(&look.kit)
 }
@@ -1922,7 +1950,6 @@ pub(crate) fn reaction_bar(
 fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) -> El {
     let key = react_key(how.id, subject);
     let open = how.open == Some(key.as_str()) && how.main.is_front();
-    let anchor = pane_view::way_back(how.main, &key);
     let (react, toggle, close) = (how.react, how.toggle, how.close);
     let toggled = key.clone();
     let button = tool(look, &key, &icons::SMILE_PLUS, "Add a reaction")
@@ -1936,7 +1963,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
-            .anchored_backdrop(anchor.clone())
+            .anchored_backdrop(pane_view::way_back(how.main, &key))
             .on_press(move |app: &mut App| act(app, close));
         let choices = reactions::ORDER.into_iter().map(|content| {
             let mine = { shown.iter() }.any(|one| one.content == content && one.viewer_has_reacted);
@@ -1974,7 +2001,12 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
                 true
             })
             .children(choices)
-            .anchored(anchor, Side::Top, rune::Align::Start, 4.0);
+            .anchored(
+                pane_view::way_back(how.main, &key),
+                Side::Top,
+                rune::Align::Start,
+                4.0,
+            );
         [scrim, list]
     });
     // The button keeps its own box; what it opens stands over the window.
@@ -1983,11 +2015,13 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
         .children(menu.into_iter().flatten())
 }
 
-fn pulls(look: &Look, detail: &Detail) -> Option<El> {
+fn pulls(look: &Look, main: &Main, opened: &Opened, detail: &Detail) -> Option<El> {
     if detail.linked_pull_requests.is_empty() {
         return None;
     }
     let scope = &detail.entry.scope;
+    // Beside a thread it opens on its host, as in the web app.
+    let on_page = main.page().is_some();
     let rows = detail.linked_pull_requests.iter().map(|pull| {
         let number = if pull.repository.eq_ignore_ascii_case(scope) {
             format!("#{}", pull.number)
@@ -2000,6 +2034,12 @@ fn pulls(look: &Look, detail: &Detail) -> Option<El> {
             _ => look.muted,
         };
         let url = pull.url.clone();
+        let here = on_page.then(|| Pull {
+            project: opened.reference.project_id.clone(),
+            host: Some(opened.reference.host.clone()).filter(|host| !host.is_empty()),
+            repository: pull.repository.clone(),
+            number: pull.number,
+        });
         row()
             .key(format!("pull:{number}"))
             .role("link")
@@ -2011,8 +2051,12 @@ fn pulls(look: &Look, detail: &Detail) -> Option<El> {
             .radius(7.0)
             .items_center()
             .hover_fill(look.hover)
-            .on_press(move |_: &mut App, tx: &mut Tx| {
-                let _ = tx.open_url(&url);
+            .on_press(move |app: &mut App, tx: &mut Tx| match &here {
+                Some(pull) => act(app, |main| main.show_pull_of_page(pull.clone())),
+                None if tx.open_url(&url).is_ok() => {}
+                None => act(app, |main| {
+                    main.notify(Notice::error("Unable to open link").text(url.clone()));
+                }),
             })
             .child(icon(&icons::PULL_REQUEST, 14.0).color(color))
             .child(

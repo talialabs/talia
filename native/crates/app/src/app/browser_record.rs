@@ -431,7 +431,7 @@ impl Main {
         format!("{}:{:02}", seconds / 60, seconds % 60)
     }
 
-    fn end_all_recordings(&mut self) -> Vec<Ended> {
+    pub(super) fn end_all_recordings(&mut self) -> Vec<Ended> {
         let pages: Vec<Page> = self.browser.records.running.iter().cloned().collect();
         for (thread, tab) in pages {
             self.stop_page_recording(&thread, &tab);
@@ -533,7 +533,11 @@ impl Main {
     fn say_recorded(&mut self, thread: Option<&str>, path: PathBuf) {
         let shown = path.display().to_string();
         let copied = shown.clone();
-        let mut notice = Notice::success("Recording saved").text(shown).no_copy();
+        // The next recording can be started while it says so.
+        let mut notice = Notice::success("Recording saved")
+            .text(shown)
+            .no_copy()
+            .below_tools();
         if let Some(thread) = thread {
             let of = thread.to_owned();
             notice = notice

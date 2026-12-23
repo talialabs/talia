@@ -5,7 +5,7 @@ use std::rc::Rc;
 use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native::read_aloud_scenes::{self, Told, asked, recorded};
+use talia_native::read_aloud_scenes::{self, Told, asked, recorded, timed, worded};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::read_aloud::{Ask, Provider};
@@ -217,4 +217,105 @@ fn a_hosted_voice_is_chosen_only_after_the_user_has_read_where_answers_go() {
         main_of(&runtime).read_aloud_settings().provider,
         Provider::Xai
     );
+}
+
+#[test]
+fn a_voice_is_tried_in_the_settings_and_stops_with_them() {
+    let (mut runtime, told) = ready(Provider::System, ANSWER, "preview");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    let said = [
+        "say This is talia. Your agent’s response is ready to read aloud. at 1",
+        "play",
+    ];
+    click(&mut runtime, "reader-preview");
+    assert_eq!(log(&told), said);
+    assert_eq!(
+        label(&runtime, "reader-preview").as_deref(),
+        Some("Stop preview")
+    );
+    click(&mut runtime, "reader-preview");
+    assert_eq!(log(&told), ["silent"]);
+    // Another voice: what is heard would not be what is chosen.
+    click(&mut runtime, "reader-preview");
+    log(&told);
+    click(&mut runtime, "voice-bo");
+    assert_eq!(log(&told), ["silent"]);
+    click(&mut runtime, "reader-preview");
+    log(&told);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::General);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(log(&told), ["silent"]);
+}
+
+#[test]
+fn a_voice_that_cannot_be_tried_says_why_beside_the_button() {
+    let (mut runtime, _) = ready(Provider::Xai, ANSWER, "preview-refused");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    click(&mut runtime, "reader-preview");
+    came(&mut runtime, Err("Grok TTS reached a usage limit."));
+    let main = main_of(&runtime);
+    assert_eq!(
+        main.preview_error(),
+        Some("Grok TTS reached a usage limit.")
+    );
+    assert!(!main.previewing());
+}
+
+#[test]
+fn a_typeset_formula_is_said_in_words() {
+    let answer = "The area is $\\pi r^2$ 🎉.";
+    let (mut runtime, _) = ready(Provider::Xai, answer, "math");
+    click(&mut runtime, "read-answer");
+    assert_eq!(made(&runtime), ["The area is $\\pi r^2$ party popper."]);
+    click(&mut runtime, "read-answer");
+    let setting = talia_native_client::preferences::setting("mathRenderingEnabled");
+    runtime
+        .state
+        .set_setting(setting.expect("the setting"), serde_json::json!(true));
+    settle(&mut runtime);
+    click(&mut runtime, "read-answer");
+    // The server is asked for the formula's words; nothing is made until it has said them.
+    assert_eq!(made(&runtime).len(), 1);
+    let main = runtime.state.main_mut().expect("the main screen");
+    worded(main, &["pi r squared"]);
+    settle(&mut runtime);
+    assert_eq!(made(&runtime)[1], "The area is pi r squared party popper.");
+}
+
+#[test]
+fn the_word_being_said_is_marked_and_the_meter_moves() {
+    let (mut runtime, told) = ready(Provider::Xai, ANSWER, "marked");
+    click(&mut runtime, "read-answer");
+    came(&mut runtime, Ok("one"));
+    // "It works now. See lamp.rs line 12." with "works" at half a second.
+    let main = runtime.state.main_mut().expect("the main screen");
+    timed(main, &[(0, 2, 0.0), (3, 8, 0.5)], &[0.5; 10]);
+    told.heard.set(0.6);
+    woken(&mut runtime);
+    let main = main_of(&runtime);
+    let mark = main.said_in("answer").expect("a mark");
+    assert_eq!(
+        (mark.stretch.as_str(), mark.word.as_str()),
+        ("It works now. See", "works")
+    );
+    assert!(main.reading_levels().last().is_some_and(|loud| *loud > 0.0));
+    assert!(runtime.find("read-wave").is_some());
+    click(&mut runtime, "read-stop");
+    assert_eq!(main_of(&runtime).said_in("answer"), None);
+}
+
+#[test]
+fn a_system_voice_marks_the_word_it_says() {
+    let (mut runtime, told) = ready(Provider::System, ANSWER, "marked-system");
+    click(&mut runtime, "read-answer");
+    told.word.set(Some(9));
+    woken(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(main.said_in("answer").map(|mark| &*mark.word), Some("now"));
 }

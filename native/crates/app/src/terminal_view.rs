@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use rune::{
     Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, Tx,
-    WheelEvent, col, el, icon, row, text,
+    WakeKey, WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
@@ -13,7 +13,7 @@ use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 use crate::app::terminal::Pressed;
 use crate::app::terminal::scroll;
 use crate::app::terminal::select::Find;
-use crate::app::{App, Main, Screen as Page};
+use crate::app::{App, Main, PaneId};
 use crate::look::{Look, SMALL};
 use crate::{composer, icons, links_view, pane_view};
 
@@ -105,19 +105,13 @@ fn find_button(
 }
 
 /// Where the field's words are.
-fn query_field(terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
-    move |app| match &mut app.screen {
-        Page::Main(main) => match main.terminal_query(&terminal) {
-            Some(query) => query,
-            None => &mut app.nowhere,
-        },
-        Page::Pairing(_) => &mut app.nowhere,
-    }
+fn query_field(pane: PaneId, terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
+    move |app| app.field_of(pane, |main| main.terminal_query(&terminal))
 }
 
 /// `FindBar.tsx`: over the grid, above and to the right.
-fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
-    let query = query_field(terminal.to_owned());
+fn find_bar(look: &Look, pane: PaneId, find: &Find, terminal: &str) -> El {
+    let query = query_field(pane, terminal.to_owned());
     let (edited, pressed) = (terminal.to_owned(), terminal.to_owned());
     let field = TextInput::new(&find.query)
         .label("Find in terminal")
@@ -280,13 +274,9 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
 fn paste_from_clipboard(app: &App, tx: &mut Tx, terminal: String) {
     // Terminals are numbered in each thread: the same number is another shell of another thread
     // or server.
-    let from = app.place();
+    let asked = pane_view::Asked::from(app.main());
     tx.read_clipboard(move |app: &mut App, content, _| {
-        if app.place() == from
-            && let Some(main) = app.main_mut()
-        {
-            main.terminal_paste(&terminal, content.text());
-        }
+        asked.there(app, |main| main.terminal_paste(&terminal, content.text()));
     });
 }
 
@@ -363,6 +353,26 @@ pub(crate) fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
         }
     }
     parts
+}
+
+/// Where the app is woken for what of a terminal goes by time.
+pub(crate) const WAKE: WakeKey = WakeKey::new(212);
+
+/// How many lines a tick scrolls a selection held at `y` of a grid `high`, up when positive:
+/// from 1 to 15 over the first 50 points past an edge, as upstream and xterm.js do.
+fn scrolls(y: f32, high: f32) -> i32 {
+    let (top, bottom) = (PAD_Y, high - PAD_Y);
+    let past = if y < top {
+        top - y
+    } else if y > bottom {
+        bottom - y
+    } else {
+        return 0;
+    };
+    let ramp = (past / 50.0).clamp(-1.0, 1.0);
+    #[expect(clippy::cast_possible_truncation, reason = "up to fourteen")]
+    let more = (ramp * 14.0).round() as i32;
+    if past > 0.0 { 1 + more } else { more - 1 }
 }
 
 pub(crate) fn cursor(look: &Look, screen: &Screen, wide: f32) -> Option<El> {
@@ -512,11 +522,14 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         })
         .on_focus_change({
             let of = terminal.to_owned();
-            move |app: &mut App, focused: bool, _: &mut Tx| {
-                if let Some(main) = app.main_mut()
-                    && focused
-                {
-                    main.activate_terminal(&of);
+            move |app: &mut App, focused: bool, tx: &mut Tx| {
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    if focused {
+                        main.activate_terminal(&of);
+                    }
+                    main.terminal_focused(&of, focused);
+                    tx.wake_at_unix_key(WAKE, now);
                 }
             }
         })
@@ -534,12 +547,14 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                         main.terminal_press(&pointer, at, drag.clicks, drag.press_mods.shift);
                     }
                     Phase::Move => {
-                        let past = if drag.y < 0.0 {
-                            1
-                        } else {
-                            -i32::from(drag.y > drag.h)
-                        };
-                        main.terminal_drag(&pointer, at, past);
+                        let past = scrolls(drag.y, drag.h);
+                        let now = app.time();
+                        if let Some(main) = app.main_mut() {
+                            main.terminal_drag(&pointer, at, past, now);
+                        }
+                        if past != 0 {
+                            tx.wake_at_unix_key(WAKE, now);
+                        }
                     }
                     Phase::Up => {
                         if let Some(url) = main.terminal_release(&pointer, at) {
@@ -602,11 +617,14 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 }
             }
         });
+    // The web app draws its terminal on a canvas, which broadcast mode does not reach.
+    grid = grid.data(crate::broadcast_view::Mask::Canvas);
     if let Some(screen) = &screen {
         let rows = (0u16..)
             .zip(&screen.rows)
             .flat_map(|(at, row)| line(look, row, at, wide));
-        grid = grid.children(rows).children(cursor(look, screen, wide));
+        let shown = (!main.terminal_cursor_off(terminal)).then(|| cursor(look, screen, wide));
+        grid = grid.children(rows).children(shown.flatten());
         for &(row, from, to) in link.iter().flat_map(|spans| spans.iter()) {
             let left = PAD_X + f32::from(from) * wide;
             let top = PAD_Y + f32::from(row) * high + high - 2.0;
@@ -624,14 +642,14 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         .and_then(|(screen, room)| scrollbar(look, terminal, screen, room));
     grid = grid.children(bar);
     let problem = problem.map(|problem| {
-        row()
+        col()
             .px(PAD_X)
             .py(6.0)
             .child(text(problem).font(SMALL).color(look.failed).wrap())
     });
     let find = main
         .terminal_find(terminal)
-        .map(|find| find_bar(look, find, terminal));
+        .map(|find| find_bar(look, main.pane(), find, terminal));
     col()
         .grow(1.0)
         .min_h(0.0)

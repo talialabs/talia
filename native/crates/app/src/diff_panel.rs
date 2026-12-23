@@ -10,7 +10,8 @@ use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
 
 use crate::app::changes::{File, Menu, Phase, Scope};
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
+use crate::broadcast_view;
 use crate::diff_base;
 use crate::diff_comments;
 use crate::diff_stat::grouped;
@@ -23,18 +24,14 @@ use crate::pane_view;
 const NAMES_ONLY: f32 = 512.0;
 const ROW: f32 = 32.0;
 
-/// The diff of a thread, whichever pane is worked for.
-fn state<'a>(app: &'a App, thread: &str) -> &'a DiffState {
-    app.main()
+/// The diff of a thread that a pane shows.
+fn state<'a>(app: &'a App, pane: PaneId, thread: &str) -> &'a DiffState {
+    app.main_with(pane)
         .map_or(&app.no_diff, |main| &main.changes.of(Some(thread)).view)
 }
 
-fn state_mut<'a>(app: &'a mut App, thread: &str) -> &'a mut DiffState {
-    let view = match &mut app.screen {
-        crate::app::Screen::Main(main) => main.changes.view_of(thread),
-        crate::app::Screen::Pairing(_) => None,
-    };
-    view.unwrap_or(&mut app.no_diff)
+fn state_mut<'a>(app: &'a mut App, pane: PaneId, thread: &str) -> &'a mut DiffState {
+    app.diff_of(pane, |main| main.changes.view_of(thread))
 }
 
 /// The tab, in a pane `wide` points across.
@@ -185,6 +182,7 @@ fn header(look: &Look, main: &Main) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(at(main, "diff-scope", scope))
+        .children(repository_crumbs(look, main))
         .children(main.diff_commit().map(|sha| {
             let sha = commits::short(sha).to_owned();
             col()
@@ -196,6 +194,116 @@ fn header(look: &Look, main: &Main) -> El {
         .children(tree)
         .child(split)
         .child(at(main, "diff-more", more))
+}
+
+/// Which repository is read, and which of a turn's repositories is shown.
+fn repository_crumbs(look: &Look, main: &Main) -> Vec<El> {
+    let crumb = |key: &'static str, words: String, menu: Menu| {
+        let button = row()
+            .key(key)
+            .role("button")
+            .focusable(true)
+            .label(format!("Repository: {words}"))
+            .expanded(main.diff().menu == Some(menu))
+            .h(28.0)
+            .min_w(0.0)
+            .px(8.0)
+            .gap(6.0)
+            .radius(8.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_diff_menu(menu);
+                }
+            })
+            .child(
+                text(words)
+                    .font(SMALL)
+                    .color(look.muted)
+                    .truncate()
+                    .max_w(190.0)
+                    .min_w(0.0),
+            )
+            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+        at(main, key, button)
+    };
+    let mut crumbs = Vec::new();
+    let git = !matches!(main.diff_scope(), Scope::Turn(_) | Scope::Call);
+    if git && !main.diff_repositories().is_empty() {
+        let words = main.diff_repository().map(|one| one.name);
+        let words = words.unwrap_or_else(|| main.diff_folder_name());
+        crumbs.push(crumb("diff-repository", words, Menu::Repository));
+    }
+    if !main.diff_sections().is_empty() {
+        let words = main.diff_section().map(|one| one.name.clone());
+        let words = words.unwrap_or_else(|| ALL_REPOSITORIES.to_owned());
+        crumbs.push(crumb("diff-section", words, Menu::Sections));
+    }
+    crumbs
+}
+
+const ALL_REPOSITORIES: &str = "All repositories";
+
+/// The repositories the Git scopes can read; the thread's folder first, where it is one.
+fn repositories(look: &Look, main: &Main) -> Vec<El> {
+    let at = main.diff_repository().map(|one| one.path);
+    let folder = (!main.has_no_repository()).then(|| {
+        let words = main.diff_folder_name();
+        let on = at.is_none();
+        choice("repository:folder".to_owned(), words, on, look, |main| {
+            main.choose_repository(None);
+        })
+    });
+    let others = main.diff_repositories().into_iter().enumerate();
+    let others = others.map(|(index, one)| {
+        let on = at.as_deref() == Some(one.path.as_str());
+        let path = one.path;
+        choice(
+            format!("repository:{index}"),
+            one.name,
+            on,
+            look,
+            move |main| main.choose_repository(Some(path.clone())),
+        )
+    });
+    folder.into_iter().chain(others).collect()
+}
+
+/// The repositories the shown turn changed.
+fn sections(look: &Look, main: &Main) -> Vec<El> {
+    let at = main.diff_section().map(|one| one.key.clone());
+    let on = at.is_none();
+    let all = choice(
+        "section:all".to_owned(),
+        ALL_REPOSITORIES.to_owned(),
+        on,
+        look,
+        |main| main.choose_section(None),
+    );
+    let each = main.diff_sections().iter().enumerate();
+    let each = each.map(|(index, one)| {
+        let on = at.as_deref() == Some(one.key.as_str());
+        let key = one.key.clone();
+        let row = choice(
+            format!("section:{index}"),
+            one.name.clone(),
+            on,
+            look,
+            move |main| main.choose_section(Some(key.clone())),
+        );
+        // Where it lies is said when its name does not say it.
+        let inside = &one.relative_path;
+        let place = (!inside.is_empty() && *inside != one.name).then(|| {
+            text(inside.clone())
+                .font(TINY)
+                .color(look.muted)
+                .truncate()
+                .min_w(0.0)
+        });
+        row.children(place)
+    });
+    std::iter::once(all).chain(each).collect()
 }
 
 /// Where a list of the Diff tab opens. Another pane may show a diff too, and a list is placed by
@@ -223,7 +331,8 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
     let scope = main.diff_scope();
     let phase = main.diff_phase();
-    if phase.is_none() && main.has_no_repository() {
+    let none = scope != Scope::Call && !main.diff_is_git() && !main.diff_resolving();
+    if none {
         return says(
             look,
             "Not a git repository",
@@ -274,6 +383,32 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .child(el().h(4.0))
                 .child(again)
         }
+        Phase::Ready if main.diff_files().is_empty() && main.diff_tests() > 0 => {
+            let tests = main.diff_tests();
+            let words = if tests == 1 {
+                "1 test file hidden".to_owned()
+            } else {
+                format!("{tests} test files hidden")
+            };
+            let show = el()
+                .key("diff-show-tests")
+                .role("button")
+                .focusable(true)
+                .label("Show test files")
+                .h(28.0)
+                .px(12.0)
+                .radius(8.0)
+                .border(1.0, look.edge)
+                .center()
+                .hover_fill(look.hover)
+                .on_press(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.toggle_hide_tests();
+                    }
+                })
+                .child(text("Show test files").font(TINY_MEDIUM).color(look.text));
+            says(look, &words, None).child(el().h(4.0)).child(show)
+        }
         Phase::Ready if main.diff_files().is_empty() => {
             let words = match scope {
                 Scope::Branch => "This branch has no changes against its base.",
@@ -307,7 +442,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                  Totals include all changes."
             }
         };
-        row()
+        col()
             .key("diff-cut")
             .px(12.0)
             .py(8.0)
@@ -321,20 +456,28 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let narrow = wide - beside < NAMES_ONLY;
     let pane = main.pane();
     let thread: Rc<str> = main.thread_id().unwrap_or_default().into();
-    let [read, change, drawn] = std::array::from_fn(|_| Rc::clone(&thread));
+    let [read, change, drawn, hidden] = std::array::from_fn(|_| Rc::clone(&thread));
     let list = DiffView::new(
-        move |app: &App| state(app, &read),
-        move |app: &mut App| state_mut(app, &change),
+        move |app: &App| state(app, pane, &read),
+        move |app: &mut App| state_mut(app, pane, &change),
     )
     // The arrows move over the lines, and ⌘C copies the selected ones.
     .focusable(true)
     .header_height(ROW)
+    .text_highlights(move |app: &App, file, at| {
+        broadcast_view::line(app, state(app, pane, &hidden).line_text(file, at))
+    })
     .code_font(app.look(dark).code_font)
+    .syntax_theme(app.look(dark).syntax_theme())
     .file_header(move |app: &App, index, _| {
         let look = app.look(dark);
         pane_view::later(app, pane, |main| {
             let file = main.diff_files().get(index);
-            file.map_or_else(el, |file| on_ground(look, name(look, index, file, narrow)))
+            let header = file.map_or_else(el, |file| {
+                let opens = main.changed_in_folder(&file.entry.path).is_some();
+                on_ground(look, name(look, index, file, narrow, opens))
+            });
+            broadcast_view::shown(app, header)
         })
     })
     // "+" beside a line, while no comment is being written.
@@ -353,12 +496,13 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     .annotation(move |app: &App, mark| {
         let look = app.look(dark);
         let card = |main: &Main| diff_comments::card(look, main, mark);
-        let card = pane_view::later(app, pane, card);
-        DiffView::<App>::sticky_annotation(state(app, &drawn), card)
+        let card = broadcast_view::shown(app, pane_view::later(app, pane, card));
+        DiffView::<App>::sticky_annotation(state(app, pane, &drawn), card)
     })
     .file_note(move |app: &App, index| {
         let look = app.look(dark);
-        pane_view::later(app, pane, |main| note(look, main.diff_files().get(index)))
+        let note = pane_view::later(app, pane, |main| note(look, main.diff_files().get(index)));
+        broadcast_view::shown(app, note)
     })
     .build(app, &look.kit)
     // The keyboard stands on it as a whole.
@@ -391,17 +535,18 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
 /// The menu of a press with the other button on selected lines. Selected words have the menu that
 /// text has everywhere.
 fn selection_menu(app: &mut App, at: PointerPress, tx: &mut Tx) {
-    let thread = app
-        .main()
-        .and_then(|main| main.thread_id())
-        .map(str::to_owned);
-    let Some(thread) = thread.filter(|id| state(app, id).selection().is_some()) else {
+    let Some(main) = app.main() else {
+        return;
+    };
+    let pane = main.pane();
+    let thread = main.thread_id().map(str::to_owned);
+    let Some(thread) = thread.filter(|id| state(app, pane, id).selection().is_some()) else {
         return;
     };
     let menu = PopupMenu::new().item(PopupItem::new("copy", "Copy"));
     tx.popup_menu(menu, at, move |app: &mut App, picked, tx| {
         if picked == Some("copy")
-            && let Some(lines) = state(app, &thread).selected_text()
+            && let Some(lines) = state(app, pane, &thread).selected_text()
         {
             tx.copy(lines);
         }
@@ -419,7 +564,7 @@ pub(crate) fn on_ground(look: &Look, header: El) -> El {
 }
 
 /// The line a file is listed with, which opens and closes it.
-fn name(look: &Look, index: usize, file: &File, narrow: bool) -> El {
+fn name(look: &Look, index: usize, file: &File, narrow: bool, opens: bool) -> El {
     let entry = &file.entry;
     let shown = if narrow {
         entry.path.rsplit('/').next().unwrap_or(&entry.path)
@@ -448,6 +593,41 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool) -> El {
                 look.removed,
             ))
     });
+    // The name opens the file, one outside the thread's folder has no tab to open.
+    let shown = text(shown.to_owned())
+        .font(SMALL)
+        .color(look.text)
+        .truncate_head()
+        .min_w(0.0);
+    let shown = if opens {
+        let path = entry.path.clone();
+        row()
+            .key(format!("file-open:{index}"))
+            .role("link")
+            .focusable(true)
+            .label(format!("Open {}", entry.path))
+            .min_w(0.0)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_changed_page(&path);
+                }
+            })
+            .child(shown)
+    } else {
+        shown
+    };
+    let path = entry.path.clone();
+    let copy = el()
+        .key(format!("file-copy:{index}"))
+        .role("button")
+        .focusable(true)
+        .label("Copy file path")
+        .size(20.0, 20.0)
+        .radius(5.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(path.clone()))
+        .child(icon(&icons::COPY, 12.0).color(look.muted));
     row()
         .key(format!("file:{index}"))
         .role("button")
@@ -467,13 +647,8 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool) -> El {
         })
         .child(icon(chevron, 13.0).color(ink))
         .child(icon(which, 14.0).color(ink))
-        .child(
-            text(shown.to_owned())
-                .font(SMALL)
-                .color(look.text)
-                .truncate_head()
-                .min_w(0.0),
-        )
+        .child(shown)
+        .child(copy)
         .children(file.cut.then(|| {
             el().key("cut")
                 .role("img")
@@ -506,7 +681,7 @@ fn note(look: &Look, file: Option<&File>) -> El {
         },
         None => String::new(),
     };
-    row()
+    col()
         .w_full()
         .px(12.0)
         .py(8.0)
@@ -771,6 +946,21 @@ fn more(look: &Look, main: &Main) -> Vec<El> {
         )
         .role("menuitemcheckbox"),
     );
+    let tests = main.diff_tests();
+    if tests > 0 {
+        rows.push(
+            act(
+                "diff-hide-tests",
+                &format!("Hide test files ({tests})"),
+                main.hides_test_files(),
+                |main| {
+                    main.diff_mut().menu = None;
+                    main.toggle_hide_tests();
+                },
+            )
+            .role("menuitemcheckbox"),
+        );
+    }
     rows
 }
 
@@ -798,6 +988,18 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
             "Commits",
             rune::Align::Start,
             commit_rows(look, main, app.now),
+        ),
+        Menu::Repository => (
+            "diff-repository",
+            "Repository",
+            rune::Align::Start,
+            repositories(look, main),
+        ),
+        Menu::Sections => (
+            "diff-section",
+            "Repository",
+            rune::Align::Start,
+            sections(look, main),
         ),
         Menu::Base => (
             "diff-base",
@@ -830,9 +1032,12 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .role("menu")
         .label(label)
         .anchored(anchor, rune::Side::Bottom, align, 4.0)
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
         .w(match menu {
             Menu::Commits => 384.0,
             Menu::Base => 290.0,
+            Menu::Repository | Menu::Sections => 288.0,
             Menu::Scope | Menu::Turns | Menu::More => 230.0,
         })
         .max_h(360.0)

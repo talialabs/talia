@@ -15,6 +15,7 @@ use crate::app::pull_head::{Approval, Findings, Threads};
 use crate::app::{App, Main};
 use crate::git_actions::pull::{button, colour, quiet, web};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::small_menu_view::pull_number;
 use crate::{icons, pane_view};
 
 /// How far the page is scrolled before the header is out of sight and its short form is said.
@@ -84,7 +85,7 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
     let number = main.shown_pull().map(|shown| shown.number);
     let number = number.map(|number| {
         let term = pull_review::term(&detail.provider);
-        link(
+        let words = link(
             look,
             "pull-number",
             format!("Open {term} #{number} on host"),
@@ -93,7 +94,8 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
                 icon(&icons::EXTERNAL, 12.0).color(state),
             ],
             detail.url.clone(),
-        )
+        );
+        pull_number(words, number, &detail.url, &detail.provider)
     });
     let private = (detail.visibility.as_deref() == Some("private")).then(|| {
         row()
@@ -227,7 +229,14 @@ fn more_button(look: &Look, main: &Main, detail: &Detail) -> El {
         .trigger(button)
         .open(main.pull_more_open())
         .on_toggle(|app: &mut App| {
-            act(app, |main| main.show_pull_more(!main.pull_more_open()));
+            act(app, |main| {
+                let open = !main.pull_more_open();
+                main.show_pull_more(open);
+                if open {
+                    // What the guide's line says is read, whichever tab is shown.
+                    main.load_pull_guide_menu();
+                }
+            });
         })
         .build_trigger(&look.kit)
 }
@@ -307,6 +316,17 @@ fn more(main: &Main) -> Option<Menu> {
             item("pull-fix-findings", words, &icons::HAMMER, line)
                 .aria_disabled(busy || findings != Findings::Ready)
                 .on_select(pick(move |main| main.fix_pull_findings(&page))),
+        );
+    }
+    let guide = main.pull_guide_menu();
+    if let Some((words, running)) = guide {
+        let page = page.clone();
+        menu = menu.item(
+            MenuItem::new(words)
+                .key("pull-write-guide")
+                .icon(&icons::SCROLL_TEXT)
+                .aria_disabled(running)
+                .on_select(pick(move |main| main.choose_pull_guide_menu(&page))),
         );
     }
     if main.page() == Some(Pages::Pulls) {
@@ -490,7 +510,6 @@ fn branches(look: &Look, key: &str, detail: &Detail) -> Vec<El> {
             .px(6.0)
             .radius(5.0)
             .items_center()
-            .fill(look.section)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 tx.copy(copied.clone());

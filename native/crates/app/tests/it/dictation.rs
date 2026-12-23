@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::json;
-use talia_native::app::App;
 use talia_native::app::dictation::{Book, Microphone};
 use talia_native::app::settings::Page;
+use talia_native::app::{App, Main};
 use talia_native::dictation_scenes::{self, asked, offered, told};
 use talia_native::microphone::{Opened, Recording};
 use talia_native::read_aloud_scenes::{Told, speaker};
@@ -24,7 +24,8 @@ use talia_native_client::dictation::{
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event, Session, Store};
 
-use crate::window::{actions, main_of, toasted};
+use crate::threads::choose;
+use crate::window::{actions, main_of, stops_of, toasted};
 use crate::{FRAME, scene, scene_with, settle};
 
 /// How many recordings are open now, and how many there were.
@@ -75,7 +76,7 @@ impl Mic {
 }
 
 /// A thread of a server with keys, `OpenAI` chosen, and a microphone that counts.
-fn ready() -> (Runtime<App>, Mic) {
+pub(crate) fn ready() -> (Runtime<App>, Mic) {
     let folder = std::env::temp_dir().join(format!("talia-dictation-{}", std::process::id()));
     ready_in(Store::new(folder))
 }
@@ -100,7 +101,7 @@ fn woken(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-fn click(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn click(runtime: &mut Runtime<App>, key: &str) {
     // Page Voice is longer than the window.
     let seen = key.to_owned();
     runtime.update(move |_, tx| tx.scroll_into_view(seen));
@@ -161,7 +162,7 @@ fn cancelled(runtime: &Runtime<App>) -> usize {
 }
 
 #[test]
-fn there_is_no_button_without_a_microphone_or_a_way() {
+fn there_is_no_button_without_a_microphone_and_a_dimmed_one_without_a_way() {
     // An app that cannot record.
     let runtime = scene("tools");
     assert_eq!(button(&runtime), None);
@@ -174,7 +175,18 @@ fn there_is_no_button_without_a_microphone_or_a_way() {
     offered(main, false, Vec::new());
     main.close_settings();
     settle(&mut runtime);
-    assert_eq!(button(&runtime), None);
+    assert_eq!(
+        button(&runtime).as_deref(),
+        Some("Voice input is not ready on atlas. Check Settings > Voice.")
+    );
+    // Turned off on this device: said, and a press records nothing.
+    runtime.update(|app, _| app.choose_voice(Chosen::Off));
+    settle(&mut runtime);
+    let off = "Voice input is off. Turn it on in Settings > Voice.";
+    assert_eq!(button(&runtime).as_deref(), Some(off));
+    let before = asked(main_of(&runtime)).len();
+    click(&mut runtime, "dictate");
+    assert_eq!(asked(main_of(&runtime)).len(), before);
 }
 
 #[test]
@@ -278,31 +290,281 @@ fn return_while_recording_stops_and_sends_the_words_with_the_message() {
     assert_eq!(draft(&runtime), "");
 }
 
-#[test]
-fn another_thread_closes_the_microphone_and_the_words_stay_with_the_first() {
-    let (mut runtime, mic) = ready();
-    let main = runtime.state.main_mut().expect("the main screen");
+/// The open thread's id and another's.
+fn two_threads(runtime: &Runtime<App>) -> (String, String) {
+    let main = main_of(runtime);
     let first = main.thread_id().expect("a thread").to_owned();
     let second = main.view.shell.threads.iter().find(|one| one.id != first);
-    let second = second.expect("another").id.clone();
-    click(&mut runtime, "dictate");
+    (first, second.expect("another").id.clone())
+}
 
+fn open(runtime: &mut Runtime<App>, thread: &str) {
     let main = runtime.state.main_mut().expect("the main screen");
-    main.open_thread(&second);
-    settle(&mut runtime);
-    assert_eq!(mic.open.get(), 0);
-    assert_eq!(finished(&runtime), 1);
+    main.open_thread(thread);
+    settle(runtime);
+}
+
+#[test]
+fn a_recording_goes_on_when_its_thread_is_left_and_its_words_stay_with_it() {
+    let (mut runtime, mic) = ready();
+    let (first, second) = two_threads(&runtime);
+    let title = main_of(&runtime).view.shell.thread(&first).expect("listed");
+    let title = title.title.clone();
+    click(&mut runtime, "dictate");
+    assert!(runtime.find("dictation-away").is_none());
+
+    open(&mut runtime, &second);
+    woken(&mut runtime);
+    assert_eq!((mic.open.get(), finished(&runtime)), (1, 0));
+    let named = label(&runtime, "dictation-away-open");
+    assert_eq!(named.as_deref(), Some(title.as_str()));
+    assert_eq!(
+        label(&runtime, "dictation-away").as_deref(),
+        Some("Finish voice input")
+    );
+    // At the top of the window, in its middle.
+    let pill = drawn(&runtime, "pill").expect("the pill");
+    assert!(pill[1] == 8.0 && pill[3] < 44.0, "{pill:?}");
+    assert!(
+        (pill[0] + pill[2] / 2.0 - SIZE.0 / 2.0).abs() < 1.0,
+        "{pill:?}"
+    );
     // One recording at a time.
     click(&mut runtime, "dictate");
     assert_eq!(mic.opened.get(), 1);
 
+    click(&mut runtime, "dictation-away");
+    assert_eq!((mic.open.get(), finished(&runtime)), (0, 1));
     written(&mut runtime, "For the first one.");
     assert_eq!(draft(&runtime), "");
     assert!(sent(&runtime).is_empty());
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.open_thread(&first);
-    settle(&mut runtime);
+    assert!(runtime.find("dictation-away").is_none());
+    open(&mut runtime, &first);
     assert_eq!(draft(&runtime), "For the first one.");
+}
+
+#[test]
+fn the_pill_leads_back_to_its_thread_and_its_cross_drops_the_recording() {
+    let (mut runtime, mic) = ready();
+    let (first, second) = two_threads(&runtime);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    click(&mut runtime, "dictation-away-open");
+    assert_eq!(main_of(&runtime).thread_id(), Some(first.as_str()));
+    assert!(runtime.find("dictation-away").is_none());
+    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+    assert_eq!(mic.open.get(), 1);
+
+    open(&mut runtime, &second);
+    click(&mut runtime, "dictation-away-cancel");
+    assert_eq!((mic.open.get(), cancelled(&runtime)), (0, 1));
+    assert_eq!(finished(&runtime), 0);
+    assert!(runtime.find("dictation-away").is_none());
+}
+
+// The list does not tell an archived thread from a deleted one: the words must not be lost.
+#[test]
+fn words_for_a_thread_that_left_the_list_are_kept_for_it_and_shown() {
+    let (mut runtime, mic) = ready();
+    let (first, second) = two_threads(&runtime);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let at = shell.threads.iter().position(|one| one.id == first);
+    let row = shell.threads.remove(at.expect("listed"));
+    settle(&mut runtime);
+    // The pill's name says why it leads nowhere.
+    click(&mut runtime, "dictation-away-open");
+    let said = toasted(&runtime).expect("said").0;
+    assert_eq!(said, "The thread of this recording is archived or deleted.");
+    assert_eq!(main_of(&runtime).thread_id(), Some(second.as_str()));
+
+    click(&mut runtime, "dictation-away");
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "Not too late");
+    assert_eq!(draft(&runtime), "");
+    let said = toasted(&runtime).expect("said");
+    let title = "The thread of this recording is archived or deleted. Your words:";
+    assert_eq!(said, (title.to_owned(), "Not too late".to_owned()));
+    // Unarchived, it has them in its field.
+    let main = runtime.state.main_mut().expect("the main screen");
+    Arc::make_mut(&mut main.view.shell).threads.push(row);
+    open(&mut runtime, &first);
+    assert_eq!(draft(&runtime), "Not too late");
+}
+
+#[test]
+fn escape_keeps_a_recording_off_the_screen_that_may_be_tried_again() {
+    let (mut runtime, _mic) = ready();
+    let (_, second) = two_threads(&runtime);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    click(&mut runtime, "dictation-away");
+    let failure = Failure {
+        message: "The provider did not answer.".to_owned(),
+        again: true,
+    };
+    heard(&mut runtime, Heard::Failed(failure));
+    for _ in 0..2 {
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        runtime.click("message");
+    }
+    assert_eq!(cancelled(&runtime), 0);
+    assert_eq!(
+        label(&runtime, "dictation-away").as_deref(),
+        Some("Retry transcription")
+    );
+}
+
+#[test]
+fn escape_drops_a_recording_off_the_screen_before_it_stops_a_turn() {
+    let mut runtime = scene("queue");
+    let mic = Mic::default();
+    let openai = Chosen::Way(Way::Cloud(Provider::Openai));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.dictation.set_up(Some(mic.microphone()), false, openai);
+    main.set_config(&dictation_scenes::config());
+    offered(main, false, vec![Provider::Openai]);
+    settle(&mut runtime);
+    let (running, other) = two_threads(&runtime);
+    open(&mut runtime, &other);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &running);
+    assert_eq!(mic.open.get(), 1);
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!((mic.open.get(), cancelled(&runtime)), (0, 1));
+    assert!(stops_of(&runtime, &running).is_empty());
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(stops_of(&runtime, &running).len(), 1);
+}
+
+// The welcome covers the app, and was drawn without the pill.
+#[test]
+fn the_pill_stands_over_the_welcome_opened_from_the_settings() {
+    let (mut runtime, mic) = ready();
+    click(&mut runtime, "dictate");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Appearance);
+    woken(&mut runtime);
+    runtime.update(|app, _| app.import_projects());
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert!(main_of(&runtime).welcome_shown());
+    assert_eq!(mic.open.get(), 1);
+    assert_eq!(
+        label(&runtime, "dictation-away").as_deref(),
+        Some("Finish voice input")
+    );
+    // Its name leaves the welcome for the thread.
+    click(&mut runtime, "dictation-away-open");
+    assert!(!main_of(&runtime).welcome_shown());
+    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+}
+
+#[test]
+fn no_pill_stands_over_a_new_threads_own_field() {
+    let (mut runtime, mic) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.new_thread();
+    settle(&mut runtime);
+    assert!(main_of(&runtime).new_draft().is_some());
+    click(&mut runtime, "dictate");
+    assert_eq!(mic.open.get(), 1);
+    assert_eq!(button(&runtime).as_deref(), Some("Finish voice input"));
+    assert!(runtime.find("dictation-away").is_none());
+}
+
+/// Words of its own in the field, then the queued message "queued" taken up to be written anew.
+fn editing(runtime: &mut Runtime<App>, thread: &str) {
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Text("mine".to_owned())));
+    settle(runtime);
+    crate::kept_words::queue(runtime, thread, &[("r1", "queued")]);
+    edit(runtime, |main| main.edit_queued("r1"));
+    assert_eq!(draft(runtime), "queued");
+}
+
+fn edit(runtime: &mut Runtime<App>, with: impl FnOnce(&mut Main)) {
+    runtime.update(|app, _| with(app.main_mut().expect("the main screen")));
+    settle(runtime);
+}
+
+#[test]
+fn words_for_a_queued_messages_edit_stay_with_it_after_the_thread_is_left() {
+    let (mut runtime, _) = ready();
+    let (first, second) = two_threads(&runtime);
+    editing(&mut runtime, &first);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    click(&mut runtime, "dictation-away");
+    written(&mut runtime, "and more.");
+    assert_eq!(draft(&runtime), "");
+    open(&mut runtime, &first);
+    assert_eq!(main_of(&runtime).editing_queued(), Some("r1"));
+    assert_eq!(draft(&runtime), "queued and more.");
+    edit(&mut runtime, Main::cancel_queued_edit);
+    assert_eq!(draft(&runtime), "mine");
+}
+
+#[test]
+fn words_for_an_edit_that_was_closed_are_not_put_anywhere() {
+    let (mut runtime, _) = ready();
+    let (first, _) = two_threads(&runtime);
+    editing(&mut runtime, &first);
+    click(&mut runtime, "dictate");
+    edit(&mut runtime, Main::cancel_queued_edit);
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "Too late");
+    assert_eq!(draft(&runtime), "mine");
+    let said = toasted(&runtime).expect("said").0;
+    let gone = "Not added: the queued message being edited is no longer open.";
+    assert_eq!(said, gone);
+}
+
+#[test]
+fn words_begun_for_the_threads_own_message_stay_out_of_an_edit_taken_up_since() {
+    let (mut runtime, _) = ready();
+    let (first, _) = two_threads(&runtime);
+    crate::kept_words::queue(&mut runtime, &first, &[("r1", "queued")]);
+    click(&mut runtime, "dictate");
+    edit(&mut runtime, |main| main.edit_queued("r1"));
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "For me.");
+    assert_eq!(draft(&runtime), "queued");
+    edit(&mut runtime, Main::cancel_queued_edit);
+    assert_eq!(draft(&runtime), "For me.");
+}
+
+#[test]
+fn escape_drops_a_recording_that_is_off_the_screen() {
+    let (mut runtime, mic) = ready();
+    let (_, second) = two_threads(&runtime);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!((mic.open.get(), cancelled(&runtime)), (0, 1));
+    assert!(runtime.find("dictation-away").is_none());
+}
+
+#[test]
+fn a_locked_screen_closes_the_microphone_and_keeps_the_words() {
+    let (mut runtime, mic) = ready();
+    let (first, second) = two_threads(&runtime);
+    click(&mut runtime, "dictate");
+    open(&mut runtime, &second);
+    edit(&mut runtime, Main::close_microphones);
+    assert_eq!((mic.open.get(), finished(&runtime)), (0, 1));
+    written(&mut runtime, "Kept.");
+    open(&mut runtime, &first);
+    assert_eq!(draft(&runtime), "Kept.");
 }
 
 #[test]
@@ -336,12 +598,15 @@ fn a_recording_goes_on_beside_another_pane_and_its_words_go_where_it_was_made() 
 }
 
 #[test]
-fn the_microphone_closes_when_its_button_goes_out_of_sight_and_with_the_window() {
+fn the_microphone_stays_in_sight_over_a_page_and_closes_with_the_window() {
     let (mut runtime, mic) = ready();
     click(&mut runtime, "dictate");
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::Appearance);
     woken(&mut runtime);
+    // It goes on, and the pill over the page is what stops it.
+    assert_eq!((mic.open.get(), finished(&runtime)), (1, 0));
+    click(&mut runtime, "dictation-away");
     assert_eq!(mic.open.get(), 0);
     assert_eq!(finished(&runtime), 1);
 
@@ -734,7 +999,10 @@ fn a_refusal_or_a_change_of_mind_opens_nothing() {
         }
         mic.allowed.set(Some(true));
         woken(&mut runtime);
-        assert_eq!(mic.opened.get(), 0, "leaving: {leaving}");
+        // Given up: nothing is opened. Left: it goes on, with the pill to see and stop it.
+        assert_eq!(mic.opened.get(), u32::from(leaving), "leaving: {leaving}");
+        let pill = label(&runtime, "dictation-away");
+        assert_eq!(pill.as_deref(), leaving.then_some("Finish voice input"));
     }
 }
 
@@ -846,7 +1114,7 @@ fn without_a_model_the_microphone_leads_to_the_settings() {
 }
 
 /// The popover of a quote's comment, "Only on calm ones?" with the caret at its end.
-fn commenting() -> (Runtime<App>, Mic) {
+pub(crate) fn commenting() -> (Runtime<App>, Mic) {
     commenting_of(scene("cite-comment"))
 }
 
@@ -1938,6 +2206,37 @@ fn a_model_of_its_own_for_cleanup_is_a_setting_of_the_server() {
     }
 }
 
+/// What the server cleans with is what the row says: not a model whose provider is gone.
+#[test]
+fn a_cleanup_model_whose_provider_is_gone_gives_way_to_the_text_model() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut runtime, _) = ready_in(Store::new(folder.path().to_owned()));
+    let mut config = dictation_scenes::config();
+    let provider = config["providers"][0].clone();
+    let model = provider["models"][0].clone();
+    config["settings"]["textGenerationModelSelection"] =
+        json!({"instanceId": provider["instanceId"], "model": model["slug"]});
+    config["settings"]["speechPostProcessingModelSelection"] =
+        json!({"instanceId": "gone-away", "model": "ghost-model"});
+    runtime.update(move |app, _| {
+        app.choose_voice_device(VoiceDevice::switch_cleanup);
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&config);
+        main.open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let says = |words: &str| {
+        let has = |one: &Option<String>| one.as_deref().is_some_and(|one| one.contains(words));
+        elements.iter().any(|one| has(&one.text) || has(&one.label))
+    };
+    // A Claude model's button leaves out the "Claude" of its name.
+    let name = model["name"].as_str().expect("a name");
+    let name = name.strip_prefix("Claude ").unwrap_or(name);
+    assert!(!says("ghost-model"));
+    assert!(says(name), "{name}");
+}
+
 #[test]
 fn every_look_for_microphones_says_what_came_of_it() {
     let folder = tempfile::tempdir().expect("a folder");
@@ -1984,4 +2283,73 @@ fn every_look_for_microphones_says_what_came_of_it() {
     assert!(said(&runtime).starts_with("Found Headset · "));
     click(&mut runtime, "microphone-refresh");
     assert!(said(&runtime).starts_with("No other microphone found · "));
+}
+
+/// Where the element with this key is drawn: x, y, width and height.
+fn drawn(runtime: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+    found.map(|one| one.rect)
+}
+
+fn right_click_microphone(runtime: &mut Runtime<App>) {
+    let [x, y, w, h] = drawn(runtime, "dictate").expect("the microphone");
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(runtime);
+}
+
+/// What the open menu offers.
+fn offers(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements().into_iter();
+    let entries = elements.filter(|one| one.role == "menuitem");
+    entries
+        .filter_map(|one| Some(one.accessible_name?.to_string()))
+        .collect()
+}
+
+#[test]
+fn a_right_click_on_the_microphone_finishes_or_drops_the_recording() {
+    let (mut runtime, mic) = ready();
+    // Nothing to cancel, no menu.
+    right_click_microphone(&mut runtime);
+    assert!(offers(&runtime).is_empty());
+
+    click(&mut runtime, "dictate");
+    woken(&mut runtime);
+    right_click_microphone(&mut runtime);
+    assert_eq!(
+        offers(&runtime),
+        ["Finish voice input", "Cancel voice input"]
+    );
+    choose(&mut runtime, "Finish voice input");
+    assert_eq!((mic.open.get(), finished(&runtime)), (0, 1));
+
+    // While the words are written down only Cancel is left, on a button that takes no press.
+    right_click_microphone(&mut runtime);
+    assert_eq!(offers(&runtime), ["Cancel voice input"]);
+    choose(&mut runtime, "Cancel voice input");
+    assert_eq!(cancelled(&runtime), 1);
+    assert_eq!(button(&runtime).as_deref(), Some("Start voice input"));
+}
+
+#[test]
+fn the_line_of_levels_floats_from_the_first_word_to_the_last_one_written() {
+    let (mut runtime, _mic) = ready();
+    assert!(drawn(&runtime, "dictation-level").is_none());
+    let before = drawn(&runtime, "dictate").expect("the microphone");
+
+    click(&mut runtime, "dictate");
+    woken(&mut runtime);
+    let line = drawn(&runtime, "dictation-level").expect("the line");
+    assert!(line[2] > 192.0 && line[3] == 32.0, "{line:?}");
+    // It takes no room: the composer stays where it was.
+    let button_now = drawn(&runtime, "dictate").expect("the microphone");
+    assert_eq!(button_now[1], before[1]);
+    assert!(line[1] + line[3] < before[1], "{line:?} over {before:?}");
+
+    click(&mut runtime, "dictate");
+    assert!(drawn(&runtime, "dictation-level").is_some());
+    written(&mut runtime, "Heard.");
+    assert!(drawn(&runtime, "dictation-level").is_none());
 }

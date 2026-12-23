@@ -35,6 +35,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{LiveRegion, Tx, WakeKey};
+use talia_native_client::Refusal;
+use talia_native_client::commits::refusal_words;
 pub use talia_native_client::notices::Kind;
 use talia_native_client::notices::{Hold, Stack};
 use talia_native_client::time::Millis;
@@ -70,6 +72,8 @@ pub struct Notice {
     pub(crate) open: bool,
     /// Its words say whose it is.
     named: bool,
+    /// It stands under the tools of a page and a device, not over their record button.
+    pub(crate) below_tools: bool,
 }
 
 impl Notice {
@@ -87,6 +91,7 @@ impl Notice {
             line: false,
             open: false,
             named: false,
+            below_tools: false,
         }
     }
 
@@ -166,6 +171,12 @@ impl Notice {
     #[must_use]
     pub fn stays(mut self) -> Self {
         self.lasting = None;
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn below_tools(mut self) -> Self {
+        self.below_tools = true;
         self
     }
 
@@ -268,6 +279,14 @@ impl Main {
         let says =
             |main: &Self| main.line_seen() && main.notice.as_deref() == Some(notice.title.as_str());
         notice.line && self.of_panes(says).contains(&true)
+    }
+
+    /// Says the server's words where it refused because the session may not ask this: for what the
+    /// web app lets fail without a word.
+    pub(super) fn say_denied(&mut self, title: &str, refusal: &Refusal) {
+        if refusal.tag == "EnvironmentAuthorizationError" {
+            self.notify(Notice::error(title).text(refusal_words(refusal)));
+        }
     }
 
     /// Another message in the place of the one numbered `id`, with its whole time: "Cloning…"
@@ -538,7 +557,6 @@ fn said(notice: &Notice) -> String {
 /// draw.
 pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     spoken::poll(app, now, tx);
-    app.bring_notices();
     let fresh =
         app.main().is_some_and(Main::undo_is_fresh) || { app.machines.every_parked_by_id() }
             .any(|(_, there)| there.undo_is_fresh());

@@ -8,6 +8,7 @@ use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_code::comments::{self, Held};
 
 use crate::app::comment_help::Field;
+use crate::app::dictation::Press;
 use crate::app::pull_lines::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
@@ -51,7 +52,9 @@ pub fn card(app: &App, main: &Main, mark: &Annotation, dark: bool) -> El {
                 .key(format!("pull-line-thread:{id}"))
                 .mx(8.0)
                 .my(6.0)
-                .child(crate::pull_talk_view::thread(look, main, detail, &thread))
+                .child(crate::pull_talk_view::thread(
+                    look, main, detail, &thread, false,
+                ))
                 .children(crate::pull_ask_view::chat_thread(
                     look, main, detail, &thread,
                 ))
@@ -199,10 +202,18 @@ fn button(words: &str, variant: ButtonVariant, off: bool) -> Button {
         .disabled(off)
 }
 
+fn add_to_review(main: &mut Main) {
+    if !main.field_send_waits(Field::Line, Press::Hold) {
+        main.hold_pull_comment();
+    }
+}
+
 fn field(look: &Look, main: &Main, writing: &Writing) -> El {
     let place = writing.place();
     let said = format!("{place}{}", written_on(main, writing.head.as_deref()));
-    let empty = writing.text.text.trim().is_empty();
+    // While it records, the button sends what will have been said.
+    let held = main.field_is_held(Field::Line);
+    let empty = writing.text.text.trim().is_empty() && !held;
     let area = TextArea::new(&writing.text)
         .label(format!("Comment on {place}"))
         .placeholder("Leave a comment")
@@ -210,7 +221,6 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         .auto_grow(2, 8)
         // Return begins a line; with ⌘ or Ctrl it is "Add to review".
         .return_inserts_newline(true)
-        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::hold_pull_comment))
         .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             let escape = event.key == Key::Escape;
             if escape {
@@ -225,10 +235,13 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
             }
             .unwrap_or(&mut app.nowhere)
         });
-    let area = comment_help_view::field(look, main, Field::Line, FIELD, area);
+    let area = comment_help_view::sending_field(look, main, Field::Line, FIELD, area, |app| {
+        act(app, add_to_review)
+    });
     let area = opened_in_pane(area, FIELD);
-    let add = button("Add to review", ButtonVariant::Contrast, empty)
-        .on_press(|app: &mut App| act(app, Main::hold_pull_comment))
+    let off = empty || main.field_prepares(Field::Line);
+    let add = button("Add to review", ButtonVariant::Contrast, off)
+        .on_press(|app: &mut App| act(app, add_to_review))
         .build(&look.kit)
         .key("pull-line-add");
     let agent = main.pull_key().map(|page| {
@@ -251,6 +264,12 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
                 .gap(6.0)
                 .items_center()
                 .child(el().key("room").grow(1.0))
+                .children(comment_help_view::microphone(
+                    look,
+                    main,
+                    Field::Line,
+                    FIELD,
+                ))
                 .child(cancel)
                 .children(agent)
                 .child(add),
@@ -315,7 +334,9 @@ pub fn orphans(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
             .px(12.0)
             .gap(6.0);
         for thread in &orphans.threads {
-            list = list.child(crate::pull_talk_view::thread(look, main, detail, thread));
+            list = list.child(crate::pull_talk_view::thread(
+                look, main, detail, thread, false,
+            ));
         }
         list.children(orphans.held.iter().map(|one| held(look, main, one, true)))
     });

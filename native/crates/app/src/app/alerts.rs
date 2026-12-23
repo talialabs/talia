@@ -247,10 +247,17 @@ impl Main {
 
     /// Opens the thread of a notification that was clicked.
     pub fn open_told(&mut self, thread: &str) {
-        if self.view.shell.thread(thread).is_some() {
-            self.close_settings();
-            self.open_thread(thread);
+        self.show_told(thread);
+    }
+
+    /// False where nothing is shown yet: the thread is gone, or the person is asked first.
+    fn show_told(&mut self, thread: &str) -> bool {
+        if self.view.shell.thread(thread).is_none() {
+            return false;
         }
+        let shown = thread.to_owned();
+        self.leave_for("to open a thread", move |main| main.open_thread(&shown));
+        self.thread_id() == Some(thread) && self.settings_page().is_none()
     }
 }
 
@@ -368,7 +375,10 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
                     server: server.to_owned(),
                     thread: alert.thread.clone(),
                 };
-                told.push((of, alert));
+                // What is on the screen says it itself.
+                if main.aside || !main.shows_thread(&of.thread) {
+                    told.push((of, alert));
+                }
             }
         }
         let over = out
@@ -387,9 +397,7 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         let off = preferences.mode == Mode::Off && !preferences.in_app;
         main.close_toasts(&current, &read, off);
         for (of, alert) in told {
-            if of.server != current || !main.shows_thread(&of.thread) {
-                main.toast(of, alert);
-            }
+            main.toast(of, alert);
         }
     }
     // Everything once the user is here; and what is of a server that was removed.
@@ -424,12 +432,17 @@ pub fn clicked(app: &mut App, of: &Told, tx: &mut Tx) {
         if !{ app.machines.known.iter() }.any(|one| one.environment_id == of.server) {
             return;
         }
+        // A switch drops some of Settings' forms.
+        if app.main_mut().is_some_and(|main| main.ask_before_told(of)) {
+            return;
+        }
         app.switch_machine(&of.server, tx);
     }
     if shown(app)
         && let Some(main) = app.main_mut()
+        // The keyboard stays with what is being written while the person is asked.
+        && main.show_told(&of.thread)
     {
-        main.open_told(&of.thread);
         crate::composer::focus(main, tx);
     }
 }

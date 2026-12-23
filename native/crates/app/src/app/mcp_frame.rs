@@ -159,6 +159,7 @@ pub(crate) fn page(app: &Shown, height: u32) -> html::Page {
 /// `McpAppHostContext`.
 fn context(view: &View, tool: Option<&Value>, full: Option<(u32, u32)>) -> Value {
     let size = view.size;
+    let (time_zone, locale) = talia_native_client::time::system_place();
     let mut context = json!({
         "theme": if size.is_some_and(|size| !size.dark) { "light" } else { "dark" },
         "styles": { "variables": view.variables },
@@ -172,6 +173,8 @@ fn context(view: &View, tool: Option<&Value>, full: Option<(u32, u32)>) -> Value
             |(width, height)| json!({ "width": width, "height": height }),
         ),
         "platform": "desktop",
+        "locale": locale,
+        "timeZone": time_zone,
         "userAgent": format!("t3-code/{}", env!("CARGO_PKG_VERSION")),
         "deviceCapabilities": { "touch": false, "hover": true },
         "safeAreaInsets": { "top": 0, "right": 0, "bottom": 0, "left": 0 },
@@ -472,7 +475,11 @@ impl Main {
             .filter_map(|one| one.app.as_deref());
         // A question under any app: it would lie there unseen, and be ready under the pointer.
         let asked = apps.any(|run| !run.questions.is_empty());
-        if asked || self.full_app().is_some() || self.app_awaits_person(spot, side.as_deref()) {
+        if self.beside.behind
+            || asked
+            || self.full_app().is_some()
+            || self.app_awaits_person(spot, side.as_deref())
+        {
             return false;
         }
         let shows = self.pane_ref(spot.pane).and_then(|pane| pane.thread());

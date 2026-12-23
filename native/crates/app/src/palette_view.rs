@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row,
+    text,
+};
 use rune_kit::TextInput;
 use talia_native_client::shortcuts::{self, Shortcut, rules};
 use talia_native_client::tabs::Direction;
@@ -21,7 +24,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
 use crate::theme_previews;
 use crate::{
-    agent_sign, browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view,
+    agent_sign, browse_view, choose, composer, find_view, icons, navigate_view, surfaces, tabs_view,
 };
 
 pub(crate) const FIELD: &str = "palette-input";
@@ -205,7 +208,10 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
             }
         }
         Command::Project(project) => main.open_project(&project),
-        Command::ChooseWorkspace => main.open_draft_menu(Menu::Mode),
+        Command::ChooseWorkspace => {
+            main.open_draft_menu(Menu::Mode);
+            choose::focus_list(main, tx, true);
+        }
         Command::Beside(letter) => {
             surfaces::open_beside(main, letter, tx);
         }
@@ -358,6 +364,21 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
     }
 }
 
+/// The keys bound to `command` while the list of models is open.
+pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
+    let all = rules(&main.server_config().value()["keybindings"]);
+    let mac = cfg!(target_os = "macos");
+    let context = shortcuts::Context {
+        mac,
+        model_picker_open: true,
+        ..shortcuts::Context::default()
+    };
+    Some(label_of(
+        shortcuts::shown_while(&all, command, context)?,
+        mac,
+    ))
+}
+
 /// The keys bound to `command`, the last rule winning.
 pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
     let all = rules(&main.server_config().value()["keybindings"]);
@@ -441,7 +462,8 @@ pub(crate) fn mark(look: &Look, main: &Main, provider: &str) -> El {
     if let Some(own) = agent_sign::of(look, main, provider, 14.0, look.muted) {
         return drawn.child(own);
     }
-    let (sign, ink) = if provider == "claudeAgent" {
+    let entry = main.catalog().list.provider(provider);
+    let (sign, ink) = if entry.map_or(provider, |one| one.driver.as_str()) == "claudeAgent" {
         (&icons::CLAUDE, look.claude)
     } else {
         (&icons::AGENT, look.muted)
@@ -549,20 +571,24 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
         Shape::Thread {
             project,
             time: when,
+            why,
         } => line
             .items_start()
             .child(drawn(look, sign_of(&entry.command)))
             .child(
-                stack().child(title(look, entry)).child(
-                    row()
-                        .gap(4.0)
-                        .items_center()
-                        .child(match &entry.command {
-                            Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
-                            _ => el(),
-                        })
-                        .child(dim(look, project)),
-                ),
+                stack()
+                    .child(title(look, entry))
+                    .child(
+                        row()
+                            .gap(4.0)
+                            .items_center()
+                            .child(match &entry.command {
+                                Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
+                                _ => el(),
+                            })
+                            .child(dim(look, project)),
+                    )
+                    .children(why.as_deref().map(|why| dim(look, why))),
             )
             .child(time(look, when)),
         Shape::Message {
@@ -591,10 +617,15 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
     let (command, hovered) = (entry.command.clone(), entry.command.clone());
     let line = line
         .on_press(move |app: &mut App, tx: &mut Tx| run(app, tx, command.clone()))
-        .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
-            if inside && let Some(main) = app.main_mut() {
-                main.palette_point(index);
-                main.palette_hold(&hovered);
+        // Only a pointer that moves lights a row: one that rests where the list comes up, or where
+        // it changes with what is typed, would choose what Return runs.
+        .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+            match app.main_mut().filter(|_| !lit) {
+                Some(main) => {
+                    main.palette_point(index);
+                    main.palette_hold(&hovered);
+                }
+                None => tx.live_only(),
             }
         });
     if lit { line.fill(look.hover) } else { line }

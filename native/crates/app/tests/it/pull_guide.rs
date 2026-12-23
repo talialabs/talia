@@ -225,6 +225,44 @@ fn a_wide_tab_keeps_the_stops_beside_and_the_notes_in_a_column() {
 }
 
 #[test]
+fn j_and_k_walk_the_tour_before_anything_in_it_is_pressed() {
+    let mut runtime = timed("pull-guide");
+    assert!(says(&runtime, "Stop 1 of 2"));
+    typed(&mut runtime, "j");
+    assert!(says(&runtime, "Stop 2 of 2"));
+    typed(&mut runtime, "k");
+    assert!(says(&runtime, "Stop 1 of 2"));
+    // On another tab they are letters like any other.
+    reach(&mut runtime, "pull-tab-summary");
+    typed(&mut runtime, "j");
+    reach(&mut runtime, "pull-tab-guide");
+    assert!(says(&runtime, "Stop 1 of 2"));
+}
+
+/// The colour of a line goes to the edge of its card, however short the line is.
+#[test]
+fn a_short_line_of_an_excerpt_is_as_wide_as_its_card() {
+    let mut runtime = timed("pull-guide");
+    reach(&mut runtime, "pull-stop-on");
+    let elements = runtime.elements();
+    let card = { elements.iter() }
+        .find(|one| one.key.as_deref() == Some("pull-excerpt-code:0"))
+        .expect("the excerpt");
+    let line = { elements.iter() }
+        .find(|one| {
+            one.accessible_name.as_deref() == Some("added line 2: The lamp keeps its state.")
+        })
+        .expect("the line");
+    // But for the card's border.
+    assert!(
+        line.rect[2] >= card.rect[2] - 2.0,
+        "{:?} {:?}",
+        line.rect,
+        card.rect
+    );
+}
+
+#[test]
 fn the_field_under_lines_of_the_guide_completes_a_login() {
     let mut runtime = timed("pull-guide");
     let mut detail = pull_code_scenes::lines_detail();
@@ -504,4 +542,74 @@ fn a_stop_is_read_from_its_top_and_a_diff_that_failed_is_said_once() {
         name.contains("excerpts are missing: ")
     });
     assert_eq!(once.count(), 1);
+}
+
+#[test]
+fn unchanged_lines_around_an_excerpt_are_read_and_shown() {
+    const CONTENTS: &str = "pullRequests.diffFileContents";
+    const BELOW: &str = "unchanged line 8: // two";
+    let mut runtime = timed("pull-guide");
+    assert!(!says(&runtime, BELOW));
+    let press_show = |runtime: &mut Runtime<App>| {
+        let below = { runtime.elements().into_iter() }
+            .rfind(|one| {
+                one.accessible_name
+                    .as_deref()
+                    .is_some_and(|name| name.starts_with("Show "))
+            })
+            .expect("a button that shows lines");
+        let (x, y) = (
+            below.rect[0] + below.rect[2] / 2.0,
+            below.rect[1] + below.rect[3] / 2.0,
+        );
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(runtime);
+    };
+    press_show(&mut runtime);
+    assert_eq!(asked(&runtime, CONTENTS).len(), 1);
+    assert_eq!(asked(&runtime, CONTENTS)[0]["newPath"], "src/lamp.ts");
+    let tail = "// one\n// two\n// three\n";
+    let old = "export class Lamp {\n  private on = false;\n  light() { this.on = true; }\n}\n";
+    let new = "export class Lamp {\n  private on = this.read();\n\n  remember() { \
+               write(\"lamp\", this.on, { retries: 3, fallback: this.lastKnownState }); }\n  \
+               light() { this.on = true; }\n}\n";
+    answered(
+        &mut runtime,
+        CONTENTS,
+        Ok(json!({"oldContents": format!("{old}{tail}"), "newContents": format!("{new}{tail}")})),
+    );
+    press_show(&mut runtime);
+    assert!(says(&runtime, BELOW), "{}", words(&runtime));
+}
+
+#[test]
+fn the_header_menu_offers_a_guide_and_waits_for_the_first_on_its_tab() {
+    let mut runtime = timed("pull-guide-none");
+    reach(&mut runtime, "pull-tab-summary");
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Write guide"));
+    press(&mut runtime, "pull-write-guide");
+    assert_eq!(asked(&runtime, WRITE).len(), 1);
+    assert_eq!(main_of(&runtime).pull_tab(), Tab::Guide);
+    reach(&mut runtime, "pull-tab-summary");
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Writing guide..."));
+}
+
+#[test]
+fn the_notes_beside_stay_while_the_stop_is_scrolled() {
+    let mut runtime = scene_in("pull-guide", (3600.0, 420.0), || talia_native::scenes::NOW);
+    let at = |runtime: &Runtime<App>, key: &str| runtime.find(key).expect("drawn");
+    let (title, notes) = (
+        at(&runtime, "pull-stop-title"),
+        at(&runtime, "pull-notes-beside"),
+    );
+    runtime.wheel(title.0, 300.0, -150.0);
+    settle(&mut runtime);
+    let moved = title.1 - at(&runtime, "pull-stop-title").1;
+    assert!(moved > 60.0, "the stop was scrolled by {moved}");
+    let followed = notes.1 - at(&runtime, "pull-notes-beside").1;
+    assert!(followed < 30.0, "the notes went {followed} with it");
 }

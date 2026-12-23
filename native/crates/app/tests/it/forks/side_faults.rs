@@ -6,6 +6,7 @@ use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
+use talia_native_client::attached::File;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
 
@@ -99,7 +100,8 @@ fn request(id: &str, kind: &str, status: &str) -> Value {
 pub(crate) fn asked(parts: &[(&str, [&str; 2])]) -> Value {
     let questions: Vec<Value> = (parts.iter())
         .map(|(id, choices)| {
-            let options = choices.map(|label| json!({"label": label, "description": ""}));
+            let options =
+                choices.map(|label| json!({"label": label, "description": "As it says."}));
             json!({"id": id, "header": "H", "question": format!("Which {id}?"),
                 "multiSelect": false, "options": options})
         })
@@ -352,6 +354,31 @@ fn a_tab_closed_on_unsent_words_keeps_its_side_chat() {
     let asked = deletes(&runtime);
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].1["onlyIfUnused"], true);
+}
+
+#[test]
+fn a_session_that_may_only_read_keeps_an_unused_side_chat_with_its_closed_tab() {
+    let mut runtime = side_scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let numbers = talia_native::usage_scenes::sessions_asked(main);
+        assert!(
+            !numbers.is_empty(),
+            "the session is asked about with the chat"
+        );
+        for number in numbers {
+            let session = json!({"authenticated": true, "scopes": ["orchestration:read"]});
+            let file = Ok(File {
+                bytes: session.to_string().into_bytes().into(),
+                decoded: None,
+            });
+            main.heard(Event::Fetched { number, file });
+        }
+    });
+    settle(&mut runtime);
+    let cross = beside::cross(&runtime, &format!("side:{ASIDE}"));
+    press(&mut runtime, &cross);
+    assert!(deletes(&runtime).is_empty());
 }
 
 /// A side chat is never the open thread: what is said of its message is read in the thread beside it.

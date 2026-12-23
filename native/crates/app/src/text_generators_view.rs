@@ -332,6 +332,12 @@ fn connect_step(look: &Look, main: &Main, wizard: &Wizard, layer: &mut Vec<El>) 
             "Base URL",
             "http://localhost:11434/v1".to_owned(),
         );
+        // As the web app's `autoFocus`: the address of one's own service, else the key.
+        let address = if opened.is_none() && wizard.preset.id == "custom" {
+            crate::opened::opened(address, "generator-url")
+        } else {
+            address
+        };
         body.push(field(look, "Base URL", address));
     }
     let needs = main.generator_needs_key();
@@ -422,14 +428,21 @@ fn api_key(
             );
             reference_field(look, main, one, Some(path))
         }
-        None => input(
-            look,
-            &wizard.key,
-            Typed::Key,
-            "generator-key",
-            "API key",
-            placeholder,
-        ),
+        None => {
+            let typed = input(
+                look,
+                &wizard.key,
+                Typed::Key,
+                "generator-key",
+                "API key",
+                placeholder,
+            );
+            if wizard.opened.is_none() && wizard.preset.id != "custom" {
+                crate::opened::opened(typed, "generator-key")
+            } else {
+                typed
+            }
+        }
     };
     row()
         .key("generator-key-row")
@@ -776,9 +789,9 @@ fn models(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                         true
                     })
                     .build(&look.kit)
-                    .key("generator-models-filter")
-                    .autofocus();
-                body.push(search);
+                    .key("generator-models-filter");
+                // The list comes after the view opened, so this is not the view's first focus.
+                body.push(crate::opened::opened(search, "generator-models-filter"));
             }
             let shown = rules::search(all, &viewing.filter.text);
             if shown.is_empty() {

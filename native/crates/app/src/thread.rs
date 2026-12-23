@@ -5,12 +5,14 @@ use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main};
+use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
 use crate::{
     browser_float_view, composer, find_view, navigate_view, pane_view, setup_card, subagent,
     tabs_view,
 };
+use talia_native_client::appearance;
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -114,20 +116,18 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             main.rows.len(),
             80.0,
             move |app: &App, index| {
-                let pane = app.main().and_then(|main| main.pane_ref(pane));
+                let pane = { app.main_with(pane) }.and_then(|main| main.pane_ref(pane));
                 let entry = pane.and_then(|pane| pane.rows.get(index));
                 entry.map_or("", |entry| entry.row.key()).into()
             },
-            move |app: &App, index| {
-                let drawn = app.main().and_then(|main| {
-                    main.with_pane(pane, |main| row_at(app, main, dark, index, first_sent))
-                });
-                drawn.unwrap_or_else(el)
-            },
+            broadcast_view::rows(move |app: &App, index| {
+                let row = |main: &Main| row_at(app, main, dark, index, first_sent);
+                app.drawn_pane(pane, row).unwrap_or_else(el)
+            }),
         )
-        .virtual_rows_version(main.revision)
+        .virtual_rows_version(look.versioned(broadcast_view::version(app, main.revision)))
         .virtual_row_estimates(move |app: &App, index| {
-            let entry = app.main()?.pane_ref(pane)?.rows.get(index)?;
+            let entry = app.main_with(pane)?.pane_ref(pane)?.rows.get(index)?;
             Some(estimate(&entry.row))
         })
         .on_visible_rows(|app: &mut App, visible| {
@@ -165,6 +165,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         Row::Group { .. } | Row::Live { .. } => true,
         _ => false,
     });
+    let before = index.checked_sub(1).and_then(|at| main.rows.get(at));
     let around = match &entry.row {
         Row::Item(item) => match &item.kind {
             Kind::Handoff(asked) => crate::app::handoff_request::around(app, main, &item.id, asked),
@@ -179,6 +180,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         aside: &entry.aside,
         root: main.thread_row().map(|row| &*row.root),
         tight,
+        joined: before.is_some_and(|before| rows::is_own(&before.row)),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -204,17 +206,24 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         main.viewer_version(),
         main.links.stamp(entry.row.key()),
         main.details.get(entry.row.key()).copied(),
+        main.tall.get(entry.row.key()).copied(),
         main.html.version,
         // What a row asks for is named by its pane.
         main.pane(),
+        main.sent_players_drawn(),
     );
+    let lane = preview_lane(main, &entry.row, shown.look.column);
     let written = talia_native_client::time::hour12();
     let deps = (
         entry.version,
-        (dark, shown.look.math, written),
+        (dark, shown.look.math, shown.look.stamp, written),
         now,
-        tight,
-        (drawn, around.clone()),
+        (tight, shown.joined),
+        (
+            drawn,
+            around.clone(),
+            lane.map(|(x, w)| (x.to_bits(), w.to_bits())),
+        ),
     );
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
@@ -238,6 +247,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         at,
         // Moves when an equation the row drew as words has been typeset.
         rune_kit::math::version(entry.row.key()),
+        broadcast_view::on(app),
     );
     memo(entry.row.key(), deps, || {
         rune_kit::math::collect(entry.row.key(), || {
@@ -251,10 +261,28 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
             let card = card
                 .map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
             let row = col().child(row).children(card);
+            // A page may be wider than the messages, which stay where they are.
+            let row = match lane {
+                Some((offset, width)) => row.w(width).ml(offset),
+                None => row,
+            };
             // It is built when it is scrolled to, so the walk over the pane misses it.
-            pane_view::own(main.pane(), row)
+            broadcast_view::shown(app, pane_view::own(main.pane(), row))
         })
     })
+}
+
+/// Where a row of an HTML preview lies when "HTML preview width" lets it be wider than the
+/// messages. A browser or device that floats over the conversation keeps it at their width.
+fn preview_lane(main: &Main, row: &Row, column: f32) -> Option<(f32, f32)> {
+    let page = matches!(row, Row::Item(item) if matches!(item.kind, Kind::Page(_)));
+    if !page || main.floating_tab().is_some() || main.floating_device().is_some() {
+        return None;
+    }
+    let widest = appearance::html_preview_width(main.device())?
+        .points()
+        .unwrap_or(f32::MAX);
+    appearance::preview_lane(main.navigate.size.0, column, widest, COLUMN_PAD)
 }
 
 /// The height of a row that was never drawn, so that the scroll bar does not jump much.

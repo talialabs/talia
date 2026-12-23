@@ -158,11 +158,40 @@ pub struct Check {
     pub status: String,
     pub description: Option<String>,
     pub url: Option<String>,
+    #[serde(rename = "startedAt")]
+    pub started_at: Option<String>,
+    #[serde(rename = "completedAt")]
+    pub completed_at: Option<String>,
 }
 
 impl Check {
+    /// What a list says of it (`pullRequestCheckStatusLabel`).
+    #[must_use]
+    pub fn status_words(&self) -> &'static str {
+        match self.status.as_str() {
+            "pending" => "Running",
+            "action-required" if self.waits_for_approval() => "Awaiting approval",
+            "action-required" => "Awaiting action",
+            "success" => "Passed",
+            "failure" => "Failed",
+            "cancelled" => "Cancelled",
+            "skipped" => "Skipped",
+            _ => "Neutral",
+        }
+    }
+
+    /// Whether it needs a person, runs, or is over: 0, 1 and 2 (`groupPullRequestChecks`).
+    #[must_use]
+    pub fn stage(&self) -> u8 {
+        match self.status.as_str() {
+            "failure" | "cancelled" | "action-required" => 0,
+            "pending" => 1,
+            _ => 2,
+        }
+    }
+
     /// A run of a workflow that waits to be let run.
-    fn waits_for_approval(&self) -> bool {
+    pub(crate) fn waits_for_approval(&self) -> bool {
         self.status == "action-required"
             && self.url.as_deref().is_some_and(|url| {
                 url.split_once("/actions/runs/").is_some_and(|(_, rest)| {
@@ -181,14 +210,18 @@ pub struct Abilities {
     #[serde(deserialize_with = "lenient::rows")]
     pub update_methods: Vec<String>,
     pub delete_branch: Option<bool>,
+    /// The host has a page of what was built for it.
+    pub artifacts: Option<bool>,
     /// The host has stacks of pull requests, and merges them.
     #[serde(deserialize_with = "lenient::or_default")]
     pub stacks: bool,
     #[serde(deserialize_with = "lenient::or_default")]
     pub stack_actions: bool,
     /// The host arms auto-merge for a layer and all below it.
+    #[serde(deserialize_with = "lenient::or_default")]
     pub stack_auto_merge: bool,
     /// The person may rebase the stack.
+    #[serde(deserialize_with = "lenient::or_default")]
     pub stack_rebase: bool,
     pub comment: bool,
     /// The person may resolve threads; for the host's own abilities see `review`.
@@ -233,6 +266,7 @@ pub struct ReviewerAbilities {
 pub struct EditAbilities {
     pub change_request: bool,
     pub comment: bool,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub maintainer_edits: bool,
 }
 
@@ -320,6 +354,8 @@ pub struct Detail {
     pub labels: Vec<crate::issues::Label>,
     #[serde(deserialize_with = "lenient::rows")]
     pub reviewers: Vec<Actor>,
+    /// `approved`, `review-required`, where the host has rules that decide it.
+    pub review_decision: Option<String>,
 }
 
 impl Detail {

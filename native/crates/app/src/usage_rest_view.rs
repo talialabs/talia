@@ -252,6 +252,9 @@ fn apply_to(look: &Look, main: &Main, editor: &Editor, table: &Table, layer: &mu
                     .key("prices-unavailable")
                     .font(TINY)
                     .color(look.failed)
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(0.0)
             }));
     }
     let every = all.iter().all(|one| editor.chosen(&one.id));
@@ -381,9 +384,10 @@ fn grid(
     let add = if saving {
         add.aria_disabled(true).opacity(0.4)
     } else {
-        add.on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.add_price_row();
+        add.on_press(|app: &mut App, tx: &mut Tx| {
+            // The new row's model is what is typed next.
+            if let Some(id) = app.main_mut().and_then(Main::add_price_row) {
+                tx.focus_when_shown(format!("price-{id}-{:?}", Part::Model), false);
             }
         })
     };
