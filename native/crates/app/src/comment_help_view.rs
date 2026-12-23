@@ -10,7 +10,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 
 /// The field `area`, which has the key `key`, with what helps with writing in it.
-pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: TextArea) -> El {
+pub fn field(look: &Look, main: &Main, field: Field, key: &str, area: TextArea) -> El {
     let area = area
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             let now = app.time();
@@ -19,7 +19,7 @@ pub fn field(look: &Look, main: &Main, field: Field, key: &'static str, area: Te
             }
         })
         .build(&look.kit)
-        .key(key);
+        .key(key.to_owned());
     let over = format!("comment-help:{key}");
     col()
         .key(over.clone())
