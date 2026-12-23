@@ -47,10 +47,18 @@ impl Source {
         let none = || Error::NoSource(home.to_owned());
         let home = fs::canonicalize(home).map_err(|_| none())?;
         let state = StateDir::new(home.join("userdata"));
-        let found = [state.database(), state.legacy_database()]
-            .into_iter()
-            .find(|database| database.is_file());
-        let database = found.ok_or_else(none)?;
+        let database = if state.database().is_file() {
+            state.database()
+        } else {
+            // The older file is only what there is when the newer one never was.
+            talia_store::refuse_if_missing(&state.database())?;
+            state.legacy_database()
+        };
+        if !database.is_file() {
+            return Err(none());
+        }
+        // SQLite keeps the log beside the file that a link leads to.
+        let database = fs::canonicalize(&database).map_err(file("find", &database))?;
         Ok(Self {
             home,
             state,

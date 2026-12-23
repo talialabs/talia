@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
 
 use regex::Regex;
-use rusqlite::{Connection, params};
+use rusqlite::types::ValueRef;
+use rusqlite::{Connection, Row, params};
 use serde_json::{Value, json};
 use url::Url;
 
@@ -553,6 +554,15 @@ impl Turns {
     }
 }
 
+/// A count, or nothing for what is no number: one odd event stops no upgrade.
+fn number(row: &Row, column: usize) -> rusqlite::Result<Option<f64>> {
+    Ok(match row.get_ref(column)? {
+        ValueRef::Integer(number) => Some(number as f64),
+        ValueRef::Real(number) => Some(number),
+        _ => None,
+    })
+}
+
 fn turn_events(conn: &Connection, thread: &str, after: i64) -> Result<Vec<TurnEvent>> {
     let mut statement = conn.prepare_cached(TURN_EVENTS)?;
     let events = statement.query_map(params![thread, after], |row| {
@@ -569,8 +579,8 @@ fn turn_events(conn: &Connection, thread: &str, after: i64) -> Result<Vec<TurnEv
             status: text(row, 9)?,
             session_turn: text(row, 10)?,
             session_updated_at: text(row, 11)?,
-            checkpoint: row.get(12)?,
-            turn_count: row.get(13)?,
+            checkpoint: number(row, 12)?,
+            turn_count: number(row, 13)?,
         })
     })?;
     Ok(events.collect::<rusqlite::Result<Vec<_>>>()?)

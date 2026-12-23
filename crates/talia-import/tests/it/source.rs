@@ -62,6 +62,60 @@ async fn a_home_of_the_first_generation_is_upgraded_in_the_copy_only() {
     assert!(contents(&home.from()) == before, "the source changed");
 }
 
+/// A disk that is not mounted, and a file that is gone while its log is not:
+/// the older database beside it lacks everything since.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_newer_database_is_said_and_not_replaced_by_the_older() {
+    let home = Home::at(HEAD).await;
+    let state = home.state();
+    let database = state.join("statev2.sqlite");
+    std::fs::rename(&database, state.join("state.sqlite")).unwrap();
+    std::fs::write(state.join("statev2.sqlite-wal"), "a log").unwrap();
+    let gone = |error: Error| {
+        let missing = matches!(
+            &error,
+            Error::Store(talia_store::Error::MissingDatabase { .. })
+        );
+        assert!(missing, "{error}");
+    };
+    gone(home.import().await.unwrap_err());
+    std::fs::remove_file(state.join("statev2.sqlite-wal")).unwrap();
+    std::os::unix::fs::symlink("/nowhere/statev2.sqlite", &database).unwrap();
+    gone(home.import().await.unwrap_err());
+    assert!(!home.to().exists());
+    std::fs::remove_file(&database).unwrap();
+    home.import().await.unwrap();
+}
+
+/// SQLite keeps the log beside the file, not beside the link to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_database_is_read_with_its_log() {
+    for name in ["statev2.sqlite", "state.sqlite"] {
+        let home = Home::at(HEAD).await;
+        let elsewhere = tempfile::tempdir().unwrap();
+        let file = elsewhere.path().join("moved.sqlite");
+        std::fs::rename(home.state().join("statev2.sqlite"), &file).unwrap();
+        std::os::unix::fs::symlink(&file, home.state().join(name)).unwrap();
+        let writer = Connection::open(&file).unwrap();
+        writer
+            .execute_batch(
+                "PRAGMA journal_mode = WAL;
+                 PRAGMA wal_autocheckpoint = 0;
+                 CREATE TABLE kept (value TEXT);
+                 INSERT INTO kept VALUES ('only in the log');",
+            )
+            .unwrap();
+        let before = contents(elsewhere.path());
+        home.import().await.unwrap();
+        assert!(contents(elsewhere.path()) == before, "the source changed");
+        let kept: String = home
+            .imported()
+            .query_row("SELECT value FROM kept", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(kept, "only in the log");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn too_new_no_database_and_nothing_are_refused() {
     let home = Home::at(HEAD).await;
