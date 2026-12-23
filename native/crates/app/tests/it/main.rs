@@ -57,6 +57,7 @@ mod keychain;
 mod keys;
 mod link;
 mod links;
+mod local_env;
 mod machines;
 mod many;
 mod math;

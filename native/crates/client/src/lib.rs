@@ -69,6 +69,7 @@ pub mod link_request;
 pub mod link_subject;
 pub mod linking;
 pub mod links;
+pub mod local_env;
 pub mod machines;
 pub mod many;
 pub mod mcp_apps;
