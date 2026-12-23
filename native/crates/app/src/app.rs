@@ -1280,6 +1280,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
+        changed |= main.expire_app_code_copied(now);
         changed |= main.file_pictures_arrived();
         changed |= main.hear_pdf();
         let mut search_due = None;
