@@ -635,6 +635,22 @@ function moreCommands(sandbox, threadId, count) {
   }
 }
 
+/** Sends a message that runs a command, until the turn has ended. */
+async function logTurn({ page, settle }, text) {
+  await send(page, text);
+  await said(page, text).waitFor();
+  // The answers of the turns before say the same, and a message stands there before
+  // its turn begins: the answer meant is the one below the message.
+  await waitUntil(async () => {
+    const asked = await said(page, text).boundingBox();
+    const answers = await page.getByText("Read the log.", { exact: true }).all();
+    const places = await Promise.all(answers.map((answer) => answer.boundingBox({ timeout: 1_000 }).catch(() => null)));
+    return asked && places.some((place) => place && place.y > asked.y);
+  }, `the answer to ${text}`, 30_000);
+  await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+  await settle(400);
+}
+
 /**
  * A thread whose turns ran up to 200 commands: the server sends the finished ones
  * folded, and a fold brings all it hides when somebody opens it, whatever happens
@@ -647,11 +663,7 @@ async function foldedWork(walk) {
   const count = (turn) => (turn % 3 === 1 ? 60 : 200);
   await newThread(walk);
   for (let turn = 1; turn <= turns; turn += 1) {
-    await send(main, `PARITY LOG turn ${turn} of folds`);
-    await said(main, `PARITY LOG turn ${turn} of folds`).waitFor();
-    await main.getByText("Read the log.", { exact: true }).last().waitFor();
-    await main.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
-    await settle(400);
+    await logTurn(walk, `PARITY LOG turn ${turn} of folds`);
   }
   const { pathname } = new URL(main.url());
   const threadId = decodeURIComponent(pathname.split("/").at(-1));
@@ -816,10 +828,7 @@ async function foldedWork(walk) {
     await page.context().setOffline(true);
     await main.goto(`${origin}${pathname}`);
     for (let turn = 1; turn <= 5; turn += 1) {
-      await send(main, `PARITY LOG turn ${turn} without the other page`);
-      await said(main, `PARITY LOG turn ${turn} without the other page`).waitFor();
-      await main.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
-      await settle(400);
+      await logTurn(walk, `PARITY LOG turn ${turn} without the other page`);
     }
     const earlier = snapshots();
     line.wake();

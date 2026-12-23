@@ -4,11 +4,13 @@
 use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use rune_kit::Slider;
 use talia_native_client::dictation::order::{Entry, forgotten, moved, preferred};
+use talia_native_client::time;
 
 use crate::app::dictation::{TEST_SECONDS, TestPhase};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::tools_view::managed;
 
 /// A square button with a drawing; unlit and not to be pressed when `press` is none.
 fn square(
@@ -76,6 +78,8 @@ fn head(name: &str, about: &str, button: El) -> impl FnOnce(&Look) -> El {
             .child(button)
     }
 }
+
+const NO_LIST: &str = "This computer gives talia no list of microphones.";
 
 /// A row's height: its buttons and the space over and under them.
 const ROW: f32 = 36.0;
@@ -391,29 +395,47 @@ fn test(look: &Look, main: &Main) -> El {
     };
     let about = "Record ten seconds and play it back. The audio stays on this device.";
     col()
+        .key("voice-mic-test")
         .gap(8.0)
         .child(head("Test microphone", about, button)(look))
         .children(phase.map(|phase| panel(look, phase)))
 }
 
 pub fn section(look: &Look, main: &Main) -> El {
+    let can = main.can_look_for_microphones();
     let refresh = worded(
         look,
         "microphone-refresh",
         "Refresh microphones",
         &icons::ROTATE,
-        true,
+        can,
     )
     .on_press(|app: &mut App| {
+        let now = app.time();
         if let Some(main) = app.main_mut() {
-            main.look_for_microphones();
+            main.refresh_microphones(now);
         }
     });
+    let refresh = managed(refresh, (!can).then_some(NO_LIST));
+    let said = match main.looked_for_microphones() {
+        Some((at, words)) => Some(format!(
+            "{words} \u{b7} looked at {}",
+            time::of_day_to_the_second(at)
+        )),
+        None => (!can).then(|| NO_LIST.to_owned()),
+    };
     let about = "Voice input uses the first connected microphone in this list.";
     col()
         .key("voice-microphones")
         .gap(12.0)
         .child(head("Microphone", about, refresh)(look))
+        .children(said.map(|said| {
+            row()
+                .key("microphone-looked")
+                .role("status")
+                .label(said.clone())
+                .child(text(said).font(TINY).color(look.muted).wrap())
+        }))
         .child(order_list(look, main))
         .child(test(look, main))
 }

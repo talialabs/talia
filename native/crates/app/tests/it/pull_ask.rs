@@ -37,9 +37,12 @@ fn beside_with(activity: serde_json::Value) -> Runtime<App> {
     main.open_pull();
     // The card read it already, with nothing said on it.
     main.refresh_pull();
+    // An address of its own: when a timeline was looked at is kept by address, for all tests.
+    let mut detail = talk_detail();
+    detail["url"] = "https://github.com/Harbour/Lighthouse/pull/52".into();
     for (method, answer) in [
         ("pullRequests.invalidate", serde_json::Value::Null),
-        ("pullRequests.detail", talk_detail()),
+        ("pullRequests.detail", detail),
         ("pullRequests.activity", activity),
     ] {
         issues_scenes::answer(main, method, Ok(answer));
