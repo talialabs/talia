@@ -8,6 +8,8 @@ use rune_kit::syntax::{Syntax, SyntaxTheme};
 use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed};
 use talia_native_client::preferences::Device;
 
+use crate::forge_signs;
+
 pub struct Look {
     pub kit: Kit,
     /// Behind everything: the sidebar and the tabs lie on it.
@@ -143,10 +145,17 @@ impl Look {
         })
     }
 
-    /// `markdown` of `words`, with math typeset or left as words, as the setting "Render math" says.
-    /// Every Markdown of the app goes through this: Rune typesets on its own otherwise.
+    /// What every Markdown of the app gets for its `words`: a source-control host's mark before a
+    /// link to it, and math typeset or left as words, as the setting "Render math" says (Rune
+    /// typesets on its own otherwise).
     #[must_use]
-    pub fn typeset(&self, markdown: Markdown, words: &str) -> Markdown {
+    pub fn typeset(&self, mut markdown: Markdown, words: &str) -> Markdown {
+        if words.contains("://") {
+            let (dark, link) = (self.kit.dark, self.link);
+            markdown = markdown
+                .link_favicon(move |url| forge_signs::sign(url, dark, link))
+                .link_favicon_key(dark);
+        }
         // A renderer of its own keeps Rune from remembering a document, so only where it matters.
         if !["$", "\\(", "\\[", "latex", "math"]
             .iter()

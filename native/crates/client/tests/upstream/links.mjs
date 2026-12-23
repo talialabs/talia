@@ -18,6 +18,7 @@ const load = (path) => import(pathToFileURL(join(upstream, path)));
 const requests = await load(`${runtime}/changeRequestLinks.ts`);
 const issues = await load(`${runtime}/issueLinks.ts`);
 const threads = await load("packages/shared/src/threadLinks.ts");
+const { sourceControlClients } = await load(`${runtime}/sourceControlClients.ts`);
 
 let seed = 11;
 const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -127,8 +128,15 @@ const links = hrefs.map((href) => {
   };
 });
 
+// Whose mark stands before a link to a page of this host.
+const signs = ["github.com", "GitHub.com", "gist.github.com", "notgithub.com", "origin.cursor.com",
+  "cursor.com", "gitlab.com", "altssh.gitlab.com", "gitlab.example.com", "git.cafe", "a.git.cafe",
+  "source.tanstack.com", "tanstack.com", "codeberg.org", "docs.codeberg.org", "bitbucket.org",
+  "dev.azure.com", "acme.visualstudio.com", "example.com", "github.com.evil.example"]
+  .map((host) => ({ host, kind: sourceControlClients.findByPublicDomain(host)?.kind ?? null }));
+
 const expected = join(import.meta.dirname, "expected");
 mkdirSync(expected, { recursive: true });
 writeFileSync(join(expected, "links.json"),
-  `${JSON.stringify({ identities, origins, cases, links })}\n`);
+  `${JSON.stringify({ identities, origins, cases, links, signs })}\n`);
 console.log(cases.length, cases.filter((c) => c.open).length, cases.filter((c) => c.issue).length, cases.filter((c) => c.card).length);

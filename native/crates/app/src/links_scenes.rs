@@ -174,3 +174,27 @@ pub(crate) fn math(app: &mut App, dark: bool) {
     view.thread = Some(Arc::new(thread));
     main.show_at_once(view);
 }
+
+const FORGES: &str = "The same fix is on [GitHub](https://github.com/harbour/lighthouse/pull/44), \
+on a [gist](https://gist.github.com/harbour/1), on \
+[GitLab](https://gitlab.com/harbour/charts/-/merge_requests/3), \
+on [Bitbucket](https://bitbucket.org/harbour/pier/pull-requests/2), \
+on [Codeberg](https://codeberg.org/harbour/lamp/pulls/5), \
+on [Cursor Origin](https://origin.cursor.com/harbour/lamp), \
+on [GitCafe](https://git.cafe/harbour/kettle), on \
+[TanStack Source](https://source.tanstack.com/harbour/horn) and on \
+[a page](https://example.com/tides).";
+
+/// An answer with a link to each host that has a mark of its own.
+pub(crate) fn forges(app: &mut App, dark: bool) {
+    answered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let items = vec![
+        user("ask", "r0", "Where is the fix?"),
+        answer("forges", "r0", FORGES),
+    ];
+    let thread = thread_of(items, &[("r1", RunStatus::Completed)]);
+    let mut view = main.view.clone();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+}

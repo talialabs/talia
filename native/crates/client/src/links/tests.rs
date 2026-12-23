@@ -98,3 +98,12 @@ fn a_thread_link_says_what_the_chip_says_and_code_is_left_alone() {
     assert_eq!(said, expected);
     assert_eq!(thread_links(words, &[]).len(), 3);
 }
+
+#[test]
+fn a_hosts_mark_is_the_one_the_web_app_draws() {
+    for case in expected()["signs"].as_array().unwrap() {
+        let host = case["host"].as_str().unwrap();
+        let kind = crate::starts::pull::forge_of_domain(host);
+        assert_eq!(json!(kind), case["kind"], "{host}");
+    }
+}
