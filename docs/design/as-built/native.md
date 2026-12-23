@@ -1745,6 +1745,8 @@ The web app's other toasts with a button, and why each is not here:
   browser takes no screenshots or recordings), "Copy command" (no triage),
   "Voice settings" (no raw audio option), "Open app" (no "use in another app"),
   "Open guide" (no pull request guide), the app's own update (it has none).
+- Missing too: the warning before sending an attached thread of another machine
+  (such a mention goes without its record; no way to attach one was found).
 - Not needed: "Copy message" (a refused message is put back into its field),
   "Open thread" after a retried first send (the thread keeps its id and "Open
   draft" is offered), "Copy" and "Save" in the browser (the desktop writes the
@@ -1791,7 +1793,8 @@ known to be broken or unsupported, no models, unavailable, limited ("Provider
 setup" or "Open terminal", and "Refresh").
 
 `tests/it/names.rs` goes over every scene: whatever can be pressed has a name, a
-field a name or a placeholder, a list its rows, and a dialog holds the keyboard.
+field a name or a placeholder, a list its rows (a line alone that says there is
+nothing is no row), and a dialog holds the keyboard.
 The hover card and what stands within one pane are no such dialogs: the window
 beside them stays in use. A backdrop is hidden from a reader.
 
