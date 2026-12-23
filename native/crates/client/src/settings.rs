@@ -58,13 +58,13 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_appearance(&self, appearance: Appearance) -> io::Result<()> {
-        self.make_folder()?;
+        let _lock = self.hold_choices()?;
         let word = match appearance {
             Appearance::System => "system",
             Appearance::Light => "light",
             Appearance::Dark => "dark",
         };
-        std::fs::write(self.folder().join(APPEARANCE), word)
+        self.put_file(APPEARANCE, word.as_bytes())
     }
 }
 
@@ -80,8 +80,8 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_word_wrap(&self, on: bool) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        std::fs::write(self.folder().join(WORD_WRAP), if on { "on" } else { "off" })
+        let _lock = self.hold_choices()?;
+        self.put_choice(WORD_WRAP, if on { b"on" } else { b"off" })
     }
 }
 

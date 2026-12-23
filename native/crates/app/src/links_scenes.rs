@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rune::PointerPress;
 use serde_json::json;
 use talia_native_client::changes::{Totals, Turn};
+use talia_native_client::preferences;
 use talia_native_client::thread::Item;
 use talia_native_client::thread::RunStatus;
 
@@ -128,6 +129,40 @@ fn open(app: &mut App, dark: bool, url: &str, rect: [f32; 4]) {
 
 pub(crate) fn pull(app: &mut App, dark: bool) {
     open(app, dark, PULL, [632.0, 146.0, 305.0, 18.0]);
+    previewed(app);
+}
+
+/// The card of a link to a comment of the pull request.
+pub(crate) fn comment(app: &mut App, dark: bool) {
+    let url = format!("{PULL}#issuecomment-7");
+    open(app, dark, &url, [632.0, 146.0, 305.0, 18.0]);
+    previewed(app);
+    let Some(main) = app.main_mut() else { return };
+    let activity = json!({"comments": [{
+        "id": "c7", "url": url, "author": {"login": "mira"},
+        "createdAt": "2026-12-22T09:00:00.000Z",
+        "body": "The state is written **before** the switch is confirmed. If the relay fails, the \
+                 lamp stays dark and the file says it is lit.\n\n```rs\nsave();\n```\n",
+    }]});
+    issues_scenes::answer(main, "pullRequests.activity", Ok(activity));
+}
+
+/// The card of a link to a commit of the pull request.
+pub(crate) fn commit(app: &mut App, dark: bool) {
+    let oid = "4f0c2a9d81b3e5f6a7c8d9e0f1a2b3c4d5e6f708";
+    let url = format!("{PULL}/commits/{oid}");
+    open(app, dark, &url, [632.0, 146.0, 305.0, 18.0]);
+    previewed(app);
+    let Some(main) = app.main_mut() else { return };
+    let activity = json!({"commits": [{
+        "oid": oid, "messageHeadline": "Write the lamp's state after the relay answers",
+        "committedDate": "2026-12-22T11:00:00.000Z", "authors": [{"login": "oskar"}],
+    }]});
+    issues_scenes::answer(main, "pullRequests.activity", Ok(activity));
+}
+
+/// The server's word on the pull request of the card.
+fn previewed(app: &mut App) {
     let Some(main) = app.main_mut() else { return };
     let preview = json!({
         "projectId": "p1", "repository": "harbour/lighthouse", "number": 44,
@@ -138,6 +173,43 @@ pub(crate) fn pull(app: &mut App, dark: bool) {
     issues_scenes::answer(main, "pullRequests.preview", Ok(preview));
 }
 
+/// A Linear issue, which the server's tracker lets the app read.
+pub const LINEAR: &str = "https://linear.app/harbour/issue/SEA-12/lamp";
+
+/// The card of a Linear link, over the answer that holds it.
+pub(crate) fn linear(app: &mut App, dark: bool) {
+    answered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let words = format!("The keeper's note is {LINEAR} and nothing else.");
+    let items = vec![
+        user("ask", "r0", "Who is on it?"),
+        answer("linear", "r0", &words),
+    ];
+    let thread = thread_of(items, &[("r1", RunStatus::Completed)]);
+    let mut view = main.view.clone();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+    main.follow_links_now();
+    let trackers = json!({
+        "trackers": [{"tracker": "linear", "account": "Sam", "workspace": "harbour"}],
+        "bindings": {"p1": {"tracker": "linear", "scope": "SEA"}},
+    });
+    issues_scenes::answer(main, "issueTrackers.list", Ok(trackers));
+    let now = app.time();
+    let Some(main) = app.main_mut() else { return };
+    if let Some(due) = main.point_link(Some((LINEAR, [373.0, 146.0, 330.0, 18.0])), now) {
+        main.link_card_tick(due);
+    }
+    let mut detail = issues_scenes::detail();
+    detail["tracker"] = json!("linear");
+    detail["host"] = json!("linear.app");
+    detail["scope"] = json!("SEA");
+    detail["key"] = json!("SEA-12");
+    detail["displayKey"] = json!("SEA-12");
+    detail["url"] = json!(LINEAR);
+    issues_scenes::answer(main, "issues.detail", Ok(detail));
+}
+
 pub(crate) fn issue(app: &mut App, dark: bool) {
     open(app, dark, ISSUE, [354.0, 170.0, 42.0, 18.0]);
     let Some(main) = app.main_mut() else { return };
@@ -146,4 +218,54 @@ pub(crate) fn issue(app: &mut App, dark: bool) {
 
 pub(crate) fn thread(app: &mut App, dark: bool) {
     open(app, dark, THREAD, [534.0, 169.0, 217.0, 18.0]);
+}
+
+const MATH: &str = r"The lamp costs $5 a night, or $0.60 to $12.50 a season. Its reach is \
+$d = \sqrt{2Rh}$, and over a whole year it burns
+
+$$
+E = \int_0^{365} P(t)\,dt
+$$
+
+which the keeper rounds to $E \approx 4.4\,\mathrm{MWh}$.";
+
+/// An answer with prices and equations, with "Render math" on.
+pub(crate) fn math(app: &mut App, dark: bool) {
+    answered(app, dark);
+    if let Some(one) = preferences::setting("mathRenderingEnabled") {
+        app.set_setting(one, json!(true));
+    }
+    let Some(main) = app.main_mut() else { return };
+    let items = vec![
+        user("ask", "r0", "How far does the lamp reach?"),
+        answer("math", "r0", MATH),
+    ];
+    let thread = thread_of(items, &[("r1", RunStatus::Completed)]);
+    let mut view = main.view.clone();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+}
+
+const FORGES: &str = "The same fix is on [GitHub](https://github.com/harbour/lighthouse/pull/44), \
+on a [gist](https://gist.github.com/harbour/1), on \
+[GitLab](https://gitlab.com/harbour/charts/-/merge_requests/3), \
+on [Bitbucket](https://bitbucket.org/harbour/pier/pull-requests/2), \
+on [Codeberg](https://codeberg.org/harbour/lamp/pulls/5), \
+on [Cursor Origin](https://origin.cursor.com/harbour/lamp), \
+on [GitCafe](https://git.cafe/harbour/kettle), on \
+[TanStack Source](https://source.tanstack.com/harbour/horn) and on \
+[a page](https://example.com/tides).";
+
+/// An answer with a link to each host that has a mark of its own.
+pub(crate) fn forges(app: &mut App, dark: bool) {
+    answered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let items = vec![
+        user("ask", "r0", "Where is the fix?"),
+        answer("forges", "r0", FORGES),
+    ];
+    let thread = thread_of(items, &[("r1", RunStatus::Completed)]);
+    let mut view = main.view.clone();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
 }

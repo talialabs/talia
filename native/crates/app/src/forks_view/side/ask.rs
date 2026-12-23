@@ -122,7 +122,7 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             .fill(look.raised)
             .box_shadow(look.raised_shadow)
             .child(
-                Markdown::new(&question.question)
+                look.typeset(Markdown::new(&question.question), &question.question)
                     .key("side-question-text")
                     .style(look.markdown.clone())
                     .selectable(true)

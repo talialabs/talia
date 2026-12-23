@@ -36,10 +36,20 @@ fn answer(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal
     settle(runtime);
 }
 
+/// Presses `key`, turning the wheel until it is in the window.
 fn press(runtime: &mut Runtime<App>, key: &str) {
-    assert!(runtime.find(key).is_some(), "no {key}");
-    runtime.click(key);
-    settle(runtime);
+    for _ in 0..30 {
+        let Some((_, y)) = runtime.find(key) else {
+            panic!("no {key}");
+        };
+        if runtime.try_click(key).is_ok() {
+            settle(runtime);
+            return;
+        }
+        runtime.wheel(800.0, 450.0, if y > 450.0 { -120.0 } else { 120.0 });
+        settle(runtime);
+    }
+    panic!("{key} did not come into the window");
 }
 
 /// Everything the window says, and everything the app would print of it.
@@ -52,6 +62,14 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
     elements
         .filter_map(|one| one.accessible_name)
         .any(|name| name.contains(words))
+}
+
+/// Types without sending.
+fn enter_quietly(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
 }
 
 fn type_token(runtime: &mut Runtime<App>, token: &str) {
@@ -142,6 +160,84 @@ fn without_a_connection_the_press_fails_beside_the_field() {
     assert!(says(&runtime, "Not connected."));
     assert_eq!(typed(&runtime), "");
     assert_eq!(sent(&runtime, "server.updateSettings").len(), 1);
+}
+
+#[test]
+fn bitbuckets_fields_are_sent_once_and_its_removal_names_them() {
+    let mut runtime = scene("source-control-fields");
+    down(&mut runtime);
+    assert!(says(
+        &runtime,
+        "Saved: Bitbucket API token (mira@example.com)."
+    ));
+    press(&mut runtime, "field:accessToken");
+    for letter in SECRET.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert!(!shown(&runtime).contains(SECRET));
+    down(&mut runtime);
+    press(&mut runtime, "save-token");
+    let calls = sent(&runtime, "server.updateSettings");
+    assert_eq!(calls.len(), 1);
+    // The email is as it was, and the token that was not typed stays.
+    assert_eq!(
+        calls[0]["patch"]["sourceControlHosts"]["bitbucket"],
+        json!({"accessToken": SECRET})
+    );
+    let form = main_of(&runtime).tracker_form().expect("the form");
+    assert_eq!(form.fields[0].1.text, "");
+    assert!(!format!("{:?}", actions(&runtime)).contains(SECRET));
+    let refused = Refusal {
+        tag: "ServerSettingsError".to_owned(),
+        text: json!({"detail": format!("No room for {SECRET}.")}).to_string(),
+    };
+    answer(&mut runtime, "server.updateSettings", Err(refused));
+    assert!(says(&runtime, "No room for …."));
+
+    down(&mut runtime);
+    let key = "fields:bitbucket:email+apiToken:mira@example.com";
+    looked_again(&mut runtime, "server.updateSettings", Ok(json!({})));
+    down(&mut runtime);
+    press(&mut runtime, &format!("remove:{key}"));
+    press(&mut runtime, &format!("remove-yes:{key}"));
+    let calls = sent(&runtime, "server.updateSettings");
+    assert_eq!(
+        calls[1]["patch"]["sourceControlHosts"]["bitbucket"],
+        json!({"email": "", "apiToken": ""})
+    );
+}
+
+#[test]
+fn a_host_is_offered_by_its_switch_and_a_token_has_a_page_that_makes_it() {
+    let mut runtime = scene("source-control-token");
+    press(&mut runtime, "new-token");
+    assert_eq!(
+        runtime.take_url_requests(),
+        ["https://github.com/settings/personal-access-tokens/new"]
+    );
+    press(&mut runtime, "close-settings");
+
+    let mut runtime = scene("source-control");
+    down(&mut runtime);
+    runtime.wheel(700.0, 400.0, 2000.0);
+    settle(&mut runtime);
+    press(&mut runtime, "offer:github");
+    let calls = sent(&runtime, "server.updateSettings");
+    assert_eq!(
+        calls[0]["patch"],
+        json!({"offeredSourceControlProviders": {"github": false}})
+    );
+    // Not sent again while the first is under way.
+    runtime.click("offer:github");
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 1);
+    let refused = Refusal {
+        tag: "NotReached".to_owned(),
+        text: "Not connected.".to_owned(),
+    };
+    answer(&mut runtime, "server.updateSettings", Err(refused));
+    assert!(says(&runtime, "GitHub was not switched: Not connected."));
 }
 
 #[test]
@@ -584,7 +680,76 @@ fn a_token_is_kept_by_a_real_server_and_taken_away_again() {
     assert!(asked.iter().all(|one| one == ITS_OWN), "{asked:?}");
 }
 
-/// What the test above rests on: what a server asks GitHub goes to the wall and no further.
+#[test]
+fn bitbuckets_credentials_and_the_offer_switch_are_taken_by_a_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    quiet_gh(&home);
+    let wall = Wall::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start_with(&home, 0, &wall.variables()).await;
+        let link = server.pairing_url.clone();
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    let shows = |key: &'static str| move |runtime: &Runtime<App>| runtime.find(key).is_some();
+    until(&mut runtime, "the settings", shows("open-settings"));
+    runtime.click("open-settings");
+    until(&mut runtime, "the sections", shows("nav-source-control"));
+    runtime.click("nav-source-control");
+    until(&mut runtime, "Bitbucket", shows("host:bitbucket"));
+
+    press(&mut runtime, "host:bitbucket");
+    press(&mut runtime, "field:apiToken");
+    enter_quietly(&mut runtime, SECRET);
+    press(&mut runtime, "field:email");
+    enter_quietly(&mut runtime, "mira@example.com");
+    press(&mut runtime, "save-token");
+    let saved = "remove:fields:bitbucket:email+apiToken:mira@example.com";
+    until(&mut runtime, "the saved credentials", shows(saved));
+    until(&mut runtime, "the list from after them", |runtime| {
+        main_of(runtime).locked(false).is_none()
+    });
+    assert!(!shown(&runtime).contains(SECRET));
+    let base = home.path().join("base");
+    let kept = holding(&base, SECRET);
+    assert!(kept.len() == 1 && kept[0].contains("secrets"), "{kept:?}");
+
+    press(&mut runtime, saved);
+    press(
+        &mut runtime,
+        "remove-yes:fields:bitbucket:email+apiToken:mira@example.com",
+    );
+    until(&mut runtime, "the credentials gone", |runtime| {
+        runtime.find(saved).is_none()
+    });
+    assert!(holding(&base, SECRET).is_empty());
+
+    until(&mut runtime, "the list from after that", |runtime| {
+        main_of(runtime).locked(false).is_none()
+    });
+    press(&mut runtime, "offer:github");
+    until(&mut runtime, "the switch kept", |_| {
+        !holding(&base, "offeredSourceControlProviders").is_empty()
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+    // Bitbucket may be asked about what was saved for it, and stops at the wall.
+    let asked = wall.asked();
+    assert!(
+        asked
+            .iter()
+            .all(|one| one == ITS_OWN || one == "api.bitbucket.org:443"),
+        "{asked:?}"
+    );
+}
+
+/// What the tests above rest on: what a server asks GitHub goes to the wall and no further.
 #[test]
 fn a_server_in_a_test_asks_the_wall_and_not_github() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -619,4 +784,115 @@ fn a_server_in_a_test_asks_the_wall_and_not_github() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// Gives the app the server's settings with `bitbucket` saved, or none at all.
+fn settings_say(runtime: &mut Runtime<App>, bitbucket: Option<Value>) {
+    let main = main_of_mut(runtime);
+    let mut config = main.server_config().value().clone();
+    match bitbucket {
+        Some(saved) => config["settings"]["sourceControlHosts"]["bitbucket"] = saved,
+        None => config["settings"] = Value::Null,
+    }
+    main.set_config(&config);
+    settle(runtime);
+}
+
+fn save_an_access_token(runtime: &mut Runtime<App>) -> Value {
+    down(runtime);
+    press(runtime, "field:accessToken");
+    enter_quietly(runtime, SECRET);
+    down(runtime);
+    press(runtime, "save-token");
+    let calls = sent(runtime, "server.updateSettings");
+    calls.last().expect("a save")["patch"]["sourceControlHosts"]["bitbucket"].clone()
+}
+
+#[test]
+fn a_removed_email_is_not_brought_back_by_the_next_save() {
+    let mut runtime = scene("source-control-fields");
+    down(&mut runtime);
+    let key = "fields:bitbucket:email+apiToken:mira@example.com";
+    press(&mut runtime, &format!("remove:{key}"));
+    press(&mut runtime, &format!("remove-yes:{key}"));
+    looked_again(&mut runtime, "server.updateSettings", Ok(json!({})));
+    settings_say(&mut runtime, Some(json!({})));
+    assert_eq!(
+        save_an_access_token(&mut runtime),
+        json!({"accessToken": SECRET})
+    );
+}
+
+#[test]
+fn a_save_does_not_wipe_an_email_saved_meanwhile_elsewhere() {
+    for known in [true, false] {
+        let mut runtime = scene("source-control");
+        if known {
+            settings_say(&mut runtime, Some(json!({})));
+        } else {
+            settings_say(&mut runtime, None);
+        }
+        press(&mut runtime, "host:bitbucket");
+        if !known {
+            // Off until the server has said what it keeps.
+            down(&mut runtime);
+            let _ = runtime.try_click("field:accessToken");
+            enter_quietly(&mut runtime, "x");
+            let form = main_of(&runtime).tracker_form().expect("the form");
+            assert!(form.fields.iter().all(|one| one.1.text.is_empty()));
+        }
+        settings_say(&mut runtime, Some(json!({"email": "mira@example.com"})));
+        let form = main_of(&runtime).tracker_form().expect("the form");
+        assert_eq!(form.fields[1].1.text, "mira@example.com");
+        assert_eq!(
+            save_an_access_token(&mut runtime),
+            json!({"accessToken": SECRET})
+        );
+    }
+}
+
+#[test]
+fn a_session_that_may_not_write_the_settings_is_given_nothing_to_press() {
+    let mut runtime = scene("source-control-token");
+    main_of_mut(&mut runtime).may_write_trackers(Some(false));
+    settle(&mut runtime);
+    type_token(&mut runtime, SECRET);
+    assert!(says(&runtime, "may not change the server's settings"));
+    main_of_mut(&mut runtime).save_token();
+    main_of_mut(&mut runtime).set_offered("github", "GitHub", false);
+    runtime.click("offer:github");
+    let saved = Removal::Token {
+        kind: "github",
+        host: "github.com".to_owned(),
+    };
+    main_of_mut(&mut runtime).ask_forget(saved);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).forget_asked().is_none());
+    assert!(sent(&runtime, "server.updateSettings").is_empty());
+}
+
+#[test]
+fn the_switch_takes_the_answers_settings_and_says_when_none_came() {
+    let mut runtime = scene("source-control");
+    let main = main_of_mut(&mut runtime);
+    let mut settings = main.server_config().settings().clone();
+    settings["offeredSourceControlProviders"] = json!({"github": false});
+    press(&mut runtime, "offer:github");
+    answer(&mut runtime, "server.updateSettings", Ok(settings));
+    assert_eq!(main_of(&runtime).host_offered("github"), Some(false));
+
+    press(&mut runtime, "offer:github");
+    answer(&mut runtime, "server.updateSettings", Err(broke()));
+    assert!(says(
+        &runtime,
+        "No answer from the server: GitHub may have been switched."
+    ));
+}
+
+#[test]
+fn a_switch_not_answered_when_the_server_is_paired_again_is_mentioned() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "offer:github");
+    crate::rewind::pair_the_same_again(&mut runtime);
+    assert!(says(&runtime, "It may have been switched."));
 }

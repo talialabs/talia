@@ -270,7 +270,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         }
         Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
-        Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
+        Surface::PullRequest { .. } => crate::pull_code_view::page(app, main, dark, wide),
         Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
         Surface::Subagents => crate::forks_view::subagents(app, main, dark),
     }

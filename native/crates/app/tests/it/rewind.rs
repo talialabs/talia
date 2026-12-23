@@ -1081,7 +1081,7 @@ fn a_rewind_cut_off_by_a_broken_connection_is_not_sent_again() {
 }
 
 /// The same server is paired again while this screen is shown.
-fn pair_the_same_again(runtime: &mut Runtime<App>) {
+pub(crate) fn pair_the_same_again(runtime: &mut Runtime<App>) {
     runtime.update(|app, _| {
         app.machines.current = Some("lighthouse".into());
         app.add_machine();

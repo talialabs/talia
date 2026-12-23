@@ -30,6 +30,8 @@ pub(crate) fn session_rules(
     paths: &[Value],
     grants: &[Value],
     server: &str,
+    user: &[String],
+    stale: &[String],
     disabled_skills: &[String],
 ) -> Vec<Value> {
     let full = policy.runtime_mode == RuntimeMode::FullAccess;
@@ -63,6 +65,19 @@ pub(crate) fn session_rules(
     rules.push(rule("t3-code-*", "*", "deny"));
     rules.push(rule(&format!("{server}_*"), "*", "allow"));
     rules.push(rule("t3u-*", "*", "deny"));
+    // Only what the settings give the thread is allowed, so that one which
+    // could not be removed stays denied. A name may hold `_`: `docs_*` also
+    // matches the tools of `docs_wiki`, so the longer pattern goes last.
+    let mut own: Vec<(&String, &str)> = user
+        .iter()
+        .map(|name| (name, "allow"))
+        .chain(stale.iter().map(|name| (name, "deny")))
+        .collect();
+    own.sort_by_key(|(name, _)| name.encode_utf16().count());
+    rules.extend(
+        own.into_iter()
+            .map(|(name, effect)| rule(&format!("{name}_*"), "*", effect)),
+    );
     // Skills the user switched off follow every allow, saved grants too.
     rules.extend(
         disabled_skills
