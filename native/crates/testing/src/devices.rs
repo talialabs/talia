@@ -51,14 +51,23 @@ impl Home {
             folder.display()
         );
         program(&bin.join("node"), &node);
-        program(
-            &sdk.join("platform-tools/adb"),
+        // What is done to the emulator goes into the hub's log, and its appearance is kept.
+        let adb = format!(
             "#!/bin/sh\n\
              case \"$*\" in\n\
              devices*) printf 'List of devices attached\\nemulator-5554\\tdevice\\n';;\n\
              *sys.boot_completed*) echo 1;;\n\
+             *'uimode night') if [ -f '{night}' ]; then echo 'Night mode: yes'; \
+             else echo 'Night mode: no'; fi;;\n\
+             *'uimode night yes') echo \"adb $*\" >> '{log}'; : > '{night}';;\n\
+             *'uimode night no') echo \"adb $*\" >> '{log}'; rm -f '{night}';;\n\
+             *'get system font_scale') echo 1.0;;\n\
+             *'dumpsys window') echo '  mCurrentFocus=Window{{1 u0 dev.example.app/.Main}}';;\n\
              esac\n",
+            night = folder.join("night").display(),
+            log = folder.join("hub.log").display(),
         );
+        program(&sdk.join("platform-tools/adb"), &adb);
         program(
             &sdk.join("emulator/emulator"),
             "#!/bin/sh\ncase \"$1\" in -list-avds) echo Pixel_9;; esac\n",
@@ -89,7 +98,7 @@ impl Home {
     }
 
     /// What the device hub was asked, one line each: `POST <path>`, `socket <path>`,
-    /// `input <message>`.
+    /// `input <message>`, and `adb <arguments>` for what changed the emulator.
     #[must_use]
     pub fn hub_log(&self) -> String {
         let log = self.path().join("devices/hub.log");

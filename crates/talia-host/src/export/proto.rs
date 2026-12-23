@@ -6,6 +6,7 @@ use serde_json::Value;
 const VARINT: u64 = 0;
 const I64: u64 = 1;
 const LEN: u64 = 2;
+const I32: u64 = 5;
 
 #[derive(Default)]
 struct Writer(Vec<u8>);
@@ -64,6 +65,14 @@ impl Writer {
         }
     }
 
+    /// A `fixed32`, if there is one.
+    fn flags(&mut self, field: u64, value: &Value) {
+        if let Some(flags) = value.as_u64() {
+            self.tag(field, I32);
+            self.0.extend_from_slice(&(flags as u32).to_le_bytes());
+        }
+    }
+
     /// The bytes of a hex id, if there is one.
     fn id(&mut self, field: u64, value: &Value) {
         let Some(hex) = value.as_str() else { return };
@@ -106,6 +115,10 @@ fn any(w: &mut Writer, value: &Value) {
         w.fixed(4, number.to_bits());
     } else if value.get("arrayValue").is_some() {
         w.message(5, |w| w.each(1, &value["arrayValue"], "values", any));
+    } else if value.get("kvlistValue").is_some() {
+        w.message(6, |w| w.each(1, &value["kvlistValue"], "values", attribute));
+    } else if let Some(bytes) = value["bytesValue"].as_str() {
+        w.bytes(7, bytes.as_bytes());
     }
 }
 
@@ -124,6 +137,8 @@ fn scope(w: &mut Writer, value: &Value) {
     let name = value["name"].as_str().unwrap_or_default();
     w.bytes(1, name.as_bytes());
     w.string(2, &value["version"]);
+    w.each(3, value, "attributes", attribute);
+    w.count(4, &value["droppedAttributesCount"]);
 }
 
 fn event(w: &mut Writer, value: &Value) {
@@ -142,6 +157,7 @@ fn status(w: &mut Writer, value: &Value) {
 fn span(w: &mut Writer, value: &Value) {
     w.id(1, &value["traceId"]);
     w.id(2, &value["spanId"]);
+    w.string(3, &value["traceState"]);
     w.id(4, &value["parentSpanId"]);
     let name = value["name"].as_str().unwrap_or_default();
     w.bytes(5, name.as_bytes());
@@ -152,7 +168,19 @@ fn span(w: &mut Writer, value: &Value) {
     w.count(10, &value["droppedAttributesCount"]);
     w.each(11, value, "events", event);
     w.count(12, &value["droppedEventsCount"]);
+    w.each(13, value, "links", link);
+    w.count(14, &value["droppedLinksCount"]);
     w.message(15, |w| status(w, &value["status"]));
+    w.flags(16, &value["flags"]);
+}
+
+fn link(w: &mut Writer, value: &Value) {
+    w.id(1, &value["traceId"]);
+    w.id(2, &value["spanId"]);
+    w.string(3, &value["traceState"]);
+    w.each(4, value, "attributes", attribute);
+    w.count(5, &value["droppedAttributesCount"]);
+    w.flags(6, &value["flags"]);
 }
 
 fn log_record(w: &mut Writer, value: &Value) {
@@ -229,7 +257,9 @@ pub(crate) fn encode(data: &Value) -> Vec<u8> {
         w.each(2, item, "scopeSpans", |w, item| {
             w.message(1, |w| scope(w, &item["scope"]));
             w.each(2, item, "spans", span);
+            w.string(3, &item["schemaUrl"]);
         });
+        w.string(3, &item["schemaUrl"]);
     });
     w.each(1, data, "resourceLogs", |w, item| {
         w.message(1, |w| resource(w, &item["resource"]));

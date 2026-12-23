@@ -11,9 +11,10 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   no agent is run.
 - `server.getProcessDiagnostics`: the processes below the server, read from `/proc`
   when asked and named as upstream's monitor names them (never by command line).
-- `server.getHostResources`: CPU since the last asking, memory, the free room of
-  the disk with the server's files, and the local volumes (`mounts.rs`, checked
-  against upstream's parser by `tests/upstream/make-mounts.mjs`).
+- `server.getHostResources`: CPU over 200 ms, memory, the free room of the disk
+  with the server's files, and the local volumes. An answer holds for 5 s, as in
+  upstream (`tests/upstream/make-load.mjs`). The volumes (`mounts.rs`) are checked
+  against upstream's parser by `tests/upstream/make-mounts.mjs`.
 - `server.getDatabaseStorage` and `server.reclaimDatabaseSpace`, with the
   `databaseStorage` capability. The app only speaks up for a database that cannot
   shrink by itself: talia's can, one that `talia import` brought may not. Upstream
@@ -64,9 +65,35 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   addresses, read once at start; `http/json` and `http/protobuf`; upstream's
   batching, retries and pause; `observability` in the config, addresses
   redacted. Only what `talia.log` and the trace file hold goes out, without
-  secrets. `export/send.rs` alone sends an address and its headers.
-  `service.name` and `service.namespace` are upstream's, so a collector's
-  dashboards keep working; the SDK names itself talia.
+  secrets. `export/send.rs` sends the exporters' requests, and the one other
+  place the headers go is the check of the running address
+  (`server.checkOtlpEndpoint`, `talia-telemetry`, as upstream's). `service.name`
+  and `service.namespace` are upstream's, so a collector's dashboards keep
+  working; the SDK names itself talia. As upstream, a `T3CODE_OTLP_*` setting
+  that cannot be read stops the start (without quoting it: upstream quotes a
+  broken header pair), and a saved address is read at start only.
+- The web app's spans (`export/browser.rs`, `POST /api/observability/v1/traces`):
+  the trace file gets the records upstream's decoder makes of them, and the
+  batch goes to the traces collector as it came, once, at most four at a time.
+  The config says `browserTraceUpload`. Batches are read one at a time and at
+  most eight are held (one more is answered 429), and each record is made as it
+  is written; upstream has no such bounds.
+- Metrics: all of upstream's but the heap, by name, description, kind, unit and
+  attributes. Features say what happened through `talia_prims::meter`; only
+  `export/metrics.rs` keeps it, and only when metrics are exported.
+  `export/sample.rs` reads the server itself every 30 s, and
+  `talia-telemetry` (`monitor/groups.rs`) its process groups every minute.
+  What differs, and why:
+  - A collector that answers with a redirect is not followed, so nothing
+    reaches it; upstream's `fetch` follows.
+  - `t3_server_heap_used_bytes` is not sent: there is no JavaScript heap.
+  - The event loop's two are tokio's workers: how busy they were, and how late a
+    one second timer came.
+  - `t3_webhook_held_delay` and the source `relay` never happen: there is no
+    relay (a body refused before it is read is labelled by its header, as
+    upstream does).
+  - The process groups `electron` and `resource-monitor` never appear: there is
+    no desktop app and no sidecar.
 
 ## Missing
 
@@ -81,15 +108,10 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - A broken JSON file names no server; upstream's parser takes what it can read of one.
 - Adding a found server copies it into the settings, as in upstream, but nothing in
   talia hands the settings' `mcpServers` to an agent yet.
-- Metrics: the calls (count by method and outcome, duration), the server's
-  memory and processor share, and failed export attempts; none of upstream's
-  others (git, runs, turns, webhooks, secrets, event loop). The browser's
-  spans are not taken in (they stay in the local trace file) and the config
-  has no `browserTraceUpload`; an untested start on both is parked on branch
-  `feat/otlp-browser-spans` (it touches `talia-web`). A saved
-  address is read at start only; `server.checkOtlpEndpoint` still adds no
-  headers. No address from a desktop bootstrap. An unreadable `T3CODE_OTLP_*`
-  setting warns and stops that export; upstream does not start.
+- No collector address from a desktop bootstrap: talia has no desktop app and
+  does not take `--bootstrap-fd`.
+- An `OTEL_*` variable is read as upstream reads it; a blank `T3CODE_OTLP_*_URL`
+  counts as unset, where upstream would try to send to it.
 
 ## Proof
 
@@ -97,5 +119,6 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 upstream's server and keeps the answer; `cargo test` asks talia the same and
 compares it as text.
 `tests/upstream/make-export.mjs` records where upstream exports for the
-environments of `export.json` and its protobuf bytes; the sender is tried
+environments of `export.json`, which of its own settings it refuses, its
+protobuf bytes and what it records of the web app's spans; the sender is tried
 against a collector on the loopback address.

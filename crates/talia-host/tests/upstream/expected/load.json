@@ -1,0 +1,72 @@
+[
+  {
+    "at": 0,
+    "before": "cpu  100 0 0 900 0 0 0 0 0 0\ncpu0 100 0 0 900 0 0 0 0 0 0\n",
+    "after": "cpu  115 0 0 905 0 0 0 0 0 0\ncpu0 115 0 0 905 0 0 0 0 0 0\n",
+    "sampledAt": 200,
+    "cpuUtilization": 0.75
+  },
+  {
+    "at": 1000,
+    "before": "cpu  500 0 0 900 0 0 0 0 0 0\ncpu0 500 0 0 900 0 0 0 0 0 0\n",
+    "after": "cpu  520 0 0 900 0 0 0 0 0 0\ncpu0 520 0 0 900 0 0 0 0 0 0\n",
+    "sampledAt": 200,
+    "cpuUtilization": 0.75
+  },
+  {
+    "at": 5199,
+    "before": "cpu  500 0 0 900 0 0 0 0 0 0\ncpu0 500 0 0 900 0 0 0 0 0 0\n",
+    "after": "cpu  520 0 0 900 0 0 0 0 0 0\ncpu0 520 0 0 900 0 0 0 0 0 0\n",
+    "sampledAt": 200,
+    "cpuUtilization": 0.75
+  },
+  {
+    "at": 5200,
+    "before": "cpu  9000 0 0 9000 0 0 0 0 0 0\ncpu0 9000 0 0 9000 0 0 0 0 0 0\n",
+    "after": "cpu  9019 0 0 9001 0 0 0 0 0 0\ncpu0 9019 0 0 9001 0 0 0 0 0 0\n",
+    "sampledAt": 5400,
+    "cpuUtilization": 0.95
+  },
+  {
+    "at": 600000,
+    "before": "cpu  10000 0 0 90000 0 0 0 0 0 0\ncpu0 10000 0 0 90000 0 0 0 0 0 0\n",
+    "after": "cpu  10020 0 0 90000 0 0 0 0 0 0\ncpu0 10020 0 0 90000 0 0 0 0 0 0\n",
+    "sampledAt": 600200,
+    "cpuUtilization": 1
+  },
+  {
+    "at": 700000,
+    "before": "cpu  10000 0 0 90000 0 0 0 0 0 0\ncpu0 10000 0 0 90000 0 0 0 0 0 0\n",
+    "after": "cpu  10000 0 0 90020 0 0 0 0 0 0\ncpu0 10000 0 0 90020 0 0 0 0 0 0\n",
+    "sampledAt": 700200,
+    "cpuUtilization": 0
+  },
+  {
+    "at": 800000,
+    "before": "cpu  10000 0 0 90000 0 0 0 0 0 0\ncpu0 10000 0 0 90000 0 0 0 0 0 0\n",
+    "after": "cpu  10000 0 0 90000 0 0 0 0 0 0\ncpu0 10000 0 0 90000 0 0 0 0 0 0\n",
+    "sampledAt": 800200,
+    "cpuUtilization": null
+  },
+  {
+    "at": 900000,
+    "before": "cpu  100 0 0 900 10 0 0 0 0 0\ncpu0 100 0 0 900 10 0 0 0 0 0\n",
+    "after": "cpu  110 0 0 902 18 0 0 0 0 0\ncpu0 110 0 0 902 18 0 0 0 0 0\n",
+    "sampledAt": 900200,
+    "cpuUtilization": 0.5
+  },
+  {
+    "at": 1000000,
+    "before": "cpu  100 0 0 900 50 0 0 0 0 0\ncpu0 100 0 0 900 50 0 0 0 0 0\n",
+    "after": "cpu  140 0 0 902 40 0 0 0 0 0\ncpu0 140 0 0 902 40 0 0 0 0 0\n",
+    "sampledAt": 1000200,
+    "cpuUtilization": null
+  },
+  {
+    "at": 1100000,
+    "before": "cpu  100 0 0 900 0 0 0 0 0 0\ncpu0 100 0 0 900 0 0 0 0 0 0\n",
+    "after": "cpu  101 0 0 902 0 0 0 0 0 0\ncpu0 101 0 0 902 0 0 0 0 0 0\n",
+    "sampledAt": 1100200,
+    "cpuUtilization": 0.33333333333333337
+  }
+]
