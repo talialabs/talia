@@ -54,7 +54,7 @@ pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
                         "new-task",
                         "New task",
                         ButtonVariant::Neutral,
-                        false,
+                        !main.may_operate(),
                         Main::new_task,
                     )
                 })),
@@ -139,8 +139,8 @@ fn task_row(
         .gap(12.0)
         .items_center()
         .child(about)
-        .child(enabled(look, task, busy))
-        .child(menu(look, main, layer, task, busy))
+        .child(enabled(look, task, busy || !main.may_operate()))
+        .child(menu(look, main, layer, task, busy || !main.may_operate()))
 }
 
 fn badge(look: &Look, run: Run, label: &str) -> El {
@@ -194,8 +194,8 @@ fn enabled(look: &Look, task: &Task, busy: bool) -> El {
     })
 }
 
-/// "Edit", "Run now" and "Delete". A webhook's task is run by its webhook alone, and is edited in
-/// the web app.
+/// "Edit", "Run now" and "Delete". A webhook's task is run by its webhook alone, and has its
+/// "Deliveries" instead.
 fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, busy: bool) -> El {
     let id = task.id.clone();
     let mut trigger = el()
@@ -216,31 +216,42 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, busy: bool) 
         .label(format!("Actions for {}", task.title))
         .trigger(trigger)
         .open(!busy && main.task_menu() == Some(task.id.as_str()));
-    if task.schedule != Schedule::Webhook {
-        let (edit, run) = (id.clone(), id.clone());
-        menu = menu
-            .item(
-                MenuItem::new("Edit")
-                    .key("task-edit")
-                    .icon(&icons::PENCIL)
-                    .on_select(move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.edit_task(&edit);
-                        }
-                    }),
-            )
-            .item(
-                MenuItem::new("Run now")
-                    .key("task-run")
-                    .icon(&icons::PLAY)
-                    .on_select(move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.run_task(&run);
-                        }
-                    }),
-            )
-            .separator();
+    let (edit, run) = (id.clone(), id.clone());
+    menu = menu.item(
+        MenuItem::new("Edit")
+            .key("task-edit")
+            .icon(&icons::PENCIL)
+            .on_select(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.edit_task(&edit);
+                }
+            }),
+    );
+    if task.schedule == Schedule::Webhook {
+        let deliveries = id.clone();
+        menu = menu.item(
+            MenuItem::new("Deliveries")
+                .key("task-deliveries")
+                .icon(&icons::INBOX)
+                .on_select(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_deliveries(&deliveries);
+                    }
+                }),
+        );
+    } else {
+        menu = menu.item(
+            MenuItem::new("Run now")
+                .key("task-run")
+                .icon(&icons::PLAY)
+                .on_select(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.run_task(&run);
+                    }
+                }),
+        );
     }
+    menu = menu.separator();
     let delete = id.clone();
     let toggle = id.clone();
     menu.item(
@@ -255,6 +266,7 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, busy: bool) 
     )
     .on_toggle(move |app: &mut App| {
         if let Some(main) = app.main_mut()
+            && main.may_operate()
             && !main.task_is_busy(&toggle)
         {
             main.toggle_task_menu(&toggle);

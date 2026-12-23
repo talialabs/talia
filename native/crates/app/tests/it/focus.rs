@@ -59,6 +59,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
         1,
         "a page's number is its own, and it can be over the window",
     ),
+    ("opened.rs", 1, "the settings lie over the window"),
     ("tidy_view.rs", 1, "the pane is in the key"),
     (
         "tabs_view.rs",
@@ -82,6 +83,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     ("palette_view.rs", 2, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
+    ("sign_in_terminal_view.rs", 2, "a dialog"),
     ("add_project.rs", 1, "a dialog"),
     ("app/ssh.rs", 2, "a dialog"),
     ("saved_views_view.rs", 2, "a dialog"),

@@ -855,9 +855,9 @@ fn remove(file: &Path) -> io::Result<()> {
 /// The vault entries made from this folder.
 const MADE: &str = "keychain-entries";
 
-/// The Developer ID team whose talia may use the Keychain, and whose versions the app installs. It is
-/// not known yet: until it is written here, no build does either.
-pub(crate) const TEAM: &str = "";
+/// The Developer ID team whose talia may use the Keychain, and whose versions the app installs. The
+/// repository variable `APPLE_TEAM_ID` names the same one.
+pub(crate) const TEAM: &str = "KMW2MBWU83";
 
 /// What a program's signature has to satisfy to use the Keychain or to be installed as an update: signed by Apple's chain with a
 /// Developer ID certificate of this team, under talia's identifier. A development certificate, an

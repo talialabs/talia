@@ -541,6 +541,19 @@ fn a_later_word_of_a_turn_keeps_what_it_said_about_the_context() {
     assert_eq!(send(13, finished), None);
 }
 
+#[test]
+fn a_run_in_which_a_stop_was_asked_for_says_so() {
+    let ask = turn_item("ask", 1, "user_message", json!({"text": "Watch the horn"}));
+    let stop = turn_item("stop", 2, "run_interrupt_request", json!({}));
+    let mut fold = ThreadFold::new("t");
+    let items = std::slice::from_ref(&ask);
+    fold.apply(snapshot(items, "completed", json!({}))).unwrap();
+    assert!(!fold.view().runs[0].stop_asked);
+    fold.apply(snapshot(&[ask, stop], "completed", json!({})))
+        .unwrap();
+    assert!(fold.view().runs[0].stop_asked);
+}
+
 /// The made-up threads of `tests/upstream/limit_rows.mjs`, with what upstream's own rules leave
 /// out of each.
 #[test]
