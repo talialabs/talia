@@ -17,10 +17,18 @@ fn open(runtime: &mut Runtime<App>, target: &str) {
     settle(runtime);
 }
 
+/// Each message over the window with all its words.
 fn alerts(runtime: &Runtime<App>) -> Vec<String> {
-    { runtime.elements().into_iter() }
-        .filter(|one| one.role == "alert" && !one.exiting)
-        .filter_map(|one| one.accessible_name)
+    let all = runtime.elements();
+    let cards = { all.iter() }.filter(|one| one.role == "alert" && !one.exiting);
+    cards
+        .map(|card| {
+            let under = format!("{}/", card.path);
+            let words = { all.iter() }
+                .filter(|one| one.path == card.path || one.path.starts_with(&under))
+                .filter_map(|one| one.text.as_deref());
+            words.collect::<Vec<_>>().join(" ")
+        })
         .collect()
 }
 
