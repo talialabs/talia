@@ -8,11 +8,14 @@ use std::sync::{Arc, Mutex};
 use anyhow::Result;
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_contracts::SecretReference;
 use talia_issues::{
     Call, Failure, HostSettings, Http, HttpRequest, HttpResponse, IssueService, Output, Tools,
     Unreachable, hosted_trackers,
 };
+use talia_kernel::SecretReader;
 use talia_prims::ManualClock;
+use talia_provider::Secret;
 
 use crate::gitlab::{answer, written};
 use crate::projects::Projects;
@@ -188,5 +191,104 @@ async fn each_step_on_gitcafe_and_tanstack_source_answers_and_asks_as_upstream()
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A secret provider that holds one token, at `item/token`.
+struct Vault;
+
+#[async_trait]
+impl SecretReader for Vault {
+    async fn read(&self, references: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
+        let held = |one: &SecretReference| one.reference.as_ref() == "item/token";
+        let secret = |one| held(one).then(|| Secret::new("vault-token"));
+        references.iter().map(secret).collect()
+    }
+
+    async fn invalidate(&self, _: Option<&[SecretReference]>) {}
+
+    fn label(&self, provider: &str) -> String {
+        provider.to_owned()
+    }
+}
+
+/// A host that refuses, repeating the token it was sent, and Settings that
+/// name a secret for it.
+struct Saved {
+    reference: &'static str,
+    sent: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl Http for Saved {
+    async fn send(&self, sent: HttpRequest) -> Result<HttpResponse, Unreachable> {
+        let authorization = sent.authorization.expose().to_owned();
+        let body = json!({ "error": format!("Refused: {authorization}") });
+        self.sent.lock().unwrap().push(authorization);
+        Ok(HttpResponse {
+            status: 403,
+            headers: Vec::new(),
+            body: body.to_string().into_bytes(),
+        })
+    }
+}
+
+#[async_trait]
+impl Tools for Saved {
+    async fn run(&self, call: Call) -> Result<Output, Failure> {
+        panic!("{} is not run for a saved token", call.program)
+    }
+
+    fn env(&self, _: &str) -> Option<String> {
+        Some("from-the-environment".to_owned())
+    }
+}
+
+impl HostSettings for Saved {
+    fn host(&self, kind: &str) -> (Value, Value) {
+        let token = json!({ "provider": "vault", "reference": self.reference });
+        let saved = match kind {
+            "tanstack-source" => json!({ "tokens": { "source.tanstack.com": token } }),
+            _ => Value::Null,
+        };
+        (saved, json!({ "vault": { "label": "The vault" } }))
+    }
+
+    fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
+        Some(Arc::new(Vault))
+    }
+}
+
+#[tokio::test]
+async fn a_saved_token_that_names_a_secret_is_read_and_stays_out_of_errors() -> Result<()> {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/expected/hosted.json"))?;
+    // The list says why a project could not be read.
+    let asked = json!({ "projectId": "src", "state": "open" });
+    for (reference, sent, message) in [
+        (
+            "item/token",
+            Some("Bearer vault-token"),
+            "Refused: Bearer [redacted]",
+        ),
+        (
+            "item/gone",
+            None,
+            "Could not read the credential from the secret provider \"The vault\".",
+        ),
+    ] {
+        let at = Arc::new(Saved {
+            reference,
+            sent: Mutex::default(),
+        });
+        let clock = Arc::new(ManualClock::at(1_800_000_000_000));
+        let cwd = "/work/server".to_owned();
+        let trackers = hosted_trackers(at.clone(), at.clone(), at.clone(), clock.clone(), cwd);
+        let service = IssueService::new(Arc::new(projects(&recorded)?), trackers, clock);
+        let said = answer(&service, "list", asked.clone()).await.to_string();
+        assert!(said.contains(&message.replace('"', "\\\"")), "{said}");
+        assert!(!said.contains("vault-token"), "{said}");
+        let made = at.sent.lock().unwrap();
+        assert_eq!(made.first().map(String::as_str), sent);
+    }
     Ok(())
 }

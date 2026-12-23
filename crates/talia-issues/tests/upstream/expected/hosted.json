@@ -6866,7 +6866,7 @@
      "operation": "detail",
      "detail": "TanStack Source answered HTTP 429.",
      "reason": "rate-limited",
-     "retryAt": 1797987586921
+     "retryAt": 1798002728916
     }
    },
    "asked": [
@@ -11406,6 +11406,369 @@
      },
      "reply": {
       "exit": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "projectScope",
+   "input": [
+    "cafe",
+    {}
+   ],
+   "env": {},
+   "settings": {
+    "sourceControlHosts": {},
+    "secretProviders": {}
+   },
+   "answer": {
+    "ok": {
+     "projectId": "cafe",
+     "tracker": "gitcafe",
+     "host": "git.cafe",
+     "scope": "acme/app"
+    }
+   },
+   "asked": [],
+   "ran": []
+  },
+  {
+   "method": "projectScope",
+   "input": [
+    "src",
+    {
+     "key": "7",
+     "scope": " ACME/app "
+    }
+   ],
+   "env": {},
+   "settings": {
+    "sourceControlHosts": {},
+    "secretProviders": {}
+   },
+   "answer": {
+    "ok": {
+     "projectId": "src",
+     "tracker": "tanstack-source",
+     "host": "source.tanstack.com",
+     "scope": "acme/app"
+    }
+   },
+   "asked": [],
+   "ran": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": [
+    "https://git.cafe/Acme/App/issues/7"
+   ],
+   "env": {},
+   "settings": {
+    "sourceControlHosts": {},
+    "secretProviders": {}
+   },
+   "answer": {
+    "ok": {
+     "projectId": "cafe",
+     "tracker": "gitcafe",
+     "host": "git.cafe",
+     "scope": "acme/app",
+     "key": "7",
+     "writable": true
+    }
+   },
+   "asked": [],
+   "ran": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": [
+    "https://staging.git.cafe/acme/app/issues/7#comment-1",
+    "cafe"
+   ],
+   "env": {},
+   "settings": {
+    "sourceControlHosts": {},
+    "secretProviders": {}
+   },
+   "answer": {
+    "ok": {
+     "projectId": "stage",
+     "tracker": "gitcafe",
+     "host": "staging.git.cafe",
+     "scope": "acme/app",
+     "key": "7",
+     "writable": true
+    }
+   },
+   "asked": [],
+   "ran": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": [
+    "https://git.cafe/other/lib/issues/3",
+    "cafe"
+   ],
+   "env": {},
+   "settings": {
+    "sourceControlHosts": {},
+    "secretProviders": {}
+   },
+   "answer": {
+    "ok": {
+     "projectId": "cafe",
+     "tracker": "gitcafe",
+     "host": "git.cafe",
+     "scope": "other/lib",
+     "key": "3",
+     "writable": false
+    }
+   },
+   "asked": [],
+   "ran": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": [
+    "https://source.tanstack.com/@acme/app/issues/7",
+    "src"
+   ],
+   "env": {},
+   "settings": {
+    "sourceControlHosts": {},
+    "secretProviders": {}
+   },
+   "answer": {
+    "ok": {
+     "projectId": "src",
+     "tracker": "tanstack-source",
+     "host": "source.tanstack.com",
+     "scope": "acme/app",
+     "key": "7",
+     "writable": true
+    }
+   },
+   "asked": [],
+   "ran": []
+  },
+  {
+   "method": "resolveUrl",
+   "input": [
+    "https://source.tanstack.com/%40other/lib/issues/3"
+   ],
+   "env": {},
+   "settings": {
+    "sourceControlHosts": {},
+    "secretProviders": {}
+   },
+   "answer": {
+    "ok": {
+     "projectId": "src",
+     "tracker": "tanstack-source",
+     "host": "source.tanstack.com",
+     "scope": "other/lib",
+     "key": "3",
+     "writable": false
+    }
+   },
+   "asked": [],
+   "ran": []
+  },
+  {
+   "method": "linkMetadata",
+   "input": [
+    {
+     "projectId": "cafe",
+     "tracker": "gitcafe",
+     "host": "git.cafe",
+     "scope": "acme/app",
+     "key": "7"
+    }
+   ],
+   "env": {},
+   "settings": {
+    "sourceControlHosts": {},
+    "secretProviders": {}
+   },
+   "answer": {
+    "ok": {
+     "title": "Issue 7",
+     "url": "https://git.cafe/acme/app/issues/7",
+     "displayKey": "#7"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/app/issues/7",
+     "authorization": "Bearer cafe-cli-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":7,\"title\":\"  Issue 7 \",\"description\":\"Body 7.\",\"stateType\":\"started\",\"author\":{\"kind\":\"github\",\"actorId\":\"g-2\",\"login\":\"ada\",\"avatarUrl\":\"https://example.test/ada.png\",\"accountType\":\"User\"},\"createdAt\":\"2026-03-01T01:00:00+02:00\",\"updatedAt\":\"2026-03-07T10:00:00.000Z\",\"closedAt\":null,\"labels\":[{\"name\":\"Bug\",\"color\":\"d73a4a\"},{\"name\":\"docs\",\"color\":null}],\"assignees\":[{\"actor\":{\"kind\":\"local\",\"actorId\":\"a-1\",\"handle\":\"octo\",\"displayName\":\"Oc To\",\"avatarUrl\":\"/avatars/octo.png\"}},{\"actor\":{\"kind\":\"unavailable\",\"actorId\":\"x-4\"}}],\"extra\":true}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/app/issues/7/comments/?limit=100",
+     "authorization": "Bearer cafe-cli-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"c-1\",\"author\":{\"kind\":\"local\",\"actorId\":\"a-1\",\"handle\":\"octo\",\"displayName\":\"Oc To\",\"avatarUrl\":\"/avatars/octo.png\"},\"body\":\"First.\",\"createdAt\":\"2026-03-02T10:00:00.000Z\"},{\"id\":\"c-2\",\"author\":{\"kind\":\"github\",\"actorId\":\"g-2\",\"login\":\"ada\",\"avatarUrl\":\"https://example.test/ada.png\",\"accountType\":\"User\"},\"body\":\"Second.\",\"createdAt\":\"2026-03-02T10:00:00.000Z\"}],\"next\":\"c2\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/app/issues/7/comments/?limit=100&after=c2",
+     "authorization": "Bearer cafe-cli-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"c-3\",\"author\":{\"kind\":\"unavailable\",\"actorId\":\"x-4\"},\"body\":\"Third.\",\"createdAt\":\"2026-03-02T10:00:00.000Z\"}],\"next\":null}"
+     }
+    }
+   ],
+   "ran": [
+    {
+     "program": "cafe",
+     "args": [
+      "auth",
+      "http",
+      "credential",
+      "--host",
+      "https://git.cafe/api",
+      "get"
+     ],
+     "env": {
+      "CAFE_NO_UPDATE_CHECK": "1"
+     },
+     "stdin": "protocol=https\nhost=git.cafe\n\n",
+     "reply": {
+      "stdout": "protocol=https\nusername=octo\npassword=cafe-cli-token\r\n"
+     }
+    }
+   ]
+  },
+  {
+   "method": "linkMetadata",
+   "input": [
+    {
+     "projectId": "src",
+     "tracker": "tanstack-source",
+     "host": "source.tanstack.com",
+     "scope": "acme/app",
+     "key": "7"
+    }
+   ],
+   "env": {},
+   "settings": {
+    "sourceControlHosts": {},
+    "secretProviders": {}
+   },
+   "answer": {
+    "ok": {
+     "title": "Issue 7",
+     "url": "https://source.tanstack.com/@acme/app/issues/7",
+     "displayKey": "#7"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://source.tanstack.com/api/v1/repos/acme/app/issues/7",
+     "authorization": "Bearer src-cli-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":7,\"title\":\"Issue 7\",\"state\":\"open\",\"author\":\"ada\",\"labels\":[\"bug\"],\"assignees\":[\"octo\"],\"comments\":1,\"createdAt\":1772884800000,\"kind\":\"issue\",\"body\":\"Body 7.\",\"timeline\":[{\"id\":101,\"comment\":\"First.\",\"author\":\"bob\",\"at\":1772452800000},{\"event\":\"labeled\",\"actor\":\"octo\",\"at\":1772539200000},{\"event\":\"head_updated\",\"actor\":\"octo\",\"at\":1772539200000},{\"event\":\"linked_from\",\"at\":1772625600000},{\"event\":\"referenced\",\"actor\":null,\"at\":1772712000000},{\"event\":\"closed\",\"actor\":\"ada\",\"at\":1772798400000},{\"id\":102,\"comment\":null,\"author\":null,\"at\":1772884800000,\"moderation\":\"visible\"},{\"id\":103,\"comment\":\"Hidden.\",\"author\":\"eve\",\"at\":1774872000000,\"moderation\":\"spam\"},{\"comment\":\"No id.\",\"at\":1772971200000}],\"next\":\"t2\",\"fixedBy\":[{\"number\":31,\"title\":\"Fix it\",\"state\":\"merged\"},{\"number\":32,\"title\":\" \",\"state\":\"draft\"},{\"number\":33,\"title\":\"Given up\",\"state\":\"closed\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://source.tanstack.com/api/v1/user",
+     "authorization": "Bearer src-cli-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"username\":\"octo\"}"
+     }
+    }
+   ],
+   "ran": [
+    {
+     "program": "src",
+     "args": [
+      "auth",
+      "token",
+      "--hostname",
+      "source.tanstack.com"
+     ],
+     "env": {
+      "SRC_TOKEN": "",
+      "SRC_NO_TELEMETRY": "1"
+     },
+     "reply": {
+      "stdout": "src-cli-token\n"
+     }
+    }
+   ]
+  },
+  {
+   "method": "linkMetadata",
+   "input": [
+    {
+     "projectId": "src",
+     "tracker": "tanstack-source",
+     "host": "source.tanstack.com",
+     "scope": "acme/app",
+     "key": "404"
+    }
+   ],
+   "env": {},
+   "settings": {
+    "sourceControlHosts": {},
+    "secretProviders": {}
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "No such thing.",
+     "reason": "not-found"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://source.tanstack.com/api/v1/repos/acme/app/issues/404",
+     "authorization": "Bearer src-cli-token",
+     "reply": {
+      "status": 404,
+      "body": "{\"error\":\"No such thing.\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://source.tanstack.com/api/v1/user",
+     "authorization": "Bearer src-cli-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"username\":\"octo\"}"
+     }
+    }
+   ],
+   "ran": [
+    {
+     "program": "src",
+     "args": [
+      "auth",
+      "token",
+      "--hostname",
+      "source.tanstack.com"
+     ],
+     "env": {
+      "SRC_TOKEN": "",
+      "SRC_NO_TELEMETRY": "1"
+     },
+     "reply": {
+      "stdout": "src-cli-token\n"
      }
     }
    ]

@@ -322,10 +322,13 @@ const step = async (method, input, like = {}) => {
   const answer = await runtime.runPromise(
     Effect.gen(function* () {
       const issues = yield* Service.IssueService;
-      return yield* issues[method](input);
+      // What only the agents' tools ask takes its arguments one by one.
+      return yield* Array.isArray(input) ? issues[method](...input) : issues[method](input);
     }).pipe(
       Effect.match({
-        onSuccess: (value) => ({ ok: ANSWERS[method] === undefined ? null : plain(Schema.encodeSync(ANSWERS[method])(value)) }),
+        onSuccess: (value) => ({
+          ok: ANSWERS[method] !== undefined ? plain(Schema.encodeSync(ANSWERS[method])(value)) : value === undefined ? null : plain(value),
+        }),
         onFailure: (error) => ({ error: plain(Schema.encodeSync(IssueFailure)(error)) }),
       }),
     ),
@@ -441,5 +444,18 @@ const chosen = saved({ "tanstack-source": { hosts: { [SOURCE]: { account: "work"
 await step("list", list("src"), { settings: chosen, clis: cli(CAFE_CLI, { ...SRC_CLI, accounts: { work: { stdout: "src-work-token\n" } } }) });
 await step("list", list("src"), { settings: chosen });
 await step("list", list("src"), { settings: chosen, clis: cli(CAFE_CLI, { exit: 1 }) });
+
+// What the agents' tools ask: which tracker holds a key, the issue a URL
+// names and what a link keeps.
+await step("projectScope", ["cafe", {}]);
+await step("projectScope", ["src", { key: "7", scope: " ACME/app " }]);
+await step("resolveUrl", ["https://git.cafe/Acme/App/issues/7"]);
+await step("resolveUrl", ["https://staging.git.cafe/acme/app/issues/7#comment-1", "cafe"]);
+await step("resolveUrl", ["https://git.cafe/other/lib/issues/3", "cafe"]);
+await step("resolveUrl", ["https://source.tanstack.com/@acme/app/issues/7", "src"]);
+await step("resolveUrl", ["https://source.tanstack.com/%40other/lib/issues/3"]);
+await step("linkMetadata", [at("cafe", "7")]);
+await step("linkMetadata", [at("src", "7")]);
+await step("linkMetadata", [at("src", "404")]);
 
 writeExpected("hosted", { projects, steps });
