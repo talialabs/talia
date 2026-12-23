@@ -9,7 +9,7 @@ use talia_git::GitDriver;
 
 use crate::feature::Services;
 use crate::restore::{RestoreError, exists_or, forget, holds_only_leftovers, submodules_mark};
-use crate::tasks::{Chosen, Commands, Folder, link_folder, remove_links, store};
+use crate::tasks::{Chosen, Commands, Folder, has_lock, is_gone, link_folder, remove_links, store};
 
 /// Who needs the checkouts that are gone.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -59,6 +59,20 @@ fn checkouts(folder: &Folder) -> Vec<(&str, &str)> {
         all.insert(0, (&folder.project_root, &folder.project_path));
     }
     all
+}
+
+/// git writes the index of a new worktree once all its files are there, and
+/// takes its lock off the record after that. So a lock without an index is what
+/// a git leaves that was killed, or one that is still at work.
+async fn is_half_checked_out(worktree: &Path) -> bool {
+    let worktree = worktree.to_owned();
+    let looked = tokio::task::spawn_blocking(move || {
+        let file = std::fs::read_to_string(worktree.join(".git")).ok()?;
+        let target = file.strip_prefix("gitdir: ")?;
+        let record = worktree.join(target.trim_end_matches(['\r', '\n']));
+        Some(is_gone(record.join("index")) && has_lock(&record))
+    });
+    looked.await.ok().flatten().unwrap_or(false)
 }
 
 /// Whether the checkout is the worktree that `repository` has at this path: git
@@ -189,7 +203,12 @@ impl Services {
         if !is_all_there {
             let laid_out = self.lay_out_again(folder, branch, commands, git.cancel());
             let laid_out = laid_out.await;
-            laid_out.map_err(|error| failed(&folder.root, error.to_string()))?;
+            // Says why: only the person can settle what was not taken back.
+            laid_out.map_err(|error| RestoreError::NotSaved {
+                branch: branch.to_owned(),
+                path: folder.root.clone(),
+                source: talia_kernel::cause(error),
+            })?;
             // Stopped while the command waited or ran: nothing else is made.
             if git.cancel().is_cancelled() {
                 return Err(failed(&folder.root, "stopped".to_owned()));
@@ -232,7 +251,17 @@ impl Services {
                 // Another checkout in its place is not the thread's: resuming
                 // there would work on it.
                 if is_worktree_of(repository, worktree).await {
-                    continue;
+                    if !is_half_checked_out(at).await {
+                        continue;
+                    }
+                    let why = format!(
+                        "git did not finish checking it out. Move what is yours out of it, then `git -C {repository} worktree remove -f -f {worktree}` removes it, and the next message makes it again. If git is still at work there, wait for it."
+                    );
+                    return Err(RestoreError::NotSaved {
+                        branch: branch.to_owned(),
+                        path: worktree.to_owned(),
+                        source: talia_kernel::cause(why),
+                    });
                 }
                 let inside = at.strip_prefix(project).ok();
                 let inside = inside.map_or(worktree.to_owned(), |it| it.display().to_string());

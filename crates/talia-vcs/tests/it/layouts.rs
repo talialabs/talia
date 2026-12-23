@@ -103,7 +103,7 @@ fn pipe(
 
 /// The next checkout of `slow.txt` stops in the middle. A `frozen` git does not
 /// hear that it is to end, as one that waits for a disk.
-fn checkout_hangs(server: &Server, is_frozen: bool) -> Result<()> {
+fn checkout_hangs(server: &Server, repository: &str, is_frozen: bool) -> Result<()> {
     let freeze = "kill -STOP $(ps -o ppid= -p $PPID) $PPID";
     let freeze = if is_frozen { freeze } else { ":" };
     let root = &server.root;
@@ -114,7 +114,7 @@ fn checkout_hangs(server: &Server, is_frozen: bool) -> Result<()> {
     std::fs::write(format!("{root}/smudge"), script)?;
     std::fs::write(format!("{root}/once"), "")?;
     server.sh(&format!(
-        "git -C shop/api config filter.slow.smudge \"exec sh '{root}/smudge'\""
+        "git -C {repository} config filter.slow.smudge \"exec sh '{root}/smudge'\""
     ))
 }
 
@@ -160,7 +160,7 @@ async fn a_stop_leaves_no_half_checkout() -> Result<()> {
         lay_out_by(&server, &format!("{before}{MAKES}; sleep 60")).await?;
         task.lose()?;
         let (is_up, read) = pipe(&server, "alive")?;
-        checkout_hangs(&server, is_frozen)?;
+        checkout_hangs(&server, "shop/api", is_frozen)?;
         tokio::select! {
             ended = restored(&server, &task) => ended?,
             up = is_up => up?,
@@ -194,7 +194,7 @@ async fn the_time_limit_leaves_no_half_checkout() -> Result<()> {
         lay_out_by(&server, &command).await?;
         task.lose()?;
         let (is_up, read) = pipe(&server, "alive")?;
-        checkout_hangs(&server, is_frozen)?;
+        checkout_hangs(&server, "shop/api", is_frozen)?;
         let limit = async {
             is_up.await?;
             ticks.asleep(1).await;
@@ -209,6 +209,121 @@ async fn the_time_limit_leaves_no_half_checkout() -> Result<()> {
         assert_eq!(read.await??, "up\n");
         is_whole(&server, &task)?;
         assert_eq!(server.output("cat shop/log.txt")?, "task\n");
+    }
+    Ok(())
+}
+
+/// The command of a repository project that only checks the thread's folder out.
+const ADDS: &str = "echo ran >> log.txt; git worktree prune; \
+    git worktree add -q \"$T3_WORKTREE_PROJECT_PATH\" \"$T3_WORKTREE_BRANCH\"";
+
+/// Every file of the repository is in the thread's folder, and git knows of no
+/// other checkout.
+fn is_whole_again(server: &Server, task: &Task) -> Result<()> {
+    let folder = task.folder.display();
+    let changed = server.output(&format!("git -C '{folder}' status --porcelain"))?;
+    ensure!(changed.is_empty(), "{changed}");
+    ensure!(task.folder.join("z.txt").is_file());
+    let known = server.output("git -C shop worktree list")?;
+    ensure!(known.lines().count() == 2, "{known}");
+    ensure!(!known.contains("locked"), "{known}");
+    Ok(())
+}
+
+/// In a repository project the folder that was made for the command is the
+/// checkout itself.
+#[tokio::test]
+async fn a_stop_leaves_no_half_checkout_in_the_new_folder() -> Result<()> {
+    for (before, is_frozen) in [("trap '' TERM; ", false), ("trap '' TERM; ", true)] {
+        let server = Server::new(json!({})).await?;
+        repository_project(&server).await?;
+        let task = of_repository(&server, "task").await?;
+        lay_out_by(&server, &format!("{before}{ADDS}; sleep 60")).await?;
+        task.lose()?;
+        let (is_up, read) = pipe(&server, "alive")?;
+        checkout_hangs(&server, "shop", is_frozen)?;
+        tokio::select! {
+            ended = restored(&server, &task) => ended?,
+            up = is_up => up?,
+        }
+        let said = tokio::time::timeout(PATIENCE, read).await;
+        assert_eq!(said.context("the command still runs")???, "up\n");
+        let folder = task.folder.to_str().context("a path")?;
+        drop(server.leases.undo(folder, true).await);
+        assert!(!task.folder.exists(), "{is_frozen}");
+        let known = server.output("git -C shop worktree list")?;
+        assert_eq!(known.lines().count(), 1, "{is_frozen}: {known}");
+
+        lay_out_by(&server, ADDS).await?;
+        restored(&server, &task).await?;
+        is_whole_again(&server, &task)?;
+        assert_eq!(runs(&server), "ran\nran\n");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_time_limit_leaves_no_half_checkout_in_the_new_folder() -> Result<()> {
+    for is_frozen in [false, true] {
+        let (server, mut ticks) = Server::ticking(json!({}), TIME_LIMIT, &[]).await?;
+        repository_project(&server).await?;
+        let task = of_repository(&server, "task").await?;
+        lay_out_by(&server, &format!("trap '' TERM; {ADDS}; sleep 60")).await?;
+        task.lose()?;
+        let (is_up, read) = pipe(&server, "alive")?;
+        checkout_hangs(&server, "shop", is_frozen)?;
+        let limit = async {
+            is_up.await?;
+            // The first was that of the command that made the task.
+            ticks.asleep(2).await;
+            // Comes back only if it sleeps again.
+            ticks.tick().await;
+            anyhow::Ok(())
+        };
+        tokio::select! {
+            ended = restored(&server, &task) => ended?,
+            ended = limit => return ended.and(Err(anyhow!("a second time limit"))),
+        }
+        assert_eq!(read.await??, "up\n");
+        is_whole_again(&server, &task)?;
+        assert_eq!(runs(&server), "ran\n");
+    }
+    Ok(())
+}
+
+/// A half checkout with a file that git did not put there stays as it is, and no
+/// turn takes it for whole.
+#[tokio::test]
+async fn a_new_file_beside_a_half_checkout_keeps_it() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    repository_project(&server).await?;
+    let task = of_repository(&server, "task").await?;
+    // As a git that was killed leaves it: a locked record with no index.
+    let halves = "git worktree lock \"$T3_WORKTREE_ROOT\"; \
+        rm \"$T3_WORKTREE_ROOT/z.txt\" \
+        \"$(git -C \"$T3_WORKTREE_ROOT\" rev-parse --git-dir)/index\"; \
+        echo mine > \"$T3_WORKTREE_ROOT/docs/mine.txt\"; kill -9 $$";
+    lay_out_by(&server, &format!("{ADDS}; {halves}")).await?;
+    task.lose()?;
+    let error = restored(&server, &task)
+        .await
+        .expect_err("it is no whole one");
+    let said = error.to_string();
+    assert!(
+        said.contains("it holds docs/mine.txt, which git did not put there"),
+        "{said}"
+    );
+    let error = restored(&server, &task)
+        .await
+        .expect_err("it is no whole one");
+    let said = error.to_string();
+    assert!(
+        said.contains("git did not finish checking it out"),
+        "{said}"
+    );
+    assert_eq!(runs(&server), "ran\n");
+    for kept in ["docs/mine.txt", "docs/a", "slow.txt", ".git"] {
+        assert!(task.folder.join(kept).is_file(), "{kept}");
     }
     Ok(())
 }
@@ -397,8 +512,10 @@ const CHECKS_OUT: &str = "echo ran >> log.txt; git worktree prune; \
 /// a task is the thread's worktree of it.
 async fn repository_project(server: &Server) -> Result<()> {
     server.sh(
-        "git init -q -b main shop && cd shop && echo z > z.txt && git add . \
-         && git commit -q -m first",
+        "git init -q -b main shop && cd shop && echo 'slow.txt filter=slow' > .gitattributes \
+         && mkdir docs && echo a > docs/a && ln -s z.txt link \
+         && for name in slow z; do echo $name > $name.txt; done \
+         && git add . && git commit -q -m first",
     )?;
     server.project(PROJECT, "shop", &json!([])).await?;
     lay_out_by(server, CHECKS_OUT).await
@@ -526,6 +643,12 @@ async fn a_failed_command_leaves_no_half_worktree_as_if_it_were_whole() -> Resul
         ("echo ran >> log.txt; kill -9 $$", true),
         (
             "echo ran >> log.txt; echo half > \"$T3_WORKTREE_ROOT/half\"; exit 1",
+            false,
+        ),
+        // git ends so when a branch is there already, and the number is one of
+        // a signal too.
+        (
+            "echo ran >> log.txt; echo half > \"$T3_WORKTREE_ROOT/half\"; exit 255",
             false,
         ),
     ];

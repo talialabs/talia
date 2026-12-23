@@ -678,6 +678,7 @@ impl Services {
             base_branch: creation.base_branch.as_deref(),
             repositories: &chosen,
             checkouts: &places,
+            new_folder: None,
             cancel: &creation.cancel,
         };
         taken.laid_out = true;
