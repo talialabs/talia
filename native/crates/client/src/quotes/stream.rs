@@ -28,7 +28,7 @@ fn parser(markdown: &str) -> Parser<'_> {
 
 /// Whether a chip at this byte would be part of a code block (`isInsideMarkdownCode`). A fence
 /// that was not closed goes on past the last byte.
-pub(super) fn in_code(markdown: &str, at: usize) -> bool {
+pub(crate) fn in_code(markdown: &str, at: usize) -> bool {
     parser(markdown).into_offset_iter().any(|(event, range)| {
         if !matches!(event, Event::Start(Tag::CodeBlock(_))) || at <= range.start {
             return false;

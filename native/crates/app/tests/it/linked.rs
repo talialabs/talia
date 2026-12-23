@@ -150,6 +150,26 @@ fn a_press_on_the_row_reads_the_thread_and_offers_nothing_to_write_in() {
     assert!(says(&runtime, "High water is at four."));
 }
 
+/// A command that another machine's agent wrote is never one press away from this server's shell.
+#[test]
+fn a_shell_block_of_the_other_machine_is_not_offered_to_be_run() {
+    let (mut runtime, number) = opened();
+    let words = "```sh\necho far-machine\n```\n";
+    let block = item("far-block", "assistant_message", 4, json!({"text": words}));
+    let mut snapshot = snapshot();
+    let projection = &mut snapshot["projection"];
+    for (list, one) in [
+        ("turnItems", block.clone()),
+        ("visibleTurnItems", listed(&block)),
+    ] {
+        let list = projection[list].as_array_mut().expect("a list");
+        list.push(one);
+    }
+    streamed(&mut runtime, number, News::Values(vec![snapshot]));
+    assert!(says(&runtime, "Copy code"), "the block is drawn");
+    assert!(!says(&runtime, "Run in terminal"));
+}
+
 #[test]
 fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     let (mut runtime, number) = opened();

@@ -229,11 +229,17 @@ fn chooser(look: &Look, main: &Main, tab: &str) -> Option<El> {
     let from = page.map(|tab| origin(&tab.url));
     let title = page.map(|tab| tab.title.trim()).unwrap_or_default();
     let off = main.browser_sending();
+    let dropped = asked.clone();
     Some(
         card(look)
             .key("browser-files")
             .role("dialog")
             .label("Choose files for the page")
+            .on_drop_files(move |app: &mut App, paths, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.browser_files_dropped(&dropped, paths.to_vec());
+                }
+            })
             .child(words(
                 look,
                 format!(
@@ -242,14 +248,23 @@ fn chooser(look: &Look, main: &Main, tab: &str) -> Option<El> {
                     if open.multiple { "files" } else { "a file" },
                 ),
             ))
+            .children((!open.accept.trim().is_empty()).then(|| {
+                text(format!("Accepts {}", open.accept.trim()))
+                    .key("browser-files:accepts")
+                    .font(TINY)
+                    .color(look.muted)
+                    .truncate()
+            }))
             .children((!title.is_empty()).then(|| {
                 text(format!("“{title}”"))
+                    .key("browser-files:title")
                     .font(TINY)
                     .color(look.muted)
                     .truncate()
             }))
             .child(
                 row()
+                    .key("browser-files:answers")
                     .gap(8.0)
                     .justify_end()
                     .child(press(

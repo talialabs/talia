@@ -6,6 +6,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Once};
+use std::time::Duration;
 
 use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
@@ -15,11 +16,11 @@ use talia_kernel::{
     BranchHead, BranchPullRequests as _, ForgeFailure, PublishedHead, PullRequestCheckout as _,
     PullRequestCreation as _, SettlementPullRequests as _,
 };
-use talia_prims::{SystemClock, SystemRandom, Uuids};
+use talia_prims::{Clock, SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::{BranchLookup, Listing, OriginHost, Settlement, Summaries};
 use talia_shell::ProjectShells;
 
-use crate::fake::{Answer, Fake, Seen};
+use crate::fake::{Answer, Fake, NOW, Seen};
 use crate::forgejo::program;
 use crate::list::Projects;
 use crate::summary::Folders;
@@ -121,7 +122,10 @@ impl Origin {
     }
 
     fn host(&self) -> OriginHost {
-        let clock = Arc::new(SystemClock::new());
+        self.host_on(Arc::new(SystemClock::new()))
+    }
+
+    fn host_on(&self, clock: Arc<dyn Clock>) -> OriginHost {
         OriginHost::at(self.fake.base.clone(), self.env.clone(), clock)
     }
 
@@ -133,6 +137,10 @@ impl Origin {
     }
 
     fn listing(&self) -> anyhow::Result<Arc<Listing>> {
+        self.listing_on(Arc::new(SystemClock::new()))
+    }
+
+    fn listing_on(&self, clock: Arc<dyn Clock>) -> anyhow::Result<Arc<Listing>> {
         let project = serde_json::from_value(json!({
             "id": "app",
             "title": "app",
@@ -159,9 +167,9 @@ impl Origin {
             self.fake.github(),
             self.driver(),
             Want::ready(shells),
-            Arc::new(SystemClock::new()),
+            Arc::clone(&clock),
         );
-        Ok(Arc::new(listing.with_origin(self.host())))
+        Ok(Arc::new(listing.with_origin(self.host_on(clock))))
     }
 
     fn lookup(&self) -> BranchLookup {
@@ -463,6 +471,57 @@ async fn the_pages_write_to_origin_what_upstream_writes() -> anyhow::Result<()> 
         carried(&seen, name);
         same_writes(&seen, &case["asked"], name);
     }
+    Ok(())
+}
+
+/// After a write both are read again, and the list row does not know whether the
+/// request merges. Answered after the page, it must not pass for newer: the
+/// client would say over the page that it is still being checked.
+#[tokio::test]
+async fn a_list_of_origin_answered_after_the_detail_is_no_newer() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let pages = cases(&recorded, "pages");
+    let pages = &pages[..shared(&pages)];
+    let writes = cases(&recorded, "writes");
+    let comment = writes.iter().find(|case| case["name"] == "a comment");
+    let comment = comment.unwrap().clone();
+    let input = |name: &str| {
+        let case = pages.iter().find(|case| case["name"] == name);
+        case.unwrap()["input"].clone()
+    };
+    let origin = Origin::new().await?;
+    let served: Vec<_> = pages.iter().chain([&comment]).cloned().collect();
+    origin.replay(&served);
+    let clock = &origin.fake.clock;
+    let listing = origin.listing_on(Arc::new(clock.clone()))?;
+    let said = ask(&listing, "comment", &comment["input"]).await;
+    assert!(said["error"].is_null(), "{said}");
+
+    let mut rows = origin.fake.server.hold(|seen| {
+        let path = seen.path.split('?').next().unwrap();
+        seen.method == "GET" && path.ends_with("/pulls")
+    });
+    let (asking, open) = (Arc::clone(&listing), input("the open ones"));
+    let list = tokio::spawn(async move { ask(&asking, "list", &open).await });
+    (&mut rows.arrived).await?;
+    let one = input("one pull request");
+    let detail = ask(&listing, "detail", &one).await["ok"].clone();
+    clock.advance(Duration::from_millis(100)).await;
+    rows.release();
+    let list = list.await?;
+
+    let entries = list["ok"]["entries"].as_array().unwrap();
+    let row = entries.iter().find(|row| row["number"] == one["number"]);
+    let row = row.unwrap();
+    assert_eq!(row["mergeability"], "unknown");
+    assert_eq!(detail["mergeability"], "mergeable");
+    // The client takes the detail on a tie.
+    assert_eq!(row["observedAt"], NOW);
+    assert_eq!(detail["observedAt"], NOW);
+
+    // What is held is as old as its read, whenever it is asked for.
+    let again = ask(&listing, "detail", &one).await;
+    assert_eq!(again["ok"]["observedAt"], NOW);
     Ok(())
 }
 

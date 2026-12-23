@@ -1,6 +1,7 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -16,6 +17,7 @@ use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::{Row, Warning};
+use talia_native_client::tool_sentences::Icon as OwnSign;
 use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
@@ -433,8 +435,7 @@ pub fn action_button(
 pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
     let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
-    // What is played stands under the answer, not in its words.
-    let mut written = talia_native_client::pictures::without_players(words);
+    let mut written = Cow::Borrowed(words);
     // Footnotes are written as numbers, and their notes after the words.
     let mut notes = None;
     if let Some(footnoted) = talia_native_client::footnotes::footnoted(&written) {
@@ -477,8 +478,8 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             None => written,
         };
         let text = links_view::wire(look, main, part.words, written);
-        let text = media::inline(text, id, part.words, main.seen(), beside);
-        let text = code_blocks_view::frames(
+        let text = media::inline(look, text, id, part.words, main.seen(), beside);
+        let text = code_blocks_view::answer_frames(
             text,
             look,
             &key,
@@ -532,11 +533,19 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 .child(col().pt(12.0).child(write(count, &part, Some(&small))))
         }));
     // What it names is got when it is on screen, as a page's pictures are.
-    if streaming || !words.contains("![") {
+    if !words.contains("![") {
         return answer;
     }
     let (again, of) = (id.to_owned(), beside.map(str::to_owned));
     let (item, shown_beside) = (id.to_owned(), of.clone());
+    // Its players are there as they are said, so where they play from is asked at once.
+    if streaming {
+        return answer.on_layout(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.want_players_of(shown_beside.as_deref(), &item);
+            }
+        });
+    }
     let answer = answer
         .on_mount(move |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
@@ -548,8 +557,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 main.want_answer_media_of(shown_beside.as_deref(), &item);
             }
         });
-    let played = media::played(look, id, words, main.seen(), beside);
-    answer.children(played)
+    answer.children(media::unavailable(look, words, main.seen(), beside))
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the
@@ -651,6 +659,10 @@ fn sign_icon(sign: Sign) -> &'static Icon {
         Sign::One(Did::Search) => &icons::SEARCH,
         Sign::One(Did::Web) => &icons::GLOBE,
         Sign::One(Did::Other) => &icons::TOOL,
+        Sign::One(Did::Own(OwnSign::Own)) => &icons::OWN_TOOL,
+        Sign::One(Did::Own(OwnSign::Browser)) => &icons::APP_WINDOW,
+        Sign::One(Did::Own(OwnSign::Device)) => &icons::PHONE,
+        Sign::One(Did::Own(OwnSign::PullRequest)) => &icons::PULL_REQUEST,
         Sign::Mixed => &icons::HAMMER,
     }
 }

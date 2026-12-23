@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::Call;
 use crate::lenient;
 use crate::reactions::Reaction;
+use crate::refusals;
 use crate::rpc::Refusal;
 use crate::saved_views::ViewFilter;
 use crate::store::Store;
@@ -857,21 +858,12 @@ pub fn provider_name(tracker: &str) -> &str {
 #[must_use]
 pub fn said(refusal: &Refusal) -> String {
     let error: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
-    match refusal.tag.as_str() {
-        "IssueUnavailableError" => match error["reason"].as_str() {
-            Some("tool-missing") => {
-                "The tool this tracker is read through is not installed or set up."
-            }
-            Some("unauthenticated") => "This tracker has no working credentials.",
-            _ => "Issues cannot be browsed for this project yet.",
+    let field = |name: &str| error[name].as_str();
+    match (field("operation"), field("detail")) {
+        (Some(operation), Some(detail)) if refusal.tag == "IssueOperationError" => {
+            format!("Issue operation {operation} failed: {detail}")
         }
-        .to_owned(),
-        "IssueOperationError" => format!(
-            "Issue operation {} failed: {}",
-            error["operation"].as_str().unwrap_or_default(),
-            error["detail"].as_str().unwrap_or_default()
-        ),
-        _ => refusal.text.clone(),
+        _ => refusals::said(refusal),
     }
 }
 

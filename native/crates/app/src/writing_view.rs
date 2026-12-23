@@ -1,9 +1,15 @@
 //! Beside the message field: the language of the code block the caret is in, with its list to
 //! choose from, and the pastes the field takes.
 
-use rune::{ClipboardContent, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use std::borrow::Cow;
+
+use rune::{
+    ClipboardContent, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
+};
 use rune_kit::TextInput;
-use talia_native_client::writing::language_label;
+use talia_native_client::pasted_links::{PictureRole, in_code, picture_role, restore_links};
+use talia_native_client::send::Picture;
+use talia_native_client::writing::{self, language_label};
 
 use crate::app::writing::Language;
 use crate::app::{App, Main};
@@ -162,7 +168,7 @@ fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// A paste into the field. True when it was taken here; pictures and files are not text.
+/// A paste into the field. True when it was taken here.
 pub fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
     // Also one picked from the menu, which no key stands for: `mod+z` is the field's again.
     app.release_undo_keys();
@@ -170,11 +176,54 @@ pub fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
-    let taken = main.paste_text(content.text(), true);
+    let thread = main.thread_id().map(str::to_owned);
+    if thread.is_some_and(|thread| picture_of(main, content, &thread)) {
+        return true;
+    }
+    // An answer to a question is only text.
+    let linked = match main.question() {
+        Some(_) => None,
+        None => with_links(content, &main.draft),
+    };
+    let taken = match linked {
+        Some(text) => {
+            main.paste_linked(&text);
+            true
+        }
+        None => main.paste_text(content.text(), true),
+    };
     if taken {
         main.typed(now);
     }
     taken
+}
+
+/// Attaches the picture that was copied with the words, or that they only name, to the message of
+/// `thread`. True when the words are not to be pasted.
+pub(crate) fn picture_of(main: &mut Main, content: &ClipboardContent, thread: &str) -> bool {
+    let Some(image) = content.image() else {
+        return false;
+    };
+    let role = picture_role(content.text(), content.html());
+    if role == PictureRole::Left {
+        return false;
+    }
+    let Some(picture) = Picture::new("pasted.png", image.png().to_vec()) else {
+        return false;
+    };
+    main.attach_to(thread, picture);
+    role == PictureRole::Instead
+}
+
+/// The clipboard's text with the addresses of its links written in, as the web app pastes it into
+/// words. None when there are none to write, or the caret stands in code.
+pub(crate) fn with_links(content: &ClipboardContent, field: &TextEdit) -> Option<String> {
+    let html = content.html()?;
+    let plain = writing::plain(content.text());
+    let Cow::Owned(linked) = restore_links(&plain, html) else {
+        return None;
+    };
+    (!in_code(&field.text, field.range().0)).then_some(linked)
 }
 
 /// The keys of the message field that are about its text: Escape closes the list of languages, and

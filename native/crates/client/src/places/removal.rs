@@ -119,6 +119,8 @@ mod tests {
             Arc::new(row)
         });
         ShellView {
+            lists: 1,
+            settled: Arc::default(),
             projects: vec![Arc::new(Project {
                 id: "p".into(),
                 title: "Lantern".into(),

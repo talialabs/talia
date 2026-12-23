@@ -582,6 +582,10 @@ impl Here {
         self.status = None;
     }
 
+    pub(crate) fn environment_id(&self) -> Option<&str> {
+        self.environment_id.as_deref()
+    }
+
     /// Whether it is looked after.
     #[must_use]
     pub fn looked_after(&self) -> bool {

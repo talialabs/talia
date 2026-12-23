@@ -6,12 +6,14 @@ use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_talk::{self, Item, Remark, Thread};
 use talia_native_client::reactions::Reaction;
 
+use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, pulled, quiet, waiting};
-use crate::icons;
+use crate::git_actions::pull::{card, heading, quiet, waiting};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::opened::opened_in_pane;
+use crate::{comment_help_view, icons};
 
 /// The key of the composer's field.
 pub const DRAFT: &str = "pull-draft";
@@ -87,9 +89,9 @@ fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> 
                     save(app);
                 }
             }
-        })
-        .build(&look.kit)
-        .key(REWRITE);
+        });
+    let input = comment_help_view::field(look, main, Field::Rewrite, REWRITE, input);
+    let input = opened_in_pane(input, REWRITE);
     let words = if busy {
         "Saving..."
     } else if main.pull_rewrite_changed().is_some() {
@@ -152,9 +154,8 @@ fn gone(look: &Look, main: &Main) -> Option<El> {
         .width(None)
         .auto_grow(2, 12)
         .return_inserts_newline(true)
-        .on_edit(gone_field)
-        .build(&look.kit)
-        .key("pull-comment-gone-field");
+        .on_edit(gone_field);
+    let input = comment_help_view::field(look, main, Field::Gone, "pull-comment-gone-field", input);
     let discard = Button::new("Discard")
         .variant(ButtonVariant::Ghost)
         .on_press(move |app: &mut App| act(app, |main| main.cancel_pull_rewrite(&page, &id)))
@@ -237,7 +238,7 @@ fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) ->
             Some((_, field)) => Some(rewriting(look, main, one, field)),
             None => (!one.body.trim().is_empty()).then(|| {
                 let key = format!("comment-body:{key}");
-                pulled(look, key, &one.body, &detail.provider)
+                crate::pull_media_view::pulled(look, main, detail, key, &one.body)
             }),
         })
         .children(reactions(look, main, &one.id, &one.reactions, can))
@@ -359,9 +360,9 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
             .return_inserts_newline(true)
             .disabled(busy)
             .on_edit(reply_field)
-            .on_submit(reply(page.clone(), id.clone()))
-            .build(&look.kit)
-            .key(REPLY);
+            .on_submit(reply(page.clone(), id.clone()));
+        let field = comment_help_view::field(look, main, Field::Reply, REPLY, field);
+        let field = opened_in_pane(field, REPLY);
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
             .variant(ButtonVariant::Contrast)
             .disabled(busy || main.pull_reply().text.trim().is_empty())
@@ -501,9 +502,8 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         .on_submit({
             let send = send_with();
             move |app: &mut App, _: &mut Tx| send(app)
-        })
-        .build(&look.kit)
-        .key(DRAFT);
+        });
+    let field = comment_help_view::field(look, main, Field::Draft, DRAFT, field);
     let advisory = (mode == Some("approve")
         && detail.viewer_permissions.approval_advisory == Some(true))
     .then(|| {

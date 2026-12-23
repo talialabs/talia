@@ -5,7 +5,10 @@ use std::ops::Range;
 
 use serde::Deserialize;
 
+use crate::commits::pulls::Detail;
+use crate::review::{self, Change, Hunk, Record, Section, Spot};
 use crate::time::Millis;
+use crate::{pull_ask, pullwork};
 
 pub const READ: &str = "pullRequests.reviewGuide";
 pub const WRITE: &str = "pullRequests.generateReviewGuide";
@@ -274,6 +277,86 @@ pub fn markers(stop: &Stop, excerpt: &Excerpt, row: &Row) -> Vec<String> {
         .collect()
 }
 
+/// A run of an excerpt's lines within one hunk of the file, and what its own header says of it
+/// (`rowsToPatch`). A side with no lines names the line before the hunk, as git does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Piece {
+    pub hunk: usize,
+    /// Within the lines of that hunk.
+    pub lines: Range<usize>,
+    pub old_start: u32,
+    pub old_count: u32,
+    pub new_start: u32,
+    pub new_count: u32,
+}
+
+/// The pieces of a file's `hunks` that hold the lines `shown`, counted through all of them.
+#[must_use]
+pub fn pieces(hunks: &[Hunk], shown: &Range<usize>) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    let mut before = 0;
+    for (hunk, one) in hunks.iter().enumerate() {
+        let from = shown.start.saturating_sub(before).min(one.lines.len());
+        let to = shown.end.saturating_sub(before).min(one.lines.len());
+        before += one.lines.len();
+        if from >= to {
+            continue;
+        }
+        let count = |lines: &[(Change, String)], without: Change| {
+            let has = lines.iter().filter(|(change, _)| *change != without);
+            u32::try_from(has.count()).unwrap_or(u32::MAX)
+        };
+        // Where the first shown line stands on each side.
+        let old_at = one.old_start + u32::from(one.old_count == 0);
+        let old_at = old_at + count(&one.lines[..from], Change::Added);
+        let new_at = one.new_start + u32::from(one.new_count == 0);
+        let new_at = new_at + count(&one.lines[..from], Change::Removed);
+        let old_count = count(&one.lines[from..to], Change::Added);
+        let new_count = count(&one.lines[from..to], Change::Removed);
+        let named = |at: u32, count: u32| if count == 0 { at.saturating_sub(1) } else { at };
+        pieces.push(Piece {
+            hunk,
+            lines: from..to,
+            old_start: named(old_at, old_count),
+            old_count,
+            new_start: named(new_at, new_count),
+            new_count,
+        });
+    }
+    pieces
+}
+
+/// A question about lines of an excerpt: the words, the pull request's chip and one that quotes
+/// the lines (`GuideCommentDraft`'s `askAgent` and `buildAddSelectionToAgentHandoff`). `from` and
+/// `to` are the ends as they were chosen.
+#[must_use]
+pub fn lines_asked(
+    detail: &Detail,
+    number: u64,
+    path: &str,
+    excerpt: &review::Excerpt,
+    (from, to): (Spot, Spot),
+    asked: &str,
+) -> (String, [Record; 2]) {
+    let end = |spot| match spot {
+        Spot::Old(line) => format!("deletions:{line}"),
+        Spot::New(line) => format!("additions:{line}"),
+    };
+    let section = Section {
+        id: format!("pull-request-guide:{path}"),
+        title: format!("Review guide ({})", pullwork::field(&detail.url)),
+    };
+    let mut record = Record::new("", &section, path, excerpt, "");
+    record.context_id = pullwork::scoped_id(&format!(
+        "pull-request-selection:{}:pull-request-guide:{path}:{}:{}",
+        detail.url,
+        end(from),
+        end(to)
+    ));
+    let about = pull_ask::reference(detail, number);
+    (pullwork::bounded(asked), [about, record])
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -341,6 +424,90 @@ mod tests {
                 "{}",
                 record.label
             );
+        }
+    }
+
+    #[test]
+    fn an_excerpt_is_cut_and_asked_about_as_the_web_app_does() {
+        let expected: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/pull_guide.json"))
+                .expect("the recorded answers");
+        let number =
+            |value: &Value| u32::try_from(value.as_u64().unwrap_or_default()).expect("small");
+        let hunks: Vec<Hunk> = { expected["hunks"].as_array().expect("hunks").iter() }
+            .map(|one| Hunk {
+                old_start: number(&one["oldStart"]),
+                old_count: number(&one["oldCount"]),
+                new_start: number(&one["newStart"]),
+                new_count: number(&one["newCount"]),
+                lines: { one["lines"].as_array().expect("lines").iter() }
+                    .map(|kind| match kind.as_str() {
+                        Some("addition") => (Change::Added, "x".to_owned()),
+                        Some("deletion") => (Change::Removed, "x".to_owned()),
+                        _ => (Change::Context, "x".to_owned()),
+                    })
+                    .collect(),
+            })
+            .collect();
+        for one in expected["excerpts"].as_array().expect("cases") {
+            let start = usize::try_from(number(&one["shown"][0])).expect("small");
+            let count = usize::try_from(number(&one["shown"][1])).expect("small");
+            let headers: Vec<String> = pieces(&hunks, &(start..start + count))
+                .iter()
+                .map(|at| {
+                    format!(
+                        "@@ -{},{} +{},{} @@",
+                        at.old_start, at.old_count, at.new_start, at.new_count
+                    )
+                })
+                .collect();
+            assert_eq!(json!(headers), one["headers"], "{one}");
+        }
+        let pull = &expected["pull"];
+        let detail: Detail = serde_json::from_value(pull.clone()).expect("a pull request");
+        for one in expected["selections"].as_array().expect("cases") {
+            let range = &one["range"];
+            let spot = |side: &str, line: &str| {
+                if range[side] == "deletions" {
+                    Spot::Old(number(&range[line]))
+                } else {
+                    Spot::New(number(&range[line]))
+                }
+            };
+            let excerpt = review::Excerpt {
+                start_index: 1,
+                end_index: 2,
+                range_label: "+12".to_owned(),
+                diff: "@@ -0,0 +12,1 @@\n+x".to_owned(),
+                end: Spot::New(12),
+            };
+            let (prompt, [about, record]) = lines_asked(
+                &detail,
+                52,
+                one["path"].as_str().expect("a path"),
+                &excerpt,
+                (spot("side", "start"), spot("endSide", "end")),
+                one["request"].as_str().expect("words"),
+            );
+            let web = &one["handoff"];
+            assert_eq!(json!(prompt), web["prompt"]);
+            assert_eq!(json!(about.text), web["reviewComments"][0]["text"]);
+            let said = &web["reviewComments"][1];
+            let ours = serde_json::to_value(&record).expect("a record");
+            for key in [
+                "sectionId",
+                "sectionTitle",
+                "filePath",
+                "startIndex",
+                "endIndex",
+                "rangeLabel",
+                "text",
+                "diff",
+            ] {
+                assert_eq!(ours[key], said[key], "{key}");
+            }
+            let id = said["id"].as_str().expect("an id");
+            assert_eq!(record.context_id, crate::pullwork::scoped_id(id));
         }
     }
 

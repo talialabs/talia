@@ -53,7 +53,8 @@ pub struct Banner {
 }
 
 impl App {
-    /// The app closes: what each server's copy waits to write goes to the disk now.
+    /// The app closes: what each server's copy waits to write goes to the disk now, and what was
+    /// last asked of each server leaves.
     pub(crate) fn keep_before_quit(&mut self) {
         let mut mains: Vec<&mut Main> = self.machines.every_parked().collect();
         if let Screen::Main(main) = &mut self.screen {
@@ -68,7 +69,8 @@ impl App {
         let end = Instant::now() + LAST_WRITE;
         for written in written {
             // A copy that is not written in time is one start older.
-            let _ = written.recv_timeout(end.saturating_duration_since(Instant::now()));
+            let left = || end.saturating_duration_since(Instant::now());
+            while written.recv_timeout(left()).is_ok() {}
         }
     }
 }

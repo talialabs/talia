@@ -8,7 +8,9 @@ use serde_json::Value;
 
 /// The rows of a list. One that cannot be read is left out alone: a shape this client does not
 /// know must not cost the rows around it, the list or the conversation. Null reads as none.
-fn rows<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Vec<T>, D::Error> {
+pub(crate) fn rows<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    from: D,
+) -> Result<Vec<T>, D::Error> {
     let rows: Vec<Value> = or_default(from)?;
     let read = rows.into_iter().filter_map(|row| T::deserialize(row).ok());
     Ok(read.collect())
@@ -641,6 +643,8 @@ pub struct Run {
     pub provider_thread_id: Option<String>,
     pub status: String,
     pub active_attempt_id: Option<String>,
+    /// The node of the turn itself, above those of its subagents.
+    pub root_node_id: Option<String>,
     pub user_message_id: Option<String>,
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
@@ -680,9 +684,12 @@ pub struct TurnItem {
     pub kind: String,
     pub run_id: Option<String>,
     pub node_id: Option<String>,
+    pub parent_item_id: Option<String>,
     pub ordinal: i64,
     pub status: String,
     pub title: Option<String>,
+    /// Whose tool a call was.
+    pub tool_source: Value,
     /// `declined` for a call the user refused.
     pub tool_non_execution_kind: Option<String>,
     pub started_at: Option<String>,

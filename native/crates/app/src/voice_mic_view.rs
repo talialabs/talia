@@ -10,6 +10,7 @@ use crate::app::dictation::{TEST_SECONDS, TestPhase};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::preferences_view::around;
 use crate::tools_view::managed;
 
 /// A square button with a drawing; unlit and not to be pressed when `press` is none.
@@ -428,7 +429,12 @@ pub fn section(look: &Look, main: &Main) -> El {
     col()
         .key("voice-microphones")
         .gap(12.0)
-        .child(head("Microphone", about, refresh)(look))
+        .child(around(
+            look,
+            main,
+            "voice-microphone",
+            head("Microphone", about, refresh)(look),
+        ))
         .children(said.map(|said| {
             row()
                 .key("microphone-looked")
@@ -437,5 +443,5 @@ pub fn section(look: &Look, main: &Main) -> El {
                 .child(text(said).font(TINY).color(look.muted).wrap())
         }))
         .child(order_list(look, main))
-        .child(test(look, main))
+        .child(around(look, main, "microphone-test", test(look, main)))
 }

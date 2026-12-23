@@ -321,6 +321,37 @@ fn a_thread_from_a_limited_link_is_taken_over_once() {
 }
 
 #[test]
+fn the_menu_of_a_row_is_in_the_web_apps_order_with_delete_in_red() {
+    let mut runtime = scene("handoff");
+    press(&mut runtime, "handoff-cancel");
+    let thread = open_thread(&runtime);
+    right_click(&mut runtime, &thread);
+    let shown = runtime.elements();
+    let entries = shown.iter().filter(|one| one.role == "menuitem");
+    let entries: Vec<&str> = entries
+        .filter_map(|one| one.accessible_name.as_deref())
+        .collect();
+    let place = |words: &str| {
+        let found = entries.iter().position(|one| *one == words);
+        found.unwrap_or_else(|| panic!("no {words} in {entries:?}"))
+    };
+    let order = [
+        "Rename…",
+        "Continue on another machine…",
+        "Copy other",
+        "Archive",
+        "Delete…",
+    ];
+    let places: Vec<usize> = order.into_iter().map(place).collect();
+    assert!(places.is_sorted(), "{entries:?}");
+    let ink = |words: &str| {
+        let text = shown.iter().find(|one| one.text.as_deref() == Some(words));
+        text.unwrap_or_else(|| panic!("no text {words}")).text_color
+    };
+    assert_ne!(ink("Delete…"), ink("Archive"));
+}
+
+#[test]
 fn the_menu_of_a_row_opens_the_question() {
     let mut runtime = scene("handoff");
     press(&mut runtime, "handoff-cancel");

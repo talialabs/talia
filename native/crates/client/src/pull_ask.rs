@@ -7,10 +7,12 @@ use crate::pull_guide::Stop;
 use crate::pull_talk::{Remark, Talk, Thread};
 use crate::pull_timeline::visible_body;
 use crate::pullwork::{self, Subject};
-use crate::review::{self, Record};
+use crate::review::{self, Excerpt, Record, Section};
 
 /// The most a review's words and its line comments take in a chip, in UTF-16 units.
 const REVIEW_MAX: usize = 16_000;
+/// The most a request, and a field of a chip, take, in UTF-16 units.
+const REQUEST_MAX: usize = 1_000;
 
 const ANSWER: &str = "Answer the question asked in this message. Do not change any code, and do \
 not check anything out unless asked to.";
@@ -135,6 +137,39 @@ pub fn reference(detail: &Detail, number: u64) -> Record {
     if let Some(pull) = record.pull_request.as_mut() {
         pull["state"] = detail.state.clone().into();
     }
+    record
+}
+
+/// `bounded`: what was asked, as far as it goes into the message.
+#[must_use]
+pub fn request(words: &str) -> String {
+    let words = words.trim();
+    if words.encode_utf16().count() <= REQUEST_MAX {
+        return words.to_owned();
+    }
+    let mut taken = 0;
+    let end = { words.char_indices() }
+        .find(|(_, letter)| {
+            taken += letter.len_utf16();
+            taken > REQUEST_MAX - 3
+        })
+        .map_or(words.len(), |(at, _)| at);
+    format!("{}...", words[..end].trim_end())
+}
+
+/// "Add to agent" on lines of the diff: their chip, which has no words of its own
+/// (`buildAddSelectionToAgentHandoff`).
+#[must_use]
+pub fn selection(detail: &Detail, number: u64, path: &str, excerpt: &Excerpt) -> Record {
+    let section = Section {
+        id: format!("pull-request:{number}"),
+        title: format!("PR #{number} review ({})", request(&detail.url)),
+    };
+    let mut record = Record::new("selection", &section, path, excerpt, "");
+    record.context_id = pullwork::scoped_id(&format!(
+        "pull-request-selection:{}:{path}:{}:{}",
+        detail.url, excerpt.start_index, excerpt.end_index
+    ));
     record
 }
 
@@ -414,6 +449,19 @@ mod tests {
                 let record = said.and_then(|said| comment(&detail, 44, said, &talk));
                 same(record, &case["record"], &case["name"]);
             }
+            let lines = &one["selection"];
+            let excerpt = Excerpt {
+                start_index: 0,
+                end_index: 1,
+                range_label: "+1 to +2".to_owned(),
+                diff: "@@ -0,0 +1,2 @@\n+a\n+b".to_owned(),
+                end: crate::review::Spot::New(2),
+            };
+            let asked = lines["asked"].as_str().expect("a request");
+            assert_eq!(request(asked), lines["prompt"].as_str().expect("a prompt"));
+            let record = selection(&detail, 44, "src/lamp.rs", &excerpt);
+            assert_eq!(record.section_title, lines["sectionTitle"]);
+            assert_eq!(record.text, "");
             for case in one["conversations"].as_array().expect("cases") {
                 let talk = pull_talk::read(&json!({"reviewThreads": [case["thread"]]}));
                 let Some(Item::Thread(thread)) = talk.items.first() else {

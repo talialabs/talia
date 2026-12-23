@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::providers::Reference;
+use crate::refusals;
 use crate::settings::UPDATE;
 use crate::trackers_rules::{self, Found};
 use crate::{Call, Refusal};
@@ -249,10 +250,11 @@ pub struct Tool {
     pub provider: bool,
     pub version: Option<String>,
     pub chip: (&'static str, State),
+    /// Who the tool is signed in as. Not in the summary: a screen hides it until asked.
+    pub account: Option<String>,
+    /// The rest of what is said of it; empty when there is nothing besides the account.
     pub summary: String,
     pub logins: Vec<Found>,
-    /// Who the tool says is signed in.
-    pub account: Option<String>,
     /// The server can sign in here with its own app.
     pub app_sign_in: bool,
 }
@@ -295,6 +297,8 @@ impl Tool {
             })
             .collect();
         let detail = option(&auth["detail"]);
+        let account = option(&auth["account"])
+            .filter(|_| !coming && available && provider && status == "authenticated");
         let summary = if coming {
             format!("Support for {label} is coming soon.")
         } else if !available {
@@ -302,13 +306,10 @@ impl Tool {
         } else if !provider {
             "Available".to_owned()
         } else if status == "authenticated" {
-            let signed = option(&auth["account"]).map_or_else(
-                || "Signed in".to_owned(),
-                |account| format!("Signed in as {account}"),
-            );
-            match detail {
-                Some(detail) => format!("{signed} · {detail}"),
-                None => signed,
+            match (&account, detail) {
+                (Some(_), detail) => detail.unwrap_or_default(),
+                (None, Some(detail)) => format!("Signed in · {detail}"),
+                (None, None) => "Signed in".to_owned(),
             }
         } else if status == "unauthenticated" {
             match executable {
@@ -335,9 +336,9 @@ impl Tool {
             label,
             provider,
             chip,
+            account,
             summary,
             logins,
-            account: option(&auth["account"]),
             app_sign_in: item["appSignIn"] == true,
         }
     }
@@ -532,12 +533,7 @@ pub fn disconnect(tracker: &str, id: Option<&str>) -> Call {
 /// A refused call in the server's words. `secret` is taken out of them, should they repeat it.
 #[must_use]
 pub fn why(refusal: &Refusal, secret: &str) -> String {
-    let error: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
-    let said = match error["detail"].as_str() {
-        Some(detail) => detail.to_owned(),
-        None if error["_tag"] == "ServerSettingsError" => settings_error(&error),
-        None => refusal.text.clone(),
-    };
+    let said = refusals::said(refusal);
     let said = match said.trim() {
         "" => "The request failed.".to_owned(),
         said => said.to_owned(),
@@ -552,20 +548,36 @@ pub fn why(refusal: &Refusal, secret: &str) -> String {
 }
 
 /// Upstream's sentence for a `ServerSettingsError`, which carries none of its own.
-fn settings_error(error: &Value) -> String {
+pub(crate) fn settings_error(error: &Value) -> String {
     let text = |name: &str| error[name].as_str();
     let operation = text("operation").unwrap_or("change");
-    let manager = text("managedBy").unwrap_or("your organization");
+    let manager = text("managedBy");
     match operation {
         "write-managed-setting" => {
             let setting = text("managedSetting").unwrap_or("This setting");
-            format!("{setting} is managed by {manager} and cannot be changed.")
+            let manager = manager.unwrap_or("your organization");
+            return format!("{setting} is managed by {manager} and cannot be changed.");
         }
-        _ => match text("settingsPath") {
-            Some(path) => format!("Server settings {operation} failed at {path}."),
-            None => format!("Server settings {operation} failed."),
-        },
+        "use-disallowed-provider" => {
+            let whose = manager.map_or_else(
+                || "Your organization".to_owned(),
+                |name| format!("{name}'s"),
+            );
+            let provider = { text("providerLabel") }.or_else(|| text("providerInstanceId"));
+            let provider = provider.unwrap_or("this");
+            return format!("{whose} policy does not allow the {provider} provider.");
+        }
+        _ => {}
     }
+    let part = |before: &str, name: &str| {
+        text(name).map_or_else(String::new, |value| format!(" {before} {value}"))
+    };
+    format!(
+        "Server settings {operation} failed{}{}{}.",
+        part("for provider", "providerInstanceId"),
+        part("and environment variable", "environmentVariable"),
+        part("at", "settingsPath")
+    )
 }
 
 #[cfg(test)]
@@ -678,7 +690,8 @@ mod tests {
         .unwrap();
         assert!(tools(&json!({})).is_none());
         assert_eq!(found[0].chip.0, "Coming soon");
-        assert_eq!(found[1].summary, "Signed in as octo");
+        assert_eq!(found[1].account.as_deref(), Some("octo"));
+        assert_eq!(found[1].summary, "");
         assert_eq!(found[1].logins[0].account, "octo");
         assert_eq!(found[2].chip, ("Not installed", State::Off));
         assert_eq!(

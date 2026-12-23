@@ -1,10 +1,14 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
+use rune::text::FontSmoothing;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::App;
-use talia_native_client::appearance::{CONTRAST, Face, Width, chat_width, contrast, size};
+use talia_native_client::appearance::{
+    CONTRAST, Face, Width, black_chrome, chat_width, contrast, size,
+};
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
+use talia_native_client::themes::open_vsx::Extension;
 use talia_native_client::themes::{self, Mode, color};
 
 use crate::threads::wait_out_a_double_click;
@@ -441,4 +445,169 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
         sent,
         [json!({"patch": {"enableProviderUpdateChecks": true}})]
     );
+}
+
+#[test]
+fn black_chrome_is_the_light_appearance_with_a_dark_window() {
+    let (_home, mut runtime) = alone();
+    runtime.state.set_appearance(Appearance::Light);
+    settle(&mut runtime);
+    let light = runtime.state.look(false).window;
+    let panel = runtime.state.look(false).panel;
+    assert!(!runtime.state.black_chrome());
+
+    click(&mut runtime, "light-options");
+    let said = format!("{:?}", runtime.elements());
+    assert!(said.contains("Light chrome"), "{said}");
+    click(&mut runtime, "black-chrome");
+    assert!(runtime.state.black_chrome());
+    assert_eq!(runtime.state.appearance(), Appearance::Light);
+    let chrome = runtime.state.look(runtime.state.chrome_dark(false));
+    assert!(chrome.window.luminance() < light.luminance() / 4.0);
+    assert_eq!(runtime.state.look(false).panel, panel);
+    assert!(black_chrome(main_of(&runtime).device()));
+
+    // It is one of the lines that "Restore device defaults" names and takes back.
+    click(&mut runtime, "restore-defaults");
+    let said = format!("{:?}", runtime.elements());
+    let listed = said
+        .split("This will reset: ")
+        .nth(1)
+        .expect("the question");
+    let listed = listed.split('.').next().expect("its list");
+    assert!(listed.contains("Black chrome"), "{listed}");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("restore-cancel");
+    settle(&mut runtime);
+
+    // Every other choice takes it back.
+    click(&mut runtime, "theme-dark");
+    assert!(!runtime.state.black_chrome());
+    assert!(!black_chrome(main_of(&runtime).device()));
+}
+
+#[test]
+fn black_chrome_is_in_the_cycle_between_light_and_dark() {
+    let (_home, mut runtime) = alone();
+    runtime.state.set_appearance(Appearance::Light);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(
+            &json!({"keybindings": [{"command": "appearance.cycle", "shortcut": {
+            "key": "f9", "metaKey": false, "ctrlKey": false, "shiftKey": false,
+            "altKey": false, "modKey": false}}]}),
+        );
+    });
+    settle(&mut runtime);
+    let next = |runtime: &mut Runtime<App>| {
+        runtime.key(KeyEvent::from(Key::Function(9)));
+        settle(runtime);
+        (runtime.state.appearance(), runtime.state.black_chrome())
+    };
+    assert_eq!(next(&mut runtime), (Appearance::Light, true));
+    assert_eq!(next(&mut runtime), (Appearance::Dark, false));
+    assert_eq!(next(&mut runtime), (Appearance::System, false));
+    assert_eq!(next(&mut runtime), (Appearance::Light, false));
+}
+
+#[test]
+fn font_smoothing_is_a_switch_on_a_mac_only() {
+    let (_home, mut runtime) = alone();
+    click(&mut runtime, "typography-advanced");
+    if !cfg!(target_os = "macos") {
+        assert!(runtime.find("set-font-smoothing").is_none());
+        return;
+    }
+    assert_eq!(runtime.font_smoothing(), FontSmoothing::Off);
+    click(&mut runtime, "set-font-smoothing");
+    assert_eq!(runtime.font_smoothing(), FontSmoothing::On);
+    click(&mut runtime, "reset-font-smoothing");
+    assert_eq!(runtime.font_smoothing(), FontSmoothing::Off);
+}
+
+#[test]
+fn a_circle_of_a_theme_chooses_it_for_one_appearance() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-half-grove-dark");
+    assert_eq!(worn(&runtime, Mode::Dark), "grove");
+    assert_eq!(worn(&runtime, Mode::Light), "");
+    click(&mut runtime, "theme-half-ocean-light");
+    assert_eq!(worn(&runtime, Mode::Dark), "grove");
+    assert_eq!(worn(&runtime, Mode::Light), "ocean");
+    click(&mut runtime, "theme-half-t3-code-dark");
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+    assert_eq!(worn(&runtime, Mode::Light), "ocean");
+}
+
+#[test]
+fn the_own_looks_card_turns_to_the_classic_colours_and_back() {
+    let mut runtime = scene("appearance");
+    // Not a card of its own.
+    assert!(runtime.find("theme-card-t3-code-classic").is_none());
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "t3-code-classic");
+    assert_eq!(worn(&runtime, Mode::Dark), "t3-code-classic");
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "");
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+
+    // Another theme's appearance stays as it is.
+    click(&mut runtime, "theme-half-grove-light");
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "grove");
+    assert_eq!(worn(&runtime, Mode::Dark), "t3-code-classic");
+
+    // With neither worn, it only shows the other colours.
+    click(&mut runtime, "theme-card-ocean");
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "ocean");
+    assert_eq!(worn(&runtime, Mode::Dark), "ocean");
+}
+
+#[test]
+fn a_pasted_theme_shows_its_colours_before_it_is_added() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-bring");
+    write(&mut runtime, "theme-pasted", "not a theme");
+    assert!(runtime.find("theme-staged").is_none());
+    let file = r##"{"version":1,"name":"Sea","appearance":"dark","colors":{"canvas":"#001020"}}"##;
+    write(&mut runtime, "theme-pasted", file);
+    assert!(runtime.find("theme-staged").is_some());
+    assert!(themes::installed(main_of(&runtime).device()).is_empty());
+}
+
+#[test]
+fn themes_are_searched_for_from_the_dialog_that_adds_one() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-bring");
+    click(&mut runtime, "theme-search-open");
+    assert!(runtime.find("theme-query").is_some());
+    assert!(runtime.find("theme-popular-Nord").is_some());
+    assert!(runtime.find("theme-pasted").is_none());
+    assert!(runtime.find("theme-sorts").is_none());
+    click(&mut runtime, "theme-search-back");
+    assert!(runtime.find("theme-pasted").is_some());
+}
+
+#[test]
+fn an_installed_extension_is_replaced_only_after_a_question() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "appearance", SIZE, || scenes::NOW);
+    let held = r##"{"version":1,"name":"Harbour","appearance":"dark","colors":{"canvas":"#001020"},
+        "collection":{"id":"open-vsx:keeper.harbour-night","label":"Harbour Night"}}"##;
+    click(&mut runtime, "theme-bring");
+    write(&mut runtime, "theme-pasted", held);
+    click(&mut runtime, "theme-add");
+    click(&mut runtime, "theme-bring");
+    let found = vec![Extension::made_up("keeper", "Harbour Night", "", 12.0)];
+    runtime.state.open_theme_search();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_theme_results("harbour", found);
+    settle(&mut runtime);
+    click(&mut runtime, "theme-install-keeper.harbour-night");
+    assert!(runtime.find("theme-update-question").is_some());
+    click(&mut runtime, "theme-update-no");
+    assert!(runtime.find("theme-update-question").is_none());
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
 }

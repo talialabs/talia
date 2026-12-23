@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::client::NOT_REACHED;
 use crate::limits::driver_name;
+use crate::refusals;
 use crate::rpc::{INTERRUPTED, Refusal};
 
 /// The version this app is built against, as the web app's `APP_VERSION`: a server that says an
@@ -482,20 +483,7 @@ pub const MAY_STILL_RUN: &str = "Connection lost; the update may still be runnin
 /// What a refusal says, as the message of upstream's error class.
 #[must_use]
 pub fn words(refusal: &Refusal) -> String {
-    let value: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
-    let reason = value["reason"].as_str();
-    match (refusal.tag.as_str(), reason) {
-        ("ProviderSetupError", _) => {
-            let detail = value["detail"].as_str();
-            detail.unwrap_or("Provider setup failed.").to_owned()
-        }
-        ("ServerSelfUpdateError", Some(reason)) => format!("Server update failed: {reason}"),
-        ("ServerProviderUpdateError", Some(reason)) => {
-            let provider = value["provider"].as_str().unwrap_or_default();
-            format!("Provider update failed for {provider}: {reason}")
-        }
-        _ => refusal.text.clone(),
-    }
+    refusals::said(refusal)
 }
 
 // ---- The agents' programs ----

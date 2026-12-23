@@ -186,7 +186,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .grow(1.0)
         .min_h(0.0);
     let row = main.view.shell.thread(thread);
-    if main.view.shell.loaded && row.is_none() {
+    if main.view.shell.loaded && row.is_none() && !main.may_be_left_out(thread) {
         return frame.child(hint(look, words.gone));
     }
     let Some(chat) = main.side_chat(thread) else {
@@ -492,6 +492,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         // A quoted answer is a chip in the field, as in the thread's.
         .pill_icon(crate::composer::pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
+        .pill_copy_text(|link| Some(link.to_owned()))
         .on_edit(move |app: &mut App| match &mut app.screen {
             Screen::Main(main) => match main.side_field(&edited) {
                 Some(field) => field,
@@ -511,8 +512,21 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .on_input_paste(
             move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
                 app.release_undo_keys();
-                let main = app.main_mut();
-                main.is_some_and(|main| main.paste_side_keys(&secret, content.text()))
+                let Some(main) = app.main_mut() else {
+                    return false;
+                };
+                if crate::writing_view::picture_of(main, content, &secret) {
+                    return true;
+                }
+                let linked = { main.side_field(&secret) }
+                    .and_then(|field| crate::writing_view::with_links(content, field));
+                match linked {
+                    Some(text) => {
+                        main.paste_side_linked(&secret, &text);
+                        true
+                    }
+                    None => main.paste_side_keys(&secret, content.text()),
+                }
             },
         )
         .on_submit(move |app: &mut App, _: &mut Tx| {

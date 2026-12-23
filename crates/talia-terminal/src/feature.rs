@@ -13,7 +13,7 @@ use talia_kernel::{
 
 use crate::browser;
 use crate::lifecycle::{Cleanup, Settlement};
-use crate::manager::{Config, Terminals};
+use crate::manager::{Config, Terminals, Worktrees};
 use crate::port::Port;
 use crate::rpc;
 use crate::shell::Environment;
@@ -59,6 +59,7 @@ impl Needs {
         let logs = self.options.get().state_dir.join("logs").join("terminals");
         let mut config = Config::new(logs, self.environment);
         config.scopes = AgentScopes::of(&self.scopes);
+        config.worktrees = Worktrees(self.worktrees.get().cloned());
         config.server_version = crate::SERVER_VERSION.into();
         config.data_dir = Some(self.options.get().base_dir.clone());
         config.browser = self.program.and_then(|program| {

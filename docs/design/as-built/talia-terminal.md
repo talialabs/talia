@@ -29,6 +29,8 @@
 - Time limits on the shell lookup and the process table.
 - Not compared with upstream by running it: file names, shell candidates, environment (upstream does not export them), the settle script.
 
+- Before a shell starts, `WorktreeRestore::unfinished` is asked for its folder. A reason comes as the session's `error`, like a shell that did not start, since upstream's terminal errors carry no free text.
+
 ## Surprises
 
 - Archiving queues `terminal.cleanup` too, not only deleting.

@@ -394,6 +394,22 @@ mod tests {
     }
 
     #[test]
+    fn two_files_of_one_name_are_told_apart_by_their_folders() {
+        let sent = read("[signal.rs](src/signal.rs), [](old/signal.rs:3) and [](horn.rs)");
+        assert_eq!(
+            sent.markdown,
+            "[signal.rs · repo/src](src/signal.rs), [signal.rs · repo/old · L3](old/signal.rs:3) \
+             and [horn.rs](horn.rs)"
+        );
+        // A path written as code counts too.
+        let sent = read("[](src/signal.rs), not `old/signal.rs`");
+        assert_eq!(
+            sent.markdown,
+            "[signal.rs · repo/src](src/signal.rs), not `old/signal.rs`"
+        );
+    }
+
+    #[test]
     fn a_link_that_is_named_by_its_file_is_a_chip() {
         for (words, drawn) in [
             (

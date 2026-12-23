@@ -415,6 +415,7 @@ pub fn menu(
         let action = entry.action;
         let item = MenuItem::new(entry.words)
             .key(format!("{}-several-{action:?}", row_menu::KEY))
+            .danger(action == Several::Delete)
             .aria_disabled(!entry.enabled);
         if action == Several::Snooze {
             let mut times: Vec<MenuEntry> = { open.presets.iter() }

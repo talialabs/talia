@@ -311,13 +311,13 @@ impl Services {
         if found == Aside::Gone {
             return Ok(Step::Nothing);
         }
-        if let Some(reason) = occupied(&removing.aside).await {
+        if let Some(reason) = occupied(&self.processes, &removing.aside).await {
             return Ok(Step::Stay(reason));
         }
         let has_git = identity(&folder.join(".git"))?.is_some();
         // With a `.git` at both places somebody made a worktree in the folder.
         if is_in_place && !(has_git && found != Aside::Partly) {
-            return Ok(match occupied(folder).await {
+            return Ok(match occupied(&self.processes, folder).await {
                 Some(reason) => Step::Stay(reason),
                 None => Step::PutBack,
             });

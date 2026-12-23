@@ -100,6 +100,13 @@ fn redirect(method: &str, from: &Url, answer: &HttpResponse, below: &str) -> Opt
 }
 
 impl Api {
+    /// Words of a host from a successful answer, cut and without its token as
+    /// a refusal's are; `None` when they say nothing or there is no login.
+    pub(crate) async fn quoted(&self, forge: Forge, host: &str, text: &str) -> Option<String> {
+        let login = self.logins.get(forge, forge.host(host)?).await.ok()?;
+        bounded(&text.replace(login.token.expose(), "[redacted]"))
+    }
+
     /// The body of a successful answer. `path` is below the API's root and
     /// starts with `/`.
     /// # Errors

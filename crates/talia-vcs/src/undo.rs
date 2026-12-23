@@ -742,7 +742,7 @@ fn common_dir_in(said: &str, repository: &Path) -> PathBuf {
 }
 
 /// A worktree whose folder may be gone, as git writes its path.
-fn as_git_writes(worktree: &Path) -> PathBuf {
+pub(crate) fn as_git_writes(worktree: &Path) -> PathBuf {
     let parent = worktree.parent().map(fs::canonicalize);
     match (parent, worktree.file_name()) {
         (Some(Ok(parent)), Some(name)) => parent.join(name),
@@ -752,7 +752,7 @@ fn as_git_writes(worktree: &Path) -> PathBuf {
 
 /// Whether git has there what it knows of the worktree at `was_at`. Git can have
 /// written its path before a folder above it became a link.
-fn is_record_of(record: &Path, was_at: &Path) -> bool {
+pub(crate) fn is_record_of(record: &Path, was_at: &Path) -> bool {
     let names = fs::read_to_string(record.join("gitdir"));
     let names = names.map(|names| resolve_path(record, names.trim_end_matches('\n')));
     names.is_ok_and(|names| {
@@ -1349,6 +1349,9 @@ impl Services {
             MissingWorktree::Leftover
         } else if restores_files && !earlier_asides(worktree, &thread.id).await.is_empty() {
             MissingWorktree::SetAside
+        } else if restores_files && self.unfinished_in(worktree).await.is_some() {
+            // Refused when it is to be made again.
+            MissingWorktree::SetAside
         } else {
             return None;
         };
@@ -1436,7 +1439,7 @@ impl Services {
     }
 
     /// The one that all worktrees of `repository` share.
-    async fn git_folder_of(&self, repository: &Path) -> Result<PathBuf, Cause> {
+    pub(crate) async fn git_folder_of(&self, repository: &Path) -> Result<PathBuf, Cause> {
         let args = ["rev-parse", ABSOLUTE, "--git-common-dir"];
         let common = Invoke::new("CheckpointRollback.commonDir", repository, args);
         let common = self.workflow.git.run(common).await.map_err(cause)?;
@@ -1516,6 +1519,14 @@ impl Services {
             return Ok(None);
         };
         let worktree = PathBuf::from(path.as_str());
+        let root = Path::new(&project.workspace_root);
+        let unfinished = match self.unfinished_in(&worktree).await {
+            None => self.unfinished_gone(root, &worktree).await,
+            found => found,
+        };
+        if let Some(why) = unfinished {
+            return Err(cause(WorktreeLocked(why)));
+        }
         self.detach_changed(Path::new(&project.workspace_root), &worktree)
             .await?;
         let mut asides = earlier_asides(&worktree, &thread.id).await;

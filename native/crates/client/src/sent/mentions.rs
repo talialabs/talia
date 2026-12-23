@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use rune_markdown::{Event, LinkType, Parser, Tag, TagEnd};
 
+use crate::code_path;
 use crate::file_link::{self, Target};
 use crate::places::{is_currency, is_script_punctuation};
 
@@ -35,6 +36,9 @@ pub(super) fn mentions(
     let mut edits: Vec<(Range<usize>, String)> = Vec::new();
     // The open link: its place, its address and the words of its name.
     let mut link: Option<(Range<usize>, String, String)> = None;
+    // Every file the words name, and the links that become chips of one.
+    let mut paths: Vec<String> = Vec::new();
+    let mut chips: Vec<(Range<usize>, Target)> = Vec::new();
     for (event, range) in Parser::new_ext(markdown, super::options()).into_offset_iter() {
         match event {
             Event::Start(Tag::Link {
@@ -48,14 +52,18 @@ pub(super) fn mentions(
                 }
             }
             Event::End(TagEnd::Link) => {
-                if let Some((range, url, name)) = link.take()
-                    && let Some(shown) = file_chip(&name, &url, cwd)
+                let Some((range, url, name)) = link.take() else {
+                    continue;
+                };
+                let Some(target) = file_link::target(&url, cwd) else {
+                    continue;
+                };
+                paths.push(from_root(cwd, &target.path));
+                if names_its_file(&name, &url, &target)
                     && let Some(end) = markdown[range.clone()].rfind("](")
                     && markdown[range.clone()].starts_with('[')
                 {
-                    let mut escaped = String::new();
-                    super::escape(&mut escaped, &shown);
-                    edits.push((range.start + 1..range.start + end, escaped));
+                    chips.push((range.start + 1..range.start + end, target));
                     found.files.push(url);
                 }
             }
@@ -64,7 +72,14 @@ pub(super) fn mentions(
                     name.push_str(&words);
                 }
             }
-            Event::Code(_) | Event::Html(_) | Event::InlineHtml(_) => closed.push(range),
+            Event::Code(code) => {
+                // A path written as code takes part in telling files of one name apart.
+                let named = code_path::link(&code, cwd, None, true)
+                    .and_then(|url| file_link::target(&url, cwd));
+                paths.extend(named.map(|target| from_root(cwd, &target.path)));
+                closed.push(range);
+            }
+            Event::Html(_) | Event::InlineHtml(_) => closed.push(range),
             Event::Start(
                 Tag::CodeBlock(_)
                 | Tag::HtmlBlock
@@ -74,6 +89,19 @@ pub(super) fn mentions(
             ) => closed.push(range),
             _ => {}
         }
+    }
+    let suffixes = file_link::parent_suffixes(&paths);
+    for (words, target) in chips {
+        let path = from_root(cwd, &target.path);
+        let name = path.rsplit('/').next().unwrap_or(&path);
+        let line = target.line.map(|line| format!("L{line}"));
+        let shown = [Some(name), suffixes.get(&path).map(String::as_str)];
+        let shown: Vec<&str> = (shown.into_iter().flatten())
+            .chain(line.as_deref())
+            .collect();
+        let mut escaped = String::new();
+        super::escape(&mut escaped, &shown.join(" · "));
+        edits.push((words, escaped));
     }
     for (at, sign) in markdown.char_indices() {
         if !is_currency(sign) || closed.iter().any(|one| one.contains(&at)) {
@@ -136,15 +164,26 @@ fn name_at<'a>(before: &str, after: &'a str) -> Option<&'a str> {
     (ends(rest) || marks.len() < rest.len() && ends(marks)).then(|| &after[..end])
 }
 
-/// What a chip for this link says, if the link names a file and its words are only that file.
-fn file_chip(words: &str, url: &str, cwd: &str) -> Option<String> {
-    let Target { path, line } = file_link::target(url, cwd)?;
+/// The path from the root, written with `/`.
+fn from_root(cwd: &str, path: &str) -> String {
+    let path = path.replace('\\', "/");
+    let rooted = path.starts_with('/') || path.starts_with('~') || path.chars().nth(1) == Some(':');
+    if rooted || cwd.is_empty() {
+        return path;
+    }
+    format!("{}/{path}", cwd.replace('\\', "/").trim_end_matches('/'))
+}
+
+/// Whether the link's words are only the file it names.
+fn names_its_file(words: &str, url: &str, target: &Target) -> bool {
+    let Target { path, line } = target;
+    let line = *line;
     let normal = |path: &str| {
         let path = path.replace('\\', "/");
         let path = path.strip_prefix("./").unwrap_or(&path);
         path.trim_end_matches('/').to_owned()
     };
-    let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+    let name = path.rsplit('/').next().unwrap_or(path);
     let said = words.trim();
     let said = match line {
         Some(line) => said.strip_suffix(&format!(":{line}")).unwrap_or(said),
@@ -161,11 +200,5 @@ fn file_chip(words: &str, url: &str, cwd: &str) -> Option<String> {
         None => &written,
     };
     let said = normal(said);
-    if !(said.is_empty() || said == name || said == path || said == written) {
-        return None;
-    }
-    Some(match line {
-        Some(line) => format!("{name} · L{line}"),
-        None => name,
-    })
+    said.is_empty() || said == name || said == *path || said == written
 }

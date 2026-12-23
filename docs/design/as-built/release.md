@@ -123,7 +123,7 @@ cannot replace itself says that there is a newer one and opens its page. `talia 
 - The version is not built into the programs: the server still names upstream's server version to
   the web app, and only VERSION says the release.
 - `publish=true` has not been run: the attestation, the release itself and the signed zip's way are
-  untried. No Developer ID certificate exists yet, so `sign-mac` has never run.
+  untried. `TEAM` names the team that signs since Dec 23; `sign-mac` has not run on a release yet.
 - `mac-dmg` has not run on a Mac: it was tried with stand-ins for `hdiutil` and `codesign`. The check lets one name of
   macOS's own pass in the image, `.fseventsd`; any other makes the first dry run fail.
 

@@ -35,6 +35,24 @@ async fn nothing_goes_until_a_rule_is_on() -> Result<()> {
     Ok(())
 }
 
+/// The `/proc` of these tests is their own, or a stranger's program on the
+/// machine would keep what they expect to go.
+#[tokio::test]
+async fn a_program_that_hides_its_folder_keeps_it() -> Result<()> {
+    let server = Server::new(weekly()).await?;
+    server.thread("old", 9, json!({})).await?;
+    // A file is no link: like one that may not be read.
+    server.sh("mkdir ../proc/7; cd ../proc/7; echo apport > comm; echo > cwd")?;
+    let outcomes = server.outcomes().await?;
+    let told = "kept: Cannot tell whether `apport` (process 7) runs in it";
+    assert_eq!(outcomes["old"], told);
+    assert!(server.is_there("old"));
+    server.sh("rm -r ../proc/7")?;
+    server.run().await?;
+    assert!(!server.is_there("old"));
+    Ok(())
+}
+
 #[tokio::test]
 async fn unused_ones_go_and_say_why() -> Result<()> {
     let server = Server::new(weekly()).await?;

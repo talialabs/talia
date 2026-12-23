@@ -11,6 +11,7 @@ use talia_native_client::forks::aside;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Val;
 use talia_native_client::send::Outgoing;
+use talia_native_client::shell::is_subagent_id;
 use talia_native_client::side;
 use talia_native_client::thread::agent::Stop;
 use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
@@ -21,7 +22,7 @@ use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
 use crate::app::pasted::Place;
-use crate::app::quotes::{links_to_chips, put, written};
+use crate::app::quotes::{put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main, PaneId, WHOLE};
 
@@ -145,7 +146,7 @@ impl Main {
                 thread: row.id.clone(),
                 title: row.title.clone(),
                 model: row.model.clone(),
-                running: row.state.is_running(),
+                running: row.is_running(),
             })
             .collect();
         lines.sort_by_key(|line| !line.running);
@@ -210,7 +211,10 @@ impl Main {
             let row = self.view.shell.thread(thread);
             current != thread
                 && parent != Some(thread)
-                && row.is_some_and(|row| row.kin.agent || row.kin.side_chat)
+                && row.map_or_else(
+                    || is_subagent_id(thread),
+                    |row| row.kin.agent || row.kin.side_chat,
+                )
         });
         let main_view = (self.device()).is("sideThreadOpenTarget", Val::Text("main"));
         if !beside {
@@ -224,12 +228,17 @@ impl Main {
         }
     }
 
+    /// The threads that stand beside others on the screen.
+    pub(in crate::app) fn shown_beside(&self) -> impl Iterator<Item = String> + '_ {
+        self.forks.side.following.keys().cloned()
+    }
+
     /// The tab of `thread` shows a subagent.
     #[must_use]
     pub fn side_is_agent(&self, thread: &str) -> bool {
         match self.view.shell.thread(thread) {
             Some(row) => row.kin.agent,
-            None => self.side_chat(thread).is_some_and(|chat| chat.agent),
+            None => is_subagent_id(thread) || self.side_chat(thread).is_some_and(|chat| chat.agent),
         }
     }
 
@@ -399,7 +408,7 @@ impl Main {
     /// Something runs in it, which "Stop" ends.
     #[must_use]
     pub fn side_running(&self, thread: &str) -> bool {
-        let listed = { self.view.shell.thread(thread) }.is_some_and(|row| row.state.is_running());
+        let listed = { self.view.shell.thread(thread) }.is_some_and(|row| row.is_running());
         listed || { self.side_chat(thread) }.is_some_and(|chat| {
             let mut rows = chat.rows.iter().rev();
             rows.any(|row| matches!(row, Row::Working { .. }))
@@ -408,9 +417,7 @@ impl Main {
 
     /// The field's text or caret changed: a pasted link becomes a chip, as in the thread's field.
     pub fn side_typed(&mut self, thread: &str) {
-        if let Some(field) = self.side_field(thread) {
-            links_to_chips(field);
-        }
+        self.chips_in_side(thread);
     }
 
     /// What was written goes: as a message, or as the answer while a question waits.

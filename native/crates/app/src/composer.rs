@@ -63,6 +63,10 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::KEY)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
+    } else if link.starts_with('$') {
+        Some(&icons::ZAP)
+    } else if link.starts_with('@') || link.starts_with('[') && !link.contains("](t3-") {
+        Some(&icons::FILE)
     } else {
         None
     }
@@ -280,7 +284,8 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     thread.is_some_and(|thread| paste(app, event, &thread))
 }
 
-/// ⌘V with a picture on the clipboard attaches it to the message of `thread`.
+/// ⌘V with a picture on the clipboard, and no text that goes before it, attaches it to the
+/// message of `thread`.
 pub(crate) fn paste(app: &mut App, event: &KeyEvent, thread: &str) -> bool {
     if !event.mods.cmd || keys::letter(event) != Some('v') {
         return false;

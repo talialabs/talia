@@ -261,7 +261,7 @@ impl Main {
     /// after it: the action and the address that were on the row that was pressed, or nothing.
     pub fn run_action(&mut self, id: &str, command: &str, opens: Option<&str>) {
         let listed = self.project_actions();
-        let Some(thread) = self.thread_row() else {
+        let Some(thread) = self.thread_row().cloned() else {
             return;
         };
         let found = find(&listed, id, command).filter(|action| action.opens() == opens);
@@ -270,10 +270,14 @@ impl Main {
             return;
         };
         let project = thread.project_id.clone();
+        let Some(terminal) = self.terminal_for_an_action() else {
+            return;
+        };
         let tag = self.places.runs + 1;
         let preview = opens.map(|url| (tag, thread.id.clone(), url.to_owned()));
         let script = Script {
             tag,
+            terminal,
             thread: thread.id.clone(),
             stop_on_settle: action.raw["stopOnSettle"] == true,
             name: action.name.clone(),

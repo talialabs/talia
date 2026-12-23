@@ -1,0 +1,4785 @@
+[
+ {
+  "error": {
+   "_tag": "AgentFeedbackRequestError",
+   "reason": "load_failed"
+  },
+  "message": "Could not load the feedback report."
+ },
+ {
+  "error": {
+   "_tag": "AgentFeedbackRequestError",
+   "reason": "not_found"
+  },
+  "message": "This feedback report no longer exists."
+ },
+ {
+  "error": {
+   "_tag": "AgentFeedbackRequestError",
+   "reason": "already_answered"
+  },
+  "message": "This feedback report was already answered."
+ },
+ {
+  "error": {
+   "_tag": "AgentFeedbackRequestError",
+   "reason": "feedback_off"
+  },
+  "message": "Agent feedback is off, so this report was not sent."
+ },
+ {
+  "error": {
+   "_tag": "AgentFeedbackRequestError",
+   "reason": "record_failed"
+  },
+  "message": "Could not record your answer."
+ },
+ {
+  "error": {
+   "_tag": "AgentSessionImportProjectChangedError",
+   "projectId": "the projectId"
+  },
+  "message": "Project 'the projectId' changed directories. Scan for projects again before importing history."
+ },
+ {
+  "error": {
+   "_tag": "AgentSessionImportProjectNotFoundError",
+   "projectId": "the projectId"
+  },
+  "message": "Project 'the projectId' does not exist."
+ },
+ {
+  "error": {
+   "_tag": "AgentSessionScanError",
+   "operation": "read-settings"
+  },
+  "message": "Failed to scan agent sessions during read-settings."
+ },
+ {
+  "error": {
+   "_tag": "AgentSessionScanError",
+   "operation": "read-projects"
+  },
+  "message": "Failed to scan agent sessions during read-projects."
+ },
+ {
+  "error": {
+   "_tag": "AssetAttachmentNotFoundError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Attachment was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetAttachmentNotFoundError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Attachment was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetAttachmentNotFoundError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Attachment was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetAttachmentNotFoundError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Attachment was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetAttachmentNotFoundError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Attachment was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetAttachmentNotFoundError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Attachment was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetAttachmentNotFoundError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Attachment was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetAttachmentNotFoundError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Attachment was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetAttachmentNotFoundError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Attachment was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetPreviewTypeValidationError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Only browser documents and images can be previewed."
+ },
+ {
+  "error": {
+   "_tag": "AssetPreviewTypeValidationError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Only images, videos, audio, HTML, and PDF files can be previewed."
+ },
+ {
+  "error": {
+   "_tag": "AssetPreviewTypeValidationError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Only images, videos, audio, HTML, and PDF files can be previewed."
+ },
+ {
+  "error": {
+   "_tag": "AssetPreviewTypeValidationError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Only browser documents and images can be previewed."
+ },
+ {
+  "error": {
+   "_tag": "AssetPreviewTypeValidationError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Only browser documents and images can be previewed."
+ },
+ {
+  "error": {
+   "_tag": "AssetPreviewTypeValidationError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Only browser documents and images can be previewed."
+ },
+ {
+  "error": {
+   "_tag": "AssetPreviewTypeValidationError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Only browser documents and images can be previewed."
+ },
+ {
+  "error": {
+   "_tag": "AssetPreviewTypeValidationError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Only browser documents and images can be previewed."
+ },
+ {
+  "error": {
+   "_tag": "AssetPreviewTypeValidationError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Only browser documents and images can be previewed."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconInspectionError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Failed to inspect the project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconInspectionError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Failed to inspect the project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconInspectionError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Failed to inspect the project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconInspectionError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Failed to inspect the project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconInspectionError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Failed to inspect the project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconInspectionError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Failed to inspect the project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconInspectionError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Failed to inspect the project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconInspectionError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Failed to inspect the project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconInspectionError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Failed to inspect the project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconNotFoundError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Project favicon was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconNotFoundError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Project favicon was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconNotFoundError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Project favicon was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconNotFoundError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Project favicon was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconNotFoundError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Project favicon was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconNotFoundError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Project favicon was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconNotFoundError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Project favicon was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconNotFoundError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Project favicon was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconNotFoundError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Project favicon was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconResolutionError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Failed to resolve project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconResolutionError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Failed to resolve project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconResolutionError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Failed to resolve project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconResolutionError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Failed to resolve project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconResolutionError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Failed to resolve project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconResolutionError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Failed to resolve project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconResolutionError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Failed to resolve project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconResolutionError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Failed to resolve project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetProjectFaviconResolutionError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Failed to resolve project favicon."
+ },
+ {
+  "error": {
+   "_tag": "AssetSigningKeyLoadError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Failed to load the asset signing key."
+ },
+ {
+  "error": {
+   "_tag": "AssetSigningKeyLoadError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Failed to load the asset signing key."
+ },
+ {
+  "error": {
+   "_tag": "AssetSigningKeyLoadError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Failed to load the asset signing key."
+ },
+ {
+  "error": {
+   "_tag": "AssetSigningKeyLoadError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Failed to load the asset signing key."
+ },
+ {
+  "error": {
+   "_tag": "AssetSigningKeyLoadError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Failed to load the asset signing key."
+ },
+ {
+  "error": {
+   "_tag": "AssetSigningKeyLoadError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Failed to load the asset signing key."
+ },
+ {
+  "error": {
+   "_tag": "AssetSigningKeyLoadError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Failed to load the asset signing key."
+ },
+ {
+  "error": {
+   "_tag": "AssetSigningKeyLoadError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Failed to load the asset signing key."
+ },
+ {
+  "error": {
+   "_tag": "AssetSigningKeyLoadError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Failed to load the asset signing key."
+ },
+ {
+  "error": {
+   "_tag": "AssetGitHubMediaUrlValidationError"
+  },
+  "message": "Only media a source control host keeps behind a credential can be fetched with one."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetInspectionError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Failed to inspect the workspace asset."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetInspectionError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Failed to inspect the media file."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetInspectionError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Failed to inspect the workspace asset."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetInspectionError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Failed to inspect the workspace asset."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetInspectionError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Failed to inspect the workspace asset."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetInspectionError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Failed to inspect the workspace asset."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetInspectionError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Failed to inspect the workspace asset."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetInspectionError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Failed to inspect the workspace asset."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetInspectionError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Failed to inspect the workspace asset."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "workspace-file"
+   },
+   "checkedPath": "the checkedPath"
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "media-file"
+   },
+   "checkedPath": "the checkedPath"
+  },
+  "message": "Media file was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   },
+   "checkedPath": "the checkedPath"
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "attachment"
+   },
+   "checkedPath": "the checkedPath"
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "tool-output-image"
+   },
+   "checkedPath": "the checkedPath"
+  },
+  "message": "Tool output image was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "project-favicon"
+   },
+   "checkedPath": "the checkedPath"
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "native-app-icon"
+   },
+   "checkedPath": "the checkedPath"
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   },
+   "checkedPath": "the checkedPath"
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "github-media"
+   },
+   "checkedPath": "the checkedPath"
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Media file was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Tool output image was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceAssetNotFoundError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Workspace asset was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextNotFoundError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Workspace context was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextNotFoundError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Workspace context was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextNotFoundError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Workspace context was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextNotFoundError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Workspace context was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextNotFoundError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Workspace context was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextNotFoundError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Workspace context was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextNotFoundError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Workspace context was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextNotFoundError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Workspace context was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextNotFoundError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Workspace context was not found."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextResolutionError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Failed to resolve workspace context."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextResolutionError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Failed to resolve workspace context."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextResolutionError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Failed to resolve workspace context."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextResolutionError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Failed to resolve workspace context."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextResolutionError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Failed to resolve workspace context."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextResolutionError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Failed to resolve workspace context."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextResolutionError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Failed to resolve workspace context."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextResolutionError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Failed to resolve workspace context."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceContextResolutionError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Failed to resolve workspace context."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspacePathValidationError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Workspace file path must be relative to the project root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspacePathValidationError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Workspace file path must be relative to the project root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspacePathValidationError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Workspace file path must be relative to the project root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspacePathValidationError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Workspace file path must be relative to the project root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspacePathValidationError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Workspace file path must be relative to the project root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspacePathValidationError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Workspace file path must be relative to the project root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspacePathValidationError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Workspace file path must be relative to the project root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspacePathValidationError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Workspace file path must be relative to the project root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspacePathValidationError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Workspace file path must be relative to the project root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceResolutionError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Failed to resolve workspace."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceResolutionError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Failed to resolve workspace."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceResolutionError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Failed to resolve workspace."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceResolutionError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Failed to resolve workspace."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceResolutionError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Failed to resolve workspace."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceResolutionError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Failed to resolve workspace."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceResolutionError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Failed to resolve workspace."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceResolutionError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Failed to resolve workspace."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceResolutionError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Failed to resolve workspace."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceRootNormalizationError",
+   "resource": {
+    "_tag": "workspace-file"
+   }
+  },
+  "message": "Failed to normalize the workspace root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceRootNormalizationError",
+   "resource": {
+    "_tag": "media-file"
+   }
+  },
+  "message": "Failed to normalize the workspace root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceRootNormalizationError",
+   "resource": {
+    "_tag": "draft-workspace-file"
+   }
+  },
+  "message": "Failed to normalize the workspace root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceRootNormalizationError",
+   "resource": {
+    "_tag": "attachment"
+   }
+  },
+  "message": "Failed to normalize the workspace root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceRootNormalizationError",
+   "resource": {
+    "_tag": "tool-output-image"
+   }
+  },
+  "message": "Failed to normalize the workspace root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceRootNormalizationError",
+   "resource": {
+    "_tag": "project-favicon"
+   }
+  },
+  "message": "Failed to normalize the workspace root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceRootNormalizationError",
+   "resource": {
+    "_tag": "native-app-icon"
+   }
+  },
+  "message": "Failed to normalize the workspace root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceRootNormalizationError",
+   "resource": {
+    "_tag": "environment-theme-background"
+   }
+  },
+  "message": "Failed to normalize the workspace root."
+ },
+ {
+  "error": {
+   "_tag": "AssetWorkspaceRootNormalizationError",
+   "resource": {
+    "_tag": "github-media"
+   }
+  },
+  "message": "Failed to normalize the workspace root."
+ },
+ {
+  "error": {
+   "_tag": "AttachmentUploadSigningKeyError"
+  },
+  "message": "Failed to load the attachment upload signing key."
+ },
+ {
+  "error": {
+   "_tag": "DatabaseReclaimError",
+   "reason": "the reason"
+  },
+  "message": "the reason"
+ },
+ {
+  "error": {
+   "_tag": "DeviceActionUnavailableError",
+   "operation": "the operation",
+   "platform": "ios",
+   "reason": "unsupported"
+  },
+  "message": "Device the operation is not supported on ios."
+ },
+ {
+  "error": {
+   "_tag": "DeviceActionUnavailableError",
+   "operation": "the operation",
+   "platform": "android",
+   "reason": "unsupported"
+  },
+  "message": "Device the operation is not supported on android."
+ },
+ {
+  "error": {
+   "_tag": "DeviceActionUnavailableError",
+   "operation": "the operation",
+   "platform": "ios",
+   "reason": "helper_missing"
+  },
+  "message": "Device the operation requires a helper missing from this install. Set up device support again."
+ },
+ {
+  "error": {
+   "_tag": "DeviceBootError",
+   "hostId": "the hostId",
+   "deviceId": "the deviceId",
+   "reason": "disk_space",
+   "diagnostics": "the diagnostics"
+  },
+  "message": "Device the deviceId failed to boot: There is not enough free disk space on its device host.\n\nthe diagnostics"
+ },
+ {
+  "error": {
+   "_tag": "DeviceBootError",
+   "hostId": "the hostId",
+   "deviceId": "the deviceId",
+   "reason": "timeout",
+   "diagnostics": "the diagnostics"
+  },
+  "message": "Device the deviceId failed to boot: The device did not become ready in time.\n\nthe diagnostics"
+ },
+ {
+  "error": {
+   "_tag": "DeviceBootError",
+   "hostId": "the hostId",
+   "deviceId": "the deviceId",
+   "reason": "launch_failed",
+   "diagnostics": "the diagnostics"
+  },
+  "message": "Device the deviceId failed to boot: The simulator or emulator could not start.\n\nthe diagnostics"
+ },
+ {
+  "error": {
+   "_tag": "DeviceBootError",
+   "hostId": "the hostId",
+   "deviceId": "the deviceId",
+   "reason": "disk_space"
+  },
+  "message": "Device the deviceId failed to boot: There is not enough free disk space on its device host. The device host sent no details. Try again or open another device; if it keeps failing, check the device on that host."
+ },
+ {
+  "error": {
+   "_tag": "DeviceBootError",
+   "hostId": "the hostId",
+   "deviceId": "the deviceId",
+   "reason": "timeout"
+  },
+  "message": "Device the deviceId failed to boot: The device did not become ready in time. The device host sent no details. Try again or open another device; if it keeps failing, check the device on that host."
+ },
+ {
+  "error": {
+   "_tag": "DeviceBootError",
+   "hostId": "the hostId",
+   "deviceId": "the deviceId",
+   "reason": "launch_failed"
+  },
+  "message": "Device the deviceId failed to boot: The simulator or emulator could not start. The device host sent no details. Try again or open another device; if it keeps failing, check the device on that host."
+ },
+ {
+  "error": {
+   "_tag": "DeviceEasAccountError",
+   "reason": "the reason"
+  },
+  "message": "the reason"
+ },
+ {
+  "error": {
+   "_tag": "DeviceHostUnavailableError",
+   "hostId": "the hostId",
+   "hostLabel": "the hostLabel",
+   "reason": "the reason"
+  },
+  "message": "the hostLabel is unavailable: the reason"
+ },
+ {
+  "error": {
+   "_tag": "DeviceHostUnavailableError",
+   "hostId": "the hostId",
+   "reason": "the reason"
+  },
+  "message": "Device host the hostId is unavailable: the reason"
+ },
+ {
+  "error": {
+   "_tag": "DeviceNotFoundError",
+   "hostId": "the hostId",
+   "deviceId": "the deviceId"
+  },
+  "message": "Device the deviceId was not found on host the hostId."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "command_failed",
+   "exitCode": 3
+  },
+  "message": "Device the operation failed: The device command failed (exit code 3)."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "request_failed",
+   "exitCode": 3
+  },
+  "message": "Device the operation failed: Could not communicate with device support. Try refreshing devices."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "invalid_payload",
+   "exitCode": 3
+  },
+  "message": "Device the operation failed: The device request could not be encoded."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "settings_failed",
+   "exitCode": 3
+  },
+  "message": "Device the operation failed: Could not read or save device settings."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "hub_rejected",
+   "exitCode": 3
+  },
+  "message": "Device the operation failed: The device hub could not complete the request."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "package_manager_missing",
+   "exitCode": 3
+  },
+  "message": "Device the operation failed: Device support needs npm, which is not on the T3 server's PATH. Install npm (it comes with Node.js from nodejs.org), restart T3 Code, then retry."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "command_failed"
+  },
+  "message": "Device the operation failed: The device command failed."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "request_failed"
+  },
+  "message": "Device the operation failed: Could not communicate with device support. Try refreshing devices."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "invalid_payload"
+  },
+  "message": "Device the operation failed: The device request could not be encoded."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "settings_failed"
+  },
+  "message": "Device the operation failed: Could not read or save device settings."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "hub_rejected"
+  },
+  "message": "Device the operation failed: The device hub could not complete the request."
+ },
+ {
+  "error": {
+   "_tag": "DeviceOperationError",
+   "operation": "the operation",
+   "reason": "package_manager_missing"
+  },
+  "message": "Device the operation failed: Device support needs npm, which is not on the T3 server's PATH. Install npm (it comes with Node.js from nodejs.org), restart T3 Code, then retry."
+ },
+ {
+  "error": {
+   "_tag": "DevicePlatformUnavailableError",
+   "hostId": "the hostId",
+   "platform": "ios",
+   "reason": "the reason"
+  },
+  "message": "ios devices are unavailable on host the hostId: the reason"
+ },
+ {
+  "error": {
+   "_tag": "DevicePlatformUnavailableError",
+   "hostId": "the hostId",
+   "platform": "android",
+   "reason": "the reason"
+  },
+  "message": "android devices are unavailable on host the hostId: the reason"
+ },
+ {
+  "error": {
+   "_tag": "DeviceSimlockIdentityError",
+   "reason": "the reason"
+  },
+  "message": "the reason"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherBrowserSpawnError",
+   "command": "the command",
+   "args": [],
+   "target": "the target"
+  },
+  "message": "Failed to launch browser target 'the target' with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "cursor",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "trae",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "kiro",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "vscode",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "vscode-insiders",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "vscodium",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "zed",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "antigravity",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "idea",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "aqua",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "clion",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "datagrip",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "dataspell",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "goland",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "phpstorm",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "pycharm",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "rider",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "rubymine",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "rustrover",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "webstorm",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "file-manager",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherCommandNotFoundError",
+   "editor": "devin",
+   "command": "the command"
+  },
+  "message": "Editor command not found: the command"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "cursor",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in cursor with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "trae",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in trae with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "kiro",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in kiro with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "vscode",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in vscode with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "vscode-insiders",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in vscode-insiders with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "vscodium",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in vscodium with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "zed",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in zed with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "antigravity",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in antigravity with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "idea",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in idea with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "aqua",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in aqua with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "clion",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in clion with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "datagrip",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in datagrip with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "dataspell",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in dataspell with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "goland",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in goland with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "phpstorm",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in phpstorm with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "pycharm",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in pycharm with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "rider",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in rider with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "rubymine",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in rubymine with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "rustrover",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in rustrover with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "webstorm",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in webstorm with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "file-manager",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in file-manager with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherEditorSpawnError",
+   "command": "the command",
+   "args": [],
+   "editor": "devin",
+   "target": "the target"
+  },
+  "message": "Failed to launch 'the target' in devin with 'the command'"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "cursor",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "trae",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "kiro",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "vscode",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "vscode-insiders",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "vscodium",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "zed",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "antigravity",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "idea",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "aqua",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "clion",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "datagrip",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "dataspell",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "goland",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "phpstorm",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "pycharm",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "rider",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "rubymine",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "rustrover",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "webstorm",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "file-manager",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherNoDesktopSessionError",
+   "editor": "devin",
+   "target": "the target"
+  },
+  "message": "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "cursor",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "trae",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "kiro",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "vscode",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "vscode-insiders",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "vscodium",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "zed",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "antigravity",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "idea",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "aqua",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "clion",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "datagrip",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "dataspell",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "goland",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "phpstorm",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "pycharm",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "rider",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "rubymine",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "rustrover",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "webstorm",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "file-manager",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherRevealTargetMissingError",
+   "editor": "devin",
+   "target": "the target"
+  },
+  "message": "No file or folder exists at the target"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnknownEditorError",
+   "editor": "the editor"
+  },
+  "message": "Unknown editor: the editor"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "cursor"
+  },
+  "message": "Unsupported editor: cursor"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "trae"
+  },
+  "message": "Unsupported editor: trae"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "kiro"
+  },
+  "message": "Unsupported editor: kiro"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "vscode"
+  },
+  "message": "Unsupported editor: vscode"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "vscode-insiders"
+  },
+  "message": "Unsupported editor: vscode-insiders"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "vscodium"
+  },
+  "message": "Unsupported editor: vscodium"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "zed"
+  },
+  "message": "Unsupported editor: zed"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "antigravity"
+  },
+  "message": "Unsupported editor: antigravity"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "idea"
+  },
+  "message": "Unsupported editor: idea"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "aqua"
+  },
+  "message": "Unsupported editor: aqua"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "clion"
+  },
+  "message": "Unsupported editor: clion"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "datagrip"
+  },
+  "message": "Unsupported editor: datagrip"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "dataspell"
+  },
+  "message": "Unsupported editor: dataspell"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "goland"
+  },
+  "message": "Unsupported editor: goland"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "phpstorm"
+  },
+  "message": "Unsupported editor: phpstorm"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "pycharm"
+  },
+  "message": "Unsupported editor: pycharm"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "rider"
+  },
+  "message": "Unsupported editor: rider"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "rubymine"
+  },
+  "message": "Unsupported editor: rubymine"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "rustrover"
+  },
+  "message": "Unsupported editor: rustrover"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "webstorm"
+  },
+  "message": "Unsupported editor: webstorm"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "file-manager"
+  },
+  "message": "Unsupported editor: file-manager"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedEditorError",
+   "editor": "devin"
+  },
+  "message": "Unsupported editor: devin"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "cursor"
+  },
+  "message": "cursor cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "trae"
+  },
+  "message": "trae cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "kiro"
+  },
+  "message": "kiro cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "vscode"
+  },
+  "message": "vscode cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "vscode-insiders"
+  },
+  "message": "vscode-insiders cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "vscodium"
+  },
+  "message": "vscodium cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "zed"
+  },
+  "message": "zed cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "antigravity"
+  },
+  "message": "antigravity cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "idea"
+  },
+  "message": "idea cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "aqua"
+  },
+  "message": "aqua cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "clion"
+  },
+  "message": "clion cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "datagrip"
+  },
+  "message": "datagrip cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "dataspell"
+  },
+  "message": "dataspell cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "goland"
+  },
+  "message": "goland cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "phpstorm"
+  },
+  "message": "phpstorm cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "pycharm"
+  },
+  "message": "pycharm cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "rider"
+  },
+  "message": "rider cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "rubymine"
+  },
+  "message": "rubymine cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "rustrover"
+  },
+  "message": "rustrover cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "webstorm"
+  },
+  "message": "webstorm cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "file-manager"
+  },
+  "message": "file-manager cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "ExternalLauncherUnsupportedTargetError",
+   "editor": "devin"
+  },
+  "message": "devin cannot open a path containing line breaks or double quotes"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "authentication_failed",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (authentication_failed)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "branch_already_exists",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (branch_already_exists)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "branch_checked_out_in_worktree",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (branch_checked_out_in_worktree)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "config_locked",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (config_locked)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "host_key_unverified",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (host_key_unverified)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "not_a_repository",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (not_a_repository)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "path_already_exists",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (path_already_exists)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "push_hook_failed",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (push_hook_failed)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "push_rejected_by_remote",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (push_rejected_by_remote)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "push_rejected_non_fast_forward",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (push_rejected_non_fast_forward)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "ref_name_conflict",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (ref_name_conflict)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "ref_not_found",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (ref_not_found)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "remote_unreachable",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (remote_unreachable)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "stdoutLength": 3,
+   "stderrLength": 3,
+   "outputLength": 3,
+   "reason": "tag_would_be_clobbered",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail (tag_would_be_clobbered)"
+ },
+ {
+  "error": {
+   "_tag": "GitCommandError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "detail": "the detail"
+  },
+  "message": "Git command failed in the operation (the cwd): the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "branch-missing",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "branch-not-checked-out",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "worktree-stale",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "head-moved",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "detached-head",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "head-is-base",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "not-pushed",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "unpushed-commits",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "push-failed",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "upstream-not-recorded",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "push-hooks-unreadable",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "private-unsupported",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "reason": "body-not-written",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitManagerError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "detail": "the detail"
+  },
+  "message": "Git manager failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "GitPullRequestMaterializationError",
+   "cwd": "the cwd",
+   "pullRequestNumber": 3,
+   "headRepository": "the headRepository",
+   "headBranch": "the headBranch",
+   "localBranch": "the localBranch"
+  },
+  "message": "Failed to materialize pull request #3 branch the headBranch as the localBranch."
+ },
+ {
+  "error": {
+   "_tag": "GuestShareCreateError",
+   "reason": "disabled"
+  },
+  "message": "Guest links are off. Turn them on in Settings > Labs."
+ },
+ {
+  "error": {
+   "_tag": "GuestShareCreateError",
+   "reason": "connect_unavailable"
+  },
+  "message": "Guest links need a running T3 Connect tunnel."
+ },
+ {
+  "error": {
+   "_tag": "GuestShareCreateError",
+   "reason": "thread_unavailable"
+  },
+  "message": "This thread cannot be shared."
+ },
+ {
+  "error": {
+   "_tag": "GuestShareCreateError",
+   "reason": "read_failed"
+  },
+  "message": "Failed to read the shared thread."
+ },
+ {
+  "error": {
+   "_tag": "GuestShareCreateError",
+   "reason": "changed"
+  },
+  "message": "The guest link changed while it was being created."
+ },
+ {
+  "error": {
+   "_tag": "IssueOperationError",
+   "operation": "the operation",
+   "detail": "the detail",
+   "reason": "not-found",
+   "retryAt": 3
+  },
+  "message": "Issue operation the operation failed: the detail"
+ },
+ {
+  "error": {
+   "_tag": "IssueOperationError",
+   "operation": "the operation",
+   "detail": "the detail",
+   "reason": "read-only",
+   "retryAt": 3
+  },
+  "message": "Issue operation the operation failed: the detail"
+ },
+ {
+  "error": {
+   "_tag": "IssueOperationError",
+   "operation": "the operation",
+   "detail": "the detail",
+   "reason": "rate-limited",
+   "retryAt": 3
+  },
+  "message": "Issue operation the operation failed: the detail"
+ },
+ {
+  "error": {
+   "_tag": "IssueOperationError",
+   "operation": "the operation",
+   "detail": "the detail"
+  },
+  "message": "Issue operation the operation failed: the detail"
+ },
+ {
+  "error": {
+   "_tag": "IssueTrackerConnectionError",
+   "tracker": "the tracker",
+   "reason": "unknown-tracker",
+   "detail": "the detail"
+  },
+  "message": "the tracker connection failed: the detail"
+ },
+ {
+  "error": {
+   "_tag": "IssueTrackerConnectionError",
+   "tracker": "the tracker",
+   "reason": "rejected",
+   "detail": "the detail"
+  },
+  "message": "the tracker connection failed: the detail"
+ },
+ {
+  "error": {
+   "_tag": "IssueTrackerConnectionError",
+   "tracker": "the tracker",
+   "reason": "failed",
+   "detail": "the detail"
+  },
+  "message": "the tracker connection failed: the detail"
+ },
+ {
+  "error": {
+   "_tag": "IssueUnavailableError",
+   "reason": "tool-missing",
+   "tracker": "the tracker"
+  },
+  "message": "The tool this tracker is read through is not installed or set up."
+ },
+ {
+  "error": {
+   "_tag": "IssueUnavailableError",
+   "reason": "unauthenticated",
+   "tracker": "the tracker"
+  },
+  "message": "This tracker has no working credentials."
+ },
+ {
+  "error": {
+   "_tag": "IssueUnavailableError",
+   "reason": "tracker-unsupported",
+   "tracker": "the tracker"
+  },
+  "message": "Issues cannot be browsed for this project yet."
+ },
+ {
+  "error": {
+   "_tag": "IssueUnavailableError",
+   "reason": "tool-missing"
+  },
+  "message": "The tool this tracker is read through is not installed or set up."
+ },
+ {
+  "error": {
+   "_tag": "IssueUnavailableError",
+   "reason": "unauthenticated"
+  },
+  "message": "This tracker has no working credentials."
+ },
+ {
+  "error": {
+   "_tag": "IssueUnavailableError",
+   "reason": "tracker-unsupported"
+  },
+  "message": "Issues cannot be browsed for this project yet."
+ },
+ {
+  "error": {
+   "_tag": "KeybindingsConfigParseError",
+   "configPath": "the configPath",
+   "detail": "the detail"
+  },
+  "message": "Unable to parse keybindings config at the configPath: the detail"
+ },
+ {
+  "error": {
+   "_tag": "McpAppRequestError",
+   "threadId": "the threadId",
+   "reason": "not-an-app"
+  },
+  "message": "This tool call has no MCP app."
+ },
+ {
+  "error": {
+   "_tag": "McpAppRequestError",
+   "threadId": "the threadId",
+   "reason": "provider-unsupported"
+  },
+  "message": "This thread's provider cannot run MCP app requests."
+ },
+ {
+  "error": {
+   "_tag": "McpAppRequestError",
+   "threadId": "the threadId",
+   "reason": "session-stopped"
+  },
+  "message": "The app's thread is not running. Send a message in the thread that created it to use the app again."
+ },
+ {
+  "error": {
+   "_tag": "McpAppRequestError",
+   "threadId": "the threadId",
+   "reason": "tool-not-callable"
+  },
+  "message": "This app cannot call that tool."
+ },
+ {
+  "error": {
+   "_tag": "McpAppRequestError",
+   "threadId": "the threadId",
+   "reason": "unsupported-content"
+  },
+  "message": "Only text and structured content are supported."
+ },
+ {
+  "error": {
+   "_tag": "McpAppRequestError",
+   "threadId": "the threadId",
+   "reason": "request-failed"
+  },
+  "message": "The app's MCP server request failed."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationGetWorkflowScriptError",
+   "reason": "invalid-path",
+   "scriptPath": "the scriptPath"
+  },
+  "message": "Workflow scripts must be absolute .js paths."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationGetWorkflowScriptError",
+   "reason": "root-unavailable",
+   "scriptPath": "the scriptPath"
+  },
+  "message": "Script root unavailable."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationGetWorkflowScriptError",
+   "reason": "not-found",
+   "scriptPath": "the scriptPath"
+  },
+  "message": "Script not found."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationGetWorkflowScriptError",
+   "reason": "outside-root",
+   "scriptPath": "the scriptPath"
+  },
+  "message": "Script path is outside the workflow scripts root."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationGetWorkflowScriptError",
+   "reason": "not-js",
+   "scriptPath": "the scriptPath"
+  },
+  "message": "Resolved script is not a .js file."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationGetWorkflowScriptError",
+   "reason": "not-regular-file",
+   "scriptPath": "the scriptPath"
+  },
+  "message": "Script is not a regular file."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationGetWorkflowScriptError",
+   "reason": "changed-during-read",
+   "scriptPath": "the scriptPath"
+  },
+  "message": "Script changed between resolution and open."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationGetWorkflowScriptError",
+   "reason": "read-failed",
+   "scriptPath": "the scriptPath"
+  },
+  "message": "Script read failed."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationV2ForceStopThreadError",
+   "threadId": "the threadId",
+   "reason": "superseded"
+  },
+  "message": "A new turn started, so nothing was force stopped."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationV2ForceStopThreadError",
+   "threadId": "the threadId"
+  },
+  "message": "Failed to force stop the agent."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationV2GetNativeChildWorkError",
+   "threadId": "the threadId"
+  },
+  "message": "Failed to read the subagent's work."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationV2SearchThreadError"
+  },
+  "message": "Could not search this thread. Please retry."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationV2StopWorkflowError",
+   "threadId": "the threadId",
+   "subagentId": "the subagentId",
+   "reason": "not-running"
+  },
+  "message": "This workflow is no longer running."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationV2StopWorkflowError",
+   "threadId": "the threadId",
+   "subagentId": "the subagentId",
+   "reason": "unsupported"
+  },
+  "message": "This provider cannot stop a workflow."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationV2StopWorkflowError",
+   "threadId": "the threadId",
+   "subagentId": "the subagentId",
+   "reason": "unavailable"
+  },
+  "message": "This workflow has no live provider task."
+ },
+ {
+  "error": {
+   "_tag": "OrchestrationV2StopWorkflowError",
+   "threadId": "the threadId",
+   "subagentId": "the subagentId",
+   "reason": "stop-failed"
+  },
+  "message": "Failed to stop the workflow."
+ },
+ {
+  "error": {
+   "_tag": "PeerLinkRequestError",
+   "reason": "load_failed"
+  },
+  "message": "Could not load the link request."
+ },
+ {
+  "error": {
+   "_tag": "PeerLinkRequestError",
+   "reason": "not_found"
+  },
+  "message": "This link request no longer exists."
+ },
+ {
+  "error": {
+   "_tag": "PeerLinkRequestError",
+   "reason": "already_answered"
+  },
+  "message": "This link request was already answered."
+ },
+ {
+  "error": {
+   "_tag": "PeerLinkRequestError",
+   "reason": "record_failed"
+  },
+  "message": "Could not update the link request."
+ },
+ {
+  "error": {
+   "_tag": "PreviewClearProfileError",
+   "profileId": "the profileId"
+  },
+  "message": "The environment could not delete this browser profile's data."
+ },
+ {
+  "error": {
+   "_tag": "PreviewControlRequiredError",
+   "tabId": "the tabId"
+  },
+  "message": "Take control of the server browser and use its viewer controls."
+ },
+ {
+  "error": {
+   "_tag": "PreviewInvalidUrlError",
+   "inputLength": 3,
+   "reason": "empty",
+   "protocol": "the protocol"
+  },
+  "message": "Invalid preview URL (empty: the protocol; input length 3). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+ },
+ {
+  "error": {
+   "_tag": "PreviewInvalidUrlError",
+   "inputLength": 3,
+   "reason": "parse",
+   "protocol": "the protocol"
+  },
+  "message": "Invalid preview URL (parse: the protocol; input length 3). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+ },
+ {
+  "error": {
+   "_tag": "PreviewInvalidUrlError",
+   "inputLength": 3,
+   "reason": "unsupported-protocol",
+   "protocol": "the protocol"
+  },
+  "message": "Invalid preview URL (unsupported-protocol: the protocol; input length 3). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+ },
+ {
+  "error": {
+   "_tag": "PreviewInvalidUrlError",
+   "inputLength": 3,
+   "reason": "unexpected",
+   "protocol": "the protocol"
+  },
+  "message": "Invalid preview URL (unexpected: the protocol; input length 3). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+ },
+ {
+  "error": {
+   "_tag": "PreviewInvalidUrlError",
+   "inputLength": 3,
+   "reason": "empty"
+  },
+  "message": "Invalid preview URL (empty; input length 3). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+ },
+ {
+  "error": {
+   "_tag": "PreviewInvalidUrlError",
+   "inputLength": 3,
+   "reason": "parse"
+  },
+  "message": "Invalid preview URL (parse; input length 3). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+ },
+ {
+  "error": {
+   "_tag": "PreviewInvalidUrlError",
+   "inputLength": 3,
+   "reason": "unsupported-protocol"
+  },
+  "message": "Invalid preview URL (unsupported-protocol; input length 3). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+ },
+ {
+  "error": {
+   "_tag": "PreviewInvalidUrlError",
+   "inputLength": 3,
+   "reason": "unexpected"
+  },
+  "message": "Invalid preview URL (unexpected; input length 3). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+ },
+ {
+  "error": {
+   "_tag": "PreviewSessionLookupError",
+   "threadId": "the threadId",
+   "tabId": "the tabId"
+  },
+  "message": "Unknown preview session: thread=the threadId, tab=the tabId"
+ },
+ {
+  "error": {
+   "_tag": "PreviewStopLocalServerError",
+   "reason": "not-found"
+  },
+  "message": "This server is no longer running."
+ },
+ {
+  "error": {
+   "_tag": "PreviewStopLocalServerError",
+   "reason": "shared-group"
+  },
+  "message": "This server shares a process group with T3 Code, an agent, or a terminal shell, so it can't be stopped on its own."
+ },
+ {
+  "error": {
+   "_tag": "PreviewStopLocalServerError",
+   "reason": "unsupported"
+  },
+  "message": "Stopping servers is not supported on this environment's platform."
+ },
+ {
+  "error": {
+   "_tag": "PreviewStopLocalServerError",
+   "reason": "signal-failed"
+  },
+  "message": "The server's processes could not be signaled."
+ },
+ {
+  "error": {
+   "_tag": "ProviderMcpSignInError",
+   "server": "the server",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "ProviderSetupError",
+   "instanceId": "the instanceId",
+   "operation": "the operation",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "ProviderUploadFeedbackError",
+   "threadId": "the threadId"
+  },
+  "message": "Failed to upload feedback for thread the threadId."
+ },
+ {
+  "error": {
+   "_tag": "PullRequestOperationError",
+   "operation": "the operation",
+   "detail": "the detail",
+   "reason": "not-found",
+   "listResult": {}
+  },
+  "message": "Pull request operation the operation failed: the detail"
+ },
+ {
+  "error": {
+   "_tag": "PullRequestOperationError",
+   "operation": "the operation",
+   "detail": "the detail"
+  },
+  "message": "Pull request operation the operation failed: the detail"
+ },
+ {
+  "error": {
+   "_tag": "PullRequestUnavailableError",
+   "reason": "cli-missing",
+   "provider": "the provider",
+   "listResult": {},
+   "requirement": "the requirement",
+   "repository": "the repository",
+   "host": "the host"
+  },
+  "message": "the requirement"
+ },
+ {
+  "error": {
+   "_tag": "PullRequestUnavailableError",
+   "reason": "cli-unauthenticated",
+   "provider": "the provider",
+   "listResult": {},
+   "requirement": "the requirement",
+   "repository": "the repository",
+   "host": "the host"
+  },
+  "message": "the requirement"
+ },
+ {
+  "error": {
+   "_tag": "PullRequestUnavailableError",
+   "reason": "provider-unsupported",
+   "provider": "the provider",
+   "listResult": {},
+   "requirement": "the requirement",
+   "repository": "the repository",
+   "host": "the host"
+  },
+  "message": "Change requests cannot be browsed for this project's host yet."
+ },
+ {
+  "error": {
+   "_tag": "PullRequestUnavailableError",
+   "reason": "repository-without-project",
+   "provider": "the provider",
+   "listResult": {},
+   "requirement": "the requirement",
+   "repository": "the repository",
+   "host": "the host"
+  },
+  "message": "No project in T3 Code is on the host. Add any the host project to read its change requests."
+ },
+ {
+  "error": {
+   "_tag": "PullRequestUnavailableError",
+   "reason": "cli-missing"
+  },
+  "message": "The tool this host is read through is not installed or set up."
+ },
+ {
+  "error": {
+   "_tag": "PullRequestUnavailableError",
+   "reason": "cli-unauthenticated"
+  },
+  "message": "This host has no working credentials."
+ },
+ {
+  "error": {
+   "_tag": "PullRequestUnavailableError",
+   "reason": "provider-unsupported"
+  },
+  "message": "Change requests cannot be browsed for this project's host yet."
+ },
+ {
+  "error": {
+   "_tag": "PullRequestUnavailableError",
+   "reason": "repository-without-project"
+  },
+  "message": "This repository is not a project in T3 Code. Add it as a project to read its change requests."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "load_failed",
+   "provider": "the provider"
+  },
+  "message": "Could not load the secret request."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "not_found",
+   "provider": "the provider"
+  },
+  "message": "This secret request no longer exists."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "already_answered",
+   "provider": "the provider"
+  },
+  "message": "This secret request was already answered."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "fields_mismatch",
+   "provider": "the provider"
+  },
+  "message": "This request asks for different values. Update the app and try again."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "agent_stopped",
+   "provider": "the provider"
+  },
+  "message": "The agent that asked has stopped, so this secret can't be used."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "store_failed",
+   "provider": "the provider"
+  },
+  "message": "Could not store the secret."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "reference_unreadable",
+   "provider": "the provider"
+  },
+  "message": "Could not read the secret from the secret provider \"the provider\". Unlock it and try again, or enter the value."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "record_failed",
+   "provider": "the provider"
+  },
+  "message": "Saved the secret, but could not update the request."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "invalid_ref",
+   "provider": "the provider"
+  },
+  "message": "That secretRef is not valid."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "read_failed",
+   "provider": "the provider"
+  },
+  "message": "Could not read the secret."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "ref_unavailable",
+   "provider": "the provider"
+  },
+  "message": "That secretRef was already used or does not exist. Ask the user again with request_secret."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "ref_expired",
+   "provider": "the provider"
+  },
+  "message": "That secretRef expired. Ask the user again with request_secret."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "consume_failed",
+   "provider": "the provider"
+  },
+  "message": "Could not use that secretRef. Try again."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "not_a_file_request",
+   "provider": "the provider"
+  },
+  "message": "The user did not save this secret for shell use. Ask again with request_secret and delivery: \"file\"."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "load_failed"
+  },
+  "message": "Could not load the secret request."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "not_found"
+  },
+  "message": "This secret request no longer exists."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "already_answered"
+  },
+  "message": "This secret request was already answered."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "fields_mismatch"
+  },
+  "message": "This request asks for different values. Update the app and try again."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "agent_stopped"
+  },
+  "message": "The agent that asked has stopped, so this secret can't be used."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "store_failed"
+  },
+  "message": "Could not store the secret."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "reference_unreadable"
+  },
+  "message": "Could not read the secret from the secret provider."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "record_failed"
+  },
+  "message": "Saved the secret, but could not update the request."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "invalid_ref"
+  },
+  "message": "That secretRef is not valid."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "read_failed"
+  },
+  "message": "Could not read the secret."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "ref_unavailable"
+  },
+  "message": "That secretRef was already used or does not exist. Ask the user again with request_secret."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "ref_expired"
+  },
+  "message": "That secretRef expired. Ask the user again with request_secret."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "consume_failed"
+  },
+  "message": "Could not use that secretRef. Try again."
+ },
+ {
+  "error": {
+   "_tag": "SecretRequestError",
+   "reason": "not_a_file_request"
+  },
+  "message": "The user did not save this secret for shell use. Ask again with request_secret and delivery: \"file\"."
+ },
+ {
+  "error": {
+   "_tag": "ServerNpmReleaseError",
+   "reason": "the reason"
+  },
+  "message": "Could not check the configured npm registry: the reason"
+ },
+ {
+  "error": {
+   "_tag": "ServerPrepareTriageError"
+  },
+  "message": "Could not write the triage session files."
+ },
+ {
+  "error": {
+   "_tag": "ServerProviderUpdateError",
+   "provider": "the provider",
+   "reason": "the reason"
+  },
+  "message": "Provider update failed for the provider: the reason"
+ },
+ {
+  "error": {
+   "_tag": "ServerSelfUpdateError",
+   "reason": "the reason",
+   "trackMismatch": {}
+  },
+  "message": "Server update failed: the reason"
+ },
+ {
+  "error": {
+   "_tag": "ServerSelfUpdateError",
+   "reason": "the reason"
+  },
+  "message": "Server update failed: the reason"
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "normalize",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings normalize failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "check-exists",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings check-exists failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "create-provider-instance",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings create-provider-instance failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "read-file",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings read-file failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "read-provider-history",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings read-provider-history failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "read-project-settings",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings read-project-settings failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "read-secret",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings read-secret failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "remove-secret",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings remove-secret failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "remove-stale-secret",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings remove-stale-secret failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "write-secret",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings write-secret failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "write-secret-provider",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings write-secret-provider failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "write-file",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings write-file failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "prepare-directory",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "Server settings prepare-directory failed for provider the providerInstanceId and environment variable the environmentVariable at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "write-managed-setting",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "the managedSetting is managed by the managedBy and cannot be changed."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "use-disallowed-provider",
+   "providerInstanceId": "the providerInstanceId",
+   "environmentVariable": "the environmentVariable",
+   "managedSetting": "the managedSetting",
+   "managedBy": "the managedBy",
+   "providerLabel": "the providerLabel"
+  },
+  "message": "the managedBy's policy does not allow the the providerLabel provider."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "normalize"
+  },
+  "message": "Server settings normalize failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "check-exists"
+  },
+  "message": "Server settings check-exists failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "create-provider-instance"
+  },
+  "message": "Server settings create-provider-instance failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "read-file"
+  },
+  "message": "Server settings read-file failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "read-provider-history"
+  },
+  "message": "Server settings read-provider-history failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "read-project-settings"
+  },
+  "message": "Server settings read-project-settings failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "read-secret"
+  },
+  "message": "Server settings read-secret failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "remove-secret"
+  },
+  "message": "Server settings remove-secret failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "remove-stale-secret"
+  },
+  "message": "Server settings remove-stale-secret failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "write-secret"
+  },
+  "message": "Server settings write-secret failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "write-secret-provider"
+  },
+  "message": "Server settings write-secret-provider failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "write-file"
+  },
+  "message": "Server settings write-file failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "prepare-directory"
+  },
+  "message": "Server settings prepare-directory failed at the settingsPath."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "write-managed-setting"
+  },
+  "message": "This setting is managed by your organization and cannot be changed."
+ },
+ {
+  "error": {
+   "_tag": "ServerSettingsError",
+   "settingsPath": "the settingsPath",
+   "operation": "use-disallowed-provider"
+  },
+  "message": "Your organization policy does not allow the this provider."
+ },
+ {
+  "error": {
+   "_tag": "SourceControlProviderError",
+   "provider": "the provider",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "command": "the command",
+   "repository": "the repository",
+   "reference": "the reference",
+   "reason": "missing-tool",
+   "detail": "the detail"
+  },
+  "message": "Source control provider the provider failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlProviderError",
+   "provider": "the provider",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "command": "the command",
+   "repository": "the repository",
+   "reference": "the reference",
+   "reason": "unauthenticated",
+   "detail": "the detail"
+  },
+  "message": "Source control provider the provider failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlProviderError",
+   "provider": "the provider",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "command": "the command",
+   "repository": "the repository",
+   "reference": "the reference",
+   "reason": "forbidden",
+   "detail": "the detail"
+  },
+  "message": "Source control provider the provider failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlProviderError",
+   "provider": "the provider",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "command": "the command",
+   "repository": "the repository",
+   "reference": "the reference",
+   "reason": "rate-limited",
+   "detail": "the detail"
+  },
+  "message": "Source control provider the provider failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlProviderError",
+   "provider": "the provider",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "command": "the command",
+   "repository": "the repository",
+   "reference": "the reference",
+   "reason": "not-found",
+   "detail": "the detail"
+  },
+  "message": "Source control provider the provider failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlProviderError",
+   "provider": "the provider",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "command": "the command",
+   "repository": "the repository",
+   "reference": "the reference",
+   "reason": "unreachable",
+   "detail": "the detail"
+  },
+  "message": "Source control provider the provider failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlProviderError",
+   "provider": "the provider",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "command": "the command",
+   "repository": "the repository",
+   "reference": "the reference",
+   "reason": "invalid",
+   "detail": "the detail"
+  },
+  "message": "Source control provider the provider failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlProviderError",
+   "provider": "the provider",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "detail": "the detail"
+  },
+  "message": "Source control provider the provider failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlRepositoryError",
+   "provider": "the provider",
+   "operation": "the operation",
+   "detail": "the detail"
+  },
+  "message": "Source control repository operation the operation failed for the provider: the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlSignInError",
+   "provider": "the provider",
+   "host": "the host",
+   "reason": "unsupported",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlSignInError",
+   "provider": "the provider",
+   "host": "the host",
+   "reason": "not-started",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlSignInError",
+   "provider": "the provider",
+   "host": "the host",
+   "reason": "cancelled",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlSignInError",
+   "provider": "the provider",
+   "host": "the host",
+   "reason": "denied",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlSignInError",
+   "provider": "the provider",
+   "host": "the host",
+   "reason": "expired",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "SourceControlSignInError",
+   "provider": "the provider",
+   "host": "the host",
+   "reason": "failed",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "TaskFolderError",
+   "operation": "plan",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "TaskFolderError",
+   "operation": "create",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "TaskFolderError",
+   "operation": "add-repository",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "TaskFolderError",
+   "operation": "remove",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "TaskFolderError",
+   "operation": "read",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "TaskFolderError",
+   "operation": "approve",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "TerminalCwdNotDirectoryError",
+   "cwd": "the cwd"
+  },
+  "message": "Terminal cwd is not a directory: the cwd"
+ },
+ {
+  "error": {
+   "_tag": "TerminalCwdNotFoundError",
+   "cwd": "the cwd"
+  },
+  "message": "Terminal folder does not exist: the cwd. Restore the folder at this path before retrying."
+ },
+ {
+  "error": {
+   "_tag": "TerminalCwdStatError",
+   "cwd": "the cwd"
+  },
+  "message": "Failed to access terminal cwd: the cwd"
+ },
+ {
+  "error": {
+   "_tag": "TerminalHistoryError",
+   "operation": "read",
+   "threadId": "the threadId",
+   "terminalId": "the terminalId"
+  },
+  "message": "Failed to read terminal history for thread: the threadId, terminal: the terminalId"
+ },
+ {
+  "error": {
+   "_tag": "TerminalHistoryError",
+   "operation": "truncate",
+   "threadId": "the threadId",
+   "terminalId": "the terminalId"
+  },
+  "message": "Failed to truncate terminal history for thread: the threadId, terminal: the terminalId"
+ },
+ {
+  "error": {
+   "_tag": "TerminalHistoryError",
+   "operation": "migrate",
+   "threadId": "the threadId",
+   "terminalId": "the terminalId"
+  },
+  "message": "Failed to migrate terminal history for thread: the threadId, terminal: the terminalId"
+ },
+ {
+  "error": {
+   "_tag": "TerminalNotRunningError",
+   "threadId": "the threadId",
+   "terminalId": "the terminalId"
+  },
+  "message": "Terminal is not running for thread: the threadId, terminal: the terminalId"
+ },
+ {
+  "error": {
+   "_tag": "TerminalProcessChangedError"
+  },
+  "message": ""
+ },
+ {
+  "error": {
+   "_tag": "TerminalProviderEnvironmentError",
+   "providerInstanceId": "the providerInstanceId"
+  },
+  "message": "Could not prepare the terminal environment for provider instance: the providerInstanceId"
+ },
+ {
+  "error": {
+   "_tag": "TerminalProviderInstanceNotFoundError",
+   "providerInstanceId": "the providerInstanceId"
+  },
+  "message": "Provider instance is not available: the providerInstanceId"
+ },
+ {
+  "error": {
+   "_tag": "TerminalResizeError",
+   "threadId": "the threadId",
+   "terminalId": "the terminalId",
+   "terminalPid": 3,
+   "cols": 3,
+   "rows": 3
+  },
+  "message": "Failed to resize terminal for thread: the threadId, terminal: the terminalId, PID: 3 to 3x3"
+ },
+ {
+  "error": {
+   "_tag": "TerminalSessionLookupError",
+   "threadId": "the threadId",
+   "terminalId": "the terminalId"
+  },
+  "message": "Unknown terminal thread: the threadId, terminal: the terminalId"
+ },
+ {
+  "error": {
+   "_tag": "TerminalWriteError",
+   "threadId": "the threadId",
+   "terminalId": "the terminalId",
+   "terminalPid": 3
+  },
+  "message": "Failed to write to terminal for thread: the threadId, terminal: the terminalId, PID: 3"
+ },
+ {
+  "error": {
+   "_tag": "TextGenerationError",
+   "operation": "the operation",
+   "detail": "the detail"
+  },
+  "message": "Text generation failed in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "TextGeneratorError",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "UsageLimitSourceError",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "UsageReadError",
+   "reason": "scanFailed",
+   "detail": "the detail"
+  },
+  "message": "Usage read failed (scanFailed): the detail"
+ },
+ {
+  "error": {
+   "_tag": "UsageReadError",
+   "reason": "invalidWindow",
+   "detail": "the detail"
+  },
+  "message": "Usage read failed (invalidWindow): the detail"
+ },
+ {
+  "error": {
+   "_tag": "VcsCheckpointStorageError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "stage": "isolate"
+  },
+  "message": "Could not isolate checkpoint objects."
+ },
+ {
+  "error": {
+   "_tag": "VcsCheckpointStorageError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "stage": "publish"
+  },
+  "message": "Could not publish checkpoint objects."
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessExitError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "detail": "the detail",
+   "failureKind": "authentication",
+   "retryable": true,
+   "stderrLength": 3,
+   "stderrTruncated": true
+  },
+  "message": "VCS process failed in the operation: the command (the cwd) exited with 3 - the detail"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessExitError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "detail": "the detail",
+   "failureKind": "not-found",
+   "retryable": true,
+   "stderrLength": 3,
+   "stderrTruncated": true
+  },
+  "message": "VCS process failed in the operation: the command (the cwd) exited with 3 - the detail"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessExitError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "detail": "the detail",
+   "failureKind": "rate-limited",
+   "retryable": true,
+   "stderrLength": 3,
+   "stderrTruncated": true
+  },
+  "message": "VCS process failed in the operation: the command (the cwd) exited with 3 - the detail"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessExitError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "exitCode": 3,
+   "detail": "the detail",
+   "failureKind": "command-failed",
+   "retryable": true,
+   "stderrLength": 3,
+   "stderrTruncated": true
+  },
+  "message": "VCS process failed in the operation: the command (the cwd) exited with 3 - the detail"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessExitError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "exitCode": 3,
+   "detail": "the detail"
+  },
+  "message": "VCS process failed in the operation: the command (the cwd) exited with 3 - the detail"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessMissingExitCodeError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3
+  },
+  "message": "VCS process completed without an exit code in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessMissingExitCodeError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd"
+  },
+  "message": "VCS process completed without an exit code in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessOutputLimitError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "stream": "stdout",
+   "maxBytes": 3,
+   "observedBytes": 3
+  },
+  "message": "VCS process stdout produced 3 bytes in the operation: the command (the cwd), exceeding the 3 byte limit"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessOutputLimitError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "stream": "stderr",
+   "maxBytes": 3,
+   "observedBytes": 3
+  },
+  "message": "VCS process stderr produced 3 bytes in the operation: the command (the cwd), exceeding the 3 byte limit"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessOutputLimitError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "stream": "stdout",
+   "maxBytes": 3,
+   "observedBytes": 3
+  },
+  "message": "VCS process stdout produced 3 bytes in the operation: the command (the cwd), exceeding the 3 byte limit"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessOutputLimitError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "stream": "stderr",
+   "maxBytes": 3,
+   "observedBytes": 3
+  },
+  "message": "VCS process stderr produced 3 bytes in the operation: the command (the cwd), exceeding the 3 byte limit"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessOutputReadError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "stream": "stdout"
+  },
+  "message": "VCS process failed to read stdout in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessOutputReadError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "stream": "stderr"
+  },
+  "message": "VCS process failed to read stderr in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessOutputReadError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "stream": "exitCode"
+  },
+  "message": "VCS process failed to read exitCode in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessOutputReadError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "stream": "stdout"
+  },
+  "message": "VCS process failed to read stdout in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessOutputReadError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "stream": "stderr"
+  },
+  "message": "VCS process failed to read stderr in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessOutputReadError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "stream": "exitCode"
+  },
+  "message": "VCS process failed to read exitCode in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessSpawnError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3
+  },
+  "message": "VCS process failed to spawn in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessSpawnError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd"
+  },
+  "message": "VCS process failed to spawn in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessStdinWriteError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "stdinBytes": 3
+  },
+  "message": "VCS process failed to write 3 bytes to stdin in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessStdinWriteError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "stdinBytes": 3
+  },
+  "message": "VCS process failed to write 3 bytes to stdin in the operation: the command (the cwd)"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessTimeoutError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "argumentCount": 3,
+   "timeoutMs": 3
+  },
+  "message": "VCS process timed out in the operation: the command (the cwd) after 3ms"
+ },
+ {
+  "error": {
+   "_tag": "VcsProcessTimeoutError",
+   "operation": "the operation",
+   "command": "the command",
+   "cwd": "the cwd",
+   "timeoutMs": 3
+  },
+  "message": "VCS process timed out in the operation: the command (the cwd) after 3ms"
+ },
+ {
+  "error": {
+   "_tag": "VcsRepositoryDetectionError",
+   "operation": "the operation",
+   "cwd": "the cwd",
+   "detail": "the detail"
+  },
+  "message": "VCS repository detection failed in the operation: the cwd - the detail"
+ },
+ {
+  "error": {
+   "_tag": "VcsUnsupportedOperationError",
+   "operation": "the operation",
+   "kind": "git",
+   "detail": "the detail"
+  },
+  "message": "VCS operation is unsupported for git in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "VcsUnsupportedOperationError",
+   "operation": "the operation",
+   "kind": "jj",
+   "detail": "the detail"
+  },
+  "message": "VCS operation is unsupported for jj in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "VcsUnsupportedOperationError",
+   "operation": "the operation",
+   "kind": "unknown",
+   "detail": "the detail"
+  },
+  "message": "VCS operation is unsupported for unknown in the operation: the detail"
+ },
+ {
+  "error": {
+   "_tag": "WorkspaceFoldersError",
+   "operation": "list",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ },
+ {
+  "error": {
+   "_tag": "WorkspaceFoldersError",
+   "operation": "scan",
+   "detail": "the detail"
+  },
+  "message": "the detail"
+ }
+]

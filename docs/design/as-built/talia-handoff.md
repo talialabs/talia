@@ -118,6 +118,12 @@ The crates it connects are behind ports in `talia-kernel` (`moves.rs`).
   has no time limit: a dead mount holds the move up, and does not let it go on.
 - Failures at each step of a move (a dropped connection, a restart, a full disk,
   a second request) are written after upstream but not compared with it.
+- Different: a move from a worktree that git did not finish is refused
+  (`talia_vcs::unfinished_worktree`), since what was not written would travel as
+  deleted. A subagent's such checkout stays behind, with that reason.
+- A move that arrives here and is killed while git checks the bundle out leaves
+  a half worktree that no thread is in. By the code, a second try then stops at
+  "A checkout already sits where this one would go." (not tried).
 - The walk moves from the project's folder only.
 - `recentMessageLimit` is not built in `talia-reads`: the whole conversation is
   read and the newest 2000 messages are kept.
