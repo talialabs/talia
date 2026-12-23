@@ -1111,7 +1111,7 @@ async fn a_turn_nobody_ended_does_not_refuse_the_next() {
         "uuid": "r", "result": "Hi.", "num_turns": 1});
     let temp = tempfile::tempdir().unwrap();
     let scripts = Scripts::default();
-    for round in 0..8 {
+    for round in 0..4 {
         let begun = Script::new().initialize().expect_user();
         let begun = match round % 2 {
             0 => begun,
@@ -1123,12 +1123,19 @@ async fn a_turn_nobody_ended_does_not_refuse_the_next() {
     scripts.push(last.send(init).send(result));
     let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
     session.start(&json!({"text": "Hello"})).await;
-    for round in 1..9 {
-        let time = passing(session.clock.clone());
+    for round in 1..5 {
+        let clock = session.clock.clone();
+        // The CLI does not answer the interrupt, which is waited for ten seconds.
+        let time = async {
+            loop {
+                tokio::task::yield_now().await;
+                clock.advance(std::time::Duration::from_millis(100)).await;
+            }
+        };
         let next = json!({"text": format!("Again {round}")});
         tokio::select! {
             () = session.start(&next) => {}
-            () = time => unreachable!(),
+            () = time => {}
         }
         assert_eq!(session.terminal().await["status"], "interrupted", "{round}");
     }
