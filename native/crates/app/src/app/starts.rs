@@ -1,13 +1,15 @@
 //! Other ways to start a thread: without a project, from a pull request, in an earlier worktree:
 //! the state, and what changes it.
 
+pub(crate) mod pull;
+
 use std::collections::HashMap;
 
 use rune::TextEdit;
 use talia_native_client::starts::{self, Folder, Previous};
 use talia_native_client::threads::{Mode, Ref, Refs, delete};
 use talia_native_client::wire::Project;
-use talia_native_client::{Call, Refusal};
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::notices::Notice;
@@ -28,6 +30,8 @@ pub struct State {
     /// The project without a project, until the list has it.
     wanted: Option<Wanted>,
     asking: bool,
+    /// The pull requests a thread can start from.
+    pub pulls: pull::Pulls,
 }
 
 pub struct List {
@@ -171,9 +175,10 @@ impl Main {
         let Some(draft) = self.new_draft() else {
             return;
         };
-        let root = draft.row.root.clone();
+        let (root, project) = (draft.row.root.clone(), draft.row.project_id.clone());
         match self.threads.menu {
             Some(Menu::Base) => {
+                self.ask_open_pulls(project);
                 self.ask_folder(root);
                 self.search_refs();
             }
@@ -265,9 +270,16 @@ impl Main {
             self.go_to_ref(number, id, picked);
             return;
         };
-        // The list can be older than a checkout made in that worktree: ask it there.
-        let call = Call::read("vcs.listRefs", starts::held_refs(&held, &picked.name));
+        // The list can be older than a checkout made in that worktree: ask it there. Asked once:
+        // the answer checks out, which must not happen after a reconnect.
+        let call = Call::change("vcs.listRefs", starts::held_refs(&held, &picked.name));
         self.call(call, move |main, answer| {
+            if let Err(refusal) = &answer
+                && refusal.tag == NOT_REACHED
+            {
+                main.refused("Failed to switch ref.", refusal);
+                return;
+            }
             let found = answer.ok().map(|answer| Refs::read(&answer));
             let holds = found.is_some_and(|found| {
                 { found.refs.iter() }.any(|one| {

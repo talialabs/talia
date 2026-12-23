@@ -482,4 +482,10 @@ async fn variables_of_the_shell_that_the_service_lacks_are_named() {
         said.contains("Note: this shell sets GH_TOKEN, and"),
         "{said}"
     );
+    machine.around.proxy_by_option = true;
+    let said = machine.run(machine.install()).await.unwrap();
+    assert!(
+        said.contains("GH_TOKEN, NODE_USE_ENV_PROXY=1, and"),
+        "{said}"
+    );
 }
