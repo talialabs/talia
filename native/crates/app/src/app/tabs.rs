@@ -852,6 +852,12 @@ impl Main {
         layout.is_some_and(|layout| layout.workspace().tabs().all(|one| one.id == tab))
     }
 
+    /// This server has no tab but that of the thread.
+    pub(super) fn is_only_tab_of(&self, thread: &str) -> bool {
+        self.tab_of(thread)
+            .is_some_and(|tab| self.is_only_tab(&tab.id))
+    }
+
     /// The tab gives way to the next thread that is opened, and looks like it.
     #[must_use]
     pub fn shows_ghost(&self, tab: &str) -> bool {

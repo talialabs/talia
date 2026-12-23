@@ -669,16 +669,25 @@ impl App {
 
     /// Takes the open new thread to the same project of another machine.
     fn move_draft(&mut self, id: &str, target: &Choice, by_hand: bool, tx: &mut Tx) {
-        if self.machines.parked(&target.environment).is_none() {
+        // Without the project there it stays here, with its words.
+        let there = self.machines.parked(&target.environment);
+        if there.is_none_or(|there| there.project(&target.project).is_none()) {
             return;
         }
+        let from = self.fronted().to_owned();
         let Some(main) = self.main_mut() else {
             return;
         };
+        let alone = main.is_only_tab_of(id);
         let Some(carried) = main.lift_draft(id, by_hand) else {
             return;
         };
         self.switch_machine(&target.environment, tx);
+        // One layout holds the tabs of all servers in the web app, and the draft's own tab goes on
+        // showing it. Here the server that has no other tab gives its place on the window.
+        if alone && self.fronted() != from {
+            self.take_off(&from, tx);
+        }
         let Some(main) = self.main_mut() else {
             return;
         };
@@ -799,6 +808,10 @@ impl Main {
         // The other machine is sent the recording anew: this one's copy goes.
         self.release_recordings(&files);
         let chosen = self.field.chosen.remove(id);
+        self.close_thread_tab(id, |main| {
+            main.new_tab();
+            main.leave_thread();
+        });
         let placed = self.remove_draft(id)?;
         self.drafts.remove(id);
         self.forget_unsent(id);
