@@ -10,7 +10,7 @@ use talia_native_client::client::NOT_REACHED;
 use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::window::{actions, main_of, toasted};
-use crate::{enter, scene, settle};
+use crate::{SIZE, enter, scene, scene_with, settle};
 
 fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
     { actions(runtime).iter() }
@@ -201,6 +201,14 @@ fn what_does_nothing_yet_is_not_shown() {
     );
 }
 
+/// The settings in a folder of their own: other tests save servers in the one they share.
+fn alone() -> (tempfile::TempDir, Runtime<App>) {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let runtime = scene_with(folder, "settings-browser", SIZE, || scenes::NOW);
+    (home, runtime)
+}
+
 /// Long enough that a press is not the second one of a double click.
 fn read_the_question(runtime: &mut Runtime<App>) {
     for _ in 0..80 {
@@ -265,7 +273,7 @@ fn a_profile_is_made_named_chosen_and_used() {
 
 #[test]
 fn a_profile_is_removed_only_once_the_server_has_deleted_its_data() {
-    let mut runtime = scene("settings-browser");
+    let (_home, mut runtime) = alone();
     press(&mut runtime, "browser-profile-new");
     // The press that opened the question, pressed again, answers nothing.
     runtime.click("browser-profile-remove:profile-1");
@@ -337,8 +345,8 @@ fn the_default_goes_back_when_its_profile_is_removed() {
 }
 
 /// The settings with the server "Far" connected beside the one that is shown.
-fn two_servers() -> Runtime<App> {
-    let mut runtime = scene("settings-browser");
+fn two_servers() -> (tempfile::TempDir, Runtime<App>) {
+    let (home, mut runtime) = alone();
     runtime.update(|app, _| {
         app.put_aside_scripted("env-far");
         let (_, fill) = { scenes::ALL.iter() }
@@ -348,7 +356,7 @@ fn two_servers() -> Runtime<App> {
         app.scripted_aside("env-far").expect("Far").environment = "Far".into();
     });
     settle(&mut runtime);
-    runtime
+    (home, runtime)
 }
 
 fn far_clears(runtime: &mut Runtime<App>, answer: Result<Value, Refusal>) {
@@ -367,7 +375,7 @@ fn far_clears(runtime: &mut Runtime<App>, answer: Result<Value, Refusal>) {
 
 #[test]
 fn a_profile_leaves_only_when_every_server_has_deleted_its_data() {
-    let mut runtime = two_servers();
+    let (_home, mut runtime) = two_servers();
     press(&mut runtime, "browser-profile-new");
     confirm(&mut runtime, "browser-profile-remove:profile-1");
     answer(&mut runtime, "preview.clearProfile", Ok(Value::Null));
@@ -391,7 +399,7 @@ fn a_profile_leaves_only_when_every_server_has_deleted_its_data() {
 
 #[test]
 fn a_server_that_is_not_reached_is_named_in_the_question() {
-    let mut runtime = two_servers();
+    let (_home, mut runtime) = two_servers();
     runtime.update(|app, _| {
         let far = app.scripted_aside("env-far").expect("Far");
         far.set_config(&json!({}));
