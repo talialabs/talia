@@ -9,20 +9,21 @@ use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
 
-use crate::app::issues::{self as state, Dropdown, Opened, Sub};
+use crate::app::issues::{self as state, Dropdown, IssueViews, Opened, Sub};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issue_links_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::saved_views_view;
 
 /// The key of the search field.
 pub const SEARCH: &str = "issue-search";
 /// The key of the comment's field.
 pub const COMMENT: &str = "issue-comment-field";
 /// Wakes the window when a search is to be sent.
-const TYPING: rune::WakeKey = rune::WakeKey::new(31);
+const TYPING: rune::WakeKey = rune::WakeKey::new(60);
 /// Wakes it when trackers are to be asked for people.
-const PICKING: rune::WakeKey = rune::WakeKey::new(32);
+const PICKING: rune::WakeKey = rune::WakeKey::new(61);
 /// The widest the list is.
 const LIST: f32 = 1000.0;
 /// The key of the line with an issue's labels and assignees.
@@ -57,7 +58,7 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
     }
 }
 
-fn scrolls() -> ScrollSpec {
+pub(crate) fn scrolls() -> ScrollSpec {
     ScrollSpec {
         stick_bottom: false,
     }
@@ -125,7 +126,7 @@ fn chip(look: &Look, label: &Label) -> El {
 }
 
 /// A button with a sign and words, such as "Sort" and "Filters".
-fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
+pub(crate) fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
     row()
         .key(key.to_owned())
         .role("button")
@@ -143,7 +144,7 @@ fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
         .child(text(words.to_owned()).font(SMALL_MEDIUM).color(look.text))
 }
 
-fn chevron(look: &Look) -> El {
+pub(crate) fn chevron(look: &Look) -> El {
     icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint)
 }
 
@@ -205,7 +206,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 }
 
 /// A line of a list; `on`: it has a tick.
-fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> El {
+pub(crate) fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> El {
     let tick = on.map(|on| {
         el().w(14.0)
             .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
@@ -248,7 +249,7 @@ fn head(look: &Look, words: &str) -> El {
         .child(text(words.to_owned()).font(TINY).color(look.muted))
 }
 
-fn tab(look: &Look, words: String, sign: &'static Icon) -> El {
+pub(crate) fn tab(look: &Look, words: String, sign: &'static Icon) -> El {
     row()
         .h(36.0)
         .px(12.0)
@@ -287,6 +288,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .clip_rounded(12.0)
                 .items_center()
                 .child(controls(look, main))
+                .children(page_notice(look, main))
                 .child(
                     col()
                         .key("issue-list")
@@ -358,6 +360,13 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     match main.issues.menu() {
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
         Some(Dropdown::Filters) => page = page.children(filters(look, main)),
+        Some(Dropdown::Views) => {
+            page = page.children(
+                saved_views_view::menu::<IssueViews>(look, main)
+                    .into_iter()
+                    .flatten(),
+            );
+        }
         Some(Dropdown::Tracker) => page = page.children(trackers(look, main)),
         _ => {}
     }
@@ -443,6 +452,7 @@ fn controls(look: &Look, main: &Main) -> El {
             open,
         ))
         .child(dropper(filters, Dropdown::Filters, open))
+        .child(saved_views_view::button::<IssueViews>(look, main))
         .children(tracker)
         .child(refresh)
 }
@@ -665,7 +675,7 @@ fn pick_search(look: &Look, main: &Main, words: &str) -> El {
 }
 
 /// The dot of a label's colour.
-fn dot(look: &Look, color: Option<&str>) -> El {
+pub(crate) fn dot(look: &Look, color: Option<&str>) -> El {
     let color = color.and_then(|color| rune::hex(&format!("#{}", color.trim_start_matches('#'))));
     el().size(8.0, 8.0)
         .radius(4.0)
@@ -1270,6 +1280,8 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
         .grow(1.0)
         .min_h(0.0)
         .child(header(look, main, id, opened, detail, beside, app.now))
+        // Outside what scrolls, so a refusal is seen from wherever the text is read.
+        .children(problems(look, opened))
         .child(
             col()
                 .key("issue-body")
@@ -1279,7 +1291,6 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
                 .pb(16.0)
                 .gap(14.0)
                 .scroll(scrolls())
-                .children(alerts(look, opened))
                 .child(description(look, main, id, detail))
                 .children(pulls(look, detail))
                 .child(activity(look, id, opened, detail, app.now)),
@@ -1489,6 +1500,47 @@ fn header(
                 .wrap(),
         )
         .child(dates)
+}
+
+fn problems(look: &Look, opened: &Opened) -> Option<El> {
+    let alerts = alerts(look, opened);
+    (!alerts.is_empty()).then(|| {
+        col()
+            .key("issue-problems")
+            .px(16.0)
+            .pb(8.0)
+            .gap(8.0)
+            .children(alerts)
+    })
+}
+
+/// What could not be done and has nowhere else to be said on this page: elsewhere it stands in
+/// the message field.
+pub(crate) fn page_notice(look: &Look, main: &Main) -> Option<El> {
+    let words = main.notice.clone()?;
+    let close = tool(look, "issues-notice-close", &icons::CLOSE, "Dismiss")
+        .on_press(|app: &mut App| act(app, |main| main.notice = None));
+    Some(
+        row()
+            .key("issues-notice")
+            .role("alert")
+            .label(words.clone())
+            .w_full()
+            .max_w(LIST)
+            .px(20.0)
+            .pb(8.0)
+            .gap(8.0)
+            .items_center()
+            .child(
+                text(words)
+                    .font(TINY)
+                    .color(look.failed)
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .child(close),
+    )
 }
 
 fn alerts(look: &Look, opened: &Opened) -> Vec<El> {

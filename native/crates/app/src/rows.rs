@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::attached::{self, Attached};
+use talia_native_client::background::Wake;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
@@ -232,6 +233,16 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        Kind::Unshown => unshown(look, item.status == Status::Running),
+        Kind::Wake(wake) => {
+            let line = Line {
+                icon: wake_icon(wake),
+                words: &wake.words,
+                failed: wake.failed,
+            };
+            let detail = shown.open.then(|| prose(look, &wake.body));
+            worked(item, shown, &line, Some(detail.unwrap_or_else(el)))
+        }
         Kind::Compaction { words, failure, .. } => {
             compaction::line(look, words, failure.as_deref())
         }
@@ -389,6 +400,18 @@ pub fn is_step(item: &Item) -> bool {
     }
 }
 
+/// What a finished piece of work was (`workEntryIconName`).
+fn wake_icon(wake: &Wake) -> &'static Icon {
+    match wake.source.as_str() {
+        _ if wake.failed => &icons::ERROR,
+        "subagent" | "delegated_task" => &icons::AGENT,
+        "command" => &icons::TERMINAL,
+        "monitor" => &icons::EYE,
+        "system" => &icons::NOTICE,
+        _ => &icons::TOOL,
+    }
+}
+
 fn sign_icon(sign: Sign) -> &'static Icon {
     match sign {
         Sign::Thought => &icons::BRAIN,
@@ -543,6 +566,18 @@ fn failure(look: &Look, words: &str) -> El {
                     .selectable(true),
             ),
         )
+}
+
+/// What stands where the app has nothing to show, so that nobody waits for an agent that waits.
+fn unshown(look: &Look, waits: bool) -> El {
+    let (words, ink) = match waits {
+        true => (
+            "The agent asks for something this app cannot show yet. Answer it in the web app.",
+            look.waiting,
+        ),
+        false => ("Something this app cannot show yet.", look.muted),
+    };
+    notice(look, &icons::NOTICE, "", words, ink)
 }
 
 fn notice(look: &Look, sign: &'static Icon, title: &str, words: &str, ink: Color) -> El {

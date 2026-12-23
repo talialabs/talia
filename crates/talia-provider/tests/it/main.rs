@@ -4,3 +4,4 @@ mod failure;
 mod mcp;
 mod pages;
 mod sign_in;
+mod tool_results;

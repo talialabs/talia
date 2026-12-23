@@ -76,8 +76,14 @@ draft is kept as the words (`Main::draft_words`).
 - Which of two equal texts is selected comes from Rune's keys on its path
   (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
   the first of them win again.
-- Missing: the chip's pencil (a press on the chip opens the comment), a press on
-  the card of another thread only opens that thread, and dictating a comment.
+- A press on a sent message's card goes to the quoted message, in this thread or
+  another.
+- A `t3-context://` link in the words is a chip too, whatever its kind.
+  `quotes::context_links` reads them; what a kind's record is belongs to whoever
+  writes it.
+- Missing: the pencil on a quote's chip (a press on the chip opens the comment;
+  "✎" is not in the font, and a pill has no second icon), and dictating a
+  comment.
 
 ## The terminal
 
@@ -113,7 +119,7 @@ with a real page in `app/tests/it/browser.rs`.
   control comes to you.
 - Missing: choosing files for the page, sound, input methods, the web app's
   floating small player, its zoom and device sizes, screenshots and picking an
-  element for the agent.
+  element for the agent, and the empty tab's list of pages used before.
 
 ## Devices
 
@@ -151,6 +157,22 @@ on the right (where the thread runs, its changed lines, the filled context).
 - The comparison reads no fill from the web for some elements (the approval
   card, for one): sample the picture there.
 
+## What runs beside a thread
+
+`client/src/background.rs` has what the web app derives from the thread and
+says of it; `app/src/background_view.rs` draws the lines over the message field
+with their details and the one Stop (`thread.stop`; there is no stop for one
+task).
+
+- The sidebar's row names the tasks only when no run is live; while one is, they
+  are derived from the thread's turn items, as the web app does it.
+- A backgrounded Claude command's item is "completed", so it prints nothing
+  here. Live output was tried with a stand-in scene only.
+- Several ending at once reach the web app's pattern as one, and read
+  `Background task finished: X" and monitor "Y`. Upstream does the same.
+- Missing: "Force stop" for an agent that does not answer Stop, opening a
+  subagent from the details, and the fetched output of an ended one.
+
 ## Threads in the list
 
 `app/src/app/threads.rs` and `threads/`, `client/src/threads/`,
@@ -159,10 +181,22 @@ on the right (where the thread runs, its changed lines, the filled context).
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
-- Right-click on a row: pin, settle, mark unread, rename, archive, delete.
+- Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
+  mark unread, rename, regenerate title, copy link, copy other (thread id,
+  branch, path), archive, delete. On the pointer's arrival a row has buttons:
+  "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
+  now" on a shelf.
+- Snoozed threads have a shelf; the window wakes them when their time comes,
+  which the server does not tell. "Custom…" takes a length, or a day and a time
+  typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
+- "Copy link" copies `{server}/threads/{environment}/{thread}`, the form the web
+  app takes back as a link to the thread; the web app copies the same path under
+  its hosted address.
+- A thread whose subagent or side chat asks is not held by its snooze and
+  cannot be snoozed, for as long as it asks (`threadRaisedHandWhileSnoozed`).
 - Side chats, subagents and workflow steps are in no list
-  (`Section::Unlisted`), except while one waits for an approval or an answer:
-  the parent's row does not say it yet, as it does in the web app. A deletion
+  (`Section::Unlisted`), except a workflow's step while it waits for an approval
+  or an answer: for the others the parent's row says it. A deletion
   takes side chats and subagents along (`orchestration.getThreadFamily`, which
   does not name archived ones), and the question says so.
 - A worktree is removed only after its own question, and only if
@@ -171,8 +205,9 @@ on the right (where the thread runs, its changed lines, the filled context).
   until a double click would be over.
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
-- Not built: snooze, the hover button to settle, "Copy link" and the other
-  entries, the menu key.
+- Not built: the toast for a new title that fails later (only a refused command
+  is said), dismissing "Woke" from the clock button, the link to the settings of
+  the listed times, the menu's entries for groups, moving a thread and guests.
 
 ## Git, editors and pull requests
 
@@ -181,13 +216,14 @@ progress, recorded from the web's own code by `tests/upstream/commits.mjs`),
 `app/src/app/commits.rs` and `app/src/git_actions.rs` (the card's buttons, menu,
 commit dialog, default-branch question, list of editors), `…/pulls.rs` and
 `git_actions/pull.rs` (the card's pull request row and its page in the panel:
-reading only).
+reading and merging). The method that was chosen last is kept only while the
+app runs.
 
 - The web hides the card's git actions until they are switched on; the native
   app has no such switch and shows them.
 - Not built: publishing a repository, cancelling a push, keeping the preferred
-  editor across starts; merging, commenting and reviewing on a pull request,
-  its diff.
+  editor across starts, commenting and reviewing on a pull request, its diff,
+  auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
 
 ## Places: the message field's menus, attachments and projects
@@ -211,6 +247,15 @@ reading only).
   (a clone is only shown while its project is open), filtering the list by
   project.
 
+## An agent that waits for something else
+
+An item with no screen here (a card for a secret, a link, a hand-off or feedback, or a kind that is
+newer than the app) is a line that says so (`Kind::Unshown`), and one that waits is never folded. The
+rowless kinds are named in `thread.rs`; none of them asks the user anything. The list says "Input"
+for a waiting secret or link because the server lists those as questions; it lists a hand-off no
+more than the web app does. A card's `failure` is words where an error's is an object: reading it as
+an object made the whole thread unreadable.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
@@ -224,10 +269,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
 - The access question needs the session's scopes,
-  which only `GET /api/auth/session` says (`Source::Own`).
-- Not built: redeeming a reset credit (they are only counted), the filter of
-  providers, a model's dialog, model prices, several environments, keeping the
-  chosen period and metric across starts.
+  which only `GET /api/auth/session` says (`Source::Own`). A login's card in the
+  settings has the switch that changes the answer. Both give access, so: the
+  login is in the key of what is pressed, each entry is made when it is sent,
+  one write at a time, and no write is repeated after a broken connection.
+- A model's row opens its details (`app/src/usage_model_view.rs`); the list
+  "All providers" leaves providers out of every figure.
+- Not built: redeeming a reset credit (they are only counted; it spends a credit,
+  so ask first and send once), own model prices, several environments, keeping
+  the chosen period, metric and left-out providers across starts.
 
 ## Keys, notifications, "looked at"
 

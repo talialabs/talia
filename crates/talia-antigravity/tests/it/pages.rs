@@ -44,12 +44,7 @@ async fn a_shown_page_is_given_back_to_its_call() {
         let arguments = json!({"title": name, "height": 320, "html": html});
         let reference =
             json!({"attachmentId": format!("{name}-html"), "title": name, "height": 320});
-        mcp.record_page(
-            &thread,
-            arguments.as_object().unwrap(),
-            &html,
-            reference.clone(),
-        );
+        mcp.record_html_render(&thread, arguments.as_object().unwrap(), reference.clone());
         (arguments, reference)
     };
     let (shown, reference) = page("shown");
@@ -84,6 +79,6 @@ async fn a_shown_page_is_given_back_to_its_call() {
     // Both pages are taken: the failed call may have shown its own.
     for arguments in [&shown, &lost] {
         let arguments = arguments.as_object().unwrap();
-        assert_eq!(mcp.take_page(&thread, arguments, None), None);
+        assert_eq!(mcp.take_html_render(&thread, arguments, None), None);
     }
 }

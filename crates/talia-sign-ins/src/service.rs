@@ -25,8 +25,8 @@ use talia_codex::settings::NOT_YET;
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
 use talia_contracts_rpc::AcpRegistryOperationErrorReason as Reason;
 use talia_kernel::{
-    Cause, Env, ProviderSnapshots, Reads, ReleaseReason, Sessions, SettingsReader, SignInGate,
-    SignInPass, cause,
+    Cause, Env, ProviderSnapshots, Reads, ReleaseReason, SecretReader, Sessions, SettingsReader,
+    SignInGate, SignInPass, cause,
 };
 use talia_model::ProviderInstanceId;
 use talia_prims::{Random, SystemRandom, js};
@@ -64,6 +64,8 @@ pub struct Deps {
     pub catalogs: Arc<Catalogs>,
     /// What the agents that a person added over ACP lend for signing in.
     pub acp: Option<Arc<Accounts>>,
+    /// Reads the secrets an instance names.
+    pub secrets: Option<Arc<dyn SecretReader>>,
     /// The folder of the server's own `agy`, and what of it is in use.
     pub runtime: Option<(PathBuf, Arc<Runtimes>)>,
     pub chatgpt: ChatGpt,
@@ -114,6 +116,39 @@ enum Lacks {
 fn is_managed(instance: &Instance) -> bool {
     instance.driver() == CODEX
         && instance.config("setupMode").and_then(Value::as_str) == Some("managed")
+}
+
+/// The variable that says where a CLI keeps its sign-in, when a secret names it
+/// and no setting says where instead. It is not read here, and without it
+/// signing in or out would act on the main account.
+fn hidden_home(instance: &Instance) -> Option<&'static str> {
+    let (name, settings) = match instance.driver() {
+        CLAUDE => ("CLAUDE_CONFIG_DIR", &["homePath"][..]),
+        CODEX if !is_managed(instance) => ("CODEX_HOME", &["homePath", "shadowHomePath"][..]),
+        _ => return None,
+    };
+    let set = |key: &&str| {
+        let value = instance.config(key).and_then(Value::as_str);
+        value.is_some_and(|value| !js::trim(value).is_empty())
+    };
+    let variables = instance.entry.environment.iter().flatten();
+    // The last of one name counts.
+    let variable = variables
+        .rev()
+        .find(|variable| variable.name.as_str() == name)?;
+    (variable.secret.is_some() && !settings.iter().any(set)).then_some(name)
+}
+
+fn refuse_hidden_home(instance: &Instance, operation: &'static str) -> Result<(), Refused> {
+    let Some(name) = hidden_home(instance) else {
+        return Ok(());
+    };
+    Err(refused(
+        operation,
+        format!(
+            "{name} is kept in a secret provider, so signing in or out here would act on the main account. Set the home path in the provider's settings instead."
+        ),
+    ))
 }
 
 /// Instances with the same one share a login.
@@ -276,6 +311,7 @@ impl SignIns {
         if instance.driver() == CLAUDE {
             return Ok(json!({"outcome": "noCredit"}));
         }
+        refuse_hidden_home(&instance, "consumeResetCredit")?;
         let codex = Some(&instance).filter(|one| one.driver() == CODEX && !is_managed(one));
         let codex = codex.and_then(|instance| self.codex(instance));
         let codex = codex.ok_or_else(|| failed("This provider does not bank reset credits."))?;
@@ -464,6 +500,8 @@ impl SignIns {
             accounts,
             id: id.to_string(),
             instance: own,
+            entry,
+            secrets: self.deps.secrets.clone(),
             env: self.deps.env.clone(),
             on_changed: self.on_changed(&id, &credentials),
         };
@@ -746,6 +784,7 @@ impl SignIns {
         if changes {
             // Upstream names an import so.
             let operation = if name == "import" { "start" } else { name };
+            refuse_hidden_home(&controller.instance, operation)?;
             self.check_shared(&controller, operation)?;
         }
         let flow = &controller.flow;
@@ -1189,6 +1228,7 @@ pub struct Needs {
     pub snapshots: Want<dyn ProviderSnapshots>,
     pub catalogs: Want<Catalogs>,
     pub acp: Want<Accounts>,
+    pub secrets: Want<dyn SecretReader>,
     pub runtimes: Want<Runtimes>,
     pub programs: Want<dyn Programs>,
     /// See [`ChatGpt::program`].
@@ -1227,6 +1267,7 @@ impl Needs {
             snapshots: self.snapshots.get().cloned(),
             catalogs: self.catalogs.get().cloned().unwrap_or_default(),
             acp: self.acp.get().cloned(),
+            secrets: self.secrets.get().cloned(),
             runtime: self.runtimes.get().map(|runtimes| {
                 let directory = managed::directory(&self.options.get().base_dir);
                 (directory, Arc::clone(runtimes))

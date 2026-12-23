@@ -63,6 +63,18 @@ const FIELDS = [
   "```\nopen\n``|", "text ```|", "word*|", "`code`|", "snake_|", "(|)", "😀|", "a  |  b",
 ];
 
+// Links to what a message has beside its words, which become chips like quotes.
+const CONTEXTS = [
+  "see [a.ts L3](t3-context://v1/review-comment/abc_1) now",
+  "![shot](t3-context://v1/image/x-1) and [](t3-context://v1/file/f)",
+  "[a](t3-context://v1/File/x) [b](t3-context://v1/file/x/y) [c](t3-context://v1/file/x y) [d](t3-context://v1/file/é)",
+  "[[nested]](t3-context://v1/file/a) [two\nlines](t3-context://v1/file/a) [ok](t3-context://v1/file/a)[next](t3-context://v1/file/b)",
+  "```\n[in](t3-context://v1/file/a)\n```\n[out](t3-context://v1/file/b)",
+  `[  many \\ blanks ](t3-context://v1/thread/a) [x](t3-context://v1/file/${"a".repeat(129)})`,
+  "~~~\nopen [in](t3-context://v1/file/a)",
+  "線 [線性](t3-context://v1/terminal/t1) 😀",
+];
+
 const dir = mkdtempSync(join(tmpdir(), "quotes-"));
 try {
   const tar = join(dir, "source.tar");
@@ -109,6 +121,7 @@ try {
   const boundaries = await import(join(dir, "packages/client-runtime/src/composerEditor/inlineContextReferences.ts"));
   const { readAssistantText, captureAssistantTextSelection } = await import(reading);
 
+  const references = await import(join(dir, "packages/shared/src/composerContextReferences.ts"));
   const bytes = (text, units) => Buffer.byteLength(text.slice(0, units), "utf8");
   const boundary = (text, at) => (shared.splitsSurrogatePair(text, at) ? at + 1 : at);
 
@@ -338,13 +351,21 @@ try {
     answers.push({ markdown, read: readAssistantText(root).text, selections });
   }
 
+  const contexts = CONTEXTS.map((text) => ({
+    text,
+    found: references.collectComposerContextReferences(text).map((one) => ({
+      start: bytes(text, one.start), end: bytes(text, one.end),
+      kind: one.kind, id: one.contextId, label: one.label,
+    })),
+  }));
+
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
   writeFileSync(
     new URL("expected/quotes.json", import.meta.url),
-    `${JSON.stringify({ selectors, links, messages, fields, inserted, answers }, null, 1)}\n`,
+    `${JSON.stringify({ selectors, links, messages, fields, inserted, contexts, answers }, null, 1)}\n`,
   );
   console.log(`${selectors.length} selectors, ${links.length} links, ${messages.length} messages, ` +
-    `${fields.length} fields, ${answers.reduce((sum, one) => sum + one.selections.length, 0)} selections`);
+    `${fields.length} fields, ${contexts.length} texts with context links, ${answers.reduce((sum, one) => sum + one.selections.length, 0)} selections`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
