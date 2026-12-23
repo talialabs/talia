@@ -13,13 +13,16 @@ use talia_app::Want;
 use talia_git::{GitDriver, Invoke};
 use talia_prims::Clock;
 use talia_shell::ProjectShells;
+use tokio_util::task::TaskTracker;
 
+use crate::answers::{About, Answered, Marks};
 use crate::detail::Refusals;
 use crate::forgejo::ForgejoCli;
 use crate::github::rows::{self, ListRow, Slice};
 use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, RestRequest};
 use crate::gitlab::Glab;
 use crate::gitlab_page::Listed;
+use crate::kept::Kept;
 use crate::routing::Identity;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Reason};
@@ -33,7 +36,9 @@ const FALLBACK_MAX_ROWS: usize = 1_000;
 const SEARCH_CHUNK: usize = 100;
 const FILTERED_READS: usize = 5;
 const LIST_TTL_MS: i64 = 30_000;
-const CACHE_CAPACITY: usize = 192;
+const CACHE_CAPACITY: usize = 512;
+/// Upstream's `DIFF_CACHE_PATCH_BUDGET_BYTES`, at two bytes a character.
+const DIFF_BUDGET_BYTES: usize = 32 * 1024 * 1024;
 const VIEWER_TTL_MS: i64 = 10 * 60_000;
 const COVERAGE_TTL_MS: i64 = 60 * 60_000;
 const MERGEABILITY_DELAY: Duration = Duration::from_millis(350);
@@ -112,13 +117,19 @@ pub struct Listing {
     git: GitDriver,
     projects: Want<dyn ProjectShells>,
     pub(crate) clock: Arc<dyn Clock>,
-    pub(crate) cache: Mutex<HashMap<String, (i64, Value)>>,
-    /// The last detail read of each pull request, kept past its time.
-    pub(crate) seen: Mutex<IndexMap<String, Value>>,
+    pub(crate) cache: Mutex<IndexMap<String, Answered>>,
+    /// The last detail read of each pull request, served at once while a new
+    /// one is read behind it (`lastGoodDetail`).
+    pub(crate) seen: Mutex<IndexMap<String, (About, Value)>>,
+    pub(crate) marks: Mutex<Marks>,
+    /// The reads behind an answer given at once.
+    pub(crate) behind: TaskTracker,
+    /// What outlives a restart.
+    pub(crate) kept: Option<Arc<Kept>>,
     /// The reads under way that others wait for instead of asking again.
     flights: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
-    /// The line counts of listed rows, by pull request.
-    pub(crate) counts: Mutex<HashMap<String, (i64, Value)>>,
+    /// The line counts of listed rows, by login and pull request.
+    pub(crate) counts: Mutex<HashMap<String, (i64, Value, About)>>,
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
     pub(crate) refused: Refusals,
@@ -478,6 +489,9 @@ impl Listing {
             viewers: Mutex::default(),
             coverage: Mutex::default(),
             refused: Refusals::default(),
+            marks: Mutex::default(),
+            behind: TaskTracker::new(),
+            kept: None,
             glab: None,
             gt: None,
             sign_in: None,
@@ -500,6 +514,20 @@ impl Listing {
     pub fn with_sign_in(mut self, sign_in: Arc<SignIn>) -> Self {
         self.sign_in = Some(sign_in);
         self
+    }
+
+    /// Keeps stacks across a restart.
+    #[must_use]
+    pub fn with_kept(mut self, kept: Arc<Kept>) -> Self {
+        self.kept = Some(kept);
+        self
+    }
+
+    /// Waits for the reads that run behind answers already given.
+    pub async fn settled(&self) {
+        self.behind.close();
+        self.behind.wait().await;
+        self.behind.reopen();
     }
 
     /// Also lists and shows the projects on GitLab, over a `glab` run with
@@ -560,12 +588,51 @@ impl Listing {
         })
     }
 
-    /// Forgets what has been answered.
+    /// Forgets what has been answered, after a write, a push or a change of
+    /// the accounts. Whose each token is stays known.
     pub fn invalidate(&self) {
+        lock(&self.marks).forgot_all();
         lock(&self.seen).clear();
         lock(&self.cache).clear();
         lock(&self.counts).clear();
         lock(&self.coverage).clear();
+        if let Some(kept) = &self.kept {
+            kept.forget(|_| true);
+        }
+    }
+
+    /// Forgets the answers about one pull request, for every project; lists
+    /// and other pull requests keep theirs.
+    pub(crate) fn forget(&self, about: &About) {
+        lock(&self.marks).forgot(about);
+        let other = |held: &About| !held.same_pull(about);
+        lock(&self.seen).retain(|_, (held, _)| other(held));
+        lock(&self.cache).retain(|_, held| held.about.as_ref().is_none_or(other));
+        lock(&self.counts).retain(|_, (_, _, held)| other(held));
+        if let Some(kept) = &self.kept {
+            kept.forget(|held| held.same_pull(about));
+        }
+    }
+
+    /// The same for a reference as a client names it.
+    pub async fn forget_named(&self, input: &Value) {
+        let number = input["number"].as_u64().unwrap_or_default();
+        // As the project's remote names it, and as the client did.
+        if let Some(name) = input["repository"].as_str() {
+            let name = talia_prims::js::trim(name);
+            let host = match input["host"].as_str() {
+                Some(host) => Some(host.to_owned()),
+                None => self.host_of(input).await,
+            };
+            let project = input["projectId"].as_str().unwrap_or_default();
+            if let Some(host) = host {
+                self.forget(&About::new(project, &host, name, number));
+            }
+        }
+    }
+
+    pub(crate) fn mark(&self, about: &About) -> u64 {
+        lock(&self.marks).of(about)
     }
 
     /// The login `repository` is read with (upstream's `credentialScope`):
@@ -592,26 +659,55 @@ impl Listing {
     /// request.
     pub(crate) fn held(&self, key: &str, ttl: i64, merged_ttl: i64) -> Option<Value> {
         let cache = lock(&self.cache);
-        let (at, held) = cache.get(key)?;
-        let ttl = if held["state"] == "merged" {
+        let held = cache.get(key)?;
+        let ttl = if held.value["state"] == "merged" {
             merged_ttl
         } else {
             ttl
         };
-        (self.clock.now_millis() - at < ttl).then(|| held.clone())
+        (self.clock.now_millis() - held.at < ttl).then(|| held.value.clone())
     }
 
     /// Forgets one answer.
     pub(crate) fn release(&self, key: &str) {
-        lock(&self.cache).remove(key);
+        lock(&self.cache).shift_remove(key);
     }
 
     pub(crate) fn hold(&self, key: String, answer: Value) {
+        self.hold_entry(key, None, answer);
+    }
+
+    /// Holds an answer about one pull request, to be forgotten with it.
+    pub(crate) fn hold_about(&self, key: String, about: About, answer: Value) {
+        self.hold_entry(key, Some(about), answer);
+    }
+
+    fn hold_entry(&self, key: String, about: Option<About>, value: Value) {
         let mut cache = lock(&self.cache);
-        if cache.len() >= CACHE_CAPACITY {
-            cache.clear();
+        cache.shift_remove(&key);
+        while cache.len() >= CACHE_CAPACITY {
+            cache.shift_remove_index(0);
         }
-        cache.insert(key, (self.clock.now_millis(), answer));
+        let diff = key.starts_with("diff ");
+        let at = self.clock.now_millis();
+        cache.insert(key, Answered { at, value, about });
+        if !diff {
+            return;
+        }
+        // The patches together stay within their budget, the newest first.
+        let mut bytes = 0;
+        let mut over = Vec::new();
+        for (key, held) in cache.iter().rev() {
+            if key.starts_with("diff ") {
+                bytes += held.value["patch"].as_str().map_or(0, str::len) * 2;
+                if bytes > DIFF_BUDGET_BYTES {
+                    over.push(key.clone());
+                }
+            }
+        }
+        for key in over {
+            cache.shift_remove(&key);
+        }
     }
 
     /// Held while one caller reads what `key` names, so that those who ask

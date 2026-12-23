@@ -6,6 +6,7 @@ use std::fmt::Write;
 
 use serde_json::{Map, Value, json};
 
+use crate::answers::About;
 use crate::github::{Context, GraphQlRequest, Problem};
 use crate::list::{Listing, Repository, lock};
 
@@ -71,7 +72,7 @@ impl Listing {
                 };
                 let key = format!("{} {}", key(reference), own.login);
                 match held.get(&key) {
-                    Some((at, stat)) if now - at < HELD_MS => stats.push(stat.clone()),
+                    Some((at, stat, _)) if now - at < HELD_MS => stats.push(stat.clone()),
                     _ => {
                         missing.insert(key, (reference, own));
                     }
@@ -115,7 +116,7 @@ impl Listing {
         }
         {
             let mut held = lock(&self.counts);
-            for (key, (reference, _)) in &missing {
+            for (key, (reference, own)) in &missing {
                 let of_reference = |stat: &&Value| {
                     stat["projectId"] == reference["projectId"]
                         && stat["number"] == reference["number"]
@@ -128,7 +129,10 @@ impl Listing {
                     if held.len() >= HELD {
                         held.clear();
                     }
-                    held.insert(key.clone(), (now, stat.clone()));
+                    let number = reference["number"].as_u64().unwrap_or_default();
+                    let about = About::of(own, number);
+                    // Each reference's own project, not the repository's.
+                    held.insert(key.clone(), (now, stat.clone(), about));
                 }
             }
         }

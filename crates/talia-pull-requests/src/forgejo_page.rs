@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use talia_prims::DateTimeUtc;
 
 use crate::act::Refused;
+use crate::answers::About;
 use crate::detail::ref_key;
 use crate::forgejo::{ForgejoCli, ForgejoError, Target, encoded};
 use crate::forgejo_checks::{checks, mark_required};
@@ -751,7 +752,7 @@ impl Listing {
         }
         let detail = self.forgejo_read(gt, repository, number).await;
         let detail = detail.map_err(|error| unavailable(&error, "detail"))?;
-        self.hold(key, detail.clone());
+        self.hold_about(key, About::of(repository, number), detail.clone());
         Ok(detail)
     }
 

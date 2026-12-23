@@ -45,6 +45,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::guides::{self, Guides};
+use crate::kept::Kept;
 use crate::link_subjects::LinkReader;
 use crate::linked::linked_threads;
 use crate::list::Listing;
@@ -144,7 +145,7 @@ impl WatchHost for Shared {
     async fn invalidate(&self, reference: &Value) {
         let named = serde_json::from_value::<PullRequestRef>(reference.clone()).ok();
         self.0.summaries.invalidate(named.as_ref());
-        self.0.listing.forget_detail(reference).await;
+        self.0.listing.forget_named(reference).await;
     }
 }
 
@@ -371,7 +372,7 @@ struct Services {
     settlement: Settlement,
     repositories: Repositories,
     sign_in: Arc<SignIn>,
-    listing: Listing,
+    listing: Arc<Listing>,
     live: Arc<Live>,
     media: Arc<Fetcher>,
     settings: Arc<dyn SettingsReader>,
@@ -379,6 +380,12 @@ struct Services {
     shells: Want<dyn ProjectShells>,
     notices: Arc<Notices>,
     links: LinkReader,
+}
+
+/// `input` as one that wants no earlier answer.
+fn strict(mut input: Value) -> Value {
+    input["allowStale"] = Value::Bool(false);
+    input
 }
 
 /// Made at its first use: features get their services only after all have
@@ -479,7 +486,11 @@ impl Shared {
             return Ok(Value::Null);
         }
         self.0.summaries.invalidate(reference.as_ref());
-        self.0.listing.invalidate();
+        match &named {
+            // One pull request's answers, and no other's.
+            Some(named) => self.0.listing.forget_named(named).await,
+            None => self.0.listing.invalidate(),
+        }
         let scope = match named {
             Some(named) => {
                 self.sync(&named).await;
@@ -721,12 +732,11 @@ impl Needs {
         let notices = Arc::new(Notices::default());
         let branches = BranchLookup::new(git.clone(), github.clone(), variables);
         let branches = Arc::new(branches.with_notices(Arc::clone(&notices)));
-        let summaries = Arc::new(Summaries::new(
-            git.clone(),
-            github.clone(),
-            self.projects,
-            clock,
-        ));
+        // Upstream keeps them in `caches/pull-requests` of the state.
+        let kept = options.base_dir.join("caches").join("pull-requests");
+        let kept = Arc::new(Kept::new(kept, Arc::clone(&env.clock)));
+        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock);
+        let summaries = Arc::new(summaries.with_kept(Arc::clone(&kept)));
         let listing = Listing::new(
             github.clone(),
             git.clone(),
@@ -736,7 +746,8 @@ impl Needs {
         .with_forgejo(glab_env.clone())
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))
-        .with_notices(Arc::clone(&notices));
+        .with_notices(Arc::clone(&notices))
+        .with_kept(kept);
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(github.clone(), Arc::clone(&env.clock)));
         let agent = AgentLogins::new(git.clone(), github.clone());
@@ -756,7 +767,7 @@ impl Needs {
             settlement,
             repositories,
             sign_in,
-            listing,
+            listing: Arc::new(listing),
             live,
             media,
             settings: Arc::clone(self.settings.get()),
@@ -1027,7 +1038,8 @@ impl PullRequestActions for Shared {
                 Ok(Value::Null)
             }
             "list" => listing.list(&input).await,
-            "detail" => listing.detail(&input).await,
+            // The agents' tools decide by it, so never an earlier answer.
+            "detail" => listing.detail(&strict(input)).await,
             "activity" => listing.activity(&input).await,
             "diff" => listing.diff(&input).await,
             "stack" => listing.stack(&input).await,
@@ -1042,14 +1054,14 @@ impl PullRequestActions for Shared {
             "threadComments" => listing.thread_comments(&input).await,
             "reviewerCandidates" => listing.choices(method, &input).await,
             "checkLogs" => {
-                let detail = listing.detail(&input).await?;
+                let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 listing.check_logs(&input, checks.unwrap_or_default()).await
             }
             "rerunChecks" => {
                 // A failed job read a while ago may have run again since.
                 listing.invalidate();
-                let detail = listing.detail(&input).await?;
+                let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 let done = listing
                     .rerun_checks(&input, checks.unwrap_or_default())

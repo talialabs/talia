@@ -16,7 +16,9 @@ use talia_kernel::ProjectFolders;
 use talia_prims::{Clock, DateTimeUtc};
 use tokio::sync::OnceCell;
 
+use crate::answers::About;
 use crate::github::{CredentialError, GitHub, GitHubError};
+use crate::kept::Kept;
 use crate::list::lock;
 use crate::remote;
 use crate::repository::{self, Locator};
@@ -164,6 +166,8 @@ pub struct Summaries {
     held: Mutex<IndexMap<Key, Slot>>,
     /// The repository of each checkout, for the reads of one sweep.
     checkouts: Mutex<HashMap<String, Checkout>>,
+    /// What outlives a restart.
+    kept: Option<Arc<Kept>>,
 }
 
 type Checkout = Arc<OnceCell<Option<Locator>>>;
@@ -182,7 +186,15 @@ impl Summaries {
             clock,
             held: Mutex::default(),
             checkouts: Mutex::default(),
+            kept: None,
         }
+    }
+
+    /// Keeps summaries across a restart.
+    #[must_use]
+    pub fn with_kept(mut self, kept: Arc<Kept>) -> Self {
+        self.kept = Some(kept);
+        self
     }
 
     /// A sweep of linked pull requests starts: it looks at each checkout once.
@@ -230,11 +242,31 @@ impl Summaries {
         let previous = mine.map(|held| held.value.clone());
         let repository = self.locate(reference, sweep).await?;
         let login = self.read_as(&repository).await;
-        let read = self.read(reference, &repository, sweep).await?;
+        let stored = stored_key(reference, &repository, &login);
+        let kept = self.kept.as_ref().and_then(|kept| kept.get(&stored));
+        let (read, at) = match kept {
+            // Read by an earlier run of the server, within the minute.
+            Some((value, until)) => (value, until - FRESH_FOR),
+            None => {
+                let started = self.clock.now_millis();
+                let mark = self.kept.as_ref().map(|kept| kept.mark());
+                let read = self.read(reference, &repository, sweep).await?;
+                if let (Some(kept), Some(mark)) = (&self.kept, mark) {
+                    let about = About::new(
+                        reference.project_id.as_str(),
+                        &repository.host,
+                        &repository.name_with_owner(),
+                        reference.number,
+                    );
+                    kept.put(&stored, about, &read, started, mark);
+                }
+                (read, self.clock.now_millis())
+            }
+        };
         if supersedes(previous.as_ref(), &read) {
             *held = Some(Held {
                 value: read.clone(),
-                at: self.clock.now_millis(),
+                at,
                 repository,
                 login,
             });
@@ -249,24 +281,30 @@ impl Summaries {
 
     /// The next read of this pull request, or of every one, asks the host.
     pub fn invalidate(&self, reference: Option<&PullRequestRef>) {
-        let mut held = lock(&self.held);
-        match reference {
-            None => held.clear(),
-            Some(reference) => {
-                let wanted = key(reference);
-                held.retain(|key, _| {
-                    key.project != wanted.project
-                        || key.repository != wanted.repository
-                        || key.number != wanted.number
-                });
+        let Some(reference) = reference else {
+            lock(&self.held).clear();
+            if let Some(kept) = &self.kept {
+                kept.forget(|_| true);
             }
+            return;
+        };
+        // The pull request, for whichever project it was read.
+        let wanted = key(reference);
+        lock(&self.held)
+            .retain(|key, _| key.repository != wanted.repository || key.number != wanted.number);
+        if let Some(kept) = &self.kept {
+            kept.forget(|about| {
+                about.repository == wanted.repository && about.number == wanted.number
+            });
         }
     }
 
     /// The next read of every pull request of these projects asks the host.
     pub fn invalidate_projects(&self, projects: &[String]) {
-        let mut held = lock(&self.held);
-        held.retain(|key, _| !projects.contains(&key.project));
+        lock(&self.held).retain(|key, _| !projects.contains(&key.project));
+        if let Some(kept) = &self.kept {
+            kept.forget(|about| projects.contains(&about.project));
+        }
     }
 
     fn slot(&self, reference: &PullRequestRef) -> Slot {
@@ -381,6 +419,17 @@ fn key(reference: &PullRequestRef) -> Key {
         repository: reference.repository.to_lowercase(),
         number: reference.number,
     }
+}
+
+/// What a summary is kept under: the reference as it was named, and the login.
+fn stored_key(reference: &PullRequestRef, repository: &Locator, login: &str) -> String {
+    format!(
+        "summary {} {} {} {} {login}",
+        reference.project_id,
+        repository.host,
+        talia_prims::js::trim(&reference.repository),
+        reference.number,
+    )
 }
 
 /// Upstream's `PullRequestSummary` (`toSummary`).

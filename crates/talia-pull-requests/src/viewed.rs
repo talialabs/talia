@@ -6,6 +6,7 @@ use std::fmt::Write;
 use serde_json::{Map, Value, json};
 
 use crate::act::{Refused, Target};
+use crate::answers::About;
 use crate::detail::{nodes, trimmed};
 use crate::list::{Listing, lock};
 
@@ -49,12 +50,13 @@ impl Listing {
         if let Some(held) = self.held(&key, HELD_MS, HELD_MS) {
             return Ok(held);
         }
+        let about = About::of(&repository, input["number"].as_u64().unwrap_or_default());
         let read = match Target::new("filesViewed", repository, input) {
             Ok(target) => self.read_viewed(&target).await,
             Err(refused) => Err(refused),
         };
         let answer = read.map_err(|refused| refused.0)?;
-        self.hold(key, answer.clone());
+        self.hold_about(key, about, answer.clone());
         Ok(answer)
     }
 
