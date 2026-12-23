@@ -1,12 +1,24 @@
 //! One comment and one thread of a pull request: the cut, the shut review, the replies, "Fix".
 
 use rune::Runtime;
+use serde_json::Value;
 use talia_native::app::App;
 use talia_native::app::pull_edit::Part;
+use talia_native::issues_scenes;
 
-use crate::pulls::{press, says};
+use crate::pulls::{asked, press, says};
 use crate::window::main_of;
 use crate::{scene, settle};
+
+/// Scrolls the pull request's page until the control is in sight, and presses it.
+fn reach(runtime: &mut Runtime<App>, key: &str) {
+    let (_, y) = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+    if !(100.0..750.0).contains(&y) {
+        runtime.wheel(1100.0, 450.0, 450.0 - y);
+        settle(runtime);
+    }
+    press(runtime, key);
+}
 
 fn top(runtime: &Runtime<App>, key: &str) -> f32 {
     runtime.find(key).unwrap_or_else(|| panic!("no {key}")).1
@@ -17,10 +29,10 @@ fn a_long_comment_shows_its_start_until_asked_for() {
     let mut runtime = scene("pull-comments");
     assert!(says(&runtime, "step 1 of the night run"));
     assert!(!says(&runtime, "step 30 of the night run"));
-    press(&mut runtime, "pull-full:c1");
+    reach(&mut runtime, "pull-full:c1");
     assert!(says(&runtime, "step 30 of the night run"));
     assert!(says(&runtime, "Show less"));
-    press(&mut runtime, "pull-full:c1");
+    reach(&mut runtime, "pull-full:c1");
     assert!(!says(&runtime, "step 30 of the night run"));
     assert!(runtime.find("pull-full:n1").is_none(), "a short one");
 }
@@ -32,9 +44,9 @@ fn a_review_is_one_line_until_opened() {
     assert!(says(&runtime, "oskar approved"));
     assert!(says(&runtime, "The lamp still flickers."));
     assert!(runtime.find("pull-entry-body:r1").is_none());
-    press(&mut runtime, "pull-entry:r1");
+    reach(&mut runtime, "pull-entry:r1");
     assert!(runtime.find("pull-entry-body:r1").is_some());
-    press(&mut runtime, "pull-entry:r1");
+    reach(&mut runtime, "pull-entry:r1");
     assert!(runtime.find("pull-entry-body:r1").is_none());
     // An approval without words has nothing to open or to fix.
     assert!(runtime.find("pull-fix:r2").is_none());
@@ -61,7 +73,7 @@ fn fix_writes_the_task_into_a_message_and_sends_nothing() {
         ),
     ] {
         let mut runtime = scene("pull-comments");
-        press(&mut runtime, key);
+        reach(&mut runtime, key);
         settle(&mut runtime);
         let draft = main_of(&runtime).draft_words();
         assert!(draft.contains(words), "{draft:?}");
@@ -72,29 +84,50 @@ fn fix_writes_the_task_into_a_message_and_sends_nothing() {
 #[test]
 fn a_long_description_is_cut_folds_and_shows_its_pictures() {
     let mut runtime = scene("pull-description");
-    assert!(says(&runtime, "night 1"));
+    // The pictures take most of the room a cut one has.
+    assert!(says(&runtime, "trim the wick"));
     assert!(!says(&runtime, "night 30"));
-    press(&mut runtime, "pull-body-more");
+    reach(&mut runtime, "pull-body-more");
     assert!(says(&runtime, "night 30"));
     assert!(says(&runtime, "Attachments 2"));
     assert!(runtime.find("pull-attachment:1").is_some());
-    press(&mut runtime, "pull-body-fold");
-    assert!(!says(&runtime, "night 1"));
+    reach(&mut runtime, "pull-body-fold");
+    assert!(!says(&runtime, "trim the wick"));
     assert!(runtime.find("pull-attachment:1").is_some(), "its own part");
-    press(&mut runtime, "pull-attachments-fold");
+    reach(&mut runtime, "pull-attachments-fold");
     assert!(runtime.find("pull-attachment:1").is_none());
+}
+
+/// Presses the first task box of the description, as a person does.
+fn press_box(runtime: &mut Runtime<App>) {
+    let mut boxes = runtime.elements().into_iter();
+    let found = boxes.find(|one| one.role == "checkbox" && one.path.contains("pull-body"));
+    let [x, y, width, height] = found.expect("a task box").rect;
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+    runtime.pointer_move(x, y);
+    settle(runtime);
+    runtime.pointer_down(x, y);
+    settle(runtime);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+/// Answers the read that goes before a save, with the host's detail.
+fn read_first(runtime: &mut Runtime<App>, detail: Value) {
+    for (method, value) in [
+        ("pullRequests.invalidate", Value::Null),
+        ("pullRequests.detail", detail),
+    ] {
+        let main = runtime.state.main_mut().expect("the main screen");
+        issues_scenes::answer(main, method, Ok(value));
+        settle(runtime);
+    }
 }
 
 #[test]
 fn a_ticked_box_is_saved_as_a_rewritten_description_is() {
     let mut runtime = scene("pull-description");
-    // As drawn: cut, and without the second box's line having moved.
-    let drawn = talia_native::pull_comment_scenes::body();
-    let at = drawn.find("[ ] trim").expect("the box");
-    let sent = crate::window::actions(&runtime).len();
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.tick_pull_task(&drawn, at, true, talia_native::scenes::NOW);
-    settle(&mut runtime);
+    press_box(&mut runtime);
     let main = main_of(&runtime);
     assert!(main.pull_saving(Part::Body));
     let typed = main
@@ -102,9 +135,21 @@ fn a_ticked_box_is_saved_as_a_rewritten_description_is() {
         .expect("the field")
         .text
         .to_string();
-    assert_eq!(typed, drawn.replace("[ ] trim", "[x] trim"));
-    assert!(
-        crate::window::actions(&runtime).len() > sent,
-        "asked the host"
-    );
+    let body = talia_native::pull_comment_scenes::body();
+    assert_eq!(typed, body.replace("[ ] trim", "[x] trim"));
+    read_first(&mut runtime, talia_native::pull_comment_scenes::detail());
+    assert_eq!(asked(&runtime, "pullRequests.update").len(), 1);
+}
+
+#[test]
+fn a_box_ticked_in_a_body_that_changed_is_not_written_over_it() {
+    let mut runtime = scene("pull-description");
+    press_box(&mut runtime);
+    let mut theirs = talia_native::pull_comment_scenes::detail();
+    theirs["body"] = "Somebody else wrote this.".into();
+    read_first(&mut runtime, theirs);
+    assert_eq!(asked(&runtime, "pullRequests.update").len(), 0);
+    // Nothing of the old body is left to be saved.
+    assert!(main_of(&runtime).pull_field(Part::Body).is_none());
+    assert!(says(&runtime, "tick again"));
 }

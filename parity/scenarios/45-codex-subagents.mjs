@@ -1,7 +1,7 @@
 // Subagents of Codex: one with a tool call of its own, one whose subagent asks
 // the person, one that is spoken to again, before and after a restart, and a Stop
 // that ends one with its turn.
-import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
+import { eventOf, openThread, sendMessage, subagentsSettle, turnEnds, watchThread } from "./shared/flows.mjs";
 
 const waits = (item) =>
   item.kind === "event" &&
@@ -20,7 +20,8 @@ export default {
   codex: true,
   racing: {
     "provider-session.updated": "written by the session that opens again while the run's start stores its own events",
-    "thread.settled": "written by its own reader of the events when a run was stopped",
+    "thread.settled": "written by its own reader of the events",
+    "thread.unsettled": "written by that reader too, when a settled subagent is spoken to again",
   },
   async run(t) {
     await t.connect();
@@ -46,6 +47,9 @@ export default {
     });
     await turnEnds(thread, "completed", 2);
     await t.settle();
+    // Both subagents of this turn must be settled before one is spoken to again:
+    // that one is unsettled, and the number of events would differ else.
+    await subagentsSettle(t);
 
     await sendMessage(t, threadId, "again", "PARITY AGAIN please");
     await turnEnds(thread, "completed", 3);

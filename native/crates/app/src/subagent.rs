@@ -185,15 +185,11 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
         let paired = |id: &str| shown.machines.iter().any(|one| one.environment_id == id);
         return col().child(match agent.remote.clone() {
             Some(remote) => {
-                let how = match paired(&remote.environment_id) {
-                    true => "Open on",
-                    false => "Read the thread on",
-                };
                 let title = agent.title.clone();
                 line.role("button")
                     .focusable(true)
                     .label(format!("Open {}", agent.title))
-                    .help_row(format!("{how} {}", remote.label))
+                    .help_row(open_hint(paired(&remote.environment_id), &remote.label))
                     .hover_fill(look.hover)
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         rows::hold(app, tx);
@@ -210,6 +206,7 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
             .focusable(true)
             .label(format!("Open {}", agent.title))
             .hover_fill(look.hover)
+            .on_secondary_press(crate::small_menu_view::side(&thread))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 rows::hold(app, tx);
                 if let Some(main) = app.main_mut() {
@@ -222,6 +219,14 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
                 }
             }),
     )
+}
+
+/// What a press on a task of a linked machine does (`useLinkedThreadOpener`).
+pub(crate) fn open_hint(paired: bool, label: &str) -> String {
+    match paired {
+        true => format!("Open on {label}"),
+        false => format!("Read the thread on {label}"),
+    }
 }
 
 /// Goes to the thread of a task on a linked machine: on that machine's screen where this app is
@@ -307,6 +312,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
         .label(format!("Open {}", asking.title))
         .hover_fill(look.hover)
         .child(text("Open").font(SMALL_MEDIUM).color(look.text))
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);

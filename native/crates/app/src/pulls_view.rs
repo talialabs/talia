@@ -8,6 +8,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, Involvement, ListState, Sort};
 use talia_native_client::pull_query::Filters;
+use talia_native_client::pull_stack_list::{self, Item};
 
 use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
@@ -19,12 +20,17 @@ use crate::opened::opened_in_pane;
 use crate::pages_view::{self, Beside};
 use crate::pane_view;
 use crate::saved_views_view;
+use crate::small_menu_view::pull_number;
 
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
 const LIST: f32 = 1000.0;
 /// How tall a row is: a drag from one row's "Close" counts the rows it passes by this.
 pub(crate) const ROW: f32 = 56.0;
+/// Under this width of the list the search has a line of its own, and beside the buttons it is
+/// never narrower than the second (`@lg/pr-list` and `min-w-56` of the web app).
+const ONE_LINE: f32 = 512.0;
+const SEARCH_MIN: f32 = 224.0;
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -49,7 +55,13 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
 /// The page in its pane, which is `wide` points across.
 pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
-    let list = [Some(controls(look, main)), page_notice(look, main)];
+    // What an open pull request takes beside the list is not the list's.
+    let taken = pages_view::beside_width(wide);
+    let column = match main.pulls.chosen() {
+        Some(_) if taken < wide => wide - taken,
+        _ => wide,
+    };
+    let list = [Some(controls(look, main, column)), page_notice(look, main)];
     let list = list.into_iter().flatten().chain([col()
         .key("pull-list")
         .w_full()
@@ -94,6 +106,10 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     match main.pulls.menu() {
         Some(Dropdown::Host) => page = page.children(crate::pull_review_view::hosts(look, main)),
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
+        Some(Dropdown::Stack) => {
+            let list = crate::pull_stack_list_view::popover(look, main);
+            page = page.children(list.into_iter().flatten());
+        }
         Some(Dropdown::Filters) => page = page.children(filters(look, main)),
         Some(Dropdown::Views) => {
             let menu = saved_views_view::menu::<PullViews>(look, main);
@@ -104,7 +120,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     page.children(crate::pull_list_rest_view::row_menu(look, main))
 }
 
-fn controls(look: &Look, main: &Main) -> El {
+fn controls(look: &Look, main: &Main, column: f32) -> El {
     let state = &main.pulls;
     let search = TextInput::new(&state.search)
         .label("Search pull requests")
@@ -128,7 +144,6 @@ fn controls(look: &Look, main: &Main) -> El {
         .key(SEARCH)
         .fill(look.raised)
         .radius(8.0);
-    let open = state.menu();
     let filter = state.filter();
     let shown = state.shown_filters();
     let count = [
@@ -146,9 +161,6 @@ fn controls(look: &Look, main: &Main) -> El {
         + shown.labels.len();
     let filters = button(look, "pull-filters", &icons::FILTER, "Filters")
         .children((count > 0).then(|| text(count.to_string()).font(TINY).color(look.muted)));
-    let filters = dropper(filters, Dropdown::Filters, open);
-    let sort = button(look, "pull-sort", &icons::SORT, "Sort").child(chevron(look));
-    let sort = dropper(sort, Dropdown::Sort, open);
     let refresh = tool(
         look,
         "pulls-refresh",
@@ -156,6 +168,31 @@ fn controls(look: &Look, main: &Main) -> El {
         "Refresh pull requests",
     )
     .on_press(|app: &mut App| act(app, Main::refresh_pulls));
+    let search = col().key("pull-find").child(search);
+    let search = if column < ONE_LINE {
+        search.w_full()
+    } else {
+        search.grow(1.0).min_w(SEARCH_MIN)
+    };
+    // In the web app's order. They go to a line of their own when the search has no room beside
+    // them, and break among themselves when they have none either.
+    let tools = row()
+        .key("pull-tools")
+        .min_w(0.0)
+        .max_w_full()
+        .gap(8.0)
+        .items_center()
+        .flex_wrap()
+        .child(dropper(
+            button(look, "pull-sort", &icons::SORT, "Sort").child(chevron(look)),
+            Dropdown::Sort,
+            "pull-sort",
+            main,
+        ))
+        .child(dropper(filters, Dropdown::Filters, "pull-filters", main))
+        .child(saved_views_view::button::<PullViews>(look, main))
+        .child(crate::pull_review_view::host_button(look, main))
+        .child(refresh);
     row()
         .w_full()
         .max_w(LIST)
@@ -164,21 +201,20 @@ fn controls(look: &Look, main: &Main) -> El {
         .pb(12.0)
         .gap(8.0)
         .items_center()
-        .child(col().grow(1.0).min_w(0.0).child(search))
-        .child(crate::pull_review_view::host_button(look, main))
-        .child(pane_view::opens(main, "pull-sort", sort))
-        .child(pane_view::opens(main, "pull-filters", filters))
-        .child(saved_views_view::button::<PullViews>(look, main))
-        .child(refresh)
+        .flex_wrap()
+        .child(search)
+        .child(tools)
 }
 
-pub(crate) fn dropper(element: El, menu: Dropdown, open: Option<Dropdown>) -> El {
-    element
+/// The button of this key, under which the list opens.
+pub(crate) fn dropper(element: El, menu: Dropdown, key: &str, main: &Main) -> El {
+    let open = main.pulls.menu();
+    pane_view::opens(main, key, element)
         .expanded(open == Some(menu))
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_menu(menu)))
 }
 
-fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
+pub(crate) fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .role("menu")
@@ -354,6 +390,7 @@ fn opener(look: &Look, main: &Main, sub: Sub) -> El {
         )
         .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
         .on_press(move |app: &mut App| act(app, |main| main.open_pull_sub(sub)));
+    let line = pane_view::opens(main, key, line);
     if open { line.fill(look.hover) } else { line }
 }
 
@@ -378,7 +415,7 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
         let (key, label, _) = sub_of(sub);
         let rows = sublist(look, main, sub);
         shown.push(list(look, "pull-submenu", label, rows).anchored(
-            key,
+            pane_view::way_back(main, key),
             Side::Left,
             rune::Align::Start,
             6.0,
@@ -647,20 +684,15 @@ fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
     }
     for group in &groups {
         rows.extend(head(look, group));
-        let chosen = main.pulls.chosen();
-        rows.extend(group.entries.iter().map(|one| {
-            let entry = one.clone();
-            let line = line(look, one, now, wide)
-                .children(crate::pull_review_view::quick(look, main, one, across))
-                .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-                    act(app, |main| main.open_pull_row_menu(&entry, at));
-                });
-            if chosen.is_some_and(|chosen| chosen.is(one)) {
-                line.a11y_selected(true).fill(look.hover)
-            } else {
-                line
-            }
-        }));
+        for item in pull_stack_list::cluster(&group.entries) {
+            rows.push(match item {
+                Item::Row(one) => entry_row(look, main, one, now, wide, across, None),
+                Item::Stack { key, layers } => {
+                    let view = crate::pull_stack_list_view::group;
+                    view(look, main, &key, &layers, now, wide, across)
+                }
+            });
+        }
     }
     if state.has_more() {
         rows.push(
@@ -682,6 +714,30 @@ fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
         rows.push(crate::pull_list_rest_view::stale(look, main, error));
     }
     rows
+}
+
+/// One pull request's row, with what may be done from it. In an open stack a `rail` stands where
+/// the sign of its state would, and the row has no "2/3".
+pub(crate) fn entry_row(
+    look: &Look,
+    main: &Main,
+    one: &Entry,
+    now: i64,
+    wide: f32,
+    across: f32,
+    rail: Option<El>,
+) -> El {
+    let entry = one.clone();
+    let line = line(look, main, one, now, wide, rail)
+        .children(crate::pull_review_view::quick(look, main, one, across))
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            act(app, |main| main.open_pull_row_menu(&entry, at));
+        });
+    if main.pulls.chosen().is_some_and(|chosen| chosen.is(one)) {
+        line.a11y_selected(true).fill(look.hover)
+    } else {
+        line
+    }
 }
 
 fn head(look: &Look, group: &Group) -> Option<El> {
@@ -714,7 +770,7 @@ fn sign(look: &Look, one: &Entry) -> (&'static Icon, Color, &'static str) {
 }
 
 /// What its checks and reviews say, at the row's end.
-fn status(look: &Look, one: &Entry) -> Vec<El> {
+pub(crate) fn status(look: &Look, one: &Entry) -> Vec<El> {
     let mut parts = Vec::new();
     let marked = |words: &'static str, sign: &'static Icon, color: Color| {
         el().role("img")
@@ -759,7 +815,16 @@ fn status(look: &Look, one: &Entry) -> Vec<El> {
     parts
 }
 
-fn line(look: &Look, one: &Entry, now: i64, wide: f32) -> El {
+/// A row's number.
+fn number(look: &Look, one: &Entry) -> El {
+    let words = text(format!("#{}", one.number))
+        .key(format!("pull-number:{}", one.key()))
+        .font(TINY)
+        .color(look.muted);
+    pull_number(words, one.number, &one.url, &one.provider)
+}
+
+fn line(look: &Look, main: &Main, one: &Entry, now: i64, wide: f32, rail: Option<El>) -> El {
     let (glyph, color, words) = sign(look, one);
     let author = one.author.as_ref().map_or("ghost", |author| &author.login);
     let small = |words: String| text(words).font(TINY).color(look.muted).truncate();
@@ -775,8 +840,12 @@ fn line(look: &Look, one: &Entry, now: i64, wide: f32) -> El {
                 .truncate()
                 .min_w(0.0),
         )
-        .child(small(format!("#{}", one.number)))
+        .child(number(look, one))
         .child(col().grow(1.0))
+        .children(match rail {
+            None => crate::pull_stack_list_view::badge(look, main, one),
+            Some(_) => None,
+        })
         .children(status(look, one));
     let second = row()
         .gap(8.0)
@@ -802,7 +871,10 @@ fn line(look: &Look, one: &Entry, now: i64, wide: f32) -> El {
         .radius(8.0)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| act(app, |main| main.select_pull(&pressed)))
-        .child(el().pt(2.0).child(icon(glyph, 16.0).color(color)))
+        .child(match rail {
+            Some(rail) => rail,
+            None => el().pt(2.0).child(icon(glyph, 16.0).color(color)),
+        })
         .child(
             col()
                 .grow(1.0)

@@ -536,11 +536,13 @@ impl Main {
     /// Puts the conversations and the comments under their lines.
     pub(crate) fn mark_pull_lines(&mut self) {
         let mut marks = Vec::new();
+        let mut notes = std::collections::HashMap::new();
         for thread in self.pull_threads() {
             let path = thread.path.as_deref().unwrap_or_default();
             if let Some(at) = thread_spot(&thread)
                 && let Some(file) = self.placed(path, at)
             {
+                *notes.entry(file).or_insert(0) += 1;
                 marks.push(Annotation::new(
                     file,
                     line(at),
@@ -551,6 +553,7 @@ impl Main {
         for one in self.pull_held() {
             let at = one.position.spot();
             if let Some(file) = self.placed_of(one.head.as_deref(), &one.path, at) {
+                *notes.entry(file).or_insert(0) += 1;
                 marks.push(Annotation::new(file, line(at), one.id.clone()));
             }
         }
@@ -561,8 +564,12 @@ impl Main {
                 marks.push(Annotation::new(file, line(at), WRITING));
             }
         }
-        if let Some(diff) = self.pull_diff_mut() {
-            diff.set_annotations(marks);
+        if let Some(code) = self
+            .pull_key()
+            .and_then(|key| self.pull_code.code.get_mut(&key))
+        {
+            code.notes = notes;
+            code.diff.set_annotations(marks);
         }
         self.mark_guide_lines();
     }

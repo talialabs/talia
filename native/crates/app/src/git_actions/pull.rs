@@ -81,8 +81,8 @@ pub(crate) fn button(
         .key(key.to_owned())
 }
 
-/// The words of this pull request before they are built, so that a text can be given its
-/// pictures. On GitHub its `:emoji:` names are pictures.
+/// The words of this pull request as they are drawn, not yet built, so that a text can be given
+/// its pictures: on GitHub its `:emoji:` names are pictures.
 pub(crate) fn pulled_markdown(look: &Look, key: String, words: &str, provider: &str) -> Markdown {
     if provider == "github" {
         linked(look, key, &talia_native_client::emoji::markdown(words))
@@ -104,6 +104,11 @@ pub(crate) fn follow(app: &mut App, url: &str, tx: &mut Tx) {
         main.answer_pull_reveal(tx);
         return;
     }
+    if let Some(main) = app.main_mut()
+        && main.reveal_pull_comment(url)
+    {
+        return;
+    }
     if !(web(url) && crate::links_view::open_web(app, url, tx))
         && let Some(main) = app.main_mut()
     {
@@ -117,6 +122,7 @@ fn linked(look: &Look, key: String, words: &str) -> Markdown {
         .style(look.markdown.clone())
         .selectable(true)
         .on_link_tx(follow)
+        .on_link_secondary(crate::links_view::secondary)
         .wrap_code(true)
 }
 
@@ -183,6 +189,8 @@ pub fn view(app: &App, look: &Look, main: &Main) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        // What is being read stays put when a comment arrives above it.
+        .scroll_anchor()
         .child(col().w_full().px(20.0).py(16.0).child(body));
     crate::pull_head_view::framed(app, look, main, scroller)
 }
@@ -226,7 +234,11 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                 .child(description.key("pull-description")),
         )
         .child(crate::pull_talk_view::conversation(
-            look, main, page, detail,
+            app.time(),
+            look,
+            main,
+            page,
+            detail,
         ))
         .children(crate::pull_talk_view::composer(look, main, detail))
 }

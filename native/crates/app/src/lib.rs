@@ -42,6 +42,8 @@ pub mod background_view;
 mod banners_view;
 mod beside_scenes;
 mod beside_view;
+mod broadcast_scenes;
+mod broadcast_view;
 mod browse_scenes;
 mod browse_view;
 mod browser_extras;
@@ -65,6 +67,7 @@ pub mod clipboard;
 mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
+mod code_colours;
 pub mod codex_setup_scenes;
 mod codex_setup_view;
 pub mod comment_help_scenes;
@@ -164,6 +167,7 @@ pub mod microphone;
 mod model_editor_view;
 mod model_picker_scenes;
 pub mod model_picker_view;
+mod motion_preview;
 pub mod navigate_scenes;
 pub mod navigate_view;
 mod network_view;
@@ -200,11 +204,14 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+pub mod pull_artifacts_scenes;
+mod pull_artifacts_view;
 mod pull_ask_view;
 pub mod pull_branch_scenes;
 mod pull_branch_view;
 pub mod pull_checks_scenes;
 mod pull_checks_view;
+pub mod pull_code_rows_scenes;
 pub mod pull_code_scenes;
 mod pull_code_view;
 pub mod pull_comment_scenes;
@@ -224,8 +231,12 @@ mod pull_media_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
+pub mod pull_stack_list_scenes;
+mod pull_stack_list_view;
 pub mod pull_stack_scenes;
 mod pull_stack_view;
+pub mod pull_talk_list_scenes;
+mod pull_talk_list_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
@@ -238,13 +249,16 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+mod raw_audio_scenes;
 mod raw_audio_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
 mod recent_scenes;
 mod recent_view;
+mod recording_view;
 mod release_scenes;
 mod release_view;
+mod rename_view;
 pub mod rest_scenes;
 mod restore_view;
 pub mod rewind_scenes;
@@ -275,6 +289,7 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_terminal_view;
 mod sign_in_view;
+mod small_menu_view;
 mod snapshot_settings_scenes;
 mod snapshot_settings_view;
 mod snooze_dialog;
@@ -288,8 +303,10 @@ mod ssh_view;
 mod starts_scenes;
 mod starts_view;
 mod strip_view;
+mod style_view;
 pub mod subagent;
 mod subagent_scenes;
+mod surface_style;
 pub mod surfaces;
 mod tables;
 mod tabs_scenes;
@@ -299,6 +316,7 @@ mod task_line_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod theme_collections;
 mod theme_previews;
 mod theme_search_view;
 mod themes_view;
@@ -319,6 +337,8 @@ mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
 mod trackers_writing_view;
+mod turn_fold_scenes;
+mod turn_fold_view;
 pub mod turns_scenes;
 mod updater_view;
 pub mod updates_scenes;
@@ -436,6 +456,8 @@ fn host_in(
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
+        // Only the app itself: a test presses a row as soon as it is there.
+        app.shift_guard = notify;
         // Only the app itself installs the command; a test says its own computer.
         app.about.computer = here.as_ref().filter(|_| notify).and_then(|here| {
             Some(app::about::Computer {
@@ -537,6 +559,7 @@ fn host_in(
             }
             app.resume();
             app.sync_snapshot_shortcut();
+            app.resume_snapshot_setup();
         });
     })
 }
@@ -759,12 +782,18 @@ fn claims(pane: El, id: app::PaneId) -> El {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    broadcast_view::frame(app);
+    broadcast_view::shown(app, drawn(app, cx))
+}
+
+fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // Before anything reads the window's size, which is in the app's points.
     // The interface's font size makes everything larger, as the web app's root size does.
     let zoom = app.window_frame.zoom() * app.look(false).scale;
     cx.zoom(zoom);
     cx.titlebar_height(44.0 * zoom.max(1.0));
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
+    app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);
     let main = match &app.screen {
         Screen::Pairing(form) => {
@@ -772,7 +801,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             let quit = window_frame_view::quit_hint(app, dark);
             // Only the outermost element is told when the window loses the keyboard.
             return col()
-                .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+                .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+                    app.window_focus(focused);
+                    tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+                })
                 .w_full()
                 .h_full()
                 .child(page)
@@ -784,6 +816,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    // The Mac's alone, and in full screen they are the system's.
+    if cfg!(target_os = "macos") {
+        let shown = !main.window_controls_hidden() || cx.is_full_screen();
+        cx.set_titlebar(Titlebar::new(44.0).controls(shown));
+    }
     if pane_view::loses_focus(app) {
         cx.no_focus_rescue();
     }
@@ -793,7 +830,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
-            .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+            .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+                app.window_focus(focused);
+                tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+            })
             .children(updater_view::question(app, dark))
             .children(file_tools_view::quit_dialog(app, dark))
             .children(workflows_view::parting(app, look, cx.window_size()))
@@ -814,6 +854,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     for (at, block) in blocks.iter().enumerate() {
         if let Block::Open(_, each) = block {
             each.drawn_in(width);
+            each.drawn_still(cx.is_reduced_motion());
             each.card_inline.set(inline);
             let corner = !one && talk.is_some() && at + 1 == blocks.len();
             each.card_corner.set(corner);
@@ -859,6 +900,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     links_view::card(app, main, dark, &mut menus);
     glance_card_view::view(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
+    small_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
@@ -867,6 +909,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    rename_view::dialog(app, dark, &mut questions);
     pull_stack_view::dialog(app, main, dark, &mut questions);
     restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
@@ -880,7 +923,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     questions.extend(updater_view::question(app, dark));
     questions.extend(file_tools_view::quit_dialog(app, dark));
     drag_view::takes_rows(row())
-        .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+        // A press anywhere is the person's own: what it moves in the list takes a press at once.
+        .on_any_press(|app: &mut App, _, _, _: &mut Tx| {
+            if let Some(main) = app.main() {
+                main.own_input();
+            }
+        })
+        .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+            app.window_focus(focused);
+            tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+        })
         .w_full()
         .h_full()
         .fill(app.look(app.chrome_dark(dark)).window)
@@ -938,6 +990,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(
             app.main()
                 .and_then(|main| themes_view::adding(app, main, dark)),
+        )
+        .children(
+            app.main()
+                .and_then(|main| theme_collections::removing(app, main, dark)),
         )
         .children(notices_view::all(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))

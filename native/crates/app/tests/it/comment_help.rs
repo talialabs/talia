@@ -433,6 +433,22 @@ fn offered(sigil: &str) -> (Value, &'static str) {
     (options, token)
 }
 
+/// What is drawn of the pull request's page, each with its place.
+fn of_the_page(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
+    let all = runtime.elements().into_iter();
+    all.filter_map(|one| {
+        let key = one.key?;
+        key.starts_with("pull-").then_some((key, one.rect))
+    })
+    .collect()
+}
+
+/// A place across the window that is on the page.
+fn page_across(runtime: &Runtime<App>) -> f32 {
+    let across = |(_, [x, _, width, _]): &(String, [f32; 4])| x + width / 2.0;
+    of_the_page(runtime).iter().map(across).fold(0.0, f32::max)
+}
+
 /// The list after `sigil` in a field, and a click on one row of it.
 fn a_click_puts_it_in(scene_name: &str, field: Field, key: &str, sigil: &str) {
     let mut runtime = scene(scene_name);
@@ -443,6 +459,20 @@ fn a_click_puts_it_in(scene_name: &str, field: Field, key: &str, sigil: &str) {
         settle(&mut runtime);
     }
     let words = format!("See {sigil}");
+    // Down the page until the field is there. In two panes the page is the rightmost thing.
+    let across = page_across(&runtime);
+    for _ in 0..40 {
+        if runtime.find(key).is_some() {
+            break;
+        }
+        runtime.wheel(across, 450.0, -300.0);
+        settle(&mut runtime);
+    }
+    assert!(
+        runtime.find(key).is_some(),
+        "{scene_name} {key} {sigil}: no field at {across}: {:?}",
+        of_the_page(&runtime)
+    );
     typed(&mut runtime, key, &words);
     let (options, token) = offered(sigil);
     answered(&mut runtime, options);

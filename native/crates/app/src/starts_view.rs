@@ -292,6 +292,8 @@ pub(crate) fn frame(look: &Look, name: &str) -> El {
         .radius(12.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
 }
 
 pub(crate) fn heading(look: &Look, key: String, words: &str) -> El {
@@ -313,6 +315,7 @@ pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) ->
             "menuitem"
         })
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(label)
         .h(28.0)
         .px(8.0)
@@ -351,6 +354,27 @@ fn about(main: &Main, previous: &Previous, now: Millis) -> String {
         Some(changed) => format!("{age} · {}", starts::changed_words(changed)),
         None => age,
     }
+}
+
+/// The line of an open list of the strip that takes the keyboard. The machines' is
+/// `spread_view`'s.
+pub(crate) fn first_line(main: &Main, menu: Menu) -> Option<String> {
+    let draft = main.new_draft()?;
+    match menu {
+        Menu::Mode => Some(format!("mode:{}", draft.mode().words())),
+        Menu::Base => Some("ref-search".to_owned()),
+        Menu::Repositories => repositories::first_line(main),
+        Menu::Machine => None,
+    }
+}
+
+fn close_on_escape(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let escape = event.key == Key::Escape;
+    if escape && let Some(main) = app.main_mut() {
+        main.threads.menu = None;
+        composer::focus(main, tx);
+    }
+    escape
 }
 
 /// The workspaces, and the worktree of the project's last thread.
@@ -398,6 +422,8 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             )
     });
     frame(look, "Work in")
+        .focus_group()
+        .on_key_preview(close_on_escape)
         .child(choice(Mode::Checkout, here))
         .child(choice(Mode::Worktree, Mode::Worktree.words()))
         .children(previous)
@@ -430,6 +456,7 @@ fn ref_line(
     let line = line(look, key, label, Some(chosen));
     mark(line, look, lit)
         .disabled(busy)
+        .on_secondary_press(crate::small_menu_view::branch(&name))
         .child(icon(&icons::BRANCH, 12.0).color(look.muted))
         .child(words(look, &name))
         .children(badge.map(|badge| dim(look, badge)))

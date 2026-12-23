@@ -27,6 +27,8 @@ pub struct State {
     branch_shown: RefCell<Option<String>>,
     /// The branch notice whose restore waits to be confirmed.
     restoring: Option<String>,
+    /// When that question came up, by Rune's clock.
+    restore_shown: Option<f64>,
 }
 
 /// A thread that last ran on another branch than is checked out.
@@ -116,13 +118,7 @@ impl Main {
         } else {
             "Failed to resume goal."
         };
-        if planning {
-            let id = self.new_id("command");
-            self.call(
-                Call::command(plan::leave_plan_mode(&id, &thread)),
-                |_, _| {},
-            );
-        }
+        let leave = planning.then(|| plan::leave_plan_mode(&self.new_id("command"), &thread));
         let delivery = if self.is_running() {
             Delivery::Steer
         } else {
@@ -131,10 +127,21 @@ impl Main {
         let id = self.new_id("command");
         let message = commands::message(&id, &thread, command, delivery);
         self.notice = None;
-        self.call(Call::command(message), move |main, answer| {
-            if answer.is_err() {
-                main.say(Some(&thread), failed);
-            }
+        let asked = thread.clone();
+        let send = move |main: &mut Main| {
+            main.call(Call::command(message), move |main, answer| {
+                if answer.is_err() {
+                    main.say(Some(&thread), failed);
+                }
+            });
+        };
+        let Some(leave) = leave else {
+            return send(self);
+        };
+        // As in the web app: where plan mode cannot be left, that is said and nothing is sent.
+        self.call(Call::command(leave), move |main, answer| match answer {
+            Ok(_) => send(main),
+            Err(refusal) => main.say(Some(&asked), refusal.text),
         });
     }
 
@@ -196,10 +203,22 @@ impl Main {
         let dirty = self.own_changes().is_some_and(|one| one.dirty);
         if dirty && !confirmed {
             self.turns.banners.restoring = Some(self.branch_key(&was, &now));
+            self.turns.banners.restore_shown = None;
             return;
         }
         self.turns.banners.restoring = None;
         self.choose_branch(&was);
+    }
+
+    pub(crate) fn switch_question_shown(&mut self, clock: f64) {
+        self.turns.banners.restore_shown = Some(clock);
+    }
+
+    /// Whether a press of the pointer may answer it: not until a double click would be over.
+    #[must_use]
+    pub(crate) fn takes_switch_answer(&self, clock: f64, double_click: f64) -> bool {
+        let shown = self.turns.banners.restore_shown;
+        shown.is_some_and(|shown| clock - shown >= double_click.max(0.5))
     }
 
     pub fn keep_branch(&mut self) {
@@ -216,7 +235,11 @@ impl Main {
         };
         let id = self.new_id("command");
         let command = commands::branch(&id, &thread, &now);
-        self.call(Call::command(command), |_, _| {});
+        self.call(Call::command(command), move |main, answer| {
+            if let Err(refusal) = answer {
+                main.say(Some(&thread), refusal.text);
+            }
+        });
     }
 
     /// The usage limit that ended the latest run, and what can be done about it.

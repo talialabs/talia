@@ -5,6 +5,7 @@ use rune::{Color, El, col, el, icon, row, text};
 use talia_native_client::limits::{self, Card, Group, Low, Tile, Tone};
 use talia_native_client::time::Millis;
 
+use crate::app::usage::Metric;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -35,6 +36,15 @@ pub fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
     })
 }
 
+/// The usage page with the limits shown, as a press on a row of the card opens it.
+fn open_limits(app: &mut App) {
+    let now = app.time();
+    if let Some(main) = app.main_mut() {
+        main.open_usage(now);
+        main.show_usage_metric(Metric::Limits, now);
+    }
+}
+
 fn status(look: &Look, value: &str, notice: &str) -> El {
     row()
         .key("limits-status")
@@ -44,7 +54,12 @@ fn status(look: &Look, value: &str, notice: &str) -> El {
         .gap(10.0)
         .items_center()
         .label(format!("Limits: {value}. {notice}"))
-        .help(notice.to_owned())
+        .help(format!("{notice}\nOpen usage"))
+        .hover_fill(look.hover)
+        .radius(7.0)
+        .role("link")
+        .focusable(true)
+        .on_press(open_limits)
         .child(icon(&icons::TIMER, 16.0).color(look.muted))
         .child(
             text("Limits")
@@ -123,8 +138,11 @@ fn tile(look: &Look, tile: &Tile) -> El {
         .items_center()
         .radius(7.0)
         .label(tile.spoken.clone())
-        .help(tile.detail.join("\n"))
+        .help(format!("{}\nOpen usage", tile.detail.join("\n")))
         .hover_fill(look.hover)
+        .role("link")
+        .focusable(true)
+        .on_press(open_limits)
         .child(
             text(tile.label.as_str())
                 .font(SMALL_MEDIUM)

@@ -43,9 +43,7 @@ pub fn activity() -> Value {
 
 fn page(app: &mut App, dark: bool) {
     let detail = pull_review_scenes::talk_detail();
-    pull_review_scenes::open(app, dark, &detail);
-    let Some(main) = app.main_mut() else { return };
-    scenes::answer_pull(main, &detail, &activity());
+    pull_review_scenes::open_with(app, dark, &detail, &activity());
 }
 
 /// A description that may be rewritten, too long to show whole.
@@ -58,10 +56,16 @@ pub fn body() -> String {
     )
 }
 
-fn described(app: &mut App) {
+/// What the host has of it.
+#[must_use]
+pub fn detail() -> Value {
     let mut detail = pull_review_scenes::talk_detail();
     detail["body"] = body().into();
     detail["capabilities"]["edit"] = json!({"changeRequest": true, "comment": true});
     detail["viewerPermissions"]["editChangeRequest"] = true.into();
-    pull_review_scenes::open(app, false, &detail);
+    detail
+}
+
+fn described(app: &mut App) {
+    pull_review_scenes::open(app, false, &detail());
 }

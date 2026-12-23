@@ -42,11 +42,14 @@ fn remote(app: &mut App) -> &mut TextEdit {
 }
 
 /// Return publishes, as the button does.
-fn submits(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+fn submits(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key != Key::Enter {
         return false;
     }
-    act(app, Main::submit_publish);
+    // A Return that is still held from before publishes nothing.
+    if !tx.key_repeat() {
+        act(app, Main::submit_publish);
+    }
     true
 }
 
@@ -79,8 +82,8 @@ fn input(look: &Look, key: &str, label: &str, edit: &TextEdit, field: Field) -> 
         .build(&look.kit)
         .key(key.to_owned());
     match field {
-        Field::Name => built.on_key_preview(submits),
-        Field::Owner | Field::Remote => built,
+        Field::Name | Field::Owner => built.on_key_preview(submits),
+        Field::Remote => built,
     }
 }
 
@@ -141,10 +144,10 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
             .build(&look.kit)
             .key("publish-visibility")
             .disabled(pending.is_some());
-    let protocol = SegmentedControl::new(&["HTTPS", "SSH"], Some(usize::from(dialog.ssh)))
+    let protocol = SegmentedControl::new(&["SSH", "HTTPS"], Some(usize::from(!dialog.ssh)))
         .label("Remote protocol")
         .on_pick(|app: &mut App, picked, _: &mut Tx| {
-            act(app, |main| main.publish_ssh(picked == 1));
+            act(app, |main| main.publish_ssh(picked == 0));
         })
         .build(&look.kit)
         .key("publish-protocol")

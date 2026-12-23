@@ -18,6 +18,13 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(held) = crate::mcp_frame_view::full_key(app, event, tx) {
         return held;
     }
+    // Typing moves no row; Enter and a shortcut may (the shift guard's own input).
+    let mods = event.mods;
+    if let Some(main) = app.main()
+        && (event.key == Key::Enter || mods.cmd || mods.ctrl || mods.alt || mods.logo)
+    {
+        main.own_input();
+    }
     pane_view::follow_caret(app, tx);
     shortcuts::press(app, event, tx, true) || ask::capture(app, event, tx)
 }

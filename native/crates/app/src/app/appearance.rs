@@ -2,8 +2,10 @@
 //! What was chosen is kept with the other settings of this device; what it comes to is put into
 //! the [`Look`](crate::look::Look), which is made anew.
 
+use rune::{Curve, Easing, Tx};
 use serde_json::Value;
-use talia_native_client::appearance::{Face, kept};
+use talia_native_client::appearance::{self, Face, kept};
+use talia_native_client::preferences::HIDE_WINDOW_CONTROLS;
 
 use super::{App, Main};
 
@@ -19,10 +21,13 @@ pub use themes::{Adding, Answer, Editor, GROUPS, Imports, SIMPLE};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Open {
     Width,
+    PreviewWidth,
     Family(Face),
     Size(Face),
     /// The menu of the card "Light".
     LightChrome,
+    /// What the thread details card shows.
+    ThreadDetails,
 }
 
 #[derive(Default)]
@@ -31,8 +36,12 @@ pub struct State {
     /// "Advanced" of Typography is unfolded.
     advanced: bool,
     pub imports: Imports,
+    /// The little window that shows the panel animations has its panels shut.
+    pub(super) motion_shut: bool,
     /// The own look's card was turned to the classic colours.
     pub(super) classic: bool,
+    /// The cards of themes' packages.
+    pub(super) packages: super::theme_previews::Packages,
     /// What the server last published, as it is kept; none until it says.
     server_themes: Option<Value>,
     /// "Restore device defaults" was pressed and is asked about.
@@ -40,6 +49,20 @@ pub struct State {
 }
 
 impl Main {
+    #[must_use]
+    pub(crate) fn motion_preview_shut(&self) -> bool {
+        self.appearance.motion_shut
+    }
+
+    /// The change being made opens or closes a panel: it moves for as long as "Panel animations"
+    /// says, and not at all at zero. Where the system asks for less movement Rune keeps it still.
+    pub(crate) fn move_panels(&self, tx: &mut Tx) {
+        match appearance::panel_animation(self.device()) {
+            0 => tx.instant(),
+            ms => tx.motion_curve(Curve::tween(f32::from(ms) / 1000.0, Easing::EASE_OUT)),
+        }
+    }
+
     #[must_use]
     pub fn theme_imports(&self) -> &Imports {
         &self.appearance.imports
@@ -74,6 +97,14 @@ impl Main {
 }
 
 impl App {
+    /// A press on the little window of "Panel animations" shuts its panels or opens them.
+    pub(crate) fn replay_panel_animation(&mut self, tx: &mut Tx) {
+        if let Some(main) = self.main_mut() {
+            main.appearance.motion_shut = !main.appearance.motion_shut;
+            main.move_panels(tx);
+        }
+    }
+
     /// Chooses how the app looks: `key` is the web app's client setting. Null takes it back.
     pub fn set_look(&mut self, key: &str, value: Value) {
         self.set_looks([(key, value)]);
@@ -90,5 +121,14 @@ impl App {
         main.close_appearance_list();
         let device = main.device().clone();
         self.restyle(&device);
+    }
+}
+
+impl Main {
+    /// Whether the window's own buttons are put away: the sidebar is collapsed, and the setting
+    /// says they go with it.
+    #[must_use]
+    pub fn window_controls_hidden(&self) -> bool {
+        self.sidebar_hidden && self.device().on(HIDE_WINDOW_CONTROLS)
     }
 }

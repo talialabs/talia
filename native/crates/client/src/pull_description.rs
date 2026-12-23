@@ -2,43 +2,41 @@
 //! that are drawn are not the body (pictures and `:emoji:` names are rewritten, a long one is
 //! cut), so the box is found by its number among the boxes, not by its place.
 
+use rune_markdown::{Event, Options, Parser};
+
+use crate::emoji;
 use crate::file_tools::markdown::with_task;
 
-/// Where the `[` of each task box of `text` is (`- [ ]`, `1. [x]`, also inside a quote).
+/// Where the `[` of each task box of `text` is, as a Markdown reader finds them: none in code or
+/// in a comment.
 fn boxes(text: &str) -> Vec<usize> {
-    let mut found = Vec::new();
-    let mut at = 0;
-    for line in text.split_inclusive('\n') {
-        let start = line.len() - line.trim_start_matches([' ', '\t', '>']).len();
-        let item = &line[start..];
-        let digits = item.len()
-            - item
-                .trim_start_matches(|one: char| one.is_ascii_digit())
-                .len();
-        let bullet = if digits > 0 {
-            { item[digits..].strip_prefix(['.', ')']) }.map(|_| digits + 1)
-        } else {
-            item.starts_with(['-', '*', '+']).then_some(1)
-        };
-        if let Some(bullet) = bullet {
-            let after = &item[bullet..];
-            let spaces = after.len() - after.trim_start_matches([' ', '\t']).len();
-            let marker = after.as_bytes().get(spaces..spaces + 3);
-            if spaces > 0 && matches!(marker, Some([b'[', b' ' | b'x' | b'X' | b'~', b']'])) {
-                found.push(at + start + bullet + spaces);
-            }
-        }
-        at += line.len();
-    }
-    found
+    Parser::new_ext(text, Options::ENABLE_TASKLISTS)
+        .into_offset_iter()
+        .filter(|(event, _)| matches!(event, Event::TaskListMarker(_)))
+        .map(|(_, range)| range.start)
+        .collect()
+}
+
+/// The words behind the box at `at`.
+fn label(text: &str, at: usize) -> String {
+    let line = { text.get(at + 3..) }.and_then(|rest| rest.lines().next());
+    emoji::markdown(line.unwrap_or_default())
+        .trim()
+        .trim_end_matches('…')
+        .to_owned()
 }
 
 /// `body` with the box that stands at `at` of `drawn` set; none when it cannot be told which
-/// one that is.
+/// one that is: the one of its number has to say the same.
 #[must_use]
 pub fn ticked(body: &str, drawn: &str, at: usize, checked: bool) -> Option<String> {
     let number = boxes(drawn).iter().position(|one| *one == at)?;
-    with_task(body, *boxes(body).get(number)?, checked)
+    let place = *boxes(body).get(number)?;
+    // What is drawn may be cut short.
+    label(body, place)
+        .starts_with(&label(drawn, at))
+        .then(|| with_task(body, place, checked))
+        .flatten()
 }
 
 #[cfg(test)]
@@ -54,5 +52,21 @@ mod tests {
         assert_eq!(ticked, body.replace("[ ] three", "[x] three"));
         assert_eq!(super::ticked(body, drawn, 0, true), None);
         assert_eq!(boxes(body).len(), 3);
+    }
+
+    #[test]
+    fn a_box_behind_two_markers_is_one_and_one_in_a_comment_is_not() {
+        assert_eq!(boxes("- 1. [ ] x"), [5]);
+        assert_eq!(
+            boxes("- [ ]x\n\n[ ] y\n\n<!--\n- [ ] z\n-->\n"),
+            Vec::<usize>::new()
+        );
+    }
+
+    #[test]
+    fn a_box_that_says_another_thing_is_left() {
+        let body = "- [ ] one\n- [ ] two";
+        assert_eq!(ticked(body, "- [ ] two", 2, true), None);
+        assert!(ticked(body, "- [ ] o…", 2, true).is_some());
     }
 }

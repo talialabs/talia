@@ -80,8 +80,10 @@ pub struct PutAway {
     pub folded: BTreeSet<String>,
     /// The share of a terminal under its conversation, as the user left it (`companionShares`).
     pub share: Option<f64>,
-    /// And that of what stands beside it.
+    /// And that of what stands beside it, where all threads share one.
     pub panel_share: Option<f64>,
+    /// The same of each thread, where each keeps its own.
+    pub panel_shares: BTreeMap<String, f64>,
     /// The file of each thread that the next one opened from the tree takes the place of.
     pub previews: BTreeMap<String, String>,
     /// What a surface's id does not say, such as a device's name.
@@ -106,6 +108,7 @@ impl PutAway {
         json!({
             "hidden": lists(&self.hidden), "fronts": lists(&self.fronts), "folded": self.folded,
             "terminalShare": self.share, "panelShare": self.panel_share,
+            "panelShares": self.panel_shares,
             "previews": self.previews, "names": names,
         })
     }
@@ -135,6 +138,7 @@ impl PutAway {
             folded: words(&value["folded"]),
             share: share("terminalShare"),
             panel_share: share("panelShare"),
+            panel_shares: by_name(&value["panelShares"], Value::as_f64),
             previews: by_name(&value["previews"], |one| one.as_str().map(str::to_owned)),
             names: by_name(&value["names"], |one| Some(one.clone())),
         }
@@ -226,6 +230,7 @@ mod tests {
             folded: BTreeSet::from(["a".to_owned()]),
             share: Some(0.4),
             panel_share: Some(0.3),
+            panel_shares: BTreeMap::from([("a".to_owned(), 0.6)]),
             previews: BTreeMap::from([("a".to_owned(), "file:a.md".to_owned())]),
             names: BTreeMap::from([("issue:1".to_owned(), json!({"key": "T-1"}))]),
         };

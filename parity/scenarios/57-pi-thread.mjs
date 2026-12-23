@@ -37,6 +37,7 @@ export default {
     promptSuggestionsEnabled: false,
   },
   racing: { "provider-session.updated": "written by the session as it opens while the run's start stores its own events" },
+  endedTwice: { command_execution: "the Stop ends Pi, and its adapter and the release of the session both end the command" },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t, { runtimeMode: "approval-required" });

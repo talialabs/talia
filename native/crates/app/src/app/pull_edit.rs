@@ -90,11 +90,14 @@ struct Field {
     /// What the host was found to have instead, which is shown before anything goes over it, and
     /// when.
     changed: Option<(String, Millis)>,
+    /// A box was ticked: the person typed none of it, so it is never kept to be sent later.
+    tick: bool,
 }
 
 impl State {
     pub(super) fn take_over(&mut self, old: Self) {
         self.fields = old.fields;
+        self.fields.retain(|_, field| !field.tick);
     }
 }
 
@@ -398,6 +401,7 @@ impl Main {
             typed: TextEdit::new(text.clone()),
             from: text,
             changed: None,
+            tick: false,
         };
         self.pull_edit.fields.insert((key, part), field);
     }
@@ -509,6 +513,17 @@ impl Main {
             self.reread_pull(shown);
             return;
         }
+        if now != field.from && field.tick {
+            self.pull_edit.saving.remove(&at);
+            self.pull_edit.fields.remove(&at);
+            let number = shown.number;
+            let said = format!(
+                "#{number}: The description was changed on the host. Look at it and tick again."
+            );
+            self.notify(Notice::error("Could not save the description").text(said));
+            self.reread_pull(shown);
+            return;
+        }
         if now != field.from {
             field.from.clone_from(&now);
             field.changed = Some((now, seen));
@@ -536,6 +551,7 @@ impl Main {
             ),
         };
         if self.pressed_too_long_ago(pressed) {
+            self.drop_tick(&at);
             self.pull_edit.saving.remove(&at);
             let number = shown.number;
             let said =
@@ -565,6 +581,7 @@ impl Main {
                     main.reread_pull(shown);
                 }
                 Err(refusal) => {
+                    main.drop_tick(&at);
                     main.edit_failed(&refusal, shown.number, failed, hint, false);
                     if !refusal.never_sent() {
                         main.reread_pull(shown);
@@ -574,12 +591,36 @@ impl Main {
         });
     }
 
+    /// Forgets the body a box was ticked in, after a save that did not go through: the box
+    /// shows what the host has, to be ticked again.
+    fn drop_tick(&mut self, at: &(String, Part)) {
+        if self
+            .pull_edit
+            .fields
+            .get(at)
+            .is_some_and(|field| field.tick)
+        {
+            self.pull_edit.fields.remove(at);
+        }
+    }
+
+    /// The body with a box ticked, as the field a save is made from.
+    pub(super) fn pull_tick_field(&mut self, body: String) {
+        self.edit_pull(Part::Body);
+        let Some(key) = self.edit_key() else { return };
+        if let Some(field) = self.pull_edit.fields.get_mut(&(key, Part::Body)) {
+            field.typed = TextEdit::new(body);
+            field.tick = true;
+        }
+    }
+
     /// The host could not be read before the words went: nothing was written.
     fn pull_edit_unread(&mut self, save: &Save, refusal: &Refusal) {
         if self.pull_edit.saving.get(&save.at) != Some(&save.number) {
             return;
         }
         self.pull_edit.saving.remove(&save.at);
+        self.drop_tick(&save.at);
         let failed = match save.at.1 {
             Part::Title => "The title could not be saved",
             Part::Body => "Could not save the description",

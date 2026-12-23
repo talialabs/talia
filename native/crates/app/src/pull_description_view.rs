@@ -6,6 +6,7 @@ use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::{emoji, pictures, pull_comment, pull_media};
 
+use crate::app::pull_description::Drawn;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{heading, quiet};
 use crate::icons;
@@ -77,7 +78,8 @@ pub(crate) fn words(look: &Look, main: &Main, detail: &Detail) -> El {
         Some(short) if !open => short.as_str(),
         _ => detail.body.as_str(),
     };
-    let open_tasks = main.pull_tasks_open();
+    let open_tasks = main.pull_tasks_open().then(|| main.pull_key()).flatten();
+    let body = detail.body.clone();
     let github = detail.provider == "github";
     let drawn = pull_media_view::pulled_tuned(
         look,
@@ -86,19 +88,24 @@ pub(crate) fn words(look: &Look, main: &Main, detail: &Detail) -> El {
         "pull-body".to_owned(),
         shown,
         |markdown, written| {
-            if !open_tasks {
+            let Some(page) = open_tasks else {
                 return markdown;
-            }
+            };
             // What the markdown was given, which the place of a box is counted in.
             let given = if github {
                 emoji::markdown(written).to_string()
             } else {
                 written.to_owned()
             };
+            let drawn = Drawn {
+                page,
+                body,
+                words: given,
+            };
             markdown.on_task_tx(
                 move |app: &mut App, _: &str, at: usize, checked: bool, _: &mut Tx| {
                     let now = app.time();
-                    act(app, |main| main.tick_pull_task(&given, at, checked, now));
+                    act(app, |main| main.tick_pull_task(&drawn, at, checked, now));
                 },
             )
         },

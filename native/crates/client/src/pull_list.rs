@@ -258,6 +258,8 @@ pub struct Entry {
     pub labels: Vec<Label>,
     pub review_decision: Option<String>,
     pub checks_state: Option<String>,
+    /// The stack the pull request is a layer of.
+    pub stack: Option<crate::pull_stack_list::Membership>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
