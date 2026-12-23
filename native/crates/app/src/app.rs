@@ -870,6 +870,8 @@ impl App {
         self.away = !focused;
         if focused {
             self.woke(Wake::Seen);
+            // Screen Recording may have been allowed meanwhile.
+            self.sync_snapshot_shortcut();
         } else {
             self.drop_hints();
         }

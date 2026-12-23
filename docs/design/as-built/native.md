@@ -3140,8 +3140,24 @@ Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
 against a real window list. No real global shortcut was registered, no sound heard and no flash
-seen; the page itself has not been looked at. A person has to try all of it on a Mac.
-against a real window list. A person has to try both, and the permission, on a Mac.
+seen. A person has to try all of it on a Mac.
+
+The global shortcut: a recorded chord is kept once the system has given it, and a refused one
+leaves the one before; it is not taken without Screen Recording; a chord most apps, the terminal
+or talia itself use is refused in the recorder; a press into the open recorder does nothing.
+
+What a person must try on a real Mac, in this order:
+
+1. Settings, SnapShots, switch on: "Allow" asks for Screen Recording; after a restart the set-up goes on.
+2. The default Control+Shift+2 is taken ("Shortcut saved"), also with talia closed to the menu bar.
+3. Press it over another app's window: that window, not talia's, is attached to the open draft.
+4. Sound: Whoosh and Click are heard, None is silent.
+5. Flash: whether it shows at all (`NSScreenSaverWindowLevel` in JXA), over the right window.
+6. Record a chord another app holds: the page says so and the old one still works, also after a restart.
+7. With the recorder open, press the current chord: no picture. Esc, then press it: a picture.
+8. ⌘C, F5 and ⌘K are refused in the recorder.
+9. Switch off, or quit talia: the chord reaches other apps again.
+10. On the pairing screen, and with Settings open, the press says where it went or why not.
 
 ## The review guide of a pull request
 

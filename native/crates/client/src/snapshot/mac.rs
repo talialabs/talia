@@ -234,13 +234,6 @@ impl Desktop for Mac {
             let id = window.id.to_string();
             let args = ["-l", &id, "-o", "-x", "-t", "png", path];
             run(&self.screencapture, &args, "", CAPTURE_LIMIT).map_err(Failure::Failed)?;
-            // After the picture, so that it is not in it. One that does not show loses nothing.
-            if ask.flash {
-                let bounds = [window.x, window.y, window.width, window.height];
-                let [x, y, w, h] = bounds.map(|side| side.to_string());
-                let args = ["-l", "JavaScript", "-", &x, &y, &w, &h];
-                run(&self.osascript, &args, FLASH, LOOKUP_LIMIT).ok();
-            }
             let read = || std::fs::read(&file).map_err(|error| Failure::Failed(error.to_string()));
             let png = read()?;
             let size = png_size(&png).ok_or_else(|| Failure::Failed("not a picture".to_owned()))?;
@@ -251,6 +244,13 @@ impl Desktop for Mac {
             run(&self.sips, &args, "", CAPTURE_LIMIT).map_err(Failure::Failed)?;
             read()
         })();
+        // After the picture is read: it is not in it, and one that does not show loses nothing.
+        if ask.flash && taken.is_ok() {
+            let bounds = [window.x, window.y, window.width, window.height];
+            let [x, y, w, h] = bounds.map(|side| side.to_string());
+            let args = ["-l", "JavaScript", "-", &x, &y, &w, &h];
+            run(&self.osascript, &args, FLASH, LOOKUP_LIMIT).ok();
+        }
         // The picture of somebody's window stays in no file.
         std::fs::remove_file(&file).ok();
         let title = window.title.trim();

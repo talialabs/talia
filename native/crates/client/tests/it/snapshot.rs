@@ -137,7 +137,7 @@ fn a_mac_takes_the_window_by_its_number_and_leaves_no_file() {
     assert_eq!(taken.app_identifier.as_deref(), Some("test.Notes"));
     let called = std::fs::read_to_string(folder.join("called")).expect("called");
     let lines: Vec<&str> = called.lines().collect();
-    let [lookup, capture, flash, resize] = lines[..] else {
+    let [lookup, capture, resize, flash] = lines[..] else {
         panic!("four programs: {called}");
     };
     assert!(flash.starts_with("-l JavaScript - "), "{flash}");

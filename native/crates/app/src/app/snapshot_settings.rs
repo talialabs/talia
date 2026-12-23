@@ -1,11 +1,14 @@
 //! What SnapShots is set to on this device (`SnapShotSettings`): the switch, the global shortcut,
 //! the set-up, and the sound of a capture. The page is [`crate::snapshot_settings_view`].
 
+use rune::privacy::{self, Permission};
 use rune::{AudioClip, AudioClipPlayer, Shortcut, ShortcutError};
 use rune_kit::ShortcutRecorderState;
 use serde_json::{Value, json};
 use talia_native_client::preferences::Device;
+use talia_native_client::shortcuts::Rule;
 
+use super::settings::Page;
 use super::{App, Notice};
 
 pub const ENABLED: &str = "snapShotEnabled";
@@ -70,10 +73,79 @@ impl Choices {
     }
 }
 
+/// Why `chord` is not taken as the shortcut (`snapShotShortcutSystemConflict`,
+/// `snapShotKeybindingConflict`): the system holds a global one from every program.
+#[must_use]
+pub fn unfit(chord: &Shortcut, rules: &[Rule]) -> Option<String> {
+    let held = chord.modifiers();
+    // Super is ⌘ on the Mac; `cmd` is Ctrl elsewhere.
+    let meta = held.logo;
+    if !(meta || held.ctrl || held.alt) {
+        return Some("Try a shortcut such as Ctrl+Shift+2.".to_owned());
+    }
+    let spelled = chord.to_string();
+    let key = spelled.rsplit('+').next().unwrap_or_default();
+    if [meta, held.ctrl, held.alt, held.shift]
+        .iter()
+        .filter(|on| **on)
+        .count()
+        == 1
+    {
+        let action = match key {
+            "a" => "Select All",
+            "c" => "Copy",
+            "f" => "Find",
+            "n" => "New",
+            "o" => "Open",
+            "p" => "Print",
+            "q" => "Quit",
+            "s" => "Save",
+            "t" => "New Tab",
+            "v" => "Paste",
+            "w" => "Close Window",
+            "x" => "Cut",
+            "z" => "Undo",
+            _ => "",
+        };
+        if meta && !action.is_empty() {
+            return Some(format!("This shortcut is {action} in most apps."));
+        }
+        if held.ctrl && matches!(key, "c" | "d" | "z") {
+            return Some("This shortcut controls running commands in terminals.".to_owned());
+        }
+        if held.alt && key == "tab" {
+            return Some("The system uses Alt+Tab to switch apps.".to_owned());
+        }
+        if meta && key == "space" {
+            return Some("The system already uses this shortcut.".to_owned());
+        }
+    }
+    let plain = |key: &str| {
+        let key = match key {
+            " " => "space",
+            "esc" => "escape",
+            other => other,
+        };
+        key.strip_prefix("arrow").unwrap_or(key).to_owned()
+    };
+    // ⌘ is the Mac's `mod`, and this page is the Mac's alone.
+    let taken = rules.iter().find(|rule| {
+        let binding = &rule.shortcut;
+        (binding.meta || binding.primary) == meta
+            && binding.ctrl == held.ctrl
+            && binding.alt == held.alt
+            && binding.shift == held.shift
+            && plain(&binding.key) == plain(key)
+    })?;
+    let command = &taken.command;
+    Some(format!("talia already uses this for \"{command}\"."))
+}
+
 /// Where the global shortcut goes; a test stands one in. It answers with
 /// [`App::snapshot_shortcut_bound`], at once or later.
 pub trait Hotkeys: Send + Sync {
-    /// Lets go of the one held and takes `chord`, in the order asked.
+    /// Takes `chord` and only then lets go of the one held; a refused one leaves that one. None
+    /// lets go. In the order asked.
     fn bind(&self, chord: Option<Shortcut>);
 }
 
@@ -104,6 +176,12 @@ pub struct State {
     pub recorder: ShortcutRecorderState,
     /// The chord last asked of the system.
     wanted: Option<Shortcut>,
+    /// The chord the system gave.
+    held: Option<Shortcut>,
+    /// The chord just recorded, kept once the system gives it.
+    choosing: Option<Shortcut>,
+    /// Why the last one recorded was not taken, while the one before it stands.
+    pub refusal: Option<ShortcutError>,
     pub bound: Bound,
     players: [Option<AudioClipPlayer>; 2],
     /// The sound last played, or that would have been with no device to play it.
@@ -152,13 +230,18 @@ impl App {
     /// is asked for again.
     pub fn sync_snapshot_shortcut(&mut self) {
         let choices = Choices::of(&self.snapshot_device());
-        let supported = self.snapshots.is_some();
-        let wanted = choices
-            .shortcut
-            .clone()
-            .filter(|_| supported && choices.enabled);
+        // Without the leave to look, the key would be taken from every program for nothing.
+        let may = self.snapshots.as_deref().is_some_and(|desktop| {
+            !desktop.needs_screen_recording()
+                || privacy::status(Permission::ScreenRecording).is_granted()
+        });
+        let chord = self.snap.choosing.clone().or(choices.shortcut);
+        let wanted = chord.clone().filter(|_| may && choices.enabled);
+        if wanted.is_none() {
+            self.snap.choosing = None;
+        }
         if !self.snap.recorder.is_recording() {
-            self.snap.recorder = ShortcutRecorderState::new(choices.shortcut);
+            self.snap.recorder = ShortcutRecorderState::new(chord);
         }
         let refused = matches!(self.snap.bound, Bound::Failed(_));
         if wanted == self.snap.wanted && !refused {
@@ -183,18 +266,42 @@ impl App {
         chord: Option<Shortcut>,
         result: Result<(), ShortcutError>,
     ) {
+        if result.is_ok() {
+            self.snap.held.clone_from(&chord);
+        }
         // Another was chosen meanwhile.
         if chord != self.snap.wanted {
             return;
         }
+        let chosen = self.snap.choosing.take().is_some();
         self.snap.bound = match result {
             _ if chord.is_none() => Bound::Off,
-            Ok(()) => Bound::On,
-            Err(error) => {
-                // Recording the same chord again tries it again.
-                self.snap.recorder.mark_unregistered();
-                Bound::Failed(error)
+            Ok(()) => {
+                if chosen {
+                    self.keep_chord(chord.as_ref());
+                }
+                Bound::On
             }
+            Err(error) => match self.snap.held.clone() {
+                // The one before it still works, and stays.
+                Some(before) if chosen => {
+                    self.keep_chord(Some(&before));
+                    self.snap.wanted = Some(before.clone());
+                    self.snap.recorder = ShortcutRecorderState::new(Some(before));
+                    self.snap.refusal = Some(error);
+                    Bound::On
+                }
+                _ => {
+                    if chosen {
+                        let saved = Choices::of(&self.snapshot_device()).shortcut;
+                        self.snap.wanted.clone_from(&saved);
+                        self.snap.recorder = ShortcutRecorderState::new(saved);
+                    }
+                    // Recording the same chord again tries it again.
+                    self.snap.recorder.mark_unregistered();
+                    Bound::Failed(error)
+                }
+            },
         };
     }
 
@@ -204,16 +311,34 @@ impl App {
         }
     }
 
-    pub fn set_snapshot_shortcut(&mut self, chord: Option<&Shortcut>) {
+    fn keep_chord(&mut self, chord: Option<&Shortcut>) {
         let words = chord.map(ToString::to_string).unwrap_or_default();
         self.keep_snapshot(SHORTCUT, json!(words));
+    }
+
+    /// The recorder's answer. A chord is kept once the system has given it; where none is asked
+    /// for, at once.
+    pub fn set_snapshot_shortcut(&mut self, chord: Option<&Shortcut>) {
+        self.snap.refusal = None;
+        self.snap.choosing = chord.cloned();
         self.sync_snapshot_shortcut();
+        // Not asked for: SnapShots are off, or may not look, or it is cleared.
+        if self.snap.choosing.is_none() || self.hotkeys.is_none() {
+            self.snap.choosing = None;
+            self.keep_chord(chord);
+            self.sync_snapshot_shortcut();
+        } else if self.snap.bound == Bound::On {
+            // The one that is held already.
+            self.snap.choosing = None;
+            self.keep_chord(chord);
+        }
     }
 
     /// The switch. Turning it on opens the set-up.
     pub fn set_snapshots_enabled(&mut self, on: bool) {
         self.keep_snapshot(ENABLED, json!(on));
         self.snap.step = None;
+        self.snap.refusal = None;
         self.sync_snapshot_shortcut();
         if on {
             self.open_snapshot_setup(Step::Access, false);
@@ -251,10 +376,18 @@ impl App {
 
     /// The global shortcut was pressed, at whatever app is in front.
     pub fn snapshot_pressed(&mut self) {
+        // Pressed into the open recorder, it is not for a picture
+        // (`setSnapShotShortcutSuppressed`). One left open on a page that is gone holds nothing.
+        let page = self.main().and_then(|main| main.settings_page());
+        if self.snap.recorder.is_recording() && page == Some(Page::SnapShots) {
+            return;
+        }
         if Choices::of(&self.snapshot_device()).enabled {
             self.take_snapshot();
         } else if let Some(main) = self.main_mut() {
             main.notify(Notice::error(NOT_ENABLED));
+        } else {
+            self.machines.said = Some(NOT_ENABLED.to_owned());
         }
     }
 }

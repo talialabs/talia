@@ -31,6 +31,12 @@ impl App {
             }
             return;
         }
+        if self.main().is_none() {
+            // The first screen has no draft to put it in; it says so.
+            self.machines.said = Some("Connect to a server to take a snapshot.".to_owned());
+            rune_notify::bring_to_front();
+            return;
+        }
         let running = Arc::clone(&self.capturing);
         // One at a time.
         if running.swap(true, Ordering::AcqRel) {
@@ -119,6 +125,11 @@ impl Main {
                 // A message sent off before it came does not take it along unseen.
                 self.take_back_held(thread, LATE);
                 self.take_picture(thread, &shot.name, shot.png, Some(shot.source));
+                // The draft is behind Settings, where nothing of it shows.
+                if self.settings_page().is_some() {
+                    let added = Notice::success("Snapshot added");
+                    self.notify(added.text("It is in the draft of the thread you had open."));
+                }
             }
             Err(why) => {
                 self.notify(Notice::error(FAILED).text(why));

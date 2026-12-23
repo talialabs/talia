@@ -3,9 +3,9 @@
 
 use rune::privacy::{self, Permission};
 use rune::{El, ShortcutError, col, row, text};
-use rune_kit::{Button, ButtonVariant, ShortcutRecorder};
+use rune_kit::{Button, ButtonVariant, ShortcutRecorder, shortcut_error_message};
 
-use crate::app::snapshot_settings::{Bound, Choices, Sound, Step};
+use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, unfit};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view::marked;
@@ -119,7 +119,9 @@ fn may_not_look(app: &App) -> bool {
 }
 
 fn complete(app: &App) -> bool {
-    !may_not_look(app) && matches!(app.snap.bound, Bound::On | Bound::Binding)
+    // A shortcut that was cleared is a choice too.
+    let cleared = Choices::of(&app.snapshot_device()).shortcut.is_none();
+    !may_not_look(app) && (cleared || matches!(app.snap.bound, Bound::On | Bound::Binding))
 }
 
 fn status(app: &App, choices: &Choices) -> &'static str {
@@ -132,26 +134,37 @@ fn status(app: &App, choices: &Choices) -> &'static str {
     match app.snap.bound {
         Bound::Binding => "Waiting for shortcut permission",
         Bound::On => "Ready to capture",
+        Bound::Off if choices.shortcut.is_none() => "Ready to capture",
         Bound::Off | Bound::Failed(_) => "Finish shortcut setup",
     }
 }
 
 /// What the system said of the shortcut.
 fn of_shortcut(app: &App) -> Option<String> {
+    if app.snap.recorder.is_recording() {
+        return Some("Press your shortcut. Esc cancels.".to_owned());
+    }
+    if let Some(error) = &app.snap.refusal {
+        return Some(why(error));
+    }
     Some(match &app.snap.bound {
         Bound::Off => return None,
         Bound::Binding => "Checking shortcut…".to_owned(),
         Bound::On => "Shortcut saved".to_owned(),
-        Bound::Failed(ShortcutError::Conflict) => {
-            "Another app already uses this shortcut.".to_owned()
-        }
-        Bound::Failed(ShortcutError::Unsupported) => {
+        Bound::Failed(error) => why(error),
+    })
+}
+
+fn why(error: &ShortcutError) -> String {
+    match error {
+        ShortcutError::Conflict => "Another app already uses this shortcut.".to_owned(),
+        ShortcutError::Unsupported => {
             "Global shortcuts aren't available in this session. Use Take snapshot from the \
              command palette, or choose another shortcut."
                 .to_owned()
         }
-        Bound::Failed(error) => format!("The shortcut is not set: {error}."),
-    })
+        error => format!("The shortcut is not set: {error}."),
+    }
 }
 
 fn recorder(look: &Look, app: &App) -> El {
@@ -161,7 +174,22 @@ fn recorder(look: &Look, app: &App) -> El {
     })
     .label("SnapShot shortcut")
     .width(200.0)
+    .error_message(|error, chord| match error {
+        // Refused here, in words of its own; Rune's own refusal is for a chord without ⌘, ⌃
+        // or ⌥.
+        ShortcutError::InvalidAccelerator(words)
+            if chord.is_some_and(|chord| chord.require_modifier().is_ok()) =>
+        {
+            words.clone()
+        }
+        error => shortcut_error_message(error, chord),
+    })
     .on_change(|app: &mut App, chord, _| {
+        let rules = app.main_mut().map(|main| main.rules());
+        let rules = rules.as_deref().unwrap_or_default();
+        if let Some(why) = chord.and_then(|chord| unfit(chord, rules)) {
+            return Err(ShortcutError::InvalidAccelerator(why));
+        }
         app.set_snapshot_shortcut(chord);
         Ok(())
     })
@@ -301,7 +329,10 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             },
         )),
         // Not before the system has said that the shortcut is taken.
-        Step::Shortcut => (!waiting && app.snap.bound == Bound::On).then(|| {
+        Step::Shortcut => (!waiting
+            && (app.snap.bound == Bound::On
+                || Choices::of(&app.snapshot_device()).shortcut.is_none()))
+        .then(|| {
             button(
                 look,
                 "snap-shot-done",
