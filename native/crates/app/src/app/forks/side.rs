@@ -159,6 +159,16 @@ impl Main {
         aside
     }
 
+    /// What the side chat `thread` holds, for a scene that has no server.
+    pub(crate) fn hold_side_view(&mut self, thread: &str, view: ThreadView) {
+        let chats = &mut self.forks.side.chats;
+        let chat = chats
+            .entry(thread.to_owned())
+            .or_insert_with(|| Chat::new(thread));
+        chat.view = Some(view);
+        self.refold_side();
+    }
+
     pub fn open_side_chat(&mut self, thread: &str) {
         self.open_surface(Surface::Side(thread.to_owned()));
     }

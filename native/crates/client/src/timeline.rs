@@ -601,6 +601,7 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
 mod tests {
     use super::*;
     use crate::events::Author;
+    use crate::pictures::written_mark;
     use crate::requests::{Approval, Waiting};
     use crate::thread::{Status, ToolKind};
 
@@ -739,6 +740,46 @@ mod tests {
         push_steps(&mut lines, &mut steps, false, &HashSet::new());
         let keys: Vec<&str> = lines.iter().map(Row::key).collect();
         assert_eq!(keys, ["two", "viewed:two"]);
+    }
+
+    /// The cases of upstream's `deriveWorkspaceMutationId` tests.
+    #[test]
+    fn what_the_agent_may_have_written_is_told_apart() {
+        let step = |id: &str, kind: ToolKind, status: Status| {
+            let mut item = Item::clone(&tool(id, "r"));
+            item.status = status;
+            if let Kind::Tool(tool) = &mut item.kind {
+                tool.kind = kind;
+            }
+            Arc::new(item)
+        };
+        let mark = |items: Vec<Arc<Item>>| written_mark(&thread(items, &[]));
+        let done = Status::Done;
+        assert_eq!(mark(vec![step("look", ToolKind::Search, done)]), None);
+        assert_eq!(
+            mark(vec![
+                step("edit", ToolKind::Edit, done),
+                answer("reply", "r"),
+                step("command", ToolKind::Command, Status::Running),
+            ]),
+            Some((Some("edit".into()), None, 0))
+        );
+        assert_eq!(
+            mark(vec![
+                step("edit", ToolKind::Edit, done),
+                step("mcp", ToolKind::Other, done),
+            ]),
+            Some((Some("mcp".into()), None, 0))
+        );
+        // An earlier background tool that finishes after a later one changes it.
+        let of = |status| {
+            mark(vec![
+                step("background", ToolKind::Command, status),
+                step("check", ToolKind::Command, done),
+            ])
+        };
+        assert_eq!(of(Status::Running), Some((Some("check".into()), None, 1)));
+        assert_ne!(of(Status::Running), of(done));
     }
 
     #[test]

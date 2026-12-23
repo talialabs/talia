@@ -10,8 +10,8 @@ use rune::{Image, Pixels};
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::pictures::{self, Mark, Media, Named};
 use talia_native_client::send::Picture;
-use talia_native_client::thread::{Item, Kind, ThreadView, Tool};
-use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
+use talia_native_client::thread::{Item, Kind, Status, ThreadView, Tool};
+use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
 
 use super::conversation::decode;
 use super::drawing::Drawing;
@@ -153,7 +153,9 @@ fn thumbnail(file: &[u8]) -> Option<Decoded> {
 /// The pictures of a tool call: the file it looked at and those it answered with. `fetched` is
 /// how many its whole item holds, once that was got.
 pub(crate) fn tool_entries(item: &Item, tool: &Tool, fetched: usize) -> Vec<Entry> {
-    let viewed = tool.viewed.iter().map(|path| Entry {
+    // The file may not be there before the step has ended well.
+    let ended = item.status != Status::Running && !work::failed(item);
+    let viewed = tool.viewed.iter().filter(|_| ended).map(|path| Entry {
         name: name_of(path, ""),
         origin: Origin::Viewed {
             item: item.id.clone(),
