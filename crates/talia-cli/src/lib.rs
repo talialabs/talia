@@ -11,6 +11,7 @@ mod doctor;
 mod environment;
 mod failure;
 mod http;
+mod links;
 mod mcp;
 mod mcp_url;
 mod pair;
@@ -30,7 +31,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub use change::{Local, LocalError, OpenLocal, Opening};
+pub use change::{Local, LocalError, OpenData, OpenLocal, Opening, OpeningData};
 use talia_kernel::Env;
 use talia_prims::Random;
 
@@ -57,6 +58,8 @@ pub struct Around {
     pub thread: Option<String>,
     /// The API over data that no server runs on.
     pub local: Box<OpenLocal>,
+    /// The database of data that no server runs on.
+    pub data: Box<OpenData>,
 }
 
 /// Whether the words after the program's name are one of these commands. A

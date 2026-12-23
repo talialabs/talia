@@ -1,0 +1,146 @@
+//! When the agents of an earlier server are stopped, and when not.
+
+use std::fs;
+
+use serde_json::{Value, json};
+use talia_agent_scope::names::owned_slice;
+use talia_agent_scope::scripted::{PID, Unit};
+
+use crate::support::World;
+
+/// A record as another server with the same state directory leaves it.
+pub fn other_server(world: &World, pid: u32, started: u64, change: impl Fn(&mut Value)) {
+    let folder = world.systemd.state_dir().join("agent-scopes");
+    fs::create_dir_all(&folder).unwrap();
+    let mut record = json!({
+        "version": 1,
+        "pid": pid,
+        "startTime": started.to_string(),
+        "boot": "this-boot",
+        "pidNamespace": "pid:[1]",
+    });
+    change(&mut record);
+    fs::write(folder.join(format!("{pid}.json")), record.to_string()).unwrap();
+}
+
+fn records(world: &World) -> usize {
+    let folder = world.systemd.state_dir().join("agent-scopes");
+    fs::read_dir(folder).unwrap().count()
+}
+
+fn with_leftovers() -> (World, String) {
+    let world = World::new();
+    let slice = owned_slice(&world.systemd.state_dir().display().to_string());
+    let unit = Unit {
+        populated: Some(1),
+        ..Unit::default()
+    };
+    world.systemd.unit(&slice, &unit).unwrap();
+    (world, slice)
+}
+
+fn stop_of(slice: &str) -> Vec<Vec<String>> {
+    vec![
+        ["systemctl", "--user", "stop", slice]
+            .map(str::to_owned)
+            .into(),
+    ]
+}
+
+#[tokio::test]
+async fn what_a_dead_server_left_is_stopped_once() {
+    let (world, slice) = with_leftovers();
+    // The process is gone, its id is somebody else's, it is a zombie, or the
+    // machine was started again.
+    other_server(&world, 70, 5, |_| {});
+    other_server(&world, 71, 5, |_| {});
+    world.systemd.process(71, "S", 6).unwrap();
+    other_server(&world, 72, 5, |_| {});
+    world.systemd.process(72, "Z", 5).unwrap();
+    other_server(&world, 73, 5, |record| record["boot"] = "earlier".into());
+    world.systemd.process(73, "S", 5).unwrap();
+
+    world.scopes.start().await;
+    world.scopes.start().await;
+    world.agent("a").await;
+    assert_eq!(world.ends(), stop_of(&slice));
+    // Only this server's own record is left.
+    assert_eq!(records(&world), 1);
+}
+
+#[tokio::test]
+async fn nothing_is_stopped_while_another_server_may_be_there() {
+    type Change = fn(&mut Value);
+    let cases: [(&str, Change); 3] = [
+        ("it runs", |_| {}),
+        ("a container's", |it| it["pidNamespace"] = "pid:[2]".into()),
+        ("not a record", |it| *it = json!("?")),
+    ];
+    for (name, change) in cases {
+        let (world, _) = with_leftovers();
+        other_server(&world, 70, 5, change);
+        world.systemd.process(70, "S", 5).unwrap();
+        world.scopes.start().await;
+        assert_eq!(world.ends(), Vec::<Vec<String>>::new(), "{name}");
+        assert_eq!(records(&world), 2, "{name}");
+        // Its own agents get scopes all the same.
+        assert!(world.agent("a").await.unit.is_some(), "{name}");
+    }
+}
+
+/// talia can start itself again in its own place, with the same process id.
+#[tokio::test]
+async fn an_earlier_run_of_this_process_is_not_another_server() {
+    let (world, slice) = with_leftovers();
+    other_server(&world, PID, 100, |_| {});
+    world.scopes.start().await;
+    assert_eq!(world.ends(), stop_of(&slice));
+}
+
+#[tokio::test]
+async fn a_server_does_not_stop_the_slice_it_runs_in() {
+    let (world, slice) = with_leftovers();
+    let groups = format!("0::/app-talia-agents.slice/{slice}/talia-claude-0a1b2c3d.scope\n");
+    fs::write(world.systemd.proc().join("self/cgroup"), groups).unwrap();
+    world.scopes.start().await;
+    assert_eq!(world.ends(), Vec::<Vec<String>>::new());
+}
+
+#[tokio::test]
+async fn without_a_record_of_its_own_a_server_uses_no_scopes() {
+    let (world, _) = with_leftovers();
+    fs::write(world.systemd.state_dir(), "not a folder").unwrap();
+    world.scopes.start().await;
+    assert_eq!(world.agent("a").await.unit, None);
+    assert_eq!(world.systemd.calls().unwrap(), Vec::<Vec<String>>::new());
+}
+
+/// What a stop did not end is stopped by the next start.
+#[tokio::test]
+async fn a_stop_that_failed_is_tried_again() {
+    let (world, slice) = with_leftovers();
+    other_server(&world, 70, 5, |_| {});
+    world.systemd.fail("stop").unwrap();
+    world.scopes.start().await;
+    assert_eq!(records(&world), 2);
+    world.systemd.works("stop").unwrap();
+    world.restarted().start().await;
+    assert_eq!(world.ends(), [stop_of(&slice), stop_of(&slice)].concat());
+}
+
+/// An agent that has a server of this machine as its successor: the slice is
+/// this state directory's only.
+#[tokio::test]
+async fn terminals_that_survive_are_in_another_slice() {
+    let (world, slice) = with_leftovers();
+    let env = world.systemd.env();
+    let mut terminal = crate::support::launch(&env, "a");
+    terminal.survives_restart = true;
+    let terminal = world.scopes.wrap(terminal).await;
+    let slices = |args: &[String]| {
+        let mut slices = args.iter().filter_map(|it| it.strip_prefix("--slice="));
+        slices.next().unwrap().to_owned()
+    };
+    assert_eq!(slices(&terminal.args), "app-talia-agents.slice");
+    assert_eq!(slices(&world.agent("a").await.args), slice);
+}

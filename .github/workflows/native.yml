@@ -14,6 +14,9 @@ on:
       attempt:
         description: Which try this is for a Mac (set by the job `mac-again`)
         default: "1"
+      mac:
+        description: Whether a Mac builds and packages it too ("false" leaves it out; there are few of them)
+        default: "true"
   pull_request:
     paths: ["native/**", "crates/talia-thread-stream/src/command_output/**", ".github/workflows/native.yml"]
 
@@ -54,6 +57,8 @@ jobs:
         working-directory: native
 
   mac:
+    # Empty after a push.
+    if: ${{ inputs.mac != 'false' }}
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -103,7 +108,8 @@ jobs:
   # that ran and failed is not repeated: it has steps, one that nobody took has none.
   mac-again:
     needs: mac
-    if: ${{ !cancelled() && needs.mac.result == 'failure' && github.event_name != 'pull_request' }}
+    # GitHub ends a job that no Mac took as `failure` or as `cancelled` (Dec 22, 23:59Z).
+    if: ${{ !cancelled() && (needs.mac.result == 'failure' || needs.mac.result == 'cancelled') && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write

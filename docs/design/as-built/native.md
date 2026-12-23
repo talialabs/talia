@@ -16,6 +16,10 @@ What `native/` does with a thread. The layout of the workspace is in
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
 | Project actions | `terminal.open`, `write`, `attach`; a new one saved with `projects.mutate` | `client/src/client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
+| A code block | its file or language, a wrap switch (on at first), copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
+| A table's button | a menu: Markdown, CSV, HTML, text for chat apps, written as the web writes them (`tests/upstream/tables.mjs`) | `client/src/code_blocks/table.rs` |
+| A Mermaid block | the diagram, a button for its code, copy; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
+| A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 
 ## What surprised
@@ -29,6 +33,9 @@ What `native/` does with a thread. The layout of the workspace is in
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
 
+- Rune's own drawing of a diagram it cannot draw is the bare source, with no
+  head, so the app gives it a renderer of its own. A renderer keeps Rune from
+  caching a text, so only a text with a diagram has one.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
@@ -43,6 +50,23 @@ What `native/` does with a thread. The layout of the workspace is in
 - On a Mac, Rune and winit give the app menu, Edit and Window. `app/src/menu.rs`
   adds Settings, New Thread and View. Its entries let the window take their key
   first, so a key is handled once. Nobody has seen the menu bar on a Mac.
+
+## Quoting an answer
+
+"Cite" over a selected part of an answer, its comment, and the card of a sent
+quote: `client/src/quotes.rs` and `quotes/stream.rs`, `app/src/app/quotes.rs`,
+`app/src/quotes_view.rs`. The words of a message carry a quote as its link; the
+field shows the link as a chip (a `TextEdit` pill whose id is the link), and the
+draft is kept as the words (`Main::draft_words`).
+
+- A quote's place is counted in the answer as the web app reads it off the page.
+  `stream.rs` builds the same text from the Markdown, compared with the web
+  app's own code on a page made of it (`client/tests/upstream/quotes.mjs`).
+- Which of two equal texts is selected comes from Rune's keys on its path
+  (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
+  the first of them win again.
+- Missing: the chip's pencil (a press on the chip opens the comment), a press on
+  the card of another thread only opens that thread, and dictating a comment.
 
 ## The terminal
 
@@ -113,6 +137,54 @@ reading only).
   editor across starts; merging, commenting and reviewing on a pull request,
   its diff.
 - Of several open links the web names the top of a stack; here the newest wins.
+
+## Places: the message field's menus, attachments and projects
+
+`client/src/places/` (the rules, checked against upstream's answers from
+`tests/upstream/places.mjs`), `app/src/app/places.rs`, `app/src/app/project.rs`,
+`mentions.rs`, `attachments.rs`, `add_project.rs`, `project_menu.rs`,
+`clone_banner.rs`.
+
+- `@` files and folders, `/` commands, `$` skills; pictures with thumbnails and
+  other files as attachments; a model of another provider in an existing thread.
+- A project is added from a folder or by cloning a Git URL, renamed and removed.
+  Removing deletes its threads and never its files; the question's button ignores
+  a press for half a second, and the command names the threads that were counted,
+  so the server refuses if there are others by then. A shell item the client
+  cannot read holds that count's sequence back and has the list asked for anew.
+- `projectClone.start` answers when the clone has only begun. The banner over the
+  message field follows `subscribeProjectClones`; nothing is sent until the clone
+  is done.
+- Not built: HEIC and TIFF pictures, pictures over 10 MB, the web's clone toasts
+  (a clone is only shown while its project is open), filtering the list by
+  project.
+
+## Pages, and usage
+
+`app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
+the sidebar. `client/src/usage.rs` sums one environment's answer and words the
+numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
+`app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
+
+- The web asks which agents may be read before it shows anything; the answer is
+  saved on the server as each provider's `usageAccess`.
+- The web opens on its Limits tab; the native app has none yet and opens on Cost.
+- Not built: Limits, the filter of providers, a model's dialog, model prices,
+  several environments, keeping the chosen period and metric across starts.
+
+## Keys, notifications, "looked at"
+
+- The thread keys (`client/src/keyboard.rs`) read the server's `keybindings`, so
+  the user's own apply. ⌘K goes to the sidebar's search: there is no command
+  palette. The web's number badges on held ⌘ are not built.
+- When to tell of a thread (`client/src/alerts.rs`) is checked against the web
+  coordinator's own code (`client/tests/upstream/alerts.mjs`). Off until chosen
+  under Settings, General, as there. Not built: "Sound only", in-app toasts.
+- macOS posts only from the `talia.app` bundle (`scripts/mac-app`), after the
+  user allows it; `cargo run` can post nothing. Not tried on a Mac with a
+  person at it.
+- `client/src/activity.rs` sends what the web app's activity reporter sends, so
+  the server fetches the open folder while the window is looked at.
 
 ## Dictation
 
