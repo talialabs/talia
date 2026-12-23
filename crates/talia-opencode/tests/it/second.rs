@@ -14,16 +14,17 @@ use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::{
-    AdapterEvent, AdapterEvents, Continuations, Disposition, EnsureThread, InterruptTurn,
-    McpSession, McpSessions, McpTools, RequestResponse, RollbackTarget, RollbackThread, Secret,
-    SessionRuntime, SteerStatus, SteerTurn, TerminalStatus,
+    AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, Disposition, EnsureThread,
+    InterruptTurn, McpSession, McpSessions, McpTools, RequestResponse, RollbackTarget,
+    RollbackThread, Secret, SessionRuntime, SteerStatus, SteerTurn, TerminalStatus,
 };
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::{Notify, broadcast, mpsc};
 
 use super::fake::{open, policy, selection, start_turn};
 
 mod again;
 mod beside;
+mod wakes;
 
 const SESSION: &str = "ses_1";
 
@@ -228,6 +229,8 @@ pub struct Second {
     server: Server,
     runtime: Arc<dyn SessionRuntime>,
     events: AdapterEvents,
+    /// The runs it asked for.
+    offers: mpsc::UnboundedReceiver<ContinuationRequest>,
     thread: ProviderThread,
     runs: i64,
     url: String,
@@ -260,12 +263,14 @@ impl Second {
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let home = tempfile::tempdir().unwrap();
         let continuations = Arc::new(Continuations::default());
+        let offers = continuations.requests().unwrap();
         let switch = Arc::new(AtomicBool::new(false));
         let (runtime, events, thread) = open(&url, home.path(), &switch, continuations, mcp).await;
         Self {
             server,
             runtime,
             events,
+            offers,
             thread,
             runs: 0,
             url,

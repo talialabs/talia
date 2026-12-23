@@ -107,9 +107,16 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
 - After a lost connection the next session finds what the last one left at
   OpenCode: a revert that failed, and a steer nobody read. Both are taken back
   before the next prompt; upstream reconnects inside its session and knows.
-- What an execution OpenCode began by itself ends before the prompt has gone
-  does not end the turn, so the prompt is still sent. Upstream holds such an
-  execution and replays it into the turn (wakes), which talia does not.
+- The wakes (`session/wakes.rs`): work that ends beside the turns reports, and
+  the report makes OpenCode run by itself. That run is held as a wake, the
+  server is asked for a run of its own ("continuation"), and what was held is
+  read into it. Another client's prompt is held and shown in the same way. If a
+  person's message comes first, what runs becomes the start of their turn. A
+  report the running turn read is an item of that turn. Stop drops the wakes
+  and interrupts what they run.
+- The end of an execution that OpenCode began itself, heard before the prompt
+  of a turn has gone, does not end that turn. Upstream ends it there and the
+  prompt is never sent (read in the code).
 - `v2/text.rs`: titles, branch names, commit and pull request texts and the
   other short texts. A session of its own that must ask for every tool and is
   refused each; 45s of a silent stream or 3 minutes end it; it is removed
@@ -122,9 +129,7 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   stopped server of talia's is not started just to reread. The holding back of
   delegated tasks on these readings is `talia-launch-slots`.
 
-Missing: showing what a session is woken to say by a report of work in the
-background, and the rows of that work after its turn,
-a goal holding its turn open, the
+Missing: the rows of work in the background after its turn, a goal holding its turn open, the
 event stream's reconnect (a lost stream fails the session), user MCP servers,
 skill mentions; upstream's `workspaceUsage` side channel (with a local Go key
 on a workspace without a Go plan or budgets, the page shows the Go windows and a
@@ -135,8 +140,8 @@ service (`OpenCode2Service.ts`), which talia does not do.
 
 Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
 `parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs`,
-`72-opencode2-subagents.mjs`, `73-opencode2-undo.mjs` and
-`78-opencode2-steer.mjs` (all but the first compare every request OpenCode
+`72-opencode2-subagents.mjs`, `73-opencode2-undo.mjs`,
+`78-opencode2-steer.mjs` and `79-opencode2-wakes.mjs` (all but the first compare every request OpenCode
 gets) against the scripted server
 `parity/fake-opencode2`; `tests/it/second.rs` and `orphan.rs`; for texts
 `tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`, upstream's client and

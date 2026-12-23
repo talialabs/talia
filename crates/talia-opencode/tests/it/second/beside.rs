@@ -5,7 +5,7 @@ use super::*;
 
 impl Second {
     /// The turn's `tool` answers that it left something running.
-    fn launched(&self, tool: &str, metadata: Value) {
+    pub(super) fn launched(&self, tool: &str, metadata: Value) {
         let id = format!("call_{tool}");
         let started = json!({"sessionID": SESSION, "id": id, "name": tool});
         self.push("session.tool.input.started", started);
@@ -17,21 +17,21 @@ impl Second {
     }
 
     /// The report of `source` waits in the inbox.
-    fn reported(&self, inbox: &str, metadata: Value) {
+    pub(super) fn reported(&self, inbox: &str, metadata: Value) {
         let payload = json!({"text": "It is over.", "metadata": metadata});
         let item = json!({"type": "synthetic", "payload": payload});
         let data = json!({"sessionID": SESSION, "inboxID": inbox, "item": item});
         self.push("session.inbox.enqueued", data);
     }
 
-    async fn works_beside(&self) -> bool {
+    pub(super) async fn works_beside(&self) -> bool {
         let thread = Some(&self.thread);
         let one = self.runtime.has_background_work(thread).await;
         assert_eq!(one, self.runtime.has_background_work(None).await);
         one
     }
 
-    async fn until_beside(&self, wanted: bool) {
+    pub(super) async fn until_beside(&self, wanted: bool) {
         let reached = async {
             while self.works_beside().await != wanted {
                 tokio::task::yield_now().await;
@@ -41,7 +41,7 @@ impl Second {
         reached.await.expect("the work was not counted so");
     }
 
-    async fn until_requested(&self, ending: &str, times: usize) {
+    pub(super) async fn until_requested(&self, ending: &str, times: usize) {
         let reached = async {
             while self.requests(ending) < times {
                 tokio::task::yield_now().await;
@@ -51,7 +51,7 @@ impl Second {
         reached.await.expect("the request never came");
     }
 
-    async fn over(&mut self) -> ProviderTurn {
+    pub(super) async fn over(&mut self) -> ProviderTurn {
         self.execution("session.execution.succeeded");
         self.event(|event| match event {
             AdapterEvent::TurnUpdated { turn, .. } => turn.completed_at.is_some().then_some(*turn),
@@ -60,7 +60,7 @@ impl Second {
         .await
     }
 
-    async fn stop(&self, turn: ProviderTurnId, by_a_person: bool) {
+    pub(super) async fn stop(&self, turn: ProviderTurnId, by_a_person: bool) {
         let input = InterruptTurn {
             provider_thread: self.thread.clone(),
             provider_turn_id: turn,

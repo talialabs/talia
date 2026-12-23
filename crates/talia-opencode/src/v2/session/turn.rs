@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
+use talia_claude_events::shared::{Report, notification};
 use talia_contracts::{
     OrchestrationV2ProviderFailureClass as FailureClass,
     OrchestrationV2TurnItemStatus as ItemStatus,
@@ -126,6 +127,8 @@ pub(crate) struct Turn {
     pub used_subagents: bool,
     /// The last text it ended.
     pub answer: Option<String>,
+    /// The same, with its id and start, as long as no tool was called since.
+    closing: Option<(String, Timestamp, String)>,
     /// Stop was asked for.
     pub interrupted: bool,
     /// The prompt is not sent yet.
@@ -187,6 +190,7 @@ impl Turn {
             model,
             used_subagents: false,
             answer: None,
+            closing: None,
             interrupted: false,
             unsent: false,
             steers: IndexMap::new(),
@@ -285,9 +289,10 @@ impl Turn {
         if ended {
             self.texts.shift_remove(&native);
         }
-        self.emit_text(out, &native, kind, started, &text, ended);
+        self.emit_text(out, &native, kind, started, &text, ended, None);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn emit_text(
         &mut self,
         out: &mut Out,
@@ -296,6 +301,7 @@ impl Turn {
         started: Timestamp,
         text: &str,
         ended: bool,
+        phase: Option<&str>,
     ) {
         if text.is_empty() {
             return;
@@ -304,6 +310,7 @@ impl Turn {
         let completed = ended.then_some(out.now);
         if ended && kind == "text" {
             self.answer = Some(text.to_owned());
+            self.closing = Some((native.to_owned(), started, text.to_owned()));
         }
         let node_kind = if kind == "text" {
             "assistant_message"
@@ -336,7 +343,74 @@ impl Turn {
         }
         item.insert("text".to_owned(), json!(text));
         item.insert("streaming".to_owned(), json!(!ended));
+        if let Some(phase) = phase {
+            item.insert("phase".to_owned(), json!(phase));
+        }
         out.item(Value::Object(item));
+    }
+
+    /// A report reached the turn that runs, and no wake (`emitDeliveredReport`).
+    pub fn notified(&mut self, out: &mut Out, inbox: &str, report: &Report) {
+        // It can come right after the answer, which the reply to it must not
+        // fold away.
+        if let Some((native, started, text)) = self.closing.take() {
+            let phase = Some("final_answer");
+            self.emit_text(out, &native, "text", started, &text, true, phase);
+            self.closing = None;
+        }
+        let shown = notification(std::slice::from_ref(report));
+        let Some(Ok(Value::Object(shown))) = shown.map(serde_json::to_value) else {
+            return;
+        };
+        let now = out.now;
+        let mut item = self.base(out, inbox, "completed", now, Some(now));
+        item.insert("nodeId".to_owned(), json!(self.root));
+        item.insert("type".to_owned(), json!("notification"));
+        item.extend(shown);
+        out.item(Value::Object(item));
+    }
+
+    /// The model read what another client sent (`emitExternalPrompt`).
+    pub fn prompted(&mut self, out: &mut Out, inbox: &str, text: &str) {
+        // History names the message the same, so it is not shown twice.
+        let message = derive::message_from_provider_item(out.driver(), inbox);
+        let now = out.now;
+        out.message(json!({
+            "createdBy": "user",
+            "creationSource": "provider",
+            "id": message,
+            "threadId": self.thread,
+            "runId": self.run,
+            "nodeId": self.root,
+            "role": "user",
+            "text": text,
+            "attachments": [],
+            "streaming": false,
+            "createdAt": now,
+            "updatedAt": now,
+        }));
+        let mut item = self.base(out, inbox, "completed", now, Some(now));
+        let rest = json!({
+            "nodeId": self.root,
+            "createdBy": "user",
+            "creationSource": "provider",
+            "type": "user_message",
+            "messageId": message,
+            "inputIntent": "turn_start",
+            "text": text,
+            "attachments": [],
+        });
+        if let Value::Object(rest) = rest {
+            item.extend(rest);
+        }
+        out.item(Value::Object(item));
+    }
+
+    /// The tool of a call, and the command if it is a shell.
+    pub fn called(&self, id: &str) -> Option<(String, Option<String>)> {
+        let tool = self.tools.get(id)?;
+        let command = tool.input["command"].as_str().map(str::to_owned);
+        Some((tool.name.clone(), command))
     }
 
     /// The name of the tool a permission request names.
@@ -672,7 +746,7 @@ impl Turn {
             .map(|(native, block)| (native, block.kind, block.started, block.text))
             .collect();
         for (native, kind, started, text) in open {
-            self.emit_text(out, &native, kind, started, &text, true);
+            self.emit_text(out, &native, kind, started, &text, true, None);
         }
         let tools: Vec<String> = self.tools.keys().cloned().collect();
         for id in tools {
@@ -775,6 +849,7 @@ impl Turn {
                 self.text(out, "reasoning", data, kind.ends_with("ended"));
             }
             "session.tool.input.started" => {
+                self.closing = None;
                 let name = data["name"].as_str().unwrap_or_default();
                 if name != "question" && name != "subagent" {
                     self.tools.insert(

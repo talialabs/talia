@@ -6,8 +6,12 @@
 // a prompt say what the turn does: RUN a command, ASK a question, HOLD until
 // stopped, FAIL; SCRIPT shows the user a message and a page from inside a Code
 // Mode script, over T3's own tools; DELEGATE has a subagent do the work, which
-// asks before it runs a command; anything else is answered.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+// asks before it runs a command; anything else is answered. With BACKGROUND a
+// SCRIPT or a DELEGATE goes on after its turn, until `opencode2.wake` in the
+// sandbox names it: then its report wakes the model, or is read by the turn that
+// runs, if that waits for it (READ). The word `other` there is a prompt of
+// another client.
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -200,7 +204,51 @@ function tell(sessionID, type, data, version = 1) {
   for (const listener of listeners) listener.write(`data: ${JSON.stringify(event)}\n\n`);
 }
 
-async function turn(sessionID, inboxID, words) {
+const WAKE = join(sandbox, "opencode2.wake");
+/** What runs on after its turn, by the word that ends it. */
+const beside = new Map();
+const ends = (word) => new Promise((resolve) => beside.set(word, resolve));
+setInterval(() => {
+  if (!existsSync(WAKE)) return;
+  const word = readFileSync(WAKE, "utf8").trim();
+  // Read while it is written.
+  if (word === "") return;
+  rmSync(WAKE);
+  if (word === "other") return void prompted();
+  beside.get(word)?.();
+  beside.delete(word);
+}, 20).unref();
+
+/** Something waits in the inbox: a report of work beside the turns, or a prompt. */
+function enqueue(sessionID, type, payload) {
+  messages += 1;
+  writeFileSync(COUNTED, String(messages));
+  const id = `msg_parity_${type}${messages}`;
+  tell(sessionID, "session.inbox.enqueued", { inboxID: id, item: { type, payload, delivery: "steer" } });
+  keep(sessions[sessionID], { id, type, text: payload.text });
+  return id;
+}
+
+/** The sessions whose turn waits for a report, each with who reads it. */
+const readers = new Map();
+/** A report reaches the turn that waits for it, or the model starts for it. */
+async function reported(sessionID, payload, reply) {
+  const id = enqueue(sessionID, "synthetic", payload);
+  // Apart, so that a server's own writes keep one order.
+  await delay(150);
+  const reader = readers.get(sessionID);
+  if (reader) reader(id);
+  else await turn(sessionID, id, "REPLY", reply);
+}
+
+/** Another client writes to the first session. */
+async function prompted() {
+  const [sessionID] = Object.keys(sessions);
+  const id = enqueue(sessionID, "user", { text: "Said elsewhere.", files: [] });
+  await turn(sessionID, id, "REPLY", "Answered elsewhere.");
+}
+
+async function turn(sessionID, inboxID, words, reply) {
   const session = sessions[sessionID];
   messages += 1;
   writeFileSync(COUNTED, String(messages));
@@ -227,8 +275,10 @@ async function turn(sessionID, inboxID, words) {
   };
   await delay(30);
   leave(session, inboxID);
+  // The execution that nobody asked for begins before it reads what it is for.
+  if (reply !== undefined) tell(sessionID, "session.execution.started", {});
   tell(sessionID, "session.inbox.delivered", { inboxID });
-  tell(sessionID, "session.execution.started", {});
+  if (reply === undefined) tell(sessionID, "session.execution.started", {});
   step("session.step.started", { agent: session.agent ?? "build", model: session.model, started: Date.now() });
   await delay(30);
   if (words.includes("FAIL")) {
@@ -310,6 +360,57 @@ async function turn(sessionID, inboxID, words) {
       step("session.tool.success", { id, content: [{ type: "text", text: "parity\n" }], metadata: { exit: 0 }, executed: false }, 2);
     }
     await text([decision === "reject" ? "I did not run it." : "Ran it."]);
+    await end();
+    return;
+  }
+  if (words === "REPLY") {
+    await text([reply]);
+    await end();
+    return;
+  }
+  const called = async (name, input) => {
+    const id = `call_parity${messages}`;
+    step("session.tool.input.started", { id, name });
+    step("session.tool.input.ended", { id, text: JSON.stringify(input) });
+    step("session.tool.called", { id, input, executed: false });
+    // What it runs must not overtake the call.
+    await delay(150);
+    return (metadata, words) =>
+      step("session.tool.success", { id, content: [{ type: "text", text: words }], metadata, executed: false }, 2);
+  };
+  if (words.includes("BACKGROUND")) {
+    if (words.includes("SCRIPT")) {
+      const launched = await called("execute", { code: "work()" });
+      const jobID = `cm_parity${messages}`;
+      launched({ jobID }, "The script runs in the background.");
+      ends("script").then(() =>
+        reported(
+          sessionID,
+          { text: "The script is done.", metadata: { source: "codemode", jobID, state: "completed" } },
+          "The script has ended.",
+        ),
+      );
+    } else {
+      const description = "Look around";
+      const launched = await called("subagent", { description, prompt: "Look around the project.", agent: "general", background: true });
+      const childID = `ses_parity_child${messages}`;
+      const working = work(sessionID, childID);
+      await delay(150);
+      launched({ sessionID: childID, status: "running" }, "The subagent works in the background.");
+      working.then(() => {
+        const report = `<subagent sessionID="${childID}" state="completed" description="${description}">\nA project with a README.\n</subagent>`;
+        const metadata = { source: "subagent", childID, agent: "General", state: "completed" };
+        return reported(sessionID, { text: report, description, metadata }, "The subagent has reported.");
+      });
+    }
+    await text(["It works on."]);
+    if (words.includes("READ")) {
+      const report = await new Promise((resolve) => readers.set(sessionID, resolve));
+      readers.delete(sessionID);
+      tell(sessionID, "session.inbox.delivered", { inboxID: report });
+      await delay(30);
+      await text(["It is done."], 1);
+    }
     await end();
     return;
   }
@@ -403,6 +504,29 @@ async function delegate(parent, progress) {
   tell(childID, "session.execution.succeeded", {});
   await delay(30);
   return childID;
+}
+
+/** A subagent of `parent` that works beside its turns until it is told to end. */
+async function work(parent, childID) {
+  const { model, location } = sessions[parent];
+  const about = { title: "Look around (@general subagent)", agent: "general", model, location };
+  sessions[childID] = { id: childID, parentID: parent, ...about };
+  save();
+  tell(childID, "session.created", { projectID: "global", parentID: parent, slug: "child", version: VERSION, ...about });
+  const assistantMessageID = `msg_parity_child${messages}`;
+  const say = (type, data, version) => tell(childID, type, { assistantMessageID, ...data }, version);
+  await delay(300);
+  const over = ends("subagent");
+  tell(childID, "session.execution.started", {});
+  say("session.step.started", { agent: "general", model, started: Date.now() });
+  await over;
+  say("session.text.started", { ordinal: 0 });
+  say("session.text.delta", { ordinal: 0, delta: "A project with a README." });
+  say("session.text.ended", { ordinal: 0, text: "A project with a README." });
+  say("session.step.ended", { finish: "stop", cost: 0, tokens: { input: 300, output: 8, reasoning: 0, cache: { read: 0, write: 0 } } });
+  await delay(20);
+  tell(childID, "session.execution.succeeded", {});
+  await delay(30);
 }
 
 /** T3's own server, as added for a folder: its name and how to reach it. */

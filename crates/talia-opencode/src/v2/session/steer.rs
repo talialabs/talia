@@ -75,28 +75,36 @@ impl State {
         }
     }
 
-    /// OpenCode's inbox gave the message to the model, or dropped it.
-    pub(super) fn steer_left(&mut self, out: &mut Out, native: &str, id: &str, delivered: bool) {
+    /// OpenCode's inbox gave the message to the model, or dropped it. False
+    /// when it is no steer.
+    pub(super) fn steer_left(
+        &mut self,
+        out: &mut Out,
+        native: &str,
+        id: &str,
+        delivered: bool,
+    ) -> bool {
         let Some(thread) = self.threads.get_mut(native) else {
-            return;
+            return false;
         };
         let Some(turn) = thread.turn.as_mut() else {
-            return;
+            return false;
         };
         let Some(steer) = turn.steers.shift_remove(id) else {
-            return;
+            return false;
         };
         thread.stranded.shift_remove(id);
         turn.settled_inbox.insert(id.to_owned());
         if delivered {
             out.push(steer.event(SteerStatus::Completed, true));
-            return;
+            return true;
         }
         // A Stop settles what was not read with the engine's own notice.
         if !turn.interrupted {
             out.push(steer.event(SteerStatus::Cancelled, false));
         }
         self.end_if_settled(out, native);
+        true
     }
 }
 
