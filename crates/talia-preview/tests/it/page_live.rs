@@ -431,6 +431,73 @@ async fn an_apps_copy_command_goes_to_the_viewer() -> anyhow::Result<()> {
     server.stop().await
 }
 
+/// On a click: copies as `copy-to-clipboard` 3.3.3 does (the event is stopped where it starts),
+/// does the same with words of its own that cannot be read, cuts, and copies half a character.
+const HARD_COPIER: &str = r#"<!doctype html><meta charset="utf-8"><body style="height:100vh">
+<input value="cut words"><script>
+const say = (answered) => window.parent.postMessage({ answered });
+const marked = (text, heard) => {
+  const mark = document.createElement("span");
+  mark.textContent = text;
+  mark.style.userSelect = "text";
+  mark.addEventListener("copy", heard);
+  document.body.appendChild(mark);
+  const range = document.createRange();
+  range.selectNodeContents(mark);
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+  say(document.execCommand("copy"));
+  mark.remove();
+};
+document.addEventListener("click", () => {
+  marked("package words", (event) => event.stopPropagation());
+  marked("lost words", (event) => {
+    event.stopPropagation();
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", "other words");
+  });
+  const field = document.querySelector("input");
+  field.focus();
+  field.select();
+  say(document.execCommand("cut"));
+  say(field.value);
+  field.value = "half \ud83d";
+  field.select();
+  say(document.execCommand("copy"));
+});
+</script>"#;
+
+#[tokio::test]
+async fn an_apps_copy_and_cut_reach_the_viewer_however_the_app_listens() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    keep(&server, HARD_COPIER)?;
+    let address = format!(
+        "ws://{}/api/talia/page-live?thread=t&page={ID}&width=400&height=300&scale=1&appearance=dark&app=1&wsTicket=reader",
+        server.address
+    );
+    let mut socket = tokio_tungstenite::connect_async(address).await?.0;
+    click(&mut socket, 200, 200).await?;
+    let words = |words: &str| json!({ "talia/clipboard": words, "talia/command": true });
+    let answered = |value: Value| json!({ "answered": value });
+    for expected in [
+        words("package words"),
+        answered(json!(true)),
+        answered(json!(false)),
+        words("cut words"),
+        answered(json!(true)),
+        answered(json!("")),
+        words("half \u{fffd}"),
+        answered(json!(true)),
+    ] {
+        assert_eq!(said(&mut socket, "app").await?["data"], expected);
+    }
+    socket.close(None).await?;
+    server.stop().await
+}
+
 #[tokio::test]
 async fn an_app_writes_the_viewers_clipboard_only_when_declared_and_clicked() -> anyhow::Result<()>
 {
