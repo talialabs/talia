@@ -2,6 +2,8 @@
 //! it. The rules are the web app's (`ProviderSetupSection.tsx`, `CodexSetupSection.tsx`). They
 //! stand inside its components, so nothing records them from upstream's code.
 
+use std::fmt::Write as _;
+
 use serde_json::{Value, json};
 
 use crate::limits::driver_name;
@@ -123,13 +125,7 @@ pub struct Subject {
 pub fn subject(provider: &Value, settings: &Value) -> Option<Subject> {
     let instance = provider["instanceId"].as_str()?;
     let driver = provider["driver"].as_str()?;
-    let entry = &settings["providerInstances"][instance]["config"];
-    // The default instance of a driver may still be configured the old way.
-    let config = if entry.is_null() && instance == driver {
-        &settings["providers"][driver]
-    } else {
-        entry
-    };
+    let config = config(settings, instance, driver);
     let can_install = provider["setup"]["canInstall"] == true;
     let kind = if driver == "antigravity" {
         Kind::Antigravity
@@ -140,14 +136,12 @@ pub fn subject(provider: &Value, settings: &Value) -> Option<Subject> {
     } else {
         return None;
     };
-    let name = provider["displayName"]
-        .as_str()
-        .filter(|one| !one.is_empty());
     let custom = config["binaryPath"].as_str().unwrap_or_default();
     Some(Subject {
         instance: instance.to_owned(),
         driver: driver.to_owned(),
-        name: name.map_or_else(|| driver_name(driver).to_owned(), str::to_owned),
+        // The program, not the instance: what is installed and removed is the server's one.
+        name: driver_name(driver).to_owned(),
         kind,
         custom_binary: kind == Kind::Antigravity && !custom.trim().is_empty(),
         enabled: provider["enabled"] == true,
@@ -356,18 +350,52 @@ fn codex(subject: &Subject, install: Option<&Install>, shown: &mut Shown) {
     }
 }
 
-/// The question before the downloaded program is removed.
+/// The instances that run the downloaded program of this driver: those without a program of
+/// their own in their settings, by the names they are shown with.
 #[must_use]
-pub fn remove_question(subject: &Subject, machine: &str) -> String {
+pub fn users(providers: &Value, settings: &Value, driver: &str) -> Vec<String> {
+    let all = providers.as_array().into_iter().flatten();
+    all.filter(|one| one["driver"] == driver)
+        .filter(|one| {
+            let instance = one["instanceId"].as_str().unwrap_or_default();
+            let custom = config(settings, instance, driver)["binaryPath"].as_str();
+            custom.is_none_or(|path| path.trim().is_empty())
+        })
+        .map(|one| {
+            let name = one["displayName"].as_str().filter(|name| !name.is_empty());
+            name.map_or_else(|| driver_name(driver).to_owned(), str::to_owned)
+        })
+        .collect()
+}
+
+/// How an instance is configured; the default one of a driver may still be configured the old way.
+fn config<'a>(settings: &'a Value, instance: &str, driver: &str) -> &'a Value {
+    let entry = &settings["providerInstances"][instance]["config"];
+    if entry.is_null() && instance == driver {
+        &settings["providers"][driver]
+    } else {
+        entry
+    }
+}
+
+/// The question before the downloaded program is removed. `users`: who runs it.
+#[must_use]
+pub fn remove_question(subject: &Subject, machine: &str, users: &[String]) -> String {
     let kept = if subject.google {
         "Google sign-in and thread history are kept."
     } else {
         "Sign-in and thread history are kept."
     };
-    format!(
-        "Remove the downloaded {} runtime from {machine}? {kept}",
-        subject.name
-    )
+    let name = &subject.name;
+    let mut question = format!("Remove the downloaded {name} runtime from {machine}?");
+    if users.len() > 1 {
+        let those = crate::updates::listed(users);
+        let _ = write!(
+            question,
+            " All {name} providers on this server use it: {those}."
+        );
+    }
+    format!("{question} {kept}")
 }
 
 #[cfg(test)]
@@ -461,6 +489,24 @@ mod tests {
         assert_eq!(with(&there).install.as_deref(), Some("Update Codex"));
         there["source"] = json!("local");
         assert_eq!(with(&there).install, None);
+    }
+
+    #[test]
+    fn the_question_names_the_program_and_all_who_run_it() {
+        let mut work = provider("antigravity", true);
+        work["instanceId"] = json!("work");
+        work["displayName"] = json!("Work");
+        let providers = json!([provider("antigravity", true), work.clone()]);
+        let subject = subject(&work, &json!({})).expect("a subject");
+        assert_eq!(subject.name, "Antigravity");
+        let all = users(&providers, &json!({}), "antigravity");
+        assert_eq!(
+            remove_question(&subject, "box", &all),
+            "Remove the downloaded Antigravity runtime from box? All Antigravity providers on \
+             this server use it: Antigravity and Work. Google sign-in and thread history are kept."
+        );
+        let own = json!({"providerInstances": {"work": {"config": {"binaryPath": "/opt/agy"}}}});
+        assert_eq!(users(&providers, &own, "antigravity"), ["Antigravity"]);
     }
 
     #[test]

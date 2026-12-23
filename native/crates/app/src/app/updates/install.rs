@@ -94,6 +94,13 @@ impl Main {
         install::subject(self.provider_said(instance)?, settings)
     }
 
+    /// The instances that run the downloaded program of this driver.
+    #[must_use]
+    pub fn runtime_users(&self, driver: &str) -> Vec<String> {
+        let settings = self.server_config().settings();
+        install::users(self.providers_said(), settings, driver)
+    }
+
     /// What a page says about installing this provider's program.
     #[must_use]
     pub fn install_part(&self, instance: &str) -> Option<Part> {

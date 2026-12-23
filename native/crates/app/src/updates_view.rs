@@ -669,8 +669,12 @@ fn removal(look: &Look, main: &Main, layer: &mut Vec<El>) {
     else {
         return;
     };
-    let said =
-        talia_native_client::updates::install::remove_question(&subject, &main.machine_name());
+    let users = main.runtime_users(&subject.driver);
+    let said = talia_native_client::updates::install::remove_question(
+        &subject,
+        &main.machine_name(),
+        &users,
+    );
     let answer = |key: &str, words: &str, variant, yes: bool| {
         button(look, key, words, variant, true, move |main: &mut Main| {
             main.answer_remove_install(yes);
