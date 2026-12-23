@@ -1,7 +1,8 @@
 //! What a row of the thread list says, against what the web app's own code says of the same threads
-//! (`tests/upstream/glance.mjs`).
+//! (`tests/upstream/glance.mjs`), and what a row of an unsent draft says (`drafts.mjs`).
 
 use serde_json::{Value, json};
+use talia_native_client::glance::drafts::preview;
 use talia_native_client::glance::marks::{Pulls, State};
 use talia_native_client::glance::{Link, shown};
 use talia_native_client::shell::{Asking, Section, ShellFold, ThreadRow};
@@ -130,4 +131,24 @@ fn a_row_names_the_pull_request_the_web_apps_does() {
         wrong.len(),
         wrong.join("\n")
     );
+}
+
+#[test]
+fn a_draft_says_what_the_web_apps_says() {
+    let expected: Value = serde_json::from_str(include_str!("../upstream/expected/drafts.json"))
+        .expect("the answers");
+    let cases = expected.as_array().expect("cases");
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|case| {
+            let words = case["words"].as_str().expect("words");
+            let count = case["attachments"].as_u64().expect("a count");
+            let count = usize::try_from(count).expect("a small one");
+            let ours = preview(words, count, case["terminal"].as_str());
+            let theirs = case["preview"].as_str().expect("a preview");
+            (ours != theirs).then(|| format!("{words:?}: {ours:?}, the web app {theirs:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(cases.len() > 50);
 }

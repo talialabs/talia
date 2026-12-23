@@ -107,6 +107,15 @@ fn a_line_of_a_scheduled_task_names_it_and_opens_it() {
     settle(&mut runtime);
     let words = (runtime.elements().into_iter()).filter_map(|element| element.text);
     assert!({ words }.any(|words| words == "Tidy the tide tables"));
+    // Its prompt is folded, and what can be done with it stands under it once it is open.
+    let fold = runtime.elements().iter().find_map(|one| {
+        let named = one
+            .label
+            .as_deref()
+            .is_some_and(|label| label.starts_with("Automation: "));
+        named.then(|| one.path.clone())
+    });
+    press(&mut runtime, &fold.expect("the folded message"));
     press(&mut runtime, "open-automation");
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Scheduled));
 }

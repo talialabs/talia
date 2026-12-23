@@ -201,6 +201,7 @@ struct Surroundings {
     adapters: Arc<Mutex<Vec<String>>>,
     /// Instances that are switched off.
     off: Arc<Mutex<Vec<String>>>,
+    links: Arc<Links>,
 }
 
 struct Needs {
@@ -304,7 +305,7 @@ impl Feature for Surroundings {
         if self.bare {
             return;
         }
-        app.provides::<dyn LinkSessions>(Arc::new(Links::default()));
+        app.provides::<dyn LinkSessions>(self.links.clone());
         app.provides::<dyn AgentFeedback>(Arc::new(Feedback(self.offered)));
         add_tool(app, "send_to_user", send_to_user);
         add_tool(app, "t3_background_wait", background_wait);
@@ -335,6 +336,8 @@ pub struct World {
     pub off: Arc<Mutex<Vec<String>>>,
     pub clock: ManualClock,
     pub settings: Arc<Settings>,
+    /// Who may call from outside a thread, unless the services bring their own.
+    pub links: Arc<Links>,
     pub credentials: Arc<dyn McpCredentials>,
     pub sessions: Arc<McpSessions>,
     app: App,
@@ -467,6 +470,7 @@ impl World {
             state_dir: state_dir.to_owned(),
             adapters: Arc::default(),
             off: Arc::default(),
+            links: Arc::default(),
         };
         let feature = McpFeature {
             random: Arc::new(SeededRandom::from_number(1)),
@@ -484,6 +488,7 @@ impl World {
         Self {
             adapters: Arc::clone(&around.adapters),
             off: Arc::clone(&around.off),
+            links: Arc::clone(&around.links),
             clock: around.clock,
             settings: around.settings,
             credentials: Arc::clone(needs.credentials.get()),
