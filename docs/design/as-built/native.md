@@ -3318,3 +3318,9 @@ Missing, against the web:
 - Commenting on an excerpt's lines and asking about them.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.
+
+## A field that a press opens
+
+Every field a press opens in place takes the keyboard through `app/src/opened.rs`
+(Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
+and into `tests/it/opened_fields.rs`.

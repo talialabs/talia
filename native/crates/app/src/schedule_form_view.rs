@@ -10,6 +10,7 @@ use talia_native_client::time::Millis;
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
+use crate::opened::opened;
 use crate::settings_page::{model_id, model_sign, models, picked, switch};
 use crate::sign_in_view::{alert, button, over_window};
 
@@ -133,7 +134,7 @@ fn hint(look: &Look, words: impl Into<String>) -> El {
 }
 
 fn input(look: &Look, editor: &Editor, field: Field, label: &str, placeholder: &str) -> El {
-    TextInput::new(editor.field(field))
+    let input = TextInput::new(editor.field(field))
         .label(label)
         .placeholder(placeholder)
         .width(None)
@@ -158,7 +159,13 @@ fn input(look: &Look, editor: &Editor, field: Field, label: &str, placeholder: &
             Field::Minutes => "task-form-minutes",
             Field::Base => "task-form-base",
             Field::Path => "task-form-path",
-        })
+        });
+    // The title is the first field of the form that a press opened.
+    if field == Field::Title {
+        opened(input, "task-form-title")
+    } else {
+        input
+    }
 }
 
 fn prompt(look: &Look, editor: &Editor) -> El {

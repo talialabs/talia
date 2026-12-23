@@ -11,6 +11,7 @@ use crate::app::pull_lines::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::opened::opened;
 
 /// The key of the field a comment is written in.
 pub const FIELD: &str = "pull-line-comment";
@@ -225,6 +226,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         })
         .build(&look.kit)
         .key(FIELD);
+    let area = opened(area, FIELD);
     let add = button("Add to review", ButtonVariant::Contrast, empty)
         .on_press(|app: &mut App| act(app, Main::hold_pull_comment))
         .build(&look.kit)

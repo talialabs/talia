@@ -82,6 +82,7 @@ mod notes_kept;
 mod notices;
 mod offline;
 mod one_list;
+mod opened_fields;
 mod outside;
 mod pages;
 mod palette;

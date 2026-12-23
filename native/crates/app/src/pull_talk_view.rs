@@ -12,6 +12,7 @@ use crate::git_actions::pull::{card, heading, pulled, quiet, waiting};
 use crate::icons;
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::opened::opened;
 
 /// The key of the composer's field.
 pub const DRAFT: &str = "pull-draft";
@@ -90,6 +91,7 @@ fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> 
         })
         .build(&look.kit)
         .key(REWRITE);
+    let input = opened(input, REWRITE);
     let words = if busy {
         "Saving..."
     } else if main.pull_rewrite_changed().is_some() {
@@ -361,6 +363,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
             .on_submit(reply(page.clone(), id.clone()))
             .build(&look.kit)
             .key(REPLY);
+        let field = opened(field, REPLY);
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
             .variant(ButtonVariant::Contrast)
             .disabled(busy || main.pull_reply().text.trim().is_empty())
