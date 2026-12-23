@@ -126,29 +126,29 @@ pub(crate) fn dictation() -> Option<Vec<Archive>> {
     let (os, arch) = (crate::platform::os(), crate::platform::arch());
     let library = match (os, arch) {
         ("linux", "x64") => package!(
-                "@transcribe-cpp/linux-x64-cpu-vulkan",
-                "linux-x64-cpu-vulkan-0.6.0",
-                22_884_209,
-                "e263U+LEvahKQS907B+/gKymIQf0Znl8VzkD2VpJlkzYCj1W6dIkzr7qZcoy/EmKgmEg2g0xqapTZ0OrudIbUA=="
-            ),
+            "@transcribe-cpp/linux-x64-cpu-vulkan",
+            "linux-x64-cpu-vulkan-0.6.0",
+            22_884_209,
+            "e263U+LEvahKQS907B+/gKymIQf0Znl8VzkD2VpJlkzYCj1W6dIkzr7qZcoy/EmKgmEg2g0xqapTZ0OrudIbUA=="
+        ),
         ("linux", "arm64") => package!(
-                "@transcribe-cpp/linux-arm64-cpu-vulkan",
-                "linux-arm64-cpu-vulkan-0.6.0",
-                18_556_425,
-                "e5enhwuzJ9EdO9U/JrLCYunZ8cQm1065GCpI2g4LJ6zz7mSdTfSUegDpLlUX+ScKYUOtjNVT22boWkR8XOITdw=="
-            ),
+            "@transcribe-cpp/linux-arm64-cpu-vulkan",
+            "linux-arm64-cpu-vulkan-0.6.0",
+            18_556_425,
+            "e5enhwuzJ9EdO9U/JrLCYunZ8cQm1065GCpI2g4LJ6zz7mSdTfSUegDpLlUX+ScKYUOtjNVT22boWkR8XOITdw=="
+        ),
         ("darwin", "arm64") => package!(
-                "@transcribe-cpp/darwin-arm64-metal",
-                "darwin-arm64-metal-0.6.0",
-                2_907_098,
-                "T0hXEe/osxe6WVkWGEwyQbCvWy78rJrvEa+iKuvPldSvuWocBFb97kfs7BB+h888kSLovL+ElW/lKuC5UIm6Uw=="
-            ),
+            "@transcribe-cpp/darwin-arm64-metal",
+            "darwin-arm64-metal-0.6.0",
+            2_907_098,
+            "T0hXEe/osxe6WVkWGEwyQbCvWy78rJrvEa+iKuvPldSvuWocBFb97kfs7BB+h888kSLovL+ElW/lKuC5UIm6Uw=="
+        ),
         ("darwin", "x64") => package!(
-                "@transcribe-cpp/darwin-x64-cpu",
-                "darwin-x64-cpu-0.6.0",
-                1_948_842,
-                "iv/oGJZbllafV7P9FI6q06WHlABl9Ut3B1q1+qGOLytaD6bQSdBqQTzxv0gDhsFxDh7PMh5+JL5pKPRH0tPM5w=="
-            ),
+            "@transcribe-cpp/darwin-x64-cpu",
+            "darwin-x64-cpu-0.6.0",
+            1_948_842,
+            "iv/oGJZbllafV7P9FI6q06WHlABl9Ut3B1q1+qGOLytaD6bQSdBqQTzxv0gDhsFxDh7PMh5+JL5pKPRH0tPM5w=="
+        ),
         _ => return None,
     };
     let koffi = koffi_binary(os, arch)?;
@@ -575,4 +575,32 @@ fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) ->
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod reading_pins {
+    use super::*;
+
+    /// The library is pinned as upstream's `runtime.ts` pins it.
+    #[test]
+    fn the_library_is_upstreams() -> anyhow::Result<()> {
+        let recorded = include_str!("../../tests/upstream/reading.json");
+        let recorded: serde_json::Value = serde_json::from_str(recorded)?;
+        let pins = recorded["pins"].as_array().map_or(&[][..], Vec::as_slice);
+        assert_eq!(pins.len(), 4);
+        for pin in pins {
+            let text = |name: &str| pin[name].as_str().unwrap_or_default();
+            let ours = library(text("platform"), text("arch"));
+            let ours = ours.ok_or_else(|| anyhow::anyhow!("no library"))?;
+            let remote = ours.archives.first().map(|archive| &archive.remote);
+            let remote = remote.ok_or_else(|| anyhow::anyhow!("no archive"))?;
+            assert_eq!(remote.url, text("url"));
+            assert_eq!(Some(remote.size), pin["size"].as_u64());
+            assert!(matches!(&remote.digest, Digest::Sha256(d) if d == text("sha256")));
+            assert_eq!(ours.path, text("library"));
+            assert_eq!(ours.backend, text("backend"));
+            assert_eq!(ours.minimum_glibc, pin["minimumGlibc"].as_str());
+        }
+        Ok(())
+    }
 }

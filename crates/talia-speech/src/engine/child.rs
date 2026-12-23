@@ -329,7 +329,10 @@ async fn receive(output: &mut BufReader<ChildStdout>) -> io::Result<(Value, Vec<
     let mut message = vec![0; text as usize];
     output.read_exact(&mut message).await?;
     let mut bytes = Vec::new();
-    let taken = output.take(u64::from(length)).read_to_end(&mut bytes).await?;
+    let taken = output
+        .take(u64::from(length))
+        .read_to_end(&mut bytes)
+        .await?;
     if taken != length as usize {
         return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
     }

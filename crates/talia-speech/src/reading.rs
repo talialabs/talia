@@ -73,7 +73,10 @@ impl Resident {
     /// that model.
     async fn end(&self, only: Option<&str>) {
         let mut held = self.0.held.lock().await;
-        let holds = |only| held.as_ref().is_some_and(|w| w.model.as_deref() == Some(only));
+        let holds = |only| {
+            held.as_ref()
+                .is_some_and(|w| w.model.as_deref() == Some(only))
+        };
         if only.is_none_or(holds) {
             *held = None;
         }
@@ -174,7 +177,12 @@ impl Ground {
     }
 
     /// Asks `worker` to load the model at `path`.
-    async fn load(&self, worker: &mut Worker, kind: &str, path: &PathBuf) -> Result<(), ChildError> {
+    async fn load(
+        &self,
+        worker: &mut Worker,
+        kind: &str,
+        path: &PathBuf,
+    ) -> Result<(), ChildError> {
         let cores = std::thread::available_parallelism().map_or(2, usize::from);
         let message = json!({
             "kind": kind,
@@ -230,7 +238,10 @@ impl Speech {
     async fn loadable(&self, id: &str, voice: &str) -> Result<Voice, Reason> {
         let definition = self.local.definition(id).ok_or("model-unavailable")?;
         let store = self.store();
-        let path = store.installed_path(&definition.file()).await.ok_or(MISSING)?;
+        let path = store
+            .installed_path(&definition.file())
+            .await
+            .ok_or(MISSING)?;
         let espeak = match definition.espeak_data() {
             Some(data) => {
                 let data = store.installed_path(&data).await.ok_or(MISSING)?;
@@ -258,9 +269,10 @@ async fn speaker<'a>(
     ground: &Ground,
     voice: &Voice,
 ) -> Result<&'a mut Worker, ChildError> {
-    let kept = turn.held.as_mut().is_some_and(|worker| {
-        worker.model.as_deref() == Some(&voice.id) && worker.child.alive()
-    });
+    let kept = turn
+        .held
+        .as_mut()
+        .is_some_and(|worker| worker.model.as_deref() == Some(&voice.id) && worker.child.alive());
     if !kept {
         *turn.held = None;
         let variables = voice.espeak.iter().flat_map(|(data, cache)| {
@@ -345,7 +357,11 @@ async fn speak(speech: &Speech, request: &Request, out: &mpsc::Sender<Part>) -> 
         spoken = say(&mut turn, &ground, &voice, definition, request, out) => spoken,
     };
     // Whatever left the process unusable ends it.
-    if turn.held.as_mut().is_some_and(|worker| !worker.child.alive()) {
+    if turn
+        .held
+        .as_mut()
+        .is_some_and(|worker| !worker.child.alive())
+    {
         *turn.held = None;
     }
     spoken
@@ -480,7 +496,11 @@ impl Speech {
 /// audio arrives (`SpeechAligner.session`).
 pub(crate) async fn time(speech: Arc<Speech>, text: String, language: String, mut timed: Timed) {
     let code = js_base(&language);
-    let language = if code == "auto" { "und".to_owned() } else { code };
+    let language = if code == "auto" {
+        "und".to_owned()
+    } else {
+        code
+    };
     let mut session = None;
     let mut pending: Vec<Pcm> = Vec::new();
     while let Some(part) = timed.next().await {
@@ -546,7 +566,11 @@ async fn align_span(
 
 /// The aligner's process, started if none runs.
 fn timer<'a>(turn: &'a mut Turn, ground: &Ground) -> Result<&'a mut Worker, ChildError> {
-    if !turn.held.as_mut().is_some_and(|worker| worker.child.alive()) {
+    if !turn
+        .held
+        .as_mut()
+        .is_some_and(|worker| worker.child.alive())
+    {
         *turn.held = None;
         *turn.held = Some(ground.start(&[])?);
     }
@@ -576,7 +600,10 @@ async fn timed_words(
     let worker = timer(turn, ground)?;
     let mut spelled = worker.child.request(span, None).await?;
     let mut aligned = json!([]);
-    if spelled["transcript"].as_str().is_some_and(|t| !t.is_empty()) {
+    if spelled["transcript"]
+        .as_str()
+        .is_some_and(|t| !t.is_empty())
+    {
         match aligned_by(speech, turn, ground, &spelled, language, first.rate, parts).await {
             Ok(words) => aligned = words,
             Err(error) => tracing::warn!(%error, "word timing failed"),
@@ -606,7 +633,10 @@ async fn aligned_by(
     parts: &[Pcm],
 ) -> Result<Value, ChildError> {
     let missing = || ChildError::Said("the word timing model is missing".to_owned());
-    let files = speech.local.files(WORD_TIMING_MODEL_ID).ok_or_else(missing)?;
+    let files = speech
+        .local
+        .files(WORD_TIMING_MODEL_ID)
+        .ok_or_else(missing)?;
     let file = files.first().ok_or_else(missing)?;
     let path = speech.store().installed_path(file).await;
     let path = path.ok_or_else(missing)?;
