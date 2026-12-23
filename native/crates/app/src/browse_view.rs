@@ -39,6 +39,9 @@ const PICKER_ROW: f32 = 32.0;
 const PICKER_PATH: f32 = 252.0;
 const HIT_ROW: f32 = 28.0;
 
+/// The web app's key of whether the file explorer is beside an open file.
+pub(crate) const EXPLORER_OPEN: &str = "t3code.fileExplorerOpen";
+
 fn filter_edit(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
         Screen::Main(main) => match main.tree_mut() {
@@ -484,7 +487,9 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
             .checked(shown)
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.browse.explorer_hidden = !main.browse.explorer_hidden;
+                    let open = main.browse.explorer_hidden;
+                    main.browse.explorer_hidden = !open;
+                    main.keep_preference(EXPLORER_OPEN, open.into());
                     main.load_tree_now();
                 }
             });

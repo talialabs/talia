@@ -1,6 +1,8 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: the state, and
 //! what changes it.
 
+use crate::browse_view::EXPLORER_OPEN;
+use crate::diff_tree::TREE_WIDTH;
 use std::borrow::Cow;
 use std::collections::HashMap;
 
@@ -330,17 +332,35 @@ impl Main {
 
     /// Keeps a choice of this device, by its key in the web app's client settings.
     pub fn keep_preference(&mut self, key: &str, value: Value) {
-        // Another server's screen may have kept a choice since this one read the file.
-        if let Some(store) = &self.preferences.store {
-            self.preferences.device = store.device();
-        }
-        self.preferences.device.set(key, value);
-        if let Some(store) = &self.preferences.store
-            && let Err(error) = store.keep_device(&self.preferences.device)
-        {
-            self.settings_failed(format!("Setting not saved: {error}"));
+        self.change_preference(key, |_| value);
+    }
+
+    /// The same, made from what is kept under the key now.
+    pub fn change_preference(&mut self, key: &str, change: impl FnOnce(Value) -> Value) {
+        let value = change(self.preferences.device.value(key));
+        match &self.preferences.store {
+            None => self.preferences.device.set(key, value),
+            Some(store) => match store.change_device(key, |_| value.clone()) {
+                Ok(device) => self.preferences.device = device,
+                Err(error) => {
+                    self.preferences.device.set(key, value);
+                    self.settings_failed(format!("Setting not saved: {error}"));
+                }
+            },
         }
         self.apply_preferences();
+    }
+
+    pub(super) fn choices_store(&self) -> Option<Store> {
+        self.preferences.store.clone()
+    }
+
+    pub(super) fn take_up_preferences(&mut self, store: &Store) {
+        let device = store.device();
+        if device != self.preferences.device {
+            self.preferences.device = device;
+            self.apply_preferences();
+        }
     }
 
     /// Gives the parts of the app what they keep of the choices.
@@ -350,6 +370,13 @@ impl Main {
         let spaces = !device.on("diffIgnoreWhitespace");
         let expanded = !device.on("diffFilesCollapsed");
         self.thread_pulls.sort = Sort::of_id(device.value(Sort::KEPT).as_str());
+        self.browse.explorer_hidden = device.value(EXPLORER_OPEN) == Value::Bool(false);
+        if let Some(width) = device.value(TREE_WIDTH).as_f64() {
+            #[expect(clippy::cast_possible_truncation, reason = "a width in pixels")]
+            let width = width as f32;
+            self.changes.tree_width = Some(width);
+            self.pull_code.tree_width = Some(width);
+        }
         self.diff_defaults(split, spaces, expanded);
     }
 

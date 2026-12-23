@@ -8,7 +8,7 @@ use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::starts::projects;
 use talia_native_client::trackers::{self, Account, Fielded, Keyed, Slot, Tool};
-use talia_native_client::{NOT_REACHED, Refusal, attached::Source, usage};
+use talia_native_client::{NOT_REACHED, Refusal, usage};
 
 use super::Main;
 use super::notices::Notice;
@@ -582,21 +582,13 @@ impl Main {
             return;
         }
         self.trackers.checking = true;
-        self.get_file(
-            Source::Own(usage::SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                main.trackers.checking = false;
-                // A check that failed says nothing: the next settings ask again.
-                let may = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok())
-                    .map(|session| usage::may_write_settings(&session));
-                if may.is_some() {
-                    main.may_write_trackers(may);
-                }
-            },
-        );
+        self.with_session(|main, session| {
+            main.trackers.checking = false;
+            // A check that failed says nothing: the next settings ask again.
+            if let Some(session) = session {
+                main.may_write_trackers(Some(usage::may_write_settings(&session)));
+            }
+        });
     }
 
     /// What the server said this session may do. Scenes give their own.

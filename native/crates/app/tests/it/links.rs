@@ -9,7 +9,7 @@ use talia_native::app::links::Followed;
 use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::client::Event;
-use talia_native_client::{Action, Store};
+use talia_native_client::{Action, Store, preferences};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};
@@ -381,4 +381,46 @@ fn a_linear_link_is_read_through_the_tracker_of_the_server() {
         main.follow_link(elsewhere, false),
         Followed::Browser(elsewhere.to_owned())
     );
+}
+
+#[test]
+fn links_are_opened_where_the_settings_say() {
+    let mut runtime = scene("links-details");
+    let choose = |runtime: &mut Runtime<App>, id: &str, value: Value| {
+        let setting = preferences::setting(id).expect(id);
+        runtime.state.set_setting(setting, value);
+    };
+    let follow = |runtime: &mut Runtime<App>, url: &str| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.follow_link(url, false)
+    };
+    let browser = |url: &str| Followed::Browser(url.to_owned());
+    // As the app comes: a page goes to the computer's browser, a pull request opens here.
+    assert_eq!(follow(&mut runtime, PAGE), browser(PAGE));
+    assert_eq!(follow(&mut runtime, PULL), Followed::Done);
+
+    choose(&mut runtime, "pullRequestLinksOpenInApp", json!(false));
+    assert_eq!(follow(&mut runtime, PULL), browser(PULL));
+
+    choose(&mut runtime, "browserLinkTarget", json!("app"));
+    let before = opened(&runtime).len();
+    assert_eq!(follow(&mut runtime, PAGE), Followed::Done);
+    assert_eq!(follow(&mut runtime, PULL), Followed::Done);
+    let after = opened(&runtime);
+    assert_eq!(after.len(), before + 2);
+    assert_eq!(after[before], PAGE);
+    // The key that asks for the computer's browser still gets it.
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.follow_link(PAGE, true), browser(PAGE));
+}
+
+/// The pages the server's browser was asked to open.
+fn opened(runtime: &Runtime<App>) -> Vec<String> {
+    let page = |action: &Action| match action {
+        Action::Call { call, .. } if call.method == "preview.open" => {
+            call.payload["url"].as_str().map(str::to_owned)
+        }
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(page).collect()
 }

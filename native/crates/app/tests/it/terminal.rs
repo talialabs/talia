@@ -42,7 +42,7 @@ fn typed(runtime: &Runtime<App>) -> String {
 }
 
 /// Answers every call that waits, so that what came after it is asked for.
-fn answer(runtime: &mut Runtime<App>) {
+pub(crate) fn answer(runtime: &mut Runtime<App>) {
     let numbers: Vec<u64> = {
         let main = runtime.state.main().expect("the main screen");
         let Server::Scripted(actions) = &main.server else {
