@@ -45,7 +45,7 @@ fn sidebar(look: &Look, shut: bool) -> El {
         .size(SIDEBAR - GAP, H)
         .px(6.0)
         .py(6.0)
-        .gap(5.0)
+        .gap(4.0)
         .opacity(if shut { 0.0 } else { 1.0 })
         .child(row().gap(3.0).children(dots))
         .child(el().w_full().h(8.0).radius(4.0).fill(look.text.alpha(0.12)))

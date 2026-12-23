@@ -116,7 +116,6 @@ fn import(app: &mut App, dark: bool) {
     app.theme_paste_typed();
 }
 
-/// A package's themes on one card, its dark fan open.
 /// The same, with "Remove" pressed and one of its themes ticked.
 fn package_asked(app: &mut App, dark: bool) {
     package(app, dark);
@@ -124,6 +123,7 @@ fn package_asked(app: &mut App, dark: bool) {
     app.check_leaving_theme("reef-dusk");
 }
 
+/// A package's themes on one card, its dark fan open.
 fn package(app: &mut App, dark: bool) {
     settings_scenes::page(app, dark, Page::Appearance);
     for (name, appearance, canvas, accent) in [

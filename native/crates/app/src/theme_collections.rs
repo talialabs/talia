@@ -352,7 +352,7 @@ pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
                 el().size(16.0, 16.0)
                     .radius(4.0)
                     .center()
-                    .border(1.0, look.line)
+                    .border(1.0, look.muted)
                     .children(on.then(|| icon(&icons::CHECK, 12.0).color(look.text))),
             )
             .child(row().gap(4.0).children(spots))
