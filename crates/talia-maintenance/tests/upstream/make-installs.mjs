@@ -242,8 +242,14 @@ for (const layout of cases) {
     NodeFS.rmSync(root, { recursive: true, force: true });
     continue;
   }
+  // The command that installs one chosen version instead of the newest.
+  const chosen = update && Resolver.makeTargetedProviderUpdateAction(capabilities, "1.5.0");
   expected[layout.name] = update
     ? {
+        chosen: chosen && {
+          command: relative(chosen.command),
+          args: chosen.args.map(relative),
+        },
         command: relative(update.command),
         executable: relative(update.executable),
         args: update.args.map(relative),

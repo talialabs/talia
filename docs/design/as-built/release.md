@@ -6,7 +6,7 @@
 
 With `publish=false` the downloads are artifacts of the run; with `publish=true` they become the
 pre-release `v<version>`, and a version that exists is refused. `only=` names some of the downloads,
-for a try: a release holds all five. Afterwards `scripts/release-links <version>` prints the list for
+for a try: a release holds all six. Afterwards `scripts/release-links <version>` prints the list for
 the public page. Nothing is built on a developer's machine: a program built there holds its paths and
 user name.
 
@@ -22,6 +22,7 @@ one whose `.github/workflows` are not `main`'s, which the run's token may not ta
 | `talia-linux-x64.tar.gz`, `talia-linux-arm64.tar.gz` | ubuntu-22.04 (glibc 2.35) | `scripts/release/smoke.mjs` |
 | `talia-macos-arm64.tar.gz` | macos-15 | the same |
 | `talia-mac-app-arm64.zip` | macos-15 | drawn and started, also with the hardened runtime |
+| `talia-mac-app-arm64.dmg` | macos-15 | opened, and its app compared with the zip's |
 | `talia-desktop-linux-x64.tar.gz` | ubuntu-22.04 | its window opens under Xvfb |
 
 The server's are `scripts/package.sh`'s folder, with upstream's web app as `ci.yml` builds it, once
@@ -37,18 +38,26 @@ A server's download also holds `scripts/install`, so that it installs itself: `s
 a key or token; given words as well, on a developer's machine, it refuses those too. SHA256SUMS goes with them, and published files that this workflow built have GitHub's
 build attestation.
 
+A person first installs the Mac app from the `.dmg` (`scripts/release/mac-dmg`: talia.app beside a link to Applications,
+as upstream's, without its picture and layout). The `.zip` is what the app's own update fetches. Every image is opened
+again and refused when it holds anything but that app, the papers of the folder it was made from and the link, names with
+"." included (but `.fseventsd`, which macOS may leave), or a private path (`mac-dmg --check`, which the publishing job asks of a signed one too).
+
 **Signing the Mac app** is done by hand on the Mac that holds the key, never by GitHub. Once:
-`gh variable set APPLE_TEAM_ID` (the Team ID of the Developer ID), and a keychain profile for
-notarytool (the head of `native/scripts/sign-mac` says how).
+`gh variable set APPLE_TEAM_ID` (the Team ID of the Developer ID), the same in `TEAM` of
+`native/crates/client/src/store.rs`, and a keychain profile for notarytool (the head of `native/scripts/sign-mac` says
+how). `scripts/release/mac-team` compares the two before the app is built, before it is signed and before a signed one is
+published: no Mac could update an app that names another team or none.
 
 1. A dry run on `main` for the version and commit, and its run id.
 2. `native/scripts/sign-mac <run id> "Developer ID Application: …"`: it takes only a run of this
    workflow that was started by hand on this repository's `main`, fetches the zip and its sum from it,
-   compares them, signs (with the microphone as the only entitlement, `mac-app.entitlements`), notarizes and writes `signed/talia-mac-app-arm64.zip`.
-3. Attach that file to a draft release `v<version>` (`sign-mac` prints the command).
+   compares them, signs (with the microphone as the only entitlement, `mac-app.entitlements`), notarizes and writes `signed/talia-mac-app-arm64.zip`,
+   then the `.dmg` from the signed app, which is signed and notarized too.
+3. Attach both files to a draft release `v<version>` (`sign-mac` prints the command).
 4. Run the workflow on `main` with `publish=true` for the same version and commit. It checks that the
    zip is of that version and commit, has talia's bundle id, is signed by that team with the hardened
-   runtime, notarized and stapled, publishes it in place of its own, and the notes say that it is
+   runtime, notarized and stapled, that the `.dmg` is notarized and holds the same app, publishes both in place of its own, and the notes say that it is
    signed. The log does not print the signer's name.
 
 ## One line for a new computer
@@ -98,11 +107,15 @@ GitHub, so `releases/latest` does not name it: whoever looks for a newer one lis
 `release <version>` in `VERSION`. A new file beside them in a server's folder has to be added to `PARTS`
 in talia-service's `command.rs` and in `scripts/install`, or `talia uninstall` leaves that version.
 
+The native app updates itself (native.md, "The app updates itself"). It depends on the same: the tag, its download's name
+and one folder, one line for it in `SHA256SUMS`, and `release <version>` in `VERSION`; on a Mac on the signature by the
+team in `TEAM` of `native/crates/client/src/store.rs`, which has to be the one of `APPLE_TEAM_ID`, and on
+`CFBundleShortVersionString`. A renamed file or folder cuts off every copy that is out there.
+
 Otherwise talia never replaces itself: `server.updateServer` refuses as a server started by hand does
 (talia-host), and the web app offers no button. talia-maintenance's updates are of the agents' CLIs.
-A person downloads the newer one and puts it in the old one's place; the README says so. The native app says that there is one and opens its page
-(native.md, "A newer version of this app"). `talia
---version` prints the release from the VERSION file.
+A person runs `talia update`. A copy of the native app that
+cannot replace itself says that there is a newer one and opens its page. `talia --version` prints the release from the VERSION file.
 
 ## What is missing
 
@@ -111,6 +124,8 @@ A person downloads the newer one and puts it in the old one's place; the README 
   the web app, and only VERSION says the release.
 - `publish=true` has not been run: the attestation, the release itself and the signed zip's way are
   untried. No Developer ID certificate exists yet, so `sign-mac` has never run.
+- `mac-dmg` has not run on a Mac: it was tried with stand-ins for `hdiutil` and `codesign`. The check lets one name of
+  macOS's own pass in the image, `.fseventsd`; any other makes the first dry run fail.
 
 ## What surprised
 

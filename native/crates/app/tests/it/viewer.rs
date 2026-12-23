@@ -34,6 +34,18 @@ fn at(runtime: &Runtime<App>) -> usize {
     main_of(runtime).viewer().expect("a viewer").at
 }
 
+/// Waits for a picture to be named. It is decoded on a thread of its own, which in a scene wakes
+/// nothing: on a busy machine it comes after the window is at rest.
+fn pictured(runtime: &mut Runtime<App>, label: &str) {
+    let start = std::time::Instant::now();
+    while !says(runtime, label) {
+        assert!(start.elapsed().as_secs() < 20, "no {label}");
+        std::thread::yield_now();
+        runtime.update(|_, _| ());
+        settle(runtime);
+    }
+}
+
 #[test]
 fn a_threads_pictures_are_gone_through_and_the_viewer_closes_on_escape() {
     let mut runtime = scene("viewer");
@@ -245,8 +257,8 @@ fn stepped(main: &mut Main, id: &str, path: Option<&str>) {
 #[test]
 fn the_pictures_a_line_of_steps_looked_at_stand_under_it() {
     let mut runtime = scene("viewed-strip");
-    assert!(says(&runtime, "Preview before.png"));
-    assert!(says(&runtime, "Preview curves.png"));
+    pictured(&mut runtime, "Preview before.png");
+    pictured(&mut runtime, "Preview curves.png");
     // The one a step under way is opening has a place and is not asked for.
     assert!(runtime.find("viewed-picture-2").is_some());
     assert!(!says(&runtime, "Preview next.png"));
@@ -267,7 +279,7 @@ fn a_side_chats_pictures_are_its_own() {
     main_mut(&mut runtime, serve);
     let threads = asked_for(&runtime, "threadId");
     assert!(!threads.is_empty() && threads.iter().all(|one| one == "aside"));
-    assert!(says(&runtime, "Preview The two curves"));
+    pictured(&mut runtime, "Preview The two curves");
     click(&mut runtime, "picture");
     main_mut(&mut runtime, serve);
     let viewer = main_of(&runtime).viewer().expect("a viewer");
@@ -294,7 +306,7 @@ fn a_rewritten_file_is_asked_for_again_and_got_only_if_it_changed() {
     });
     assert_eq!(times(&runtime, "curves.png"), 3);
     assert_eq!(fetched(&runtime), before + 1);
-    assert!(says(&runtime, "Preview The two curves"));
+    pictured(&mut runtime, "Preview The two curves");
 }
 
 /// Refuses the address of every file asked for after the first `answered` actions.

@@ -3,6 +3,7 @@
 //! an arm in [`body`] and [`sign`] and, to be opened from a new tab, an [`Opens`] in [`offers`].
 
 use rune::{El, Icon, Key, KeyEvent, Tx, col, el, icon, row, text};
+use talia_native_client::browser_settings::profiles::{self, Profile};
 
 use crate::app::right::Surface;
 use crate::app::{App, Main};
@@ -191,6 +192,9 @@ pub fn launcher(look: &Look, main: &Main) -> Option<El> {
         (offers(main), title)
     })?;
     let title = title.unwrap_or_else(|| "New thread".to_owned());
+    let profiles = profiles::all(main.device());
+    let listed = main.browser_settings.profiles.listed;
+    let letters: Vec<char> = offers.iter().map(|one| one.letter).collect();
     let rows = offers.into_iter().map(|one| {
         let letter = one.letter;
         let label = format!("{} {}", one.title, one.detail);
@@ -234,6 +238,13 @@ pub fn launcher(look: &Look, main: &Main) -> Option<El> {
                 .truncate()
                 .min_w(0.0),
         );
+    let rows: Vec<El> = rows
+        .zip(letters)
+        .flat_map(|(row, letter)| {
+            let inside = (letter == 'b').then(|| in_profile(look, &profiles, listed));
+            std::iter::once(row).chain(inside.into_iter().flatten())
+        })
+        .collect();
     Some(
         col()
             .key("launcher")
@@ -243,6 +254,47 @@ pub fn launcher(look: &Look, main: &Main) -> Option<El> {
             .child(head)
             .children(rows),
     )
+}
+
+/// Under "Browser": a tab in another profile than the default one.
+fn in_profile(look: &Look, all: &[Profile], listed: bool) -> Vec<El> {
+    let line = |key: String, label: String| {
+        row()
+            .key(key)
+            .role("button")
+            .focusable(true)
+            .label(label.clone())
+            .h(28.0)
+            .px(36.0)
+            .items_center()
+            .radius(8.0)
+            .hover_fill(look.hover)
+            .child(text(label).font(TINY).color(look.muted))
+    };
+    let toggle = line(
+        "open-profiles".to_owned(),
+        "Browser in a profile\u{2026}".to_owned(),
+    )
+    .checked(listed)
+    .on_press(|app: &mut App, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            let listed = &mut main.browser_settings.profiles.listed;
+            *listed = !*listed;
+        }
+    });
+    let each = all.iter().filter(|_| listed).map(|one| {
+        let id = one.id.clone();
+        line(format!("open-profile:{id}"), one.name.clone()).on_press(
+            move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.browser_settings.profiles.listed = false;
+                    main.from_launcher(|main| main.new_browser_tab_in_profile(&id));
+                    give_keyboard(main, None, tx);
+                }
+            },
+        )
+    });
+    std::iter::once(toggle).chain(each).collect()
 }
 
 /// A letter while the new tab has the keyboard (`useSurfaceLauncherKeys`).
@@ -267,16 +319,10 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// `rightPanel.toggle`: what stands beside the conversation goes away or comes back. Where nothing
-/// ever was, what the thread has most use for is opened (`toggleThreadSidePane`).
+/// ever was, the tab of "Side pane opens on" is opened (`toggleThreadSidePane`).
 pub(crate) fn toggle(main: &mut Main, tx: &mut Tx) {
     if !main.toggle_side_tabs() {
-        if main.own_changes().is_some() {
-            main.open_diff();
-        } else if main.project_folder().is_some() {
-            main.open_surface(Surface::Files);
-        } else {
-            main.open_launcher_beside();
-        }
+        main.open_side_pane();
     }
     tabs_view::focus(main, tx);
 }
