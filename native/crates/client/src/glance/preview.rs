@@ -63,7 +63,7 @@ pub const TITLES: [&str; 8] = [
 
 /// The two projects of the samples: the title, and the letters and colour of its sign.
 pub const PROJECTS: [(&str, &str, &str); 2] =
-    [("t3code", "T3", "blue"), ("website", "WS", "emerald")];
+    [("talia", "TA", "blue"), ("website", "WS", "emerald")];
 
 const BRANCHES: [&str; 5] = [
     "talia/mobile-workflows",
