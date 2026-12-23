@@ -21,6 +21,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("access-this-machine", |app| {
         page(app, false, "http://127.0.0.1:4773");
     }),
+    ("access-this-machine-dark", |app| {
+        page(app, true, "http://127.0.0.1:4773");
+    }),
     ("access-network", |app| network(app, false)),
     ("access-network-dark", |app| network(app, true)),
     ("access-mcp", |app| {
