@@ -256,6 +256,54 @@ const warm = (name, lines, runs) => ({
 });
 const spoke = [init, say(10, "Working."), say(12, "Done."), result(12, "Done.")];
 const stays = [[spoke, answer(11, "Hi again.")]];
+const held = {
+  "attachments/a-1.png": "not really a png",
+  "attachments/a-2.pdf": "%PDF-1.4\n1 0 obj<</Type /Page>>endobj\n%%EOF\n",
+};
+const picture = { type: "image", id: "a-1", name: "one.png", mimeType: "image/png", sizeBytes: 16 };
+const paper = { type: "file", id: "a-2", name: "two.pdf", mimeType: "application/pdf", sizeBytes: 48 };
+/** Attachments, then a restart: what the conversation holds still counts. */
+const holds = (name, pathsInBudget, first, after) => ({
+  ...base,
+  name,
+  budgets: true,
+  // The notes of each turn name the attached files by their path.
+  pathsInBudget,
+  files: held,
+  steps: [
+    { turn: { text: "Look", attachments: [picture, paper] } },
+    { restart: { transcript: saved } },
+    after,
+  ],
+  play: [[first], [answer(11, "Hi again.")]],
+});
+const autoCompacts = (more) => [
+  init,
+  compacting,
+  compacted({ compact_result: "success" }),
+  boundary({ trigger: "auto", ...more }),
+  summarised,
+  say(12, "On it."),
+  result(12, "On it."),
+];
+const command = (name, tool, content, failed, outcome) => ({
+  ...base,
+  name,
+  commands: true,
+  play: [
+    [
+      [
+        ...uses(tool, { command: "ls src/does-not-exist" }),
+        {
+          ...outcomeOf(content, failed)[0],
+          tool_use_result: outcome,
+        },
+        ...outcomeOf(content, failed).slice(1),
+      ],
+    ],
+  ],
+});
+const missed = "Exit code 2\nls: cannot access 'src/does-not-exist': No such file or directory";
 const noon = [{ key: "time", text: "It is noon." }];
 /** A turn with notes, then `compact`, then the same notes again. */
 const compacts = (name, turn, play, more) => ({
@@ -1553,6 +1601,21 @@ export const scenarios = [
     ],
     stays,
   ),
+  holds("attachments count after a restart", [2, 3], answer(10, "Hi."), again({ attachments: [picture] })),
+  holds("attachments count after a resumed turn", [2, 2], answer(10, "Hi."), { turn: { text: "", resume: true } }),
+  holds("a compaction frees what was attached", [2, 1], autoCompacts(), again({ attachments: [picture] })),
+  holds(
+    "a compaction that keeps messages keeps the attachments counted",
+    [2, 3],
+    autoCompacts({ preserved_messages: { anchor_uuid: "b", uuids: ["a", "c"] } }),
+    again({ attachments: [picture] }),
+  ),
+  command("a command that failed", "Bash", missed, true, `Error: ${missed}`),
+  command("a PowerShell command", "PowerShell", "README.md", false, {
+    stdout: "README.md",
+    stderr: "",
+    interrupted: false,
+  }),
   compacts("a compaction", {}, compactsWell),
   compacts("a compaction typed otherwise", { text: " /Compact " }, compactsWell),
   compacts("nothing to compact", {}, [

@@ -49892,6 +49892,2538 @@
   "steps": [
    {
     "turn": {
+     "text": "Look",
+     "attachments": [
+      {
+       "type": "image",
+       "id": "a-1",
+       "name": "one.png",
+       "mimeType": "image/png",
+       "sizeBytes": 16
+      },
+      {
+       "type": "file",
+       "id": "a-2",
+       "name": "two.pdf",
+       "mimeType": "application/pdf",
+       "sizeBytes": 48
+      }
+     ]
+    }
+   },
+   {
+    "restart": {
+     "transcript": [
+      {
+       "type": "user",
+       "uuid": "00000000-0000-4000-8000-000000000910",
+       "parentUuid": null,
+       "isSidechain": false,
+       "cwd": "/work",
+       "timestamp": "2026-10-01T00:00:01.000Z",
+       "message": {
+        "role": "user",
+        "content": "Hello"
+       }
+      },
+      {
+       "type": "assistant",
+       "uuid": "00000000-0000-4000-8000-000000000920",
+       "parentUuid": "00000000-0000-4000-8000-000000000910",
+       "isSidechain": false,
+       "cwd": "/work",
+       "timestamp": "2026-10-01T00:00:02.000Z",
+       "message": {
+        "role": "assistant",
+        "content": [
+         {
+          "type": "text",
+          "text": "Let me"
+         }
+        ],
+        "model": "claude-sonnet-4-6"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "turn": {
+     "text": "Again",
+     "attachments": [
+      {
+       "type": "image",
+       "id": "a-1",
+       "name": "one.png",
+       "mimeType": "image/png",
+       "sizeBytes": 16
+      }
+     ]
+    }
+   }
+  ],
+  "play": [
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000110",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_10",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Hi."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000210",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Hi.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000111",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_11",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Hi again."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000211",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Hi again.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ]
+  ],
+  "name": "attachments count after a restart",
+  "budgets": true,
+  "pathsInBudget": [
+   2,
+   3
+  ],
+  "files": {
+   "attachments/a-1.png": "not really a png",
+   "attachments/a-2.pdf": "%PDF-1.4\n1 0 obj<</Type /Page>>endobj\n%%EOF\n"
+  },
+  "runs": [
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--session-id=<id 0>",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "image",
+         "source": {
+          "type": "base64",
+          "media_type": "image/png",
+          "data": "bm90IHJlYWxseSBhIHBuZw=="
+         }
+        },
+        {
+         "type": "text",
+         "text": "Look\n\n[Attached image \"one.png\" is saved at: <dir>/attachments/a-1.png]\n\n[Attached file \"two.pdf\" is saved at: <dir>/attachments/a-2.pdf]"
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 1>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   },
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--resume=<id 0>",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "image",
+         "source": {
+          "type": "base64",
+          "media_type": "image/png",
+          "data": "bm90IHJlYWxseSBhIHBuZw=="
+         }
+        },
+        {
+         "type": "text",
+         "text": "Again\n\n[Attached image \"one.png\" is saved at: <dir>/attachments/a-1.png]"
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 2>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "MCP_CONNECTION_NONBLOCKING": "0",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   }
+  ],
+  "outcome": [
+   {
+    "events": [
+     "provider_session.updated ready launch",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ],
+    "budgets": [
+     {
+      "bytesUsed": 314,
+      "pagesUsed": 0
+     },
+     {
+      "bytesUsed": 314,
+      "pagesUsed": 0
+     }
+    ]
+   },
+   {
+    "events": [
+     "provider_session.updated ready resume",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ],
+    "budgets": [
+     {
+      "bytesUsed": 564,
+      "pagesUsed": 0
+     },
+     {
+      "bytesUsed": 564,
+      "pagesUsed": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "title": "A thread",
+  "selection": {
+   "model": "claude-sonnet-4-6"
+  },
+  "policy": {
+   "runtimeMode": "full-access",
+   "interactionMode": "default"
+  },
+  "steps": [
+   {
+    "turn": {
+     "text": "Look",
+     "attachments": [
+      {
+       "type": "image",
+       "id": "a-1",
+       "name": "one.png",
+       "mimeType": "image/png",
+       "sizeBytes": 16
+      },
+      {
+       "type": "file",
+       "id": "a-2",
+       "name": "two.pdf",
+       "mimeType": "application/pdf",
+       "sizeBytes": 48
+      }
+     ]
+    }
+   },
+   {
+    "restart": {
+     "transcript": [
+      {
+       "type": "user",
+       "uuid": "00000000-0000-4000-8000-000000000910",
+       "parentUuid": null,
+       "isSidechain": false,
+       "cwd": "/work",
+       "timestamp": "2026-10-01T00:00:01.000Z",
+       "message": {
+        "role": "user",
+        "content": "Hello"
+       }
+      },
+      {
+       "type": "assistant",
+       "uuid": "00000000-0000-4000-8000-000000000920",
+       "parentUuid": "00000000-0000-4000-8000-000000000910",
+       "isSidechain": false,
+       "cwd": "/work",
+       "timestamp": "2026-10-01T00:00:02.000Z",
+       "message": {
+        "role": "assistant",
+        "content": [
+         {
+          "type": "text",
+          "text": "Let me"
+         }
+        ],
+        "model": "claude-sonnet-4-6"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "turn": {
+     "text": "",
+     "resume": true
+    }
+   }
+  ],
+  "play": [
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000110",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_10",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Hi."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000210",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Hi.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000111",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_11",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Hi again."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000211",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Hi again.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ]
+  ],
+  "name": "attachments count after a resumed turn",
+  "budgets": true,
+  "pathsInBudget": [
+   2,
+   2
+  ],
+  "files": {
+   "attachments/a-1.png": "not really a png",
+   "attachments/a-2.pdf": "%PDF-1.4\n1 0 obj<</Type /Page>>endobj\n%%EOF\n"
+  },
+  "runs": [
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--session-id=<id 0>",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "image",
+         "source": {
+          "type": "base64",
+          "media_type": "image/png",
+          "data": "bm90IHJlYWxseSBhIHBuZw=="
+         }
+        },
+        {
+         "type": "text",
+         "text": "Look\n\n[Attached image \"one.png\" is saved at: <dir>/attachments/a-1.png]\n\n[Attached file \"two.pdf\" is saved at: <dir>/attachments/a-2.pdf]"
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 1>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   },
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--resume=<id 0>",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "text",
+         "text": "Continue from where you left off."
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 2>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_RESUME_INTERRUPTED_TURN": "1",
+     "CLAUDE_CODE_RESUME_REASON": "user_resume",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "MCP_CONNECTION_NONBLOCKING": "0",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   }
+  ],
+  "outcome": [
+   {
+    "events": [
+     "provider_session.updated ready launch",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ],
+    "budgets": [
+     {
+      "bytesUsed": 314,
+      "pagesUsed": 0
+     },
+     {
+      "bytesUsed": 314,
+      "pagesUsed": 0
+     }
+    ]
+   },
+   {
+    "events": [
+     "provider_session.updated ready resume",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ],
+    "budgets": [
+     {
+      "bytesUsed": 314,
+      "pagesUsed": 0
+     },
+     {
+      "bytesUsed": 314,
+      "pagesUsed": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "title": "A thread",
+  "selection": {
+   "model": "claude-sonnet-4-6"
+  },
+  "policy": {
+   "runtimeMode": "full-access",
+   "interactionMode": "default"
+  },
+  "steps": [
+   {
+    "turn": {
+     "text": "Look",
+     "attachments": [
+      {
+       "type": "image",
+       "id": "a-1",
+       "name": "one.png",
+       "mimeType": "image/png",
+       "sizeBytes": 16
+      },
+      {
+       "type": "file",
+       "id": "a-2",
+       "name": "two.pdf",
+       "mimeType": "application/pdf",
+       "sizeBytes": 48
+      }
+     ]
+    }
+   },
+   {
+    "restart": {
+     "transcript": [
+      {
+       "type": "user",
+       "uuid": "00000000-0000-4000-8000-000000000910",
+       "parentUuid": null,
+       "isSidechain": false,
+       "cwd": "/work",
+       "timestamp": "2026-10-01T00:00:01.000Z",
+       "message": {
+        "role": "user",
+        "content": "Hello"
+       }
+      },
+      {
+       "type": "assistant",
+       "uuid": "00000000-0000-4000-8000-000000000920",
+       "parentUuid": "00000000-0000-4000-8000-000000000910",
+       "isSidechain": false,
+       "cwd": "/work",
+       "timestamp": "2026-10-01T00:00:02.000Z",
+       "message": {
+        "role": "assistant",
+        "content": [
+         {
+          "type": "text",
+          "text": "Let me"
+         }
+        ],
+        "model": "claude-sonnet-4-6"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "turn": {
+     "text": "Again",
+     "attachments": [
+      {
+       "type": "image",
+       "id": "a-1",
+       "name": "one.png",
+       "mimeType": "image/png",
+       "sizeBytes": 16
+      }
+     ]
+    }
+   }
+  ],
+  "play": [
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "system",
+      "uuid": "00000000-0000-4000-8000-000000000601",
+      "subtype": "status",
+      "status": "compacting"
+     },
+     {
+      "type": "system",
+      "uuid": "00000000-0000-4000-8000-000000000602",
+      "subtype": "status",
+      "status": null,
+      "compact_result": "success"
+     },
+     {
+      "type": "system",
+      "uuid": "00000000-0000-4000-8000-000000000603",
+      "subtype": "compact_boundary",
+      "compact_metadata": {
+       "pre_tokens": 37296,
+       "post_tokens": 4835,
+       "duration_ms": 4005,
+       "trigger": "auto"
+      }
+     },
+     {
+      "type": "user",
+      "uuid": "00000000-0000-4000-8000-000000000701",
+      "parent_tool_use_id": null,
+      "message": {
+       "role": "user",
+       "content": "This session is being continued. Summary: a greeting."
+      },
+      "isSynthetic": true,
+      "isReplay": false
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000112",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_12",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "On it."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000212",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "On it.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000111",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_11",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Hi again."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000211",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Hi again.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ]
+  ],
+  "name": "a compaction frees what was attached",
+  "budgets": true,
+  "pathsInBudget": [
+   2,
+   1
+  ],
+  "files": {
+   "attachments/a-1.png": "not really a png",
+   "attachments/a-2.pdf": "%PDF-1.4\n1 0 obj<</Type /Page>>endobj\n%%EOF\n"
+  },
+  "runs": [
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--session-id=<id 0>",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "image",
+         "source": {
+          "type": "base64",
+          "media_type": "image/png",
+          "data": "bm90IHJlYWxseSBhIHBuZw=="
+         }
+        },
+        {
+         "type": "text",
+         "text": "Look\n\n[Attached image \"one.png\" is saved at: <dir>/attachments/a-1.png]\n\n[Attached file \"two.pdf\" is saved at: <dir>/attachments/a-2.pdf]"
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 1>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   },
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--resume=<id 0>",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "image",
+         "source": {
+          "type": "base64",
+          "media_type": "image/png",
+          "data": "bm90IHJlYWxseSBhIHBuZw=="
+         }
+        },
+        {
+         "type": "text",
+         "text": "Again\n\n[Attached image \"one.png\" is saved at: <dir>/attachments/a-1.png]"
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 2>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "MCP_CONNECTION_NONBLOCKING": "0",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   }
+  ],
+  "outcome": [
+   {
+    "events": [
+     "provider_session.updated ready launch",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "turn_item.updated compaction running",
+     "turn_item.updated compaction completed",
+     "provider_thread.updated active",
+     "provider_turn.updated running",
+     "turn_item.updated compaction completed",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "cards": [
+     {
+      "type": "turn_item.updated",
+      "driver": "claudeAgent",
+      "turnItem": {
+       "id": "turn-item:provider:claudeAgent:native-item:<id 3>",
+       "threadId": "thread-1",
+       "runId": "run-1",
+       "nodeId": "node-1",
+       "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:<id 0>",
+       "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Aattempt-1",
+       "nativeItemRef": {
+        "driver": "claudeAgent",
+        "nativeId": "<id 3>",
+        "strength": "strong"
+       },
+       "parentItemId": null,
+       "ordinal": 101,
+       "type": "compaction",
+       "driver": "claudeAgent",
+       "status": "running",
+       "title": "Compacting context",
+       "startedAt": "<time>",
+       "completedAt": null,
+       "updatedAt": "<time>"
+      }
+     },
+     {
+      "type": "turn_item.updated",
+      "driver": "claudeAgent",
+      "turnItem": {
+       "id": "turn-item:provider:claudeAgent:native-item:<id 3>",
+       "threadId": "thread-1",
+       "runId": "run-1",
+       "nodeId": "node-1",
+       "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:<id 0>",
+       "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Aattempt-1",
+       "nativeItemRef": {
+        "driver": "claudeAgent",
+        "nativeId": "<id 3>",
+        "strength": "strong"
+       },
+       "parentItemId": null,
+       "ordinal": 101,
+       "type": "compaction",
+       "driver": "claudeAgent",
+       "status": "completed",
+       "title": "Context compacted",
+       "startedAt": "<time>",
+       "completedAt": "<time>",
+       "updatedAt": "<time>"
+      }
+     },
+     {
+      "type": "turn_item.updated",
+      "driver": "claudeAgent",
+      "turnItem": {
+       "id": "turn-item:provider:claudeAgent:native-item:<id 3>",
+       "threadId": "thread-1",
+       "runId": "run-1",
+       "nodeId": "node-1",
+       "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:<id 0>",
+       "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Aattempt-1",
+       "nativeItemRef": {
+        "driver": "claudeAgent",
+        "nativeId": "<id 3>",
+        "strength": "strong"
+       },
+       "parentItemId": null,
+       "ordinal": 101,
+       "type": "compaction",
+       "driver": "claudeAgent",
+       "status": "completed",
+       "title": "Context compacted",
+       "startedAt": "<time>",
+       "completedAt": "<time>",
+       "updatedAt": "<time>",
+       "beforeTokenCount": 37296,
+       "afterTokenCount": 4835
+      }
+     }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ],
+    "budgets": [
+     {
+      "bytesUsed": 314,
+      "pagesUsed": 0
+     },
+     {
+      "bytesUsed": 0,
+      "pagesUsed": 0
+     },
+     {
+      "bytesUsed": 0,
+      "pagesUsed": 0
+     }
+    ]
+   },
+   {
+    "events": [
+     "provider_session.updated ready resume",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ],
+    "budgets": [
+     {
+      "bytesUsed": 250,
+      "pagesUsed": 0
+     },
+     {
+      "bytesUsed": 250,
+      "pagesUsed": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "title": "A thread",
+  "selection": {
+   "model": "claude-sonnet-4-6"
+  },
+  "policy": {
+   "runtimeMode": "full-access",
+   "interactionMode": "default"
+  },
+  "steps": [
+   {
+    "turn": {
+     "text": "Look",
+     "attachments": [
+      {
+       "type": "image",
+       "id": "a-1",
+       "name": "one.png",
+       "mimeType": "image/png",
+       "sizeBytes": 16
+      },
+      {
+       "type": "file",
+       "id": "a-2",
+       "name": "two.pdf",
+       "mimeType": "application/pdf",
+       "sizeBytes": 48
+      }
+     ]
+    }
+   },
+   {
+    "restart": {
+     "transcript": [
+      {
+       "type": "user",
+       "uuid": "00000000-0000-4000-8000-000000000910",
+       "parentUuid": null,
+       "isSidechain": false,
+       "cwd": "/work",
+       "timestamp": "2026-10-01T00:00:01.000Z",
+       "message": {
+        "role": "user",
+        "content": "Hello"
+       }
+      },
+      {
+       "type": "assistant",
+       "uuid": "00000000-0000-4000-8000-000000000920",
+       "parentUuid": "00000000-0000-4000-8000-000000000910",
+       "isSidechain": false,
+       "cwd": "/work",
+       "timestamp": "2026-10-01T00:00:02.000Z",
+       "message": {
+        "role": "assistant",
+        "content": [
+         {
+          "type": "text",
+          "text": "Let me"
+         }
+        ],
+        "model": "claude-sonnet-4-6"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "turn": {
+     "text": "Again",
+     "attachments": [
+      {
+       "type": "image",
+       "id": "a-1",
+       "name": "one.png",
+       "mimeType": "image/png",
+       "sizeBytes": 16
+      }
+     ]
+    }
+   }
+  ],
+  "play": [
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "system",
+      "uuid": "00000000-0000-4000-8000-000000000601",
+      "subtype": "status",
+      "status": "compacting"
+     },
+     {
+      "type": "system",
+      "uuid": "00000000-0000-4000-8000-000000000602",
+      "subtype": "status",
+      "status": null,
+      "compact_result": "success"
+     },
+     {
+      "type": "system",
+      "uuid": "00000000-0000-4000-8000-000000000603",
+      "subtype": "compact_boundary",
+      "compact_metadata": {
+       "pre_tokens": 37296,
+       "post_tokens": 4835,
+       "duration_ms": 4005,
+       "trigger": "auto",
+       "preserved_messages": {
+        "anchor_uuid": "b",
+        "uuids": [
+         "a",
+         "c"
+        ]
+       }
+      }
+     },
+     {
+      "type": "user",
+      "uuid": "00000000-0000-4000-8000-000000000701",
+      "parent_tool_use_id": null,
+      "message": {
+       "role": "user",
+       "content": "This session is being continued. Summary: a greeting."
+      },
+      "isSynthetic": true,
+      "isReplay": false
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000112",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_12",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "On it."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000212",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "On it.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000111",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_11",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Hi again."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000211",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Hi again.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ]
+  ],
+  "name": "a compaction that keeps messages keeps the attachments counted",
+  "budgets": true,
+  "pathsInBudget": [
+   2,
+   3
+  ],
+  "files": {
+   "attachments/a-1.png": "not really a png",
+   "attachments/a-2.pdf": "%PDF-1.4\n1 0 obj<</Type /Page>>endobj\n%%EOF\n"
+  },
+  "runs": [
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--session-id=<id 0>",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "image",
+         "source": {
+          "type": "base64",
+          "media_type": "image/png",
+          "data": "bm90IHJlYWxseSBhIHBuZw=="
+         }
+        },
+        {
+         "type": "text",
+         "text": "Look\n\n[Attached image \"one.png\" is saved at: <dir>/attachments/a-1.png]\n\n[Attached file \"two.pdf\" is saved at: <dir>/attachments/a-2.pdf]"
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 1>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   },
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--resume=<id 0>",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "image",
+         "source": {
+          "type": "base64",
+          "media_type": "image/png",
+          "data": "bm90IHJlYWxseSBhIHBuZw=="
+         }
+        },
+        {
+         "type": "text",
+         "text": "Again\n\n[Attached image \"one.png\" is saved at: <dir>/attachments/a-1.png]"
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 2>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "MCP_CONNECTION_NONBLOCKING": "0",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   }
+  ],
+  "outcome": [
+   {
+    "events": [
+     "provider_session.updated ready launch",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "turn_item.updated compaction running",
+     "turn_item.updated compaction completed",
+     "provider_thread.updated active",
+     "provider_turn.updated running",
+     "turn_item.updated compaction completed",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "cards": [
+     {
+      "type": "turn_item.updated",
+      "driver": "claudeAgent",
+      "turnItem": {
+       "id": "turn-item:provider:claudeAgent:native-item:<id 3>",
+       "threadId": "thread-1",
+       "runId": "run-1",
+       "nodeId": "node-1",
+       "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:<id 0>",
+       "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Aattempt-1",
+       "nativeItemRef": {
+        "driver": "claudeAgent",
+        "nativeId": "<id 3>",
+        "strength": "strong"
+       },
+       "parentItemId": null,
+       "ordinal": 101,
+       "type": "compaction",
+       "driver": "claudeAgent",
+       "status": "running",
+       "title": "Compacting context",
+       "startedAt": "<time>",
+       "completedAt": null,
+       "updatedAt": "<time>"
+      }
+     },
+     {
+      "type": "turn_item.updated",
+      "driver": "claudeAgent",
+      "turnItem": {
+       "id": "turn-item:provider:claudeAgent:native-item:<id 3>",
+       "threadId": "thread-1",
+       "runId": "run-1",
+       "nodeId": "node-1",
+       "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:<id 0>",
+       "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Aattempt-1",
+       "nativeItemRef": {
+        "driver": "claudeAgent",
+        "nativeId": "<id 3>",
+        "strength": "strong"
+       },
+       "parentItemId": null,
+       "ordinal": 101,
+       "type": "compaction",
+       "driver": "claudeAgent",
+       "status": "completed",
+       "title": "Context compacted",
+       "startedAt": "<time>",
+       "completedAt": "<time>",
+       "updatedAt": "<time>"
+      }
+     },
+     {
+      "type": "turn_item.updated",
+      "driver": "claudeAgent",
+      "turnItem": {
+       "id": "turn-item:provider:claudeAgent:native-item:<id 3>",
+       "threadId": "thread-1",
+       "runId": "run-1",
+       "nodeId": "node-1",
+       "providerThreadId": "provider-thread:provider:claudeAgent:native-thread:<id 0>",
+       "providerTurnId": "provider-turn:provider:claudeAgent:native-turn:turn%3Aattempt-1",
+       "nativeItemRef": {
+        "driver": "claudeAgent",
+        "nativeId": "<id 3>",
+        "strength": "strong"
+       },
+       "parentItemId": null,
+       "ordinal": 101,
+       "type": "compaction",
+       "driver": "claudeAgent",
+       "status": "completed",
+       "title": "Context compacted",
+       "startedAt": "<time>",
+       "completedAt": "<time>",
+       "updatedAt": "<time>",
+       "beforeTokenCount": 37296,
+       "afterTokenCount": 4835
+      }
+     }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ],
+    "budgets": [
+     {
+      "bytesUsed": 314,
+      "pagesUsed": 0
+     },
+     {
+      "bytesUsed": 314,
+      "pagesUsed": 0
+     },
+     {
+      "bytesUsed": 314,
+      "pagesUsed": 0
+     }
+    ]
+   },
+   {
+    "events": [
+     "provider_session.updated ready resume",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ],
+    "budgets": [
+     {
+      "bytesUsed": 564,
+      "pagesUsed": 0
+     },
+     {
+      "bytesUsed": 564,
+      "pagesUsed": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "title": "A thread",
+  "selection": {
+   "model": "claude-sonnet-4-6"
+  },
+  "policy": {
+   "runtimeMode": "full-access",
+   "interactionMode": "default"
+  },
+  "steps": [
+   {
+    "turn": {
+     "text": "Hello"
+    }
+   }
+  ],
+  "play": [
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000120",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_20",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_1",
+         "name": "Bash",
+         "input": {
+          "command": "ls src/does-not-exist"
+         }
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "user",
+      "uuid": "00000000-0000-4000-8000-000000000301",
+      "parent_tool_use_id": null,
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "tool_result",
+         "tool_use_id": "toolu_1",
+         "content": "Exit code 2\nls: cannot access 'src/does-not-exist': No such file or directory",
+         "is_error": true
+        }
+       ]
+      },
+      "tool_use_result": "Error: Exit code 2\nls: cannot access 'src/does-not-exist': No such file or directory"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000121",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_21",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Done."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000220",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Done.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ]
+  ],
+  "name": "a command that failed",
+  "commands": true,
+  "runs": [
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--session-id=<id 0>",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Hello"
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 1>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   }
+  ],
+  "outcome": [
+   {
+    "events": [
+     "provider_session.updated ready launch",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated running",
+     "turn_item.updated command_execution running",
+     "node.updated failed",
+     "turn_item.updated command_execution failed",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ],
+    "commands": [
+     {
+      "status": "running",
+      "input": "ls src/does-not-exist"
+     },
+     {
+      "status": "failed",
+      "input": "ls src/does-not-exist",
+      "output": "Error: Exit code 2\nls: cannot access 'src/does-not-exist': No such file or directory",
+      "exitCode": 2
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "title": "A thread",
+  "selection": {
+   "model": "claude-sonnet-4-6"
+  },
+  "policy": {
+   "runtimeMode": "full-access",
+   "interactionMode": "default"
+  },
+  "steps": [
+   {
+    "turn": {
+     "text": "Hello"
+    }
+   }
+  ],
+  "play": [
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000120",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_20",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_1",
+         "name": "PowerShell",
+         "input": {
+          "command": "ls src/does-not-exist"
+         }
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "user",
+      "uuid": "00000000-0000-4000-8000-000000000301",
+      "parent_tool_use_id": null,
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "tool_result",
+         "tool_use_id": "toolu_1",
+         "content": "README.md",
+         "is_error": false
+        }
+       ]
+      },
+      "tool_use_result": {
+       "stdout": "README.md",
+       "stderr": "",
+       "interrupted": false
+      }
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000121",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_21",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Done."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000220",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Done.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ]
+  ],
+  "name": "a PowerShell command",
+  "commands": true,
+  "runs": [
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--session-id=<id 0>",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Hello"
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 1>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   }
+  ],
+  "outcome": [
+   {
+    "events": [
+     "provider_session.updated ready launch",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated running",
+     "turn_item.updated command_execution running",
+     "node.updated completed",
+     "turn_item.updated command_execution completed",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ],
+    "commands": [
+     {
+      "status": "running",
+      "input": "ls src/does-not-exist"
+     },
+     {
+      "status": "completed",
+      "input": "ls src/does-not-exist",
+      "output": "README.md"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "title": "A thread",
+  "selection": {
+   "model": "claude-sonnet-4-6"
+  },
+  "policy": {
+   "runtimeMode": "full-access",
+   "interactionMode": "default"
+  },
+  "steps": [
+   {
+    "turn": {
      "text": "Hello",
      "appContext": [
       {

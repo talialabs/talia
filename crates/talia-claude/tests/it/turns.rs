@@ -209,7 +209,7 @@ fn events_of(outcome: &Value) -> String {
         if step["offer"].is_object() {
             text += &format!("step {at} offer {}\n", timeless(&step["offer"]));
         }
-        for part in ["usage", "budgets"] {
+        for part in ["usage", "budgets", "commands"] {
             for value in step[part].as_array().into_iter().flatten() {
                 text += &format!("step {at} {part} {}\n", timeless(value));
             }
@@ -319,7 +319,9 @@ async fn play(case: &Value) -> Result<(), String> {
             .map(|metadata| {
                 let mut used = metadata["claudeAttachmentBudget"].clone();
                 // The folder's name is as long as it likes.
-                let paths = case["pathsInBudget"].as_u64().unwrap_or(0);
+                let counted = &case["pathsInBudget"];
+                let of_step = counted.get(outcome.len()).or_else(|| counted.get(0));
+                let paths = of_step.unwrap_or(counted).as_u64().unwrap_or(0);
                 let bytes = used["bytesUsed"].as_u64().unwrap();
                 used["bytesUsed"] =
                     json!(bytes.saturating_sub(paths * dir.as_os_str().len() as u64));
@@ -329,9 +331,23 @@ async fn play(case: &Value) -> Result<(), String> {
                 used
             })
             .collect();
+        let commands: Vec<Value> = events
+            .iter()
+            .filter(|_| case["commands"] == true)
+            .map(|event| &event["turnItem"])
+            .filter(|item| item["type"] == "command_execution")
+            .map(|item| {
+                let fields = ["status", "input", "output", "exitCode"];
+                let kept = fields.iter().filter_map(|key| {
+                    let value = item.get(key)?;
+                    Some(((*key).to_owned(), value.clone()))
+                });
+                Value::Object(kept.collect())
+            })
+            .collect();
         let mut done = json!({
             "events": summaries(events), "cards": cards, "usage": usage, "budgets": budgets,
-            "offer": offer,
+            "offer": offer, "commands": commands,
         });
         if step.get("fork").is_some() && result.is_ok() {
             done["copied"] = json!(session.messages_written());
