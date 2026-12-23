@@ -3168,21 +3168,25 @@ name = "talia-native"
 version = "0.0.0"
 dependencies = [
  "arboard",
+ "base64",
  "hayro",
  "png",
  "qrcodegen",
+ "rcgen",
  "rqrr",
  "rune",
  "rune-kit-core",
  "rune-notify",
  "rune-text-fonts",
  "rustix",
+ "rustls",
  "serde_json",
  "talia-json",
  "talia-native-client",
  "talia-native-testing",
  "tempfile",
  "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]

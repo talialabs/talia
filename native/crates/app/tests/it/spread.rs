@@ -253,9 +253,17 @@ fn words_changed_while_a_send_waits_are_not_sent() {
 #[test]
 fn the_settings_keep_what_each_machine_is_preferred_by() {
     let mut runtime = scene("spread-settings");
-    assert!(runtime.find("balancing-preference:env-tower").is_some());
-    runtime.update(|app, _| app.set_load_preference("env-tower", 0));
-    settle(&mut runtime);
+    // Folded until looked at, saying whether it is on.
+    assert!(runtime.find("balancing:env-tower").is_none());
+    for key in [
+        "balancing-head",
+        "balancing-preference:env-tower-trigger",
+        "balancing-preference:env-tower-option-Manual only",
+    ] {
+        assert!(runtime.find(key).is_some(), "no {key}");
+        runtime.click(key);
+        settle(&mut runtime);
+    }
     assert_eq!(runtime.state.balancing().preference("env-tower"), 0);
 }
 
@@ -339,4 +347,29 @@ fn a_machine_is_pinned_from_run_on_by_its_pin_and_by_the_keys_of_the_row() {
     settle(&mut runtime);
     pin_keys(&mut runtime);
     assert!(!pinned(&runtime, "env-tower"));
+}
+
+/// A move would cut the person off (`holds_the_draft_here`).
+#[test]
+fn a_new_thread_is_not_moved_while_something_is_being_said_for_it() {
+    let mut runtime = scene("spread");
+    let mic = crate::raw_audio::armed(&mut runtime);
+    // This machine's server writes down what is said.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    let heard = talia_native::dictation_scenes::config();
+    config["environment"]["capabilities"] = heard["environment"]["capabilities"].clone();
+    main.set_config(&config);
+    let openai = talia_native_client::dictation::Provider::Openai;
+    talia_native::dictation_scenes::offered(main, false, vec![openai]);
+    // The machines are asked how busy they are, and the person starts to speak.
+    poll(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.press_dictation();
+    settle(&mut runtime);
+    poll(&mut runtime);
+    assert_eq!(mic.open.get(), 1);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(mic.open.get(), 1);
 }

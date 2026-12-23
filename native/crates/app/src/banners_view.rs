@@ -154,14 +154,45 @@ fn limit(look: &Look, main: &Main, now: Millis) -> Option<El> {
     } else {
         &icons::GAUGE
     };
-    Some(line(
-        look,
-        "limit-line",
-        sign,
-        &limit.title,
-        &limit.detail,
-        ends,
-    ))
+    Some(limit_strip(look, sign, &limit.title, &limit.detail, ends))
+}
+
+/// The one place that says a usage limit, in the colour of a warning. Where it is too narrow for
+/// the reset time and the buttons, the buttons take a line of their own, as in the web app.
+fn limit_strip(look: &Look, sign: &'static Icon, title: &str, more: &str, ends: Vec<El>) -> El {
+    let words = row()
+        // It takes what is free but for a sliver, so that the buttons stand at the end.
+        .grow(1000.0)
+        .min_w(240.0)
+        .gap(8.0)
+        .items_center()
+        .child(icon(sign, 14.0).color(look.waiting))
+        .child(text(title).font(SMALL_MEDIUM).color(look.waiting))
+        .child(
+            text(more)
+                .font(SMALL)
+                .color(look.muted)
+                .min_w(0.0)
+                .truncate()
+                .help(more),
+        );
+    let ends = row()
+        .grow(1.0)
+        .justify_end()
+        .gap(8.0)
+        .items_center()
+        .children(ends);
+    col().key("limit-line").role("group").label(title).child(
+        row()
+            .min_h(32.0)
+            .pl(13.0)
+            .pr(8.0)
+            .gap(8.0)
+            .items_center()
+            .flex_wrap()
+            .child(words)
+            .child(ends),
+    )
 }
 
 fn branch(look: &Look, main: &Main) -> Option<El> {
