@@ -1,7 +1,7 @@
 //! The dialog that takes a picture as a project's icon: the web app's
 //! `ProjectFaviconPickerDialog`.
 
-use rune::{El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
+use rune::{El, FileDialogOptions, GrowthSpec, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, TextInput};
 use talia_native_client::project_setup::IMAGE_EXTENSIONS;
 
@@ -14,6 +14,7 @@ use crate::sign_in_view::{button, over_window};
 const WIDTH: f32 = 520.0;
 /// What Return takes, and at most as many rows are drawn.
 const SHOWN: usize = 200;
+const ROW: f32 = 40.0;
 
 /// The name the web app has for this system's file manager.
 const FILE_MANAGER: &str = if cfg!(target_os = "macos") {
@@ -69,35 +70,30 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
         (None, true, true) => Some("No matching image files.".to_owned()),
         (None, true, false) => None,
     };
-    let rows = found.iter().take(SHOWN).map(|path| {
-        let name = path.rsplit('/').next().unwrap_or(path).to_owned();
-        let chosen = path.clone();
-        row()
-            .key(format!("icon-file-{path}"))
-            .role("button")
-            .focusable(true)
-            .label(path.clone())
-            .disabled(!answered)
-            .h(34.0)
-            .px(8.0)
-            .gap(9.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .children(file_icons::of_path(path, look.kit.dark))
-            .child(text(name).font(SMALL_MEDIUM).color(look.text))
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .child(text(path.clone()).font(TINY).color(look.faint).truncate()),
-            )
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.pick_icon_file(&chosen);
-                }
-            })
-    });
+    let dark = look.kit.dark;
+    let rows = col()
+        .key("icon-files-rows")
+        .w_full()
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            found.len().min(SHOWN),
+            ROW,
+            |app: &App, index| {
+                let files = app.main().and_then(Main::icon_files);
+                let path = files.and_then(|files| files.path(index));
+                format!("icon-file-{}", path.unwrap_or_default()).into()
+            },
+            move |app: &App, index| match app.main() {
+                Some(main) => file_row(&app.look(dark), main, index),
+                None => el(),
+            },
+        )
+        .on_visible_rows(|app: &mut App, seen| {
+            if let Some(main) = app.main_mut() {
+                main.show_icon_files(seen);
+            }
+            false
+        });
     let height = (window.1 - 280.0).clamp(160.0, 320.0);
     let external = main.icon_folder_here().map(|folder| {
         let project = files.project.clone();
@@ -164,7 +160,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                         .wrap()
                         .key("icon-files-words")
                 }))
-                .children(rows),
+                .child(rows),
         )
         .child(
             row()
@@ -188,4 +184,53 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
         Main::close_icon_files,
         content,
     ))
+}
+
+/// One picture that was found, small, with its name and where it is.
+fn file_row(look: &Look, main: &Main, index: usize) -> El {
+    let Some((files, path)) = main
+        .icon_files()
+        .and_then(|files| Some((files, files.path(index)?)))
+    else {
+        return el().h(ROW);
+    };
+    let written = files.query.text.trim();
+    let found = files.found.as_ref();
+    let answered = found.is_some_and(|(query, _)| query == written);
+    let picture = match files.thumbnail(path) {
+        Some(pixels) => el().size(32.0, 32.0).radius(3.0).pixels(pixels),
+        None => el()
+            .size(32.0, 32.0)
+            .center()
+            .children(file_icons::of_path(path, look.kit.dark)),
+    };
+    let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+    let chosen = path.to_owned();
+    row()
+        .key(format!("icon-file-{path}"))
+        .role("button")
+        .focusable(true)
+        .label(path.to_owned())
+        .disabled(!answered)
+        .h(ROW)
+        .px(8.0)
+        .gap(9.0)
+        .radius(7.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(picture)
+        .child(text(name).font(SMALL_MEDIUM).color(look.text))
+        .child(
+            col().grow(1.0).min_w(0.0).child(
+                text(path.to_owned())
+                    .font(TINY)
+                    .color(look.faint)
+                    .truncate(),
+            ),
+        )
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.pick_icon_file(&chosen);
+            }
+        })
 }

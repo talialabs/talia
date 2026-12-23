@@ -637,7 +637,8 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   the thread's card (`actions.rs`, `Owner`: the open thread's project, or the
   page's); the form has no keybinding field, as the card's has none. It says when
   `t3.json` does not parse or its scripts do not decode (the web app checks the
-  whole file). The sidebar's gear and the palette's
+  whole file). The list of pictures for an icon draws its rows as they come into
+  view and asks for the thumbnails of those alone. The sidebar's gear and the palette's
   "Project settings" open it; the old dialog is only the question before a
   removal. The question and the Danger row say when the server's settings delete
   worktrees with their threads (the web app does not). A press on Approve or
@@ -647,8 +648,8 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   replaces it whole. The Lucide drawings are generated
   (`client/tests/upstream/project_icons.mjs`).
 - Missing on that page: the grouping rule of a checkout (the Checkouts part; one
-  server's checkouts of a repository are separate projects), thumbnails in the
-  icon's file list, and the projects of other servers than the shown one.
+  server's checkouts of a repository are separate projects) and the projects of
+  other servers than the shown one.
 - Left of its review: the worktree commands are read only when the page opens
   and after an approval, so one given elsewhere is not seen, and a read that
   failed has no Retry. `icon::of` takes the project of the server it is given: a

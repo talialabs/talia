@@ -425,6 +425,35 @@ fn reply_to(runtime: &mut Runtime<App>, method: &str, with: Value) {
 }
 
 #[test]
+fn the_pictures_of_the_drawn_rows_alone_are_asked_for() {
+    let mut runtime = page_of_p1();
+    runtime.click("upload-icon");
+    settle(&mut runtime);
+    let entries: Vec<Value> = (0..100)
+        .map(|number| json!({"path": format!("art/{number:03}.png"), "kind": "file"}))
+        .collect();
+    reply_to(
+        &mut runtime,
+        "projects.searchEntries",
+        json!({"entries": entries, "truncated": false}),
+    );
+    let wanted: Vec<String> = actions(&runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "assets.createUrl" => {
+                let resource = &call.payload["resource"];
+                (resource["_tag"] == "draft-workspace-file")
+                    .then(|| resource["path"].as_str().map(str::to_owned))
+                    .flatten()
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(wanted.first().map(String::as_str), Some("art/000.png"));
+    assert!(wanted.len() < 30, "{}", wanted.len());
+}
+
+#[test]
 fn a_folder_is_added_from_the_listing_and_taken_out_again() {
     let mut runtime = page_of_p1();
     let had = json!({"folders": [
