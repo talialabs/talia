@@ -27,7 +27,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-pub use digest::canonical_digest;
+pub use digest::{canonical_digest, canonical_json};
 pub use lenient::{parse_lenient, strip_lenient};
 pub use number::number_to_string;
 pub use object::first_object;
