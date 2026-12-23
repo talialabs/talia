@@ -480,6 +480,57 @@
         ],
         "isError": true
       }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "signal",
+      "arguments": {
+        "action": "signal",
+        "runId": "wf:1",
+        "wait": "go",
+        "value": {
+          "choice": "yes"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "withdraw",
+      "arguments": {
+        "action": "withdraw",
+        "runId": "wf:1",
+        "wait": "go"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This tool changes the environment, and this MCP client was approved for read-only access.\"}"
+          }
+        ],
+        "isError": true
+      }
     }
   ]
 }

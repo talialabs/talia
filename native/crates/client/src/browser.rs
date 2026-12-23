@@ -1,1 +1,739 @@
 //! The preview browser in the panel: the requests, and what their answers mean.
+//!
+//! The server draws the page in a headless browser of its own. [`stream`] is the socket that
+//! brings its pictures and takes the pointer and the keys back, as the web app does in an ordinary
+//! browser (`ServerBrowserSurface.tsx`, `serverBrowserStream.ts`).
+
+pub mod stream;
+
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+
+use crate::client::{Call, Follow};
+
+pub use stream::{Paint, Seen, Watch};
+
+/// Why a tab's page did not load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    pub code: i64,
+    /// Chromium's name of it, such as `net::ERR_CONNECTION_REFUSED`.
+    pub description: String,
+}
+
+/// One tab of a thread's browser, as the server keeps it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tab {
+    pub id: String,
+    /// Empty while no address has been given to it.
+    pub url: String,
+    pub title: String,
+    pub loading: bool,
+    pub failure: Option<Failure>,
+    pub back: bool,
+    pub forward: bool,
+    /// An agent keeps some of its tabs to itself.
+    pub hidden: bool,
+    /// The last time somebody asked for this tab to be shown.
+    pub reveal: Option<String>,
+    /// Whether that asks to show it also over what is shown.
+    pub forced: bool,
+}
+
+impl Tab {
+    /// A tab of the server's browser. One of the desktop app's own has no page here.
+    fn read(snapshot: &Value) -> Option<Self> {
+        if snapshot["runtime"] != "server" {
+            return None;
+        }
+        let status = &snapshot["navStatus"];
+        let words = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+        Some(Self {
+            id: snapshot["tabId"].as_str()?.to_owned(),
+            url: words(&status["url"]),
+            title: words(&status["title"]),
+            loading: status["_tag"] == "Loading",
+            failure: (status["_tag"] == "LoadFailed").then(|| Failure {
+                code: status["code"].as_i64().unwrap_or_default(),
+                description: words(&status["description"]),
+            }),
+            back: snapshot["canGoBack"] == true,
+            forward: snapshot["canGoForward"] == true,
+            hidden: snapshot["reveal"] == false,
+            reveal: snapshot["revealRequest"]["id"].as_str().map(str::to_owned),
+            forced: snapshot["revealRequest"]["force"] == true,
+        })
+    }
+
+    /// What its tab in the panel says (`surfaceTabLabels.ts`).
+    #[must_use]
+    pub fn label(&self) -> String {
+        if !self.title.trim().is_empty() {
+            return self.title.clone();
+        }
+        host(&self.url).unwrap_or_else(|| "Browser".to_owned())
+    }
+}
+
+/// The host of an address, with its port.
+#[must_use]
+pub fn host(address: &str) -> Option<String> {
+    let url = url::Url::parse(address).ok()?;
+    let host = url.host_str()?;
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_owned(),
+    })
+}
+
+/// The tabs of one thread: what `preview.list` said, kept by the events.
+#[derive(Clone, Debug, Default)]
+pub struct Tabs {
+    /// In the order they were opened in.
+    tabs: Vec<Tab>,
+    /// Counts from the start of the server's run, which `epoch` names.
+    epoch: String,
+    revision: u64,
+    /// The list has arrived: a tab that is missing from it is gone.
+    pub listed: bool,
+}
+
+impl Tabs {
+    #[must_use]
+    pub fn all(&self) -> &[Tab] {
+        &self.tabs
+    }
+
+    #[must_use]
+    pub fn get(&self, tab: &str) -> Option<&Tab> {
+        self.tabs.iter().find(|one| one.id == tab)
+    }
+
+    /// The answer of `preview.list`.
+    pub fn list(&mut self, answer: &Value) {
+        let epoch = answer["serverEpoch"].as_str().unwrap_or_default();
+        let revision = answer["revision"].as_u64().unwrap_or_default();
+        // An event that came meanwhile is newer than this list.
+        if self.epoch == epoch && self.revision > revision {
+            self.listed = true;
+            return;
+        }
+        let sessions = answer["sessions"].as_array().map_or(&[][..], Vec::as_slice);
+        self.tabs = sessions.iter().filter_map(Tab::read).collect();
+        epoch.clone_into(&mut self.epoch);
+        self.revision = revision;
+        self.listed = true;
+    }
+
+    /// The answer of `preview.open`: the tab is there, whether or not its event has come.
+    pub fn opened(&mut self, snapshot: &Value) {
+        if let Some(tab) = Tab::read(snapshot)
+            && self.get(&tab.id).is_none()
+        {
+            self.tabs.push(tab);
+        }
+    }
+
+    /// One item of `subscribePreviewEvents` of this thread.
+    pub fn apply(&mut self, event: &Value) {
+        let epoch = event["serverEpoch"].as_str().unwrap_or_default();
+        let revision = event["revision"].as_u64().unwrap_or_default();
+        if self.epoch != epoch {
+            // Another run of the server: its tabs are other tabs.
+            self.tabs.clear();
+            epoch.clone_into(&mut self.epoch);
+        } else if revision <= self.revision {
+            return;
+        }
+        self.revision = revision;
+        let id = event["tabId"].as_str().unwrap_or_default();
+        let at = self.tabs.iter().position(|one| one.id == id);
+        match event["type"].as_str() {
+            Some("closed") => {
+                if let Some(at) = at {
+                    self.tabs.remove(at);
+                }
+            }
+            Some("failed") => {
+                if let Some(tab) = at.map(|at| &mut self.tabs[at]) {
+                    let words = |name: &str| event[name].as_str().unwrap_or_default().to_owned();
+                    tab.url = words("url");
+                    tab.title = words("title");
+                    tab.loading = false;
+                    tab.failure = Some(Failure {
+                        code: event["code"].as_i64().unwrap_or_default(),
+                        description: words("description"),
+                    });
+                    tab.back = event["canGoBack"] == true;
+                    tab.forward = event["canGoForward"] == true;
+                }
+            }
+            _ => {
+                if let Some(tab) = Tab::read(&event["snapshot"]) {
+                    match at {
+                        Some(at) => self.tabs[at] = tab,
+                        None => self.tabs.push(tab),
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A server that listens on the machine of talia's server (`DiscoveredLocalServer`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalServer {
+    pub host: String,
+    pub port: u16,
+    pub url: String,
+    pub process: Option<String>,
+    pub pid: Option<u32>,
+    /// The thread whose terminal started it.
+    pub terminal_thread: Option<String>,
+    /// The thread whose agent started it.
+    pub agent_thread: Option<String>,
+}
+
+impl LocalServer {
+    #[must_use]
+    pub fn address(&self) -> String {
+        format!("{}:{}", self.host, self.port)
+    }
+
+    /// A terminal or the agent of this thread started it.
+    #[must_use]
+    pub fn of(&self, thread: &str) -> bool {
+        let starters = [&self.terminal_thread, &self.agent_thread];
+        starters.iter().any(|one| one.as_deref() == Some(thread))
+    }
+}
+
+/// One item of `subscribeDiscoveredLocalServers`, lowest port first.
+#[must_use]
+pub fn local_servers(item: &Value) -> Vec<LocalServer> {
+    let list = item["servers"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut servers: BTreeMap<(u16, String), LocalServer> = BTreeMap::new();
+    for one in list {
+        let (Some(host), Some(port), Some(url)) = (
+            one["host"].as_str(),
+            one["port"].as_u64().and_then(|port| port.try_into().ok()),
+            one["url"].as_str(),
+        ) else {
+            continue;
+        };
+        let server = LocalServer {
+            host: host.to_owned(),
+            port,
+            url: url.to_owned(),
+            process: one["processName"].as_str().map(str::to_owned),
+            pid: one["pid"].as_u64().and_then(|pid| pid.try_into().ok()),
+            terminal_thread: one["terminal"]["threadId"].as_str().map(str::to_owned),
+            agent_thread: one["agent"]["threadId"].as_str().map(str::to_owned),
+        };
+        servers.insert((port, host.to_owned()), server);
+    }
+    servers.into_values().collect()
+}
+
+/// Ends the server that the process `pid` runs on this port.
+#[must_use]
+pub fn stop_local_server(pid: u32, port: u16) -> Call {
+    Call::change("preview.stopLocalServer", json!({"pid": pid, "port": port}))
+}
+
+/// Why a server was not stopped, in the web app's words; none for another failure.
+#[must_use]
+pub fn not_stopped(error: &str) -> Option<&'static str> {
+    let error: Value = serde_json::from_str(error).ok()?;
+    if error["_tag"] != "PreviewStopLocalServerError" {
+        return None;
+    }
+    Some(match error["reason"].as_str()? {
+        "not-found" => "This server is no longer running.",
+        "shared-group" => {
+            "This server shares a process group with talia, an agent, or a terminal shell, \
+             so it can't be stopped on its own."
+        }
+        "unsupported" => "Stopping servers is not supported on this environment's platform.",
+        "signal-failed" => "The server's processes could not be signaled.",
+        _ => return None,
+    })
+}
+
+/// A new tab of a thread's browser, on an address or blank.
+#[must_use]
+pub fn open(thread: &str, url: Option<&str>) -> Call {
+    let mut payload = json!({
+        "threadId": thread,
+        "viewport": {"_tag": "fill"},
+        "runtime": "server",
+    });
+    if let Some(url) = url {
+        payload["url"] = url.into();
+    }
+    Call::change("preview.open", payload)
+}
+
+#[must_use]
+pub fn close(thread: &str, tab: &str) -> Call {
+    Call::change("preview.close", json!({"threadId": thread, "tabId": tab}))
+}
+
+#[must_use]
+pub fn list(thread: &str) -> Call {
+    Call::read("preview.list", json!({ "threadId": thread }))
+}
+
+#[must_use]
+pub fn follow_events() -> Follow {
+    Follow::always("subscribePreviewEvents", json!({}))
+}
+
+#[must_use]
+pub fn follow_local_servers() -> Follow {
+    Follow::always("subscribeDiscoveredLocalServers", json!({}))
+}
+
+/// The path of a tab's socket. `most` is the largest picture wanted, in device pixels.
+#[must_use]
+pub fn path(thread: &str, tab: &str, most: (u32, u32)) -> String {
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("threadId", thread)
+        .append_pair("tabId", tab)
+        .append_pair("maxWidth", &most.0.to_string())
+        .append_pair("maxHeight", &most.1.to_string())
+        .finish();
+    format!("/api/preview-stream/ws?{query}")
+}
+
+/// Who moves the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Controller {
+    You,
+    Agent,
+    Another,
+    Nobody,
+}
+
+/// A question of the page: `alert`, `confirm`, `prompt`, `beforeunload` or a sign-in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dialog {
+    pub kind: String,
+    pub message: String,
+    pub default: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Control {
+    /// This session may send input.
+    pub operate: bool,
+    pub controller: Controller,
+    pub dialog: Option<Dialog>,
+}
+
+impl Control {
+    /// `previewStreamControlLabel`.
+    #[must_use]
+    pub fn label(&self) -> &'static str {
+        match self.controller {
+            _ if !self.operate => "Read-only",
+            Controller::You => "You have control",
+            Controller::Agent => "Agent has control",
+            Controller::Another => "Another viewer has control",
+            Controller::Nobody => "Watching",
+        }
+    }
+
+    #[must_use]
+    pub fn yours(&self) -> bool {
+        self.operate && self.controller == Controller::You
+    }
+}
+
+/// A list the page asks a person to choose from, which the pictures do not show.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SelectMenu {
+    pub id: String,
+    /// Each with whether it cannot be chosen.
+    pub options: Vec<(String, bool)>,
+    pub selected: i64,
+    /// Of the list's field, in the page's points.
+    pub rect: [f64; 4],
+}
+
+/// What the socket says besides pictures.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Said {
+    /// The page's size, in its points.
+    Viewport(f64, f64),
+    Control(Control),
+    /// Where the agent's pointer went.
+    Pointer {
+        x: f64,
+        y: f64,
+        click: bool,
+        sequence: u64,
+    },
+    /// The page opened another tab.
+    Popup(String),
+    /// What the page copied.
+    Clipboard(String),
+    Select(SelectMenu),
+    SelectClosed,
+    /// The page asks for files, which this app cannot give it yet.
+    Files(bool),
+    /// The server's browser cannot start, and why.
+    Unavailable(String),
+}
+
+#[must_use]
+pub fn said(message: &Value) -> Option<Said> {
+    let words = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let number = |name: &str| message[name].as_f64();
+    Some(match message["type"].as_str()? {
+        "viewport" => Said::Viewport(number("width")?, number("height")?),
+        "control" => {
+            let dialog = &message["dialog"];
+            Said::Control(Control {
+                operate: message["canOperate"] == true,
+                controller: match message["controller"].as_str()? {
+                    "you" => Controller::You,
+                    "agent" => Controller::Agent,
+                    "another-viewer" => Controller::Another,
+                    _ => Controller::Nobody,
+                },
+                dialog: dialog["type"].as_str().map(|kind| Dialog {
+                    kind: kind.to_owned(),
+                    message: words(&dialog["message"]),
+                    default: words(&dialog["defaultValue"]),
+                }),
+            })
+        }
+        "pointer" => Said::Pointer {
+            x: number("x")?,
+            y: number("y")?,
+            click: message["phase"] == "click",
+            sequence: message["sequence"].as_u64().unwrap_or_default(),
+        },
+        "popup" => Said::Popup(words(&message["tabId"])),
+        "clipboard" => Said::Clipboard(words(&message["text"])),
+        "selectMenu" => Said::Select(SelectMenu {
+            id: words(&message["id"]),
+            options: message["options"]
+                .as_array()?
+                .iter()
+                .map(|one| (words(&one["label"]), one["disabled"] == true))
+                .collect(),
+            selected: message["selectedIndex"].as_i64()?,
+            rect: [
+                number("x")?,
+                number("y")?,
+                number("width")?,
+                number("height")?,
+            ],
+        }),
+        "selectMenuClosed" => Said::SelectClosed,
+        "fileChooser" => Said::Files(true),
+        "fileChooserClosed" => Said::Files(false),
+        "unavailable" => Said::Unavailable(words(&message["message"])),
+        _ => return None,
+    })
+}
+
+/// The keys held, as the DevTools protocol counts them.
+#[must_use]
+pub fn modifiers(alt: bool, ctrl: bool, meta: bool, shift: bool) -> u8 {
+    u8::from(alt) | u8::from(ctrl) << 1 | u8::from(meta) << 2 | u8::from(shift) << 3
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    None,
+    Left,
+    Middle,
+    Right,
+}
+
+impl Button {
+    fn word(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Left => "left",
+            Self::Middle => "middle",
+            Self::Right => "right",
+        }
+    }
+
+    /// Its bit among the buttons held down.
+    #[must_use]
+    pub fn bit(self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::Left => 1,
+            Self::Right => 2,
+            Self::Middle => 4,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    Move,
+    Down,
+    Up,
+}
+
+/// A pointer event, at a point of the page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mouse {
+    pub act: Act,
+    pub at: (f64, f64),
+    pub button: Button,
+    /// The bits of the buttons held down.
+    pub held: u8,
+    pub clicks: u32,
+    pub modifiers: u8,
+}
+
+/// What goes to the socket.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Input {
+    Mouse(Mouse),
+    /// The page is moved by this much, down and right for positive numbers.
+    Wheel {
+        at: (f64, f64),
+        by: (f64, f64),
+        modifiers: u8,
+    },
+    Key {
+        down: bool,
+        key: String,
+        code: String,
+        key_code: u32,
+        /// What it types.
+        text: Option<String>,
+        modifiers: u8,
+    },
+    Text(String),
+    /// The room the page has, in points: it takes this size.
+    Resize(u32, u32),
+    /// The largest picture wanted, in device pixels.
+    FrameCap(u32, u32),
+    Navigate(String),
+    Back,
+    Forward,
+    Reload,
+    Stop,
+    TakeControl,
+    ReleaseControl,
+    /// The answer to a [`Dialog`].
+    Dialog {
+        accept: bool,
+        text: Option<String>,
+    },
+    Select {
+        id: String,
+        index: usize,
+    },
+}
+
+impl Input {
+    /// Whether it is taken while somebody else moves the page.
+    #[must_use]
+    pub fn without_control(&self) -> bool {
+        matches!(self, Self::TakeControl | Self::FrameCap(..))
+    }
+
+    #[must_use]
+    pub fn message(&self) -> String {
+        let value = match self {
+            Self::Mouse(mouse) => json!({
+                "type": "mouse",
+                "action": match mouse.act { Act::Move => "move", Act::Down => "down", Act::Up => "up" },
+                "x": mouse.at.0, "y": mouse.at.1,
+                "button": mouse.button.word(),
+                "buttons": mouse.held,
+                "clickCount": mouse.clicks,
+                "modifiers": mouse.modifiers,
+            }),
+            Self::Wheel { at, by, modifiers } => json!({
+                "type": "wheel", "x": at.0, "y": at.1,
+                "deltaX": by.0, "deltaY": by.1, "modifiers": modifiers,
+            }),
+            Self::Key {
+                down,
+                key,
+                code,
+                key_code,
+                text,
+                modifiers,
+            } => {
+                let mut value = json!({
+                    "type": "key",
+                    "action": if *down { "down" } else { "up" },
+                    "key": key, "code": code, "keyCode": key_code,
+                    "modifiers": modifiers,
+                });
+                if let Some(text) = text {
+                    value["text"] = text.as_str().into();
+                }
+                value
+            }
+            Self::Text(text) => json!({"type": "text", "text": text}),
+            Self::Resize(width, height) => {
+                json!({"type": "resize", "width": width, "height": height})
+            }
+            Self::FrameCap(width, height) => {
+                json!({"type": "frameCap", "maxWidth": width, "maxHeight": height})
+            }
+            Self::Navigate(url) => json!({"type": "navigate", "url": url}),
+            Self::Back => json!({"type": "history", "delta": -1}),
+            Self::Forward => json!({"type": "history", "delta": 1}),
+            Self::Reload => json!({"type": "reload"}),
+            Self::Stop => json!({"type": "stopLoading"}),
+            Self::TakeControl => json!({"type": "takeControl"}),
+            Self::ReleaseControl => json!({"type": "releaseControl"}),
+            Self::Dialog { accept, text } => {
+                let mut value = json!({"type": "dialog", "accept": accept});
+                if let Some(text) = text {
+                    value["promptText"] = text.as_str().into();
+                }
+                value
+            }
+            Self::Select { id, index } => {
+                json!({"type": "selectMenu", "id": id, "index": index})
+            }
+        };
+        value.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snapshot(id: &str, status: Value) -> Value {
+        json!({
+            "threadId": "one", "tabId": id, "runtime": "server", "navStatus": status,
+            "canGoBack": false, "canGoForward": false,
+        })
+    }
+
+    fn event(kind: &str, id: &str, revision: u64, snapshot: Value) -> Value {
+        json!({
+            "type": kind, "threadId": "one", "tabId": id, "serverEpoch": "run",
+            "revision": revision, "snapshot": snapshot,
+        })
+    }
+
+    #[test]
+    fn tabs_follow_the_events_and_skip_what_the_list_already_had() {
+        let idle = json!({"_tag": "Idle"});
+        let mut tabs = Tabs::default();
+        tabs.list(&json!({
+            "serverEpoch": "run", "revision": 5,
+            "sessions": [
+                snapshot("tab_1", idle.clone()),
+                {"tabId": "desktop", "runtime": "desktop", "navStatus": idle},
+            ],
+        }));
+        assert_eq!(
+            tabs.all().len(),
+            1,
+            "a tab of the desktop app has no page here"
+        );
+        assert_eq!(tabs.all()[0].label(), "Browser");
+
+        let loaded = json!({"_tag": "Success", "url": "http://localhost:5173/", "title": ""});
+        tabs.apply(&event(
+            "navigated",
+            "tab_1",
+            4,
+            snapshot("tab_1", loaded.clone()),
+        ));
+        assert_eq!(tabs.all()[0].url, "", "older than the list");
+        tabs.apply(&event("navigated", "tab_1", 6, snapshot("tab_1", loaded)));
+        assert_eq!(tabs.all()[0].label(), "localhost:5173");
+
+        tabs.apply(&json!({
+            "type": "failed", "threadId": "one", "tabId": "tab_1", "serverEpoch": "run",
+            "revision": 7, "url": "http://localhost:1/", "title": "", "code": -102,
+            "description": "net::ERR_CONNECTION_REFUSED",
+        }));
+        let failed = tabs.all()[0].failure.clone().expect("it failed");
+        assert_eq!(failed.code, -102);
+
+        tabs.apply(&event(
+            "opened",
+            "tab_2",
+            8,
+            snapshot("tab_2", json!({"_tag": "Idle"})),
+        ));
+        tabs.apply(&event("closed", "tab_1", 9, Value::Null));
+        assert_eq!(
+            tabs.all().iter().map(|tab| &tab.id).collect::<Vec<_>>(),
+            ["tab_2"]
+        );
+
+        // The server started again.
+        tabs.apply(&json!({
+            "type": "opened", "tabId": "tab_9", "serverEpoch": "next", "revision": 1,
+            "snapshot": snapshot("tab_9", json!({"_tag": "Idle"})),
+        }));
+        assert_eq!(
+            tabs.all().iter().map(|tab| &tab.id).collect::<Vec<_>>(),
+            ["tab_9"]
+        );
+    }
+
+    #[test]
+    fn local_servers_are_listed_by_port() {
+        let item = json!({"servers": [
+            {"host": "localhost", "port": 8080, "url": "http://localhost:8080",
+             "processName": "node", "pid": 4, "terminal": null},
+            {"host": "localhost", "port": 3000, "url": "http://localhost:3000",
+             "processName": null, "pid": null, "terminal": null},
+        ]});
+        let servers = local_servers(&item);
+        assert_eq!(servers[0].address(), "localhost:3000");
+        assert_eq!(servers[1].process.as_deref(), Some("node"));
+    }
+
+    #[test]
+    fn what_the_socket_says_is_read_and_what_it_takes_is_written_as_upstream_reads_it() {
+        let control = said(&json!({
+            "type": "control", "canOperate": true, "controller": "agent", "generation": 2,
+            "dialog": {"type": "prompt", "message": "Name?", "defaultValue": "lamp"},
+        }));
+        let Some(Said::Control(control)) = control else {
+            panic!("{control:?}");
+        };
+        assert_eq!(control.label(), "Agent has control");
+        assert!(!control.yours());
+        assert_eq!(control.dialog.expect("a dialog").default, "lamp");
+        assert_eq!(said(&json!({"type": "frameCapSupported"})), None);
+
+        let down = Input::Mouse(Mouse {
+            act: Act::Down,
+            at: (10.0, 20.5),
+            button: Button::Left,
+            held: 1,
+            clicks: 2,
+            modifiers: modifiers(false, true, false, true),
+        });
+        let written: Value = serde_json::from_str(&down.message()).expect("JSON");
+        assert_eq!(
+            written,
+            json!({
+                "type": "mouse", "action": "down", "x": 10.0, "y": 20.5, "button": "left",
+                "buttons": 1, "clickCount": 2, "modifiers": 10,
+            })
+        );
+        assert_eq!(Input::Back.message(), r#"{"type":"history","delta":-1}"#);
+        assert_eq!(
+            path("thread 1", "tab_1", (800, 600)),
+            "/api/preview-stream/ws?threadId=thread+1&tabId=tab_1&maxWidth=800&maxHeight=600"
+        );
+    }
+}

@@ -1,8 +1,15 @@
 //! A checkout in which a run works is not switched, and a worktree that is still
 //! used is not removed.
 
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
 use anyhow::Result;
+use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_app::{Feature, Registry};
+use talia_kernel::{BaselineInput, Cause, CheckpointScopes, RootScopeInput};
+use talia_model::CheckpointScope;
 use talia_store::Query as _;
 
 use crate::fixture::{Server, add_thread};
@@ -205,13 +212,13 @@ async fn a_worktree_that_another_server_uses_is_not_removed() -> Result<()> {
 }
 
 /// A repository whose `main` is pushed, and a worktree of a new branch.
+const WITH_WORKTREE: &str = "git init -q --bare origin.git; git init -q repo; cd repo; \
+     echo a > a; git add a; git commit -q -m one; git remote add origin ../origin.git; \
+     git push -q -u origin main; git worktree add -q -b feature ../wt";
+
 async fn with_worktree() -> Result<Server> {
     let server = Server::new(json!({})).await?;
-    server.sh(
-        "git init -q --bare origin.git; git init -q repo; cd repo; echo a > a; git add a; \
-         git commit -q -m one; git remote add origin ../origin.git; \
-         git push -q -u origin main; git worktree add -q -b feature ../wt",
-    )?;
+    server.sh(WITH_WORKTREE)?;
     Ok(server)
 }
 
@@ -227,6 +234,26 @@ pub async fn removed(server: &Server, path: &str) -> Option<String> {
     let error = &exit["cause"][0]["error"];
     let said = error["message"].as_str().or(error["detail"].as_str());
     (exit["_tag"] != "Success").then(|| said.unwrap_or("no reason").to_owned())
+}
+
+/// The detail is upstream's, and so is that the reason is a text.
+#[tokio::test]
+async fn a_removal_that_fails_leaves_the_worktree_and_says_why() -> Result<()> {
+    let server = with_worktree().await?;
+    server.sh(
+        "echo shut >> repo/.git/info/exclude; mkdir wt/shut; echo x > wt/shut/x; chmod 555 wt/shut",
+    )?;
+    let tree = format!("{}/wt", server.root);
+    let payload = json!({ "cwd": format!("{}/repo", server.root), "path": tree, "force": true });
+    let exit = server.call("vcs.removeWorktree", payload).await;
+    server.sh("chmod 755 wt/shut")?;
+    let error = &exit["cause"][0]["error"];
+    let detail = format!("fatal: failed to delete '{tree}'");
+    assert_eq!(error["detail"], json!(detail), "{exit}");
+    let why = error["cause"].as_str().unwrap_or_default();
+    assert!(why.contains("denied"), "{exit}");
+    assert!(there(&server, "wt/a") && there(&server, "wt/.git") && there(&server, "wt/shut/x"));
+    Ok(())
 }
 
 fn there(server: &Server, name: &str) -> bool {
@@ -424,5 +451,55 @@ async fn the_threads_of_a_worktree_are_listed() -> Result<()> {
         refused.as_deref(),
         Some("The worktree is still used by a thread.")
     );
+    Ok(())
+}
+
+/// What the server itself does in the background.
+#[derive(Clone)]
+struct OwnGit(Arc<Mutex<Option<std::process::Child>>>);
+
+impl Feature for OwnGit {
+    fn name(&self) -> &'static str {
+        "own git"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn CheckpointScopes>(Arc::new(self.clone()));
+    }
+}
+
+#[async_trait]
+impl CheckpointScopes for OwnGit {
+    async fn prepare_root_run_scope(&self, _: RootScopeInput) -> Result<CheckpointScope, Cause> {
+        unreachable!()
+    }
+
+    async fn capture_baseline(&self, _: BaselineInput) -> Result<(), Cause> {
+        unreachable!()
+    }
+
+    async fn leave_folder(&self, folder: &Path) {
+        assert!(folder.ends_with("wt"), "{}", folder.display());
+        if let Some(mut program) = self.0.lock().expect("lock").take() {
+            program.kill().expect("it runs");
+            program.wait().expect("it ends");
+        }
+    }
+}
+
+#[tokio::test]
+async fn what_the_server_does_in_a_worktree_for_checkpoints_does_not_keep_it() -> Result<()> {
+    let own = OwnGit(Arc::default());
+    let server = Server::beside(json!({}), &[], &[&own]).await?;
+    server.sh(WITH_WORKTREE)?;
+    let mut program = std::process::Command::new("sleep");
+    let program = program
+        .arg("600")
+        .current_dir(format!("{}/wt", server.root))
+        .spawn()?;
+    *own.0.lock().expect("lock") = Some(program);
+    assert_eq!(removed(&server, "wt").await, None);
+    assert!(!there(&server, "wt"));
+    assert!(own.0.lock().expect("lock").is_none());
     Ok(())
 }

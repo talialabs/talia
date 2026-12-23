@@ -1,6 +1,7 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
+use crate::app::notices::Notice;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -8,6 +9,7 @@ use std::collections::HashMap;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::attached::{self, Attached};
+use talia_native_client::background::Wake;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
@@ -15,11 +17,12 @@ use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
-use crate::app::{App, Aside};
+use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, diff_stat, forks_view, icons, plan, printed, subagent, tables,
+    approval, ask, code_blocks_view, compaction, diff_comments, diff_stat, forks_view, icons, plan,
+    printed, quotes_view, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -84,7 +87,11 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             diff,
         } => fold(look, key, label, *open, *diff),
         Row::More { key, count, open } => subagent::more(look, key, *count, *open),
-        Row::Working { since, paused } => {
+        Row::Working {
+            since,
+            paused,
+            compacting,
+        } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
                 let seconds = (to - from).max(0) / 1_000;
@@ -93,7 +100,11 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             let words = match (since, paused) {
                 (Some(since), Some(paused)) => format!("Paused at {}", took(*since, *paused)),
                 (None, Some(_)) => "Paused".to_owned(),
+                (Some(since), None) if *compacting => {
+                    format!("Compacting for {}", took(*since, shown.now))
+                }
                 (Some(since), None) => format!("Working for {}", took(*since, shown.now)),
+                (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
             working(look, words)
@@ -179,11 +190,25 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     let look = shown.look;
     match &item.kind {
         Kind::User {
-            text, attachments, ..
-        } => user(look, text, &attached::attached(attachments), shown.pictures),
-        Kind::Assistant { text, streaming } => {
-            said(look, &item.id, text, *streaming, shown.code).pb(10.0)
+            text,
+            attachments,
+            context,
+            ..
+        } => {
+            let words = diff_comments::labelled(text);
+            let comments = diff_comments::sent(look, context);
+            user(
+                item,
+                &words,
+                &attached::attached(attachments),
+                comments,
+                shown,
+            )
         }
+        // As deep as under an answer with its copy button, which it becomes when the turn ends.
+        Kind::Assistant { text, streaming } => col()
+            .pb(10.0)
+            .child(said(look, &item.id, text, *streaming, shown.code)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -223,11 +248,25 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        Kind::Unshown => unshown(look, item.status == Status::Running),
+        Kind::Wake(wake) => {
+            let line = Line {
+                icon: wake_icon(wake),
+                words: &wake.words,
+                failed: wake.failed,
+            };
+            let detail = shown.open.then(|| prose(look, &wake.body));
+            worked(item, shown, &line, Some(detail.unwrap_or_else(el)))
+        }
+        Kind::Compaction { words, failure, .. } => {
+            compaction::line(look, words, failure.as_deref())
+        }
         Kind::Fork { thread, from } => forks_view::marker(look, thread, *from),
     }
 }
 
-fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<String, Loaded>) -> El {
+fn user(item: &Item, words: &str, attached: &[Attached], comments: Vec<El>, shown: &Shown) -> El {
+    let look = shown.look;
     // What was sent without words shows alone, without a bubble around it.
     let bubble = (!words.trim().is_empty()).then(|| {
         col()
@@ -238,21 +277,96 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
             .py(10.0)
             .radius(14.0)
             .fill(look.bubble)
-            .child(
+            .child(quotes_view::sent(look, words).unwrap_or_else(|| {
                 text(words)
                     .font(BODY.lh(22.0))
                     .color(look.text)
                     .wrap_anywhere()
-                    .selectable(true),
-            )
+                    .selectable(true)
+            }))
     });
+    // Under the message, there on the pointer's arrival: when it was sent, and what can be done.
+    let at = item.started.or(item.completed);
+    let actions = row()
+        .key("sent")
+        .h(24.0)
+        .gap(8.0)
+        .items_center()
+        .group_opacity(0.0, 1.0)
+        .children(at.map(|at| {
+            text(clock(at, shown.now))
+                .font(TINY)
+                .color(look.muted)
+                .font_features([(*b"tnum", 1)])
+        }))
+        .child(row().gap(2.0).children(user_buttons(item, words, shown)));
     col()
+        .hover_group()
         .pt(24.0)
-        .pb(28.0)
         .gap(8.0)
         .items_end()
-        .children(media::above(look, attached, pictures))
+        .children(media::above(look, attached, shown.pictures))
         .children(bubble)
+        .children(comments)
+        .child(actions)
+}
+
+/// The buttons under a sent message, in this order: one line for each.
+fn user_buttons(item: &Item, words: &str, shown: &Shown) -> Vec<El> {
+    let look = shown.look;
+    let id = item.id.clone();
+    let edit = shown.aside.rewind.map(|off| {
+        let press = move |main: &mut Main, _: &mut Tx| main.ask_rewind(&id);
+        action_button(
+            look,
+            "edit-from-here",
+            "Edit from here",
+            &icons::PENCIL,
+            off,
+            press,
+        )
+    });
+    let copy = (!words.trim().is_empty()).then(|| {
+        let (ink, hover) = (look.muted, look.hover);
+        copy_button(ink, hover, "copy-message", "Copy message", words)
+    });
+    [edit, copy].into_iter().flatten().collect()
+}
+
+/// A small button of a row of actions; `off` shows it but takes no press.
+pub fn action_button(
+    look: &Look,
+    key: &str,
+    label: &str,
+    sign: &'static Icon,
+    off: bool,
+    press: impl Fn(&mut Main, &mut Tx) + 'static,
+) -> El {
+    let button = el()
+        .key(key)
+        .size(24.0, 24.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .help(label)
+        .aria_disabled(off)
+        .child(icon(sign, 12.0).color(if off {
+            look.muted.alpha(0.45)
+        } else {
+            look.muted
+        }));
+    if off {
+        return button;
+    }
+    button
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                press(main, tx);
+            }
+        })
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
@@ -267,14 +381,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blo
         };
         let text = markdown(look, key, part.words, streaming && index + 1 == count, code);
         let copy = part.table.map(|table| {
+            let key = format!("table:{id}:{index}");
+            let button = code_blocks_view::table_button(look, &key, table, code);
             // The button stands a little past the table's edge.
-            row().mt(2.0).mr(-4.0).justify_end().child(copy_button(
-                look.muted,
-                look.hover,
-                "copy-table",
-                "Copy table",
-                table,
-            ))
+            row().mt(2.0).mr(-4.0).justify_end().child(button)
         });
         // The next words keep the distance a paragraph has.
         col()
@@ -359,10 +469,10 @@ fn markdown(
             if let (false, Some(main)) = (opened, app.main_mut())
                 && (page || !main.open_link(url))
             {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
+                main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         });
-    code_blocks_view::frames(markdown, look, &key, words, code)
+    code_blocks_view::frames(markdown, look, &key, words, streaming, code)
         .build(&look.kit)
         // It makes itself a group, and a selection would end with the message.
         .selection_group(false)
@@ -378,6 +488,18 @@ pub fn is_step(item: &Item) -> bool {
         | Kind::Question(_) => true,
         Kind::Approval(approval) => !approval.waiting.pending,
         _ => false,
+    }
+}
+
+/// What a finished piece of work was (`workEntryIconName`).
+fn wake_icon(wake: &Wake) -> &'static Icon {
+    match wake.source.as_str() {
+        _ if wake.failed => &icons::ERROR,
+        "subagent" | "delegated_task" => &icons::AGENT,
+        "command" => &icons::TERMINAL,
+        "monitor" => &icons::EYE,
+        "system" => &icons::NOTICE,
+        _ => &icons::TOOL,
     }
 }
 
@@ -472,8 +594,8 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
                 .gap(6.0)
                 .items_center()
                 .justify_end()
-                .child(text(format!("+{added}")).font(TINY).color(look.done))
-                .child(text(format!("−{removed}")).font(TINY).color(look.failed)),
+                .child(text(format!("+{added}")).font(TINY).color(look.added))
+                .child(text(format!("−{removed}")).font(TINY).color(look.removed)),
         );
     }
     row
@@ -535,6 +657,18 @@ fn failure(look: &Look, words: &str) -> El {
                     .selectable(true),
             ),
         )
+}
+
+/// What stands where the app has nothing to show, so that nobody waits for an agent that waits.
+fn unshown(look: &Look, waits: bool) -> El {
+    let (words, ink) = match waits {
+        true => (
+            "The agent asks for something this app cannot show yet. Answer it in the web app.",
+            look.waiting,
+        ),
+        false => ("Something this app cannot show yet.", look.muted),
+    };
+    notice(look, &icons::NOTICE, "", words, ink)
 }
 
 fn notice(look: &Look, sign: &'static Icon, title: &str, words: &str, ink: Color) -> El {

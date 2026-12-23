@@ -4,6 +4,8 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use talia_agent_scope::AgentScopes;
+use talia_claude::ClaudeModels;
 use talia_codex_client::{Command, Connection, Env, Error};
 use talia_kernel::{
     CommandStops, ImportedWork, RateLimitReports, Reads, SettingsReader, SettingsWriter,
@@ -72,6 +74,10 @@ pub struct Host {
     /// Where a lasting yes to one of this server's own tools is kept.
     pub settings_writer: Option<Arc<dyn SettingsWriter>>,
     pub spawn: Spawn,
+    /// Where app-servers run with a limit on their memory, if that is turned on.
+    pub scopes: AgentScopes,
+    /// Upstream's model manifest, the bundled one or a newer download.
+    pub manifest: Arc<ClaudeModels>,
 }
 
 impl Host {

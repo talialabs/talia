@@ -26,6 +26,7 @@ impl Main {
             })
         };
         let working = open(Section::Working, self.working_open);
+        let snoozed = open(Section::Snoozed, self.snoozed_open);
         let settled = open(Section::Settled, self.settled_open);
         // The view lists the sections one after the other.
         threads
@@ -34,6 +35,7 @@ impl Main {
             .filter(|row| match row.section {
                 Section::Active => true,
                 Section::Working => working,
+                Section::Snoozed => snoozed,
                 Section::Settled => settled,
                 Section::Unlisted => false,
             })

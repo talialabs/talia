@@ -137,7 +137,6 @@ async fn replay(name: &str) {
                 serde_json::from_value(answer["checkpoints"].clone()).unwrap();
             let error = if step.get("restore").is_some() {
                 let done = checkpoints.restore(UNDO, &scope, &chosen[0], &[]).await;
-                checkpoints.forget_restore(UNDO, &scope).await;
                 done.err().map(|error| messages(&error))
             } else {
                 let done = checkpoints.delete_stale_refs(&scope, &chosen).await;
@@ -359,27 +358,42 @@ fn undo_error(error: &RollbackError) -> Value {
 }
 
 fn compare_files(place: &Place, names: &Names, cwd: &Path, answer: &Value, what: &str) {
-    for (path, expected) in answer["repositories"].as_object().into_iter().flatten() {
+    // Upstream leaves no marks.
+    place.drop_marks(cwd);
+    for (path, _) in answer["repositories"].as_object().into_iter().flatten() {
+        place.drop_marks(Path::new(path));
+    }
+    let is_locked = ["restore_with_a_locked_index", "undo_that_fails_in_the"];
+    let is_locked = is_locked.iter().any(|name| what.starts_with(name));
+    // Upstream leaves the snapshot of a folder with a locked index, though nothing
+    // was changed.
+    let expected = |text: &str| match is_locked {
+        true => without_snapshot(text),
+        false => text.to_owned(),
+    };
+    for (path, theirs) in answer["repositories"].as_object().into_iter().flatten() {
         let ours = place.files(Path::new(path));
         let ours = ours.map(|text| comparable(&names.take(&text)));
-        let expected = expected.as_str().map(|text| names.take(text));
-        assert_eq!(ours, expected, "{what}, in {path}");
+        let theirs = theirs.as_str().map(|text| names.take(&expected(text)));
+        assert_eq!(ours, theirs, "{what}, in {path}");
     }
-    let expected = answer["files"].as_str().map(str::to_owned);
-    let mut expected = expected.map(|text| text.replace(place.root.to_str().unwrap(), "$ROOT"));
-    if what.starts_with("restore_with_a_locked_index") {
-        // Upstream leaves the snapshot, though nothing was changed.
-        expected = expected.map(|text| {
-            let parts = text.split("\n== ");
-            let parts = parts.filter(|part| !part.lines().next().unwrap().ends_with("/pre-rewind"));
-            let text = parts.collect::<Vec<_>>().join("\n== ");
-            let lines = text.split_inclusive('\n');
-            lines
-                .filter(|line| !line.contains("/pre-rewind "))
-                .collect()
-        });
-    }
-    assert_eq!(place.files(cwd), expected, "{what}");
+    let theirs = answer["files"].as_str().map(expected);
+    let theirs = theirs.map(|text| text.replace(place.root.to_str().unwrap(), "$ROOT"));
+    assert_eq!(place.files(cwd), theirs, "{what}");
+}
+
+/// The text of [`Place::files`] without the ref `pre-rewind` and its commit.
+fn without_snapshot(text: &str) -> String {
+    let parts = text.split("\n== ");
+    let parts = parts.filter(|part| {
+        let title = part.lines().next().unwrap_or_default();
+        !title.contains("/pre-rewind")
+    });
+    let text = parts.collect::<Vec<_>>().join("\n== ");
+    let lines = text.split_inclusive('\n');
+    lines
+        .filter(|line| !line.contains("/pre-rewind "))
+        .collect()
 }
 
 macro_rules! cases {
@@ -459,6 +473,11 @@ cases!(
     submodule,
     switched_and_pulled,
     uncommitted_before_the_thread,
+    undo_in_a_worktree_with_repositories,
+    undo_that_fails_in_the_second_repository,
+    undo_to_run_0_in_a_linked_folder,
+    undo_to_run_1_in_a_linked_folder,
+    undo_with_a_repository_nobody_had_seen,
     undo_with_nothing_to_restore,
     undo_with_repositories_that_cannot_be_read,
     unreadable_repository,
@@ -466,14 +485,11 @@ cases!(
     waiting_run_with_stop,
     without_baseline,
     worktree;
-    // Upstream takes the repositories back with the thread's folder, talia names
-    // them: `rollback/repositories.rs`, `late.rs`.
+    // Upstream takes back a repository that no discarded run changed, and what
+    // somebody did there by hand since is lost. talia leaves it: `late.rs`.
+    // It refuses every undo when the checkpoint of one repository is gone. talia names
+    // that one and takes the others back: `rollback/repositories.rs`.
     not yet:
-    undo_in_a_worktree_with_repositories,
-    undo_that_fails_in_the_second_repository,
-    undo_to_run_0_in_a_linked_folder,
-    undo_to_run_1_in_a_linked_folder,
     undo_to_run_2_in_a_linked_folder,
     undo_when_one_snapshot_is_gone,
-    undo_with_a_repository_nobody_had_seen,
 );

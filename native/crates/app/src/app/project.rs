@@ -1,11 +1,13 @@
 //! The projects there are: the sidebar's menu of them, a project's name, and removing it.
 
+use crate::app::notices::Notice;
 use rune::TextEdit;
+use talia_native_client::places::clones::{self, Phase, ProjectClone};
 use talia_native_client::places::projects;
 use talia_native_client::places::removal::{Removal, removal};
 use talia_native_client::time::Millis;
 use talia_native_client::wire;
-use talia_native_client::{Action, NOT_CONNECTED, NOT_REACHED};
+use talia_native_client::{Action, Call, Follow, NOT_CONNECTED, NOT_REACHED, News};
 
 use super::Main;
 
@@ -71,7 +73,7 @@ impl Main {
         let title = editing.name.text.trim().to_owned();
         if title.is_empty() {
             editing.name.replace_text(editing.saved.clone());
-            self.notice = Some("Project title cannot be empty".to_owned());
+            self.notify(Notice::warning("Project title cannot be empty"));
             return;
         }
         if title == editing.saved {
@@ -83,7 +85,7 @@ impl Main {
         let call = projects::rename(&command, &project, &title);
         self.call(call, |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("Failed to rename project: {}", refusal.text));
+                main.notify(Notice::error("Failed to rename project").text(refusal.text));
             }
         });
     }
@@ -114,6 +116,59 @@ impl Main {
         } else {
             editing.name.replace_text(editing.saved.clone());
         }
+    }
+
+    /// Follows the server's clones from now on: every new connection asks again.
+    pub fn watch_clones(&mut self) {
+        let follow = Follow::always(clones::SUBSCRIBE, serde_json::json!({}));
+        self.follow(follow, |main, news| {
+            if let News::Values(lists) = news {
+                main.cloned(&lists);
+            }
+        });
+    }
+
+    /// Takes what the clones' stream says. Scenes and tests give their own.
+    pub fn cloned(&mut self, lists: &[serde_json::Value]) {
+        if let Some(read) = clones::read(lists) {
+            self.places.clones = read;
+        }
+    }
+
+    /// The clone of the open thread's project, while it is not done.
+    #[must_use]
+    pub fn open_clone(&self) -> Option<&ProjectClone> {
+        let project = &self.thread_row()?.project_id;
+        let mut clones = self.places.clones.iter();
+        clones.find(|one| one.project_id == *project && one.phase != Phase::Done)
+    }
+
+    pub fn cancel_clone(&mut self) {
+        self.act_on_clone(clones::cancel, "Failed to cancel clone");
+    }
+
+    pub fn retry_clone(&mut self) {
+        self.act_on_clone(clones::retry, "Failed to retry clone");
+    }
+
+    fn act_on_clone(&mut self, call: fn(&str) -> Call, failed: &'static str) {
+        let Some(project) = self.open_clone().map(|one| one.project_id.clone()) else {
+            return;
+        };
+        self.call(call(&project), move |main, answer| {
+            if let Err(refusal) = answer {
+                main.notify(Notice::error(failed).text(refusal.text));
+            }
+        });
+    }
+
+    /// The project of the clone that did not arrive goes, once the user has agreed.
+    pub fn remove_clone(&mut self, now: Millis) {
+        let Some(project) = self.open_clone().map(|one| one.project_id.clone()) else {
+            return;
+        };
+        self.edit_project(&project);
+        self.ask_removal(now);
     }
 
     pub fn ask_removal(&mut self, now: Millis) {
@@ -168,7 +223,9 @@ impl Main {
                         editing.removing = None;
                         editing.error = Some(why);
                     }
-                    _ => main.notice = Some(why),
+                    _ => {
+                        main.notify(Notice::error(why));
+                    }
                 }
             }
         });
@@ -199,6 +256,7 @@ impl Main {
             (Some(thread), _) => self.open_thread(&thread),
             (None, Some(project)) => self.new_thread_in(&project),
             (None, None) => {
+                self.forget_runs();
                 self.selected = None;
                 self.draft.replace_text(String::new());
                 self.refold();

@@ -1,8 +1,10 @@
 //! What no recording shows: failures, a cancelled rollback, and what others do
 //! while the agent goes back.
 
-use std::path::Path;
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -12,7 +14,8 @@ use talia_contracts::{OrchestrationV2CheckpointStatus as Status, stored};
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
 use talia_kernel::{
-    Cause, Dispatcher, Env, EventSink, FolderLease, FolderLeases, FolderUser, Reads, SessionError,
+    Cause, Dispatcher, EffectRequest, Env, EventSink, FolderLease, FolderLeases, FolderUser,
+    MissingWorktree, ProjectFolders, Reads, ReplacedFolder, SessionError, WorktreeRestore,
 };
 use talia_model::*;
 use talia_vcs::Leases;
@@ -23,7 +26,7 @@ use super::world::parse;
 use crate::imported::All;
 use crate::restore::git_that;
 
-const FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
+pub const FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
 
 impl Accepted {
     /// The message of the one `checkpoint.rollback.fail` that was sent.
@@ -202,7 +205,7 @@ impl Folders {
 #[tokio::test]
 async fn what_another_thread_writes_while_the_agent_goes_back_stays() {
     let folders = Arc::new(Folders::default());
-    let other = Arc::new(std::sync::Mutex::new(None));
+    let other = Arc::new(Mutex::new(None));
     let (leases, started) = (folders.clone(), other.clone());
     let place = Arc::new(std::sync::OnceLock::<std::path::PathBuf>::new());
     let folder = place.clone();
@@ -312,7 +315,7 @@ async fn an_undo_that_fails_later_says_what_an_earlier_attempt_left() {
     let expected = format!("{FAILED} An earlier attempt was interrupted");
     assert!(told.starts_with(&expected), "{told}");
     assert!(
-        told.contains(&format!(" under {before} and {before}-2, here")),
+        told.contains(&format!(" under {before} and {before}-2, there")),
         "{told}"
     );
 
@@ -323,6 +326,45 @@ async fn an_undo_that_fails_later_says_what_an_earlier_attempt_left() {
     case.run(false).await.unwrap_err();
     let expected = format!("{FAILED} The files are already back as they were then.");
     assert_eq!(case.told().unwrap(), expected);
+}
+
+/// While the undo waits for its folder, the thread goes to another one.
+struct Moving(Folders, super::world::Threads, String, Mutex<Vec<String>>);
+
+#[async_trait]
+impl FolderLeases for Moving {
+    async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease {
+        self.3.lock().unwrap().push(worktree.to_owned());
+        let to = parse(&json!(self.2));
+        self.1
+            .change(|records| records.thread.worktree_path = Some(to));
+        self.0.undo(worktree, restores_files).await
+    }
+    async fn start_turn(&self, _: &ProjectId, _: Option<&str>) -> Result<FolderLease, Cause> {
+        panic!("not a turn")
+    }
+    async fn open_terminal(&self, _: &str) -> FolderLease {
+        panic!("not a terminal")
+    }
+}
+
+#[tokio::test]
+async fn an_undo_reserves_the_folder_that_the_thread_has_after_the_wait() {
+    let mut case = Accepted::new("keeps-files");
+    let repo = case.place.repo().to_str().unwrap().to_owned();
+    let before = format!("{repo}-before");
+    let path = parse(&json!(before));
+    { &case.threads }.change(|records| records.thread.worktree_path = Some(path));
+    let moving = Moving(
+        Folders::default(),
+        case.threads.clone(),
+        repo.clone(),
+        Mutex::default(),
+    );
+    let moving = Arc::new(moving);
+    case.rollback.leases = Want::ready(moving.clone() as _);
+    case.run(false).await.unwrap();
+    assert_eq!(*moving.3.lock().unwrap(), [before, repo]);
 }
 
 async fn until(is_so: impl Fn() -> bool) {
@@ -364,6 +406,312 @@ async fn an_undo_that_is_dropped_keeps_the_folder_until_it_is_whole() {
     drop(folders.turn_in(&repo).await);
     assert_ne!(case.a_txt(), "hand\n");
     assert!(!case.has_late_txt());
+}
+
+/// The thread's worktree is gone, or only files are left of it. Notes what
+/// happens to it.
+struct Missing(MissingWorktree, Arc<Mutex<Vec<&'static str>>>);
+
+struct Left(Arc<Mutex<Vec<&'static str>>>);
+
+#[async_trait]
+impl WorktreeRestore for Missing {
+    async fn removed(&self, _: &Thread) -> Option<String> {
+        None
+    }
+    async fn restore(&self, _: &Thread) -> Result<(), Cause> {
+        panic!("not for an undo")
+    }
+    async fn set_up(&self, _: &Thread) -> Result<bool, Cause> {
+        panic!("not for an undo")
+    }
+    async fn missing_for_undo(&self, _: &Thread, _: bool) -> Option<MissingWorktree> {
+        Some(self.0)
+    }
+    async fn make_again_for_undo(
+        &self,
+        _: &Thread,
+        missing: MissingWorktree,
+        _: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        self.1.lock().unwrap().push("made");
+        let left = || Box::new(Left(self.1.clone())) as Box<dyn ReplacedFolder>;
+        let has_left = matches!(
+            missing,
+            MissingWorktree::Leftover | MissingWorktree::SetAside
+        );
+        Ok(has_left.then(left))
+    }
+}
+
+#[async_trait]
+impl ReplacedFolder for Left {
+    async fn merge(&mut self) {
+        self.0.lock().unwrap().push("merged");
+    }
+    async fn discard(self: Box<Self>) {
+        self.0.lock().unwrap().push("discarded");
+    }
+}
+
+impl Drop for Left {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().push("dropped");
+    }
+}
+
+/// What is noted, with "opened" for the agent.
+fn missing(
+    missing: MissingWorktree,
+    opens: bool,
+    change: impl FnOnce(&mut super::world::Agent),
+) -> (Accepted, Arc<Mutex<Vec<&'static str>>>) {
+    let notes = Arc::new(Mutex::new(Vec::new()));
+    let opened = notes.clone();
+    let change = |agent: &mut super::world::Agent| {
+        agent.on_open = Box::new(move || {
+            opened.lock().unwrap().push("opened");
+            if opens { None } else { no_agent() }
+        });
+        change(agent);
+    };
+    let mut case = Accepted::with("restores-files", change, None);
+    case.rollback.worktrees = Want::ready(Arc::new(Missing(missing, notes.clone())) as _);
+    (case, notes)
+}
+
+#[tokio::test]
+async fn a_worktree_that_is_gone_is_there_before_the_agent() {
+    let (case, notes) = missing(MissingWorktree::Gone, true, |_| {});
+    case.run(false).await.unwrap();
+    assert_eq!(*notes.lock().unwrap(), ["made", "opened"]);
+}
+
+/// The project of a thread whose folder is a real worktree of it.
+struct Project {
+    root: PathBuf,
+    worktree: PathBuf,
+    git: BTreeMap<OsString, OsString>,
+    /// What is found when the worktree has no `.git`.
+    missing: MissingWorktree,
+}
+
+impl Project {
+    fn git(&self, args: &[&str]) -> String {
+        let mut git = std::process::Command::new("git");
+        let git = git.args(args).current_dir(&self.root);
+        let done = git.env_clear().envs(&self.git).output().unwrap();
+        assert!(done.status.success(), "{args:?}: {done:?}");
+        String::from_utf8(done.stdout).unwrap()
+    }
+}
+
+#[async_trait]
+impl ProjectFolders for Project {
+    async fn workspace_root(&self, _: &ProjectId) -> Result<Option<String>, Cause> {
+        Ok(Some(self.root.to_str().unwrap().to_owned()))
+    }
+}
+
+#[async_trait]
+impl WorktreeRestore for Project {
+    async fn removed(&self, _: &Thread) -> Option<String> {
+        panic!("not for an undo")
+    }
+    async fn restore(&self, _: &Thread) -> Result<(), Cause> {
+        panic!("not for an undo")
+    }
+    async fn set_up(&self, _: &Thread) -> Result<bool, Cause> {
+        panic!("not for an undo")
+    }
+    async fn missing_for_undo(&self, _: &Thread, _: bool) -> Option<MissingWorktree> {
+        match (self.worktree.join(".git").exists(), self.missing) {
+            (false, missing) => Some(missing),
+            // Of a task it is only seen later that nothing is missing.
+            (true, MissingWorktree::OfTask { .. }) => {
+                Some(MissingWorktree::OfTask { is_own_gone: false })
+            }
+            (true, _) => None,
+        }
+    }
+    async fn make_again_for_undo(
+        &self,
+        _: &Thread,
+        _: MissingWorktree,
+        _: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        if !self.worktree.join(".git").exists() {
+            // A server killed after this finds a worktree, and the mark would say
+            // that the files are back in it.
+            assert!(!self.git(&["for-each-ref"]).contains("-done-"));
+            let _ = std::fs::remove_dir_all(&self.worktree);
+            self.git(&["worktree", "prune"]);
+            self.git(&["worktree", "add", "-q", "../repo", "of-thread"]);
+        }
+        Ok(None)
+    }
+}
+
+/// An undo in a worktree that ended after the files were back and before that was
+/// recorded, as with the server. Also gives `a.txt` as it is then.
+async fn stopped_after_the_files(missing: MissingWorktree) -> (Accepted, String) {
+    let mut case = Accepted::new("restores-files");
+    let to_worktree = "mv repo project
+        git -C project branch of-thread
+        git -C project worktree add -q ../repo of-thread
+        echo hand > repo/a.txt; echo late > repo/late.txt";
+    case.place.sh("", to_worktree);
+    let project = Arc::new(Project {
+        root: case.place.root.join("project"),
+        worktree: case.place.repo(),
+        git: case.place.environment(),
+        missing,
+    });
+    case.rollback.projects = Want::ready(project.clone() as _);
+    case.rollback.worktrees = Want::ready(project as _);
+    let stop = case.cancel.clone();
+    *case.commands.meanwhile.lock().unwrap() = Some(Box::new(move |_| stop.cancel()));
+    case.run(true).await.unwrap_err();
+    assert!(case.written().is_empty());
+    case.cancel = CancellationToken::new();
+    let then = case.a_txt();
+    // Neither the person's nor the branch's.
+    assert!(!["hand\n", "one\n"].contains(&then.as_str()), "{then}");
+    assert!(!case.has_late_txt());
+    (case, then)
+}
+
+/// The mark that the files are back is in the repository, and outlives the
+/// worktree that they are gone with.
+#[tokio::test]
+async fn a_worktree_made_again_after_a_stop_gets_its_files_again() {
+    let ways = [
+        (MissingWorktree::Gone, "rm -r repo"),
+        (MissingWorktree::Leftover, "rm repo/.git"),
+        (MissingWorktree::OfTask { is_own_gone: true }, "rm -r repo"),
+    ];
+    for (missing, remove) in ways {
+        let (case, then) = stopped_after_the_files(missing).await;
+        case.place.sh("", remove);
+        case.run(false).await.unwrap();
+        assert_eq!(case.a_txt(), then, "{missing:?}");
+        assert!(!case.written().is_empty());
+    }
+}
+
+/// What the person did there since stays.
+#[tokio::test]
+async fn a_worktree_that_was_there_all_along_is_not_put_back_twice() {
+    for missing in [
+        MissingWorktree::Gone,
+        MissingWorktree::OfTask { is_own_gone: true },
+    ] {
+        let (case, _) = stopped_after_the_files(missing).await;
+        case.place
+            .sh("repo", "echo since > a.txt; echo new > late.txt");
+        case.run(false).await.unwrap();
+        assert_eq!(case.a_txt(), "since\n", "{missing:?}");
+        assert!(case.has_late_txt());
+        assert!(!case.written().is_empty());
+    }
+}
+
+/// Nothing is replaced in the folder of a task, so who else uses it matters only
+/// before the files are put back.
+#[tokio::test]
+async fn the_checkouts_of_a_task_are_there_before_others_are_looked_for() {
+    let (case, notes) = missing(MissingWorktree::OfTask { is_own_gone: true }, true, |_| {});
+    case.run(false).await.unwrap();
+    assert_eq!(*notes.lock().unwrap(), ["made", "opened"]);
+
+    let (mut case, notes) = missing(MissingWorktree::OfTask { is_own_gone: true }, true, |_| {});
+    case.rollback.imported = Want::ready(Arc::new(All) as _);
+    case.run(false).await.unwrap_err();
+    assert_eq!(*notes.lock().unwrap(), ["made"]);
+}
+
+/// What is left of a folder is removed only once the files are back.
+#[tokio::test]
+async fn a_folder_set_aside_for_an_undo_is_given_back_if_it_fails() {
+    let (case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
+    case.run(false).await.unwrap();
+    let all = ["made", "opened", "merged", "discarded", "dropped"];
+    assert_eq!(*notes.lock().unwrap(), all);
+
+    // What an undo before a kill of the server left is finished with too.
+    let (case, notes) = missing(MissingWorktree::SetAside, true, |_| {});
+    case.run(false).await.unwrap();
+    assert_eq!(*notes.lock().unwrap(), all);
+
+    let (case, notes) = missing(MissingWorktree::Leftover, false, |_| {});
+    case.run(false).await.unwrap_err();
+    assert_eq!(*notes.lock().unwrap(), ["made", "opened", "dropped"]);
+
+    let (case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
+    std::fs::write(case.place.repo().join(".git/index.lock"), "").unwrap();
+    case.run(false).await.unwrap_err();
+    assert_eq!(
+        *notes.lock().unwrap(),
+        ["made", "opened", "merged", "dropped"]
+    );
+}
+
+#[tokio::test]
+async fn no_folder_moves_when_the_undo_cannot_go_on() {
+    // Another agent has the name of the instance by now.
+    let (case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
+    case.threads.change(|records| {
+        for thread in &mut records.provider_threads {
+            thread.native_thread_ref = None;
+            thread.driver = parse(&json!("other"));
+        }
+    });
+    case.run(false).await.unwrap_err();
+    assert!(notes.lock().unwrap().is_empty());
+
+    let (mut case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
+    case.rollback.imported = Want::ready(Arc::new(All) as _);
+    case.run(false).await.unwrap_err();
+    assert!(notes.lock().unwrap().is_empty());
+}
+
+/// The server was killed when the files were back and nothing was recorded yet.
+#[tokio::test]
+async fn an_undo_repeated_after_a_kill_ends_with_the_folder_set_aside() {
+    for (is, is_kept) in [
+        (MissingWorktree::SetAside, true),
+        // The worktree that had the files is gone, and this one never had them.
+        (MissingWorktree::Leftover, false),
+        (MissingWorktree::Gone, false),
+    ] {
+        let (case, notes) = missing(is, true, |_| {});
+        let main = case.threads.main();
+        let EffectRequest::ThreadRollback { checkpoint_id, .. } = &case.effect.request else {
+            panic!("not a rollback")
+        };
+        let checkpoint = main.checkpoints.iter().find(|it| it.id == *checkpoint_id);
+        let checkpoint = checkpoint.unwrap();
+        let mut scopes = main.checkpoint_scopes.iter();
+        let scope = scopes.find(|it| it.id == checkpoint.scope_id).unwrap();
+        let request = case.effect.command_id.as_str();
+        let checkpoints = case.place.checkpoints(&case.env, None);
+        let restored = checkpoints.restore(request, scope, checkpoint, &[]);
+        restored.await.unwrap();
+        let undone = case.a_txt();
+        case.place.sh("repo", "echo since > a.txt");
+
+        case.run(false).await.unwrap();
+        let expected = if is_kept { "since\n" } else { &undone };
+        assert_eq!(case.a_txt(), expected, "{is:?}");
+        assert!(!case.written().is_empty());
+        let notes = notes.lock().unwrap();
+        let ends = is != MissingWorktree::Gone;
+        assert_eq!(notes.contains(&"merged"), ends);
+        assert_eq!(notes.contains(&"discarded"), ends, "{notes:?}");
+        // Only the mark.
+        let others = "! git for-each-ref | grep pre-rewind | grep -v -- -done-";
+        case.place.sh("repo", others);
+    }
 }
 
 /// The rest of a server around the feature.

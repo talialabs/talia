@@ -191,6 +191,20 @@ pub(crate) fn replace_session(
     Ok(changed > 0)
 }
 
+/// Ends the good sessions of `subject` got by `method`, and says which.
+pub(crate) fn replace_subject(
+    conn: &Connection,
+    subject: &str,
+    method: ServerAuthSessionMethod,
+    now: DateTimeUtc,
+) -> Result<Vec<String>> {
+    Ok(ids(conn.all(
+        "UPDATE auth_sessions SET revoked_at = ?1 WHERE subject = ?2 AND method = ?3 \
+         AND revoked_at IS NULL AND expires_at > ?1 RETURNING session_id",
+        params![Time(now), subject, method.as_str()],
+    )?))
+}
+
 /// Sessions that are good, and expired ones that still hold a socket.
 pub(crate) fn active_sessions(
     conn: &Connection,

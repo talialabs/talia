@@ -113,6 +113,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .pb(16.0)
         // One selection across messages, as on a page.
         .selection_group(true)
+        .on_selection_change(crate::quotes_view::selected)
         .growth(GrowthSpec::default())
         .virtual_rows(
             main.rows.len(),
@@ -154,8 +155,10 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 let card = (first_sent == Some(index))
                     .then(|| main.setup_card())
                     .flatten();
+                // Versions count by themselves in each server's thread.
                 let found = main.found_row() == Some(entry.row.key());
                 let deps = (
+                    app.place(),
                     deps,
                     card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
                     found,
@@ -167,15 +170,11 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     } else {
                         row
                     };
-                    match card {
-                        Some((setup, watch)) => col().child(row).child(setup_card::view(
-                            shown.look,
-                            setup,
-                            &watch.open,
-                            app.now,
-                        )),
-                        None => row,
-                    }
+                    let card = card.map(|(setup, watch)| {
+                        setup_card::view(shown.look, setup, &watch.open, app.now)
+                    });
+                    // With and without the card: its coming must not move the message's buttons.
+                    col().child(row).children(card)
                 })
             },
         )
@@ -198,7 +197,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
 }
 
 /// The height of a row that was never drawn, so that the scroll bar does not jump much.
-fn estimate(row: &Row) -> f32 {
+pub(crate) fn estimate(row: &Row) -> f32 {
     let lines = |text: &str, wide: usize| {
         let lines: usize = text.lines().map(|line| line.len() / wide + 1).sum();
         f32::from(u16::try_from(lines).unwrap_or(u16::MAX))

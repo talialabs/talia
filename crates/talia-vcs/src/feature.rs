@@ -8,10 +8,10 @@ use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BackgroundWork, BranchPullRequests, Cause, CheckedOut, Dispatcher, Env, FolderLeases,
-    ImportedWork, ManagedCeiling, Reads, ScriptTerminals, SettingsReader, SettleScripts,
-    ThreadFolders, ThreadRepositories, ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds,
-    WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    BackgroundWork, BranchPullRequests, Cause, CheckedOut, CheckpointScopes, Dispatcher, Env,
+    FolderLeases, ImportedWork, ManagedCeiling, ProviderSnapshots, Reads, ScriptTerminals,
+    SettingsReader, SettleScripts, ThreadFolders, ThreadRepositories, ThreadWorktrees,
+    VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
@@ -21,6 +21,7 @@ use crate::actions::GitActionHost;
 use crate::auto_pull;
 use crate::broadcaster::{Broadcaster, follow_branches};
 use crate::cleanup::Fetches;
+use crate::cleanup::leftovers::Leftovers;
 use crate::leases::Leases;
 use crate::locks::Locks;
 use crate::neighbours::Neighbours;
@@ -45,8 +46,11 @@ pub(crate) struct Services {
     pub terminals: Want<dyn ScriptTerminals>,
     pub reads: Want<dyn Reads>,
     pub ceiling: Want<dyn ManagedCeiling>,
+    pub checkpoints: Want<dyn CheckpointScopes>,
     /// For what the server records by itself: a worktree's branch.
     pub dispatcher: Want<dyn Dispatcher>,
+    /// Told to read a worktree again when a setup script has written into it.
+    pub providers: Want<dyn ProviderSnapshots>,
     /// Where new worktrees go unless the settings say otherwise.
     pub worktrees: PathBuf,
     pub home: PathBuf,
@@ -59,6 +63,7 @@ pub(crate) struct Services {
     pub layouts: Locks,
     /// What the storage cleanup fetched.
     pub fetches: Fetches,
+    pub leftovers: Leftovers,
     /// One rename of a task's branch in a repository at a time.
     pub branch_renames: Locks,
     /// Cancelled when the server stops.
@@ -108,9 +113,11 @@ struct Needs {
     terminals: Want<dyn ScriptTerminals>,
     reads: Want<dyn Reads>,
     ceiling: Want<dyn ManagedCeiling>,
+    checkpoints: Want<dyn CheckpointScopes>,
     imported: Want<dyn ImportedWork>,
     dispatcher: Want<dyn Dispatcher>,
     background: Want<dyn BackgroundWork>,
+    providers: Want<dyn ProviderSnapshots>,
     stopping: CancellationToken,
 }
 
@@ -159,7 +166,9 @@ impl Needs {
             terminals: self.terminals,
             reads: self.reads,
             ceiling: self.ceiling,
+            checkpoints: self.checkpoints,
             dispatcher: self.dispatcher,
+            providers: self.providers,
             worktrees: base.join("worktrees"),
             home,
             imported: self.imported.get().cloned(),
@@ -167,6 +176,7 @@ impl Needs {
             environment: self.environment,
             layouts: Locks::default(),
             fetches: Fetches::default(),
+            leftovers: Leftovers::new(&options.state_dir),
             stopping: self.stopping,
             branch_renames: Locks::default(),
         }
@@ -256,9 +266,11 @@ impl Feature for VcsFeature {
             terminals: app.wants::<dyn ScriptTerminals>(),
             reads: app.wants::<dyn Reads>(),
             ceiling: app.wants::<dyn ManagedCeiling>(),
+            checkpoints: app.wants::<dyn CheckpointScopes>(),
             imported: app.wants::<dyn ImportedWork>(),
             dispatcher: app.wants::<dyn Dispatcher>(),
             background: app.wants::<dyn BackgroundWork>(),
+            providers: app.wants::<dyn ProviderSnapshots>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));

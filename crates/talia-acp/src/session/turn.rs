@@ -14,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::background::Held;
 use super::emit::Emit;
+use super::recovery::{Recovery, Shown};
 use super::subagents::Subagent;
 use super::text::Texts;
 use crate::flavor::CancelCheck;
@@ -85,8 +86,6 @@ pub(crate) struct Turn {
     subagent_calls: HashSet<String>,
     /// How the agent says that a call was cancelled.
     pub cancel_check: Option<CancelCheck>,
-    /// Where `html_render` left what it showed.
-    pub pages: Option<Arc<McpSessions>>,
     /// The calls it said so of while the turn was being stopped.
     stopped_calls: HashSet<String>,
     tool_started: HashMap<String, Timestamp>,
@@ -108,6 +107,12 @@ pub(crate) struct Turn {
     pub messages: Vec<Message>,
     /// The request the agent says it is making again.
     pub retry: Option<Retry>,
+    /// The native thread cannot take another turn.
+    pub broken: bool,
+    /// The model that did the work, by the agent's record.
+    pub executed_model: Option<String>,
+    /// The answers of the server's own tools the turn's calls take.
+    recovery: Recovery,
 }
 
 #[derive(Clone)]
@@ -182,8 +187,10 @@ impl Turn {
         session: String,
         started: Timestamp,
         boundary: Option<Box<dyn SteerBoundary>>,
+        mcp: Arc<McpSessions>,
     ) -> Self {
         Self {
+            recovery: Recovery::new(mcp, input.thread_id.clone()),
             native: native_turn(&session, input.provider_turn_ordinal),
             input,
             id,
@@ -198,7 +205,6 @@ impl Turn {
             subagents_outlive: false,
             subagent_calls: HashSet::new(),
             cancel_check: None,
-            pages: None,
             stopped_calls: HashSet::new(),
             tool_started: HashMap::new(),
             skipped: HashMap::new(),
@@ -213,6 +219,8 @@ impl Turn {
             completed_step: None,
             messages: Vec::new(),
             retry: None,
+            broken: false,
+            executed_model: None,
         }
     }
 
@@ -318,8 +326,25 @@ impl Turn {
         let fields = if call.id.starts_with("acp-compaction:") {
             self.compaction_fields(emit, &call, status, usage)
         } else if let Some(identity) = mcp_identity(&call) {
+            let replaced = self.recovery.output(
+                &identity,
+                &Shown {
+                    call: &call,
+                    previous: previous.as_ref(),
+                    status,
+                    from_agent: forced.is_none(),
+                },
+            );
             let mut fields = item::mcp_fields(&call, &identity);
-            self.keep_page(&mut fields, &call, previous.as_ref(), status);
+            if let Some(replaced) = replaced {
+                if replaced.keep
+                    && let Some(kept) = self.tools.get_mut(&call.id)
+                {
+                    let output = replaced.output.clone();
+                    kept.data.insert("rawOutput".to_owned(), output);
+                }
+                fields.insert("output".to_owned(), replaced.output);
+            }
             fields
         } else {
             let cwd = self.input.runtime_policy.cwd.clone().unwrap_or_default();
@@ -641,6 +666,10 @@ impl Turn {
             let partial = ending != Ending::Completed || self.counted_prompts < self.prompts;
             let subagents = !self.subagents.is_empty();
             turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), subagents, partial, gemini);
+            if let Some(model) = &self.executed_model {
+                turn["model"] = json!(model);
+                turn["turnTokenUsage"]["models"] = json!([model]);
+            }
         }
         turn
     }

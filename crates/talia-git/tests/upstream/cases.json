@@ -4850,6 +4850,239 @@
      "input": {}
     }
    ]
+  },
+  {
+   "name": "push_hook_files",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base"
+   ],
+   "steps": [
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "mkdir -p .git/hooks",
+      "printf '#!/bin/sh\\n' > .git/hooks/pre-push"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "chmod +x .git/hooks/pre-push"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "printf '#!/bin/sh\\necho one\\n' > .git/hooks/reference-transaction",
+      "chmod +x .git/hooks/reference-transaction"
+     ]
+    },
+    {
+     "sh": [
+      "printf '#!/bin/sh\\necho one\\n' > .git/hooks/pre-commit",
+      "chmod +x .git/hooks/pre-commit"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git config core.hooksPath /dev/null"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "mkdir -p .husky/_",
+      "git config core.hooksPath .husky/_",
+      "printf '#!/usr/bin/env sh\\n. \"$(dirname \"$0\")/h\"' > .husky/_/pre-push",
+      "chmod +x .husky/_/pre-push"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "echo 'runs it' > .husky/_/h",
+      "echo 'echo script' > .husky/pre-push"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "printf '\\357\\273\\277#!/usr/bin/env sh\\r\\n. \"$(dirname \"$0\")/h\"\\r\\n\\n' > .husky/_/pre-push"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "printf '#!/bin/sh\\necho no shim\\n' > .husky/_/pre-push",
+      "chmod +x .husky/_/pre-push"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "mkdir -p dir/pre-push",
+      "git config core.hooksPath dir"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git config core.hooksPath .husky",
+      "git worktree add -q -b topic ../wt",
+      "mkdir -p ../wt/.husky"
+     ]
+    },
+    {
+     "sh": [
+      "printf '#!/bin/sh\\necho in the worktree\\n' > ../wt/.husky/pre-push",
+      "chmod +x ../wt/.husky/pre-push"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {},
+     "cwd": "wt"
+    }
+   ]
+  },
+  {
+   "name": "push_hook_configuration",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base"
+   ],
+   "steps": [
+    {
+     "sh": [
+      "git config hook.lint.command 'npm run lint'"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git config hook.lint.event pre-commit"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git config --add hook.lint.event pre-push"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git config hook.lint.enabled false"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git config hook.lint.enabled yes"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git config --add hook.lint.event ''"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git config --add hook.lint.event reference-transaction"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "git config hook.pre-push.enabled false"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "printf '[hook \"Audit é\"]\\n\\tcommand = sh -c \\\"say \\\\\\\"hi\\\\\\\"\\\"\\n\\tevent = reference-transaction\\n\\tevent = pre-push\\n' > ../more.conf",
+      "git config include.path ../../more.conf"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    },
+    {
+     "sh": [
+      "printf '#!/bin/sh\\necho one\\n' > .git/hooks/pre-push",
+      "chmod +x .git/hooks/pre-push"
+     ]
+    },
+    {
+     "op": "pushHooks",
+     "input": {}
+    }
+   ]
   }
  ]
 }

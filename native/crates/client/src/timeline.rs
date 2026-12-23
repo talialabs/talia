@@ -7,8 +7,9 @@ use std::sync::Arc;
 use crate::changes;
 use crate::requests::Reply;
 use crate::thread::agent::{Agent, State};
-use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, ThreadView, Tool};
+use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool};
 use crate::time::{Millis, duration};
+use crate::turns::compact;
 use crate::work::{self, Sign};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +54,8 @@ pub enum Row {
     Working {
         since: Option<Millis>,
         paused: Option<Millis>,
+        /// What it works at is compacting the context.
+        compacting: bool,
     },
 }
 
@@ -85,6 +88,23 @@ fn paused_since(thread: &ThreadView, asks: bool) -> Option<Millis> {
         _ => None,
     };
     thread.items.iter().filter_map(waits).min()
+}
+
+/// Whether the running turn `run` compacts the context: it says so, or it was asked for and has
+/// not said how it went.
+fn compacting(thread: &ThreadView, run: &str) -> bool {
+    let of_run = |item: &&Arc<Item>| item.run.as_deref() == Some(run);
+    let mut asked = false;
+    for item in thread.items.iter().filter(of_run) {
+        match &item.kind {
+            Kind::Compaction { running, .. } => return *running,
+            Kind::User {
+                text, attachments, ..
+            } => asked = compact::is_command(text, !attachments.is_empty()),
+            _ => {}
+        }
+    }
+    asked
 }
 
 /// `open` holds the keys of the folds the user has opened; `asks` is whether the server lists the
@@ -175,9 +195,15 @@ pub fn rows_with(
             Row::Working {
                 since: run.started,
                 paused: paused_since(thread, asks),
+                compacting: compacting(thread, &run.id),
             },
         );
     }
+    // The working line speaks for a compaction until it is over.
+    rows.retain(|row| {
+        let running = |item: &Item| matches!(item.kind, Kind::Compaction { running: true, .. });
+        !matches!(row, Row::Item(item) if running(item))
+    });
     mark_answers(&mut rows, thread);
     limit_agents(&mut rows, open, asking);
     gather(rows, thread, open)
@@ -435,9 +461,15 @@ fn segment_rows(
         let waits = match &segment[index].kind {
             Kind::Approval(approval) => approval.waiting.pending,
             Kind::Question(asked) => asked.waiting.pending,
+            Kind::Unshown => segment[index].status == Status::Running,
             _ => false,
         };
-        let work = !waits && !matches!(segment[index].kind, Kind::Error(_) | Kind::Plan { .. });
+        // What started the turn is its first line, folded or not.
+        let stays = matches!(
+            segment[index].kind,
+            Kind::Error(_) | Kind::Plan { .. } | Kind::Compaction { .. } | Kind::Wake(_)
+        );
+        let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());
         work && !kept && answer.is_none_or(|answer| index < answer)
     };
@@ -447,13 +479,15 @@ fn segment_rows(
     let key = format!("fold:{}", segment[0].id);
     let is_open = open.contains(&key);
     let label = fold_label(segment, run, continued);
+    let woke = usize::from(matches!(segment[0].kind, Kind::Wake(_)));
+    rows.extend(segment[..woke].iter().cloned().map(Row::Item));
     rows.push(Row::Fold {
         key,
         label,
         open: is_open,
         diff,
     });
-    for (index, item) in segment.iter().enumerate() {
+    for (index, item) in segment.iter().enumerate().skip(woke) {
         if is_open || !hides(index) {
             rows.push(Row::Item(Arc::clone(item)));
         }
@@ -538,8 +572,11 @@ mod tests {
     fn thread(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
         ThreadView {
             context: None,
+            workflows: Arc::default(),
             turns: Arc::default(),
+            work: Arc::default(),
             origins: Arc::default(),
+            stop: None,
             id: "t".into(),
             items: items.into(),
             runs: runs
@@ -555,6 +592,7 @@ mod tests {
             loaded: true,
             problem: None,
             queued: std::sync::Arc::default(),
+            rewind: Default::default(),
         }
     }
 
@@ -712,6 +750,45 @@ mod tests {
     }
 
     #[test]
+    fn a_compaction_shows_as_work_until_it_is_over_and_then_as_a_line() {
+        let asked = |id: &str, run: &str| {
+            let kind = Kind::User {
+                text: "/compact".into(),
+                attachments: Vec::new(),
+                context: serde_json::Value::Null,
+                retried: false,
+            };
+            item(id, run, kind)
+        };
+        let compaction = |running: bool| {
+            let kind = Kind::Compaction {
+                words: "Context compacted".into(),
+                failure: None,
+                running,
+            };
+            item("done", "a", kind)
+        };
+        let shown = |items: Vec<Arc<Item>>, status| {
+            let rows = rows(&thread(items, &[("a", status)]), &HashSet::new(), false);
+            let compacting = rows.iter().find_map(|row| match row {
+                Row::Working { compacting, .. } => Some(*compacting),
+                _ => None,
+            });
+            (rows.iter().any(|row| row.key() == "done"), compacting)
+        };
+        let running = RunStatus::Running;
+        // Asked for, under way, and over while the turn still ends.
+        let asked = asked("ask", "a");
+        assert_eq!(shown(vec![asked.clone()], running), (false, Some(true)));
+        let under_way = vec![asked.clone(), compaction(true)];
+        assert_eq!(shown(under_way, running), (false, Some(true)));
+        let ended = vec![asked, compaction(false)];
+        assert_eq!(shown(ended.clone(), running), (true, Some(false)));
+        // Its line stays in sight when the turn's work is folded away.
+        assert_eq!(shown(ended, RunStatus::Completed), (true, None));
+    }
+
+    #[test]
     fn a_turn_that_waits_for_the_user_is_paused_and_keeps_the_question_in_sight() {
         let items = vec![
             user("ask", "a"),
@@ -725,7 +802,8 @@ mod tests {
             paused.get(1),
             Some(&Row::Working {
                 since: Some(0),
-                paused: Some(300)
+                paused: Some(300),
+                compacting: false
             })
         );
         // Even in a turn that is over, what still waits is not folded away.
@@ -736,6 +814,23 @@ mod tests {
         assert_eq!(
             shown(&over, &[]),
             ["ask", "Worked for 1.6s", "new", "answer"]
+        );
+    }
+
+    #[test]
+    fn what_is_waited_for_and_cannot_be_shown_is_not_folded_away() {
+        let mut waits = Item::clone(&item("waits", "a", Kind::Unshown));
+        waits.status = Status::Running;
+        let items = vec![
+            user("ask", "a"),
+            item("over", "a", Kind::Unshown),
+            Arc::new(waits),
+            answer("answer", "a"),
+        ];
+        let over = thread(items, &[("a", RunStatus::Completed)]);
+        assert_eq!(
+            shown(&over, &[]),
+            ["ask", "Worked for 1.6s", "waits", "answer"]
         );
     }
 

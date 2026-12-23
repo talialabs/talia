@@ -10,6 +10,7 @@
 //! Code on the same machine has that folder too. Nothing goes that the server uses which the data was
 //! imported from, whose submodules have something of their own, or in which any program runs.
 
+pub(crate) mod leftovers;
 mod scratch;
 mod shipped;
 mod task;
@@ -20,13 +21,16 @@ use std::sync::{Mutex, PoisonError};
 use async_trait::async_trait;
 use futures_util::FutureExt as _;
 use futures_util::future::BoxFuture;
+use serde_json::Value;
 use talia_git::{
-    CountToo, RemoveWorktree, Unasked, UnsavedWork, WorktreeState, is_home_in_worktree,
+    CountToo, RemoveWorktree, Removing, Unasked, UnsavedWork, WorktreeState, is_home_in_worktree,
     is_own_worktree_name, resolve_path, worktrees_directory,
 };
 use talia_kernel::{
-    Cause, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace, WorktreeRemoval,
+    Cause, FinishedRemoval, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace,
+    WorktreeRemoval, cause,
 };
+use talia_model::ThreadId;
 
 use crate::at_risk::{Loss, occupied, what_would_be_lost_with_submodules};
 use crate::broadcaster::real_folder;
@@ -202,8 +206,21 @@ impl Services {
         };
         let scratch = self.scratch_root().await;
         let is_scratch = scratch.is_some() && real.parent() == scratch.as_deref();
+        if let Some(reason) = self.not_ours(path, &real, is_scratch).await {
+            return off_limits(reason);
+        }
+        if is_scratch {
+            WorktreePlace::Scratch(real)
+        } else {
+            WorktreePlace::Ours(real)
+        }
+    }
+
+    /// Why nothing at the path, which really is `real`, is this server's to
+    /// remove. Nothing needs to be there.
+    async fn not_ours(&self, path: &Path, real: &Path, is_scratch: bool) -> Option<&'static str> {
         let roots = self.own_worktree_roots().await;
-        let is_below = |root: &PathBuf| real != *root && real.starts_with(root);
+        let is_below = |root: &PathBuf| real != root && real.starts_with(root);
         if !is_scratch && !roots.iter().any(is_below) {
             let roots = self.named_worktree_roots().await;
             let is_made_there = |root: &PathBuf| {
@@ -213,33 +230,31 @@ impl Services {
                     && name.is_some_and(is_own_worktree_name)
             };
             if !roots.iter().any(is_made_there) {
-                return off_limits(OUTSIDE);
+                return Some(OUTSIDE);
             }
-            let names = [path, real.as_path()];
-            if self.neighbours.worktree_of_theirs(&names).await.is_some() {
-                return off_limits("in a folder that T3 Code may use too");
+            if self
+                .neighbours
+                .worktree_of_theirs(&[path, real])
+                .await
+                .is_some()
+            {
+                return Some("in a folder that T3 Code may use too");
             }
         }
-        let shared = self
+        let is_shared = self
             .imported
             .as_ref()
-            .is_some_and(|imported| imported.has_folder(path) || imported.has_folder(&real));
-        if shared {
-            return off_limits("also used by the server that this data was imported from");
-        }
-        if is_scratch {
-            WorktreePlace::Scratch(real)
-        } else {
-            WorktreePlace::Ours(real)
-        }
+            .is_some_and(|imported| imported.has_folder(path) || imported.has_folder(real));
+        is_shared.then_some("also used by the server that this data was imported from")
     }
 
-    /// Projects, threads and tasks that have the folder or one inside it.
+    /// Projects, tasks and other than the `expected` threads that have the folder
+    /// or one inside it.
     async fn users_of(
         &self,
         real: &Path,
         named_so: &str,
-        request: &UnneededWorktree,
+        expected: &[ThreadId],
     ) -> Result<(), Stop> {
         let projects = records::projects(&self.store).await.map_err(failed)?;
         for project in projects.values() {
@@ -254,7 +269,7 @@ impl Services {
             }
         }
         let threads = threads_in(&self.store, named_so).await.map_err(failed)?;
-        let is_expected = |id: &String| request.threads.iter().any(|it| it.as_str() == id);
+        let is_expected = |id: &String| expected.iter().any(|it| it.as_str() == id);
         if !threads.iter().all(is_expected) {
             return Err(kept("a thread uses it"));
         }
@@ -296,7 +311,7 @@ impl Services {
         if let Some(reason) = (request.kept_since)().await {
             return Err(Stop::Kept(reason));
         }
-        self.users_of(real, named_so, request).await
+        self.users_of(real, named_so, &request.threads).await
     }
 
     /// The checks before a removal take their time, git's own too, and somebody
@@ -305,17 +320,28 @@ impl Services {
         &self,
         removal: &RemoveWorktree,
         submodules: Option<CountToo>,
+        entry: &'a Value,
         may_go: MayGo<'a>,
     ) -> Result<(), Stop> {
+        let folder = removal.path.as_path();
         let stopped = Mutex::new(None);
-        let slot = &stopped;
-        let last_look = || {
-            let looked = may_go().map(move |found| {
-                let stop = found.err()?;
-                let reason = stop.reason().to_owned();
-                *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop);
-                Some(reason)
-            });
+        let noted = Mutex::new(None);
+        let (slot, note) = (&stopped, &noted);
+        let last_look = |removing: Removing| {
+            let looked = async move {
+                if let Err(stop) = may_go().await {
+                    let reason = stop.reason().to_owned();
+                    *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop);
+                    return Some(reason);
+                }
+                match self.note_removal(folder, &removing, entry).await {
+                    Ok(()) => {
+                        *note.lock().unwrap_or_else(PoisonError::into_inner) = Some(removing);
+                    }
+                    Err(error) => tracing::warn!(%error, "could not note a removal"),
+                }
+                None
+            };
             looked.boxed()
         };
         let unasked = Unasked {
@@ -323,12 +349,26 @@ impl Services {
             last_look: &last_look,
         };
         let removed = self.workflow.git.remove_unasked(removal, unasked).await;
+        let noted = noted.into_inner().unwrap_or_else(PoisonError::into_inner);
+        if let Some(removing) = noted
+            && let Err(error) = self.settle_note(&removing).await
+        {
+            tracing::warn!(%error, "could not settle the note of a removal");
+        }
         let stopped = stopped.into_inner().unwrap_or_else(PoisonError::into_inner);
         match (removed, stopped) {
             (Ok(()), _) => Ok(()),
             (Err(_), Some(stop)) => Err(stop),
             (Err(error), None) => Err(git_failed(error)),
         }
+    }
+
+    /// A worktree of the last second still gets its index refreshed by this
+    /// server. That git is nobody who works in it, and it has the index locked.
+    async fn own_refresh_over(&self, real: &Path, named_so: &str) {
+        let git = &self.workflow.git;
+        git.index_refreshed(Path::new(named_so)).await;
+        git.index_refreshed(real).await;
     }
 
     async fn remove_unneeded(&self, request: &UnneededWorktree) -> Result<WorktreeRemoval, Stop> {
@@ -348,7 +388,9 @@ impl Services {
             WorktreePlace::Task { root, .. } => return self.remove_task(&root, request).await,
             WorktreePlace::Ours(real) => real,
         };
-        self.users_of(&real, &request.path, request).await?;
+        self.users_of(&real, &request.path, &request.threads)
+            .await?;
+        self.own_refresh_over(&real, &request.path).await;
         let head = self.clean_head(&real, request).await?;
         let shipped = match request.only_if {
             Some(rule) => Some(self.shipped_by(&real, request, &head, rule).await?),
@@ -382,7 +424,8 @@ impl Services {
             return Err(kept("commit changed since check"));
         }
         let bytes = lost().await.map_err(at_risk)?;
-        self.users_of(&real, &request.path, request).await?;
+        self.users_of(&real, &request.path, &request.threads)
+            .await?;
         nobody_in(&real).await?;
         if request.dry_run {
             return Ok(WorktreeRemoval::WouldRemove { shipped });
@@ -407,7 +450,8 @@ impl Services {
             };
             looked.boxed()
         };
-        self.remove_unasked(&removal, Some(count), &may_go).await?;
+        self.remove_unasked(&removal, Some(count), &request.entry, &may_go)
+            .await?;
         Ok(WorktreeRemoval::Removed {
             bytes: Some(bytes),
             shipped,
@@ -459,6 +503,13 @@ impl WorktreeCleanup for Shared {
             Ok(Err(Stop::Failed(reason))) => WorktreeRemoval::Failed(reason),
             Err(error) => WorktreeRemoval::Failed(error.to_string()),
         }
+    }
+
+    async fn finish(&self, dry_run: bool) -> Result<Vec<FinishedRemoval>, Cause> {
+        let services = self.clone();
+        // Dropped halfway, it would leave pieces of its own.
+        let finished = tokio::spawn(async move { services.get().finish_removals(dry_run).await });
+        finished.await.map_err(cause)?
     }
 
     async fn unused(&self) -> Result<Vec<UnusedFolder>, Cause> {

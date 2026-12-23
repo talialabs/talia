@@ -2,7 +2,9 @@
 //! takes the turns after a checkpoint out of the agent's conversation, puts the
 //! files back if asked to, and marks what it discarded.
 
+use std::collections::HashSet;
 use std::error::Error;
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -15,9 +17,9 @@ use talia_contracts::{
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::{
     Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, FolderLease, FolderLeases,
-    ImportedWork, PendingEffect, PolicyAboveCeiling, PolicyResolver, ProjectFolders, ReadError,
-    RecordFilter, SessionError, Sessions, SinkError, ThreadRepositories, ThreadShells,
-    ThreadTaskFolder, Write, cause,
+    ImportedWork, MissingWorktree, PendingEffect, PolicyAboveCeiling, PolicyResolver,
+    ProjectFolders, ReadError, RecordFilter, ReplacedFolder, SessionError, Sessions, SinkError,
+    ThreadRepositories, ThreadShells, ThreadTaskFolder, WorktreeRestore, Write, cause,
 };
 use talia_model::*;
 use talia_provider::{
@@ -28,7 +30,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::isolation::Isolation;
 use crate::request::{SHARED_WORKSPACE, can_go_back_to, is_linked};
-use crate::restore::{RestoreError, RestoreFailure};
+use crate::restore::{
+    Changed, KeptSnapshot, RestoreError, RestoreFailure, Unfinished, names, repository_name,
+};
 use crate::rewind::{
     Rewind, Target, is_baseline_between_runs, is_current, is_inline, ordinal_of, plan_fields,
     superseded,
@@ -51,6 +55,8 @@ pub struct RollbackServices {
     pub repositories: Want<dyn ThreadRepositories>,
     /// Without it nobody else changes folders.
     pub leases: Want<dyn FolderLeases>,
+    /// Without it a worktree that is gone stays gone.
+    pub worktrees: Want<dyn WorktreeRestore>,
 }
 
 /// `ProviderAdapterRegistryLookupError`.
@@ -117,40 +123,131 @@ impl RollbackError {
                 None => ROLLBACK_FAILED.to_owned(),
             },
             Self::Restore(RestoreError {
-                source: RestoreFailure::Git(talia_git::Error::Exit(exit)),
-                ..
-            }) if exit.detail == GIT_INDEX_LOCKED_DETAIL => GIT_INDEX_LOCKED_DETAIL.to_owned(),
-            Self::Restore(RestoreError {
-                source: RestoreFailure::NotPutBack { before, source },
-                ..
-            }) => format!(
-                "{} The files are only partly as they were before it. Git keeps them as they were under {before}, here and in each submodule. Get them from there before you roll back again: a rollback that works deletes it.",
-                in_submodule(source).unwrap_or("The rollback failed.".to_owned())
-            ),
-            Self::Restore(RestoreError {
-                source: RestoreFailure::NotSaved(error),
-                ..
-            }) => format!(
-                "The files were not rolled back, because git cannot save them as they are now{}. Nothing in the folder has changed.",
-                reason(error)
-            ),
-            Self::Restore(RestoreError { source, .. }) => match in_submodule(source) {
-                Some(why) => format!("{why} The files are as they were before it."),
-                None => ROLLBACK_FAILED.to_owned(),
-            },
+                source, repository, ..
+            }) => {
+                let repository = repository.as_deref();
+                let why = why(source, repository);
+                match source {
+                    RestoreFailure::NotPutBack { kept, .. } => format!(
+                        "{} The files are only partly as they were before it.{} Git keeps them as they were under {}, there and in each submodule. Get them from there before you roll back again: a rollback that works deletes it.",
+                        why.as_deref().unwrap_or("The rollback failed."),
+                        left_changed(kept),
+                        names(kept)
+                    ),
+                    RestoreFailure::ChangedSince(changed) => changed_since(changed),
+                    RestoreFailure::NotSaved(error) => format!(
+                        "The files were not rolled back, because git cannot save them as they are now{}{}. Nothing in the folder has changed.",
+                        in_repository(repository),
+                        reason(error)
+                    ),
+                    RestoreFailure::Git(error) if is_index_locked(error) => {
+                        index_locked(repository)
+                    }
+                    _ => match why {
+                        Some(why) => format!("{why} The files are as they were before it."),
+                        None => ROLLBACK_FAILED.to_owned(),
+                    },
+                }
+            }
             _ => ROLLBACK_FAILED.to_owned(),
         }
     }
 }
 
-fn in_submodule(failure: &RestoreFailure) -> Option<String> {
-    let RestoreFailure::Submodule { name, source } = failure else {
-        return None;
-    };
-    let reason = reason(source);
-    Some(format!(
-        "The rollback failed in the submodule {name}{reason}."
-    ))
+fn is_index_locked(error: &talia_git::Error) -> bool {
+    matches!(error, talia_git::Error::Exit(exit) if exit.detail == GIT_INDEX_LOCKED_DETAIL)
+}
+
+/// The first few of the names.
+fn some_of(files: &[String]) -> String {
+    let (shown, others) = files.split_at(files.len().min(3));
+    match others.len() {
+        0 => shown.join(", "),
+        others => format!("{} and {others} more", shown.join(", ")),
+    }
+}
+
+fn in_repository(name: Option<&str>) -> String {
+    name.map(|name| format!(" in {name}")).unwrap_or_default()
+}
+
+/// Why a rollback failed, when the person can do something about it.
+fn why(failure: &RestoreFailure, repository: Option<&str>) -> Option<String> {
+    Some(match failure {
+        RestoreFailure::NotPutBack { source, .. } => return why(source, repository),
+        RestoreFailure::Git(error) if is_index_locked(error) => index_locked(repository),
+        RestoreFailure::ChangedDuring(files) => format!(
+            "While the rollback was under way, {}{} changed. It did not go on, so that this is not lost.",
+            some_of(files),
+            in_repository(repository),
+        ),
+        RestoreFailure::NotSaved(error) => format!(
+            "The rollback failed, because git cannot save the files as they are now{}{}.",
+            in_repository(repository),
+            reason(error)
+        ),
+        RestoreFailure::Submodule { name, source } => format!(
+            "The rollback failed in the submodule {name}{}{}.",
+            { repository.map(|name| format!(" of {name}")) }.unwrap_or_default(),
+            reason(source)
+        ),
+        _ => return None,
+    })
+}
+
+fn index_locked(repository: Option<&str>) -> String {
+    let where_it_is = format!("locked{}.", in_repository(repository));
+    GIT_INDEX_LOCKED_DETAIL.replacen("locked.", &where_it_is, 1)
+}
+
+fn changed_since(changed: &[Changed]) -> String {
+    let (unknown, known): (Vec<_>, Vec<_>) = { changed.iter() }.partition(|it| it.files.is_empty());
+    let known = known.into_iter().map(|it| {
+        let repository = in_repository(it.repository.as_deref());
+        format!("{}{repository}", some_of(&it.files))
+    });
+    let unknown = unknown.into_iter().map(|it| match &it.repository {
+        Some(name) => name.clone(),
+        None => "the thread's own folder".to_owned(),
+    });
+    let (known, unknown) = (and(known.collect()), and(unknown.collect()));
+    let mut message = "The rollback was interrupted".to_owned();
+    if !known.is_empty() {
+        message += &format!(", and since then {known} changed");
+    }
+    if !unknown.is_empty() {
+        let also = if known.is_empty() {
+            ""
+        } else {
+            ". It was interrupted"
+        };
+        message += &format!(
+            "{also} before it had looked at {unknown}, so what changed there since is not known"
+        );
+    }
+    let again = "It did not go on, so that this is not lost. Roll back again to discard it too.";
+    format!("{message}. {again}")
+}
+
+fn left_changed(kept: &[KeptSnapshot]) -> String {
+    let changed = kept.iter().filter(|it| !it.changed.is_empty());
+    let changed = changed.map(|it| {
+        let repository = in_repository(it.repository.as_deref());
+        format!("{}{repository}", some_of(&it.changed))
+    });
+    match and(changed.collect()) {
+        changed if changed.is_empty() => changed,
+        changed => format!(" Meanwhile {changed} changed, and that was left."),
+    }
+}
+
+/// `a, b and c`
+fn and(mut names: Vec<String>) -> String {
+    let last = names.pop().unwrap_or_default();
+    match names.is_empty() {
+        true => last,
+        false => format!("{} and {last}", names.join(", ")),
+    }
 }
 
 /// What git said, for the end of a sentence.
@@ -265,33 +362,155 @@ impl RollbackEffect {
         })
     }
 
-    /// Lets the agent forget the turns; gives its thread as it is then.
+    /// The instance can be another agent's by now, which must not get this
+    /// conversation (`checkCompatible`).
+    async fn check_agent(&self, checked: &Checked<'_>) -> Result<(), RollbackError> {
+        let provider_thread = checked.provider_thread;
+        let instance = &checked.rewind.thread.model_selection.instance_id;
+        let adapter = self.rollback.adapter(instance).await;
+        let adapter = adapter.map_err(|error| RollbackError::Other(cause(error)))?;
+        let native = provider_thread.native_thread_ref.as_ref();
+        let expected = native.map_or(&provider_thread.driver, |native| &native.driver);
+        if adapter.driver() == expected {
+            return Ok(());
+        }
+        Err(RollbackError::OtherDriver {
+            instance: instance.clone(),
+            expected: expected.clone(),
+            found: adapter.driver().clone(),
+        })
+    }
+
+    /// Whether putting the files back touches only what is the thread's.
+    async fn check_isolated(
+        &self,
+        checked: &Checked<'_>,
+        task: Option<&ThreadTaskFolder>,
+    ) -> Result<(), RollbackError> {
+        let isolation = Isolation {
+            reads: Arc::clone(self.services.reads.get()),
+            shells: self.rollback.shells.clone(),
+            projects: self.rollback.projects.clone(),
+            imported: self.rollback.imported.clone(),
+        };
+        let holds = isolation.holds(&checked.rewind.thread, checked.scope, task);
+        match holds.await.map_err(RollbackError::Other)? {
+            true => Ok(()),
+            false => Err(RollbackError::SharedWorkspace),
+        }
+    }
+
+    /// Makes the worktree again if it is gone, in which the agent and the files
+    /// have to be. Gives what was in its place. `restored`, when files go back:
+    /// the request, and the thread's task folder.
+    async fn bring_worktree_back(
+        &self,
+        checked: &Checked<'_>,
+        restored: Option<(&CommandId, Option<&ThreadTaskFolder>)>,
+        lease: Option<&Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, RollbackError> {
+        let Some(worktrees) = self.rollback.worktrees.get() else {
+            return Ok(None);
+        };
+        let thread = &checked.rewind.thread;
+        let Some(missing) = worktrees.missing_for_undo(thread, restored.is_some()).await else {
+            return Ok(None);
+        };
+        // Nothing moves for an agent that cannot go back, or in a folder that
+        // others use.
+        self.check_agent(checked).await?;
+        if let Some((request_id, task)) = restored {
+            if matches!(
+                missing,
+                MissingWorktree::Leftover | MissingWorktree::SetAside
+            ) {
+                self.check_isolated(checked, task).await?;
+            }
+            if missing.is_own_made_again() {
+                self.forget_restore(checked, request_id).await?;
+            }
+            self.forget_others(checked, request_id, task).await?;
+        }
+        let made = worktrees.make_again_for_undo(thread, missing, lease.cloned());
+        made.await.map_err(RollbackError::Other)
+    }
+
+    /// An earlier attempt can have put the files back in the worktree that is gone
+    /// now, and its mark is still in the repository. Before the new worktree is
+    /// made: once that is there, nobody can tell that the files are not back.
+    async fn forget_restore(
+        &self,
+        checked: &Checked<'_>,
+        request_id: &CommandId,
+    ) -> Result<(), RollbackError> {
+        let project = &checked.rewind.thread.project_id;
+        let root = match self.rollback.projects.get() {
+            Some(projects) => projects.workspace_root(project).await,
+            None => Ok(None),
+        };
+        let root = root.map_err(RollbackError::Other)?;
+        let root = root.ok_or(RollbackError::NotBuilt("find the project's folder"))?;
+        let checkpoints = self.checkpoints.get();
+        let forgotten =
+            checkpoints.forget_restore(request_id.as_str(), checked.scope, Path::new(&root));
+        let forgotten = forgotten.await;
+        forgotten.map_err(|error| RollbackError::Other(cause(error)))
+    }
+
+    /// [`Self::forget_restore`] for the other repositories of the task: each that is
+    /// gone is made again too.
+    async fn forget_others(
+        &self,
+        checked: &Checked<'_>,
+        request_id: &CommandId,
+        task: Option<&ThreadTaskFolder>,
+    ) -> Result<(), RollbackError> {
+        let Some(task) = task else {
+            return Ok(());
+        };
+        let reads = self.services.reads.get();
+        let fields = [RecordField::CheckpointScopes];
+        let thread_id = &checked.rewind.thread.id;
+        let found = reads.thread_records(thread_id, &fields, RecordFilter::default());
+        for scope in found.await?.checkpoint_scopes {
+            let Some(repository) = &scope.repository_path else {
+                continue;
+            };
+            let git_file = Path::new(scope.cwd.as_str()).join(".git");
+            if !{ task.worktrees.iter() }.any(|it| it == scope.cwd.as_str())
+                // In doubt it is there.
+                || tokio::fs::try_exists(git_file).await.unwrap_or(true)
+            {
+                continue;
+            }
+            let (checkpoints, repository) = (self.checkpoints.get(), repository.as_str());
+            let forgotten =
+                checkpoints.forget_restore(request_id.as_str(), &scope, Path::new(repository));
+            let forgotten = forgotten.await;
+            forgotten.map_err(|error| RollbackError::Other(cause(error)))?;
+        }
+        Ok(())
+    }
+
+    /// Lets the agent forget the turns; gives its thread as it is then. Once the
+    /// agent is there, what only the old worktree in `replaced` has is moved into
+    /// the new one.
     async fn rewind_conversation(
         &self,
-        checked: Checked<'_>,
+        checked: &Checked<'_>,
+        replaced: &mut Option<Box<dyn ReplacedFolder>>,
     ) -> Result<ProviderThread, RollbackError> {
-        let Checked {
+        let &Checked {
             rewind,
             provider_thread,
-            target,
+            ref target,
             ..
         } = checked;
         let native = provider_thread.native_thread_ref.as_ref();
         let native_id = native.and_then(|native| native.native_id.as_ref());
         let thread = &rewind.thread;
         let selection = &thread.model_selection;
-        // The instance can be another agent's by now, which must not get this
-        // conversation.
-        let adapter = self.rollback.adapter(&selection.instance_id).await;
-        let adapter = adapter.map_err(|error| RollbackError::Other(cause(error)))?;
-        let expected = native.map_or(&provider_thread.driver, |native| &native.driver);
-        if adapter.driver() != expected {
-            return Err(RollbackError::OtherDriver {
-                instance: selection.instance_id.clone(),
-                expected: expected.clone(),
-                found: adapter.driver().clone(),
-            });
-        }
+        self.check_agent(checked).await?;
         let policy = self.rollback.policy.get();
         let policy = policy.ok_or(RollbackError::NotBuilt("find a thread's modes and folder"))?;
         let policy = policy.resolve(thread, selection, true).await;
@@ -313,6 +532,9 @@ impl RollbackEffect {
                 .is_some_and(|metadata| metadata.item_identity_version.flatten().is_some()),
         });
         let session = session.await.map_err(Box::new)?;
+        if let Some(replaced) = replaced {
+            replaced.merge().await;
+        }
         // Turns taken back earlier stay in the history of the thread, but the
         // agent does not know them any more.
         let is_there = |turn: &&ProviderTurn| {
@@ -327,7 +549,7 @@ impl RollbackEffect {
         }
         let rolled_back = session.rollback_thread(RollbackThread {
             provider_thread: provider_thread.clone(),
-            target,
+            target: target.clone(),
             turns,
         });
         Ok(rolled_back.await.map_err(Box::new)?.provider_thread)
@@ -339,12 +561,26 @@ impl RollbackEffect {
         thread_id: &ThreadId,
         restores: bool,
     ) -> Result<Option<FolderLease>, ReadError> {
-        let thread = self.services.reads.get().find_thread(thread_id).await?;
-        let worktree = thread.and_then(|thread| thread.worktree_path);
-        Ok(match (self.rollback.leases.get(), worktree) {
-            (Some(leases), Some(worktree)) => Some(leases.undo(worktree.as_str(), restores).await),
-            _ => None,
-        })
+        let Some(leases) = self.rollback.leases.get() else {
+            return Ok(None);
+        };
+        let worktree = async || {
+            let thread = self.services.reads.get().find_thread(thread_id).await?;
+            Ok::<_, ReadError>(thread.and_then(|thread| thread.worktree_path))
+        };
+        let mut found = worktree().await?;
+        loop {
+            let Some(path) = &found else {
+                return Ok(None);
+            };
+            let lease = leases.undo(path.as_str(), restores).await;
+            // The thread can have gone to another one during the wait.
+            let now = worktree().await?;
+            if now == found {
+                return Ok(Some(lease));
+            }
+            found = now;
+        }
     }
 
     async fn run(
@@ -360,7 +596,7 @@ impl RollbackEffect {
         // and the last file.
         let reserving = self.reserve(thread_id, restores);
         let reserved = cancelled.run_until_cancelled(reserving).await;
-        let reserved = Arc::new(reserved.ok_or(RollbackError::Cancelled)??);
+        let lease = reserved.ok_or(RollbackError::Cancelled)??.map(Arc::new);
         let rewind = Rewind::read(reads.as_ref(), thread_id, target).await?;
         if rewind.thread.deleted_at.is_some() {
             return Ok(());
@@ -384,37 +620,32 @@ impl RollbackEffect {
         let task = task.map_err(RollbackError::Other)?;
         let checked = self.check(&rewind, restores, task.as_ref()).await?;
         let (scope, checkpoint) = (checked.scope, checked.checkpoint);
-        let checkpoints = self.checkpoints.get();
-        let folders = if restores {
-            // Another thread can have come to the folder since the request.
-            let isolation = Isolation {
-                reads: Arc::clone(reads),
-                shells: self.rollback.shells.clone(),
-                projects: self.rollback.projects.clone(),
-                imported: self.rollback.imported.clone(),
-            };
-            let holds = isolation.holds(&rewind.thread, scope, task.as_ref()).await;
-            if !holds.map_err(RollbackError::Other)? {
-                return Err(RollbackError::SharedWorkspace);
-            }
-            let ordinal = ordinal_of(checkpoint);
-            let own = (scope, checkpoint);
-            let folders = Folders::choose(
-                checkpoints,
-                reads.as_ref(),
-                &rewind.thread,
-                own,
-                ordinal,
-                task.as_ref(),
-            );
-            Some(folders.await?)
-        } else {
-            None
-        };
         let before = checked.provider_thread;
-        let conversation = self.rewind_conversation(checked);
+        let mut replaced = None;
+        let checkpoints = self.checkpoints.get();
+        let conversation = async {
+            let restored = restores.then_some((request_id, task.as_ref()));
+            replaced = { self.bring_worktree_back(&checked, restored, lease.as_ref()) }.await?;
+            let mut folders = None;
+            if restores {
+                // Another thread can have come to the folder since the request.
+                self.check_isolated(&checked, task.as_ref()).await?;
+                // Not before: which repositories there are is read from the folder.
+                let chosen = Folders::choose(
+                    checkpoints,
+                    reads.as_ref(),
+                    &rewind.thread,
+                    (scope, checkpoint),
+                    ordinal_of(checkpoint),
+                    task.as_ref(),
+                );
+                folders = Some(chosen.await?);
+            }
+            let after = self.rewind_conversation(&checked, &mut replaced).await?;
+            Ok::<_, RollbackError>((after, folders))
+        };
         let conversation = cancelled.run_until_cancelled(conversation).await;
-        let after = conversation.ok_or(RollbackError::Cancelled)??;
+        let (after, folders) = conversation.ok_or(RollbackError::Cancelled)??;
         let mut unrestored = None;
         if let Some(folders) = &folders {
             // Cancelled, it still puts back what it changed.
@@ -422,14 +653,17 @@ impl RollbackEffect {
             let (folders, request_id) = (folders.clone(), request_id.clone());
             // The engine drops an effect that is slow to end after its thread was
             // deleted. The folder must not stay half put back then, nor be free.
-            let reserved = Arc::clone(&reserved);
+            let lease = lease.clone();
             let restoring = self.checkpoints.restores.spawn(async move {
                 let restored = folders.restore(&checkpoints, &request_id).await;
-                drop(reserved);
+                drop(lease);
                 restored
             });
             let restored = restoring.await;
             unrestored = restored.map_err(|error| RollbackError::Other(cause(error)))??;
+            if let Some(replaced) = replaced {
+                replaced.discard().await;
+            }
         }
         let conversation = (before, after);
         let commit = self.commit(
@@ -451,14 +685,24 @@ impl RollbackEffect {
     /// Whether an earlier attempt did everything but [`Self::clean_up`]: then the
     /// files are not put back again, nor the agent asked again.
     async fn is_recorded(&self, request_id: &CommandId, rewind: &Rewind) -> bool {
-        let Some(scope) = &rewind.scope else {
+        if rewind.checkpoint.is_none() || !rewind.runs.is_empty() || !rewind.stale.is_empty() {
             return false;
-        };
-        let checkpoints = self.checkpoints.get();
-        rewind.checkpoint.is_some() && rewind.runs.is_empty() && rewind.stale.is_empty() && {
-            checkpoints.unfinished(request_id.as_str(), scope).await
         }
-        .is_ok_and(|(is_done, _)| is_done)
+        // The thread's own folder can be one without a repository.
+        let reads = self.services.reads.get();
+        let fields = [RecordField::CheckpointScopes];
+        let found = reads.thread_records(&rewind.thread.id, &fields, RecordFilter::default());
+        let scopes = found.await.map(|it| it.checkpoint_scopes);
+        let scopes = scopes.unwrap_or_default();
+        let others = scopes.iter().filter(|it| it.repository_path.is_some());
+        let checkpoints = self.checkpoints.get();
+        for scope in rewind.scope.iter().chain(others) {
+            let unfinished = checkpoints.unfinished(request_id.as_str(), scope).await;
+            if unfinished.is_ok_and(|it| it.is_done) {
+                return true;
+            }
+        }
+        false
     }
 
     /// Drops the snapshots of what is gone.
@@ -539,17 +783,40 @@ impl RollbackEffect {
         let fields = [RecordField::CheckpointScopes];
         let found = reads.thread_records(&effect.thread_id, &fields, RecordFilter::default());
         let scopes = found.await.ok()?.checkpoint_scopes;
-        let scope = scopes.iter().find(|it| it.id == *scope)?;
+        let own = { scopes.iter() }.filter(|it| it.id == *scope || it.repository_path.is_some());
         let checkpoints = self.checkpoints.get();
-        let unfinished = checkpoints.unfinished(effect.command_id.as_str(), scope);
-        match unfinished.await.ok()? {
-            (true, _) => Some("The files are already back as they were then.".to_owned()),
-            (false, refs) if refs.is_empty() => None,
-            (false, refs) => Some(format!(
-                "An earlier attempt was interrupted, so the files can be only partly put back. Git keeps them as they were before it under {}, here and in each submodule.",
-                refs.join(" and ")
-            )),
+        let mut found = Vec::new();
+        for scope in own {
+            let unfinished = checkpoints.unfinished(effect.command_id.as_str(), scope);
+            // A repository can be gone.
+            if let Ok(unfinished) = unfinished.await {
+                found.push((scope, unfinished));
+            }
         }
+        let is_done = found.iter().any(|(_, it)| it.is_done);
+        let anew = found.iter().any(|(_, it)| it.is_made_anew);
+        // One that was done need not have come to drop its snapshots.
+        let done: HashSet<_> = found.iter().flat_map(|(_, it)| &it.done).collect();
+        let is_over =
+            |it: &Unfinished| !it.begun.is_empty() && it.begun.iter().all(|it| done.contains(it));
+        let mut kept = Vec::new();
+        for (scope, unfinished) in found.iter().filter(|(_, it)| !is_over(it)) {
+            let snapshots = unfinished.snapshots.iter();
+            kept.extend(snapshots.map(|before| KeptSnapshot {
+                before: before.clone(),
+                repository: repository_name(scope),
+                changed: Vec::new(),
+            }));
+        }
+        if is_done && !anew {
+            return Some("The files are already back as they were then.".to_owned());
+        }
+        (!kept.is_empty()).then(|| {
+            format!(
+                "An earlier attempt was interrupted, so the files can be only partly put back. Git keeps them as they were before it under {}, there and in each submodule.",
+                names(&kept)
+            )
+        })
     }
 
     /// Tells the client that the last attempt failed.
@@ -598,6 +865,20 @@ fn is_half_done(error: &RollbackError) -> bool {
             source: RestoreFailure::NotPutBack { .. },
             ..
         })
+    )
+}
+
+/// Another try would take what somebody changed for the state before the rollback,
+/// and discard it.
+fn is_final(error: &RollbackError) -> bool {
+    let RollbackError::Restore(RestoreError { source, .. }) = error else {
+        return false;
+    };
+    matches!(
+        source,
+        RestoreFailure::NotPutBack { .. }
+            | RestoreFailure::ChangedSince(_)
+            | RestoreFailure::ChangedDuring(_)
     )
 }
 
@@ -725,12 +1006,11 @@ impl EffectHandler for RollbackEffect {
         let Err(error) = done.await else {
             return Ok(());
         };
-        // Another try would take the folder as it is now for the person's work.
-        let is_half_done = is_half_done(&error);
-        if is_half_done || (!will_retry && !cancelled.is_cancelled()) {
+        let is_final = is_final(&error);
+        if is_final || (!will_retry && !cancelled.is_cancelled()) {
             let restored = restores.then_some(scope_id);
             self.give_up(effect, &error, restored).await;
         }
-        Err(failed(!is_half_done, Arc::new(error)))
+        Err(failed(!is_final, Arc::new(error)))
     }
 }

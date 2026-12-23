@@ -384,6 +384,31 @@ async fn a_client_that_is_no_link_is_not_renewed_but_is_limited() {
 }
 
 #[tokio::test]
+async fn a_client_outside_gets_links_it_can_open_and_a_link_those_of_an_agent() {
+    let stage = linked_stage().await;
+    let link_of = async |who: (&str, &str)| {
+        let at = ("host", "talia.example.org");
+        let headers = [who, at, ("x-forwarded-proto", "https")];
+        let answer = stage.call(&headers, "t3_thread_list", json!({})).await;
+        let listed = &answer["result"]["structuredContent"]["threads"][0];
+        let id = listed["threadId"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{answer}"));
+        (id.to_owned(), listed["link"].as_str().unwrap().to_owned())
+    };
+    let (id, link) = link_of(CLIENT).await;
+    let web = "https://talia.example.org/threads/";
+    let path = link.strip_prefix(web).unwrap_or_else(|| panic!("{link}"));
+    assert!(path.ends_with(&format!("/{id}")), "{link}");
+    let (id, link) = link_of(FULL).await;
+    assert!(
+        link.starts_with('[') && link.contains("](t3-thread://v2/"),
+        "{link}"
+    );
+    assert!(link.ends_with(&format!("/{id})")), "{link}");
+}
+
+#[tokio::test]
 async fn a_mode_limit_narrows_the_link_and_is_never_ignored() {
     let stage = linked_stage().await;
     let thread = json!({ "threadId": "t-users-broad", "action": "unpin" });

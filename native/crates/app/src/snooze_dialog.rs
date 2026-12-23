@@ -1,0 +1,169 @@
+//! The dialog of "Custom…" in a thread's snooze times (`CustomSnoozeDialog`). Its link to the
+//! settings of the listed times is left out: there is no such page here.
+
+use rune::{Color, El, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, SegmentedControl, TextInput};
+use talia_native_client::threads::snooze;
+
+use crate::app::threads::snooze_form::{Field, Form};
+use crate::app::{App, Main, Screen};
+use crate::composer;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+
+fn submit(app: &mut App, tx: &mut Tx) {
+    let now = app.time();
+    if let Some(main) = app.main_mut()
+        && main.submit_snooze_form(now)
+    {
+        composer::focus(tx);
+    }
+}
+
+fn input(look: &Look, form: &Form, field: Field) -> El {
+    let (key, words, placeholder) = match field {
+        Field::Days => ("snooze-days", "Days", "0"),
+        Field::Hours => ("snooze-hours", "Hours", "0"),
+        Field::Minutes => ("snooze-minutes", "Minutes", "0"),
+        Field::Date => ("snooze-date", "Date", "YYYY-MM-DD"),
+        Field::Time => ("snooze-time", "Time", "HH:MM"),
+    };
+    let input = TextInput::new(form.field(field))
+        .label(words)
+        .placeholder(placeholder)
+        .width(None)
+        .on_change(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.snooze_form_typed();
+            }
+        })
+        .on_submit(submit)
+        .on_edit(move |app: &mut App| match &mut app.screen {
+            Screen::Main(main) => match main.snooze_field(field) {
+                Some(text) => text,
+                None => &mut app.nowhere,
+            },
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .build(&look.kit)
+        .key(key);
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(4.0)
+        .child(text(words).font(TINY).color(look.muted))
+        .child(input)
+}
+
+pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let Some(form) = main.snooze_form() else {
+        return;
+    };
+    let look = &app.look(dark);
+    let mode = SegmentedControl::new(
+        &["Snooze for", "Date and time"],
+        Some(usize::from(form.on_date)),
+    )
+    .label("Schedule type")
+    .on_pick(|app: &mut App, picked, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.show_snooze_by_date(picked == 1);
+        }
+    })
+    .build(&look.kit)
+    .key("snooze-mode");
+    let fields = row().gap(8.0);
+    let fields = if form.on_date {
+        fields
+            .child(input(look, form, Field::Date))
+            .child(input(look, form, Field::Time))
+    } else {
+        fields
+            .child(input(look, form, Field::Days))
+            .child(input(look, form, Field::Hours))
+            .child(input(look, form, Field::Minutes))
+    };
+    let returns = (!form.on_date).then(|| {
+        let said = form.length().map_or_else(
+            || "Set a duration longer than zero.".to_owned(),
+            |length| snooze::returns(app.now.saturating_add(length), app.now),
+        );
+        text(said).font(SMALL).color(look.text).wrap()
+    });
+    let cancel = Button::new("Cancel")
+        .variant(ButtonVariant::Neutral)
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.close_snooze_form();
+                composer::focus(tx);
+            }
+        })
+        .build(&look.kit)
+        .key("snooze-cancel")
+        .press_on_return();
+    let confirm = Button::new("Snooze")
+        .variant(ButtonVariant::Contrast)
+        .on_press(submit)
+        .build(&look.kit)
+        .key("snooze-confirm")
+        .press_on_return();
+    let card = col()
+        .key("snooze-dialog")
+        .role("dialog")
+        .label("Custom snooze")
+        .w(420.0)
+        .max_w_full()
+        .padding(20.0)
+        .gap(12.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal(true, |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_snooze_form();
+            }
+        })
+        .child(
+            col()
+                .gap(4.0)
+                .child(text("Custom snooze").font(TITLE).color(look.text))
+                .child(
+                    text("Choose when snoozed threads return to your inbox.")
+                        .font(SMALL)
+                        .color(look.muted)
+                        .wrap(),
+                ),
+        )
+        .child(mode.autofocus())
+        .child(fields)
+        .children(returns)
+        .children(form.error.map(|error| {
+            row()
+                .key("snooze-error")
+                .role("alert")
+                .child(text(error).font(SMALL_MEDIUM).color(look.failed).wrap())
+        }))
+        // By key: the time of return and an error come and go above it.
+        .child(
+            row()
+                .key("snooze-actions")
+                .gap(8.0)
+                .child(el().grow(1.0))
+                .child(cancel)
+                .child(confirm),
+        );
+    layer.push(
+        col()
+            // Without a name it is drawn anew when something comes or goes before it.
+            .key("snooze-question")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .px(24.0)
+            .fill(Color::BLACK.alpha(0.35))
+            .hit()
+            .child(card),
+    );
+}
