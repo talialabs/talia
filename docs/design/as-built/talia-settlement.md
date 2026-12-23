@@ -40,6 +40,11 @@ expires (`IdleCompactionService.ts`).
   all when something else happened meanwhile (`talia-cmd-message` looks once more). The timers are in memory:
   a restart forgets them, as upstream does.
 
+- A thread of the old format settles before its transcript is converted, as upstream has it: `thread.auto-settle`
+  converts none (`talia-engine`), and `talia-import` waits for the first sweep (`FirstSweep`, `service.rs`). See
+  `talia-import.md`, "Old threads". `talia-server`, `tests/it/legacy.rs`, against what `tests/upstream/old_settle.mjs`
+  recorded from upstream's server.
+
 - A thread does not settle in the two minutes after its continuation after a restart failed to start: the
   retry may not be stored yet (`command.rs`, `starts_again`).
 
@@ -79,5 +84,8 @@ expires (`IdleCompactionService.ts`).
 - `talia-cmd-message`: `message.dispatch` with `usageLimitContinuationOfRunId` (`limit.rs`).
 - `talia-kernel`: `ImportedWork::imported_at`; `talia-import` implements it.
 - `talia-kernel`: `ThreadTasks::next_run_in`; `talia-schedules` implements it.
+- `talia-kernel`: `FirstSweep`; `talia-import` waits for it. `talia-engine`: no transcript for `thread.auto-settle`.
+- `talia-kernel`, `talia-reads`: `Reads::records_as_stored`, which `Decide::records` uses: `thread.settle` asks for
+  turn items, and that read converted the transcript.
 - `talia-rules`: `resolve_idle_compaction`.
 - `talia-server`: the feature, five tests, and `hit the limit` in the scripted `claude`.
