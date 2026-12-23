@@ -486,6 +486,10 @@ impl Preparation {
             {
                 _lease = Some(host.hold_checkout(&root).await);
                 host.assert_checkout_idle(WORKFLOW, &cwd).await?;
+                // Not "commit or stash them first": neither is to be done there.
+                if let Some(why) = host.unfinished(&cwd).await {
+                    return Err(self.refused(self.cwd(), &why, None).error);
+                }
             }
             let done = self.prepare(&root).await;
             if let Some(host) = &self.host {

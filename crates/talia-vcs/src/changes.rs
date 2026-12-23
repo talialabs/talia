@@ -58,6 +58,8 @@ impl Services {
         const OPERATION: &str = "GitWorkflowService.pullCurrentBranch";
         let pulled = {
             let _lease = self.checkout_lease(OPERATION, &input.cwd).await?;
+            self.refuse_unfinished(OPERATION, "git pull", &input.cwd)
+                .await?;
             let pulled = self
                 .workflow
                 .git
@@ -73,7 +75,10 @@ impl Services {
         let switches = input.switch_ref.flatten() == Some(true);
         let created = {
             let _lease = if switches {
-                Some(self.idle_checkout(OPERATION, &input.cwd).await?)
+                let lease = self.idle_checkout(OPERATION, &input.cwd).await?;
+                self.refuse_unfinished(OPERATION, "git switch", &input.cwd)
+                    .await?;
+                Some(lease)
             } else {
                 self.workflow.repository(OPERATION, &input.cwd).await?;
                 None
@@ -90,9 +95,10 @@ impl Services {
     }
 
     pub(crate) async fn switch_ref(&self, input: VcsSwitchRefInput) -> Result<Value, RpcError> {
+        const OPERATION: &str = "GitWorkflowService.switchRef";
         let switched = {
-            let _lease = self
-                .idle_checkout("GitWorkflowService.switchRef", &input.cwd)
+            let _lease = self.idle_checkout(OPERATION, &input.cwd).await?;
+            self.refuse_unfinished(OPERATION, "git switch", &input.cwd)
                 .await?;
             let switched = self.workflow.git.switch_ref(&input).await;
             switched.map_err(VcsError::from)?
