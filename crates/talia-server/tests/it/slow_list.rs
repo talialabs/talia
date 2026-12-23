@@ -40,7 +40,11 @@ fn by_id(rows: &Value) -> BTreeMap<String, Value> {
 
 impl Seen {
     fn apply(&mut self, item: &Value) {
-        let kind = item["kind"].as_str().expect("a kind");
+        // One that only says which repositories were looked up has no threads to take.
+        let kind = match item.get("resolvedRepositoryIdentityRoots") {
+            Some(_) => "identities",
+            None => item["kind"].as_str().expect("a kind"),
+        };
         *self.kinds.entry(kind.to_owned()).or_default() += 1;
         if let Some(sequence) = item["sequence"].as_i64() {
             assert!(sequence >= self.sequence, "{item} after {}", self.sequence);
@@ -48,7 +52,6 @@ impl Seen {
         }
         let id = |of: &str| item[of].as_str().expect("an id").to_owned();
         match kind {
-            "snapshot" if item.get("resolvedRepositoryIdentityRoots").is_some() => {}
             "snapshot" => {
                 let snapshot = &item["snapshot"];
                 self.sequence = snapshot["snapshotSequence"].as_i64().expect("a sequence");
@@ -69,7 +72,7 @@ impl Seen {
                 self.list.projects.insert(id, project);
             }
             "project.removed" => drop(self.list.projects.remove(&id("projectId"))),
-            "synchronized" => {}
+            "synchronized" | "identities" => {}
             other => panic!("{other}: {item}"),
         }
     }
@@ -205,9 +208,10 @@ async fn a_client_that_was_slow_or_away_gets_the_newest_of_each_thread() {
     write(&mut writer, "first").await;
     let expected = fresh(&server).await;
     seen.read_to(&mut slow, &id, expected.sequence).await;
+    assert_eq!(expected.list.threads.len(), 2 * THREADS - 1);
     assert_eq!(seen.list, expected.list);
     // One chunk was on its way, the rest waited: far fewer rows than changes.
-    assert_eq!(seen.count("snapshot"), 1);
+    assert_eq!(seen.count("snapshot"), 1, "{:?}", seen.kinds);
     assert!(seen.count("thread.updated") < 100, "{:?}", seen.kinds);
 
     // One that was away since the first list, as a laptop that slept.

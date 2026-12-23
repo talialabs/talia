@@ -526,3 +526,46 @@ impl Streaming for SubscribeShell {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_oldest_changes_go_first() {
+        let mut pending = Pending::default();
+        let change = |sequence| ThreadChange {
+            sequence,
+            acknowledges: false,
+        };
+        // Every second one is a project's.
+        for sequence in 1..=1_200 {
+            let id = sequence.to_string();
+            if sequence % 2 == 0 {
+                let project = ProjectChange {
+                    sequence,
+                    project_id: id.clone(),
+                    project: None,
+                };
+                pending.batch.projects.insert(id, project);
+            } else {
+                pending.batch.threads.insert(id, change(sequence));
+            }
+        }
+        // Changed again: it is among the newest now.
+        pending.batch.threads.insert("1".to_owned(), change(1_201));
+        let mut taken = Vec::new();
+        for expected in [512, 512, 176] {
+            let batch = pending.take();
+            let threads = batch.threads.values().map(|it| it.sequence);
+            let mut chunk: Vec<i64> = threads
+                .chain(batch.projects.values().map(|it| it.sequence))
+                .collect();
+            chunk.sort_unstable();
+            assert_eq!(chunk.len(), expected);
+            taken.extend(chunk);
+        }
+        assert_eq!(taken, (2..=1_201).collect::<Vec<i64>>());
+        assert!(pending.batch.is_empty());
+    }
+}
