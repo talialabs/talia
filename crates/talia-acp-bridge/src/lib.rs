@@ -35,9 +35,7 @@ fn set(name: &str) -> Option<String> {
 
 /// Runs `command` with the process's own environment and standard streams.
 pub fn run(command: &OsStr, args: impl Iterator<Item = OsString>) -> ExitCode {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build();
+    let runtime = talia_prims::stack::runtime(tokio::runtime::Builder::new_current_thread());
     let runtime = match runtime {
         Ok(runtime) => runtime,
         Err(error) => {

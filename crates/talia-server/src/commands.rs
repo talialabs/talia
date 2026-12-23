@@ -13,9 +13,7 @@ use crate::{access, offline};
 
 /// Runs the command the words say.
 pub fn run(words: &[String]) -> ExitCode {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build();
+    let runtime = talia_prims::stack::runtime(tokio::runtime::Builder::new_current_thread());
     let (runtime, cwd) = match (runtime, std::env::current_dir()) {
         (Ok(runtime), Ok(cwd)) => (runtime, cwd),
         (Err(error), _) | (_, Err(error)) => {

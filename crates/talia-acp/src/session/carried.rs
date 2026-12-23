@@ -36,7 +36,7 @@ impl State {
         }
     }
 
-    fn close_carried(&mut self, emit: &mut Emit<'_>, status: SubagentStatus) {
+    pub(super) fn close_carried(&mut self, emit: &mut Emit<'_>, status: SubagentStatus) {
         for mut subagent in std::mem::take(&mut self.carried) {
             subagent.over(emit, status, None);
         }

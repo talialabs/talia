@@ -46,7 +46,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2]
+        # `main` gets what the complete runs tested before; part 0 checks it once more and saves the cache.
+        part: ${{ fromJSON(github.event_name == 'push' && '[0]' || '[0, 1, 2]') }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -110,8 +111,13 @@ jobs:
           cargo test --locked -p talia-native --test it -- --list --format terse "${names[@]}" | sed -n 's/: test$//p' > "$RUNNER_TEMP/mine"
           cat "$RUNNER_TEMP/mine"
           test -s "$RUNNER_TEMP/mine"
-          if grep -q real "$RUNNER_TEMP/mine"; then (cd .. && cargo build -p talia-server --bins --locked); fi
-          cargo test --locked --no-fail-fast -p talia-native --test it -- "${names[@]}"
+          tests() { cargo test --locked --no-fail-fast -p talia-native --test it -- "${names[@]}" 2>&1 | tee "$RUNNER_TEMP/out"; return "${PIPESTATUS[0]}"; }
+          server() { (cd .. && cargo build -p talia-server --bins --locked); }
+          if grep -q real "$RUNNER_TEMP/mine"; then server; fi
+          tests && exit 0
+          # Not every test that needs a server says so in its name.
+          grep -q "is missing: run native/scripts/server-programs" "$RUNNER_TEMP/out" || exit 1
+          server && tests
         working-directory: native
 
   # One name for the three, which tools wait for.
