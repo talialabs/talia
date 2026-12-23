@@ -546,47 +546,49 @@ impl Main {
         let key = shown.key.clone();
         self.call(Call::read(code::DIFF, payload), move |main, answer| {
             let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
-            let Some(code) = main.pull_code.code.get_mut(&key) else {
-                return;
-            };
-            if code.number != number {
-                return;
-            }
-            code.asking = None;
-            code.lost = lost.map(|on| (on, cursor.clone()));
-            let read = answer
-                .map_err(|refusal| refusal_words(&refusal))
-                .and_then(|answer| {
-                    serde_json::from_value::<code::Page>(answer)
-                        .map_err(|_| "The server's answer could not be read.".to_owned())
-                });
-            match read {
-                Ok(page) => {
-                    // A new head with the same patch still changes where comments stand.
-                    let mut moved = false;
-                    if cursor.is_none() {
-                        let head = code.stamp.as_ref().and_then(|stamp| stamp.0.clone());
-                        moved = code.read_head != head;
-                        code.read_head = head;
-                    }
-                    let at = code.slices.iter().position(|(held, _)| *held == cursor);
-                    match at {
-                        // A page that has changed takes the later ones with it: their cursors
-                        // are of the diff it was part of.
-                        Some(at) if code.slices[at].1 != page => {
-                            code.slices.truncate(at);
-                            code.slices.push((cursor, page));
-                        }
-                        Some(_) if !moved => return,
-                        // The later pages were of the old head.
-                        Some(at) => code.slices.truncate(at + 1),
-                        None => code.slices.push((cursor, page)),
-                    }
-                    code.version += 1;
+            main.keeping_spoken(|main| {
+                let Some(code) = main.pull_code.code.get_mut(&key) else {
+                    return;
+                };
+                if code.number != number {
+                    return;
                 }
-                Err(reason) => code.error = Some(reason),
-            }
-            main.follow_pull_code();
+                code.asking = None;
+                code.lost = lost.map(|on| (on, cursor.clone()));
+                let read = answer
+                    .map_err(|refusal| refusal_words(&refusal))
+                    .and_then(|answer| {
+                        serde_json::from_value::<code::Page>(answer)
+                            .map_err(|_| "The server's answer could not be read.".to_owned())
+                    });
+                match read {
+                    Ok(page) => {
+                        // A new head with the same patch still changes where comments stand.
+                        let mut moved = false;
+                        if cursor.is_none() {
+                            let head = code.stamp.as_ref().and_then(|stamp| stamp.0.clone());
+                            moved = code.read_head != head;
+                            code.read_head = head;
+                        }
+                        let at = code.slices.iter().position(|(held, _)| *held == cursor);
+                        match at {
+                            // A page that has changed takes the later ones with it: their cursors
+                            // are of the diff it was part of.
+                            Some(at) if code.slices[at].1 != page => {
+                                code.slices.truncate(at);
+                                code.slices.push((cursor, page));
+                            }
+                            Some(_) if !moved => return,
+                            // The later pages were of the old head.
+                            Some(at) => code.slices.truncate(at + 1),
+                            None => code.slices.push((cursor, page)),
+                        }
+                        code.version += 1;
+                    }
+                    Err(reason) => code.error = Some(reason),
+                }
+                main.follow_pull_code();
+            });
         });
     }
 
@@ -717,25 +719,27 @@ impl Main {
         let payload = code::diff_payload(&shown.payload, None, code.commit.as_deref(), Some(path));
         let (key, path) = (shown.key.clone(), path.to_owned());
         self.call(Call::read(code::DIFF, payload), move |main, answer| {
-            let Some(code) = main.pull_code.code.get_mut(&key) else {
-                return;
-            };
-            if code.number != number {
-                return;
-            }
-            let read = answer
-                .ok()
-                .and_then(|answer| serde_json::from_value::<code::Page>(answer).ok());
-            let read = match read {
-                None => Withheld::Failed,
-                Some(page) => match rune_kit::diff::parse(&page.patch).into_iter().next() {
-                    Some(file) if !file.hunks.is_empty() => Withheld::Read(Box::new(file)),
-                    _ => Withheld::Empty,
-                },
-            };
-            code.withheld.insert(path, read);
-            code.version += 1;
-            main.follow_pull_code();
+            main.keeping_spoken(|main| {
+                let Some(code) = main.pull_code.code.get_mut(&key) else {
+                    return;
+                };
+                if code.number != number {
+                    return;
+                }
+                let read = answer
+                    .ok()
+                    .and_then(|answer| serde_json::from_value::<code::Page>(answer).ok());
+                let read = match read {
+                    None => Withheld::Failed,
+                    Some(page) => match rune_kit::diff::parse(&page.patch).into_iter().next() {
+                        Some(file) if !file.hunks.is_empty() => Withheld::Read(Box::new(file)),
+                        _ => Withheld::Empty,
+                    },
+                };
+                code.withheld.insert(path, read);
+                code.version += 1;
+                main.follow_pull_code();
+            });
         });
         self.follow_pull_code();
     }

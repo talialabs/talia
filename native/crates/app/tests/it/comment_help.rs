@@ -597,3 +597,36 @@ fn the_list_is_drawn_only_while_its_field_is() {
     assert!(runtime.find("pull-reply").is_none());
     assert!(!open(&runtime, "oskar"), "the reply is closed");
 }
+
+#[test]
+fn words_spoken_while_the_detail_takes_the_composer_are_said() {
+    let mut runtime = speaking("pull-help");
+    reach(&mut runtime, "dictate:pull-draft");
+    let mut shut = comment_help_scenes::detail();
+    shut["viewerPermissions"]["comment"] = false.into();
+    shut["viewerPermissions"]["verdicts"] = serde_json::json!([]);
+    runtime.state.main_mut().expect("main").refresh_pull();
+    for (method, value) in [
+        ("pullRequests.invalidate", Value::Null),
+        ("pullRequests.detail", shut),
+    ] {
+        let main = runtime.state.main_mut().expect("main");
+        talia_native::issues_scenes::answer(main, method, Ok(value));
+        settle(&mut runtime);
+    }
+    assert!(runtime.find("pull-draft").is_none());
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(!cancelled(&runtime));
+    told(
+        &mut runtime,
+        Heard::Transcript("The lamp is out.".to_owned()),
+    );
+    let said = main_of(&runtime).notices_said();
+    assert!(said.iter().any(|(_, title, words)| {
+        title == "The field you were dictating into is gone. Your words:"
+            && words.as_deref() == Some("The lamp is out.")
+    }));
+}

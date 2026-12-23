@@ -18,7 +18,7 @@ use serde_json::Value;
 use talia_native_client::attached::{Decoder, File, Source};
 use talia_native_client::browser_files::Job;
 use talia_native_client::pull_sharing::route;
-use talia_native_client::{Action, Call, Follow, News, Refusal, STALLED, usage};
+use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal, STALLED, usage};
 
 use super::pane::Asker;
 use super::{Main, PaneId, Server};
@@ -27,6 +27,8 @@ type Then = Box<dyn FnOnce(&mut Main, Result<Value, Refusal>)>;
 type Hear = Box<dyn FnMut(&mut Main, News)>;
 type Got = Box<dyn FnOnce(&mut Main, Result<File, Refusal>)>;
 type Known = Box<dyn FnOnce(&mut Main, Option<Value>)>;
+/// What runs over the next connection, in the pane it was put off in.
+type Later = (PaneId, fn(&mut Main));
 
 #[derive(Default)]
 pub(super) struct Waiting {
@@ -37,6 +39,8 @@ pub(super) struct Waiting {
     files: HashMap<u64, (Asker, Got)>,
     /// Who waits for the one question about the session that is under way.
     session: Vec<(Asker, Known)>,
+    /// What is done over the next connection, for what is not asked again over this one.
+    reconnect: Vec<Later>,
     ids: u64,
 }
 
@@ -197,6 +201,30 @@ impl Main {
         self.waiting.streams.insert(number, heard);
         self.act(Action::Follow { number, follow });
         number
+    }
+
+    /// What was asked for has ended with `why`. `again` lets it be asked for: at once when the
+    /// server was not reached, over the next connection when it turned it down.
+    pub(super) fn ended_with(&mut self, why: Option<&Refusal>, again: fn(&mut Self)) {
+        if why.is_some_and(|why| why.tag == NOT_REACHED) {
+            again(self);
+        } else {
+            self.after_reconnect(again);
+        }
+    }
+
+    /// Something was turned down and is not asked for again over this connection: `then` runs when
+    /// there is a new one, and lets it be asked.
+    pub(super) fn after_reconnect(&mut self, then: fn(&mut Self)) {
+        let pane = self.pane();
+        self.waiting.reconnect.push((pane, then));
+    }
+
+    /// A new connection.
+    pub(super) fn ask_refused_again(&mut self) {
+        for (pane, then) in std::mem::take(&mut self.waiting.reconnect) {
+            self.hear_in(pane, then);
+        }
     }
 
     pub fn unfollow(&mut self, number: u64) {

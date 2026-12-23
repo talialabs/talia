@@ -13,7 +13,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::terminal::{
     self as wire, Heard, Input, Listed, Mods, Place, Pointer, Screen, Select, Size, Status, Vt,
 };
-use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
+use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal, STALLED};
 
 use super::Main;
 use super::right::Surface;
@@ -575,7 +575,7 @@ impl Main {
         if self.terminal.metadata.is_some() {
             return;
         }
-        let follow = Follow::always("subscribeTerminalMetadata", json!({}));
+        let follow = Follow::retrying("subscribeTerminalMetadata", json!({}));
         let number = self.follow(follow, |main, news| match news {
             News::Values(values) => {
                 for value in values {
@@ -589,7 +589,10 @@ impl Main {
                 main.terminal.known = false;
                 main.forget_runs();
             }
-            News::Ended(_) => main.terminal.metadata = None,
+            // The server failed it: the client asks again by itself, after longer and longer.
+            News::Ended(Some(why)) if why.tag == STALLED => {}
+            // Refused: not followed again over this connection.
+            News::Ended(why) => main.ended_with(why.as_ref(), |main| main.terminal.metadata = None),
         });
         self.terminal.metadata = Some(number);
     }
