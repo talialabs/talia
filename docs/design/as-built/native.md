@@ -3723,7 +3723,8 @@ beside it (`client::pull_ask::guide_stop`, checked against the web's own code).
 Excerpts are diffs (`app/pull_guide_lines.rs`, `pull_guide_lines_view.rs`): "+" or a choice of
 lines opens a field, for a comment of the review or a question to an agent with the lines quoted
 (`client::pull_guide::lines_asked`, checked against the web's own code); it completes `@`, `#`
-and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same. Each of these
+and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same.
+Unchanged lines around them are read and shown (`pullRequests.diffFileContents`). Each of these
 diffs is built in a memo of its own (`apart`): rune-kit caches rows by their place in a diff
 alone, so two diffs of one stop would otherwise share entries.
 
@@ -3735,8 +3736,7 @@ Missing, against the web:
 
 - "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
   menu. Both are on the Guide tab.
-- Unchanged lines around an excerpt cannot be expanded, and long lines scroll sideways.
-- A wide tab's content is not centred.
+- What differs line by line is in `native-pulls-guide.md`.
 
 ## A sign-in that asks in a terminal
 
