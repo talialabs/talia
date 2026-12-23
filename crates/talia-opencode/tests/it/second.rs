@@ -24,6 +24,7 @@ use super::fake::{open, policy, selection, start_turn};
 
 mod again;
 mod beside;
+mod lists;
 
 const SESSION: &str = "ses_1";
 
@@ -41,6 +42,8 @@ struct World {
     inbox: Vec<Value>,
     /// What it says runs beside the turns.
     jobs: Vec<Value>,
+    /// The models of the folder.
+    models: Vec<Value>,
 }
 
 #[derive(Clone)]
@@ -200,6 +203,10 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             json(StatusCode::OK, json!({ "data": jobs }))
         }
         ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
+        ("GET", "/api/model") => {
+            let models = server.world().models.clone();
+            json(StatusCode::OK, json!({ "data": models }))
+        }
         ("GET", "/api/command") => json(StatusCode::OK, json!({"data": [{"name": "parity"}]})),
         ("GET", _) => json(StatusCode::OK, json!({"data": [], "cursor": {}})),
         ("POST", path) if path.ends_with("/command") => {

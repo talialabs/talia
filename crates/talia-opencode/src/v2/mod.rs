@@ -9,3 +9,4 @@ pub(crate) mod session;
 pub(crate) mod status;
 pub(crate) mod text;
 pub(crate) mod usage;
+pub(crate) mod watch;

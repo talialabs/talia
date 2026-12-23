@@ -6,7 +6,9 @@
 // a prompt say what the turn does: RUN a command, ASK a question, HOLD until
 // stopped, FAIL; SCRIPT shows the user a message and a page from inside a Code
 // Mode script, over T3's own tools; DELEGATE has a subagent do the work, which
-// asks before it runs a command; anything else is answered.
+// asks before it runs a command; anything else is answered. A server lists what
+// it knows at its start; the file `opencode2-discovered` in the sandbox says
+// that it has learned more, which it then announces as OpenCode 2 does.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -59,6 +61,10 @@ const model = (providerID, id, name, extra = {}) => ({
 });
 const variants = (...ids) => ids.map((id) => ({ id, settings: { reasoningEffort: id } }));
 
+/** Written by a scenario once discovery is to end. */
+const DISCOVERED = join(sandbox, "opencode2-discovered");
+const discovered = () => existsSync(DISCOVERED);
+
 /** A project's own configuration adds a provider of its own. */
 const local = (directory) => existsSync(join(directory, "opencode.jsonc"));
 
@@ -75,6 +81,7 @@ const models = (directory) => [
     time: { released: released("2025-03-01") },
   }),
   model("opencode-go", "go-parity", "Go Parity", { status: "deprecated", cost: [] }),
+  ...(discovered() ? [model("opencode", "late-parity", "Late Parity", { variants: variants("low") })] : []),
   ...(local(directory) ? [model("local", "project-parity", "Project Parity")] : []),
 ];
 const provider = (id, name) => ({
@@ -100,10 +107,12 @@ const skills = () => [
     content: "Review it.",
   },
   { id: "customize", name: "customize", path: "/builtin/customize.md", content: "Built in." },
+  ...(discovered() ? [{ id: "parity-late", name: "parity-late", path: join(homedir(), "late", "SKILL.md"), content: "Late." }] : []),
 ];
 const commands = () => [
   { name: "parity", description: "A command of the scripted OpenCode 2" },
   { name: "init" },
+  ...(discovered() ? [{ name: "late", description: "A command learned later" }] : []),
 ];
 
 /** A Console workspace with a Go plan, and a budget for one model that is used up. */
@@ -148,6 +157,16 @@ function scan(directory) {
     emit("skill.updated", {}, { directory });
   });
 }
+
+// A server that starts later knows it from the start, and says nothing.
+let announced = discovered();
+setInterval(() => {
+  if (announced || !discovered()) return;
+  announced = true;
+  // One change is announced as a burst of events.
+  for (let count = 0; count < 3; count += 1) emit("model.updated", {});
+  for (const directory of scanned) emit("skill.updated", {}, { directory });
+}, 50).unref();
 
 const STORE = join(sandbox, "opencode2-sessions.json");
 const sessions = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};

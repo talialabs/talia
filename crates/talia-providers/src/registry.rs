@@ -1029,7 +1029,17 @@ impl Providers {
         let Some(status) = slot.status() else {
             return;
         };
-        if restated(&*status, &mut lock(&slot.snapshot)) {
+        let changed = {
+            let mut snapshot = lock(&slot.snapshot);
+            let models = snapshot["models"].clone();
+            let changed = restated(&*status, &mut snapshot);
+            // Folders were compared with the older list (`mergeProviderSnapshot`).
+            if changed && snapshot["models"] != models {
+                lock(&slot.folders).expire();
+            }
+            changed
+        };
+        if changed {
             self.changed();
         }
     }

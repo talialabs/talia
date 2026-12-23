@@ -68,6 +68,17 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
 - `v2/catalog.rs`: the loader waits out a location that activates its plugins
   (503) and reads until two answers agree, as upstream's.
 
+- The lists OpenCode changes by itself (`v2/watch.rs`): until its discovery
+  ends it answers with a startup snapshot. `model.updated` reads the server's
+  models and those of each folder asked about again (a burst once, after
+  250ms) and publishes them without a check (`restate`, `rescan_instance_workspace`);
+  a later `skill.updated` of a listed folder reads it again, and the
+  `command.updated` with `skill.updated` that ends a folder's first scan is
+  covered by the read that waits for it. The watch holds no server, so one
+  talia started still idles out; its stream then ends it, as 45s of silence
+  does, and the next read starts another. It ends too when the instance's
+  settings change or nobody shows the instance. A session reads a folder's
+  list again (`v2/session/models.rs`), and once more if it changed while read.
 - A thread (`v2/session/`): streamed text and reasoning, tool calls, the list of
   steps, retries, failures, token usage, `/compact` and slash commands, Stop,
   permission requests and questions, the same session after a restart of talia,
@@ -129,11 +140,18 @@ event stream's reconnect (a lost stream fails the session), user MCP servers,
 skill mentions; upstream's `workspaceUsage` side channel (with a local Go key
 on a workspace without a Go plan or budgets, the page shows the Go windows and a
 task held for another provider is not released early by the workspace's answer);
-the watch on `model.updated` and `skill.updated` that republishes a list by itself;
 after an update, upstream stops and restarts the user's registered background
 service (`OpenCode2Service.ts`), which talia does not do.
 
-Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
+Differences in the watch: a list published by it is not written to the status
+cache until the next check; a session does not wait for a list another of its
+threads is reading, and does not read a list again when a turn ends without
+knowing its model's window (upstream does both). `talia-providers`' `restate`
+now expires the folders when the models change, as `mergeProviderSnapshot` does.
+
+Proof: `tests/it/watch.rs` (the watch cases of upstream's `status.test.ts`),
+`tests/it/second/lists.rs` and the last step of
+`63-opencode2-providers.mjs`; `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
 `parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs`,
 `72-opencode2-subagents.mjs`, `73-opencode2-undo.mjs` and
 `78-opencode2-steer.mjs` (all but the first compare every request OpenCode
