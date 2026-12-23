@@ -19,6 +19,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("several-picked-dark", |app| picked(app, true)),
     // More settled threads than the shelf shows at once.
     ("several-old", |app| old(app)),
+    // Changes that wait for their server to be there again.
+    ("several-waiting", |app| waiting(app)),
 ];
 
 /// The list from the top: one pinned, four that rest, one settled. The second of them is open.
@@ -86,6 +88,17 @@ fn with(app: &mut App, dark: bool, threads: Vec<Value>) {
     fold.apply(item);
     main.view.shell = Arc::new(fold.view());
     main.open_thread("t2");
+}
+
+fn waiting(app: &mut App) {
+    listed(app, false);
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for row in &mut shell.threads {
+        if row.id == "t3" || row.id == "t4" {
+            Arc::make_mut(row).pending = true;
+        }
+    }
 }
 
 /// Three rows selected, and their menu.

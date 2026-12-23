@@ -111,7 +111,7 @@ impl Default for Shown {
 #[derive(Default)]
 pub struct State {
     reads: u64,
-    follows: u64,
+    pub(super) follows: u64,
     /// Devices something is being done to.
     busy: HashSet<Target>,
     /// Why the last thing done to a device did not work.
@@ -189,6 +189,9 @@ impl Main {
     }
 
     pub(super) fn device_hub_seen(&mut self, number: u64, seen: &Seen) {
+        if self.device_fold_seen(number, seen) {
+            return;
+        }
         let platform = self.device.live.as_ref().map(|live| live.platform);
         let tools = &mut self.device.tools;
         let slot =

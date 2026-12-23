@@ -16,12 +16,11 @@ use serde_json::Value;
 use talia_kernel::{SecretReader, read_secret, secret_reference};
 use talia_prims::Clock;
 use talia_prims::js::trim;
-use talia_pull_requests::github::decoded_settings;
 
-use super::Forge;
-use crate::cli::{Call, Failure, Tools};
-use crate::secrets::Token;
-use crate::tracker::Reason;
+use super::cli::{Call, Failure, Tools};
+use super::forge::{Forge, Reason};
+use super::token::Token;
+use crate::github::decoded_settings;
 
 const TOKEN_TTL: i64 = 5 * 60_000;
 const MISSING_TTL: i64 = 10_000;
@@ -30,7 +29,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 64 * 1024;
 
 /// What Settings say of a host's logins.
-pub trait HostSettings: Send + Sync + 'static {
+pub trait LoginSettings: Send + Sync + 'static {
     /// `sourceControlHosts.<kind>`, with the secrets it holds filled in, and
     /// `secretProviders`. `Null` when there are none.
     fn host(&self, kind: &str) -> (Value, Value);
@@ -42,7 +41,7 @@ pub trait HostSettings: Send + Sync + 'static {
 }
 
 #[derive(Clone)]
-pub(super) struct Login {
+pub(crate) struct Login {
     pub token: Token,
     /// The account of the CLI that was asked for.
     account: Option<String>,
@@ -52,7 +51,7 @@ pub(super) struct Login {
 
 /// Why a host has no login.
 #[derive(Clone, Debug)]
-pub(super) struct LoginError {
+pub(crate) struct LoginError {
     pub reason: Reason,
     pub message: String,
     /// The CLI may answer the next time it is asked.
@@ -155,9 +154,9 @@ struct Slot {
     held: tokio::sync::Mutex<Held>,
 }
 
-pub(super) struct Logins {
+pub struct Logins {
     tools: Arc<dyn Tools>,
-    settings: Arc<dyn HostSettings>,
+    settings: Arc<dyn LoginSettings>,
     clock: Arc<dyn Clock>,
     /// The server's folder, where the CLIs run.
     cwd: String,
@@ -165,9 +164,10 @@ pub(super) struct Logins {
 }
 
 impl Logins {
-    pub(super) fn new(
+    #[must_use]
+    pub fn new(
         tools: Arc<dyn Tools>,
-        settings: Arc<dyn HostSettings>,
+        settings: Arc<dyn LoginSettings>,
         clock: Arc<dyn Clock>,
         cwd: String,
     ) -> Self {
@@ -181,7 +181,7 @@ impl Logins {
     }
 
     /// The login for `host`, one of the forge's own.
-    pub(super) async fn get(&self, forge: Forge, host: &str) -> Result<Login, LoginError> {
+    pub(crate) async fn get(&self, forge: Forge, host: &str) -> Result<Login, LoginError> {
         let (settings, providers) = self.settings.host(forge.kind());
         // Host names are compared trimmed and lowercased.
         let settings = decoded_settings(&settings);
@@ -264,12 +264,17 @@ impl Logins {
         Ok(token.filter(|token| !token.is_empty()).map(Token::new))
     }
 
-    pub(super) fn now(&self) -> i64 {
+    /// What Settings say of the hosts.
+    pub(crate) fn settings(&self) -> &dyn LoginSettings {
+        self.settings.as_ref()
+    }
+
+    pub(crate) fn now(&self) -> i64 {
         self.clock.now_millis()
     }
 
     /// Forgets a login a host refused: its source may hold a newer token.
-    pub(super) fn invalidate(&self, forge: Forge, host: &str, login: &Login) {
+    pub(crate) fn invalidate(&self, forge: Forge, host: &str, login: &Login) {
         if login.saved {
             return;
         }

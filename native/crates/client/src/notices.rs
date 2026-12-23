@@ -1,6 +1,7 @@
 //! Messages over the window wherever the user is: how long each stays, what stops its clock, and
 //! which are on top. As the web app's toasts (`ui/toast.tsx` on Base UI's). No drawing here.
 
+pub mod detail;
 pub mod spoken;
 pub mod undo;
 

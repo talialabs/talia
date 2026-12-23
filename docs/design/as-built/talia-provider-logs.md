@@ -50,7 +50,5 @@ and ten older files each, 512 MB and 14 days in all.
 - History imports, the probes of the provider list and Pi's runs that write a title or another text are not recorded.
 - A secret from a record that the rule above does not take (a short word, a passphrase with spaces) is taken out where
   it is named, and not where it is only repeated.
-- Storage cleanup does not remove the logs of deleted threads before their 14 days (`storageCleanup.ts`
-  `deletedThreadProviderLogs`).
 - An OpenCode server that the user runs for several sessions sends each of them the events of all, and each thread's
   file holds them.

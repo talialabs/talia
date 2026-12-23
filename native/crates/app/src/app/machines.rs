@@ -253,6 +253,8 @@ impl App {
             main.stop_reading();
             // A setting that was typed is for this server, not for the next one.
             main.commit_typed();
+            // A question about a profile's data is of this server: not asked over the next one.
+            main.leave_profile_question();
             main.keep_unsent();
             main.keep_pull_talk();
             main.drop_link_forms();
@@ -809,6 +811,7 @@ impl Main {
         self.rewind.take_over(old.rewind);
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
         self.pull_edit.take_over(old.pull_edit);
+        self.pull_code.take_over(old.pull_code);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
         self.usage.take_over(old.usage);

@@ -54,6 +54,19 @@ pub(crate) fn answered(app: &mut App, dark: bool) {
     issues_scenes::answer(main, "orchestration.getThreadLinkMetadata", Ok(json!({})));
 }
 
+/// The same, where the linked thread's project has an icon of its own.
+pub(crate) fn icons(app: &mut App, dark: bool) {
+    answered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut shell = (*main.view.shell).clone();
+    for project in &mut shell.projects {
+        let project = Arc::make_mut(project);
+        project.project_icon = Some(json!({"kind": "lucide", "name": "anchor", "color": "teal"}));
+    }
+    main.view.shell = Arc::new(shell);
+    main.follow_links_now();
+}
+
 const FOLDED: &str = "The fix is in [lamp.rs](src/lamp.rs:12) and the pictures in \
 [dusk.png](notes/dusk.png) and [chart.html](notes/chart.html).
 

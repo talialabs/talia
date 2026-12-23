@@ -227,6 +227,11 @@ pub struct ReviewAbilities {
     pub reply: bool,
     pub resolve: bool,
     pub verdicts: Vec<String>,
+    /// A comment can be left on a line of the diff, and on a range of them.
+    #[serde(rename = "inlineComment")]
+    pub inline_comment: bool,
+    #[serde(rename = "rangeComment")]
+    pub range_comment: bool,
 }
 
 /// Where the host's merge queue has it.
