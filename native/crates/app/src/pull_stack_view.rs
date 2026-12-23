@@ -482,6 +482,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .children(later.map(|words| warning(look, &words).key("stack-ask-later")))
         .child(
             row()
+                .key("stack-ask-answers")
                 .gap(8.0)
                 .pt(6.0)
                 .child(el().grow(1.0))
