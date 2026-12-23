@@ -298,6 +298,13 @@ Every case of upstream's tests, with the test that shows it, is in
   compacts.
 - What a version can do is in `Version` (`session/mod.rs`).
 
+## A version that is too old
+
+Upstream's manifest rates Codex before 0.149.0 broken. The check still learns the
+version from `codex --version`, the provider list warns, and `talia-sessions` opens
+no session of it (`BrokenRuntimes`, `talia-providers`). Proof: `tests/it/status.rs`,
+parity scenario `53-codex-too-old`.
+
 ## Deliberate differences
 
 - A turn that an earlier run left open (a Stop came before the server had read that
