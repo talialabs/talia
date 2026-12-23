@@ -423,11 +423,31 @@ task).
   is said), the link to the settings of
   the listed times, the menu's entries for groups, moving a thread and guests.
 
-Not built yet (audit row 65):
+The rest of the details card (audit row 65; `app/details_card.rs`, `details_card_view.rs`,
+`client/details_card.rs`):
 
-- The rest of the details card (dev servers, automations, tasks, repositories,
-  load, context, choosing and ordering). Empty places: `app/details_card.rs`,
-  `details_card_view.rs`.
+- The open thread's dev servers: opened in the browser panel or outside, stopped (no question first, as the web app),
+  and their ports forwarded (`client/details_card/forward.rs`: it gives access to another machine; loopback only,
+  this user's processes only, ends when stopped, signed out, removed, or with the app). Every forward of every paired
+  server is in the palette's "Forwarded ports" (`app/forwards.rs`), whether or not its dev server still runs.
+- A browser opens only for the press that asked: a server put aside before its port listens opens nothing.
+- What fills the context: the parts under "Context", closed at first.
+- What the card shows and in what order (`client/details_card/items.rs`, the web app's two settings): a right click
+  on the card lists the parts, and a part moves by the grip in its left margin (drag, or Space, the arrows, Space).
+  The redesigned web app starts with "Git actions" hidden, so the push and options buttons show once chosen.
+- The agent's latest task list (`client/details_card/tasks.rs`), where "Agent tasks" is chosen.
+- "Automations" (`client/details_card/automations.rs`): the scheduled tasks whose runs go to the open thread,
+  running first, then by next time; four and "Show more". A row opens the task's dialog on the settings page; run
+  now and pause take `orchestration:operate`, one change at a time. The list is followed while the card has the
+  section, so a thread on screen subscribes to the scheduled tasks. The gear is the sliders icon.
+- "Machine load" (`client/details_card/load.rs`), once chosen: CPU, memory, disk, and disk I/O while work waits
+  for it, coloured by the server's warnings (`hostPressure`, now asked for with the configuration). Asked every
+  15 s while shown; also while the window is minimized, where the web app stops. Memory has the short form
+  ("18.0 / 64.0 GB") where both have one unit; the web app picks by the room there is.
+- Not verified: a forward between two real machines (tests forward to the test's own server without the question
+  whose machine it is); the owner check of macOS; Windows has no owner check, as upstream.
+- Not built yet: several repositories; the menu does not offer them. The settings page has
+  no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
 ## The archive
 

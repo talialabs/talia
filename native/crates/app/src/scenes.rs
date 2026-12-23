@@ -877,6 +877,8 @@ pub(crate) fn git(app: &mut App, dark: bool) {
         "hasUpstream": true, "aheadCount": 0, "behindCount": 0, "pr": null,
     });
     if let Some(main) = app.main_mut() {
+        // The card starts without them.
+        main.show_on_card("gitActions", true);
         main.heard_git(&serde_json::json!({
             "_tag": "snapshot", "local": local, "remote": remote,
         }));
@@ -1040,6 +1042,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         context: Some(ContextUsage {
             used_tokens: 61_000,
             max_tokens: Some(200_000),
+            ..ContextUsage::default()
         }),
         id: "t1".into(),
         items: items.into(),
@@ -1062,6 +1065,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         work: Arc::default(),
         origins: Arc::default(),
         stop: None,
+        tasks: None,
     }
 }
 

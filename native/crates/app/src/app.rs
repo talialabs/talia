@@ -36,6 +36,7 @@ pub mod first_run;
 mod fold;
 pub mod forges;
 pub mod forks;
+pub mod forwards;
 pub mod glance;
 mod going;
 pub mod handoff;
@@ -148,6 +149,8 @@ const VISIT: WakeKey = WakeKey::new(2);
 const MARKS: WakeKey = WakeKey::new(90);
 /// When a rewind has taken too long.
 const REWIND: WakeKey = WakeKey::new(91);
+/// The load of the server's machine is asked again.
+const LOAD: WakeKey = WakeKey::new(94);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -906,6 +909,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
     changed |= app.hear_parked();
+    app.sync_forwards();
     changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
@@ -999,6 +1003,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         if let Some(due) = due {
             tx.wake_at_unix_key(starts::pull::WAKE, due);
         }
+    }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.load_tick(now)
+    {
+        tx.wake_at_unix_key(LOAD, due);
     }
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
@@ -1184,6 +1193,11 @@ impl Main {
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
         }
+        for url in self.take_forwarded_urls() {
+            if tx.open_url(&url).is_err() {
+                self.notify(Notice::error("Unable to open in browser").text(url));
+            }
+        }
         // Once a thread is open: opening the first one clears what was said.
         let back = self.selected.is_some() && self.hear_closing() | self.hear_behind();
         if let Some(line) = self.take_jump() {
@@ -1296,6 +1310,7 @@ impl Main {
         self.sync_archive();
         self.watch_workspace();
         self.sync_browser();
+        self.sync_details_card();
         self.sync_devices();
         self.each_pane(Self::follow_links);
         self.follow_action_form();
@@ -1343,6 +1358,9 @@ impl Main {
             Event::Access { number, answer } => self.access_answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
+            Event::Seen { number, seen } if number >= details_card::WATCHES => {
+                self.forward_seen(number, &seen);
+            }
             // What watches is found by its number, so that every pane can look for its own.
             Event::Seen { number, seen } if number >= devices_tools::HUB => {
                 self.each_pane(|main| main.device_hub_seen(number, &seen));

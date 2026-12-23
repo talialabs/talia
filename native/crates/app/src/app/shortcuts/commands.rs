@@ -226,6 +226,7 @@ pub(super) fn toggle_details(main: &mut Main) -> bool {
     let there = main.panel_tabs().is_none() && main.thread_row().is_some();
     if there {
         main.details_hidden = !main.details_hidden;
+        main.sync_card();
     }
     there
 }

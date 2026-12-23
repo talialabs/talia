@@ -13,6 +13,7 @@ use serde_json::Value;
 use self::agent::Agent;
 use crate::background::{self, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
+use crate::details_card::tasks;
 use crate::events::{self, Author, Failure};
 use crate::forks;
 use crate::forks::lineage;
@@ -57,6 +58,8 @@ pub struct ThreadView {
     pub origins: Arc<forks::Origins>,
     /// The Stop the provider has not finished yet.
     pub stop: Option<RunStop>,
+    /// The steps of the agent's latest task list, where it wrote one.
+    pub tasks: Option<Arc<[tasks::Step]>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -746,6 +749,7 @@ pub struct ThreadFold {
     facts: OnceCell<Arc<Facts>>,
     requests: HashMap<String, RuntimeRequest>,
     workflows: Vec<Arc<Workflow>>,
+    plans: Vec<tasks::Plan>,
     subagents: HashMap<String, agent::Record>,
     /// The user's messages: their text and how many pictures, by id.
     /// The user's messages, without what tasks and watches send by themselves.
@@ -780,6 +784,7 @@ impl ThreadFold {
             facts: OnceCell::new(),
             requests: HashMap::new(),
             workflows: Vec::new(),
+            plans: Vec::new(),
             subagents: HashMap::new(),
             cursor: None,
             older: Older::None,
@@ -912,6 +917,7 @@ impl ThreadFold {
             .map(Arc::new)
             .collect();
         self.checkpoints = projection.checkpoints;
+        self.plans = projection.plans;
         self.record = projection.thread;
         self.scopes = projection.checkpoint_scopes;
         self.subagents.clear();
@@ -1086,6 +1092,14 @@ impl ThreadFold {
                 let request = read::<RuntimeRequest>(payload)?;
                 self.requests.insert(request.id.clone(), request);
                 self.join();
+                Ok(true)
+            }
+            "plan.updated" => {
+                let plan = read::<tasks::Plan>(payload)?;
+                match self.plans.iter_mut().find(|old| old.id == plan.id) {
+                    Some(old) => *old = plan,
+                    None => self.plans.push(plan),
+                }
                 Ok(true)
             }
             "run.created" | "run.updated" => {
@@ -1465,7 +1479,17 @@ impl ThreadFold {
             work: Arc::new(self.work()),
             origins: Arc::new(self.origins()),
             stop: self.run_stop(),
+            tasks: self.tasks(),
         }
+    }
+
+    fn tasks(&self) -> Option<Arc<[tasks::Step]>> {
+        let runs = self.runs.iter().map(|run| tasks::Run {
+            id: &run.id,
+            ordinal: run.ordinal,
+            status: &run.status,
+        });
+        tasks::latest(&self.plans, &runs.collect::<Vec<_>>()).map(Into::into)
     }
 
     /// `workspacePreparationRetryRunIds`: the run prepares a workspace, stopped before the agent
