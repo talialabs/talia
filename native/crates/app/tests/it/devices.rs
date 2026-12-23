@@ -647,15 +647,18 @@ fn two_panes_on_one_device_share_one_stream() {
     let panes: Vec<_> = panes.collect();
     let panes: [_; 2] = panes.try_into().expect("two panes with it");
     let streams = |runtime: &Runtime<App>| {
-        let numbers = |action: &Action| match action {
-            Action::Screen { number, .. } => Some(("watch", *number)),
-            Action::Unwatch { number } => Some(("end", *number)),
-            _ => None,
-        };
-        actions(runtime)
-            .iter()
-            .filter_map(numbers)
-            .collect::<Vec<_>>()
+        // Only the screens' streams: a pane also ends its read of the hinge.
+        let mut seen = Vec::new();
+        for action in actions(runtime) {
+            match action {
+                Action::Screen { number, .. } => seen.push(("watch", *number)),
+                Action::Unwatch { number } if seen.contains(&("watch", *number)) => {
+                    seen.push(("end", *number));
+                }
+                _ => {}
+            }
+        }
+        seen
     };
     let lives = |runtime: &Runtime<App>| {
         let main = runtime.state.main().expect("the main screen");

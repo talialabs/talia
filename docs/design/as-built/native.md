@@ -254,12 +254,20 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   element frames over the screen). The choices and the hub's words are held
   against the web app's code under Node. iOS was tried with made-up data only;
   element frames with the scripted emulator; two panes showing tools not at all.
-- Missing: fold controls of an Android foldable (`DeviceAndroidFoldControls.tsx`,
-  `deviceFold.ts`: GET and POST of the hub's `serve-emu/api/fold`), the host
-  setup and update boxes (`DeviceHostUpdates.tsx`; `supportsHostRetry` is not
-  read yet; check whether Settings needs `DeviceHostAvailability.tsx` and
-  `DeviceToolVersions.tsx`), the iPhone Duo and 3D views, the floating player,
-  renaming a tab, sound.
+- Folding (`app/src/app/devices_fold.rs`, `devices_fold_view.rs`,
+  `client/src/devices/fold.rs` and `duo.rs`). An Android emulator that says it
+  folds has Fold and Unfold in the rail; the hinge is read through the server's
+  proxy while its screen is shown and again when the screen's size changes. An
+  iPhone Duo has closed, half open, open, laptop and tent, sent one command at a
+  time as the web app's `createDuoControl`. The web app has the Duo's buttons
+  only in its 3D view; here they are in the flat one. Its picture is the screen
+  the device names as shown, which touches go to. The two panels' own feeds are
+  used only by the 3D model, so the halves are not drawn side by side. Both were
+  tried only with scripted stand-ins.
+- Missing: the host setup and update boxes (`DeviceHostUpdates.tsx`;
+  `supportsHostRetry` is not read yet; check whether Settings needs
+  `DeviceHostAvailability.tsx` and `DeviceToolVersions.tsx`), the 3D view, the
+  floating player, renaming a tab.
 - Left of the video's row, none of it begun:
   - The floating player: the web app's mini player over the chat takes a device
     as its source (`previewMiniPlayerStore.ts`,
@@ -272,8 +280,8 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
     already sends (a small muxer of our own or the `mp4` crate), with no second
     encoding; screenshots and MJPEG could not be recorded that way, so no button
     there.
-  - The 3D frame (`DevicePhoneViewport.tsx`, `models/*.glb`): not looked at.
-    Ask the lead before building.
+  - The 3D view (`DevicePhoneViewport.tsx`, `models/*.glb`): not wanted for now;
+    Rune draws no 3D.
   - Measure a real simulator and emulator; WebRTC is not spoken.
 
 ## The frame around it
