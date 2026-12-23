@@ -178,12 +178,12 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
         ));
     }
     if main.can_close_tab(&tab.id) {
-        menu = menu.item(MenuItem::new("Close").on_select_tx(
-            move |app: &mut App, tx: &mut Tx| {
+        menu = menu.item(
+            MenuItem::new("Close").on_select_tx(move |app: &mut App, tx: &mut Tx| {
                 act(app, |main| main.close_tab(&close));
                 focus(app, tx);
-            },
-        ));
+            }),
+        );
     }
     if main.tab_pane().is_some_and(|pane| pane.tabs.len() > 1) {
         menu = menu.item(MenuItem::new("Close others").on_select_tx(

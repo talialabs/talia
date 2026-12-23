@@ -2,7 +2,7 @@
 
 use std::io;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{Content, Ids, Layout};
 use crate::Store;
@@ -63,10 +63,16 @@ impl ClosedTabs {
 }
 
 impl Store {
-    /// The tabs of the last time. None on the first start, or when they cannot be read.
-    pub fn tabs(&self, ids: Ids) -> Option<(Layout, ClosedTabs)> {
+    /// Of each server, by its id.
+    fn all_tabs(&self) -> Option<Map<String, Value>> {
         let text = std::fs::read_to_string(self.folder().join(FILE)).ok()?;
-        let kept: Value = serde_json::from_str(&text).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+
+    /// The tabs of the last time at a server. None on the first start, or when they cannot be read.
+    pub fn tabs(&self, environment: &str, ids: Ids) -> Option<(Layout, ClosedTabs)> {
+        let all = self.all_tabs()?;
+        let kept = all.get(environment)?;
         let layout = kept.get("layout")?;
         Some((
             Layout::read(layout, ids),
@@ -76,12 +82,19 @@ impl Store {
 
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_tabs(&self, layout: &Layout, closed: &ClosedTabs) -> io::Result<()> {
+    pub fn keep_tabs(
+        &self,
+        environment: &str,
+        layout: &Layout,
+        closed: &ClosedTabs,
+    ) -> io::Result<()> {
         std::fs::create_dir_all(self.folder())?;
+        let mut all = self.all_tabs().unwrap_or_default();
         let value = json!({"layout": layout.json(), "closed": closed.json()});
+        all.insert(environment.to_owned(), value);
         // In one step: a write that is cut off must not cost the user the tabs.
         let new = self.folder().join("tabs.json.new");
-        std::fs::write(&new, talia_json::stringify(&value))?;
+        std::fs::write(&new, talia_json::stringify(&Value::Object(all)))?;
         std::fs::rename(new, self.folder().join(FILE))
     }
 }
@@ -115,16 +128,21 @@ mod tests {
             count += 1;
             format!("{kind}-{count}")
         };
-        assert_eq!(store.tabs(&mut ids), None);
+        assert_eq!(store.tabs("here", &mut ids), None);
         let mut layout = Layout::new(&mut ids);
         layout.show(chat("a"), &mut ids);
         layout.open(chat("b"), Open::NewColumn, NewTabAt::AfterCurrent, &mut ids);
         let mut gone = ClosedTabs::default();
         gone.remember(closed("c"));
-        store.keep_tabs(&layout, &gone).unwrap();
-        assert_eq!(store.tabs(&mut ids), Some((layout, gone)));
+        store.keep_tabs("here", &layout, &gone).unwrap();
+        // Another server's are its own.
+        assert_eq!(store.tabs("there", &mut ids), None);
+        let other = (Layout::new(&mut ids), ClosedTabs::default());
+        store.keep_tabs("there", &other.0, &other.1).unwrap();
+        assert_eq!(store.tabs("there", &mut ids), Some(other));
+        assert_eq!(store.tabs("here", &mut ids), Some((layout, gone)));
         std::fs::write(store.folder().join(FILE), "{").unwrap();
-        assert_eq!(store.tabs(&mut ids), None);
+        assert_eq!(store.tabs("here", &mut ids), None);
     }
 
     #[test]

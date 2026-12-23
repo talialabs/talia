@@ -42,7 +42,7 @@ impl Main {
     /// Reads the tabs of the last time. They are shown when the server has said what there is.
     pub(super) fn load_tabs(&mut self, store: Store, environment: String) {
         self.with_ids(|main, ids| {
-            if let Some((layout, closed)) = store.tabs(ids) {
+            if let Some((layout, closed)) = store.tabs(&environment, ids) {
                 main.tabs.layout = Some(layout);
                 main.tabs.closed = closed;
                 main.tabs.kept = true;
@@ -93,7 +93,7 @@ impl Main {
         let (Some(store), Some(layout)) = (&self.tabs.store, &self.tabs.layout) else {
             return;
         };
-        if let Err(error) = store.keep_tabs(layout, &self.tabs.closed) {
+        if let Err(error) = store.keep_tabs(&self.tabs.environment, layout, &self.tabs.closed) {
             self.notify(Notice::error("The open tabs were not saved").text(error.to_string()));
         }
     }
