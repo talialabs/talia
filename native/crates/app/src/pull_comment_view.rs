@@ -331,8 +331,22 @@ fn set_in(look: &Look, replies: Vec<El>) -> El {
         .child(col().gap(8.0).grow(1.0).min_w(0.0).children(replies))
 }
 
-/// "N more replies", with the way to the host.
-fn more_replies(look: &Look, one: &Thread) -> Option<El> {
+/// What of a long conversation is not here: read from the host's next page, or else "N more
+/// replies" with the way to the host.
+fn more_replies(look: &Look, main: &Main, one: &Thread) -> Option<El> {
+    if let Some(cursor) = one.cursor.clone() {
+        let busy = main.pull_more_busy(&one.id);
+        let words = if busy { "Loading..." } else { "Load more comments" };
+        let (page, thread) = (main.pull_key().unwrap_or_default(), one.id.clone());
+        let button = small_button(look, format!("pull-more:{}", one.id), words, busy).on_press(
+            move |app: &mut App| {
+                act(app, |main| {
+                    main.load_more_pull_comments(&page, &thread, &cursor);
+                });
+            },
+        );
+        return Some(row().key("pull-thread-more").child(button));
+    }
     let left_out = one.count.saturating_sub(one.comments.len() as u64);
     if left_out == 0 {
         return None;
@@ -537,7 +551,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
         .children(quote.then(|| quoted(look, one)).flatten())
         .children(first)
         .children(replies)
-        .children(more_replies(look, one))
+        .children(more_replies(look, main, one))
         .child(actions)
         .children(field)
 }

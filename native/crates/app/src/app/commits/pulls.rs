@@ -632,6 +632,14 @@ impl Main {
         });
     }
 
+    /// The conversation was added to: the page draws it from the new activity.
+    pub(crate) fn retalk_pull(&mut self, key: &str, activity: &Value) {
+        if let Some(page) = self.commits.pulls.pages.get_mut(key) {
+            page.talk = Some(pull_talk::read(activity));
+        }
+        self.hear_pull_activity(key, activity);
+    }
+
     fn ask_pull(&mut self, shown: Shown, number: u64, then: Then) {
         let mut payload = shown.payload.clone();
         payload["allowStale"] = false.into();

@@ -117,6 +117,7 @@ pub mod pull_guide_lines;
 pub mod pull_head;
 pub mod pull_lines;
 pub mod pull_media;
+pub mod pull_more;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
 pub mod pull_stack;
@@ -485,6 +486,7 @@ pub struct Main {
     pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_artifacts: pull_artifacts::State,
+    pub pull_more: pull_more::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
@@ -1584,6 +1586,7 @@ impl Main {
             pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_artifacts: pull_artifacts::State::default(),
+            pull_more: pull_more::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),

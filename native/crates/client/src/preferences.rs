@@ -43,8 +43,10 @@ pub const BUILT: &[&str] = &[
     // SnapShots
     "snap-shot-enabled",
     "snap-shot-shortcut",
+    "snap-shot-accessibility",
     "snap-shot-sound",
     "snap-shot-flash",
+    "snap-shot-animations",
     // Appearance
     "color-scheme",
     "theme",
