@@ -42,7 +42,7 @@ fn accent(hex: &str) -> Option<rune::Color> {
 /// The key of a model's row: as short as it was for the thread's own provider.
 fn row_key(main: &Main, instance: &str, slug: &str) -> String {
     let own = main
-        .selection()
+        .menu_selection()
         .is_some_and(|chosen| chosen.instance_id == instance);
     if own {
         format!("model:{slug}")
@@ -258,7 +258,7 @@ fn model(
 ) -> El {
     let several = main.several_has(&entry.instance, &model.slug);
     let on = several.unwrap_or_else(|| {
-        main.selection().is_some_and(|chosen| {
+        main.menu_selection().is_some_and(|chosen| {
             chosen.instance_id == entry.instance && chosen.model == model.slug
         })
     });
