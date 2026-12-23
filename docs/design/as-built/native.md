@@ -1182,8 +1182,15 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - No secret passes through the page: a provider is a name and an account, and the server reads
   values itself. The app now asks for `settingsSecretReferences` when it connects, so the server says
   which field reads from which provider instead of "••••••".
-- Not built: picking a provider as the source of a provider variable (Settings → Providers), so a
-  provider added here is used by what the web app or the settings file points at it.
+- Settings → Providers picks a provider as the source of a variable: a sensitive row of
+  "Variables" and a key the driver asks for by name have "Value" or a provider beside them
+  (`app/providers/sources.rs`, `client/providers/reference.rs`; the web app's `SecretSourceInput`).
+  A picked provider applies once a 1Password path is committed; "Value" takes the reference away
+  at once. The check beside a saved path asks `server.checkSecretSource`. The server reads the
+  secret; the app holds only the provider's id and the path.
+- Not built: the source select beside the other fields that can read from a provider (forge
+  tokens, voice keys). The check has no "You cannot check secrets on this environment": a refusal
+  is said as "Could not reach the server".
 
 ## Looking closely at pictures
 

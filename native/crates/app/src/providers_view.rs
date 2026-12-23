@@ -584,7 +584,7 @@ fn source_select(
             }
         })
         .build(&look.kit, layer);
-    Some(select)
+    Some(col().h(30.0).center().child(select))
 }
 
 /// One variable that is read from a provider, as it is drawn.
