@@ -85,6 +85,47 @@
    "started": "<TOP>/base/userdata/triage/<session>\nagy\n--model\ng\n--prompt-interactive\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
   },
   {
+   "name": "a dash for a model",
+   "agents": {
+    "codex": {}
+   },
+   "args": [
+    "--model",
+    "-"
+   ],
+   "code": 0,
+   "stdout": "Starting Codex. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\ncodex\n--model\n-\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "a number below zero for a model",
+   "agents": {
+    "codex": {}
+   },
+   "args": [
+    "--model",
+    "-1.5"
+   ],
+   "code": 0,
+   "stdout": "Starting Codex. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\ncodex\n--model\n-1.5\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
+   "name": "a dashed model after =",
+   "agents": {
+    "claude": {}
+   },
+   "args": [
+    "--model=--yolo"
+   ],
+   "code": 0,
+   "stdout": "Starting Claude Code. It will ask what went wrong.\n\n",
+   "stderr": "",
+   "started": "<TOP>/base/userdata/triage/<session>\nclaude\n--model\n--yolo\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  },
+  {
    "name": "chosen of three",
    "agents": {
     "claude": {},
@@ -178,6 +219,48 @@
    "stdout": "Starting Claude Code. It will ask what went wrong.\n\n\nClaude Code exited with code 1.\n\nClaude Code keeps its state in <TOP>/home/.claude.\nIf that drive is out of space, free some up or set CLAUDE_CONFIG_DIR to a folder on another drive.\n\nThe triage prompt and machine context were written to:\n  <TOP>/base/userdata/triage/<session>/triage-playbook.md\n  <TOP>/base/userdata/triage/<session>/context.md\n\nTo retry, start `claude` yourself with any flags it suggested, or use any coding agent, and give it this prompt:\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n",
    "stderr": "",
    "started": "<TOP>/base/userdata/triage/<session>\nclaude\nRead the file \"<TOP>/base/userdata/triage/<session>/triage-playbook.md\" and follow its instructions exactly: it is your T3 Code triage playbook, and it starts with asking the user what went wrong.\n"
+  }
+ ],
+ "refused": [
+  {
+   "args": [
+    "--model",
+    "-x"
+   ],
+   "code": 1,
+   "error": "Missing value for flag --model. Expected: string"
+  },
+  {
+   "args": [
+    "--model",
+    "--agent",
+    "claude"
+   ],
+   "code": 1,
+   "error": "Missing value for flag --model. Expected: string"
+  },
+  {
+   "args": [
+    "--model",
+    "-5x"
+   ],
+   "code": 1,
+   "error": "Missing value for flag --model. Expected: string"
+  },
+  {
+   "args": [
+    "--model"
+   ],
+   "code": 1,
+   "error": "Missing value for flag --model. Expected: string"
+  },
+  {
+   "args": [
+    "--agent",
+    "-x"
+   ],
+   "code": 1,
+   "error": "Missing value for flag --agent. Expected: claude | codex | antigravity"
   }
  ],
  "servers": [

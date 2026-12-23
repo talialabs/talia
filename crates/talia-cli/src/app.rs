@@ -48,6 +48,7 @@ const CODES: &[&str] = &[
 ];
 /// What the socket's folder is named after, before the user's id.
 const NAME: &str = "talia";
+const NOT_PRIVATE: &str = "The desktop app socket directory is not private or owned by this user.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Platform {
@@ -215,11 +216,9 @@ async fn ask(
     })?;
     // Someone else's socket would read the request and answer what it likes.
     if !found.is_dir() || found.uid() != user || found.mode() & 0o077 != 0 {
-        return Err(Unanswered::Failed(
-            "The desktop app socket directory is not private or owned by this user.".to_owned(),
-        ));
+        return Err(Unanswered::Failed(NOT_PRIVATE.to_owned()));
     }
-    tokio::time::timeout(REPLY, exchange(&address.socket, line, id))
+    tokio::time::timeout(REPLY, exchange(&address.socket, user, line, id))
         .await
         .unwrap_or_else(|_| {
             Err(Unanswered::Failed(
@@ -228,7 +227,7 @@ async fn ask(
         })
 }
 
-async fn exchange(socket: &Path, line: &str, id: &str) -> Result<Reply, Unanswered> {
+async fn exchange(socket: &Path, user: u32, line: &str, id: &str) -> Result<Reply, Unanswered> {
     let failed = |error: std::io::Error| Unanswered::Failed(error.to_string());
     let mut stream = UnixStream::connect(socket).await.map_err(|error| {
         let at = socket.display();
@@ -240,6 +239,11 @@ async fn exchange(socket: &Path, line: &str, id: &str) -> Result<Reply, Unanswer
             _ => Unanswered::Failed(format!("connect {at}: {error}")),
         }
     })?;
+    // The folder may have been exchanged since it was looked at: nothing is
+    // said to a process of another user.
+    if stream.peer_cred().map_err(failed)?.uid() != user {
+        return Err(Unanswered::Failed(NOT_PRIVATE.to_owned()));
+    }
     stream.write_all(line.as_bytes()).await.map_err(failed)?;
     let mut received = Vec::new();
     let mut chunk = vec![0; 8192];

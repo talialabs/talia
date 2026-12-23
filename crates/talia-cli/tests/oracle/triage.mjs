@@ -28,6 +28,9 @@ const RUNS = [
   { name: "claude", agents: { claude: {} } },
   { name: "codex with a model", agents: { codex: {} }, args: ["--model", "gpt 5"] },
   { name: "antigravity", agents: { agy: {} }, args: ["--model", "g"] },
+  { name: "a dash for a model", agents: { codex: {} }, args: ["--model", "-"] },
+  { name: "a number below zero for a model", agents: { codex: {} }, args: ["--model", "-1.5"] },
+  { name: "a dashed model after =", agents: { claude: {} }, args: ["--model=--yolo"] },
   { name: "chosen of three", agents: { claude: {}, codex: {}, agy: {} }, args: ["--agent", "codex"] },
   { name: "three and no terminal", agents: { claude: {}, codex: {}, agy: {} } },
   { name: "not executable", agents: { claude: { mode: 0o644 }, codex: {} } },
@@ -74,6 +77,23 @@ const failure = (stderr) => {
   const thrown = stderr.match(/ERROR \(#\d+\): \w+: ([^]*?)\n {4}at /);
   return thrown ? `${thrown[1]}\n` : stderr;
 };
+
+// Lines the parser refuses: its first error.
+const REFUSED = [
+  ["--model", "-x"],
+  ["--model", "--agent", "claude"],
+  ["--model", "-5x"],
+  ["--model"],
+  ["--agent", "-x"],
+];
+
+function refused(args) {
+  const ran = spawnSync(process.execPath, [bin, "triage", ...args], {
+    env: { HOME: top, PATH: top },
+    encoding: "utf8",
+  });
+  return { args, code: ran.status, error: ran.stderr.match(/^ERRORS?\n {2}(.*)$/m)?.[1] };
+}
 
 // The "Server process" line for what lies in server-runtime.json.
 const state = { version: 1, pid: 1, port: 3773, origin: "http://127.0.0.1:3773", startedAt: "t" };
@@ -162,6 +182,7 @@ const help = HELP.map((words) => {
 try {
   const saved = {
     runs: RUNS.map(run),
+    refused: REFUSED.map(refused),
     servers: SERVERS.map(server),
     menus: await menus(),
     help,

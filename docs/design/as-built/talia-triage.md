@@ -13,7 +13,8 @@ text the new thread opens with. It announces the capability `triage`.
 - The playbook and the context are talia's own: upstream's send the agent to
   file the bug at T3 Code.
 - The commit is the one in the package's `VERSION`; without one, `main`.
-  Upstream clones the release tag of its version.
+  Upstream clones the release tag of its version. The server also writes it into
+  `server-runtime.json` (`package_commit`), for `talia triage`.
 - Old clones are not pruned by the server; the playbook has the agent do it.
   A clone that was half done when the server stopped is removed at the next start
   (`<base>/source-staging`).

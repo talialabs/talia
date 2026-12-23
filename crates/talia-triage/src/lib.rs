@@ -76,6 +76,12 @@ fn package_version() -> Option<String> {
     std::fs::read_to_string(program.ok()?.with_file_name("VERSION")).ok()
 }
 
+/// The commit the package of this program was built from, when it says.
+#[must_use]
+pub fn package_commit() -> Option<String> {
+    package_version().as_deref().and_then(built_commit)
+}
+
 /// What the context file calls the build whose `VERSION` this is.
 fn build_name(commit: Option<&str>) -> String {
     match commit {
@@ -121,7 +127,7 @@ pub async fn write_terminal_session(
     server: &str,
     clock: &dyn Clock,
 ) -> std::io::Result<Session> {
-    let commit = package_version().as_deref().and_then(built_commit);
+    let commit = package_commit();
     let generated_at = DateTimeUtc::now(clock).format_iso();
     let facts = Facts {
         generated_at: &generated_at,

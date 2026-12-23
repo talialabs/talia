@@ -350,6 +350,16 @@ pub(crate) fn check(flag: &Flag, value: String) -> Result<String, String> {
     }
 }
 
+/// Whether upstream's lexer reads the word as a value and not as a flag: `-`,
+/// `--=…`, a negative number, or one that does not start with a dash.
+fn is_value(word: &str) -> bool {
+    let Some(rest) = word.strip_prefix('-') else {
+        return true;
+    };
+    let number = rest.starts_with(|c: char| c.is_ascii_digit() || c == '.');
+    rest.is_empty() || rest.starts_with("-=") || number && rest.parse::<f64>().is_ok()
+}
+
 /// `--completions <shell>`, wherever it stands before `--`: it goes before
 /// whatever else is on the line, right or wrong.
 fn completions(arguments: &[String]) -> Option<Result<Shell, String>> {
@@ -459,16 +469,22 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
                     .or_else(|| words.next_if(|next| boolean(next).is_some()).cloned())
                     .or_else(|| Some("true".to_owned()))
             } else {
-                inline.or_else(|| words.next_if(|next| !next.starts_with("--")).cloned())
+                inline.or_else(|| words.next_if(|next| is_value(next)).cloned())
             };
             match value.map(|value| check(flag, value)) {
                 Some(Ok(value)) => line.values.push((flag.name, value)),
                 Some(Err(error)) => errors.push(error),
-                None => errors.push(format!(
-                    "Missing value for flag --{}. Expected:{}",
-                    flag.name,
-                    flag.kind.shown()
-                )),
+                None => {
+                    let expected = match flag.kind {
+                        Kind::Choice(words) => format!(" {}", words.join(" | ")),
+                        Kind::Access => format!(" {}", ACCESS.join(" | ")),
+                        kind => kind.shown().to_owned(),
+                    };
+                    errors.push(format!(
+                        "Missing value for flag --{}. Expected:{expected}",
+                        flag.name
+                    ));
+                }
             }
         } else if !spec.commands.is_empty() {
             match spec.commands.iter().find(|command| command.name == word) {

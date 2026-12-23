@@ -6,10 +6,12 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::{BufRead, IsTerminal as _, Write};
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::time::Duration;
 
+use rustix::termios::{OptionalActions, Termios, tcgetattr, tcgetpgrp, tcsetattr};
 use serde::Deserialize;
 use tokio::process::{Child, Command};
 use tokio::signal::unix::{SignalKind, signal};
@@ -74,6 +76,8 @@ pub(crate) struct Terminal {
     /// The answers of a person, when both ends are a terminal.
     input: Option<Box<dyn BufRead + Send>>,
     out: Box<dyn Write + Send>,
+    /// The terminal an agent is started on, when standard input is one.
+    tty: Option<OwnedFd>,
 }
 
 impl Terminal {
@@ -85,6 +89,7 @@ impl Terminal {
                 Box::new(std::io::BufReader::new(std::io::stdin())) as Box<dyn BufRead + Send>
             }),
             out: Box::new(std::io::stdout()),
+            tty: std::io::stdin().as_fd().try_clone_to_owned().ok(),
         }
     }
 
@@ -191,25 +196,15 @@ async fn triage(line: &Line, around: &Around, mut terminal: Terminal) -> Result<
         Some(stop) => stop,
         None => Stop::watch()?,
     };
-    let unstarted = || Failure::new(format!("Could not start `{}`.", program.display()));
     // In this process group, with this terminal, as a shell would start it.
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(&arguments)
         .current_dir(&session.directory)
         .env_clear()
-        .envs(&terminal.variables)
-        .spawn()
-        .map_err(|_| unstarted())?;
-    let ended = stop
-        .or(async { child.wait().await.map_err(|_| unstarted()) })
-        .await;
-    let status = match ended {
-        Ok(status) => status,
-        Err(failure) => {
-            end(&mut child, GRACE).await;
-            return Err(failure);
-        }
-    };
+        .envs(&terminal.variables);
+    let tty = terminal.tty.as_ref().map(OwnedFd::as_fd);
+    let status = attend(&mut command, program, tty, &mut stop, GRACE).await?;
     let code = exit_code(status);
     if code == 0 {
         return Ok(());
@@ -305,6 +300,54 @@ async fn pick(
     }
 }
 
+/// A terminal's settings as they were. An agent that is killed or crashes
+/// leaves it raw and without echo, and nothing else would put it back.
+struct Settings<'a> {
+    terminal: BorrowedFd<'a>,
+    saved: Termios,
+}
+
+impl<'a> Settings<'a> {
+    /// `None` when it is no terminal.
+    fn of(terminal: BorrowedFd<'a>) -> Option<Self> {
+        let saved = tcgetattr(terminal).ok()?;
+        Some(Self { terminal, saved })
+    }
+
+    /// Only from the terminal's foreground: from the background the call would
+    /// stop this command (SIGTTOU).
+    fn restore(&self) {
+        let ours = rustix::process::getpgrp();
+        if tcgetpgrp(self.terminal).is_ok_and(|foreground| foreground == ours) {
+            let _ = tcsetattr(self.terminal, OptionalActions::Now, &self.saved);
+        }
+    }
+}
+
+/// Starts the agent and waits for it; it is ended when this command is told to
+/// end first. Either way the terminal is then as it was.
+async fn attend(
+    command: &mut Command,
+    program: &Path,
+    tty: Option<BorrowedFd<'_>>,
+    stop: &mut Stop,
+    grace: Duration,
+) -> Result<ExitStatus, Failure> {
+    let unstarted = || Failure::new(format!("Could not start `{}`.", program.display()));
+    let settings = tty.and_then(Settings::of);
+    let mut child = command.spawn().map_err(|_| unstarted())?;
+    let ended = stop
+        .or(async { child.wait().await.map_err(|_| unstarted()) })
+        .await;
+    if ended.is_err() {
+        end(&mut child, grace).await;
+    }
+    if let Some(settings) = settings {
+        settings.restore();
+    }
+    ended
+}
+
 /// What a shell would call the way an agent ended; a signal is 1, as upstream's.
 fn exit_code(status: ExitStatus) -> u8 {
     status
@@ -337,7 +380,7 @@ fn state_dir_of(agent: &Agent, variables: &Variables, home: Option<&Path>) -> Pa
     }
 }
 
-/// The part of `server-runtime.json` upstream requires, and the version.
+/// The part of `server-runtime.json` upstream requires, and talia's build.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ServerState {
@@ -348,8 +391,9 @@ struct ServerState {
     origin: String,
     #[expect(dead_code, reason = "a file without it is no server's")]
     started_at: String,
+    /// Not `serverVersion`: that is the version of the web app.
     #[serde(default)]
-    server_version: Option<String>,
+    talia_commit: Option<String>,
 }
 
 /// `describeServerProcess`: what became of the server on this data.
@@ -362,17 +406,17 @@ fn describe_server(state_dir: &Path) -> String {
         return "not running (no server-runtime.json; the server may never have started here)"
             .to_owned();
     };
-    let version = match &state.server_version {
-        Some(version) => format!("version {version}"),
-        None => "version not recorded".to_owned(),
+    let build = match &state.talia_commit {
+        Some(commit) => format!("talia {commit}"),
+        None => "talia build not recorded".to_owned(),
     };
     if !server::alive(state.pid) {
         return format!(
-            "not running (state file is stale: pid {} is dead; last origin {}, {version})",
+            "not running (state file is stale: pid {} is dead; last origin {}, {build})",
             state.pid, state.origin
         );
     }
-    format!("running (pid {}, {}, {version})", state.pid, state.origin)
+    format!("running (pid {}, {}, {build})", state.pid, state.origin)
 }
 
 #[cfg(test)]

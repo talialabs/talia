@@ -276,7 +276,11 @@ async fn it_says_and_sends_what_upstream_does() {
     let runs = recorded()["runs"].clone();
     let runs = runs.as_array().unwrap();
     assert_eq!(runs.len(), 52);
-    for run in runs.iter().filter(|run| run["name"] != "silent") {
+    let elsewhere = |name: &Value| cfg!(target_os = "macos") && name == "not a socket";
+    for run in runs
+        .iter()
+        .filter(|run| run["name"] != "silent" && !elsewhere(&run["name"]))
+    {
         replay(run).await;
     }
 }
@@ -333,6 +337,29 @@ async fn on_macos_the_development_app_is_asked_only_after_the_waiting() {
     assert_eq!(started.elapsed().as_millis(), 1200);
     assert_eq!(seen.lock().unwrap().len(), 1);
     app.abort();
+}
+
+// The folder's check cannot see another user's process behind the path, so the
+// connection is asked. Ours stands in for it: we say we are someone else.
+#[tokio::test]
+async fn another_users_process_is_told_nothing() {
+    let machine = Machine::new();
+    let installed = machine.address(Platform::Linux, false, "userdata");
+    Machine::make_folder(&installed, 0o700);
+    let listener = UnixListener::bind(&installed.socket).unwrap();
+    let heard = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut heard = Vec::new();
+        stream.read_to_end(&mut heard).await.unwrap();
+        heard
+    });
+    let another = rustix::process::getuid().as_raw() + 1;
+    let asked = exchange(&installed.socket, another, "a line\n", "id").await;
+    let Err(Unanswered::Failed(why)) = asked else {
+        panic!("it was answered");
+    };
+    assert_eq!(why, NOT_PRIVATE);
+    assert_eq!(heard.await.unwrap(), b"");
 }
 
 #[test]

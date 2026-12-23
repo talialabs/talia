@@ -76,11 +76,17 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   taken, several are asked about in a terminal, `--agent` names one. It is started by its absolute
   path in the session folder, with `--model <m>` if given, `--prompt-interactive` for `agy`, and one
   sentence that names the playbook; it inherits the variables and the terminal. A signal ends it
-  (TERM, after 3 s KILL). No `T3CODE_HOME`, as for every command here. Compared with upstream's
-  command on scripted agents (`tests/oracle/triage.mjs`), `--help` too.
+  (TERM, after 3 s KILL). The terminal's settings are saved before and given back after, however
+  the agent ended, from the foreground only. The context file names a running server by talia's
+  own build (`taliaCommit` in `server-runtime.json`), never by `serverVersion`, which is the web
+  app's. No `T3CODE_HOME`, as for every command here. Compared with upstream's command on
+  scripted agents (`tests/oracle/triage.mjs`), `--help` and refused lines too.
+- A flag's value may not start with `-` unless it is `-` or a negative number (`--model=-x` is
+  taken), as upstream's parser has it, for every command.
 - `app [folder]` (`app.rs`): asks the desktop app on this machine to open a folder. Compared with
   upstream's command against the same fake app, and with its address function
-  (`tests/oracle/app.mjs`). **No talia app listens yet**, so today it says it cannot reach one.
+  (`tests/oracle/app.mjs`). Nothing is written to a process of another user (`peer_cred`).
+  **No talia app listens yet**, so today it says it cannot reach one.
 - Compared with upstream's own commands: `talia-server/tests/commands/record.mjs`.
 
 ## What the desktop app must do for `talia app`
