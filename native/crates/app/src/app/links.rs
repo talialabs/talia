@@ -14,6 +14,7 @@ use talia_native_client::quotes::{self, Part, Selector};
 use talia_native_client::thread::Kind;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::time::Millis;
+use talia_native_client::trackers;
 use talia_native_client::{Call, NOT_REACHED};
 
 use super::Main;
@@ -64,6 +65,10 @@ pub struct State {
     pulls: HashMap<String, Read<Preview>>,
     /// The comment or commit of each link that names one.
     subjects: HashMap<String, Read<Option<Subject>>>,
+    /// Whether an answer has held a link only the server's trackers can read.
+    wants_trackers: bool,
+    /// `issueTrackers.list`, asked only for such a link: its read tries each account.
+    trackers: Option<Read<serde_json::Value>>,
     issues: HashMap<String, Read<Detail>>,
     /// Threads the list does not hold, by id.
     threads: HashMap<String, Read<Metadata>>,
@@ -74,6 +79,11 @@ pub struct State {
 }
 
 impl State {
+    /// What the server says of the trackers has changed: it is asked again when needed.
+    pub(super) fn forget_trackers(&mut self) {
+        self.trackers = None;
+    }
+
     /// Changes when a chip of the row says something else, so that this row alone is drawn again.
     #[must_use]
     pub fn stamp(&self, row: &str) -> Option<u64> {
@@ -135,6 +145,37 @@ impl Main {
     fn reads_issues(&self) -> bool {
         let config = self.server_config().value();
         config["environment"]["capabilities"]["issues"].as_bool() == Some(true)
+    }
+
+    /// The issue a link names: of a git host, or of a tracker the server holds an account of.
+    fn issue_named(
+        &self,
+        url: &str,
+        projects: &[Project],
+        current: Option<&str>,
+    ) -> Option<Reference> {
+        if !self.reads_issues() {
+            return None;
+        }
+        links::issue_target(url, projects, current).or_else(|| match &self.links.trackers {
+            Some(Read::Ready(trackers)) => links::linear_target(url, projects, current, trackers),
+            _ => None,
+        })
+    }
+
+    /// Asks once for the trackers and what each project is bound to.
+    fn read_link_trackers(&mut self) {
+        if !self.links.wants_trackers || self.links.trackers.is_some() || !self.reads_issues() {
+            return;
+        }
+        self.links.trackers = Some(Read::Asking);
+        self.call(trackers::list(), |main, answer| {
+            main.links.trackers = match answer {
+                Ok(found) => Some(Read::Ready(found)),
+                Err(refusal) if refusal.tag == NOT_REACHED => None,
+                Err(_) => Some(Read::Failed),
+            };
+        });
     }
 
     /// The id of the thread a link names, if there is one: of the list, or as the server said.
@@ -251,10 +292,7 @@ impl Main {
         if let Some(pull) = links::preview_target(url, &projects, current) {
             return Some(Named::Pull(pull));
         }
-        let issue = self
-            .reads_issues()
-            .then(|| links::issue_target(url, &projects, current))
-            .flatten();
+        let issue = self.issue_named(url, &projects, current);
         Some(issue.map_or_else(|| Named::Plain(url.to_owned()), Named::Issue))
     }
 
@@ -289,9 +327,8 @@ impl Main {
         let pull = links::pull_target(url, &projects, current.as_deref(), true);
         let issue = pull
             .is_none()
-            .then(|| links::issue_target(url, &projects, current.as_deref()))
-            .flatten()
-            .filter(|_| self.reads_issues());
+            .then(|| self.issue_named(url, &projects, current.as_deref()))
+            .flatten();
         if self.thread_id().is_none() {
             return Followed::Browser(url.to_owned());
         }
@@ -338,6 +375,7 @@ impl Main {
                 .is_none_or(|(version, _)| *version != entry.version)
             {
                 let found = links::thread_links(words, &self.origins());
+                self.links.wants_trackers |= links::may_link_linear(words);
                 named.insert(key.to_owned(), (entry.version, found));
             }
             let Some((_, found)) = named.get(key).filter(|(_, found)| !found.is_empty()) else {
@@ -360,6 +398,7 @@ impl Main {
         }
         self.links.named = named;
         self.rows = rows;
+        self.read_link_trackers();
         if wanted.is_empty() {
             return;
         }

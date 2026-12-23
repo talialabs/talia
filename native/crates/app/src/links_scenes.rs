@@ -173,6 +173,43 @@ fn previewed(app: &mut App) {
     issues_scenes::answer(main, "pullRequests.preview", Ok(preview));
 }
 
+/// A Linear issue, which the server's tracker lets the app read.
+pub const LINEAR: &str = "https://linear.app/harbour/issue/SEA-12/lamp";
+
+/// The card of a Linear link, over the answer that holds it.
+pub(crate) fn linear(app: &mut App, dark: bool) {
+    answered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let words = format!("The keeper's note is {LINEAR} and nothing else.");
+    let items = vec![
+        user("ask", "r0", "Who is on it?"),
+        answer("linear", "r0", &words),
+    ];
+    let thread = thread_of(items, &[("r1", RunStatus::Completed)]);
+    let mut view = main.view.clone();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+    main.follow_links_now();
+    let trackers = json!({
+        "trackers": [{"tracker": "linear", "account": "Sam", "workspace": "harbour"}],
+        "bindings": {"p1": {"tracker": "linear", "scope": "SEA"}},
+    });
+    issues_scenes::answer(main, "issueTrackers.list", Ok(trackers));
+    let now = app.time();
+    let Some(main) = app.main_mut() else { return };
+    if let Some(due) = main.point_link(Some((LINEAR, [373.0, 146.0, 330.0, 18.0])), now) {
+        main.link_card_tick(due);
+    }
+    let mut detail = issues_scenes::detail();
+    detail["tracker"] = json!("linear");
+    detail["host"] = json!("linear.app");
+    detail["scope"] = json!("SEA");
+    detail["key"] = json!("SEA-12");
+    detail["displayKey"] = json!("SEA-12");
+    detail["url"] = json!(LINEAR);
+    issues_scenes::answer(main, "issues.detail", Ok(detail));
+}
+
 pub(crate) fn issue(app: &mut App, dark: bool) {
     open(app, dark, ISSUE, [354.0, 170.0, 42.0, 18.0]);
     let Some(main) = app.main_mut() else { return };

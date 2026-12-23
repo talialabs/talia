@@ -135,8 +135,59 @@ const signs = ["github.com", "GitHub.com", "gist.github.com", "notgithub.com", "
   "dev.azure.com", "acme.visualstudio.com", "example.com", "github.com.evil.example"]
   .map((host) => ({ host, kind: sourceControlClients.findByPublicDomain(host)?.kind ?? null }));
 
+// Linear's links, which resolve through the server's trackers and what each project is bound to.
+const workspaces = ["harbour", "Harbour", "pier", "other"];
+const connection = () => {
+  const account = one(["Sam", "Sam", "Sam", "Sam", null]);
+  const id = one([null, null, "a1", "a2"]);
+  return {
+    tracker: one(["linear", "linear", "linear", "linear", "linear", "jira"]), account,
+    ...(id && { accountId: id }),
+    ...(random() < 0.9 && { workspace: one(["harbour", "harbour", ...workspaces]) }),
+  };
+};
+const binding = (id) => ({
+  tracker: one(["linear", "linear", "linear", "jira"]), scope: one(["SEA", "sea", "OAR", "NET_2"]),
+  ...(id && { accountId: id }),
+  ...(random() < 0.3 && { additionalScopes: [one(["SEA", "OAR"]), one(["KEEL", "Net_2"])] }),
+});
+const linearUrl = () => {
+  const scheme = one(["https://", "https://", "https://", "https://", "http://"]);
+  const host = one(["linear.app", "linear.app", "linear.app", "linear.app", "linear.app", "linear.app", "Linear.App", "linear.app:443", "linear.app:8443",
+    "www.linear.app", "linear.app.example.com"]);
+  const key = one(["SEA-1", "SEA-1", "SEA-1", "OAR-42", "OAR-42", "NET_2-7", "KEEL-3", "SEA-1", "OAR-42", "NET_2-7", "KEEL-3", "sea-1", "SEA-0", "SEA-007", "SEA", "2SEA-1", "SEA-1a"]);
+  const route = one(["issue", "issue", "issue", "issue", "issue", "issue", "issue", "issue", "issues", "project"]);
+  return `${scheme}${host}/${one(["harbour", "harbour", ...workspaces])}/${route}/${key}${one(tails)}${one(["", "", "/lamp-oil"])}`;
+};
+const names = ["p0", "p1", "p2", "p3"];
+const standalone = Array.from({ length: 600 }, () => {
+  const bindings = {};
+  const accountBindings = {};
+  for (const name of names) {
+    if (random() < 0.5) bindings[name] = binding(null);
+    else if (random() < 0.4) accountBindings[name] = binding(one(["a1", "a2"]));
+  }
+  const trackers = {
+    trackers: Array.from({ length: one([0, 1, 2, 3, 3, 4]) }, connection),
+    ...(random() < 0.7 && { accounts: Array.from({ length: one([0, 1, 2]) }, connection) }),
+    bindings,
+    ...(random() < 0.8 && { accountBindings }),
+  };
+  const listed = names.filter(() => random() < 0.7);
+  const current = one([...names, "p99"]);
+  const url = linearUrl();
+  const projects = listed.map((id) => ({ id, environmentId: "e", repositoryIdentity: null }));
+  const issue = issues.resolveIssueLinkTarget({ url, projects, preferredProjectId: current, trackers });
+  return { url, projects: listed, current, trackers,
+    issue: issue && { project: issue.ref.projectId, tracker: issue.ref.tracker, host: issue.ref.host,
+      scope: issue.ref.scope, key: issue.ref.key } };
+});
+const hinted = ["see https://linear.app/a/issue/B-1", "LINEAR.APP/x", "linear.app:8443/x", "linear.app:/x",
+  "linear.app: none", "linear.app", "linear.app.example.com/x", "linear.app:12", "a linear.app linear.app/"]
+  .map((words) => ({ words, may: issues.mayContainStandaloneIssueLink(words) }));
+
 const expected = join(import.meta.dirname, "expected");
 mkdirSync(expected, { recursive: true });
 writeFileSync(join(expected, "links.json"),
-  `${JSON.stringify({ identities, origins, cases, links, signs })}\n`);
-console.log(cases.length, cases.filter((c) => c.open).length, cases.filter((c) => c.issue).length, cases.filter((c) => c.card).length);
+  `${JSON.stringify({ identities, origins, cases, links, signs, standalone, hinted })}\n`);
+console.log(cases.length, cases.filter((c) => c.open).length, cases.filter((c) => c.issue).length, cases.filter((c) => c.card).length, standalone.filter((c) => c.issue).length);

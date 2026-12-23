@@ -329,6 +329,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-comment", |app| links_scenes::comment(app, false)),
     ("links-commit", |app| links_scenes::commit(app, true)),
     ("links-issue", |app| links_scenes::issue(app, false)),
+    ("links-linear", |app| links_scenes::linear(app, false)),
     ("links-thread", |app| links_scenes::thread(app, true)),
     ("links-details", |app| links_scenes::folded(app, false)),
     ("links-math", |app| links_scenes::math(app, false)),

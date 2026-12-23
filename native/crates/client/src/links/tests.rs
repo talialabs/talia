@@ -107,3 +107,36 @@ fn a_hosts_mark_is_the_one_the_web_app_draws() {
         assert_eq!(json!(kind), case["kind"], "{host}");
     }
 }
+
+#[test]
+fn a_linear_link_is_resolved_as_the_web_app_resolves_it() {
+    let expected = expected();
+    let mut wrong = Vec::new();
+    for case in expected["standalone"].as_array().unwrap() {
+        let url = case["url"].as_str().unwrap();
+        let listed: Vec<Project> = case["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| Project {
+                id: id.as_str().unwrap(),
+                identity: None,
+            })
+            .collect();
+        let got = linear_target(url, &listed, case["current"].as_str(), &case["trackers"]).map_or(
+            Value::Null,
+            |issue| {
+                json!({"project": issue.project_id, "tracker": issue.tracker,
+                       "host": issue.host, "scope": issue.scope, "key": issue.key})
+            },
+        );
+        if got != case["issue"] {
+            wrong.push(format!("{case}: {got}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    for case in expected["hinted"].as_array().unwrap() {
+        let words = case["words"].as_str().unwrap();
+        assert_eq!(may_link_linear(words), case["may"], "{words}");
+    }
+}
