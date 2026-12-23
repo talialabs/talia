@@ -368,9 +368,14 @@ impl SessionRuntime for Exposed {
         }
         self.inner.touch(&self.live);
         let clock = &*self.inner.env().clock;
-        let interrupt = self.measured("interrupt", None, self.runtime().interrupt_turn(input));
-        let interrupted = talia_prims::timeout(clock, INTERRUPT_TIMEOUT, interrupt).await;
-        interrupted.unwrap_or(Err(timed_out))
+        let interrupt = self.runtime().interrupt_turn(input);
+        // The time limit is inside what is counted, as upstream's: an agent
+        // that does not answer is a failure, not an interrupted caller.
+        let interrupted = async {
+            let done = talia_prims::timeout(clock, INTERRUPT_TIMEOUT, interrupt).await;
+            done.unwrap_or(Err(timed_out))
+        };
+        self.measured("interrupt", None, interrupted).await
     }
 
     async fn respond_to_request(&self, input: RequestResponse) -> Result<(), AdapterError> {

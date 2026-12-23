@@ -161,7 +161,7 @@ fn the_web_apps_spans_are_recorded_as_upstream_records_them() {
     let cases = made["browser"].as_array().unwrap();
     for (case, wanted) in cases.iter().zip(expected["browser"].as_array().unwrap()) {
         let name = case["name"].as_str().unwrap();
-        let got = Value::Array(browser::records(&case["batch"]).collect());
+        let got = Value::Array(browser::records(case["batch"].clone()).collect());
         // Numbers as JavaScript writes them: a whole duration has no fraction.
         let got = read(&talia_json::stringify(&got));
         // Where upstream cannot read a batch, it records nothing of it.
@@ -353,6 +353,56 @@ async fn batches_are_sent_retried_and_given_up_after_a_while() {
         tokio::task::yield_now().await;
     }
     assert!(requests.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn the_web_apps_batches_are_passed_on_once_and_four_at_a_time() {
+    let (url, mut requests, statuses) = collector().await;
+    let endpoint = Endpoint {
+        url,
+        protocol: Protocol::Json,
+        headers: vec![("authorization".to_owned(), "Bearer t".to_owned())],
+        interval_ms: 1000,
+        source: Source::Environment,
+        variable: None,
+    };
+    let exporter = Exporter::new(
+        "traces",
+        &endpoint,
+        "1",
+        send::client().unwrap(),
+        With {
+            clock: Arc::new(ManualClock::default()),
+            wrap: Box::new(|_| Value::Null),
+            snapshot: None,
+            metrics: Arc::default(),
+        },
+    )
+    .unwrap();
+
+    // The collector has not answered one of these when the last is handed in.
+    for batch in 0..10 {
+        exporter.forward(&json!({"batch": batch}));
+    }
+    assert_eq!(exporter.forwarding(), 4);
+    let mut got = Vec::new();
+    for _ in 0..4 {
+        let request = requests.recv().await.unwrap();
+        assert!(request.head.contains("authorization: Bearer t"));
+        got.push(request.body);
+        statuses.send(500).unwrap();
+    }
+    got.sort();
+    let first: Vec<String> = (0..4).map(|n| format!(r#"{{"batch":{n}}}"#)).collect();
+    assert_eq!(got, first);
+    while exporter.forwarding() > 0 {
+        tokio::task::yield_now().await;
+    }
+    // A failure is not tried again and pauses nothing.
+    assert!(exporter.paused().is_none());
+    exporter.forward(&json!({"batch": "next"}));
+    assert_eq!(requests.recv().await.unwrap().body, r#"{"batch":"next"}"#);
+    statuses.send(200).unwrap();
 }
 
 #[test]

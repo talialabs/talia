@@ -75,13 +75,17 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - The web app's spans (`export/browser.rs`, `POST /api/observability/v1/traces`):
   the trace file gets the records upstream's decoder makes of them, and the
   batch goes to the traces collector as it came, once, at most four at a time.
-  The config says `browserTraceUpload`.
+  The config says `browserTraceUpload`. Batches are read one at a time and at
+  most eight are held (one more is answered 429), and each record is made as it
+  is written; upstream has no such bounds.
 - Metrics: all of upstream's but the heap, by name, description, kind, unit and
   attributes. Features say what happened through `talia_prims::meter`; only
   `export/metrics.rs` keeps it, and only when metrics are exported.
   `export/sample.rs` reads the server itself every 30 s, and
   `talia-telemetry` (`monitor/groups.rs`) its process groups every minute.
   What differs, and why:
+  - A collector that answers with a redirect is not followed, so nothing
+    reaches it; upstream's `fetch` follows.
   - `t3_server_heap_used_bytes` is not sent: there is no JavaScript heap.
   - The event loop's two are tokio's workers: how busy they were, and how late a
     one second timer came.

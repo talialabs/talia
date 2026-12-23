@@ -102,7 +102,7 @@ impl Exports {
         {
             collector.forward(&data);
         }
-        browser::records(&data)
+        browser::records(data)
     }
 
     fn metrics(&self) -> std::sync::MutexGuard<'_, Metrics> {
@@ -238,6 +238,21 @@ impl Plan {
         Value::Object(all)
     }
 
+    fn metering(&self, exports: &Exports) -> Metering {
+        Metering {
+            exports: exports.clone(),
+            clock: Arc::clone(&self.env.get().clock),
+        }
+    }
+
+    /// Counts from here on, if the metrics have somewhere to go: nothing is
+    /// counted for nobody. The settings must have been read.
+    fn count(&self, exports: &Exports) {
+        if self.resolved().endpoints[Signal::Metrics as usize].is_some() {
+            meter::install(Arc::new(self.metering(exports)));
+        }
+    }
+
     /// Starts a sender for each signal that has an address.
     fn start(&self, exports: &Exports, stop: &CancellationToken) {
         let resolved = self.resolved();
@@ -297,15 +312,10 @@ impl Plan {
         for exporter in exporters.iter().flatten() {
             tokio::spawn(Arc::clone(exporter).run(stop.clone()));
         }
-        // Nothing is counted for nobody.
         if exporters[Signal::Metrics as usize].is_some() {
-            let metering = Arc::new(Metering {
-                exports: exports.clone(),
-                clock: Arc::clone(&env.clock),
-            });
-            meter::install(metering.clone());
+            let metering = self.metering(exports);
             let stop = stop.clone();
-            tokio::spawn(async move { sample::run(&*metering, stop).await });
+            tokio::spawn(async move { sample::run(&metering, stop).await });
         }
         let mut state = exports.state();
         if let State::Waiting(early) = std::mem::take(&mut *state) {
@@ -374,6 +384,13 @@ pub(crate) fn register(app: &mut Registry, machine: Arc<crate::Machine>) {
     app.slot::<talia_app::ConfigParts>()
         .0
         .push(Arc::new(Config(Arc::clone(&plan))));
+    // Before the recovery, whose work is what an operator looks for after a
+    // crash; upstream counts from its first moment.
+    let (counting, counted) = (Arc::clone(&plan), exports.clone());
+    app.on_start(talia_app::Phase::Configure, move |_| {
+        counting.count(&counted);
+        async { Ok(()) }
+    });
     let started = exports.clone();
     app.on_start(talia_app::Phase::Background, move |stop| {
         plan.start(&started, &stop);

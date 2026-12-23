@@ -292,58 +292,84 @@ fn droppable(record: &Map<String, Value>) -> bool {
             .is_some_and(|id| id.ends_with("00"))
 }
 
+/// A span that is still to be read, with what it shares with its neighbours.
 struct Pending {
-    record: Map<String, Value>,
+    span: Value,
     resource: Arc<Value>,
     scope: Arc<Value>,
 }
 
-/// The records a batch adds to the trace file. Each is put together only when
-/// it is asked for: every one carries the whole of what its resource and scope
-/// say, and a small batch of many spans would otherwise take far more memory
-/// than it has bytes.
+/// The records a batch adds to the trace file. Each is read from its span only
+/// when it is asked for and nothing keeps it: a record takes hundreds of times
+/// the bytes of an empty span, and carries the whole of what its resource and
+/// scope say.
 pub struct BrowserRecords(std::vec::IntoIter<Pending>);
 
 impl Iterator for BrowserRecords {
     type Item = Value;
 
     fn next(&mut self) -> Option<Value> {
-        let mut pending = self.0.next()?;
-        for (name, shared) in [
-            ("resourceAttributes", &pending.resource),
-            ("scope", &pending.scope),
-        ] {
-            if let Some(place) = pending.record.get_mut(name) {
-                *place = (**shared).clone();
+        loop {
+            let pending = self.0.next()?;
+            // Every span was read once before the first: none fails here.
+            let Some(mut record) = record(&pending.span) else {
+                continue;
+            };
+            if droppable(&record) {
+                continue;
             }
+            for (name, shared) in [
+                ("resourceAttributes", &pending.resource),
+                ("scope", &pending.scope),
+            ] {
+                if let Some(place) = record.get_mut(name) {
+                    *place = (**shared).clone();
+                }
+            }
+            return Some(Value::Object(record));
         }
-        Some(Value::Object(pending.record))
     }
 }
 
-fn read(batch: &Value) -> Option<Vec<Pending>> {
+/// A member taken out of an object, `null` where there is none.
+fn taken(value: &mut Value, name: &str) -> Value {
+    value.get_mut(name).map(Value::take).unwrap_or_default()
+}
+
+/// What a `for…of` visits ([`each`]), taken out.
+fn owned(value: Value) -> Option<Vec<Value>> {
+    each(&value)?;
+    match value {
+        Value::Array(items) => Some(items),
+        _ => Some(Vec::new()),
+    }
+}
+
+/// The spans of a batch, or nothing where upstream's reading of it throws.
+/// Upstream records nothing of such a batch, so each span is read here and what
+/// came of it dropped at once.
+fn read(mut batch: Value) -> Option<Vec<Pending>> {
+    item(&batch)?;
     let mut all = Vec::new();
-    for resource_spans in each(&item(batch)?["resourceSpans"])? {
-        let resource_spans = item(resource_spans)?;
+    for mut resource_spans in owned(taken(&mut batch, "resourceSpans"))? {
+        item(&resource_spans)?;
         let resource = Arc::new(attributes(&resource_spans["resource"]["attributes"])?);
-        for scope_spans in each(&resource_spans["scopeSpans"])? {
-            let scope_spans = item(scope_spans)?;
+        for mut scope_spans in owned(taken(&mut resource_spans, "scopeSpans"))? {
+            item(&scope_spans)?;
             let scope = Arc::new(scope(&scope_spans["scope"])?);
-            for span in each(&scope_spans["spans"])? {
-                let record = record(item(span)?)?;
-                if !droppable(&record) {
-                    all.push(Pending {
-                        record,
-                        resource: Arc::clone(&resource),
-                        scope: Arc::clone(&scope),
-                    });
-                }
+            for span in owned(taken(&mut scope_spans, "spans"))? {
+                record(item(&span)?)?;
+                all.push(Pending {
+                    span,
+                    resource: Arc::clone(&resource),
+                    scope: Arc::clone(&scope),
+                });
             }
         }
     }
     Some(all)
 }
 
-pub(crate) fn records(batch: &Value) -> BrowserRecords {
+pub(crate) fn records(batch: Value) -> BrowserRecords {
     BrowserRecords(read(batch).unwrap_or_default().into_iter())
 }

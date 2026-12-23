@@ -346,25 +346,8 @@ impl VcsProcess {
         env
     }
 
-    /// Runs one of the server's git commands, counted by upstream's label.
-    pub async fn run(&self, invoke: Invoke<'_>) -> Result<Done> {
-        let operation = label(invoke.operation);
-        // A command that exits with a failure counts as one, though it answers.
-        let counted = async {
-            match self.run_retrying(invoke).await {
-                Ok(done) if done.exit_code == 0 => Ok(done),
-                other => Err(other),
-            }
-        };
-        let labels = vec![("operation", operation.to_owned())];
-        let timer = Some(&meter::GIT_DURATION);
-        match meter::measured(&meter::GIT_COMMANDS, timer, labels, counted).await {
-            Ok(done) => Ok(done),
-            Err(other) => other,
-        }
-    }
-
-    async fn run_retrying(&self, mut invoke: Invoke<'_>) -> Result<Done> {
+    /// Runs one of the server's git commands.
+    pub async fn run(&self, mut invoke: Invoke<'_>) -> Result<Done> {
         let _permit = tokio::select! {
             () = self.cancel.cancelled() => return Err(Error::Cancelled),
             permit = self.permits.acquire() => permit.map_err(|_| Error::Cancelled)?,
@@ -381,7 +364,7 @@ impl VcsProcess {
             };
         let mut attempt = 0;
         loop {
-            let result = self.run_once(&mut invoke, &args, &env).await;
+            let result = self.run_counted(&mut invoke, &args, &env).await;
             match result {
                 Err(Error::Exit(error)) if error.retryable && attempt < retries => {
                     attempt += 1;
@@ -392,6 +375,29 @@ impl VcsProcess {
                 }
                 other => return other,
             }
+        }
+    }
+
+    /// One git process, counted by upstream's label: without the wait for a
+    /// slot, and every try by itself (`VcsProcess.ts:384-398`).
+    async fn run_counted(
+        &self,
+        invoke: &mut Invoke<'_>,
+        args: &[OsString],
+        env: &Env,
+    ) -> Result<Done> {
+        let labels = vec![("operation", label(invoke.operation).to_owned())];
+        // A command that exits with a failure counts as one, though it answers.
+        let counted = async {
+            match self.run_once(invoke, args, env).await {
+                Ok(done) if done.exit_code == 0 => Ok(done),
+                other => Err(other),
+            }
+        };
+        let timer = Some(&meter::GIT_DURATION);
+        match meter::measured(&meter::GIT_COMMANDS, timer, labels, counted).await {
+            Ok(done) => Ok(done),
+            Err(other) => other,
         }
     }
 

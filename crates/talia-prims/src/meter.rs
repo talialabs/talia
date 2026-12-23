@@ -89,7 +89,8 @@ instruments! {
 }
 
 /// A metric's labels. The values are what upstream writes: never free text of a
-/// user or an agent.
+/// user or an agent, but for the name the user gave a provider instance, which
+/// upstream's run metrics carry too.
 pub type Labels<'a> = &'a [(&'static str, &'a str)];
 
 /// Takes what happens. It must return at once.

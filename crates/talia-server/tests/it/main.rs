@@ -16,5 +16,6 @@ mod sign_in;
 mod start_stop;
 mod tailscale;
 mod token;
+mod traces;
 mod tunnel;
 mod updates;
