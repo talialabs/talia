@@ -62,6 +62,8 @@ const OF_THE_SHELL: &[&str] = &[
     "GH_TOKEN",
     "NODE_EXTRA_CA_CERTS",
     "GITHUB_TOKEN",
+    // Without it the proxies below are for the agents only.
+    "NODE_USE_ENV_PROXY",
     "HTTP_PROXY",
     "HTTPS_PROXY",
     "NO_PROXY",
