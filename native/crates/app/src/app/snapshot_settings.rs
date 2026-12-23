@@ -230,8 +230,14 @@ const WAKE: WakeKey = WakeKey::new(211);
 
 /// Looks for the answer while a row of the set-up waits for one.
 pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
+    // The main screen may open long after the start: behind the Keychain, or a held lock.
+    let mut opened = false;
+    if !app.snap.resumed && app.main().is_some() {
+        app.resume_snapshot_setup();
+        opened = app.snap.step.is_some();
+    }
     if app.snap.step != Some(Step::Access) || app.snap.asked.is_empty() {
-        return false;
+        return opened;
     }
     let before = app.snap.asked.len();
     app.snap
@@ -244,7 +250,7 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     if !app.snap.asked.is_empty() {
         tx.wake_at_unix_key(WAKE, now + LOOK_AGAIN);
     }
-    answered
+    answered || opened
 }
 
 #[derive(Default)]
@@ -269,6 +275,8 @@ pub struct State {
     /// The permissions whose "Allow" was pressed in this set-up and that the Mac has not said
     /// yes to since: whether System Settings could be opened for each.
     pub(crate) asked: BTreeMap<Permission, bool>,
+    /// A set-up kept over a restart has been looked for, on a screen that could show it.
+    resumed: bool,
 }
 
 impl State {
@@ -508,6 +516,8 @@ impl App {
     /// At the start: a set-up that the app was ended in is opened again.
     pub fn resume_snapshot_setup(&mut self) {
         let mac = (self.snapshots.as_deref()).is_some_and(|one| one.needs_screen_recording());
+        // Once: what is kept after this is this run's own set-up.
+        self.snap.resumed = self.main().is_some();
         let was_on = match self.snapshot_device().value(RESUME).as_str() {
             Some("enabled") => true,
             Some("disabled") => false,
@@ -562,6 +572,11 @@ impl App {
             privacy::request(Permission::Accessibility, |_| {});
             privacy::open_privacy_settings(Permission::Accessibility).ok();
         }
+    }
+
+    /// "Play Whoosh" and "Play Click": heard without being chosen.
+    pub fn play_snapshot_sound(&mut self, sound: Sound) {
+        self.snap.play(Some(sound));
     }
 
     pub fn set_snapshot_animations(&mut self, on: bool) {

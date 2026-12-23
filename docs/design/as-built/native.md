@@ -3546,17 +3546,24 @@ on another system there is no row. The server drops `source` when it saves the f
   reads the captured app's window through `osascript` (upstream uses `xa11y`) and `app_text.rs`
   puts `accessibleText` and `accessibility` on the source by upstream's rules, checked against its
   code (`tests/upstream/snapshot_text.mjs`). Without the leave the picture goes alone and a notice
-  says why. The text is printed nowhere; the tile says whether it is there and the opened picture
-  shows it. An element tree is cut at 40 levels (upstream 512): talia reads no JSON deeper than 128.
+  says why. The text is printed nowhere. A mark on the tile (lines of text, or a picture where
+  none goes) shows whether it is there, and a press on it opens the data above the picture; there
+  is no hover tooltip. The picture and its tile wait for the reading, at most 5 s. Drawing on the
+  picture keeps what was read, as upstream does (its covered words go along), and the opened data
+  says so. A password field's value is not read, nor any value where the field cannot say what it
+  is. `editable` and `visible` are never sent. An element tree is cut at 40 levels (upstream 512):
+  talia reads no JSON deeper than 128.
 - The app's icon (64 px, from the lookup) is on the tile.
 - "Animate snapshots": the tile comes into the draft scaled and faded in, not when the system asks
   for less motion. Upstream's desktop flies the picture from the captured window across the screen
   to the tile: that overlay is not built.
 - A Mac's set-up has "Test capture and continue" (the picture is thrown away), and is opened again
-  at the start when the app was ended during it.
+  when the main screen opens, if the app was ended during it. The text can be switched off there,
+  to go on without Accessibility.
+- "Play Whoosh" and "Play Click" beside the sounds play one without choosing it.
 
-Missing: the flight over the screen, "Copy snapshot", Linux (it says it only has the picture),
-bringing a picture back with its `source` when a sent message is rewound.
+Missing: the flight over the screen, "Copy snapshot", the GNOME set-up, Linux (it says it only
+has the picture), bringing a picture back with its `source` when a sent message is rewound.
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
 against a real window list. No real global shortcut was registered, no sound heard and no flash

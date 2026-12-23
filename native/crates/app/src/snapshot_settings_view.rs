@@ -2,12 +2,13 @@
 //! system that cannot do a thing has no control for it.
 
 use rune::privacy::{self, Permission};
-use rune::{El, ShortcutError, col, row, text};
+use rune::{El, ShortcutError, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ShortcutRecorder, shortcut_error_message};
 
 use crate::app::notices::Notice;
 use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, unfit};
 use crate::app::{App, Main};
+use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view::marked;
 use crate::settings_page::{card, heading, setting, setting_noted, switch};
@@ -298,10 +299,25 @@ fn sound(look: &Look, choices: &Choices) -> El {
             .key(key)
             .checked(chosen)
     };
+    let hear = |key: &'static str, label: &'static str, sound: Sound| {
+        el().key(key)
+            .role("button")
+            .focusable(true)
+            .label(label)
+            .size(24.0, 24.0)
+            .radius(6.0)
+            .center()
+            .hover_fill(look.hover)
+            .child(icon(&icons::PLAY, 12.0).color(look.muted))
+            .on_press(move |app: &mut App| app.play_snapshot_sound(sound))
+    };
     let choices = row()
         .gap(4.0)
+        .items_center()
         .child(one("snap-shot-whoosh", "Whoosh", Some(Sound::Whoosh)))
+        .child(hear("snap-shot-play-whoosh", "Play Whoosh", Sound::Whoosh))
         .child(one("snap-shot-click", "Click", Some(Sound::Click)))
+        .child(hear("snap-shot-play-click", "Play Click", Sound::Click))
         .child(one("snap-shot-silent", "None", None));
     setting(
         look,
@@ -420,6 +436,8 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
         Step::Access if mac => {
             let mut rows = vec![screen()];
             rows.extend(reads.then(accessibility));
+            // Without that leave, the text is switched off here to go on.
+            rows.extend(reads.then(|| app_text(look, app, &choices)));
             Some(card(look, rows))
         }
         Step::Access => None,

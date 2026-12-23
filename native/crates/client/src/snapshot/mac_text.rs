@@ -71,6 +71,14 @@ function run() {
     if ($.AXUIElementCopyActionNames(element, out) !== 0 || !is(out[0], $.NSArray)) return [];
     return ObjC.deepUnwrap(out[0]).slice(0, 33).map((one) => mend(one));
   };
+  // A password field says so in its subrole. Where that cannot be asked, no value is read: -25205
+  // and -25212 are the two answers of an element that has no subrole.
+  const secret = (element) => {
+    const out = Ref();
+    const code = $.AXUIElementCopyAttributeValue(element, $("AXSubrole"), out);
+    if (code === -25205 || code === -25212) return false;
+    return code !== 0 || !is(out[0], $.NSString) || ObjC.unwrap(out[0]) === "AXSecureTextField";
+  };
   const walk = (element, depth, into) => {
     if (Date.now() > end || nodes >= 10000 || chars > 1500000) {
       cut = true;
@@ -78,7 +86,7 @@ function run() {
     }
     nodes++;
     const role = text(element, "AXRole", 101) || "";
-    const secure = text(element, "AXSubrole", 101) === "AXSecureTextField";
+    const secure = secret(element);
     into.push({
       depth,
       role,

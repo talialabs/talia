@@ -112,7 +112,10 @@ fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture)
         .label(picture.name.as_str())
         .size(width, height)
         .child(image.clip_rounded(8.0))
-        .children(source.map(|source| details(source, main.snapshot_icon(source))))
+        .children(source.map(|source| {
+            let icon = main.snapshot_icon(source);
+            details(source, icon, opens_data(source, thread, index))
+        }))
         .child(remove);
     if arrives {
         let from = Transition::scale(0.95);
@@ -122,9 +125,35 @@ fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture)
     }
 }
 
+/// The mark that says whether the window's words go along, seen on the tile
+/// (`SnapShotContentsButton`). A press opens them above the picture.
+fn opens_data(source: &Value, thread: &str, index: usize) -> El {
+    let (glyph, said) = if accessibility_data(source).is_some() {
+        (&icons::TEXT_LINES, "View accessibility data")
+    } else {
+        (&icons::PICTURE, "No accessibility data")
+    };
+    let thread = thread.to_owned();
+    el().key("snap-shot-mark")
+        .role("button")
+        .focusable(true)
+        .label(said)
+        .size(16.0, 16.0)
+        .radius(4.0)
+        .center()
+        .fill(Color::WHITE.alpha(0.2))
+        .hover_fill(Color::WHITE.alpha(0.35))
+        .child(icon(glyph, 11.0).color(Color::WHITE))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_draft_picture(&thread, index);
+            }
+        })
+}
+
 /// What a snapshot says about itself, which goes to the agent with it: the program's name and
 /// the window's title (`SnapShotAttachmentDetails`).
-fn details(source: &Value, icon: Option<Pixels>) -> El {
+fn details(source: &Value, icon: Option<Pixels>, opens: El) -> El {
     let (app, title) = named(source);
     let letter: String = app.chars().take(1).flat_map(char::to_uppercase).collect();
     let mark = el().size(28.0, 28.0).radius(6.0).center();
@@ -136,22 +165,24 @@ fn details(source: &Value, icon: Option<Pixels>) -> El {
             .fill(Color::WHITE.alpha(0.2))
             .child(text(letter).font(TINY).color(Color::WHITE)),
     };
-    // Whether the window's text goes with it (`SnapShotContentsButton`).
-    let kept = if accessibility_data(source).is_some() {
-        "Accessibility data"
-    } else {
-        "No accessibility data"
-    };
-    let words = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .child(text(app).font(TINY).color(Color::WHITE).truncate())
+    let named = row()
+        .gap(6.0)
+        .items_center()
         .child(
-            text(title)
+            text(app)
                 .font(TINY)
-                .color(Color::WHITE.alpha(0.7))
-                .truncate(),
-        );
+                .color(Color::WHITE)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+        .child(opens);
+    let words = col().grow(1.0).min_w(0.0).child(named).child(
+        text(title)
+            .font(TINY)
+            .color(Color::WHITE.alpha(0.7))
+            .truncate(),
+    );
     row()
         .key("snap-shot-details")
         .absolute(0.0, SHOT.1 - DETAILS)
@@ -160,7 +191,6 @@ fn details(source: &Value, icon: Option<Pixels>) -> El {
         .gap(6.0)
         .items_center()
         .fill(Color::BLACK.alpha(0.7))
-        .label(kept)
         .child(mark)
         .child(words)
 }

@@ -73,17 +73,35 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
     };
     let source = main.draft_source(bytes)?;
     let (app, title) = attachments::named(source);
-    let data = attachments::accessibility_data(source).map(|data| {
-        col()
-            .key("snap-shot-data")
-            .role("group")
-            .label("Accessibility data")
-            .w_full()
-            .max_h(160.0)
-            .scroll(ScrollSpec::default())
-            .focusable(true)
-            .child(text(data).font(TINY).color(look.muted).wrap())
-    });
+    let data = match attachments::accessibility_data(source) {
+        Some(data) => col()
+            .gap(6.0)
+            .child(
+                col()
+                    .key("snap-shot-data")
+                    .role("group")
+                    .label("Accessibility data")
+                    .w_full()
+                    .max_h(160.0)
+                    .scroll(ScrollSpec::default())
+                    .focusable(true)
+                    .child(text(data).font(TINY).color(look.muted).wrap()),
+            )
+            // Upstream keeps what was read when the picture is drawn on; so does this, and says so.
+            .child(
+                text("Drawing on the picture does not remove anything from this text.")
+                    .font(TINY)
+                    .color(look.muted)
+                    .wrap(),
+            ),
+        None => col().child(
+            text("The app or capture backend did not provide verified accessibility data.")
+                .key("snap-shot-no-data")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        ),
+    };
     Some(
         col()
             .key("snap-shot-source")
@@ -94,7 +112,7 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
             .on_press(|_: &mut App| {})
             .child(text(app).font(SMALL).color(look.text))
             .child(text(title).font(SMALL).color(look.muted).wrap())
-            .children(data),
+            .child(data),
     )
 }
 

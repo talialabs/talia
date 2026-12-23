@@ -204,7 +204,10 @@ fn the_picture_goes_into_the_draft_with_what_it_is_of() {
         tile.contains("Notes") && tile.contains("Shopping"),
         "{tile}"
     );
-    press(&mut runtime, "open-picture");
+    let mark = said(&runtime, "snap-shot-mark");
+    assert!(mark.contains("No accessibility data"), "{mark}");
+    press(&mut runtime, "snap-shot-mark");
+    assert!(runtime.find("snap-shot-no-data").is_some());
     let whole = said(&runtime, "snap-shot-source");
     assert!(
         whole.contains("Notes") && whole.contains("Shopping"),
@@ -778,6 +781,13 @@ fn the_sound_is_chosen_or_silenced() {
     assert!(chosen.flash);
     press(&mut runtime, "snap-shot-flash");
     assert!(!Choices::of(&runtime.state.snapshot_device()).flash);
+    // Heard from the page, without being chosen.
+    let chosen = Choices::of(&runtime.state.snapshot_device()).sound;
+    press(&mut runtime, "snap-shot-play-whoosh");
+    assert_eq!(runtime.state.snap.played, Some(Sound::Whoosh));
+    press(&mut runtime, "snap-shot-play-click");
+    assert_eq!(runtime.state.snap.played, Some(Sound::Click));
+    assert_eq!(Choices::of(&runtime.state.snapshot_device()).sound, chosen);
 }
 
 /// What the source of the draft's picture holds.
@@ -823,10 +833,11 @@ fn the_window_s_text_goes_along_only_with_the_leave_to_read_it() {
     assert_eq!(toasted(&runtime), None);
     assert_eq!(source_of(&runtime)["accessibleText"], "oat milk");
     settle(&mut runtime);
-    let tile = named_under(&runtime, "snap-shot-details");
-    assert!(tile.contains("Accessibility data"), "{tile}");
-    assert!(!tile.contains("No accessibility data"), "{tile}");
-    press(&mut runtime, "open-picture");
+    // Seen on the tile, and a press on it shows the words.
+    assert!(runtime.find("snap-shot-mark").is_some());
+    let mark = named_under(&runtime, "snap-shot-mark");
+    assert!(mark.contains("View accessibility data"), "{mark}");
+    press(&mut runtime, "snap-shot-mark");
     let shown = named_under(&runtime, "snap-shot-data");
     assert!(shown.contains("element-tree"), "{shown}");
 
@@ -1080,4 +1091,22 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         let expected = format!("talia already uses this for \"{name}\".");
         assert_eq!(said, Some(expected), "{keys}");
     }
+}
+
+#[test]
+fn a_mac_s_set_up_goes_on_without_the_text_once_it_is_switched_off() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Granted);
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Denied);
+    let mut runtime = with(Stood {
+        reads: true,
+        ..mac()
+    });
+    page(&mut runtime);
+    runtime.update(|app, _| app.open_snapshot_setup(Step::Access, false));
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-continue").is_none());
+    press(&mut runtime, "snap-shot-text");
+    assert!(runtime.find("snap-shot-continue").is_some());
+    privacy::clear_headless_state();
 }
