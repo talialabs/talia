@@ -167,6 +167,7 @@ impl Worker {
             action @ (Action::Watch { .. }
             | Action::Tell { .. }
             | Action::Unwatch { .. }
+            | Action::Screen { .. }
             | Action::BrowserFile { .. }) => {
                 self.watching(action);
                 Ok(())

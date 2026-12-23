@@ -5,6 +5,8 @@
     reason = "a test fails here with what the server said"
 )]
 
+mod devices;
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -66,6 +68,14 @@ impl Home {
         std::fs::set_permissions(&path, run).expect("a program");
         self.agent(&path);
         self
+    }
+
+    /// Has the agent offer `/compact`, and compact when it is sent.
+    #[must_use]
+    pub fn compacting(self) -> Self {
+        let home = self.streaming();
+        std::fs::write(home.path().join("gate/compacts"), "").expect("a file");
+        home
     }
 
     /// Lets the streamed answer go on: the pieces are numbered from 1, and one past the last ends
@@ -167,6 +177,7 @@ impl Server {
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
             .env("PATH", path_with(&home.path().join("bin")))
+            .envs(devices::environment(home))
             .env("HOME", home.path().join("home"))
             // Test machines forbid the browser's sandbox.
             .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")

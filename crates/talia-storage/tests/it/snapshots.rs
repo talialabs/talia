@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result, ensure};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use talia_git::{GitDriver, GitSettings, checkpoint_ref};
+use talia_git::{GitDriver, GitSettings, checkpoint_ref, pre_rewind_ref, rewound_ref};
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     DispatchError, DispatchOptions, Dispatched, Dispatcher, ImportedWork, KeyedLocks, ThreadGuard,
@@ -264,6 +264,8 @@ async fn what_goes_and_stays_is_upstreams_or_more_stays() -> Result<()> {
             expected.checkpoints.insert(format!("scope:{thread}"));
             expected.checkpoint_scopes.insert(format!("scope:{thread}"));
         }
+        let of_undo = pre_rewind_ref(&checkpoint_ref("scope:unfinished-undo", 0));
+        assert!(expected.repo.contains(&of_undo), "{}", step.name);
         assert_eq!(world.left().await?, expected, "{}", step.name);
     }
     Ok(())
@@ -274,17 +276,18 @@ async fn of_an_imported_thread_only_what_this_server_named_goes() -> Result<()> 
     let mut world = World::new().await?;
     world.snapshots.imported = Some(Arc::new(Imported("deleted")));
     let own = checkpoint_ref("scope:deleted:imported", 4);
-    world.sh(&format!("git -C repo update-ref {own} HEAD"))?;
+    let own = [own.clone(), rewound_ref(&own, "request")];
+    let theirs = rewound_ref(&refs_of("deleted")[0], "request");
+    for name in own.iter().chain([&theirs]) {
+        world.sh(&format!("git -C repo update-ref {name} HEAD"))?;
+    }
     let plan = world.plan().await?;
-    assert_eq!(
-        world.doomed_refs(&plan, "deleted"),
-        std::slice::from_ref(&own)
-    );
+    assert_eq!(world.doomed_refs(&plan, "deleted"), own);
     assert_eq!(of(&plan, "deleted").context("no plan")?.scopes, [""; 0]);
     world.clean(&plan).await;
     let left = world.left().await?;
-    assert!(!left.repo.contains(&own));
-    for name in refs_of("deleted") {
+    assert!(own.iter().all(|name| !left.repo.contains(name)));
+    for name in refs_of("deleted").into_iter().chain([theirs]) {
         assert!(
             left.repo.contains(&name),
             "{name} is the other server's too"
@@ -546,5 +549,90 @@ async fn rows_stay_while_git_fails_in_one_of_two_repositories() -> Result<()> {
             .checkpoint_scopes
             .contains("scope:deleted")
     );
+    Ok(())
+}
+
+/// What an undo keeps can be the only copy of somebody's work, also when its
+/// thread is deleted. Only the mark of one that is done goes with that.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_an_undo_kept_stays() -> Result<()> {
+    let world = World::new().await?;
+    // Also of threads that are archived or settled. Deleting a thread cancels the
+    // effect of an undo that may still work.
+    for sql in [
+        "UPDATE orchestration_v2_projection_threads
+         SET payload_json = json_set(payload_json, '$.settledOverride', 'settled')
+         WHERE thread_id = 'fork'",
+        "UPDATE orchestration_v2_effect_outbox SET status = 'cancelled'
+         WHERE thread_id = 'effect-running'",
+    ] {
+        world.sql(sql).await?;
+    }
+    let deleted = ["deleted", "effect-running"];
+    let others = [
+        "active",
+        "archived",
+        "fork",
+        "effect-pending",
+        "merge-back-source",
+    ];
+    let any = |thread: &str| checkpoint_ref(&format!("scope:{thread}"), 3);
+    let mark = |thread: &str| rewound_ref(&any(thread), "request");
+    // No record names these: how a folder was before turns that were undone.
+    let unnamed = |thread: &str| checkpoint_ref(&format!("scope:{thread}"), 77);
+    let mut kept = BTreeSet::new();
+    for thread in others.iter().chain(&deleted) {
+        let first = pre_rewind_ref(&any(thread));
+        kept.extend(["", "-2", "-13", "-now", "-2-now"].map(|rest| format!("{first}{rest}")));
+    }
+    kept.extend(others.iter().flat_map(|it| [mark(it), unnamed(it)]));
+    let strange = ["-done-", "-done-0123456789abcdeg", "-done-0", "s"];
+    let first = pre_rewind_ref(&any("deleted"));
+    kept.extend(strange.map(|rest| format!("{first}{rest}")));
+    let gone = deleted.map(|it| [mark(it), unnamed(it)]).concat();
+    for name in kept.iter().chain(&gone) {
+        world.sh(&format!("git -C repo update-ref {name} HEAD"))?;
+    }
+    let plan = world.plan().await?;
+    let why = &of(&plan, "deleted").context("no plan")?.kept;
+    assert!(why.iter().any(|it| it.contains("maybe the only copy")));
+    world.clean(&plan).await;
+    let left = world.left().await?;
+    assert!(gone.iter().all(|name| !left.repo.contains(name)));
+    let missing: Vec<_> = kept
+        .iter()
+        .filter(|name| !left.repo.contains(*name))
+        .collect();
+    assert_eq!(missing, [""; 0]);
+    for thread in deleted {
+        let scope = format!("scope:{thread}");
+        assert!(left.checkpoints.contains(&scope) && left.checkpoint_scopes.contains(&scope));
+    }
+    assert!(!left.checkpoint_scopes.contains("scope:in-the-project"));
+    Ok(())
+}
+
+/// A capture or an undo may have been under way when the thread was deleted.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ref_that_came_since_the_look_keeps_its_rows() -> Result<()> {
+    for late in ["pre-rewind-2", "ordinal/9"] {
+        let world = World::new().await?;
+        let plan = world.plan().await?;
+        let any = refs_of("deleted").remove(0);
+        let late = any.replace("ordinal/0", late);
+        world.sh(&format!("git -C repo update-ref {late} HEAD"))?;
+        world.clean(&plan).await;
+        let left = world.left().await?;
+        assert!(left.repo.contains(&late) && !left.repo.contains(&any));
+        assert!(left.checkpoints.contains("scope:deleted"), "{late}");
+        assert!(left.checkpoint_scopes.contains("scope:deleted"), "{late}");
+        assert!(!left.checkpoint_scopes.contains("scope:in-the-project"));
+    }
+    // Nor do they go when that cannot be looked at any more.
+    let world = World::new().await?;
+    let mut plan = world.plan().await?;
+    plan.iter_mut().for_each(|it| it.repositories.clear());
+    world.sh("mv repo/.git/HEAD away; echo broken > repo/.git/HEAD")?;
+    assert_eq!(world.clean(&plan).await, Cleaned::default());
     Ok(())
 }

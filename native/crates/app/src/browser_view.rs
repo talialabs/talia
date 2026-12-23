@@ -155,6 +155,8 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
         .children(browser_extras_more::badge(look, tab))
         .child(
             col()
+                // Keyed: the profile's badge before it is only sometimes there.
+                .key("browser-address-room")
                 .grow(1.0)
                 .min_w(0.0)
                 .pl(6.0)
@@ -451,6 +453,7 @@ fn empty(look: &Look, main: &Main) -> El {
             .key(format!("browser-server:{shown}"))
             .label(format!("Open {shown}"));
         row()
+            .key(format!("browser-card:{shown}"))
             .h(48.0)
             .px(12.0)
             .gap(10.0)
@@ -475,6 +478,7 @@ fn empty(look: &Look, main: &Main) -> El {
     });
     let found = (!main.local_servers().is_empty()).then(|| {
         col()
+            .key("browser-servers")
             .w_full()
             .gap(6.0)
             .pt(16.0)
@@ -601,13 +605,12 @@ fn dialog(look: &Look, live: &Live) -> Option<El> {
     let buttons = if control.yours() {
         let dismiss =
             (dialog.kind != "alert").then(|| answer("Dismiss", ButtonVariant::Ghost, false));
-        row().gap(8.0).justify_end().children(dismiss).child(answer(
-            "Accept",
-            ButtonVariant::Contrast,
-            true,
-        ))
+        let row = row().key("browser-dialog-buttons").gap(8.0).justify_end();
+        row.children(dismiss)
+            .child(answer("Accept", ButtonVariant::Contrast, true))
     } else {
-        row().child(line(look, "Take control to respond."))
+        let words = line(look, "Take control to respond.");
+        row().key("browser-dialog-buttons").child(words)
     };
     Some(
         col()

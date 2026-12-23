@@ -445,6 +445,9 @@ impl Launcher {
             if server.as_ref().is_some_and(|server| server.title_renamed) {
                 command["titleRenamed"] = json!(true);
             }
+            if let Some(origin) = server.as_ref().and_then(|it| it.workflow_run.as_ref()) {
+                command["workflowRun"] = origin.clone();
+            }
             if let Some(overrides) = server.as_ref().and_then(|it| it.tool_overrides.as_ref()) {
                 command["toolOverrides"] = overrides.clone();
             }

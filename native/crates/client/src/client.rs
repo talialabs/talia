@@ -32,6 +32,7 @@ use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
+use crate::devices::screen::{self, Screen};
 use crate::http::{self, HttpError, PROTOCOL};
 use crate::output::Detail;
 use crate::requests::Decision;
@@ -163,6 +164,11 @@ pub enum Action {
     },
     Unwatch {
         number: u64,
+    },
+    /// Watches a device's screen. It is told and given up as a tab of the browser is.
+    Screen {
+        number: u64,
+        screen: Screen,
     },
 }
 
@@ -535,6 +541,7 @@ impl Worker {
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
+                    | Action::Screen { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -594,6 +601,7 @@ impl Worker {
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
+                    | Action::Screen { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -798,8 +806,9 @@ impl Worker {
     fn get(&self, number: u64, source: Source, decode: Decoder) {
         let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        let token = self.session.token.clone();
         tokio::spawn(async move {
-            let file = fetch(&origin, &trust, source, decode).await;
+            let file = fetch(&origin, &trust, &token, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
             wake();
@@ -824,13 +833,15 @@ impl Worker {
     fn watching(&mut self, action: Action) {
         match action {
             Action::Watch { number, watch } => {
-                let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
-                let tell = move |seen| {
-                    // Nobody listens when the app is closing.
-                    let _ = events.send(Event::Seen { number, seen });
-                    wake();
-                };
+                let tell = self.seen(number);
                 (self.watches).start(number, &self.session, &self.trust, watch, tell);
+            }
+            Action::Screen { number, screen } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(screen::run(session, trust, screen, inbox, tell));
             }
             Action::Tell { number, message } => self.watches.send(number, message),
             Action::Unwatch { number } => self.watches.stop(number),
@@ -845,6 +856,15 @@ impl Worker {
                 });
             }
             _ => {}
+        }
+    }
+
+    fn seen(&self, number: u64) -> impl Fn(Seen) + Send + Sync + 'static {
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        move |seen| {
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Seen { number, seen });
+            wake();
         }
     }
 
@@ -1007,11 +1027,16 @@ async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabiliti
 async fn fetch(
     origin: &str,
     trust: &Trust,
+    token: &str,
     source: Source,
     decode: Decoder,
 ) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
+        Source::Own(path) => match http::own_file(origin, trust, &path, token).await {
+            Ok(bytes) => bytes.into(),
+            Err(error) => return Err(calls::not_reached(&error.to_string())),
+        },
         Source::Path(path) => match http::file(origin, trust, &path).await {
             Ok(bytes) => bytes.into(),
             // Only the server's "no" is one; everything else can be tried again.

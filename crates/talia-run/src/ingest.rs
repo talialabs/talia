@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use talia_agent_scope::AgentScopes;
 use talia_app::{Need, Want};
 use talia_contracts::{
     OrchestrationV2AppThreadSettledOverride as SettledOverride,
@@ -34,6 +35,8 @@ pub(crate) struct Ingestor {
     pub reads: Need<dyn Reads>,
     pub dispatcher: Need<dyn Dispatcher>,
     pub env: Need<Env>,
+    /// Without it nobody knows why an agent was killed.
+    pub scopes: Want<AgentScopes>,
     pub snapshots: Want<dyn ProviderSnapshots>,
     pub hub_resets: Want<dyn HubResets>,
     pub vcs: Want<dyn VcsStatusRefresh>,
@@ -634,9 +637,10 @@ impl Ingestor {
                         provider_turn: turn.clone(),
                         ordinal: failed.item_ordinal.unsigned_abs(),
                     };
+                    let reported = self.reported(thread, &failed.failure).await?;
                     let item = failure_item(
                         place,
-                        self.with_hub_reset(origin, &failed.failure).await,
+                        self.with_hub_reset(origin, &reported).await,
                         failed.retry.clone(),
                         failed.retry_started_at,
                         at,
@@ -646,6 +650,23 @@ impl Ingestor {
                 events
             }
         })
+    }
+
+    /// The failure as the user reads it: an agent that the kernel killed for
+    /// its memory cannot say so itself (`ProviderEventIngestor.ts:864`).
+    async fn reported(
+        &self,
+        thread: &ThreadId,
+        failure: &ProviderFailure,
+    ) -> Result<ProviderFailure, Cause> {
+        let mut failure = failure.clone();
+        if let Some(scopes) = self.scopes.get()
+            && scopes.oom_killed(thread.as_str()).await
+        {
+            failure.message = "Killed: out of memory.".parse().map_err(cause)?;
+            failure.code = Some("oom_kill".parse().map_err(cause)?);
+        }
+        Ok(failure)
     }
 
     /// The runs the agent's own rewind took out of the conversation.

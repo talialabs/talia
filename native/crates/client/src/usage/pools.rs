@@ -1,0 +1,1148 @@
+//! The Limits tab of the usage page (`UsageLimitsPooled.tsx`): the subscription limits of every
+//! login, pooled by provider, from the server's configuration (`collectLimitAccounts`,
+//! `collectLimitPools`, `collectLimitNotices`). Recorded from upstream's own code by
+//! `tests/upstream/pools.mjs`.
+//!
+//! One environment only, and no reset credit is ever redeemed: they are only counted.
+
+use std::collections::{HashMap, HashSet};
+
+use serde_json::Value;
+
+use crate::limits::{self, Kind, Pace, Window};
+use crate::time::Millis;
+
+/// Has the server read the limits again.
+pub const REFRESH: &str = "server.refreshProviders";
+
+fn text<'a>(value: &'a Value, key: &str) -> &'a str {
+    value[key].as_str().unwrap_or_default()
+}
+
+fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value[key].as_array().map_or(&[], Vec::as_slice)
+}
+
+/// One login's share of a window.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Segment {
+    pub driver: String,
+    /// What the user or the source calls the account.
+    pub name: Option<String>,
+    /// Of the account's e-mail address, which is not shown.
+    pub initials: Option<String>,
+    pub accent: Option<String>,
+    pub plan: Option<String>,
+    /// The environment it is signed in on, or else the source that reports it.
+    pub place: String,
+    pub signed_in: bool,
+    pub remaining: u8,
+    /// How much of the window's time is left, in a hundred.
+    pub time_left: Option<u8>,
+    /// `resets in 2h 5m`.
+    pub resets: Option<String>,
+    /// `↻ 2h 5m`.
+    pub refill: Option<String>,
+    pub resets_at: Option<Millis>,
+    /// What comes back to this login when the window resets, of its own quota.
+    pub refills: f64,
+    /// What comes back to the pool then.
+    pub restores: u8,
+    /// Banked reset credits.
+    pub credits: u64,
+}
+
+impl Segment {
+    /// What stands for the account.
+    #[must_use]
+    pub fn who(&self) -> String {
+        { self.name.clone().or_else(|| self.initials.clone()) }
+            .unwrap_or_else(|| limits::driver_name(&self.driver).to_owned())
+    }
+
+    /// What a screen reader says.
+    #[must_use]
+    pub fn spoken(&self) -> String {
+        let name = { self.name.as_deref().or(self.initials.as_deref()) }.unwrap_or(&self.driver);
+        let mut parts = vec![format!("{name}: {}% left", self.remaining)];
+        parts.extend(self.resets.clone());
+        if let Some(left) = self.time_left {
+            parts.push(format!("{left}% of the window left"));
+        }
+        if self.credits > 0 {
+            let word = if self.credits == 1 {
+                "credit"
+            } else {
+                "credits"
+            };
+            parts.push(format!("{} reset {word} banked", self.credits));
+        }
+        parts.join(", ")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Column {
+    Segment(Box<Segment>),
+    /// A monthly spend cap of nothing, which has no share.
+    Cap(Option<String>),
+    /// This account has no such window.
+    Empty,
+}
+
+/// One window of a provider, over all its logins.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PoolWindow {
+    pub key: String,
+    /// None where the window is the provider's only one and needs no name.
+    pub label: Option<String>,
+    pub description: Option<&'static str>,
+    pub remaining: u8,
+    pub pace: Option<Pace>,
+    /// What the next reset brings back to the pool, and how long until then: `(12, "2h 5m")`.
+    pub refill: Option<(u8, String)>,
+    pub columns: Vec<Column>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pool {
+    pub driver: String,
+    pub accounts: usize,
+    pub windows: Vec<PoolWindow>,
+}
+
+/// A provider whose usage is to be seen elsewhere.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    pub driver: String,
+    pub label: String,
+    pub url: String,
+    pub message: Option<String>,
+    pub accounts: Vec<String>,
+}
+
+/// A quota's window: name, share left, when it resets.
+pub type QuotaWindow = (String, u8, Option<String>);
+
+/// The quotas an HTTP source reports.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Quotas {
+    pub label: String,
+    /// Each account with its windows.
+    pub accounts: Vec<(String, Vec<QuotaWindow>)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct View {
+    pub pools: Vec<Pool>,
+    pub notices: Vec<String>,
+    pub links: Vec<Link>,
+    pub quotas: Vec<Quotas>,
+}
+
+impl View {
+    /// There is something beside notices.
+    #[must_use]
+    pub fn has_limits(&self) -> bool {
+        !(self.pools.is_empty() && self.links.is_empty() && self.quotas.is_empty())
+    }
+}
+
+/// What one login reports of its limits.
+#[derive(Clone)]
+struct Report {
+    limits: limits::Limits,
+    zero_cap: bool,
+    fingerprint: String,
+    credits: Option<u64>,
+}
+
+fn report(value: &Value) -> Option<Report> {
+    Some(Report {
+        limits: limits::limits(value)?,
+        zero_cap: value["zeroSpendCap"] == true,
+        fingerprint: text(value, "credentialFingerprint").to_owned(),
+        credits: value["resetCredits"]["availableCount"].as_u64(),
+    })
+}
+
+impl Report {
+    /// Why it has no windows to show (`limitsNotice` of `usageLimits.ts`).
+    fn failure(&self) -> Option<String> {
+        if let Some((reason, message)) = &self.limits.unavailable {
+            let fallback = match reason.as_str() {
+                "unsupported" => Some("This account has no subscription limits."),
+                "probeFailed" => Some("Could not read limits."),
+                _ => None,
+            };
+            if let Some(fallback) = fallback {
+                return Some(message.clone().unwrap_or_else(|| fallback.to_owned()));
+            }
+        }
+        (self.limits.windows.is_empty()).then(|| "No limits reported.".to_owned())
+    }
+
+    /// As the page words it, which also knows of access not yet given (`usageLimitsCopy.ts`).
+    fn notice(&self) -> Option<String> {
+        if self.limits.needs_access {
+            return Some("Allow usage access to show this agent's limits.".to_owned());
+        }
+        self.failure()
+    }
+}
+
+#[derive(Clone)]
+struct Account {
+    /// Tells it apart from the others, also in the order of equals.
+    key: String,
+    driver: String,
+    name: Option<String>,
+    email: String,
+    plan: Option<String>,
+    accent: Option<String>,
+    signed_in: bool,
+    source: Option<String>,
+    report: Report,
+}
+
+fn some(value: &str) -> Option<String> {
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+/// The providers that say something of their limits (`providersWithLimits`).
+fn providers<'a>(config: &'a Value, hidden: &'a [&str]) -> impl Iterator<Item = &'a Value> {
+    list(config, "providers").iter().filter(|provider| {
+        provider["enabled"] == true
+            && provider["installed"] == true
+            && provider["availability"] != "unavailable"
+            && provider["usageLimits"].is_object()
+            && !hidden.contains(&text(provider, "driver"))
+    })
+}
+
+/// The usage limit sources, without the accounts of hidden providers.
+fn sources<'a>(config: &'a Value, hidden: &[&str]) -> Vec<(&'a Value, Vec<&'a Value>)> {
+    list(config, "usageLimitSources")
+        .iter()
+        .filter_map(|source| {
+            let all = list(source, "accounts");
+            let shown: Vec<_> = { all.iter() }
+                .filter(|account| !hidden.contains(&text(account, "driver")))
+                .collect();
+            (!(shown.is_empty() && !all.is_empty())).then_some((source, shown))
+        })
+        .collect()
+}
+
+/// Tells one login from another across instances and sources (`accountKeyResolver`).
+struct Keys {
+    workspaces: HashMap<String, HashSet<String>>,
+}
+
+fn login(driver: &str, email: &str, report: Option<&Report>) -> Option<String> {
+    let email = email.trim().to_lowercase();
+    if !email.is_empty() {
+        return Some(format!("{driver}:{email}"));
+    }
+    let print = &report?.fingerprint;
+    (!print.is_empty()).then(|| format!("{driver}:credential:{print}"))
+}
+
+impl Keys {
+    fn of(
+        &self,
+        driver: &str,
+        email: &str,
+        workspace: &str,
+        report: Option<&Report>,
+    ) -> Option<String> {
+        let key = login(driver, email, report)?;
+        if !workspace.is_empty() {
+            return Some(format!("{key}:{workspace}"));
+        }
+        match self.workspaces.get(&key) {
+            None => Some(key),
+            Some(known) if known.len() == 1 => {
+                known.iter().next().map(|one| format!("{key}:{one}"))
+            }
+            Some(_) => None,
+        }
+    }
+
+    fn provider(&self, provider: &Value) -> Option<String> {
+        let auth = &provider["auth"];
+        let report = report(&provider["usageLimits"]);
+        self.of(
+            text(provider, "driver"),
+            text(auth, "email"),
+            text(auth, "workspaceId"),
+            report.as_ref(),
+        )
+    }
+
+    fn hub(&self, account: &Value) -> Option<String> {
+        let report = report(&account["usageLimits"]);
+        self.of(
+            text(account, "driver"),
+            text(account, "email"),
+            text(account, "workspaceId"),
+            report.as_ref(),
+        )
+    }
+
+    /// From every enabled login, also the ones that cannot be read.
+    fn read(config: &Value, hidden: &[&str]) -> Self {
+        let mut workspaces: HashMap<String, HashSet<String>> = HashMap::new();
+        let native = list(config, "providers")
+            .iter()
+            .filter(|one| one["enabled"] == true && !hidden.contains(&text(one, "driver")))
+            .map(|one| (one, &one["auth"]));
+        let hubs = sources(config, hidden)
+            .into_iter()
+            .flat_map(|(_, accounts)| accounts)
+            .map(|one| (one, one));
+        for (one, auth) in native.chain(hubs) {
+            let report = report(&one["usageLimits"]);
+            let key = login(text(one, "driver"), text(auth, "email"), report.as_ref());
+            let workspace = text(auth, "workspaceId");
+            if let Some(key) = key.filter(|_| !workspace.is_empty()) {
+                workspaces
+                    .entry(key)
+                    .or_default()
+                    .insert(workspace.to_owned());
+            }
+        }
+        Self { workspaces }
+    }
+}
+
+fn native_row(keys: &Keys, provider: &Value) -> String {
+    keys.provider(provider)
+        .unwrap_or_else(|| format!("env:{}", text(provider, "instanceId")))
+}
+
+/// The key of a hub's account among its source's, and in the list of all.
+fn hub_key(source: &Value, account: &Value) -> String {
+    let mut key = format!("env:{}:{}", text(source, "id"), text(account, "id"));
+    let workspace = text(account, "workspaceId");
+    if !workspace.is_empty() {
+        key.push(':');
+        key.push_str(workspace);
+    }
+    key
+}
+
+/// A hub names an account after its file.
+fn hub_name(id: &str) -> &str {
+    let cut = id.len().saturating_sub(5);
+    match id.get(cut..) {
+        Some(end) if end.eq_ignore_ascii_case(".json") => &id[..cut],
+        _ => id,
+    }
+}
+
+/// The accounts in the order they are first seen, one per login.
+#[derive(Default)]
+struct Accounts {
+    rows: Vec<(String, Account)>,
+    /// Which report's reset credits and plan count: the freshest that has them.
+    credits: HashMap<String, (Millis, u64)>,
+    plans: HashMap<String, (Millis, String)>,
+}
+
+impl Accounts {
+    fn merge(&mut self, row: String, next: Account) {
+        let checked = next.report.limits.checked_at;
+        if let Some(credits) = next.report.credits
+            && self.credits.get(&row).is_none_or(|seen| checked > seen.0)
+        {
+            self.credits.insert(row.clone(), (checked, credits));
+        }
+        if let Some(plan) = &next.plan
+            && self.plans.get(&row).is_none_or(|seen| checked > seen.0)
+        {
+            self.plans.insert(row.clone(), (checked, plan.clone()));
+        }
+        let Some((_, previous)) = self.rows.iter_mut().find(|(key, _)| *key == row) else {
+            self.rows.push((row, next));
+            return;
+        };
+        let signed_in = previous.signed_in || next.signed_in;
+        // A hub's e-mail address names the account better than the driver's own name does.
+        let hub_email = [&*previous, &next]
+            .iter()
+            .any(|one| !one.signed_in && !one.email.is_empty());
+        let called = limits::driver_name(&previous.driver);
+        let is_driver =
+            |name: &str| called != previous.driver && name.to_lowercase() == called.to_lowercase();
+        let name = [&previous.name, &next.name]
+            .into_iter()
+            .flatten()
+            .find(|name| !is_driver(name))
+            .or(previous.name.as_ref())
+            .or(next.name.as_ref())
+            .cloned()
+            .filter(|name| !(hub_email && is_driver(name)));
+        previous.name = name;
+        previous.plan = { self.plans.get(&row).map(|one| one.1.clone()) }
+            .or_else(|| previous.plan.take())
+            .or(next.plan);
+        previous.accent = previous.accent.take().or(next.accent);
+        previous.signed_in = signed_in;
+        previous.source = if signed_in {
+            None
+        } else {
+            previous.source.take().or(next.source)
+        };
+        if checked > previous.report.limits.checked_at {
+            previous.report = next.report;
+        }
+        previous.report.credits = self.credits.get(&row).map(|one| one.1);
+    }
+}
+
+fn accounts(config: &Value, hidden: &[&str]) -> Vec<Account> {
+    let keys = Keys::read(config, hidden);
+    let mut all = Accounts::default();
+    for provider in providers(config, hidden) {
+        let Some(report) = report(&provider["usageLimits"]) else {
+            continue;
+        };
+        if report.failure().is_some() {
+            continue;
+        }
+        let auth = &provider["auth"];
+        let account = Account {
+            key: format!("env:{}", text(provider, "instanceId")),
+            driver: text(provider, "driver").to_owned(),
+            name: some(text(provider, "displayName").trim()),
+            email: text(auth, "email").to_owned(),
+            plan: some(text(auth, "label")),
+            accent: some(text(provider, "accentColor")),
+            signed_in: true,
+            source: None,
+            report,
+        };
+        all.merge(native_row(&keys, provider), account);
+    }
+    for (source, theirs) in sources(config, hidden) {
+        for account in theirs {
+            let Some(report) = report(&account["usageLimits"]) else {
+                continue;
+            };
+            if report.failure().is_some() {
+                continue;
+            }
+            let email = text(account, "email").to_owned();
+            let key = hub_key(source, account);
+            let row = keys.hub(account).unwrap_or_else(|| key.clone());
+            let one = Account {
+                key,
+                driver: text(account, "driver").to_owned(),
+                name: email
+                    .is_empty()
+                    .then(|| hub_name(text(account, "id")).to_owned()),
+                email,
+                plan: some(text(account, "plan")),
+                accent: None,
+                signed_in: false,
+                source: some(text(source, "label")),
+                report,
+            };
+            all.merge(row, one);
+        }
+    }
+    all.rows.into_iter().map(|(_, account)| account).collect()
+}
+
+fn kind_order(kind: Kind) -> u8 {
+    match kind {
+        Kind::Session => 0,
+        Kind::Weekly => 1,
+        Kind::Monthly => 2,
+        Kind::Other => 3,
+    }
+}
+
+/// Antigravity has a session and a weekly window for each family of models.
+fn family(window: &Window) -> (u8, String) {
+    let label = window.label.trim().to_lowercase();
+    let before = match label.find(" · ") {
+        Some(at) if at > 0 => Some(&label[..at]),
+        _ => { label.strip_suffix(" session") }.or_else(|| label.strip_suffix(" weekly")),
+    };
+    let before = before.map(str::trim).filter(|one| !one.is_empty());
+    let prefix = { window.id.rsplit_once('-') }
+        .filter(|(before, after)| !before.is_empty() && !after.is_empty())
+        .map(|(before, _)| before.to_lowercase());
+    let key = prefix
+        .clone()
+        .or_else(|| {
+            before
+                .filter(|one| *one != "antigravity")
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| window.id.to_lowercase());
+    let id = |name: &str| {
+        prefix
+            .as_deref()
+            .is_some_and(|one| one == name || one.starts_with(&format!("{name}-")))
+    };
+    if id("gemini")
+        || label == "session"
+        || label == "weekly"
+        || label.starts_with("gemini ")
+        || before.is_some_and(|one| one.starts_with("gemini"))
+    {
+        return (0, prefix.unwrap_or_else(|| "gemini".to_owned()));
+    }
+    if id("3p")
+        || label.starts_with("claude and gpt ")
+        || before.is_some_and(|one| one.contains("claude") || one.contains("gpt"))
+    {
+        return (1, prefix.unwrap_or_else(|| "3p".to_owned()));
+    }
+    (2, key)
+}
+
+fn compare(driver: &str, left: &Window, right: &Window) -> std::cmp::Ordering {
+    let kinds = kind_order(left.kind).cmp(&kind_order(right.kind));
+    if driver != "antigravity" {
+        return kinds;
+    }
+    { family(left).cmp(&family(right)) }
+        .then(kinds)
+        .then_with(|| left.id.cmp(&right.id))
+}
+
+fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Session => "session",
+        Kind::Weekly => "weekly",
+        Kind::Monthly => "monthly",
+        Kind::Other => "other",
+    }
+}
+
+/// Codex names its windows by slot; its credit cap is an allowance of its own.
+fn pool_key(driver: &str, window: &Window) -> String {
+    if driver == "codex" && window.id != "individual" {
+        kind_name(window.kind).to_owned()
+    } else {
+        format!("{}:{}", kind_name(window.kind), window.id)
+    }
+}
+
+/// How large a plan is beside the smallest, where the provider says so.
+fn capacity(account: &Account, kind: Kind) -> Option<f64> {
+    let plan = account.plan.as_deref()?;
+    match (account.driver.as_str(), kind) {
+        ("codex", Kind::Session | Kind::Weekly) => match plan {
+            "ChatGPT Plus Subscription" => Some(1.0),
+            "ChatGPT Pro 100 Subscription" => Some(5.0),
+            "ChatGPT Pro 200 Subscription" => Some(20.0),
+            _ => None,
+        },
+        ("claudeAgent", Kind::Session) => match plan {
+            "Pro" => Some(1.0),
+            "Max" => Some(5.0),
+            "Ultra" => Some(20.0),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// One login's window, and what comes back to it at the reset.
+#[derive(Clone)]
+struct Member<'a> {
+    account: &'a Account,
+    window: Window,
+    refills: f64,
+}
+
+/// A spent week also stops the session, whatever the session's own count says.
+fn member<'a>(account: &'a Account, reported: &Window, now: Millis) -> Member<'a> {
+    let spent = (reported.kind == Kind::Session)
+        .then(|| {
+            account.report.limits.windows.iter().find(|one| {
+                one.used >= 100.0
+                    && match account.driver.as_str() {
+                        "claudeAgent" => one.id == "seven_day",
+                        "codex" => one.kind == Kind::Weekly,
+                        _ => false,
+                    }
+            })
+        })
+        .flatten();
+    let Some(spent) = spent else {
+        return Member {
+            account,
+            window: reported.clone(),
+            refills: reported.used,
+        };
+    };
+    let cutoff = now.max(account.report.limits.checked_at);
+    let mut window = Window {
+        used: 100.0,
+        resets_at: None,
+        // Being held back is no spending of the session, so it has no pace.
+        minutes: None,
+        ..reported.clone()
+    };
+    let mut refills = 0.0;
+    if let (Some(weekly), Some(session)) = (spent.resets_at, reported.resets_at)
+        && weekly > cutoff
+        && session > cutoff
+    {
+        (window.resets_at, refills) = if session <= weekly {
+            (spent.resets_at, 100.0)
+        } else if reported.used >= 100.0 {
+            (reported.resets_at, 100.0)
+        } else {
+            (spent.resets_at, 100.0 - reported.used.clamp(0.0, 100.0))
+        };
+    }
+    Member {
+        account,
+        window,
+        refills,
+    }
+}
+
+/// JavaScript's `Math.round` of a share of a hundred.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to a hundred"
+)]
+fn round(value: f64) -> u8 {
+    (value + 0.5).floor().clamp(0.0, 100.0) as u8
+}
+
+/// Neumaier's compensated sum, so that the order of the accounts changes no rounding.
+fn sum(mut values: Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    let (mut sum, mut lost) = (0.0_f64, 0.0_f64);
+    for value in values {
+        let next = sum + value;
+        lost += if sum.abs() >= value.abs() {
+            sum - next + value
+        } else {
+            value - next + sum
+        };
+        sum = next;
+    }
+    sum + lost
+}
+
+const CURSOR: [(&str, &str, &str); 3] = [
+    (
+        "totalPercentUsed",
+        "Overall",
+        "All usage on your plan this billing cycle.",
+    ),
+    (
+        "autoPercentUsed",
+        "Cursor Models",
+        "Grok, Composer, and Auto use this allowance.",
+    ),
+    (
+        "apiPercentUsed",
+        "Other Models",
+        "Usage allowance for third-party models such as Claude, GPT, and Gemini.",
+    ),
+];
+
+struct Pooled<'a> {
+    id: String,
+    members: Vec<Member<'a>>,
+}
+
+fn timed(until: Millis, now: Millis) -> String {
+    limits::duration(until - now)
+}
+
+fn pool_window(
+    driver: &str,
+    pooled: &Pooled<'_>,
+    accounts: &[Account],
+    now: Millis,
+    place: &str,
+) -> Option<PoolWindow> {
+    let first = &pooled.members.first()?.window;
+    let kind = first.kind;
+    // One unknown plan makes plans no measure, and every login counts once.
+    let weights: Option<Vec<f64>> = { pooled.members.iter() }
+        .map(|one| capacity(one.account, kind))
+        .collect();
+    let weights = weights.unwrap_or_else(|| vec![1.0; pooled.members.len()]);
+    let total: f64 = weights.iter().sum();
+    let weighted = pooled.members.iter().zip(&weights);
+    let used = sum(weighted
+        .clone()
+        .map(|(one, weight)| one.window.used * weight)
+        .collect())
+        / total;
+    let clocked: Vec<(f64, f64, f64)> = weighted
+        .clone()
+        .filter_map(|(one, &weight)| {
+            limits::elapsed(&one.window, now).map(|share| (one.window.used, share, weight))
+        })
+        .collect();
+    let clock: f64 = clocked.iter().map(|one| one.2).sum();
+    let pace = (!clocked.is_empty()).then(|| {
+        let used: f64 = clocked.iter().map(|one| one.0 * one.2).sum::<f64>() / clock;
+        let gone: f64 = clocked.iter().map(|one| one.1 * one.2).sum::<f64>() / clock;
+        limits::pace_of(used, gone)
+    });
+    let mut resets: Vec<(&Member<'_>, Millis, u8)> = weighted
+        .filter_map(|(one, weight)| {
+            let restores = round(one.refills * weight / total);
+            one.window.resets_at.map(|at| (one, at, restores))
+        })
+        .collect();
+    resets.sort_by_key(|one| one.1);
+    let columns: Vec<Column> = accounts
+        .iter()
+        .map(|account| {
+            let Some(one) = pooled
+                .members
+                .iter()
+                .find(|one| one.account.key == account.key)
+            else {
+                return if kind == Kind::Monthly && account.report.zero_cap {
+                    Column::Cap(account.name.clone())
+                } else {
+                    Column::Empty
+                };
+            };
+            let reset = resets
+                .iter()
+                .find(|reset| reset.0.account.key == account.key);
+            let window = &one.window;
+            let resets_text = limits::resets_in(window, now);
+            let refill = window.resets_at.map(|at| {
+                if at - now >= 60_000 {
+                    format!("↻ {}", timed(at, now))
+                } else {
+                    resets_text.clone().unwrap_or_default()
+                }
+            });
+            Column::Segment(Box::new(Segment {
+                driver: driver.to_owned(),
+                name: account.name.clone(),
+                initials: initials(&account.email),
+                accent: account.accent.clone(),
+                plan: account.plan.clone(),
+                place: if account.signed_in {
+                    place.to_owned()
+                } else {
+                    account.source.clone().unwrap_or_default()
+                },
+                signed_in: account.signed_in,
+                remaining: limits::left(window),
+                time_left: limits::elapsed(window, now).map(|gone| round((1.0 - gone) * 100.0)),
+                resets: resets_text,
+                refill,
+                resets_at: window.resets_at,
+                refills: reset.map_or(0.0, |_| one.refills),
+                restores: reset.map_or(0, |reset| reset.2),
+                credits: account.report.credits.unwrap_or_default(),
+            }))
+        })
+        .collect();
+    let next = resets.iter().find(|reset| reset.1 > now && reset.2 > 0);
+    let refill = next
+        .filter(|_| columns.len() > 1)
+        .map(|reset| (reset.2, timed(reset.1, now)));
+    Some(PoolWindow {
+        key: pooled.id.clone(),
+        label: Some(first.label.clone()),
+        description: None,
+        remaining: round(100.0 - used.clamp(0.0, 100.0)),
+        pace,
+        refill,
+        columns,
+    })
+}
+
+fn initials(email: &str) -> Option<String> {
+    if email.is_empty() {
+        return None;
+    }
+    let mut parts = email.split('@');
+    let mut first = || parts.next().and_then(|one| one.chars().next());
+    let both: String = [first(), first()].into_iter().flatten().collect();
+    Some(if both.is_empty() {
+        "?".to_owned()
+    } else {
+        both.to_uppercase()
+    })
+}
+
+/// Cursor's windows have names of their own, and its total says nothing beside its two parts.
+fn cursor(windows: &mut Vec<PoolWindow>, pooled: &[Pooled<'_>]) {
+    let has = |id: &str| {
+        windows
+            .iter()
+            .any(|one| one.key.ends_with(&format!(":{id}")))
+    };
+    let twice = windows.len() == 2
+        && pooled.iter().any(|total| {
+            total.id.ends_with(":totalPercentUsed")
+                && pooled.iter().any(|auto| {
+                    auto.id.ends_with(":autoPercentUsed")
+                        && total.members.len() == auto.members.len()
+                        && total.members.iter().all(|one| {
+                            one.account.report.limits.windows.iter().any(|other| {
+                                other.id == "autoPercentUsed"
+                                    && other.used.total_cmp(&one.window.used).is_eq()
+                                    && other.resets_at == one.window.resets_at
+                            })
+                        })
+                })
+        });
+    let hide = (has("autoPercentUsed") && has("apiPercentUsed")) || twice;
+    let only = windows.len() == 1;
+    windows.retain(|one| !(hide && one.key.ends_with(":totalPercentUsed")));
+    let rank = |key: &str| {
+        { CURSOR.iter() }
+            .position(|one| key.ends_with(&format!(":{}", one.0)))
+            .unwrap_or(CURSOR.len())
+    };
+    windows.sort_by_key(|one| rank(&one.key));
+    for window in windows {
+        let Some(&(id, label, description)) = CURSOR.get(rank(&window.key)) else {
+            continue;
+        };
+        if (only && id == "totalPercentUsed") || twice {
+            window.label = None;
+        } else {
+            window.label = Some(label.to_owned());
+            window.description = Some(description);
+        }
+    }
+}
+
+fn pools(accounts: Vec<Account>, now: Millis, place: &str) -> Vec<Pool> {
+    let mut drivers: Vec<(String, Vec<Account>)> = Vec::new();
+    for account in accounts {
+        match drivers.iter_mut().find(|one| one.0 == account.driver) {
+            Some(one) => one.1.push(account),
+            None => drivers.push((account.driver.clone(), vec![account])),
+        }
+    }
+    drivers
+        .into_iter()
+        .map(|(driver, mut accounts)| {
+            // Those that reset the first window soonest come first.
+            let first = { accounts.iter() }
+                .flat_map(|one| &one.report.limits.windows)
+                .min_by(|a, b| compare(&driver, a, b))
+                .map(|one| pool_key(&driver, one));
+            let reset = |account: &Account| {
+                { account.report.limits.windows.iter() }
+                    .find(|one| Some(pool_key(&driver, one)) == first)
+                    .and_then(|one| member(account, one, now).window.resets_at)
+                    .unwrap_or(Millis::MAX)
+            };
+            let name = |one: &Account| {
+                let name = one.name.as_deref();
+                let name = name.or_else(|| Some(one.email.as_str()).filter(|one| !one.is_empty()));
+                name.unwrap_or(&one.key).to_lowercase()
+            };
+            accounts.sort_by_cached_key(|one| (reset(one), name(one), one.key.clone()));
+            let mut pooled: Vec<Pooled<'_>> = Vec::new();
+            for account in &accounts {
+                for reported in &account.report.limits.windows {
+                    let one = member(account, reported, now);
+                    let mut key = pool_key(&driver, &one.window);
+                    let taken = pooled.iter().any(|pool| {
+                        pool.id == key && pool.members.iter().any(|m| m.account.key == account.key)
+                    });
+                    if taken {
+                        key = format!("{}:{}", kind_name(one.window.kind), one.window.id);
+                    }
+                    match pooled.iter_mut().find(|pool| pool.id == key) {
+                        Some(pool) => pool.members.push(one),
+                        None => pooled.push(Pooled {
+                            id: key,
+                            members: vec![one],
+                        }),
+                    }
+                }
+            }
+            pooled.sort_by(|a, b| match (a.members.first(), b.members.first()) {
+                (Some(a), Some(b)) => compare(&driver, &a.window, &b.window),
+                _ => std::cmp::Ordering::Equal,
+            });
+            let mut windows: Vec<PoolWindow> = pooled
+                .iter()
+                .filter_map(|one| pool_window(&driver, one, &accounts, now, place))
+                .collect();
+            if driver == "cursor" {
+                cursor(&mut windows, &pooled);
+            }
+            Pool {
+                accounts: accounts.len(),
+                driver,
+                windows,
+            }
+        })
+        .collect()
+}
+
+fn notices(config: &Value, hidden: &[&str]) -> Vec<String> {
+    let keys = Keys::read(config, hidden);
+    let sources = sources(config, hidden);
+    // A failed hub read needs no notice when another report already shows the account.
+    let mut shown: HashSet<String> = providers(config, hidden)
+        .filter(|one| report(&one["usageLimits"]).is_some_and(|one| one.failure().is_none()))
+        .map(|one| native_row(&keys, one))
+        .collect();
+    let row = |source: &Value, account: &Value| {
+        keys.hub(account)
+            .unwrap_or_else(|| hub_key(source, account))
+    };
+    for (source, accounts) in &sources {
+        for account in accounts {
+            if report(&account["usageLimits"]).is_some_and(|one| one.failure().is_none()) {
+                shown.insert(row(source, account));
+            }
+        }
+    }
+    let mut said: Vec<String> = Vec::new();
+    let mut say = |notice: String| {
+        if !said.contains(&notice) {
+            said.push(notice);
+        }
+    };
+    for provider in providers(config, hidden) {
+        let Some(report) = report(&provider["usageLimits"]) else {
+            continue;
+        };
+        // A bare "unsupported" means there are none; a link to elsewhere says it itself.
+        if let Some((reason, message)) = &report.limits.unavailable
+            && reason == "unsupported"
+            && (message.is_none() || provider["usageLimits"]["externalUsage"].is_object())
+        {
+            continue;
+        }
+        if let Some(notice) = report.notice() {
+            let name = text(provider, "displayName").trim();
+            let name = if name.is_empty() {
+                text(provider, "driver")
+            } else {
+                name
+            };
+            say(format!("{name}: {notice}"));
+        }
+    }
+    for (source, accounts) in &sources {
+        let label = text(source, "label");
+        let reported = if source["kind"] == "http" {
+            list(source, "quotaAccounts").len()
+        } else {
+            accounts.len()
+        };
+        let unread: Vec<_> = { list(source, "unreadProviders").iter() }
+            .filter_map(Value::as_str)
+            .collect();
+        if let Some(error) = source["error"].as_str() {
+            say(format!("{label}: {error}"));
+        } else if accounts.is_empty() && !unread.is_empty() {
+            say(format!(
+                "{label}: No Codex, Claude, or Grok accounts. Skipped {}.",
+                unread.join(", ")
+            ));
+        } else if reported == 0 {
+            say(format!("{label}: No accounts reported."));
+        }
+        for account in accounts {
+            let Some(report) = report(&account["usageLimits"]) else {
+                continue;
+            };
+            let failed =
+                matches!(&report.limits.unavailable, Some((why, _)) if why == "probeFailed");
+            if !failed || !shown.insert(row(source, account)) {
+                continue;
+            }
+            let name = match text(account, "email") {
+                "" => hub_name(text(account, "id")),
+                email => email,
+            };
+            if let Some(notice) = report.notice() {
+                say(format!("{label} · {name}: {notice}"));
+            }
+        }
+    }
+    said
+}
+
+fn links(config: &Value, hidden: &[&str], place: &str) -> Vec<Link> {
+    let mut links: Vec<Link> = Vec::new();
+    for provider in providers(config, hidden) {
+        let external = &provider["usageLimits"]["externalUsage"];
+        let (Some(label), Some(url)) = (external["label"].as_str(), external["url"].as_str())
+        else {
+            continue;
+        };
+        if provider["auth"]["status"] != "authenticated" {
+            continue;
+        }
+        let name = provider["displayName"].as_str();
+        let name = name.unwrap_or_else(|| text(provider, "instanceId"));
+        let account = format!("{name} on {place}");
+        let message = provider["usageLimits"]["unavailable"]["message"].as_str();
+        let driver = text(provider, "driver");
+        match { links.iter_mut() }.find(|one| one.driver == driver && one.url == url) {
+            Some(link) => {
+                link.label = label.to_owned();
+                if link.message.is_none() {
+                    link.message = message.map(str::to_owned);
+                }
+                if !link.accounts.contains(&account) {
+                    link.accounts.push(account);
+                }
+            }
+            None => links.push(Link {
+                driver: driver.to_owned(),
+                label: label.to_owned(),
+                url: url.to_owned(),
+                message: message.map(str::to_owned),
+                accounts: vec![account],
+            }),
+        }
+    }
+    links
+}
+
+fn quotas(config: &Value, now: Millis) -> Vec<Quotas> {
+    list(config, "usageLimitSources")
+        .iter()
+        .filter(|source| source["kind"] == "http" && !list(source, "quotaAccounts").is_empty())
+        .map(|source| Quotas {
+            label: text(source, "label").to_owned(),
+            accounts: list(source, "quotaAccounts")
+                .iter()
+                .map(|account| {
+                    let windows = list(account, "windows")
+                        .iter()
+                        .filter_map(limits::window)
+                        .map(|one| {
+                            let resets = limits::resets_in(&one, now);
+                            (one.label.clone(), limits::left(&one), resets)
+                        });
+                    (text(account, "label").to_owned(), windows.collect())
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// What the tab shows of the answer of `server.getConfig` at `now`. `place`: what the environment
+/// is called. `hidden`: the drivers of the providers the user hides.
+#[must_use]
+pub fn read(config: &Value, place: &str, hidden: &[&str], now: Millis) -> View {
+    View {
+        pools: pools(accounts(config, hidden), now, place),
+        notices: notices(config, hidden),
+        links: links(config, hidden, place),
+        quotas: quotas(config, now),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn segment(one: &Segment) -> Value {
+        json!({"spoken": one.spoken(), "remaining": one.remaining, "timeLeft": one.time_left,
+            "refill": one.refill, "refillPercent": one.refills, "restores": one.restores,
+            "plan": one.plan, "name": one.name, "initials": one.initials,
+            "signedIn": one.signed_in, "via": one.place, "credits": one.credits})
+    }
+
+    fn written(view: &View) -> Value {
+        let pools: Vec<_> = view
+            .pools
+            .iter()
+            .map(|pool| {
+                let windows: Vec<_> = pool
+                    .windows
+                    .iter()
+                    .map(|window| {
+                        let columns: Vec<_> = window
+                            .columns
+                            .iter()
+                            .map(|column| match column {
+                                Column::Segment(one) => segment(one),
+                                Column::Cap(name) => json!({"cap": name}),
+                                Column::Empty => Value::Null,
+                            })
+                            .collect();
+                        let pace = window.pace.map(|one| match one {
+                            Pace::Ahead => "ahead",
+                            Pace::On => "on",
+                            Pace::Under => "under",
+                        });
+                        json!({"label": window.label, "description": window.description,
+                    "remaining": window.remaining, "pace": pace, "refill": window.refill,
+                    "columns": columns})
+                    })
+                    .collect();
+                json!({"driver": pool.driver, "accounts": pool.accounts, "windows": windows})
+            })
+            .collect();
+        let links: Vec<_> = view
+            .links
+            .iter()
+            .map(|link| {
+                json!({"label": link.label, "url": link.url, "driver": link.driver,
+                "message": link.message, "accounts": link.accounts})
+            })
+            .collect();
+        let quotas: Vec<_> = view
+            .quotas
+            .iter()
+            .map(|source| {
+                let accounts: Vec<_> = source
+                    .accounts
+                    .iter()
+                    .map(|(label, windows)| json!({"label": label, "windows": windows}))
+                    .collect();
+                json!({"label": source.label, "accounts": accounts})
+            })
+            .collect();
+        json!({"pools": pools, "notices": view.notices, "links": links, "quotas": quotas})
+    }
+
+    /// JavaScript writes a whole number without its ".0".
+    fn whole(value: &Value) -> Value {
+        match value {
+            Value::Number(number) => number.as_f64().map_or(Value::Null, Value::from),
+            Value::Array(all) => all.iter().map(whole).collect(),
+            Value::Object(all) => Value::Object(
+                all.iter()
+                    .map(|(key, one)| (key.clone(), whole(one)))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+
+    #[test]
+    fn the_pools_are_the_web_apps() {
+        let said: Value =
+            serde_json::from_str(include_str!("../../tests/upstream/expected/pools.json"))
+                .expect("expectations");
+        let now = said["now"].as_i64().expect("a time");
+        for (name, case) in said["cases"].as_object().expect("cases") {
+            let view = read(&case["config"], "This machine", &[], now);
+            assert_eq!(whole(&written(&view)), whole(&case["said"]), "{name}");
+        }
+    }
+}
