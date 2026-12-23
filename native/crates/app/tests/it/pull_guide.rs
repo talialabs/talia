@@ -5,9 +5,11 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::pull_code::Tab;
 use talia_native::pull_guide_scenes::{failed, writing};
+use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native::{issues_scenes, pull_code_scenes, pull_guide_scenes};
 use talia_native_client::{NOT_REACHED, Refusal};
 
+use crate::beside;
 use crate::pulls::{asked, press, says};
 use crate::window::main_of;
 use crate::{scene_timed, settle};
@@ -222,4 +224,54 @@ fn without_the_right_to_operate_no_guide_is_offered() {
     settle(&mut runtime);
     assert!(says(&runtime, "No review guide yet"));
     assert!(runtime.find("pull-guide-write").is_none());
+}
+
+fn words(runtime: &Runtime<App>) -> String {
+    beside::talk(runtime, talia_native::app::Main::draft_words)
+}
+
+#[test]
+fn a_question_of_a_stop_opens_a_thread_with_the_guide_beside_it() {
+    let mut runtime = timed("pull-guide");
+    assert!(says(&runtime, "Questions to consider"));
+    reach(&mut runtime, "pull-question:0");
+    let main = main_of(&runtime);
+    assert!(main.page().is_none());
+    assert!(main.new_draft().is_some());
+    assert_eq!(main.pull_tab(), Tab::Guide);
+    let asked = words(&runtime);
+    assert!(asked.contains("pull-request-guide-stop"), "{asked}");
+    assert_eq!(asked.matches("](").count(), 2, "{asked}");
+    let said = told(&runtime);
+    let added = "The question is in the composer. Read it over, then send.";
+    assert!(said.iter().any(|(_, text)| text == added), "{said:?}");
+}
+
+#[test]
+fn asking_about_a_stop_goes_into_the_thread_beside() {
+    let mut runtime = timed("pull-fix");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_pull();
+    main.refresh_pull();
+    let mut config = main.settings.config().value().clone();
+    config["settings"]["reviewGuidesEnabled"] = true.into();
+    main.set_config(&config);
+    for (method, answer) in [
+        ("pullRequests.invalidate", Value::Null),
+        ("pullRequests.detail", talk_detail()),
+        ("pullRequests.activity", talk_activity()),
+    ] {
+        issues_scenes::answer(main, method, Ok(answer));
+    }
+    main.choose_pull_tab(Tab::Guide);
+    issues_scenes::answer(main, READ, Ok(pull_guide_scenes::answer()));
+    settle(&mut runtime);
+    let thread = main_of(&runtime).thread_id().map(str::to_owned);
+    reach(&mut runtime, "pull-stop-ask");
+    assert_eq!(main_of(&runtime).thread_id().map(str::to_owned), thread);
+    let asked = words(&runtime);
+    assert!(asked.contains("pull-request-guide-stop"), "{asked}");
+    let said = told(&runtime);
+    let added = "The pull request is in the composer. Type your question, then send.";
+    assert!(said.iter().any(|(_, text)| text == added), "{said:?}");
 }

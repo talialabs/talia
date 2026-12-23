@@ -3198,11 +3198,14 @@ for a guide, waiting for it (asked every five seconds, also with another page op
 guide" on the notice that says how the run ended, the tour with the code of its excerpts and
 the letters of its notes, "J" and "K", and "Finish review" back to the Summary.
 
+A question of a stop is a button, and so is "Ask about this stop": the words and the two
+chips go into the composer of the thread beside, else of a new thread that keeps the guide
+beside it (`client::pull_ask::guide_stop`, checked against the web's own code).
+
 Missing, against the web:
 
 - "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
   menu. Both are on the Guide tab.
 - Commenting on an excerpt's lines and asking about them.
-- The questions of a stop are words, not buttons.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.

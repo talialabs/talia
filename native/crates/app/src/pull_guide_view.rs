@@ -262,6 +262,43 @@ fn path_button(look: &Look, key: String, words: String, path: &str) -> El {
     ))
 }
 
+/// A question of the stop as a button that takes it to an agent; "Ask about this stop" where
+/// `question` is empty. A long question wraps.
+fn asking(look: &Look, key: String, page: &str, stop: &Stop, at: usize, question: &str) -> El {
+    let whole = question.is_empty();
+    let words = if whole {
+        "Ask about this stop"
+    } else {
+        question
+    };
+    let label = if whole {
+        words.to_owned()
+    } else {
+        format!("Ask an agent: {words}")
+    };
+    let (page, stop, question) = (page.to_owned(), stop.clone(), question.to_owned());
+    let line = row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .min_w(0.0)
+        .px(8.0)
+        .py(5.0)
+        .gap(7.0)
+        .radius(7.0)
+        .items_start()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            act(app, |main| main.ask_about_stop(&page, &stop, at, &question));
+        })
+        .child(icon(&icons::QUESTION, 14.0).color(look.muted))
+        .child(col().min_w(0.0).child(said(words, look.text)));
+    // Only as wide as its words, as in the web app.
+    let line = if whole { line } else { line.fill(look.hover) };
+    row().child(line)
+}
+
 /// Lines of an excerpt drawn at most; the file has the rest.
 const MOST_LINES: usize = 200;
 
@@ -482,10 +519,13 @@ fn one_stop(
                 .color(look.muted)
                 .key("pull-questions"),
         );
+    }
+    if let Some(page) = main.pull_key() {
         for (index, question) in stop.questions.iter().enumerate() {
-            view =
-                view.child(said(question.clone(), look.text).key(format!("pull-question:{index}")));
+            let key = format!("pull-question:{index}");
+            view = view.child(asking(look, key, &page, stop, at, question));
         }
+        view = view.child(asking(look, "pull-stop-ask".into(), &page, stop, at, ""));
     }
     let foot = match guide.stops.get(at + 1) {
         Some(after) => Some(button(
