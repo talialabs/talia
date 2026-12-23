@@ -182,6 +182,8 @@ pub enum Event {
         message: Outgoing,
         reason: String,
     },
+    /// The server has taken the message.
+    Sent { thread: String, message: Outgoing },
     /// Something else the user asked for did not work.
     Failed { reason: String },
     /// An approval or a question did not take its answer, and can be answered again. `feedback` is a
@@ -542,11 +544,11 @@ impl Worker {
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
-                    Action::Keep(done) => self.keep_now(done),
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
                     }
+                    Action::Keep(done) => self.keep_now(done),
                     Action::Open(thread) => {
                         self.open(thread);
                         self.show_kept_thread().await;
@@ -621,11 +623,11 @@ impl Worker {
                     | Action::Run(_)
                     | Action::SaveScripts { .. }
                     | Action::RetryNow => {}
-                    Action::Keep(done) => self.keep_now(done),
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
                     }
+                    Action::Keep(done) => self.keep_now(done),
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Fetch {

@@ -30,13 +30,13 @@ impl Worker {
 
     pub(super) async fn act(&mut self, link: &mut Link, action: Action) -> Result<(), Ended> {
         match action {
-            Action::Keep(done) => {
-                self.keep_now(done);
-                Ok(())
-            }
             Action::Close => {
                 self.give_up();
                 Err(Ended::Closed)
+            }
+            Action::Keep(done) => {
+                self.keep_now(done);
+                Ok(())
             }
             Action::Open(thread) => {
                 for request in self.open(thread) {

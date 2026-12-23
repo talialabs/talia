@@ -1,6 +1,7 @@
 //! The client against the real server with a scripted `claude`.
 
 mod first_run;
+mod glance;
 mod tls;
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -145,7 +146,10 @@ async fn a_message_is_answered_and_a_turn_stopped() {
                 .is_some_and(|row| row.state.is_running())
     })
     .await;
-    assert_eq!(client.event(), None);
+    // Nothing but that the server took the two messages.
+    while let Some(event) = client.event() {
+        assert!(matches!(event, Event::Sent { .. }), "{event:?}");
+    }
     assert!(woken.load(Ordering::Relaxed) > 4);
 }
 
@@ -174,17 +178,9 @@ async fn a_restart_of_the_server_is_survived() {
     .await;
     send(&client, "too early");
     // Its text comes back, because nobody took it.
-    let back = async {
-        loop {
-            if let Some(event) = client.event() {
-                return event;
-            }
-            tokio::task::yield_now().await;
-        }
-    };
-    let back = tokio::time::timeout(PATIENCE, back)
-        .await
-        .expect("an event");
+    // Before it may stand that the server took the message of before the restart.
+    let back = event(&mut client);
+    let back = back.await;
     assert!(
         matches!(&back, Event::NotSent { message, .. } if message.text == "too early"),
         "{back:?}"
@@ -345,10 +341,11 @@ async fn the_card_counts_against_the_base_and_runs_an_action() {
 async fn event(client: &mut Client) -> Event {
     let waited = tokio::time::timeout(PATIENCE, async {
         loop {
-            if let Some(event) = client.event() {
-                return event;
+            match client.event() {
+                Some(Event::Sent { .. }) => {}
+                Some(event) => return event,
+                None => tokio::task::yield_now().await,
             }
-            tokio::task::yield_now().await;
         }
     });
     waited.await.expect("an event")

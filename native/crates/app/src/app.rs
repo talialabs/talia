@@ -41,6 +41,7 @@ pub mod preferences;
 pub mod project;
 pub mod project_setup;
 pub mod providers;
+pub mod pulls;
 pub mod quotes;
 pub mod read_aloud;
 pub mod rewind;
@@ -60,6 +61,7 @@ pub mod tidy;
 pub mod tools;
 mod trial;
 pub mod turns;
+pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
@@ -228,6 +230,7 @@ pub struct Main {
     pub usage: usage::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
+    pub pulls: pulls::State,
     pub issue_links: issue_links::State,
     pub browser: browser::State,
     pub devices: devices::State,
@@ -243,6 +246,7 @@ pub struct Main {
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub turns: turns::State,
+    pub unsent: unsent::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
     pub thread_menu: thread_menu::State,
@@ -430,13 +434,15 @@ impl App {
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
         if let Some(session) = self.store.load() {
-            self.enter(session);
+            self.enter(session, true);
         }
         self.read_machines();
         self.start_here();
     }
 
-    fn enter(&mut self, session: Session) {
+    /// `restore` is false where a screen of this server goes over to the new one: what it holds
+    /// is all that the files say.
+    fn enter(&mut self, session: Session, restore: bool) {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         self.machines.current = Some(session.environment_id.clone());
@@ -458,9 +464,13 @@ impl App {
                 main.address = Some((origin.clone(), environment_id.clone()));
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment.clone_from(&environment_id);
-                main.load_scope(self.store.clone(), environment_id);
+                main.load_scope(self.store.clone(), environment_id.clone());
+                main.load_file_views(self.store.clone());
+                main.set_file_waker(self.waker.clone());
                 main.load_preferences(self.store.clone());
                 main.load_issue_views(self.store.clone());
+                main.load_pull_views(self.store.clone());
+                main.keep_unsent_of(&self.store, &environment_id, restore);
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
@@ -507,10 +517,13 @@ impl App {
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
         let ages = { main.view.shell.threads.iter() }
-            .map(|row| match (&row.snooze, row.since) {
-                (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
-                (None, Some(since)) => self.now + working_changes_in(self.now - since),
-                (None, None) => next(row.at),
+            .map(|row| {
+                let since = talia_native_client::glance::shown(row, None).since;
+                match (&row.snooze, since) {
+                    (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
+                    (None, Some(since)) => self.now + working_changes_in(self.now - since),
+                    (None, None) => next(row.at),
+                }
             })
             .min();
         let counts = main.works_since().is_some() || main.setup_since().is_some();
@@ -521,8 +534,8 @@ impl App {
         let background = main.background_due(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
-            .chain(main.offline_changes_at(self.now))
             .chain(background)
+            .chain(main.offline_changes_at(self.now))
             .chain(main.browser_due())
             .min()
     }
@@ -552,6 +565,17 @@ impl App {
     }
 }
 
+/// Before the app is gone: what was typed last is written, and each server's copy; the server the
+/// app started ends.
+pub fn quit(app: &mut App, _tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.flush_unsent();
+    }
+    app.flush_parked();
+    app.keep_before_quit();
+    app.stop_here();
+}
+
 pub fn setup(app: &mut App, waker: Waker) {
     app.waker = Some(waker);
 }
@@ -568,15 +592,15 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
-    if let Some(main) = app.main_mut() {
-        main.offline_tick(now);
-    }
     // Nothing of the server says that a snooze is over.
     if let Some(main) = app.main_mut()
         && main.view.shell.wakes_due(now)
     {
         Arc::make_mut(&mut main.view.shell).wake(now);
         changed = true;
+    }
+    if let Some(main) = app.main_mut() {
+        main.offline_tick(now);
     }
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
@@ -606,13 +630,19 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
+        changed |= main.file_pictures_arrived();
         changed |= main.issues_tick(now);
+        changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
     }
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
+    // After whatever changed: it looks for itself whether there is something to write.
+    if let Some(main) = app.main_mut() {
+        changed |= main.keep_unsent();
+    }
     if changed {
         app.now = now;
     }
@@ -679,6 +709,7 @@ impl Main {
             usage: usage::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
+            pulls: pulls::State::default(),
             issue_links: issue_links::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),
@@ -694,6 +725,7 @@ impl Main {
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             turns: turns::State::default(),
+            unsent: unsent::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
             thread_menu: thread_menu::State::default(),
@@ -794,8 +826,10 @@ impl Main {
         }
         self.view = view;
         self.forget_started();
+        self.bring_back_waiting();
         self.launch_again();
         self.watch_setup();
+        self.watch_queued_edit();
         self.settle_requests();
         self.load_pictures();
         self.load_shown_file();
@@ -810,6 +844,7 @@ impl Main {
         self.open_fork();
         self.name_relatives();
         self.follow_checkout();
+        self.sync_archive();
         self.sync_browser();
         self.sync_devices();
     }
@@ -825,11 +860,13 @@ impl Main {
     /// What happened once on the server.
     pub fn heard(&mut self, event: Event) {
         match event {
+            Event::Sent { thread, message } => self.sending_ended(&thread, &message),
             Event::NotSent {
                 thread,
                 message,
                 reason,
             } => {
+                self.sending_ended(&thread, &message);
                 self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);

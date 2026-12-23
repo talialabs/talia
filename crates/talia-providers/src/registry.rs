@@ -3,6 +3,8 @@
 
 mod periodic;
 
+pub use periodic::interval as health_interval;
+
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -15,7 +17,8 @@ use talia_app::{LimitSources, Want};
 use talia_claude::compatibility;
 use talia_contracts::{ProviderInstanceConfig, SecretReference, ServerProvidersItem};
 use talia_kernel::{
-    ProviderStatus, SecretReader, Sessions, SettingsReader, WorktreeRestore, unreadable_instance,
+    BackgroundWork, ProviderStatus, SecretReader, Sessions, SettingsReader, WorktreeRestore,
+    unreadable_instance,
 };
 use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
@@ -255,6 +258,8 @@ pub struct Providers {
     kept: OnceLock<PathBuf>,
     /// Knows the worktrees that are gone.
     worktrees: OnceLock<Arc<dyn WorktreeRestore>>,
+    /// Says when periodic work is asked for, once set.
+    policy: OnceLock<Arc<dyn BackgroundWork>>,
 }
 
 impl Providers {
@@ -288,12 +293,19 @@ impl Providers {
             carried: OnceLock::new(),
             kept: OnceLock::new(),
             worktrees: OnceLock::new(),
+            policy: OnceLock::new(),
         })
     }
 
     /// Scans the project's folder for a worktree that is gone.
     pub fn know_worktrees(&self, worktrees: Arc<dyn WorktreeRestore>) {
         let _ = self.worktrees.set(worktrees);
+    }
+
+    /// Has the periodic checks run when `policy` says a client asks for them.
+    /// Without one they run while somebody reads the list.
+    pub fn follow_policy(&self, policy: Arc<dyn BackgroundWork>) {
+        let _ = self.policy.set(policy);
     }
 
     /// Keeps each instance's entry in `folder`, and starts from what is there.

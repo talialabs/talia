@@ -24,7 +24,7 @@ pub mod app;
 mod appearance_scenes;
 mod appearance_view;
 pub mod approval;
-mod archive_scenes;
+pub mod archive_scenes;
 mod archive_view;
 pub mod ask;
 pub mod attachments;
@@ -100,6 +100,9 @@ mod project_setup_scenes;
 mod project_setup_view;
 mod providers_scenes;
 mod providers_view;
+pub mod pulls_scenes;
+pub mod pulls_view;
+mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
 pub mod right_panel;
@@ -143,8 +146,10 @@ mod upkeep_scenes;
 mod upkeep_view;
 mod usage_chart;
 mod usage_limits_view;
+mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
+mod waits_scenes;
 mod window_frame_scenes;
 mod window_frame_view;
 
@@ -217,10 +222,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
-    .on_quit(|app: &mut App, _| {
-        app.keep_before_quit();
-        app.stop_here();
-    })
+    .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
@@ -342,6 +344,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
+            look, main,
+        ))
+        .children(saved_views_view::dialog::<app::pulls::PullViews>(
             look, main,
         ))
         .children(issue_links_view::picker(app, main, dark))

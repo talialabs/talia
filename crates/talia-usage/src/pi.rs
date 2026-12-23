@@ -130,7 +130,7 @@ pub(crate) fn parse(
 }
 
 /// `piLaunchSessionDir`
-fn launch_session_dir(launch_args: &str) -> Option<String> {
+pub(crate) fn launch_session_dir(launch_args: &str) -> Option<String> {
     // Space at the edges goes, unless it is escaped.
     let mut text = launch_args.trim_start_matches(js::is_js_whitespace);
     while let Some(last) = text

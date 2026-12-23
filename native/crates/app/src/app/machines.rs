@@ -81,6 +81,9 @@ impl App {
         let Some(id) = self.machines.current.take() else {
             return;
         };
+        if let Some(main) = self.main_mut() {
+            main.keep_unsent();
+        }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(main) => self.machines.parked.push((id, main)),
             screen @ Screen::Pairing(_) => self.screen = screen,
@@ -91,23 +94,19 @@ impl App {
     fn show_machine(&mut self, session: Session, tx: &mut Tx) {
         let id = session.environment_id.clone();
         let Some(mut main) = self.machines.take(&id) else {
-            self.enter(session);
+            self.enter(session, true);
             return;
         };
         // The server moved while it was put aside: a new connection, with what was written there.
         if (main.address.as_ref()).is_some_and(|(origin, _)| *origin != session.origin) {
-            self.enter(session);
-            if let Some(new) = self.main_mut() {
-                new.take_over(*main);
-                new.hold_launches();
-            }
-            self.tell_trouble();
+            self.machines.parked.push((id, main));
+            self.take_session(session);
             return;
         }
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
         if main.thread_id().is_none()
-            && let Some(first) = main.first_to_open()
+            && let Some(first) = main.thread_to_open()
         {
             main.open_thread(&first);
         }
@@ -162,12 +161,22 @@ impl App {
         let kept = self.store.save(&session);
         // What was shown of it has a connection with the old token.
         let id = session.environment_id.clone();
-        let old = self.machines.take(&id);
-        self.enter(session);
+        let mut old = self.machines.take(&id);
+        // It writes what it has and no more, before the new screen reads.
+        if let Some(old) = &mut old {
+            old.stop_keeping();
+        }
+        self.enter(session, old.is_none());
         self.read_machines();
         self.tell_trouble();
+        if self.main().is_none() {
+            if let Some(mut old) = old {
+                old.keep_unsent_of(&self.store, &id, false);
+                self.machines.parked.push((id, old));
+            }
+            return;
+        }
         let Some(main) = self.main_mut() else {
-            self.machines.parked.extend(old.map(|old| (id, old)));
             return;
         };
         if let Some(old) = old {
@@ -230,11 +239,19 @@ impl App {
         }
         drop(self.machines.take(environment_id));
         sweep_copies(&self.store);
-        if self.machines.current.as_deref() == Some(environment_id) {
+        let shown = self.machines.current.as_deref() == Some(environment_id);
+        if shown {
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
+        }
+        // What kept its drafts has ended with its screen, so nothing is written behind this.
+        let forgotten = self.store.forget_unsent(environment_id);
+        if shown {
             self.tell_menu_bar();
             self.leave_pairing(tx);
+        }
+        if let Err(error) = forgotten {
+            self.say(format!("Its drafts could not be removed: {error}"));
         }
         self.read_machines();
         self.start_here();
@@ -243,6 +260,13 @@ impl App {
     fn say(&mut self, notice: String) {
         if let Some(main) = self.main_mut() {
             main.notify(Notice::error(notice));
+        }
+    }
+
+    /// Writes what the screens that are not shown still have to write.
+    pub(super) fn flush_parked(&mut self) {
+        for (_, main) in &mut self.machines.parked {
+            main.flush_unsent();
         }
     }
 
@@ -267,6 +291,8 @@ impl Main {
         old.hear_closing();
         // An answer in the field stays with its question; the message comes back.
         old.park();
+        // A queued message being edited gives the field back to the thread's own words.
+        old.end_queued_edit();
         old.leave_quotes();
         old.stop_writing();
         let open = old.selected.take();
@@ -280,6 +306,7 @@ impl Main {
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
+        self.unsent.take_over(old.unsent);
         self.issues.take_over(old.issues);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
@@ -302,9 +329,12 @@ impl Main {
             return false;
         };
         let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
-        let back = events
-            .into_iter()
-            .filter(|event| matches!(event, Event::NotSent { .. } | Event::NotAnswered { .. }));
+        let back = events.into_iter().filter(|event| {
+            matches!(
+                event,
+                Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. }
+            )
+        });
         // Each goes before what is in the field: the last first keeps their order.
         let back: Vec<_> = back.collect();
         let heard = !back.is_empty();
@@ -329,14 +359,20 @@ impl Main {
         for event in events {
             self.heard(event);
         }
+        if changed {
+            self.keep_unsent();
+        }
         changed
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use rune::TextEdit;
     use talia_native_client::Store;
+    use talia_native_client::thread::Queued;
 
     use super::*;
     use crate::app::Ask;
@@ -363,6 +399,28 @@ mod tests {
         main.drafts.insert("t".into(), "typed since".into());
         main.put_back("t", "sent before".into());
         assert_eq!(main.drafts["t"], "sent before\n\ntyped since");
+    }
+
+    #[test]
+    fn the_threads_own_words_go_over_while_a_queued_message_is_edited() {
+        let mut thread = crate::scenes::thread_of(Vec::new(), &[]);
+        let queued = Queued {
+            run: "run".into(),
+            text: "queued words".into(),
+            attachments: 0,
+            editable: true,
+        };
+        thread.queued = vec![queued].into();
+        let id = thread.id.clone();
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.selected = Some(id);
+        old.view.thread = Some(Arc::new(thread));
+        old.draft.replace_text("my own words");
+        old.edit_queued("run");
+        assert_eq!(&*old.draft.text, "queued words");
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        assert_eq!(new.draft_words(), "my own words");
     }
 
     #[test]

@@ -285,7 +285,7 @@ mod tests {
         let (_actions, inbox) = mpsc::unbounded_channel();
         let (publisher, _view) = watch::channel(View {
             connection: State::START,
-            retry_in: std::time::Duration::ZERO,
+            retry_in: Default::default(),
             shell: Arc::default(),
             thread: None,
             changes: None,
@@ -314,8 +314,8 @@ mod tests {
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
-            kept: None,
             watches: Default::default(),
+            kept: None,
         };
         // What a write that failed leaves behind: no request.
         for (number, call) in [

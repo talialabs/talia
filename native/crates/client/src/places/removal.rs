@@ -99,6 +99,7 @@ mod tests {
             threads: rows.collect(),
             loaded: true,
             copied: false,
+            removals: 0,
             sequence: Some(7),
         }
     }
