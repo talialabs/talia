@@ -620,6 +620,27 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
   `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
 
+## Settings, Tools: MCP servers
+
+`client/src/tools.rs`, `app/src/app/tools.rs`, `app/src/tools_view.rs`. The web app's
+`settings/ToolsSettingsPanel.tsx` and `McpServerDialog.tsx`; `tests/upstream/tools.mjs`
+runs their logic.
+
+- List with state, add, edit, switch, remove, sign in and out, and taking over a
+  server from an agent's config (the dialog, filled; nothing is added until saved).
+- A secret is in a masked field, goes in one `server.updateSettings` marked
+  `Call::private` (its payload is not in `Debug`) and is emptied if that fails.
+- A change reaches agents that start afterwards; one that already runs keeps
+  its servers, as the server has it, and the page says so.
+- A dialog can be older than the settings. A save of an edit is held against what
+  is there now: a changed transport is not sent ("changed elsewhere"), since a
+  kept secret that is gone would be stored empty. The web app sends it.
+- Beside the web app: the dialog shows the whole command, a row has a switch,
+  and "Turn on MCP gateway" stands where the web says to open Labs.
+- Rune's `TextArea` sends on Return unless `return_inserts_newline(true)`.
+- Missing: "Needs attention", remembered Codex approvals, a project's own
+  servers, what a managed policy locks, the confirmations after a save.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
