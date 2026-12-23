@@ -316,7 +316,7 @@ fn is_settled(until: &str, standing: &Value, without_checks_ms: i64) -> bool {
 impl Engine {
     /// Keeps against `step` what it touched. It is only for a person to read:
     /// a step never fails over it.
-    async fn touched(&self, run_id: &str, step: &str, reference: Option<Reference>) {
+    pub(crate) async fn touched(&self, run_id: &str, step: &str, reference: Option<Reference>) {
         let Some(reference) = reference else {
             return;
         };

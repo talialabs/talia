@@ -17,7 +17,7 @@ use crate::store;
 
 /// Records each call; `checks` is what the pull request's one check says.
 #[derive(Default)]
-struct Forged {
+pub(super) struct Forged {
     calls: Mutex<Vec<(String, Value)>>,
     checks: Mutex<&'static str>,
 }
@@ -52,6 +52,8 @@ impl IssueActions for Forged {
             "list" => json!({ "entries": [found], "errors": [] }),
             "detail" if input["key"] == "404" => return Err(json!({ "no": true })),
             "detail" => json!({
+                "projectId": "p", "tracker": "github", "host": "github.com",
+                "scope": "acme/app", "key": "1", "displayKey": "#1",
                 "title": "Broken", "url": "https://github.com/acme/app/issues/1",
                 "state": { "category": "open" },
             }),

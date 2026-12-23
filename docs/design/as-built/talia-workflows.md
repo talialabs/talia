@@ -127,9 +127,9 @@ Agent steps have no events of their own: they are ordinary threads and turns.
   a run.
 - The events upstream sends of a question (`workflow.needs_input`, `workflow.input_resolved`).
 - In a definition: the Issue and PullRequest payload schemas.
-- An agent step's `issue` is not
-  linked to the thread; what the agent touched (pull requests it linked) is not noted on the
-  run; a continued thread whose worktree was removed is not given it back.
+- A continued thread whose worktree was removed is not given it back.
+- An agent step in a linked environment neither shows its issue there nor notes what its thread
+  linked.
 - A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is
   not held back.
 - A daily trigger saved by upstream under an id that followed its spelling (`daily:9:00:all`)

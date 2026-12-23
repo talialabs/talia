@@ -189,3 +189,43 @@ it.effect("records what each subject is kept as", () =>
     NodeFS.writeFileSync(process.env.TALIA_SUBJECTS!, `${JSON.stringify(recorded, null, 1)}\n`);
   }),
 );
+
+const link = (number: number, more: Record<string, unknown>) => ({
+  host: "github.com",
+  repository: "acme/app",
+  number,
+  url: `https://github.com/acme/app/pull/${number}`,
+  source: "agent",
+  linkedAt: "2026-01-02T00:00:00.000Z",
+  snapshot: null,
+  ...more,
+});
+const snapshot = {
+  state: "merged",
+  title: "Fix it",
+  headBranch: "fix",
+  baseBranch: "main",
+  isDraft: false,
+  updatedAt: "2026-01-02T00:00:00.000Z",
+  refreshedAt: "2026-01-02T00:00:00.000Z",
+};
+
+it.effect("records what an agent's linked pull requests are kept as", () =>
+  Effect.sync(() => {
+    const thread = {
+      projectId: "p",
+      pullRequests: [
+        link(1, {}),
+        link(2, { snapshot, source: "created" }),
+        link(3, { linkedAt: "2025-12-31T00:00:00.000Z" }),
+        link(4, { source: "stack-dismissed" }),
+      ],
+    };
+    const since = Date.parse("2026-01-01T00:00:00.000Z");
+    const kept = WorkflowForge.linkedPullRequestReferences(thread as never, since);
+    NodeFS.writeFileSync(
+      process.env.TALIA_LINKED!,
+      `${JSON.stringify({ thread, since, kept }, null, 1)}\n`,
+    );
+  }),
+);

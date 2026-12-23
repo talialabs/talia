@@ -1185,6 +1185,7 @@ const agentAttempt = (name, options, onFailure) => {
         outputSchema,
         model: options.model,
         project: options.project,
+        issue: options.issue,
         environment: thread === undefined ? options.environment : thread.environment,
         thread: thread?.threadId,
         // Only the step's own `thread` is refused these; a correction on the thread it made is not.

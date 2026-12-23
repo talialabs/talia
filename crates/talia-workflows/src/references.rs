@@ -4,6 +4,8 @@
 //! The key of a thing is the same however it was named, so it is found by any.
 
 use serde_json::{Map, Value, json};
+use talia_contracts::{ThreadPullRequestLink, ThreadPullRequestLinkSource};
+use talia_prims::DateTimeUtc;
 
 const EXAMPLE: &str =
     "an issue or pull request a trigger or listing gave, { threadId }, or a web address";
@@ -120,6 +122,38 @@ pub(crate) fn item(entry: &Value) -> Option<Reference> {
     pull_request(entry, title, url, entry["state"].as_str())
 }
 
+/// The pull requests an agent's thread linked from `since` on, as what its step
+/// touched (`linkedPullRequestReferences`).
+pub(crate) fn linked(
+    project: &str,
+    links: &[ThreadPullRequestLink],
+    since: Option<i64>,
+) -> Vec<Reference> {
+    let new = |link: &&ThreadPullRequestLink| {
+        let at = DateTimeUtc::parse(&link.linked_at).map(DateTimeUtc::millis);
+        link.source != ThreadPullRequestLinkSource::StackDismissed
+            && since.is_none_or(|since| at.is_some_and(|at| at >= since))
+    };
+    let reference = |link: &ThreadPullRequestLink| {
+        let named = json!({
+            "projectId": project,
+            "host": link.host.as_str(),
+            "repository": link.repository.as_str(),
+            "number": link.number,
+        });
+        let snapshot = link.snapshot.as_ref();
+        let title = snapshot.map_or("", |snapshot| snapshot.title.as_str());
+        let state = snapshot.and_then(|snapshot| {
+            serde_json::to_value(&snapshot.state)
+                .ok()?
+                .as_str()
+                .map(str::to_owned)
+        });
+        pull_request(&named, title, Some(link.url.as_str()), state.as_deref())
+    };
+    links.iter().filter(new).filter_map(reference).collect()
+}
+
 /// What `subject`, `start` and `runs` take for what a run is about, when it is
 /// not a web address (the host reads those). The `Err` is what upstream throws:
 /// a subject that names nothing would be a run no one can find.
@@ -205,5 +239,19 @@ mod tests {
             };
             assert_eq!(kept, expected, "{}", case["given"]);
         }
+    }
+
+    #[test]
+    fn keeps_an_agents_linked_pull_requests_as_upstream_does() {
+        let recorded = include_str!("../tests/fixtures/linked.json");
+        let case: Value = serde_json::from_str(recorded).unwrap();
+        let links: Vec<ThreadPullRequestLink> =
+            serde_json::from_value(case["thread"]["pullRequests"].clone()).unwrap();
+        let since = case["since"].as_i64();
+        let kept: Vec<Value> = linked("p", &links, since)
+            .iter()
+            .map(Reference::as_upstream)
+            .collect();
+        assert_eq!(json!(kept), case["kept"]);
     }
 }
