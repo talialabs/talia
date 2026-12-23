@@ -4,8 +4,11 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_testing::Home;
 
+use crate::one_list::{serve, started};
+use crate::server::until;
 use crate::threads::{asked, choose, right_click, wait_out_a_double_click};
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{enter, scene, scene_with, settle};
@@ -238,7 +241,7 @@ fn the_keys_pass_over_the_threads_of_a_closed_group() {
 #[test]
 fn a_group_is_taken_apart_from_its_heading() {
     let (mut runtime, _folder) = apart("thread-groups");
-    heading_menu(&mut runtime);
+    heading_menu(&mut runtime, "Lamps, 2");
     choose(&mut runtime, "Ungroup threads");
     assert!(dialog_open(&runtime));
     runtime.click("thread-group-confirm");
@@ -296,13 +299,16 @@ fn about(runtime: &Runtime<App>, kind: &str) -> Vec<String> {
     calls.collect()
 }
 
-fn heading_menu(runtime: &mut Runtime<App>) {
-    let [x, y, w, h] = runtime
-        .elements()
+fn heading(runtime: &Runtime<App>, name: &str) -> Option<[f32; 4]> {
+    let elements = runtime.elements();
+    let found = elements
         .iter()
-        .find(|one| one.accessible_name.as_deref() == Some("Lamps, 2"))
-        .expect("the heading")
-        .rect;
+        .find(|one| one.accessible_name.as_deref() == Some(name));
+    found.map(|one| one.rect)
+}
+
+fn heading_menu(runtime: &mut Runtime<App>, name: &str) {
+    let [x, y, w, h] = heading(runtime, name).expect("the heading");
     runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
     settle(runtime);
@@ -311,7 +317,7 @@ fn heading_menu(runtime: &mut Runtime<App>) {
 #[test]
 fn a_heading_acts_on_every_thread_under_it() {
     let (mut runtime, _folder) = apart("thread-groups");
-    heading_menu(&mut runtime);
+    heading_menu(&mut runtime, "Lamps, 2");
     assert_eq!(
         entries(&runtime),
         [
@@ -327,7 +333,7 @@ fn a_heading_acts_on_every_thread_under_it() {
     // Each pin goes to the top, so the last is pinned first.
     assert_eq!(about(&runtime, "thread.pin"), ["t3", "t2"]);
 
-    heading_menu(&mut runtime);
+    heading_menu(&mut runtime, "Lamps, 2");
     choose(&mut runtime, "Settle group");
     assert_eq!(about(&runtime, "thread.settle"), ["t2", "t3"]);
 }
@@ -335,7 +341,7 @@ fn a_heading_acts_on_every_thread_under_it() {
 #[test]
 fn a_new_thread_from_a_heading_starts_in_its_group() {
     let (mut runtime, _folder) = apart("thread-groups");
-    heading_menu(&mut runtime);
+    heading_menu(&mut runtime, "Lamps, 2");
     choose(&mut runtime, "New thread in group");
     settle(&mut runtime);
     enter(&mut runtime, "Trim the wick");
@@ -584,7 +590,7 @@ fn a_group_snoozed_for_a_time_of_ones_own_says_its_refusals_once() {
         main.view.shell = std::sync::Arc::new(shell);
     });
     settle(&mut runtime);
-    heading_menu(&mut runtime);
+    heading_menu(&mut runtime, "Lamps, 2");
     choose(&mut runtime, "Snooze group");
     choose(&mut runtime, "Custom…");
     wait_out_a_double_click(&mut runtime);
@@ -612,4 +618,79 @@ fn a_group_snoozed_for_a_time_of_ones_own_says_its_refusals_once() {
         .map(|(_, title, _)| title)
         .collect();
     assert_eq!(said, ["Failed to snooze threads"]);
+}
+
+#[test]
+fn a_real_server_keeps_a_groups_icon_and_takes_a_dragged_thread() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, link) = serve(&tokio, &home, "one", "First thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let row = |runtime: &Runtime<App>| {
+        let main = runtime.state.main();
+        main.and_then(|main| main.view.shell.thread("one").cloned())
+    };
+    let icon = |runtime: &Runtime<App>| {
+        row(runtime).and_then(|row| row.group.as_ref().and_then(|one| one.group.icon.clone()))
+    };
+
+    let mut runtime = started(&store);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        runtime.find("one/card").is_some()
+    });
+    let turn_on = |app: &mut App, _: &mut rune::Tx| {
+        app.main_mut().expect("main").open_settings(Page::Labs);
+    };
+    runtime.update(turn_on);
+    settle(&mut runtime);
+    runtime.click("labs-accept");
+    settle(&mut runtime);
+    runtime.click("set-thread-groups");
+    until(&mut runtime, "groups are on", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.server_config().settings()["threadGroupsEnabled"] == true)
+    });
+    drop(runtime);
+
+    let mut runtime = started(&store);
+    until(&mut runtime, "the thread again", |runtime| {
+        let main = runtime.state.main();
+        runtime.find("one/card").is_some() && main.is_some_and(|main| main.server_config().loaded())
+    });
+    drag(&mut runtime, "one/card", "Drop to pin");
+    until(&mut runtime, "the pin", |runtime| {
+        runtime.find("Drop to pin").is_none() && row(runtime).is_some_and(|row| row.pinned)
+    });
+    right_click(&mut runtime, "one");
+    choose(&mut runtime, "Organize");
+    choose(&mut runtime, "Add to group…");
+    enter(&mut runtime, "Fog");
+    until(&mut runtime, "the group", |runtime| {
+        !dialog_open(runtime) && heading(runtime, "Fog, 1").is_some()
+    });
+    heading_menu(&mut runtime, "Fog, 1");
+    choose(&mut runtime, "Edit group");
+    for key in [
+        "group-glyph0-kanban",
+        "group-color-rose",
+        "thread-group-confirm",
+    ] {
+        runtime.click(key);
+        settle(&mut runtime);
+    }
+    until(&mut runtime, "its icon", |runtime| {
+        icon(runtime).is_some() && !dialog_open(runtime)
+    });
+    let kept = icon(&runtime);
+
+    drop(runtime);
+
+    // Both are the server's: a new start reads them from there.
+    let mut runtime = started(&store);
+    until(&mut runtime, "both after a start", |runtime| {
+        row(runtime).is_some_and(|row| row.pinned) && icon(runtime) == kept
+    });
+    tokio.block_on(server.kill());
 }
