@@ -11,7 +11,7 @@ use talia_native_client::ways::{self, Files};
 use talia_native_client::requests::Reply;
 
 use crate::app::threads::Stage;
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
 use crate::{ask, attachments, choose, icons, keys, limits, mentions, queue_view};
@@ -27,7 +27,9 @@ pub fn focus(tx: &mut Tx) {
 pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
+    let pane = main.pane();
     let field = TextArea::new(&main.draft)
+        .spellcheck(true)
         .label("Message")
         .placeholder(
             main.prompt_suggestion()
@@ -37,10 +39,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .width(None)
         .auto_grow(1, 10)
         .disabled(!is_there || !takes_text(main))
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => &mut main.draft,
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
@@ -78,6 +77,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
+        .children(crate::handoff_view::banner(app, look, main))
         .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
         .children(crate::banners_view::lines(look, main, app.now))
@@ -217,16 +217,20 @@ fn attach(look: &Look, on: bool) -> El {
     }
     button.on_press(|app: &mut App, tx: &mut Tx| {
         let asked_from = app.place();
+        let pane = app.main().map(Main::pane);
         tx.open_files(
             FileDialogOptions::default(),
             move |app: &mut App, chosen, _: &mut Tx| {
-                // The files were chosen for the thread the button was pressed on.
-                if app.place() != asked_from {
+                let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
                     return;
-                }
-                if let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen) {
+                };
+                // The files were chosen for the thread the button was pressed on.
+                if app.place() == asked_from
+                    && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
+                {
                     main.attach_files(&paths);
                 }
+                app.leave_pane(entered);
             },
         );
     })
@@ -280,7 +284,8 @@ fn action(look: &Look, main: &Main) -> El {
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
-    let can = has_text && connected && !failed && held.is_none() && !asked;
+    let moved = main.handoff_closes_composer();
+    let can = has_text && connected && !failed && held.is_none() && !asked && !moved;
     let can = can && !main.sending_is_held() && !main.rewinding();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
@@ -296,6 +301,7 @@ fn action(look: &Look, main: &Main) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match held {
         Some(why) => send.help(why),
+        None if moved => send.help("This thread moves to another machine, or has moved there."),
         None if !connected => {
             send.help("Reconnecting to the environment. Try again once it is connected.")
         }

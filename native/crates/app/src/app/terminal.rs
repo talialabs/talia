@@ -183,8 +183,24 @@ impl Main {
         wire::label(terminal, listed)
     }
 
+    /// The terminals of a thread that run something.
+    pub(super) fn running_terminals<'a>(
+        &'a self,
+        thread: &'a str,
+    ) -> impl Iterator<Item = &'a str> {
+        { self.terminal.listed.iter() }
+            .filter(move |one| one.thread_id == thread && one.has_running_subprocess)
+            .map(|one| one.terminal_id.as_str())
+    }
+
+    /// Takes one event of the server's list of terminals.
+    pub fn hear_terminals(&mut self, event: &serde_json::Value) {
+        wire::list(&mut self.terminal.listed, event);
+        self.terminal.known = true;
+    }
+
     /// Follows the server's list of terminals, once.
-    fn follow_terminals(&mut self) {
+    pub(super) fn follow_terminals(&mut self) {
         if self.terminal.metadata.is_some() {
             return;
         }
@@ -192,8 +208,9 @@ impl Main {
         let number = self.follow(follow, |main, news| match news {
             News::Values(values) => {
                 for value in values {
-                    wire::list(&mut main.terminal.listed, &value);
+                    main.hear_terminals(&value);
                 }
+                // Also when it names none.
                 main.terminal.known = true;
             }
             // A new connection, and this comes before anything it answers.
