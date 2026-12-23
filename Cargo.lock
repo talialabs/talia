@@ -2816,6 +2816,7 @@ dependencies = [
  "hyper-util",
  "serde_json",
  "talia-json",
+ "talia-prims",
  "thiserror 2.0.21",
  "tokio",
 ]
@@ -5146,6 +5147,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-json",
+ "talia-prims",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
