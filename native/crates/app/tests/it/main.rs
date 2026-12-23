@@ -193,9 +193,25 @@ fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
     scene_in(name, SIZE, clock)
 }
 
+/// A folder of its own for each scene: what one keeps (a theme, a width) no other finds. It is
+/// made only when something is kept, inside the build's own folder.
+fn scene_folder() -> std::path::PathBuf {
+    static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static RUN: std::sync::LazyLock<std::path::PathBuf> = std::sync::LazyLock::new(|| {
+        let run = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join("scenes")
+            .join(std::process::id().to_string());
+        // An earlier run may have had the same number.
+        let _ = std::fs::remove_dir_all(&run);
+        run
+    });
+    let number = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    RUN.join(number.to_string())
+}
+
 /// A scene in a window of a given size.
 fn scene_in(name: &str, size: (f32, f32), clock: fn() -> i64) -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = scene_folder();
     scene_with(folder, name, size, clock)
 }
 

@@ -29,7 +29,7 @@ pub(crate) fn tall(name: &str) -> Runtime<App> {
 }
 
 pub(crate) fn sized(name: &str, size: (f32, f32)) -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
