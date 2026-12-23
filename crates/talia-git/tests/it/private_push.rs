@@ -397,7 +397,8 @@ async fn a_private_remote_named_below_the_public_one_stays_private() {
             &["branch", "-q", "--no-track", "mine", "acme/feature/8"],
             &["remote", "remove", "acme"],
             &["remote", "rename", "origin", "acme"],
-            &["remote", "add", "acme/private", PRIVATE],
+            // A newer git refuses to add such a name, but reads it.
+            &["config", "remote.acme/private.url", PRIVATE],
             &["update-ref", "refs/remotes/acme/private/feature/8", "mine"],
         ],
     )
