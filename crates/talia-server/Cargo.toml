@@ -94,6 +94,7 @@ talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
 talia-issues = { path = "../talia-issues" }
 talia-pull-requests = { path = "../talia-pull-requests" }
+talia-provider-logs = { path = "../talia-provider-logs" }
 talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }
 talia-recovery = { path = "../talia-recovery" }
