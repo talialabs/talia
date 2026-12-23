@@ -157,13 +157,16 @@ fn a_press_in_a_pane_gives_it_the_keyboard_and_still_does_its_work() {
 fn the_last_tab_of_a_pane_takes_the_pane_along() {
     let mut runtime = scene("beside-streaming");
     let left = pane_of(&runtime, "t1");
-    click(&mut runtime, pane_of(&runtime, "t3"), "message");
+    let right = pane_of(&runtime, "t3");
+    click(&mut runtime, right, "message");
     key(&mut runtime, Key::Command('w'), false, false);
     assert_eq!(main_of(&runtime).panes(), [left]);
     assert!(has_focus(&runtime, left));
-    // It comes back beside the other.
+    // Its pane is gone, so it comes back as a tab of the one that is left.
     key(&mut runtime, Key::Command('t'), false, true);
-    assert_eq!(threads(&runtime), [Some("t1"), Some("t3")]);
+    assert_eq!(main_of(&runtime).panes(), [left]);
+    assert_eq!(threads(&runtime), [Some("t3")]);
+    assert_eq!(main_of(&runtime).tab_pane().expect("tabs").tabs.len(), 2);
 }
 
 #[test]
@@ -242,17 +245,18 @@ fn the_choices_under_a_narrow_field_do_not_lie_on_each_other() {
 
 #[test]
 fn the_rows_of_each_pane_scroll_by_themselves() {
-    let runtime = scene("beside-streaming");
-    let main = main_of(&runtime);
-    let keys = main
-        .panes()
-        .into_iter()
-        .map(|pane| main.with_pane(pane, |main| main.scroll_key()));
-    let keys: Vec<_> = keys.flatten().collect();
-    assert_eq!(keys.len(), 2);
-    assert_ne!(keys[0], keys[1]);
-    for key in keys {
-        let there = runtime.elements().iter().any(|one| one.path.contains(&key));
-        assert!(there, "{key}");
-    }
+    let mut runtime = scene("beside-streaming");
+    let key = |runtime: &Runtime<App>, thread| {
+        let pane = pane_of(runtime, thread);
+        main_of(runtime).with_pane(pane, |main| main.scroll_key())
+    };
+    let [left, right] = ["t1", "t3"].map(|id| key(&runtime, id).expect("a key"));
+    let pinned = |runtime: &Runtime<App>| [&left, &right].map(|key| runtime.scroll_pinned(key));
+    assert_eq!(pinned(&runtime), [Some(true), Some(true)]);
+    // A row that is opened stays where it is, and the other thread goes on following its end.
+    runtime.update(|app, tx| {
+        talia_native::rows::hold(app, tx);
+    });
+    settle(&mut runtime);
+    assert_eq!(pinned(&runtime), [Some(false), Some(true)]);
 }
