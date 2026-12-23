@@ -268,6 +268,20 @@ fn roots_of(
     (roots, nested)
 }
 
+#[async_trait]
+impl ThreadFolders for Shared {
+    async fn for_thread(
+        &self,
+        project_id: &ProjectId,
+        worktree_path: Option<&str>,
+    ) -> Result<Workspace, Cause> {
+        let services = self.get();
+        services
+            .folders_of_thread(project_id.as_str(), worktree_path)
+            .await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
@@ -321,19 +335,5 @@ mod tests {
         let place = Place::new(&root.join("alias"));
         assert!(place.holds(&root.join("shop/sub/link")));
         assert!(!place.holds(&root.join("elsewhere/link")));
-    }
-}
-
-#[async_trait]
-impl ThreadFolders for Shared {
-    async fn for_thread(
-        &self,
-        project_id: &ProjectId,
-        worktree_path: Option<&str>,
-    ) -> Result<Workspace, Cause> {
-        let services = self.get();
-        services
-            .folders_of_thread(project_id.as_str(), worktree_path)
-            .await
     }
 }
