@@ -161,11 +161,20 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
 `app/src/devices_view.rs`; `testing/src/devices.py` is a stand-in device hub.
 
 - Pictures: an iOS simulator's `stream.mjpeg` through `/api/device-hub`. An
-  Android emulator's only stream is H.264, which the app does not decode, so it
-  takes screenshots while the tab is shown (up to four a second after a press,
-  one a second at rest, none while the window is behind others). A Simlock pool
-  is taken the same way. A picture
-  equal to the last one draws nothing.
+  Android emulator's H.264 video, which comes on its input socket, decoded on a
+  thread of its own with `rusty_h264` (BSD-2-Clause, pinned: it is young). A
+  stream it cannot read, a panic in it or a cut-off stream leaves screenshots,
+  one a second, and a line that says why. A Simlock pool has screenshots only.
+  None are taken while the window is behind others. A picture equal to the last
+  one draws nothing.
+- The video, on a loaded 16-core x86 box, one thread: decoding takes 5 ms a
+  picture at 720x1600 and 11 ms at 1080x2400, the colour conversion 5 to 11 ms
+  more, so about 40 to 90 pictures a second and most of a core at a full 60.
+  Pictures that are not drawn in time are left out. Baseline, main and high
+  profile decode to the same pictures as ffmpeg's; 10 bits are refused (and the
+  app says so and takes screenshots). Pictures are shown in the order they
+  arrive, so a stream with B-frames would jitter; a live encoder has none.
+- Panes that show the same device share one stream and one picture.
 - Only the tab that is shown watches. A device that an agent opens gets a tab; a
   tab you closed stays closed.
 - Tried only against made-up pictures: the iOS stream and turning it, Simlock

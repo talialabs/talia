@@ -307,6 +307,12 @@ impl Main {
         Some(look(self))
     }
 
+    /// The open panes but the one that is worked for.
+    pub(super) fn other_panes(&self) -> impl Iterator<Item = &Pane> {
+        let own = self.id;
+        self.panes.open().filter(move |pane| pane.id != own)
+    }
+
     /// In every pane, one after another.
     pub(super) fn each_pane(&mut self, mut run: impl FnMut(&mut Self)) {
         for id in self.panes() {
