@@ -55,6 +55,11 @@ impl AgentPullRequests for Opener {
             }
             None => None,
         };
+        if let Some(host) = &host
+            && let Some(why) = host.unfinished(&cwd.to_string_lossy()).await
+        {
+            return Err(AgentPullRequestError::Failed(why));
+        }
         let creation = self.creation.get().cloned();
         let unread = |error: talia_git::Error| AgentPullRequestError::Failed(error.to_string());
         let mut approval = None;

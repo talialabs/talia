@@ -138,8 +138,10 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_code_scenes::ALL,
     crate::pull_timeline_scenes::ALL,
     crate::pull_review_scenes::ALL,
+    crate::comment_help_scenes::ALL,
     crate::pull_branch_scenes::ALL,
     crate::pull_guide_scenes::ALL,
+    crate::pull_media_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
 
@@ -1290,6 +1292,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 status: *status,
                 started: Some(NOW - 83_000),
                 completed: (*status != RunStatus::Running).then_some(NOW - 2_000),
+                stop_asked: false,
                 retry_preparation: false,
             })
             .collect(),
@@ -1304,6 +1307,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         stop: None,
         tasks: None,
         resume: Default::default(),
+        stamps: Default::default(),
     }
 }
 
