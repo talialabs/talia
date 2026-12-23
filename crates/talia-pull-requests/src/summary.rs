@@ -63,6 +63,24 @@ impl ReadFailure {
         Self::new(Reason::Unsupported, "")
     }
 
+    /// Why it failed, for a log line: what was said, else the message upstream's error
+    /// of this kind has.
+    pub fn why(&self) -> String {
+        if !self.detail.is_empty() {
+            return self.detail.clone();
+        }
+        let wire = self.wire();
+        match self.reason {
+            Reason::Unsupported => {
+                "Change requests cannot be browsed for this project's host yet.".to_owned()
+            }
+            _ => match wire["requirement"].as_str() {
+                Some(requirement) => requirement.to_owned(),
+                None => format!("Pull request operation {} failed.", self.operation),
+            },
+        }
+    }
+
     /// What a wire error says of why, as far as it keeps it.
     pub(crate) fn of_wire(error: &Value) -> Self {
         let reason = match (error["_tag"].as_str(), error["reason"].as_str()) {

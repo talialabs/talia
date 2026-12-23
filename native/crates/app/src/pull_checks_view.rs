@@ -6,8 +6,8 @@ use rune::{Align, El, Key, KeyEvent, Side, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Spinner};
 use talia_native_client::commits::pulls::{Check, Detail, method_words};
 use talia_native_client::pull_branch;
-use talia_native_client::pull_checks::{self, Reviewed, Reviewer};
-use talia_native_client::pull_timeline::Outcome;
+use talia_native_client::pull_checks;
+use talia_native_client::pull_reviews::Reviewer;
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
@@ -73,7 +73,8 @@ fn part(look: &Look, page: &str, open: bool, shown: Shown, body: impl FnOnce() -
             if let Some(main) = app.main_mut() {
                 main.toggle_pull_part(&page, part);
             }
-        });
+        })
+        .press_on_return();
     col()
         .key(format!("{key}-part"))
         .child(head)
@@ -244,19 +245,19 @@ fn checks(look: &Look, main: &Main, key: &str, page: &Page, detail: &Detail) -> 
     })
 }
 
-fn verdict_sign(look: &Look, outcome: Option<Outcome>, stale: bool) -> El {
+fn verdict_sign(look: &Look, outcome: Option<&str>, stale: bool) -> El {
     match outcome {
-        Some(Outcome::Approved) if stale => sign(&icons::CIRCLE_CHECK, look.muted),
-        Some(Outcome::Approved) => sign(&icons::CIRCLE_CHECK, look.done),
-        Some(Outcome::ChangesRequested) if stale => sign(&icons::FAILED, look.muted),
-        Some(Outcome::ChangesRequested) => sign(&icons::FAILED, look.failed),
-        _ => sign(&icons::CIRCLE, look.muted),
+        Some("approved") if stale => sign(&icons::CIRCLE_CHECK, look.muted),
+        Some("approved") => sign(&icons::CIRCLE_CHECK, look.done),
+        Some(_) if stale => sign(&icons::FAILED, look.muted),
+        Some(_) => sign(&icons::FAILED, look.failed),
+        None => sign(&icons::CIRCLE, look.muted),
     }
 }
 
 /// One reviewer; `verdict`: none while the reviews are not read.
 fn person(look: &Look, login: &str, read: Option<&Reviewer>) -> El {
-    let verdict = read.map(Reviewer::verdict_words);
+    let verdict = read.map(|read| read.verdict);
     let said = match verdict {
         Some(verdict) => format!("{login}, {verdict}"),
         None => login.to_owned(),
@@ -276,28 +277,20 @@ fn person(look: &Look, login: &str, read: Option<&Reviewer>) -> El {
 
 fn reviews(look: &Look, main: &Main, key: &str, page: &Page, detail: &Detail) -> El {
     let talk = page.talk.as_ref();
-    let reviewed: Option<&Reviewed> = talk.map(|talk| &talk.reviewed);
-    let read = reviewed.map(|reviewed| pull_checks::reviews(reviewed, detail));
+    let said = talk.map(|talk| (&talk.reviewed, talk.outcomes.as_slice()));
+    let standing = pull_checks::reviews(said, detail);
     let failed = talk.is_none() && page.said_error.is_some();
-    let (drawn, label, meta) = match &read {
-        Some(read) => (
-            match read.standing {
-                Some(outcome) => verdict_sign(look, Some(outcome), false),
-                None => sign(&icons::CIRCLE_SLASH, look.muted),
-            },
-            read.label.clone(),
-            read.meta.clone(),
-        ),
-        None => (
-            sign(&icons::CIRCLE, look.muted),
-            if failed {
-                "Reviews could not be read".to_owned()
-            } else {
-                "Reading reviews".to_owned()
-            },
-            None,
-        ),
+    let drawn = match standing.outcome {
+        Some(outcome) => verdict_sign(look, Some(outcome), false),
+        None if talk.is_some() => sign(&icons::CIRCLE_SLASH, look.muted),
+        None => sign(&icons::CIRCLE, look.muted),
     };
+    let label = if failed {
+        "Reviews could not be read".to_owned()
+    } else {
+        standing.label.clone()
+    };
+    let meta = standing.meta.clone();
     let shown = Shown {
         part: Part::Reviews,
         key: "pull-reviews",
@@ -312,18 +305,14 @@ fn reviews(look: &Look, main: &Main, key: &str, page: &Page, detail: &Detail) ->
         .is_some_and(|picker| picker.kind == crate::app::pull_edit::Kind::Reviewers);
     let open = main.pull_part_open(Part::Reviews) || picking;
     part(look, key, open, shown, || {
-        let people: Vec<El> = match &read {
-            Some(read) => { read.people.iter() }
-                .map(|one| person(look, &one.login, Some(one)))
-                .collect(),
-            None => { detail.reviewers.iter() }
-                .map(|one| person(look, &one.login, None))
-                .collect(),
-        };
+        // Until the conversation is read, the names alone.
+        let people: Vec<El> = { standing.reviewers.iter() }
+            .map(|one| person(look, &one.login, talk.map(|_| one)))
+            .collect();
         let nobody =
-            (read.is_some() && people.is_empty()).then(|| line(look, "Nobody has been asked yet."));
+            (talk.is_some() && people.is_empty()).then(|| line(look, "Nobody has been asked yet."));
         let (ask, why) = crate::pull_edit_view::ask(look, main, detail);
-        let truncated = reviewed.is_some_and(|reviewed| reviewed.truncated);
+        let truncated = talk.is_some_and(|talk| talk.truncated);
         let truncated = truncated.then(|| {
             line(
                 look,

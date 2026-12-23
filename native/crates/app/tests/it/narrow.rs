@@ -12,7 +12,7 @@ use crate::{scene, settle};
 
 /// The scene with two panes, in a small window, the lower one moved to the right of the others.
 fn three_side_by_side() -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((900.0, 640.0), Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -79,6 +79,42 @@ fn lines_are_clean(runtime: &Runtime<App>) {
                     other.rect
                 );
             }
+        }
+    }
+}
+
+/// The pull request list in a narrow window: the search stays wide enough to type in, and no
+/// button leaves the list. 512 and 640 points are a window of 640 and 800 at 20 px text.
+#[test]
+fn the_tools_of_the_pull_request_list_stay_on_a_narrow_page() {
+    for width in [512.0, 640.0, 800.0, 1360.0] {
+        let runtime = crate::scene_in("pulls", (width, 700.0), || scenes::NOW);
+        let all = runtime.elements();
+        let found = |end: &str| {
+            let one = all
+                .iter()
+                .find(|one| !one.exiting && one.path.ends_with(end));
+            one.unwrap_or_else(|| panic!("no {end} at {width}")).rect
+        };
+        let panel = found("/pulls-column/panel");
+        let search = found("/pull-search");
+        assert!(
+            search[2] >= (panel[2] - 40.0).min(224.0) - 0.5,
+            "search {search:?} in {panel:?} at {width}"
+        );
+        for end in [
+            "/pull-search",
+            "/pull-sort",
+            "/pull-filters",
+            "/pull-host",
+            "/saved-views",
+            "/pulls-refresh",
+        ] {
+            let one = found(end);
+            assert!(
+                holds(panel, one),
+                "{end} {one:?} leaves {panel:?} at {width}"
+            );
         }
     }
 }

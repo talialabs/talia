@@ -242,9 +242,11 @@ fn chooser(look: &Look, main: &Main, tab: &str) -> Option<El> {
             })
             .child(words(
                 look,
+                // Which frame opened the picker the server does not say: it may be another site's.
                 format!(
                     "{} asks for {}.",
-                    from.as_deref().unwrap_or("The page"),
+                    from.as_deref()
+                        .map_or_else(|| "The page".to_owned(), |from| format!("A page at {from}")),
                     if open.multiple { "files" } else { "a file" },
                 ),
             ))

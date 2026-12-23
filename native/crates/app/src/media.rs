@@ -4,10 +4,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{Color, El, Image, ImageCache, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Image, ImageCache, ImageMenu, PointerPress, SurfaceFit, Tx, col, el, icon, row, text,
+};
 use rune_kit::Markdown;
 use talia_native_client::attached::Attached;
 use talia_native_client::pictures::{self, Media};
+use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::timeline::Looked;
 
 use crate::app::conversation::{Loaded, Picture};
@@ -31,7 +34,8 @@ pub(crate) fn files_key(item: &str) -> String {
     format!("files:{item}")
 }
 
-/// The pictures, then the cards of the files. `all`: the folded ones too.
+/// The pictures, the players of the voice messages, then the cards of the other files. `all`:
+/// the folded ones too. `player` draws one voice message that lasts that many seconds.
 pub fn above(
     look: &Look,
     attached: &[Attached],
@@ -39,8 +43,19 @@ pub fn above(
     item: &str,
     all: bool,
     seen: &viewer::Seen,
+    player: impl Fn(&Attached, f32) -> El,
 ) -> Vec<El> {
     let (pictures, files): (Vec<_>, Vec<_>) = attached.iter().partition(|one| one.picture);
+    let mut recordings = Vec::new();
+    let files: Vec<&Attached> = files
+        .into_iter()
+        .filter(|one| {
+            let size = usize::try_from(one.size).unwrap_or(usize::MAX);
+            let total = voice_duration(&one.name, &one.mime, size);
+            recordings.extend(total.map(|total| player(one, total)));
+            total.is_none()
+        })
+        .collect();
     let shown = match pictures.as_slice() {
         [] => None,
         [one] => Some(lone(look, one, loaded.get(&one.id))),
@@ -76,6 +91,7 @@ pub fn above(
     });
     shown
         .into_iter()
+        .chain(recordings)
         .chain(files.iter().take(first).map(|file| sent(look, file, seen)))
         .chain(toggle)
         .collect()
@@ -204,8 +220,15 @@ pub fn inline(
         .image_frame(move |shown, frame| {
             if let Some((index, said, address)) = players.get(frame.src) {
                 let name = viewer::name_of(frame.src, "");
-                let card = player(inks, &name, format!("Open {said} {name}"))
+                let mut card = player(inks, &name, format!("Open {said} {name}"))
                     .key(format!("media-{index}"));
+                if *said == "video" {
+                    let origin = Origin::Named {
+                        item: item.clone(),
+                        source: frame.src.to_owned(),
+                    };
+                    card = card.on_secondary_press(menu_of(beside.as_deref(), origin, name, true));
+                }
                 let (item, beside) = (item.clone(), beside.clone());
                 return opens(card, address.clone(), move |main| {
                     main.want_players_of(beside.as_deref(), &item);
@@ -224,12 +247,15 @@ pub fn inline(
                 alt => format!("Preview {alt}"),
             };
             let beside = beside.clone();
+            let called = viewer::name_of(frame.src, "");
+            let menu = menu_of(beside.as_deref(), origin.clone(), called, false);
             shown
                 .max_w(most)
                 .key("picture")
                 .role("button")
                 .focusable(true)
                 .label(name)
+                .on_secondary_press(menu)
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.open_picture_of(beside.as_deref(), &origin);
@@ -281,12 +307,14 @@ pub fn of_tool(
         let key = viewer::kept(beside, &viewer::tool_key(&entry.origin));
         let name = entry.name;
         let origin = entry.origin;
+        let menu = menu_of(beside, origin.clone(), name.clone(), false);
         let beside = beside.map(str::to_owned);
         looked(look, &key, &name, seen)
             .key(format!("tool-picture-{index}"))
             .role("button")
             .focusable(true)
             .label(format!("Preview {name}"))
+            .on_secondary_press(menu)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_picture_of(beside.as_deref(), &origin);
@@ -333,22 +361,24 @@ pub fn strip(look: &Look, pictures: &[Looked], seen: &viewer::Seen, beside: Opti
     let mut at = 0;
     let shown = pictures.iter().enumerate().map(|(index, picture)| {
         let name = viewer::name_of(&picture.path, "");
-        let key = viewer::Origin::Viewed {
+        let origin = viewer::Origin::Viewed {
             item: picture.item.clone(),
             path: picture.path.clone(),
         };
-        let key = viewer::kept(beside, &viewer::tool_key(&key));
+        let key = viewer::kept(beside, &viewer::tool_key(&origin));
         let shown = looked(look, &key, &name, seen).key(format!("viewed-picture-{index}"));
         if picture.pending {
             return shown;
         }
         let (entries, this) = (entries.clone(), at);
+        let menu = menu_of(beside, origin, name.clone(), false);
         let beside = beside.map(str::to_owned);
         at += 1;
         shown
             .role("button")
             .focusable(true)
             .label(format!("Preview {name}"))
+            .on_secondary_press(menu)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_among(beside.as_deref(), entries.clone(), this);
@@ -536,11 +566,38 @@ fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
     let face = opens(face, address.map(str::to_owned), move |main| {
         main.want_attached_media(&id);
     });
-    card(look, file, face).on_layout(move |app: &mut App, _| {
+    let mut shown = card(look, file, face).on_layout(move |app: &mut App, _| {
         if let Some(main) = app.main_mut() {
             main.want_attached_media(&laid);
         }
-    })
+    });
+    if said == "video" {
+        let (id, name) = (file.id.clone(), file.name.clone());
+        shown = shown.on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            let saves = app.downloads.is_some();
+            if let Some(main) = app.main_mut() {
+                main.open_sent_video_menu(&id, &name, saves, at);
+            }
+        });
+    }
+    shown
+}
+
+/// A right press on a picture or a video of a message.
+fn menu_of(
+    beside: Option<&str>,
+    origin: Origin,
+    name: String,
+    video: bool,
+) -> impl Fn(&mut App, PointerPress, &mut Tx) + 'static {
+    let beside = beside.map(str::to_owned);
+    move |app, at, _| {
+        let saves = app.downloads.is_some();
+        if let Some(main) = app.main_mut() {
+            let beside = beside.as_deref();
+            main.open_media_menu(beside, &origin, &name, video, saves, at);
+        }
+    }
 }
 
 /// Its sign, name and facts: what of a card is pressed to open it.
