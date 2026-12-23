@@ -114,7 +114,7 @@ impl Checkpoints {
         let stop = preparations.stop.child_token();
         {
             let mut running = preparations.running();
-            if stop.is_cancelled() || running.contains_key(cwd) || !self.may_prepare(cwd) {
+            if running.contains_key(cwd) || !self.may_prepare(cwd) {
                 return;
             }
             running.insert(cwd.to_owned(), stop.clone());

@@ -67,7 +67,7 @@ impl Slow {
         self.server.capture("run:1", SCOPE).await.unwrap();
         let events = self.server.sink.events();
         let events = events.iter().map(|it| stored::to_value(&it.event).unwrap());
-        let last = { events.filter(|it| it["type"] == "checkpoint.captured") }.last();
+        let last = { events.filter(|it| it["type"] == "checkpoint.captured") }.next_back();
         last.unwrap()["payload"]["status"].clone()
     }
 
@@ -102,6 +102,13 @@ async fn until(is_so: impl Fn() -> bool) {
     }
 }
 
+/// Until what a capture started in the background has begun.
+async fn settle() {
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+}
+
 fn runs(process: &str) -> bool {
     let process = std::process::Command::new("kill")
         .args(["-0", process])
@@ -128,6 +135,7 @@ async fn a_folder_that_takes_minutes_to_stage_has_checkpoints_later() {
     let turn = slow.checkpoints.capture_baseline(baseline(&slow.place, 0));
     turn.await.unwrap();
     assert_eq!(slow.adds().len(), 2);
+    slow.capture_too_slow(2).await;
     // Nor does the person's own git.
     slow.sh("! git cat-file -e $(git hash-object big.txt); git add a.txt; git status --short");
 
@@ -141,6 +149,10 @@ async fn a_folder_that_takes_minutes_to_stage_has_checkpoints_later() {
 
     slow.sh("echo since > big.txt");
     std::fs::remove_file(slow.path("slow")).unwrap();
+    // The two captures that failed do not count any more.
+    let turn = slow.checkpoints.capture_baseline(baseline(&slow.place, 7));
+    turn.await.unwrap();
+    slow.sh("git for-each-ref | grep -q 'ordinal/7$'");
     assert_eq!(slow.capture().await, "ready");
     slow.sh("test \"$(git show $(git for-each-ref --format='%(refname)' | grep 'ordinal/1$'):big.txt)\" = since");
 }
@@ -152,11 +164,14 @@ async fn one_folder_is_staged_once_until_a_capture_succeeds() {
     slow.is_preparing(2).await;
     // Another turn ends meanwhile.
     slow.capture_too_slow(2).await;
+    settle().await;
     slow.is_preparing(3).await;
     slow.clock.advance(PREPARATION).await;
     until(|| slow.clock.sleepers() == 0).await;
     // Too slow for that too, so the next would be as well.
     slow.capture_too_slow(0).await;
+    settle().await;
+    assert_eq!(slow.clock.sleepers(), 0);
 
     std::fs::remove_file(slow.path("slow")).unwrap();
     assert_eq!(slow.capture().await, "ready");
@@ -189,6 +204,7 @@ async fn it_ends_with_the_folder_and_with_the_server() {
     assert_eq!(scratch(&slow.place.repo()), [""; 0]);
     // Nothing starts in a server that stops.
     slow.capture_too_slow(0).await;
+    settle().await;
     assert_eq!(slow.clock.sleepers(), 0);
     assert_eq!(slow.adds().len(), 5);
 }
