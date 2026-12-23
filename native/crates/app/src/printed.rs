@@ -70,9 +70,28 @@ fn command_colours(look: &Look, command: &str) -> Vec<Span> {
         look.syntax_theme().spans(&words, 0)
     };
     let language = command_language(command);
-    let mut colours = words(language, command);
-    let shell = language == command_language("");
-    for script in shell.then(|| inline_scripts(command)).into_iter().flatten() {
+    let colours = words(language, command);
+    if language != command_language("") {
+        return colours;
+    }
+    let scripts = inline_scripts(command);
+    if scripts.is_empty() {
+        return colours;
+    }
+    // Each byte of the command says which span colours it, so that a script replaces what was
+    // there at the cost of its own length.
+    let mut all = Vec::new();
+    let mut of = vec![None; command.len()];
+    let paint = |all: &mut Vec<Span>, of: &mut [Option<usize>], span: Span| {
+        if let Some(bytes) = of.get_mut(span.start as usize..span.end as usize) {
+            bytes.fill(Some(all.len()));
+            all.push(span);
+        }
+    };
+    for span in colours {
+        paint(&mut all, &mut of, span);
+    }
+    for script in scripts {
         let inner = match script.language {
             "shellscript" | "zsh" => language,
             other => other,
@@ -82,30 +101,31 @@ fn command_colours(look: &Look, command: &str) -> Vec<Span> {
             continue;
         }
         // The script has its own colours in place of those it had as a string.
-        let covers = script.covers();
-        let (from, to) = (covers.start as u32, covers.end as u32);
-        let mut kept = Vec::with_capacity(colours.len());
-        for span in colours {
-            let outside = [
-                (span.start, span.end.min(from)),
-                (span.start.max(to), span.end),
-            ];
-            for (start, end) in outside {
-                if start < end {
-                    kept.push(Span { start, end, ..span });
-                }
-            }
+        if let Some(bytes) = of.get_mut(script.covers()) {
+            bytes.fill(None);
         }
-        kept.extend(words(inner, script.text()).into_iter().map(|span| {
+        for span in words(inner, script.text()) {
             let at = script.place(span.start as usize..span.end as usize);
-            Span {
+            let span = Span {
                 start: at.start as u32,
                 end: at.end as u32,
                 ..span
-            }
-        }));
-        kept.sort_by_key(|span| span.start);
-        colours = kept;
+            };
+            paint(&mut all, &mut of, span);
+        }
+    }
+    let mut colours = Vec::new();
+    let mut start = 0;
+    for run in of.chunk_by(|a, b| a == b) {
+        let end = start + run.len();
+        if let Some(span) = run[0].and_then(|at| all.get(at)) {
+            colours.push(Span {
+                start: start as u32,
+                end: end as u32,
+                ..*span
+            });
+        }
+        start = end;
     }
     colours
 }

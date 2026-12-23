@@ -1,9 +1,8 @@
 //! The script a command hands to another program, as in `bash -c '…'`, `python3 <<EOF` or
 //! `psql <<< …`, so that it can be coloured in its own language (`embeddedScripts.ts`).
 //!
-//! The web app parses the shell. This reads words, quotes, redirections and heredocs only, and
-//! finds nothing where that is not enough: a command with `$(…)` or backticks outside single
-//! quotes and heredocs.
+//! The commands of substitutions have their scripts too. The web app parses the shell; this reads
+//! words, quotes, substitutions, redirections and heredocs, and does not notice most syntax errors.
 
 mod programs;
 mod words;
@@ -14,6 +13,13 @@ use words::{Command, Mapped, Redirect};
 
 /// How far a script inside a script is followed.
 const DEPTH: usize = 4;
+
+/// A longer command is not looked at.
+const COMMAND: usize = 256 << 10;
+
+/// How much script is found before the rest of a command is left alone. A script inside a
+/// substitution is found once for each script around it, so a made-up command could have millions.
+const FOUND: usize = 1 << 20;
 
 /// A script a command hands to a program.
 #[derive(Debug)]
@@ -46,10 +52,16 @@ impl Script {
 /// The scripts of a command. A script inside another comes after it.
 #[must_use]
 pub fn inline_scripts(command: &str) -> Vec<Script> {
-    let mut found = Vec::new();
+    let mut found = Found {
+        scripts: Vec::new(),
+        left: FOUND,
+    };
+    if command.len() > COMMAND {
+        return found.scripts;
+    }
     if !command.contains("\r\n") {
         scan(command, None, 0, &mut found);
-        return found;
+        return found.scripts;
     }
     // The lines are read as if they ended in `\n`; each stands for its `\r\n`.
     let mut lines = Mapped::default();
@@ -66,10 +78,16 @@ pub fn inline_scripts(command: &str) -> Vec<Script> {
         }
     }
     scan(&lines.text, Some(&lines), 0, &mut found);
-    found
+    found.scripts
 }
 
-fn scan(source: &str, outer: Option<&Mapped>, depth: usize, found: &mut Vec<Script>) {
+struct Found {
+    scripts: Vec<Script>,
+    /// See [`FOUND`].
+    left: usize,
+}
+
+fn scan(source: &str, outer: Option<&Mapped>, depth: usize, found: &mut Found) {
     for command in words::commands(source).unwrap_or_default() {
         for (language, read) in scripts(&command, source) {
             if read.text.trim().is_empty() {
@@ -80,7 +98,12 @@ fn scan(source: &str, outer: Option<&Mapped>, depth: usize, found: &mut Vec<Scri
                 None => read,
             };
             let inner = (language == "shellscript" && depth + 1 < DEPTH).then(|| read.clone());
-            found.push(Script { language, read });
+            let Some(left) = found.left.checked_sub(read.text.len()) else {
+                found.left = 0;
+                return;
+            };
+            found.left = left;
+            found.scripts.push(Script { language, read });
             if let Some(inner) = inner {
                 scan(&inner.text, Some(&inner), depth + 1, found);
             }
@@ -191,6 +214,7 @@ mod tests {
         let expected: Value = serde_json::from_str(expected).unwrap();
         let cases = expected["same"].as_array().unwrap();
         assert!(cases.len() > 100);
+        let mut wrong = Vec::new();
         for case in cases {
             let command = case["command"].as_str().unwrap();
             let found: Vec<Value> = (inline_scripts(command).iter())
@@ -202,8 +226,16 @@ mod tests {
                     json!([script.language, script.text(), at])
                 })
                 .collect();
-            assert_eq!(Value::Array(found), case["scripts"], "{command:?}");
+            if Value::Array(found.clone()) != case["scripts"] {
+                let texts = |of: &[Value]| of.iter().map(|s| s[1].clone()).collect::<Vec<_>>();
+                wrong.push(format!(
+                    "{command:?}: {:?} for {:?}",
+                    texts(&found),
+                    texts(case["scripts"].as_array().unwrap())
+                ));
+            }
         }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
         for command in expected["plain"].as_array().unwrap() {
             let command = command.as_str().unwrap();
             assert!(inline_scripts(command).is_empty(), "{command:?}");
