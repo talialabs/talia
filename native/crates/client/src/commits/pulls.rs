@@ -239,6 +239,7 @@ pub struct ReviewerAbilities {
 pub struct EditAbilities {
     pub change_request: bool,
     pub comment: bool,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub maintainer_edits: bool,
 }
 
