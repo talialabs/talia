@@ -762,8 +762,8 @@ impl ShellFold {
                     identity::retain(&self.projects, &mut project);
                     let known = self.projects.iter().position(|old| old.id == project.id);
                     match known {
-                        Some(index) => self.projects[index] = Arc::new(project),
-                        None => self.projects.push(Arc::new(project)),
+                        Some(index) => self.projects[index] = Arc::from(project),
+                        None => self.projects.push(Arc::from(project)),
                     }
                     self.rebuild();
                     true
