@@ -1,12 +1,14 @@
 //! `server.getProcessDiagnostics` (upstream `diagnostics/ProcessDiagnostics.ts`):
 //! the processes below the server's own. Upstream has them from its native
-//! monitor; these are read from `/proc` when asked.
+//! monitor; these are read from `/proc` when asked, and on a Mac through the
+//! collection that monitor does (`talia-telemetry`'s port of it).
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Value, json};
+use talia_telemetry::{RawProcess, Sampler, SystemSampler};
 
 struct Stat {
     pid: u32,
@@ -85,28 +87,98 @@ fn elapsed(seconds: u64) -> String {
 /// CPU ticks and the time they were read, by pid and start.
 type Readings = HashMap<(u32, u64), (u64, i64)>;
 
+/// Where the processes come from.
+enum Source {
+    /// `/proc`. What a process used since the last reading is its load now.
+    Proc(Mutex<Readings>),
+    /// A Mac: the library keeps what it last read.
+    System(Box<Mutex<SystemSampler>>),
+}
+
+impl Source {
+    fn system() -> Self {
+        Self::System(Box::default())
+    }
+}
+
+/// One process, as either source has it.
+struct Process {
+    pid: u32,
+    ppid: u32,
+    status: String,
+    cpu_percent: f64,
+    rss_bytes: u64,
+    started_ms: u64,
+    running_seconds: u64,
+    name: String,
+}
+
+/// The descendants of `root` among the processes by parent and id, each after
+/// its parent, made into entries of the answer.
+fn tree<T>(
+    root: u32,
+    mut children: BTreeMap<u32, BTreeMap<u32, T>>,
+    mut read: impl FnMut(T) -> Process,
+) -> Vec<Value> {
+    let below = |children: &mut BTreeMap<u32, BTreeMap<u32, T>>, parent, depth: usize| {
+        let found = children.remove(&parent).unwrap_or_default();
+        found.into_values().rev().map(move |one| (one, depth))
+    };
+    let mut processes = Vec::new();
+    let mut waiting: Vec<(T, usize)> = Vec::new();
+    waiting.extend(below(&mut children, root, 0));
+    while let Some((one, depth)) = waiting.pop() {
+        let one = read(one);
+        let child_pids: Vec<u32> = children
+            .get(&one.pid)
+            .map(|found| found.keys().copied().collect())
+            .unwrap_or_default();
+        processes.push(json!({
+            "pid": one.pid,
+            "startTimeMs": one.started_ms,
+            "ppid": one.ppid,
+            "pgid": {"_tag": "None"},
+            "status": one.status,
+            "cpuPercent": one.cpu_percent,
+            "rssBytes": one.rss_bytes,
+            "elapsed": elapsed(one.running_seconds),
+            "command": one.name,
+            "name": one.name,
+            "depth": depth,
+            "childPids": child_pids,
+        }));
+        waiting.extend(below(&mut children, one.pid, depth + 1));
+    }
+    processes
+}
+
 pub(crate) struct Processes {
     /// The server.
     root: u32,
-    /// What a process used since the last reading is its load now.
-    last: Mutex<Readings>,
+    source: Source,
 }
 
 impl Processes {
     pub(crate) fn below(root: u32) -> Self {
-        Self {
-            root,
-            last: Mutex::default(),
-        }
+        let source = match cfg!(target_os = "macos") {
+            true => Source::system(),
+            false => Source::Proc(Mutex::default()),
+        };
+        Self { root, source }
     }
 
     /// The answer at `now`, in milliseconds since the epoch. `read_at` is the
     /// same time as the wire writes it.
     pub(crate) fn read(&self, now: i64, read_at: Value) -> Value {
-        let (processes, error) = match self.list(now) {
-            Some(processes) => (processes, json!({"_tag": "None"})),
-            None => {
-                let message = "Process diagnostics are only read on Linux.";
+        let listed = match &self.source {
+            Source::Proc(last) => self
+                .list_proc(last, now)
+                .ok_or_else(|| "The processes cannot be read from /proc.".to_owned()),
+            Source::System(sampler) => self.list_system(sampler),
+        };
+        let (processes, error) = match listed {
+            Ok(processes) => (processes, json!({"_tag": "None"})),
+            Err(message) => {
                 let error = json!({"_tag": "Some", "value": {"message": message}});
                 (Vec::new(), error)
             }
@@ -130,8 +202,29 @@ impl Processes {
         })
     }
 
-    /// The descendants of the root, each after its parent.
-    fn list(&self, now: i64) -> Option<Vec<Value>> {
+    fn list_system(&self, sampler: &Mutex<SystemSampler>) -> Result<Vec<Value>, String> {
+        let mut sampler = sampler.lock().unwrap_or_else(PoisonError::into_inner);
+        let reading = sampler.read(self.root)?;
+        let mut children: BTreeMap<u32, BTreeMap<u32, RawProcess>> = BTreeMap::new();
+        for process in reading.processes {
+            if process.pid != self.root {
+                let siblings = children.entry(process.ppid).or_default();
+                siblings.insert(process.pid, process);
+            }
+        }
+        Ok(tree(self.root, children, |one| Process {
+            pid: one.pid,
+            ppid: one.ppid,
+            status: one.status,
+            cpu_percent: one.cpu_percent,
+            rss_bytes: one.resident_bytes,
+            started_ms: one.start_time_ms,
+            running_seconds: one.run_time_ms / 1000,
+            name: one.command,
+        }))
+    }
+
+    fn list_proc(&self, last: &Mutex<Readings>, now: i64) -> Option<Vec<Value>> {
         let boot = fs::read_to_string("/proc/stat").ok()?;
         let boot: u64 = boot
             .lines()
@@ -153,16 +246,9 @@ impl Processes {
             }
         }
 
-        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
         let mut seen = Readings::new();
-        let mut processes = Vec::new();
-        let mut waiting: Vec<(Stat, usize)> = Vec::new();
-        let below = |children: &mut BTreeMap<u32, BTreeMap<u32, Stat>>, parent, depth| {
-            let found = children.remove(&parent).unwrap_or_default();
-            found.into_values().rev().map(move |stat| (stat, depth))
-        };
-        waiting.extend(below(&mut children, self.root, 0));
-        while let Some((stat, depth)) = waiting.pop() {
+        let processes = tree(self.root, children, |stat| {
             let started = boot + stat.start_ticks / ticks;
             let running = u64::try_from(now / 1000)
                 .unwrap_or(0)
@@ -176,33 +262,23 @@ impl Processes {
                 _ => (stat.cpu_ticks, running as f64),
             };
             seen.insert(key, (stat.cpu_ticks, now));
-            let cpu = if seconds > 0.0 {
+            let cpu_percent = if seconds > 0.0 {
                 used as f64 / ticks as f64 / seconds * 100.0
             } else {
                 0.0
             };
             let command_line = fs::read(format!("/proc/{}/cmdline", stat.pid)).unwrap_or_default();
-            let name = label(&stat.name, &command_line);
-            let child_pids: Vec<u32> = children
-                .get(&stat.pid)
-                .map(|found| found.keys().copied().collect())
-                .unwrap_or_default();
-            processes.push(json!({
-                "pid": stat.pid,
-                "startTimeMs": started * 1000,
-                "ppid": stat.ppid,
-                "pgid": {"_tag": "None"},
-                "status": status(stat.state),
-                "cpuPercent": cpu,
-                "rssBytes": stat.rss_pages * page,
-                "elapsed": elapsed(running),
-                "command": name,
-                "name": name,
-                "depth": depth,
-                "childPids": child_pids,
-            }));
-            waiting.extend(below(&mut children, stat.pid, depth + 1));
-        }
+            Process {
+                pid: stat.pid,
+                ppid: stat.ppid,
+                status: status(stat.state).to_owned(),
+                cpu_percent,
+                rss_bytes: stat.rss_pages * page,
+                started_ms: started * 1000,
+                running_seconds: running,
+                name: label(&stat.name, &command_line),
+            }
+        });
         *last = seen;
         Some(processes)
     }
@@ -235,5 +311,52 @@ mod tests {
     fn elapsed_is_written_as_upstream_does() {
         assert_eq!(elapsed(5), "0:05");
         assert_eq!(elapsed(3725), "1:02:05");
+    }
+
+    /// The way a Mac is read, against `/proc` of this machine.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_processes_are_the_same_read_as_on_a_mac() {
+        let mut shell = std::process::Command::new("sh")
+            .args(["-c", "sleep 30 & echo; wait"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("a shell");
+        let mut line = [0; 1];
+        let output = shell.stdout.as_mut().expect("piped");
+        std::io::Read::read_exact(output, &mut line).expect("a line");
+        let root = std::process::id();
+        let now = 0;
+        let ours = Processes::below(root).read(now, Value::Null);
+        let system = Processes {
+            root,
+            source: Source::system(),
+        };
+        let theirs = system.read(now, Value::Null);
+        // The shell and its `sleep`; other tests may run programs beside it.
+        let family = |answer: &Value| {
+            let all = answer["processes"].as_array().expect("processes").clone();
+            let at = all.iter().position(|one| one["pid"] == shell.id());
+            let at = at.expect("the shell");
+            all[at..at + 2].to_vec()
+        };
+        let (ours, theirs) = (family(&ours), family(&theirs));
+        let sleep = theirs[1]["pid"].clone();
+        let kill = std::process::Command::new("kill")
+            .arg(sleep.to_string())
+            .status();
+        assert!(kill.expect("kill").success());
+        shell.wait().expect("the shell ends with its child");
+        for (ours, theirs) in ours.iter().zip(&theirs) {
+            for key in ["pid", "ppid", "command", "name", "depth", "childPids"] {
+                assert_eq!(ours[key], theirs[key], "{key}");
+            }
+            let started = |one: &Value| one["startTimeMs"].as_u64().expect("a time");
+            assert!(started(ours).abs_diff(started(theirs)) <= 1000);
+            assert!(theirs["rssBytes"].as_u64() > Some(0));
+            assert!(theirs["status"].is_string());
+        }
+        assert_eq!(theirs[0]["childPids"], json!([sleep]));
+        assert_eq!(theirs[1]["depth"], 1);
     }
 }
