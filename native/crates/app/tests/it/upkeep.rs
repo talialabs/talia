@@ -8,10 +8,10 @@ use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::upkeep::Field;
 use talia_native::app::{App, Server};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::threads::actions::archive;
-use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_client::{Action, Event, Machine, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server as Talia, call};
 
 use crate::server::{now, until};
@@ -1082,4 +1082,142 @@ fn a_database_the_session_cannot_rewrite_gives_the_command_and_can_be_put_away()
 
     let runtime = scene("settings-maintenance");
     assert!(runtime.find("database-head").is_none());
+}
+
+/// As picking "Lighthouse" in the head does.
+fn pick_project(runtime: &mut Runtime<App>, project: Option<&str>) {
+    let project = project.map(str::to_owned);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_settings_scope(project);
+    });
+    settle(runtime);
+}
+
+fn choose_mode(runtime: &mut Runtime<App>, mode: &str) {
+    click(runtime, "worktree-cleanup-mode-trigger");
+    click(runtime, &format!("worktree-cleanup-mode-option-{mode}"));
+}
+
+#[test]
+fn a_project_is_given_rules_of_its_own_or_none() {
+    let mut runtime = scene("settings-maintenance");
+    assert!(runtime.find("worktree-cleanup-mode-trigger").is_none());
+    pick_project(&mut runtime, Some("p1"));
+    // It inherits: there are no rules to set, and what all projects share is not changed here.
+    assert!(runtime.find("upkeep-worktreeOnMerge").is_none());
+    assert!(runtime.find("keep-awake").is_none());
+    assert!(runtime.find("provider-checks").is_none());
+    assert!(said(&runtime).contains("Set for all projects"));
+
+    choose_mode(&mut runtime, "custom");
+    let patch = asked(&runtime)[0].2["patch"].clone();
+    let written = &patch["projectSettingsOverrides"]["p1"]["worktreeCleanup"];
+    assert_eq!(written["mode"], "custom", "{patch}");
+    assert_eq!(written["rules"]["worktreeAfterDays"], 45, "{patch}");
+    assert!(patch["storageCleanup"].is_null(), "{patch}");
+
+    // A rule is the project's, built on what was just sent.
+    click(&mut runtime, "upkeep-worktreeOnMerge");
+    let patch = asked(&runtime)[1].2["patch"].clone();
+    let written = &patch["projectSettingsOverrides"]["p1"]["worktreeCleanup"];
+    assert_eq!(written["rules"]["worktreeOnMerge"], false, "{patch}");
+    assert_eq!(written["rules"]["worktreeAfterDays"], 45, "{patch}");
+    assert!(patch["storageCleanup"].is_null(), "{patch}");
+
+    choose_mode(&mut runtime, "off");
+    let patch = asked(&runtime)[2].2["patch"].clone();
+    let written = &patch["projectSettingsOverrides"]["p1"]["worktreeCleanup"];
+    assert_eq!(written["mode"], "off", "{patch}");
+    assert!(runtime.find("upkeep-worktreeOnMerge").is_none());
+
+    // All projects are not touched by any of it.
+    pick_project(&mut runtime, None);
+    assert!(runtime.find("worktree-cleanup-mode-trigger").is_none());
+    assert!(runtime.find("keep-awake").is_some());
+}
+
+#[test]
+fn a_switch_in_a_project_is_the_projects() {
+    let mut runtime = scene("settings-maintenance");
+    pick_project(&mut runtime, Some("p1"));
+    click(&mut runtime, "continue-threads");
+    let patch = asked(&runtime)[0].2["patch"].clone();
+    assert_eq!(
+        patch["projectSettingsOverrides"]["p1"]["continueThreadsAfterServerUpdate"], false,
+        "{patch}"
+    );
+    assert!(
+        patch["continueThreadsAfterServerUpdate"].is_null(),
+        "{patch}"
+    );
+    assert!(said(&runtime).contains("Set for this project"));
+}
+
+#[test]
+fn a_delete_question_does_not_outlive_what_it_was_asked_about() {
+    let mut runtime = scene("settings-maintenance");
+    click(&mut runtime, "delete-now");
+    assert!(runtime.find("delete-now-question").is_some());
+    pick_project(&mut runtime, Some("p1"));
+    assert!(runtime.find("delete-now-question").is_none());
+    assert!(asked(&runtime).is_empty());
+}
+
+/// "workshop" shown with "attic" connected beside it.
+fn two_machines() -> Runtime<App> {
+    let mut runtime = scene("settings-maintenance");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("environment-attic");
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(name, _)| *name == "settings-maintenance")
+            .expect("the scene");
+        fill(app);
+        let attic = app.scripted_aside("environment-attic").expect("attic");
+        attic.close_settings();
+        attic.environment = "attic".into();
+        let known = |label: &str| Machine {
+            environment_id: format!("environment-{label}"),
+            label: label.to_owned(),
+            origin: format!("https://{label}.example.test"),
+            current: label == "workshop",
+        };
+        app.machines.known = vec![known("workshop"), known("attic")];
+        app.machines.current = Some("environment-workshop".to_owned());
+    });
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn picking_another_machine_shows_the_page_there_and_drops_the_question() {
+    let mut runtime = two_machines();
+    click(&mut runtime, "delete-now");
+    assert!(said(&runtime).contains("Delete now on workshop?"));
+    runtime.update(|app, tx| app.settings_of_machine("environment-attic", Page::Maintenance, tx));
+    settle(&mut runtime);
+    assert_eq!(
+        runtime.state.machines.current.as_deref(),
+        Some("environment-attic")
+    );
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Maintenance));
+    assert!(runtime.find("delete-now-question").is_none());
+    assert!(asked(&runtime).is_empty());
+
+    // Back by the picker itself: nothing waits, and nothing was sent to either.
+    click(&mut runtime, "settings-machine-trigger");
+    click(&mut runtime, "settings-machine-option-environment-workshop");
+    assert_eq!(
+        runtime.state.machines.current.as_deref(),
+        Some("environment-workshop")
+    );
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Maintenance));
+    assert!(runtime.find("delete-now-question").is_none());
+    assert!(asked(&runtime).is_empty());
+}
+
+#[test]
+fn one_machine_is_not_picked() {
+    let runtime = scene("settings-maintenance");
+    assert!(runtime.find("settings-machine-trigger").is_none());
 }
