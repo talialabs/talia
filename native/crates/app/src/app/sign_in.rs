@@ -129,6 +129,8 @@ impl State {
 impl Main {
     /// Follows the sign-in of the provider the window shows one for, if it shows one.
     pub(super) fn sync_sign_in(&mut self) {
+        // The same pages show what can be installed.
+        self.sync_installs();
         // A provider that is gone takes its dialog and its question with it.
         if self.server_config().loaded() {
             let gone = |id: &str| self.sign_in_subject(id).is_none();

@@ -3,6 +3,8 @@
 //! `ProviderUpdateLaunchNotification.logic.ts`, `providerStatus.ts`); what they answer is recorded
 //! from upstream's own code in `tests/upstream/updates.mjs`.
 
+pub mod install;
+
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
@@ -448,6 +450,10 @@ pub fn words(refusal: &Refusal) -> String {
     let value: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
     let reason = value["reason"].as_str();
     match (refusal.tag.as_str(), reason) {
+        ("ProviderSetupError", _) => {
+            let detail = value["detail"].as_str();
+            detail.unwrap_or("Provider setup failed.").to_owned()
+        }
         ("ServerSelfUpdateError", Some(reason)) => format!("Server update failed: {reason}"),
         ("ServerProviderUpdateError", Some(reason)) => {
             let provider = value["provider"].as_str().unwrap_or_default();
@@ -1377,6 +1383,11 @@ mod tests {
             r#"{"provider":"codex","reason":"No."}"#,
         );
         assert_eq!(words(&provider), "Provider update failed for codex: No.");
+        let setup = refusal(
+            "ProviderSetupError",
+            r#"{"instanceId":"codex","operation":"install","detail":"Busy."}"#,
+        );
+        assert_eq!(words(&setup), "Busy.");
         assert_eq!(
             words(&refusal(NOT_REACHED, "Not connected.")),
             "Not connected."

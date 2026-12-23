@@ -1,6 +1,11 @@
 //! Updating a server and the agents' programs: what is drawn. The sidebar's card (an old server,
 //! programs that are behind, what became of their updates), the card of a provider's page with
 //! "Update all", the About page's two versions, and the question before a desktop app restarts.
+//! The part that installs a program is in `updates_view/install.rs`.
+
+mod install;
+
+pub(crate) use install::install;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Spinner};
@@ -16,13 +21,14 @@ use crate::settings_page::{card, heading, setting};
 
 type Press = fn(&mut Main);
 
+/// A button whose press knows the time it is made at.
 fn button(
     look: &Look,
     key: &str,
     words: &str,
     variant: ButtonVariant,
     on: bool,
-    press: Press,
+    press: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
         .variant(variant)
@@ -367,8 +373,19 @@ pub(crate) fn update_all(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-/// What a provider's page says about its program's version.
+/// What a provider's page says about its program: its installation and its version.
 pub(crate) fn provider(look: &Look, main: &Main, instance: &str) -> Option<El> {
+    let (install, version) = (install(look, main, instance), version(look, main, instance));
+    (install.is_some() || version.is_some()).then(|| {
+        col()
+            .key("provider-installed")
+            .gap(12.0)
+            .children(install)
+            .children(version)
+    })
+}
+
+fn version(look: &Look, main: &Main, instance: &str) -> Option<El> {
     let said = { main.providers_said().as_array()? }
         .iter()
         .find(|one| one["instanceId"] == instance)?;
@@ -551,6 +568,7 @@ pub(crate) fn page(look: &Look, _app: &App, main: &Main, _layer: &mut Vec<El>) -
 
 /// The question before the desktop app of a server is updated.
 pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    removal(app.look(dark), main, layer);
     if !main.updates.confirming() {
         return;
     }
@@ -578,22 +596,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .key(key.to_owned())
             .press_on_return()
     };
-    let dialog = col()
-        .key("update-question")
-        .role("alertdialog")
-        .label("Update the desktop app?")
-        .w(420.0)
-        .padding(20.0)
+    let body = col()
         .gap(6.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(false, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.answer_update_question(false);
-            }
-        })
         .child(text("Update the desktop app?").font(TITLE).color(look.text))
         .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
         .child(line(restarts(running, continues), look.muted))
@@ -619,16 +623,99 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     .autofocus(),
                 ),
         );
-    layer.push(
-        col()
-            .key("update-question-veil")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .justify_center()
-            .fill(Color::BLACK.alpha(0.35))
-            .hit()
-            .child(dialog),
-    );
+    layer.push(question(
+        look,
+        "update-question",
+        "Update the desktop app?",
+        |main| main.answer_update_question(false),
+        body,
+    ));
+}
+
+/// A question in the middle of the window, over a shade.
+fn question(look: &Look, key: &str, label: &str, away: Press, body: El) -> El {
+    let dialog = col()
+        .key(key.to_owned())
+        .role("alertdialog")
+        .label(label)
+        .w(420.0)
+        .padding(20.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal(false, move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                away(main);
+            }
+        })
+        .child(body);
+    col()
+        .key(format!("{key}-veil"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .items_center()
+        .justify_center()
+        .fill(Color::BLACK.alpha(0.35))
+        .hit()
+        .child(dialog)
+}
+
+/// The question before a downloaded program is removed.
+fn removal(look: &Look, main: &Main, layer: &mut Vec<El>) {
+    let Some(subject) =
+        { main.updates.installs.removing() }.and_then(|instance| main.install_subject(instance))
+    else {
+        return;
+    };
+    let said =
+        talia_native_client::updates::install::remove_question(&subject, &main.machine_name());
+    let answer = |key: &str, words: &str, variant, yes: bool| {
+        button(look, key, words, variant, true, move |main: &mut Main| {
+            main.answer_remove_install(yes);
+        })
+    };
+    let body = col()
+        .gap(6.0)
+        .child(
+            text("Remove downloaded runtime?")
+                .font(TITLE)
+                .color(look.text),
+        )
+        .child(
+            text(said.clone())
+                .font(SMALL.lh(18.0))
+                .color(look.muted)
+                .wrap()
+                .label(said),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .pt(10.0)
+                .child(el().grow(1.0))
+                .child(
+                    answer(
+                        "remove-question-cancel",
+                        "Cancel",
+                        ButtonVariant::Neutral,
+                        false,
+                    )
+                    .autofocus(),
+                )
+                .child(answer(
+                    "remove-question-confirm",
+                    "Remove",
+                    ButtonVariant::Contrast,
+                    true,
+                )),
+        );
+    layer.push(question(
+        look,
+        "remove-question",
+        "Remove downloaded runtime?",
+        |main| main.answer_remove_install(false),
+        body,
+    ));
 }

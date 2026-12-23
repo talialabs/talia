@@ -4,6 +4,8 @@
 //! ready again, and only one of the new version (or the launcher's word that it did not work)
 //! ends it. Nothing here starts an update by itself: every path begins at a press.
 
+pub mod install;
+
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -100,6 +102,8 @@ pub struct State {
     dismissed: HashSet<String>,
     /// The success that is shown and when it goes.
     passing: Option<(Vec<String>, Millis)>,
+    /// Programs that are installed or removed.
+    pub installs: install::State,
 }
 
 impl State {
@@ -111,6 +115,10 @@ impl State {
     #[must_use]
     pub fn confirming(&self) -> bool {
         self.confirming.is_some()
+    }
+
+    fn session_read(&self) -> bool {
+        self.session.is_some()
     }
 
     /// The session may update the agents' programs.
@@ -169,7 +177,9 @@ impl Main {
     fn installing(&self) -> impl Iterator<Item = &Value> {
         { self.providers_said().as_array().into_iter().flatten() }.filter(|one| {
             let instance = one["instanceId"].as_str().unwrap_or_default();
-            update::active(one) || self.updates.asked(instance)
+            update::active(one)
+                || self.updates.asked(instance)
+                || self.updates.installs.busy(instance)
         })
     }
 
@@ -181,14 +191,19 @@ impl Main {
         }
         // The restart would end an installer that runs there.
         let mut names: Vec<String> = Vec::new();
+        let mut updating = false;
         for one in self.installing() {
+            let instance = one["instanceId"].as_str().unwrap_or_default();
+            updating |= update::active(one) || self.updates.asked(instance);
             let name = driver_name(one["driver"].as_str().unwrap_or_default()).to_owned();
             if !names.contains(&name) {
                 names.push(name);
             }
         }
         if !names.is_empty() {
-            return Some(format!("Wait for the update of {}", update::listed(&names)));
+            let what = if updating { "update" } else { "installation" };
+            let names = update::listed(&names);
+            return Some(format!("Wait for the {what} of {names}"));
         }
         let why = match &self.updates.session {
             Some(session) if session.maintain => return None,
@@ -266,6 +281,13 @@ impl Main {
             return;
         }
         self.read_session();
+    }
+
+    /// Reads what this session may do, unless that is known or asked.
+    fn need_session(&mut self) {
+        if self.updates.session.is_none() && !self.updates.reading && !self.updates.unread {
+            self.read_session();
+        }
     }
 
     fn read_session(&mut self) {

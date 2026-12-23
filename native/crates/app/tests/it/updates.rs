@@ -8,10 +8,11 @@ use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, poll};
-use talia_native::updates_scenes::config;
+use talia_native::updates_scenes::{config, installation};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::connection::State;
+use talia_native_client::updates::install;
 use talia_native_client::updates::{
     UPDATE_PROVIDER, UPDATE_SERVER, UPDATE_SERVER_PROGRESS, may_maintain, provider_payload,
     server_payload, words,
@@ -495,6 +496,116 @@ fn a_session_that_could_not_be_read_is_read_again() {
     assert_eq!(asked(&runtime).len(), before.len() + 1);
 }
 
+/// Nothing has asked for a program to be installed or removed.
+fn nothing_was_installed(runtime: &Runtime<App>) -> bool {
+    [install::START, install::CANCEL, install::REMOVE]
+        .iter()
+        .all(|method| called(runtime, method).is_empty())
+}
+
+#[test]
+fn a_program_is_installed_by_a_press_followed_and_cancelled() {
+    let mut runtime = scene("update-install");
+    assert!(says(&runtime, "Not installed (47 MB download)."));
+    assert!(nothing_was_installed(&runtime));
+    assert!(runtime.find("install-remove").is_none());
+    press(&mut runtime, "install-start");
+    press(&mut runtime, "install-start");
+    let calls = called(&runtime, install::START);
+    assert_eq!(calls.len(), 1, "one while it is under way");
+    assert_eq!(calls[0].1.payload, json!({"instanceId": "antigravity"}));
+    let (number, _) = calls[0].clone();
+    let answer = Ok(installation("downloading"));
+    hear(&mut runtime, Event::Answered { number, answer });
+    says_to(
+        &mut runtime,
+        install::SUBSCRIBE,
+        installation("downloading"),
+    );
+    assert!(says(
+        &runtime,
+        "Downloading Antigravity. 18.4 / 46.1 MB  40%"
+    ));
+    assert!(runtime.find("install-start").is_none());
+    press(&mut runtime, "install-cancel");
+    let cancelled = called(&runtime, install::CANCEL);
+    assert_eq!(cancelled.len(), 1);
+    assert_eq!(
+        cancelled[0].1.payload,
+        json!({"instanceId": "antigravity", "operationId": "install-1"})
+    );
+    let (number, _) = cancelled[0].clone();
+    let answer = Ok(installation("cancelled"));
+    hear(&mut runtime, Event::Answered { number, answer });
+    says_to(&mut runtime, install::SUBSCRIBE, installation("failed"));
+    assert!(says(&runtime, "There is not enough space on the disk."));
+    assert_eq!(
+        label(&runtime, "install-start").as_deref(),
+        Some("Retry installation")
+    );
+}
+
+#[test]
+fn a_refused_installation_says_why() {
+    let mut runtime = scene("update-install");
+    press(&mut runtime, "install-start");
+    let (number, _) = called(&runtime, install::START)[0].clone();
+    let refusal = Refusal {
+        tag: "ProviderSetupError".to_owned(),
+        text: json!({"instanceId": "antigravity", "operation": "install",
+            "detail": "Another installation is running."})
+        .to_string(),
+    };
+    let answer = Err(refusal);
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert_eq!(
+        label(&runtime, "install-problem").as_deref(),
+        Some("Another installation is running.")
+    );
+}
+
+#[test]
+fn a_runtime_is_removed_only_after_the_question() {
+    let mut runtime = scene_timed("update-remove-runtime", || scenes::NOW + PASSED.get());
+    assert!(runtime.find("remove-question").is_some());
+    press(&mut runtime, "remove-question-cancel");
+    assert!(runtime.find("remove-question").is_none());
+    press(&mut runtime, "install-remove");
+    assert!(says(
+        &runtime,
+        "Google sign-in and thread history are kept."
+    ));
+    // The second press of a double press has not read it.
+    press(&mut runtime, "remove-question-confirm");
+    assert!(nothing_was_installed(&runtime));
+    PASSED.set(PASSED.get() + 600);
+    press(&mut runtime, "remove-question-confirm");
+    let calls = called(&runtime, install::REMOVE);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].1.payload, json!({"instanceId": "antigravity"}));
+}
+
+#[test]
+fn an_installation_is_followed_after_the_page_and_holds_the_restart() {
+    let mut runtime = scene("update-installing");
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    let (number, _) = followed(&runtime, install::SUBSCRIBE).expect("followed");
+    let dropped = |runtime: &Runtime<App>| {
+        { actions(runtime).iter() }
+            .any(|one| matches!(one, Action::Unfollow { number: n } if *n == number))
+    };
+    assert!(!dropped(&runtime), "it runs");
+    assert!(says(&runtime, "Wait for the installation of Antigravity"));
+    press(&mut runtime, "update-server");
+    assert!(nothing_was_started(&runtime), "the restart kills it");
+    // Once it has ended and nobody looks at it, it is left alone.
+    says_to(&mut runtime, install::SUBSCRIBE, installation("succeeded"));
+    assert!(dropped(&runtime));
+    press(&mut runtime, "update-server");
+    assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
+}
+
 /// What talia's own server says: who may update it, and that it never replaces itself. No
 /// program is run: the provider that is asked for does not exist.
 #[test]
@@ -535,6 +646,7 @@ fn the_real_server_says_who_may_update_and_refuses_what_it_cannot_do() {
         for (method, payload) in [
             (UPDATE_SERVER, server_payload("0.1.17")),
             (UPDATE_PROVIDER, provider_payload("codex", "nobody", None)),
+            (install::START, install::payload("nobody")),
         ] {
             let sink = Rc::clone(&refused);
             main.call(Call::change(method, payload), move |_, answer| {
@@ -545,7 +657,7 @@ fn the_real_server_says_who_may_update_and_refuses_what_it_cannot_do() {
     });
     let (asked, heard) = (Rc::clone(&may), Rc::clone(&refused));
     until(&mut runtime, "the answers", move |_| {
-        asked.borrow().is_some() && heard.borrow().len() == 2
+        asked.borrow().is_some() && heard.borrow().len() == 3
     });
     assert_eq!(*may.borrow(), Some(true));
     let mut said = refused.borrow().clone();
@@ -553,6 +665,7 @@ fn the_real_server_says_who_may_update_and_refuses_what_it_cannot_do() {
     assert_eq!(
         said,
         [
+            "Installation is not available for this provider instance.",
             "Provider update failed for codex: This provider does not support one-click updates.",
             "Server update failed: talia cannot update itself. Update it on the server machine.",
         ]

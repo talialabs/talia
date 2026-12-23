@@ -586,6 +586,24 @@ running or failed server update, the version row of Sharing & access, an update 
 `{"kind":"talia"}`). The state is per server (`Main`) and goes over when a server is paired again (`take_over_updates`); the
 deadline also runs for servers that are not shown (`app::updates::tick`). `Main::note_time` is the clock it reads, so a press in
 its views notes the time first.
+
+## Installing an agent's program (row 72)
+
+`client/src/updates/install.rs` (rules of `ProviderSetupSection.tsx` and `CodexSetupSection.tsx`, tested by hand: they stand inside
+components), `app/src/app/updates/install.rs`, `app/src/updates_view/install.rs`.
+
+**What exists**: on a provider's page, the "Runtime" card: install, update or reinstall by a press, the download's bytes and steps,
+cancel, what the server says of a failure, a refused call's reason, "Retry setup status", and "Remove downloaded runtime" after a
+question whose "Remove" waits 500 ms. An installation that runs is followed after its page is left, and holds back the server's
+update. A ChatGPT-mode Codex has its own "Install Codex" and "Update Codex" (the web app installs from the connect button).
+
+**Outside the settings**: `updates_view::install(look, main, instance)` draws the card (or nothing);
+`main.watch_installs(instances)` says which providers that page shows, and an empty list when it closes. The question before a
+removal is drawn by `updates_view::dialog`, which only the main window's page calls.
+
+**Missing**: the welcome's button (with the welcome). An installation started before this app opened, of a provider whose page is
+not shown, does not hold back the server's update.
+
 ## Tabs and panes
 
 `client/src/tabs.rs` and `tabs/` are the web app's `layoutModel.ts`: columns of
