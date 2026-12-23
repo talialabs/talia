@@ -98,6 +98,14 @@ impl Main {
         });
     }
 
+    /// The open dialog while its form can be changed: not during its publish, so that what it
+    /// says is what was sent.
+    pub fn publish_form(&mut self) -> Option<&mut Dialog> {
+        let state = &mut self.starts.publishing;
+        let dialog = state.dialog.as_mut();
+        dialog.filter(|dialog| !state.running.contains(&dialog.cwd))
+    }
+
     pub fn close_publish(&mut self) {
         self.starts.publishing.dialog = None;
     }
@@ -178,7 +186,7 @@ impl Main {
             self.notify(Notice::warning(title).text(why));
             return;
         }
-        let Some(dialog) = &mut self.starts.publishing.dialog else {
+        let Some(dialog) = self.publish_form() else {
             return;
         };
         dialog.picked = Some(host.kind);

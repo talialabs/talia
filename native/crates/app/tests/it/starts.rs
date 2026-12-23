@@ -593,10 +593,19 @@ fn a_folder_with_no_origin_is_published_once_and_says_what_came_of_it() {
         })
     );
     press(&mut runtime, "publish-go");
-    // While it runs there is no second press.
+    // While it runs there is no second press, and the form says what was sent.
     assert!(element(&runtime, "publish-go").expect("it").disabled);
     runtime.click("publish-go");
-    settle(&mut runtime);
+    for key in ["publish-public", "publish-https", "publish-host:gitlab"] {
+        assert!(element(&runtime, key).expect("it").disabled, "{key}");
+        runtime.click(key);
+    }
+    runtime.click("publish-name");
+    type_in(&mut runtime, "x");
+    let main = main_of(&runtime);
+    let dialog = main.starts.publishing.dialog.as_ref().expect("the dialog");
+    assert!(!dialog.public && !dialog.https);
+    assert_eq!(dialog.name.text, "lighthouse");
     let sent_once = sent(&runtime, "sourceControl.publishRepository");
     assert_eq!(sent_once.len(), 1);
     assert_eq!(

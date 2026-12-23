@@ -20,7 +20,7 @@ fn close(app: &mut App, tx: &mut Tx) {
 
 fn open_dialog(app: &mut App) -> Option<&mut Dialog> {
     match &mut app.screen {
-        Screen::Main(main) => main.starts.publishing.dialog.as_mut(),
+        Screen::Main(main) => main.publish_form(),
         Screen::Pairing(_) => None,
     }
 }
@@ -39,6 +39,7 @@ fn field(
     label: &str,
     hint: &str,
     value: &TextEdit,
+    running: bool,
     edited: fn(&mut App) -> &mut TextEdit,
 ) -> El {
     let input = TextInput::new(value)
@@ -52,7 +53,8 @@ fn field(
         })
         .on_edit(edited)
         .build(&look.kit)
-        .key(key.to_owned());
+        .key(key.to_owned())
+        .disabled(running);
     col()
         .key(format!("{key}-field"))
         .gap(4.0)
@@ -64,7 +66,7 @@ fn field(
 
 fn owner(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
-        Screen::Main(main) => match &mut main.starts.publishing.dialog {
+        Screen::Main(main) => match main.publish_form() {
             Some(dialog) => {
                 dialog.owner_typed = true;
                 &mut dialog.owner
@@ -77,7 +79,7 @@ fn owner(app: &mut App) -> &mut TextEdit {
 
 fn name(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
-        Screen::Main(main) => match &mut main.starts.publishing.dialog {
+        Screen::Main(main) => match main.publish_form() {
             Some(dialog) => &mut dialog.name,
             None => &mut app.nowhere,
         },
@@ -87,7 +89,7 @@ fn name(app: &mut App) -> &mut TextEdit {
 
 fn remote(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
-        Screen::Main(main) => match &mut main.starts.publishing.dialog {
+        Screen::Main(main) => match main.publish_form() {
             Some(dialog) => &mut dialog.remote,
             None => &mut app.nowhere,
         },
@@ -100,13 +102,20 @@ fn label(look: &Look, words: &str) -> El {
 }
 
 /// One of two choices side by side.
-fn either(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut Dialog)) -> El {
+fn either(
+    look: &Look,
+    key: &str,
+    words: &str,
+    on: bool,
+    running: bool,
+    press: fn(&mut Dialog),
+) -> El {
     button(
         look,
         key,
         words,
         ButtonVariant::Neutral,
-        false,
+        running,
         change(press),
     )
     .checked(on)
@@ -133,7 +142,7 @@ fn tiles(look: &Look, main: &Main, shown: &Shown) -> El {
                 &format!("publish-host:{}", host.kind),
                 publish::tile_label(host),
                 variant,
-                false,
+                shown.running,
                 move |app: &mut App, _: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.publish_on(host);
@@ -174,6 +183,7 @@ fn form(look: &Look, main: &Main, dialog: &Dialog, shown: &Shown) -> Vec<El> {
             &publish::owner_label(shown.host),
             "owner",
             &dialog.owner,
+            shown.running,
             owner,
         ))
         .child(field(
@@ -182,6 +192,7 @@ fn form(look: &Look, main: &Main, dialog: &Dialog, shown: &Shown) -> Vec<El> {
             "Repository",
             "repository",
             &dialog.name,
+            shown.running,
             name,
         ));
     let visibility = row()
@@ -194,6 +205,7 @@ fn form(look: &Look, main: &Main, dialog: &Dialog, shown: &Shown) -> Vec<El> {
             "publish-private",
             "Private",
             !dialog.public,
+            shown.running,
             |one| {
                 one.public = false;
             },
@@ -203,6 +215,7 @@ fn form(look: &Look, main: &Main, dialog: &Dialog, shown: &Shown) -> Vec<El> {
             "publish-public",
             "Public",
             dialog.public,
+            shown.running,
             |one| {
                 one.public = true;
             },
@@ -217,14 +230,22 @@ fn form(look: &Look, main: &Main, dialog: &Dialog, shown: &Shown) -> Vec<El> {
         .gap(6.0)
         .items_center()
         .child(label(look, "Remote"))
-        .child(either(look, "publish-ssh", "SSH", !dialog.https, |one| {
-            one.https = false;
-        }))
+        .child(either(
+            look,
+            "publish-ssh",
+            "SSH",
+            !dialog.https,
+            shown.running,
+            |one| {
+                one.https = false;
+            },
+        ))
         .child(either(
             look,
             "publish-https",
             "HTTPS",
             dialog.https,
+            shown.running,
             |one| {
                 one.https = true;
             },
@@ -272,6 +293,7 @@ fn form(look: &Look, main: &Main, dialog: &Dialog, shown: &Shown) -> Vec<El> {
             "Remote name",
             "origin",
             &dialog.remote,
+            shown.running,
             remote,
         ));
     }
