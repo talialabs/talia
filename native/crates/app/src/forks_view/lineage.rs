@@ -228,9 +228,12 @@ fn agent(look: &Look, agents: &Agents, one: &Agent, now: Millis) -> El {
         );
     let thread = one.thread.clone();
     let open = match one.remote.clone() {
-        Some(remote) => open.on_press(move |app: &mut App, tx: &mut Tx| {
-            crate::subagent::open_on(app, tx, &remote);
-        }),
+        Some(remote) => {
+            let title = one.title.clone();
+            open.on_press(move |app: &mut App, tx: &mut Tx| {
+                crate::subagent::open_on(app, tx, &remote, &title);
+            })
+        }
         None => open.on_press(move |app: &mut App| {
             if let (Some(main), Some(thread)) = (app.main_mut(), &thread) {
                 main.open_related(thread);
