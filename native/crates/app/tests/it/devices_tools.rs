@@ -36,12 +36,11 @@ fn following(runtime: &Runtime<App>) -> Vec<(u64, String)> {
     let mut open = Vec::new();
     for action in actions {
         match action {
-            Action::DeviceHub { number, follow } => {
-                // The hinge's reads and changes are the fold's, not the tools'.
-                if let Follow::Events(path) | Follow::Poll(path) = follow {
-                    open.push((*number, path.clone()));
-                }
-            }
+            // The hinge's reads and changes are the fold's, not the tools'.
+            Action::DeviceHub {
+                number,
+                follow: Follow::Events(path) | Follow::Poll(path),
+            } => open.push((*number, path.clone())),
             Action::Unwatch { number } => open.retain(|one| one.0 != *number),
             _ => {}
         }
