@@ -222,13 +222,14 @@ fn says(look: &Look, title: &str, words: Option<String>) -> El {
 fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
     let scope = main.diff_scope();
-    let Some(phase) = main.diff_phase() else {
+    let phase = main.diff_phase();
+    if phase.is_none() && main.has_no_repository() {
         return says(
             look,
             "Not a git repository",
             Some("Diffs compare git checkpoints, so this folder has none to show.".to_owned()),
         );
-    };
+    }
     if matches!(scope, Scope::Turn(_)) && main.diff_turns().is_empty() {
         return says(
             look,
@@ -236,7 +237,8 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             Some("Each finished turn's changes land here.".to_owned()),
         );
     }
-    match phase {
+    // Without one, the folder or the thread is not known yet: it is asked for once it is.
+    match phase.unwrap_or(&Phase::Loading) {
         Phase::Loading => {
             let words = match scope {
                 Scope::Branch => "Loading changes...",
