@@ -267,15 +267,12 @@ impl Main {
     /// What waits for the server's list, or for a connection.
     pub(super) fn bring_back_waiting(&mut self) {
         let projects = &self.view.shell.projects;
-        // The copy of the list on this computer can be older than a launch that was not answered:
-        // only the server's own list says whether it was started.
-        let copied = self.view.shell.copied;
+        // The copy of the list on this computer will do: what was written is shown at once.
         let (ready, waiting): (Vec<Unsent>, Vec<Unsent>) = std::mem::take(&mut self.unsent.waiting)
             .into_iter()
             .partition(|one| {
                 let project = one.new.as_ref().map(|new| new.project.as_str());
-                (one.asked.is_none() || !copied)
-                    && projects.iter().any(|one| Some(one.id.as_str()) == project)
+                projects.iter().any(|one| Some(one.id.as_str()) == project)
             });
         self.unsent.waiting = waiting;
         for mut one in ready {
@@ -290,6 +287,7 @@ impl Main {
                 self.restore_new_thread(&thread, &new, asked);
             }
         }
+        self.settle_asked();
         if matches!(self.view.connection, Connection::Connected { .. }) {
             for (thread, tag) in std::mem::take(&mut self.unsent.uploads) {
                 self.upload_file(thread, tag);
