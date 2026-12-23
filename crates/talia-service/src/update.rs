@@ -258,6 +258,8 @@ impl Service<'_> {
         let before = runs
             .filter(|folder| folder.join("VERSION").is_file())
             .or_else(|| self.installed_folder());
+        // From here on the manager starts the new version when the old one ends.
+        let last_ready = server::last_ready(&options.base_dir);
         (self.around.progress)("Installing the package ...");
         let mut told = self.take(&package).await?;
         let Some(now) = self.installed_folder() else {
@@ -273,7 +275,6 @@ impl Service<'_> {
         }
         let before = before.filter(|before| *before != now);
 
-        let last_ready = server::last_ready(&options.base_dir);
         let started = self.start_within(&options, &state, PATIENCE).await;
         let started = started.map_err(|error| {
             let back = before.as_ref().map_or_else(String::new, |before| {

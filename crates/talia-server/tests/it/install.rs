@@ -193,7 +193,10 @@ fn versions_stand_beside_each_other_and_the_link_moves() {
     drop(running);
     // Nor one that somebody may be about to use.
     let said = home.installs(&two);
-    assert!(said.contains("1111111: it was installed less"), "{said}");
+    assert!(
+        said.contains("1111111: it was installed or in use less"),
+        "{said}"
+    );
     home.age("1111111");
     home.installs(&three);
     assert_eq!(home.versions(), ["2222222", "3333333"]);
@@ -207,10 +210,13 @@ fn a_version_that_something_of_the_user_starts_is_not_removed() {
     let home = Home::new();
     let bin = home.top().join(".local/bin");
     let units = home.top().join(".config/systemd/user/talia.service.d");
+    let dotfiles = home.top().join("dotfiles");
     let keeps: [(&str, &dyn Fn()); 3] = [
         ("1111111", &|| {
-            let text = "#!/bin/sh\nexec ~/.local/share/talia-apps/1111111/talia serve\n";
-            std::fs::write(bin.join("old-talia"), text).unwrap();
+            // Kept elsewhere, and only linked to.
+            let text = "#!/bin/sh\nexec \"$HOME\"/.local/share/talia-apps/1111111/talia serve\n";
+            std::fs::write(dotfiles.join("start"), text).unwrap();
+            std::os::unix::fs::symlink(dotfiles.join("start"), bin.join("old")).unwrap();
         }),
         ("2222222", &|| {
             let program = home.version("2222222").join("talia");
@@ -222,7 +228,7 @@ fn a_version_that_something_of_the_user_starts_is_not_removed() {
             std::fs::write(units.join("web.conf"), line).unwrap();
         }),
     ];
-    for folder in [&bin, &units] {
+    for folder in [&bin, &units, &dotfiles] {
         std::fs::create_dir_all(folder).unwrap();
     }
     for (name, keep) in keeps {
@@ -231,8 +237,10 @@ fn a_version_that_something_of_the_user_starts_is_not_removed() {
         keep();
     }
     for name in ["4444444", "5555555", "6666666"] {
+        for old in home.versions() {
+            home.age(&old);
+        }
         home.installs(&package(&home.top(), name));
-        home.age(name);
     }
     let left = ["1111111", "2222222", "3333333", "5555555", "6666666"];
     assert_eq!(home.versions(), left);

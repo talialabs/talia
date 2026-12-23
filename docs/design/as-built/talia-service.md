@@ -30,7 +30,9 @@ user. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: 
   was not there before this command, and that is at the migration from before, is put back. The migrated
   database is moved aside, not deleted. **A version that was ready is never taken back**, because somebody
   can have used it: before a server serves it writes `last-ready` with an id of its own, which stays when it
-  has ended, and with `--service` it ends when it cannot. Another id than before the restart says that. One that was ready and ended is left to systemd. If the copy cannot
+  has ended, and with `--service` it ends when it cannot. Another id than before the restart says that. The workers of queued turns start a moment earlier, before
+  the first project is looked at: a version that fails in between is taken back, and what an agent did in
+  that moment is only in the database that is moved aside. The other order would keep a broken version. One that was ready and ended is left to systemd. If the copy cannot
   be put back (another program has the database open), nothing of it is touched and talia stays stopped,
   because the old version would refuse it. Only the database is put back, as upstream's launcher does; not
   `settings.json` or other files that the new version changed. Refused inside talia, whose end would leave nobody to go back.
@@ -66,8 +68,9 @@ the machine has the address is tried. From a terminal inside talia, install ends
 nothing back.
 
 **Old versions** are removed by `scripts/install`: not the new one, the one before, one that a process runs
-from, one younger than an hour, and one that a file names which starts something for the user (services with
-their drop-ins, links and scripts on the `PATH`, desktop entries, the shell's profile). Upstream keeps a
+from, one that was installed or in use within the hour, and one that something names which starts programs for
+the user (services with their drop-ins, links and scripts on the `PATH`, desktop entries, the shell's
+profile, the crontab). A file that cannot be read counts as one that names them all. Upstream keeps a
 list of its launchers for the last.
 
 **Another version:** `scripts/install` refuses one whose `--help` does not name `talia service` while the

@@ -207,9 +207,9 @@ async fn a_version_that_fails_half_way_does_not_push_out_the_copy_from_before() 
     let kept = kept(&state).unwrap();
     assert_eq!(
         kept.iter().map(|one| one.before).collect::<Vec<_>>(),
-        [Some(HEAD - 4), Some(HEAD - 3)]
+        [Some(HEAD - 3), Some(HEAD)]
     );
-    assert_eq!(latest(&directory, &copies(&directory)[1]), HEAD - 4);
+    assert_eq!(latest(&directory, &copies(&directory)[0]), HEAD - 4);
 }
 
 #[tokio::test]
@@ -285,4 +285,28 @@ async fn a_version_that_goes_on_from_half_way_ends_the_update() {
     upgrade(&directory, HEAD).await;
     let kept = [HEAD - 2, HEAD - 1].map(|id| format!("statev2.sqlite.before-{id}"));
     assert_eq!(copies(&directory), kept);
+}
+
+/// Whoever updates again has that copy to go back to, not only the one from
+/// before the update that was never finished.
+#[tokio::test]
+async fn an_update_after_one_that_ended_half_way_keeps_its_own_copy() {
+    let directory = TempDir::new().unwrap();
+    let state = StateDir::new(directory.path());
+    upgrade(&directory, HEAD - 4).await;
+    fail_after(&directory, HEAD - 3).await;
+    fail_after(&directory, HEAD - 2).await;
+    let before = kept(&state).unwrap();
+    upgrade(&directory, HEAD).await;
+    let copies = kept(&state).unwrap();
+    assert_eq!(
+        copies.iter().map(|one| one.before).collect::<Vec<_>>(),
+        [Some(HEAD - 3), Some(HEAD - 1)]
+    );
+    let made: Vec<_> = copies
+        .into_iter()
+        .filter(|one| !before.contains(one))
+        .collect();
+    put_back(&state, &made, HEAD - 2).unwrap().unwrap();
+    assert_eq!(last_migration(&state).unwrap(), Some(HEAD - 2));
 }
