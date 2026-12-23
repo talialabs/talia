@@ -231,10 +231,10 @@ own answer, not the shell's `XDG_CONFIG_HOME`), the link that enables it, and wh
 **The unit:** `Restart=always` after 5 s, and after five ends in 15 minutes it stays down (upstream: in 5
 minutes, which a server that needs a minute to fail never reaches). Exit 78, another server has the
 folder, is not tried again. `KillMode=mixed`: the server ends its agents itself, what is left is killed.
-`OOMPolicy=continue`: a killed agent does not end the server. `CPUWeight=10` is the weight of upstream's
-slice for its agents: server and agents share one group here, and with the usual 100 they would get ten
-times what all of T3 Code's agents get. The price is that talia's own server is as slow as its agents
-when the processor is short. Agents in a scope of their own would end that.
+`OOMPolicy=continue`: a killed agent does not end the server. `CPUWeight=100`, what other apps have; upstream
+gives its server 1000 (`bootService.ts`). The agents are in a slice of their own at weight 10, so the server has
+ten times theirs. Without scopes they are in the server's group and get no more than one other app. An update
+does not write the unit anew: one installed before has 10 until `service install`.
 
 **Order of `install`:** program, web app, unit text, another data folder, the lock, the port, lingering
 (turned on without a password where the machine allows that); then write, `daemon-reload`, `enable`, `restart`, and wait for the record with the process's id. When the
