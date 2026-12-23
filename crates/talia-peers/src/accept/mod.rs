@@ -1,12 +1,11 @@
-//! Letting another environment in: it registers, shows a pairing code, and
-//! exchanges the grant it gets for the token of its session. It is MCP's OAuth
-//! with nothing stored before the code was good: a client id is its own signed
-//! registration. Upstream: `auth/McpOAuth.ts`.
-//!
-//! Upstream signs outside agents in the same way. talia does not serve them
-//! yet, so only links can register.
+//! Letting an MCP client in, an agent from outside or another environment (a
+//! link): it registers, is approved with a code or by a person signed in here,
+//! and exchanges the grant it gets for the token of its session. It is MCP's
+//! OAuth with nothing stored before the approval was good: a client id is its
+//! own signed registration. Upstream: `auth/McpOAuth.ts`.
 
 pub(crate) mod http;
+mod pages;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -24,6 +23,8 @@ use talia_kernel::Env;
 use talia_prims::{Random, js};
 use url::Url;
 
+const CLIENT_ID_DOMAIN: &str = "mcp-client-id";
+const CSRF_DOMAIN: &str = "mcp-csrf";
 /// How a link says what it is when it registers.
 pub(crate) const SOFTWARE_ID: &str = "t3code-peer-link";
 /// The file under `secrets/` with the key that signs client ids.
@@ -61,6 +62,8 @@ pub(crate) struct Registered {
 pub(crate) struct Authorization {
     client_id: String,
     name: String,
+    /// Registered as another environment's link.
+    peer_link: bool,
     redirect_uri: String,
     challenge: String,
     state: Option<String>,
@@ -86,6 +89,23 @@ pub(crate) struct AuthorizationRequest {
     state: Option<String>,
     #[serde(deserialize_with = "present")]
     resource: Option<String>,
+}
+
+impl AuthorizationRequest {
+    /// One parameter of the address a client opens; of two the later counts.
+    fn set(&mut self, name: &str, value: String) {
+        let field = match name {
+            "response_type" => &mut self.response_type,
+            "client_id" => &mut self.client_id,
+            "redirect_uri" => &mut self.redirect_uri,
+            "code_challenge" => &mut self.code_challenge,
+            "code_challenge_method" => &mut self.code_challenge_method,
+            "state" => &mut self.state,
+            "resource" => &mut self.resource,
+            _ => return,
+        };
+        *field = Some(value);
+    }
 }
 
 /// A key that may be left out, but not be `null`.
@@ -114,9 +134,18 @@ fn refusal(error: &'static str, description: impl Into<String>) -> Refusal {
     }
 }
 
+/// How a person approved. No `Debug`: it holds the code.
+pub(crate) enum Approval<'a> {
+    /// A one-time code, typed or pasted.
+    Code { access: Access, code: &'a str },
+    /// One click in a browser that is signed in here.
+    Session { access: Access, csrf: &'a str },
+}
+
 struct Grant {
     client_id: String,
     name: String,
+    peer_link: bool,
     redirect_uri: String,
     challenge: String,
     resource: String,
@@ -280,21 +309,35 @@ impl Accept {
     }
 
     /// `None` until the start hook has read the key.
-    fn mac(&self, body: &str) -> Option<Hmac<Sha256>> {
+    fn mac(&self, domain: &str, payload: &str) -> Option<Hmac<Sha256>> {
         let mac = Hmac::<Sha256>::new_from_slice(self.key.get()?).ok()?;
-        Some(mac.chain_update(format!("mcp-client-id.{body}").as_bytes()))
+        Some(mac.chain_update(format!("{domain}.{payload}").as_bytes()))
+    }
+
+    fn signature(&self, domain: &str, payload: &str) -> Option<String> {
+        Some(URL_SAFE_NO_PAD.encode(self.mac(domain, payload)?.finalize().into_bytes()))
+    }
+
+    /// Whether `signature` is ours over `payload`; the time it takes says nothing.
+    fn signed(&self, domain: &str, payload: &str, signature: &str) -> bool {
+        let Ok(signature) = URL_SAFE_NO_PAD.decode(signature) else {
+            return false;
+        };
+        self.mac(domain, payload)
+            .is_some_and(|mac| mac.verify_slice(&signature).is_ok())
     }
 
     fn sign(&self, client: &ClientId) -> Option<String> {
         let body = URL_SAFE_NO_PAD.encode(talia_json::to_string(client).ok()?);
-        let signature = URL_SAFE_NO_PAD.encode(self.mac(&body)?.finalize().into_bytes());
+        let signature = self.signature(CLIENT_ID_DOMAIN, &body)?;
         Some(format!("{body}.{signature}"))
     }
 
     fn client(&self, id: &str) -> Option<ClientId> {
         let (body, signature) = id.split_once('.')?;
-        let signature = URL_SAFE_NO_PAD.decode(signature).ok()?;
-        self.mac(body)?.verify_slice(&signature).ok()?;
+        if !self.signed(CLIENT_ID_DOMAIN, body, signature) {
+            return None;
+        }
         let client: ClientId = talia_json::from_slice(&URL_SAFE_NO_PAD.decode(body).ok()?).ok()?;
         (client.v == 1).then_some(client)
     }
@@ -319,18 +362,11 @@ impl Accept {
                 "Redirect URIs must be https, or http on localhost, 127.0.0.1 or [::1].",
             ));
         }
-        if software_id != Some(SOFTWARE_ID) {
-            return Err(refusal(
-                "invalid_client_metadata",
-                "This server only signs in linked environments. It does not serve agents from \
-                 outside yet.",
-            ));
-        }
         let client = ClientId {
             v: 1,
             n: name,
             r: redirect_uris,
-            p: Some(1),
+            p: (software_id == Some(SOFTWARE_ID)).then_some(1),
         };
         let client_id = self
             .sign(&client)
@@ -355,10 +391,7 @@ impl Accept {
     ) -> Result<Authorization, NotAuthorized> {
         let page = |text: &str| Err(NotAuthorized::Page(text.to_owned()));
         let client_id = request.client_id.unwrap_or_default();
-        // An id of an outside agent, signed by an upstream server whose home
-        // this was, is one this server does not know.
-        let client = self.client(&client_id).filter(|client| client.p == Some(1));
-        let Some(client) = client else {
+        let Some(client) = self.client(&client_id) else {
             let issuer = Url::parse(&urls.issuer).ok();
             let own = issuer.is_some_and(|url| url.host_str().is_some_and(is_own_host));
             return page(if own {
@@ -411,6 +444,7 @@ impl Accept {
         Ok(Authorization {
             client_id,
             name: client.n,
+            peer_link: client.p == Some(1),
             redirect_uri,
             challenge,
             state: request.state,
@@ -419,26 +453,62 @@ impl Accept {
         })
     }
 
-    /// Spends the code and answers with where the grant goes.
+    /// What binds a one-click approval to the session and to this request.
+    fn csrf_payload(holder: &str, authorization: &Authorization) -> String {
+        let parts = [
+            holder,
+            &authorization.client_id,
+            &authorization.redirect_uri,
+            &authorization.challenge,
+        ];
+        talia_json::to_string(&parts).unwrap_or_default()
+    }
+
+    /// Spends what approves it and answers with where the grant goes.
     pub(crate) async fn approve(
         &self,
+        parts: &Parts,
         authorization: Authorization,
-        access: Access,
-        code: &str,
+        approval: Approval<'_>,
     ) -> Result<String, String> {
         let sessions = self.sessions.get();
-        // Read first, so that "revoke all others" ends this sign-in whenever it
-        // lands from here on.
+        // Read before the approver is checked, so that "revoke all others" ends
+        // this sign-in whenever it lands from here on.
         let revocations = sessions.revocations();
-        let spent = sessions.spend_code(code, access).await;
-        spent.map_err(|refused| refused.to_string())?;
+        let (access, method) = match approval {
+            Approval::Code { access, code } => {
+                let spent = match authorization.peer_link {
+                    true => sessions.spend_code(code, access).await,
+                    false => sessions.spend_approval_code(code, access).await,
+                };
+                spent.map_err(|refused| refused.to_string())?;
+                (access, "pairing-code")
+            }
+            Approval::Session { access, csrf } => {
+                let approver = sessions.approver(parts).await.filter(|approver| {
+                    let payload = Self::csrf_payload(&approver.session_id, &authorization);
+                    let holds =
+                        |wanted: &str| approver.scopes.iter().any(|scope| scope.as_str() == wanted);
+                    self.signed(CSRF_DOMAIN, &payload, csrf)
+                        && scope_of(access).split(' ').all(holds)
+                });
+                if approver.is_none() {
+                    return Err(
+                        "Your session cannot approve this request. Enter a pairing code instead."
+                            .to_owned(),
+                    );
+                }
+                (access, "browser-session")
+            }
+        };
         let mut bytes = [0; 32];
         self.random.fill(&mut bytes);
         let grant = URL_SAFE_NO_PAD.encode(bytes);
         tracing::info!(
             client = authorization.name,
             access = access.as_str(),
-            "Approved the sign-in of a linked environment."
+            method,
+            "Approved an MCP client sign-in."
         );
         let answer = redirect_with(
             &authorization.redirect_uri,
@@ -456,6 +526,7 @@ impl Accept {
             Grant {
                 client_id: authorization.client_id,
                 name: authorization.name,
+                peer_link: authorization.peer_link,
                 redirect_uri: authorization.redirect_uri,
                 challenge: authorization.challenge,
                 resource: authorization.resource,
@@ -465,6 +536,31 @@ impl Accept {
             },
         );
         Ok(answer)
+    }
+
+    /// What a browser signed in here needs to approve with one click: a token
+    /// bound to its session and to this request, and what the session holds.
+    pub(crate) async fn approving(
+        &self,
+        parts: &Parts,
+        authorization: &Authorization,
+    ) -> Option<(String, Vec<Access>)> {
+        let approver = self.sessions.get().approver(parts).await?;
+        let payload = Self::csrf_payload(&approver.session_id, authorization);
+        let token = self.signature(CSRF_DOMAIN, &payload)?;
+        let holds = |wanted: &str| approver.scopes.iter().any(|scope| scope.as_str() == wanted);
+        let levels = [
+            Access::ReadOnly,
+            Access::ApprovalRequired,
+            Access::AutoAcceptEdits,
+            Access::Auto,
+            Access::FullAccess,
+        ];
+        let one_click = levels
+            .into_iter()
+            .filter(|access| scope_of(*access).split(' ').all(holds))
+            .collect();
+        Some((token, one_click))
     }
 
     pub(crate) fn deny(&self, authorization: &Authorization) -> String {
@@ -527,15 +623,15 @@ impl Accept {
             })
             .ok_or_else(invalid)?;
         let sessions = self.sessions.get();
-        let issued = sessions
-            .issue(parts, &grant.name, grant.access, grant.revocations)
-            .await
-            .map_err(|refused| match refused {
-                LinkRefused::Credential => invalid(),
-                LinkRefused::Internal => {
-                    refusal("invalid_grant", "The session could not be issued.")
-                }
-            })?;
+        let (name, access, revocations) = (&grant.name, grant.access, grant.revocations);
+        let issued = match grant.peer_link {
+            true => sessions.issue(parts, name, access, revocations).await,
+            false => sessions.issue_agent(parts, name, access, revocations).await,
+        };
+        let issued = issued.map_err(|refused| match refused {
+            LinkRefused::Credential => invalid(),
+            LinkRefused::Internal => refusal("invalid_grant", "The session could not be issued."),
+        })?;
         Ok(TokenAnswer {
             access_token: issued.token,
             token_type: "Bearer",

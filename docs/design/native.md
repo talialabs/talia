@@ -26,7 +26,7 @@ A desktop client for talia's server, in Rust on [Rune](https://github.com/anomal
 - `scripts/pictures <folder> <scene>` builds and draws one scene. `scripts/server-programs` builds the server for the tests with a server.
 - Rune's `docs/api-index.md` and `docs/kit-api-index.md` list every method. Search there first: guessed names from CSS or GPUI are usually wrong. `bin/kit-gallery` shows its components.
 - `scripts/mac-trial <folder> [session.json]` runs on a Mac and does all of a trial that needs no person: build, `talia.app`, tests, every scene as a picture, frames and memory, and the app at rest with a server (`looks/serve.mjs` starts one and writes the session). It has not run on a Mac yet.
-- The macOS app comes from GitHub: workflow "Native app", artifact `talia-mac-arm64`. It is not signed: unpack `talia.zip`, run `xattr -dr com.apple.quarantine talia.app`, open it. In the web UI's settings make a pairing link and paste it. A server elsewhere needs `ssh -L`, there is no TLS yet.
+- The macOS app comes from GitHub: workflow "Native app", artifact `talia-mac-arm64`. It is not signed: unpack `talia.zip`, run `xattr -dr com.apple.quarantine talia.app`, open it. In the web UI's settings make a pairing link and paste it. A server elsewhere is reached over `https` (as `tailscale serve` shows it; a link of the hosted web app with `host` works too): its certificate is checked by the system's rules against the system's certificates, with no way to skip that. Pairing codes and tokens go over plain `http` only when the address says `http`.
 
 ## Numbers
 
@@ -73,7 +73,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 3. Sent pictures shown in the conversation; links to files open in the editor.
 4. Changed files and diffs per turn, with Rune's `DiffView`.
 5. The sidebar's rest: settle, rename, archive, snooze, pins, groups, keyboard.
-6. Several servers and TLS, the session in the Keychain, a list of paired machines.
+6. Several servers, the session in the Keychain, a list of paired machines.
 7. What makes it a Mac app: menu, notifications, badge, signing, updates.
 
 Small things known: sending is refused while offline and the text stays in the field, a plan is text without buttons, a subagent is one row, the socket is not compressed.

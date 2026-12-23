@@ -20,9 +20,13 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   `T3CODE_ENVIRONMENT_LABEL` and `T3CODE_ENVIRONMENT_MACHINE_KIND` name the
   machine and its kind; the `environmentName` setting goes before the first.
 - Attachment uploads and asset URLs for attachments, with ranges and validators.
-  Over 50 MiB (to 2 GiB) only over a direct route (`talia_app::route_of`), with
-  room held on the disk while it arrives (`room.rs`). The server config says the
-  larger cap to a connection that has such a route.
+  Over 50 MiB (to 2 GiB) only over a direct route (`talia_app::route_of`):
+  room for twice the file and 1 GiB must be free (`room.rs`), a quiet upload is
+  given up after five minutes, and an unfinished file goes with its request.
+  A stop ends the uploads under way and waits for their files to go; what a
+  crash leaves goes with the sweep of pending uploads, an hour later. The config
+  tells a direct client the larger limit, with `tailscalePeer` when the peer
+  itself is on the tailnet.
 - The background image of a published theme.
 - `POST /api/observability/v1/traces`, the app's browser traces (`traces.rs`):
   only from a session that may operate, plain, gzip or deflate, answered as

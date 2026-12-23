@@ -57,6 +57,20 @@ async fn runs_a_command(play: &mut Play, thread: &str, turn: &str, process: &str
 }
 
 #[tokio::test]
+async fn a_command_whose_end_codex_never_told_is_not_pending_work() {
+    let mut play = Play::new().await;
+    play.start("go", "root").await;
+    runs_a_command(&mut play, "native", "root", "7").await;
+    play.ends("native", "root", "completed", Value::Null).await;
+    assert!(play.runtime.has_background_work(None).await);
+    // Codex no longer lists the command and never said how it ended.
+    let listed = json!({ "data": [], "nextCursor": null });
+    soon(play.codex.takes("thread/backgroundTerminals/list", listed)).await;
+    settle().await;
+    assert!(!play.runtime.has_background_work(None).await);
+}
+
+#[tokio::test]
 async fn a_refused_interrupt_keeps_no_other_subagent_from_being_stopped() {
     let (mut play, turn) = at_work(&["a", "b"]).await;
     runs_a_command(&mut play, "b", "turn of b", "7").await;
@@ -200,6 +214,18 @@ async fn a_subagent_asks_the_person_who_wrote_again_meanwhile() {
     let answer = soon(play.codex.request()).await;
     assert_eq!(answer["id"], 7);
     assert_eq!(answer["result"], json!({ "decision": "accept" }));
+}
+
+/// So the server does not end a silent command after four hours, and says so on
+/// the thread when one dies with the app-server.
+#[tokio::test]
+async fn a_command_that_goes_on_lives_as_long_as_the_app_server() {
+    let (mut play, _) = at_work(&[]).await;
+    runs_a_command(&mut play, "native", "root", "7").await;
+    play.ends("native", "root", "completed", Value::Null).await;
+    settle().await;
+    assert!(play.runtime.has_background_work(None).await);
+    assert!(play.runtime.features().background_tasks_end_with_process);
 }
 
 /// A command a person stops from outside its turn, as from the list of local

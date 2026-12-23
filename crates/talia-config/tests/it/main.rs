@@ -16,6 +16,7 @@ use talia_web::{HostFacts, WebFeature};
 use tokio::sync::mpsc;
 
 mod allowed;
+mod discovery;
 
 const NOW: i64 = 1_800_000_000_000;
 
@@ -130,6 +131,32 @@ fn server(current: Map<String, Value>) -> Server {
 }
 
 fn server_with(current: Map<String, Value>, targets: bool) -> Server {
+    server_on(current, targets, None, None)
+}
+
+/// Listening everywhere, with a publication beside the config.
+fn server_publishing(config: ConfigFeature, published: &dyn Feature) -> Server {
+    let host = Some("0.0.0.0");
+    started(Map::new(), false, host, Some(config), Some(published))
+}
+
+/// With the server listening on `host`, and `config` in place of the usual.
+fn server_on(
+    current: Map<String, Value>,
+    targets: bool,
+    host: Option<&str>,
+    config: Option<ConfigFeature>,
+) -> Server {
+    started(current, targets, host, config, None)
+}
+
+fn started(
+    current: Map<String, Value>,
+    targets: bool,
+    host: Option<&str>,
+    config: Option<ConfigFeature>,
+    extra: Option<&dyn Feature>,
+) -> Server {
     let home = tempfile::tempdir().expect("a temporary folder");
     let (events, receiver) = mpsc::unbounded_channel();
     let settings = Arc::new(Settings(Mutex::new(
@@ -138,8 +165,8 @@ fn server_with(current: Map<String, Value>, targets: bool) -> Server {
     let base = Base {
         targets,
         options: ServerOptions {
-            host: None,
-            port: 0,
+            host: host.map(ToOwned::to_owned),
+            port: 3773,
             base_dir: home.path().join("base"),
             state_dir: home.path().join("base/userdata"),
             cwd: home.path().join("project"),
@@ -163,11 +190,15 @@ fn server_with(current: Map<String, Value>, targets: bool) -> Server {
             ..HostFacts::default()
         },
     );
-    let config = ConfigFeature::with(Host {
-        hostname: Some("test-host".to_owned()),
-        home_directory: Some(home.path().join("home").to_string_lossy().into_owned()),
+    let config = config.unwrap_or_else(|| {
+        ConfigFeature::with(Host {
+            hostname: Some("test-host".to_owned()),
+            home_directory: Some(home.path().join("home").to_string_lossy().into_owned()),
+        })
     });
-    let app = talia_app::assemble(&[&base, &web, &config]).expect("the features fit");
+    let mut features: Vec<&dyn Feature> = vec![&base, &web, &config];
+    features.extend(extra);
+    let app = talia_app::assemble(&features).expect("the features fit");
     Server {
         app,
         settings,
@@ -228,8 +259,11 @@ impl Server {
     }
 
     fn subscribe_with(&self, method: &str, input: Value) -> Subscription {
+        self.subscribe_request(RpcRequest::local(method, input))
+    }
+
+    fn subscribe_request(&self, request: RpcRequest) -> Subscription {
         let (sender, items) = mpsc::unbounded_channel();
-        let request = RpcRequest::local(method, input);
         let stop = request.cancelled.clone();
         let rpc = self.app.rpc.clone();
         tokio::spawn(async move { rpc.stream(request, &mut Sink(sender)).await });

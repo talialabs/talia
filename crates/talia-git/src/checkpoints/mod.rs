@@ -7,15 +7,17 @@
 
 mod authored;
 mod capture;
+mod prepared;
 mod restore;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -27,6 +29,8 @@ use crate::error::{Error, Result};
 use crate::patch_path;
 use crate::process::Env;
 use crate::vcs::{CHECKPOINT_CAPTURE_OPERATION, Done, Invoke, git_config_entries};
+
+pub(crate) use prepared::PreparedIndex;
 
 pub const CHECKPOINT_REFS_PREFIX: &str = "refs/t3/orchestration-v2/checkpoints";
 pub const CHECKPOINT_DIFF_MAX_OUTPUT_BYTES: usize = 10_000_000;
@@ -202,6 +206,8 @@ impl SavedFolder {
 /// What a restore came to.
 #[derive(Debug, Default)]
 pub struct RestoredFiles {
+    /// The submodules that were restored too: those that have the checkpoint.
+    pub submodules: Vec<PathBuf>,
     /// Why submodules failed: they can be partly restored.
     pub failed: Vec<Error>,
     /// Files that git ignored before and does not ignore now, for example since
@@ -520,6 +526,8 @@ type Restored<'a> = Pin<Box<dyn Future<Output = Result<Option<RestoredFiles>>> +
 /// What a capture's commands share.
 struct Staging<'a> {
     cwd: &'a Path,
+    /// What `config` said of what decides the blobs of unchanged files.
+    config: &'a str,
     /// Environment of every command on the scratch index.
     env: Env,
     index: PathBuf,
@@ -857,6 +865,23 @@ impl GitDriver {
         Ok(())
     }
 
+    /// Names the commit of the checkpoint `from` `to` too, in the submodules that
+    /// have it as well. One that is there stays.
+    pub async fn keep_checkpoint(&self, cwd: &Path, from: &str, to: &str) -> Result<()> {
+        let mut folders = vec![cwd.to_owned()];
+        let submodules = self.list_submodules(cwd).await;
+        folders.extend(submodules.or_else(ignore_unless_cancelled)?);
+        for folder in folders {
+            let commit = self.resolve_checkpoint_commit(&folder, from).await?;
+            let there = self.has_checkpoint_ref(&folder, to).await?;
+            if let (Some(commit), false) = (commit, there) {
+                let update = args([DURABLE_WRITE, &["update-ref", to, &commit, ""]]);
+                self.git(RESTORE, &folder, update).await?;
+            }
+        }
+        Ok(())
+    }
+
     pub async fn has_checkpoint_ref(&self, cwd: &Path, checkpoint_ref: &str) -> Result<bool> {
         Ok(self
             .resolve_checkpoint_commit(cwd, checkpoint_ref)
@@ -883,6 +908,23 @@ impl GitDriver {
                 None => Err(error),
             },
         }
+    }
+
+    /// Names `commit`, a checkpoint that `checkpoint_ref` turned out to equal,
+    /// `checkpoint_ref` too: it keeps the time at which the folder was like
+    /// that. Not with submodules, which hold refs of the same name.
+    pub async fn reuse_checkpoint(
+        &self,
+        cwd: &Path,
+        checkpoint_ref: &str,
+        commit: &str,
+    ) -> Result<()> {
+        if !self.list_submodules(cwd).await?.is_empty() {
+            return Ok(());
+        }
+        let update = args([DURABLE_WRITE, &["update-ref", checkpoint_ref, commit]]);
+        self.git(CAPTURE, cwd, update).await?;
+        Ok(())
     }
 
     /// Deletes checkpoint refs here and in submodules.

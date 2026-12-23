@@ -1,6 +1,7 @@
 //! Settings, limits, accounts and the servers this app knows: the state, and what changes it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::limits::{self, Account, Card, Low, Reading};
@@ -17,15 +18,28 @@ pub enum Page {
     Appearance,
     Providers,
     Threads,
+    Scheduled,
 }
 
 impl Page {
+    /// The page's name in an element's key.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Appearance => "appearance",
+            Self::Providers => "providers",
+            Self::Threads => "threads",
+            Self::Scheduled => "scheduled",
+        }
+    }
+
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Appearance => "Appearance",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
+            Self::Scheduled => "Scheduled tasks",
         }
     }
 }
@@ -108,11 +122,15 @@ impl Main {
         self.settings.choosing = None;
         self.settings.problem = None;
         self.close_menu();
+        self.sync_sign_in();
+        self.sync_scheduled();
     }
 
     pub fn close_settings(&mut self) {
         self.settings.page = None;
         self.settings.choosing = None;
+        self.close_sign_in();
+        self.sync_scheduled();
     }
 
     #[must_use]
@@ -145,6 +163,17 @@ impl Main {
 
     pub fn show_provider(&mut self, instance: &str) {
         self.settings.provider = Some(instance.to_owned());
+        self.sync_sign_in();
+    }
+
+    /// The provider whose state the page shows: the chosen one, else the first.
+    #[must_use]
+    pub fn picked_provider(&self) -> Option<String> {
+        let all = settings::providers(&self.settings.config);
+        all.iter()
+            .find(|one| Some(one.instance.as_str()) == self.shown_provider())
+            .or_else(|| all.first())
+            .map(|one| one.instance.clone())
     }
 
     /// Changes settings of the server; the web app hears of it from the server.
@@ -155,6 +184,7 @@ impl Main {
             Ok(settings) => {
                 if main.settings.config.saved(settings) {
                     main.settings.reread();
+                    main.aim_drafts();
                 }
             }
             Err(refusal) => main.settings.problem = Some(refusal.text),
@@ -182,6 +212,14 @@ impl Main {
     pub fn configured(&mut self, event: &Value) {
         if self.settings.config.apply(event) {
             self.settings.reread();
+            // The made-up configurations of scenes may have no providers; a server's always has.
+            if self.settings.config.value()["providers"].is_array() {
+                self.view.catalog = Arc::new(self.settings.config.catalog());
+            }
+            // Also when only the providers changed: a thread that is begun before the server has
+            // looked at them has no model until then.
+            self.aim_drafts();
+            self.sync_sign_in();
         }
     }
 

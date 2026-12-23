@@ -3,9 +3,11 @@
 
 use std::sync::Arc;
 
-use rune::TextEdit;
+use rune::{Key, KeyEvent, TextEdit};
 use talia_native_client::Refusal;
+use talia_native_client::attached::{self, Source};
 use talia_native_client::catalog::{Branch, Catalog};
+use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
@@ -20,11 +22,18 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, RunView, View, wire};
 
+use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
+use crate::field::Menu;
+use crate::scheduled_scenes;
 use crate::settings_scenes;
+use crate::sign_in_scenes;
+use crate::terminal_scenes;
+use crate::threads_scenes;
+use crate::turns_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -36,7 +45,52 @@ pub type Scene = fn(&mut App);
 pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
+    ("git", |app| git(app, false)),
+    ("git-dark", |app| git(app, true)),
+    ("git-menu", |app| {
+        git(app, false);
+        if let Some(main) = app.main_mut() {
+            main.toggle_git_menu();
+        }
+    }),
+    ("git-menu-dark", |app| {
+        git(app, true);
+        if let Some(main) = app.main_mut() {
+            main.toggle_git_menu();
+        }
+    }),
+    ("pull", |app| pull(app, false)),
+    ("pull-dark", |app| pull(app, true)),
+    ("commit", |app| {
+        git(app, false);
+        if let Some(main) = app.main_mut() {
+            main.open_commit_dialog();
+        }
+    }),
+    ("commit-dark", |app| {
+        git(app, true);
+        if let Some(main) = app.main_mut() {
+            main.open_commit_dialog();
+        }
+    }),
     ("limits", |app| settings_scenes::limits(app, false, 46)),
+    ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
+    ("account", |app| sign_in_scenes::account(app, false, true)),
+    ("sign-in", |app| sign_in_scenes::dialog(app, false)),
+    ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
+    ("scheduled", |app| {
+        scheduled_scenes::page(app, false, &scheduled_scenes::list())
+    }),
+    ("scheduled-dark", |app| {
+        scheduled_scenes::page(app, true, &scheduled_scenes::list())
+    }),
+    ("scheduled-delete", |app| {
+        scheduled_scenes::delete(app, false)
+    }),
+    ("scheduled-new", |app| {
+        scheduled_scenes::new_task(app, false)
+    }),
+    ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -56,11 +110,31 @@ pub const ALL: &[(&str, Scene)] = &[
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
     }),
+    ("plan", |app| turns_scenes::plan(app, false)),
+    ("plan-dark", |app| turns_scenes::plan(app, true)),
+    ("plan-menu", turns_scenes::plan_menu),
+    ("plan-save", turns_scenes::plan_save),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
+    ("terminal", |app| terminal_scenes::terminal(app, false)),
+    ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-tree", |app| diff(app, false, diff_scenes::tree)),
+    ("diff-base", |app| diff(app, false, diff_scenes::base)),
+    ("diff-base-dark", |app| diff(app, true, diff_scenes::base)),
+    ("diff-tree-dark", |app| diff(app, true, diff_scenes::tree)),
+    ("diff-scopes", |app| diff(app, false, diff_scenes::scopes)),
+    ("diff-scopes-dark", |app| {
+        diff(app, true, diff_scenes::scopes)
+    }),
+    ("diff-commits", |app| diff(app, false, diff_scenes::commits)),
+    ("diff-commits-dark", |app| {
+        diff(app, true, diff_scenes::commits)
+    }),
+    ("diff-more", |app| diff(app, false, diff_scenes::more)),
+    ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -80,6 +154,17 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("new-thread", |app| new_thread(app, false)),
     ("new-thread-dark", |app| new_thread(app, true)),
+    ("row-menu", |app| threads_scenes::row_menu(app, false)),
+    ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("delete-thread", |app| threads_scenes::delete(app, false)),
+    ("delete-thread-dark", |app| {
+        threads_scenes::delete(app, true)
+    }),
+    ("setup", |app| threads_scenes::setup(app, false, false)),
+    ("setup-dark", |app| threads_scenes::setup(app, true, false)),
+    ("setup-failed", |app| {
+        threads_scenes::setup(app, false, true)
+    }),
     ("field", |app| field(app, false)),
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),
@@ -88,6 +173,23 @@ pub const ALL: &[(&str, Scene)] = &[
     ("skills", |app| mentions(app, false, "$")),
     ("attached", |app| attached(app, false)),
     ("attached-dark", |app| attached(app, true)),
+    ("add-project", |app| adding_project(app, false, None)),
+    ("add-folder", |app| {
+        adding_project(app, false, Some(Step::Folder));
+    }),
+    ("add-folder-dark", |app| {
+        adding_project(app, true, Some(Step::Folder));
+    }),
+    ("projects-menu", |app| {
+        tools(app, false);
+        if let Some(main) = app.main_mut() {
+            main.toggle_projects();
+        }
+    }),
+    ("project", |app| a_project(app, false, false)),
+    ("remove-project", |app| a_project(app, false, true)),
+    ("remove-project-dark", |app| a_project(app, true, true)),
+    ("models", two_accounts),
     ("actions", |app| actions(app, false)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
@@ -96,6 +198,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("run-failed-dark", |app| run_failed(app, true)),
     ("sent-pictures", |app| sent_pictures(app, false)),
     ("sent-pictures-dark", |app| sent_pictures(app, true)),
+    ("file-open", |app| file_open(app, false)),
+    ("file-open-dark", |app| file_open(app, true)),
     ("output", |app| output(app, false)),
     ("output-dark", |app| output(app, true)),
     ("approval", |app| approval(app, false)),
@@ -148,7 +252,7 @@ fn live(app: &mut App) {
     }
 }
 
-fn show(app: &mut App, dark: bool, thread: ThreadView) {
+pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     app.dark = Some(dark);
     app.now = NOW;
     let running = { thread.runs.last() }.is_some_and(|run| run.status == RunStatus::Running);
@@ -185,6 +289,90 @@ fn show(app: &mut App, dark: bool, thread: ThreadView) {
     app.screen = Screen::Main(Box::new(main));
 }
 
+/// A thread whose checkout has two changed files.
+fn git(app: &mut App, dark: bool) {
+    let items = vec![answer("answer", "r1", "The signal now starts at once.")];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    let file = |path: &str, insertions: u64, deletions: u64| serde_json::json!({"path": path, "insertions": insertions, "deletions": deletions});
+    let local = serde_json::json!({
+        "isRepo": true, "refName": "feat/fog-signal", "isDefaultRef": false,
+        "hasPrimaryRemote": true, "hasWorkingTreeChanges": true,
+        "sourceControlProvider": {"kind": "github"},
+        "workingTree": {"rootPath": "/work/lighthouse", "files": [
+            file("src/signal/horn.rs", 9, 4), file("docs/signal.md", 3, 0),
+        ]},
+    });
+    let remote = serde_json::json!({
+        "hasUpstream": true, "aheadCount": 0, "behindCount": 0, "pr": null,
+    });
+    if let Some(main) = app.main_mut() {
+        main.heard_git(&serde_json::json!({
+            "_tag": "snapshot", "local": local, "remote": remote,
+        }));
+    }
+}
+
+/// A thread with a pull request, its page open and answered.
+fn pull(app: &mut App, dark: bool) {
+    git(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).pull = Some(PullRef {
+            repository: "keeper/lighthouse".to_owned(),
+            number: 12,
+            url: "https://github.com/keeper/lighthouse/pull/12".to_owned(),
+            title: Some("Start the fog signal at once".to_owned()),
+            state: Some("open".to_owned()),
+            ..PullRef::default()
+        });
+    }
+    main.open_pull();
+    let check = |name: &str, status: &str, description: &str| serde_json::json!({"name": name, "status": status, "description": description, "url": null});
+    let detail = serde_json::json!({
+        "title": "Start the fog signal at once",
+        "body": "The signal waited for **two** readings. It now starts with the first one.",
+        "url": "https://github.com/keeper/lighthouse/pull/12",
+        "author": {"login": "keeper"}, "state": "open", "isDraft": false,
+        "mergeability": "mergeable", "additions": 12, "deletions": 4, "changedFiles": 2,
+        "headBranch": "feat/fog-signal", "headSha": "abc123", "baseBranch": "main",
+        "checks": [check("build", "success", "Passed in 2m"), check("test", "pending", "Running")],
+        "capabilities": {"actions": ["merge"], "mergeMethods": ["merge", "squash", "rebase"]},
+        "viewerPermissions": {"actions": ["merge"]},
+        "mergeCapabilities": {"merge": true, "squash": true, "rebase": false},
+    });
+    let activity = serde_json::json!({"comments": [{
+        "author": {"login": "bea"}, "body": "Does it still stop after two clear readings?",
+        "createdAt": "2026-03-01T10:00:00Z",
+    }], "reviewThreads": []});
+    answer_pull(main, &detail, &activity);
+}
+
+/// Answers the page's two reads, which a scene's server never does.
+fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde_json::Value) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked: Vec<(u64, serde_json::Value)> = actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == pulls::DETAIL => {
+                Some((*number, detail.clone()))
+            }
+            Action::Call { number, call } if call.method == pulls::ACTIVITY => {
+                Some((*number, activity.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    for (number, answer) in asked {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(answer),
+        });
+    }
+}
+
 fn open(app: &mut App, keys: &[&str]) {
     if let Some(main) = app.main_mut() {
         for key in keys {
@@ -198,6 +386,12 @@ fn shell(first: ThreadState) -> ShellView {
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.branch = Some("feat/fog-signal".into());
         row.cwd = "/work/lighthouse".into();
+        let id = match project {
+            "Lighthouse" => "p1",
+            "Harbour map" => "p2",
+            _ => "p3",
+        };
+        row.project_id = id.into();
         Arc::new(row)
     };
     let settled = |id: &str, title: &str, project: &str, minutes| {
@@ -209,7 +403,7 @@ fn shell(first: ThreadState) -> ShellView {
             id: id.into(),
             title: title.into(),
             scripts: Vec::new(),
-            workspace_root: String::new(),
+            workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };
     ShellView {
@@ -253,10 +447,11 @@ fn shell(first: ThreadState) -> ShellView {
             ),
         ],
         loaded: true,
+        sequence: Some(40),
     }
 }
 
-fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
+pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
         context: Some(ContextUsage {
             used_tokens: 61_000,
@@ -281,7 +476,7 @@ fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     }
 }
 
-fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
+pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
     Arc::new(Item {
         id: id.into(),
         run: Some(run.into()),
@@ -292,7 +487,7 @@ fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
     })
 }
 
-fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
+pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
         text: text.into(),
         attachments: Vec::new(),
@@ -302,7 +497,7 @@ fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     item(id, run, Status::Done, kind)
 }
 
-fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
+pub(crate) fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::Assistant {
         text: text.into(),
         streaming: false,
@@ -439,7 +634,7 @@ fn new_thread(app: &mut App, dark: bool) {
     main.view.shell = Arc::new(shell);
     main.new_thread();
     let config = serde_json::json!({"settings": {"defaultThreadEnvMode": "worktree"}});
-    answer_call(main, "server.getConfig", config);
+    main.set_config(&config);
     let refs = serde_json::json!({"isRepo": true, "refs": [
         {"name": "feat/fog-signal", "current": true},
         {"name": "main", "isDefault": true},
@@ -489,6 +684,62 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
     }
 }
 
+/// The dialog that adds a project: where from, or a folder being browsed.
+fn adding_project(app: &mut App, dark: bool, source: Option<Step>) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_add_project();
+    let Some(source) = source else {
+        return;
+    };
+    main.choose_source(source);
+    let entry =
+        |name: &str| serde_json::json!({"name": name, "fullPath": format!("/home/k/{name}")});
+    let names = ["lighthouse", "lantern", "notes", "tide-tables", "work"];
+    let entries: Vec<_> = names.into_iter().map(entry).collect();
+    answer_call(
+        main,
+        "filesystem.browse",
+        serde_json::json!({"parentPath": "/home/k", "entries": entries}),
+    );
+    main.add_project_key(&KeyEvent::from(Key::Down), NOW);
+}
+
+/// The dialog of a project, or the question before it goes.
+fn a_project(app: &mut App, dark: bool, removing: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.edit_project("p1");
+    if removing {
+        // It has stood long enough to be answered.
+        main.ask_removal(NOW - 1000);
+    }
+}
+
+/// Makes the pixels that were asked for, as the thread beside the window would.
+fn answer_pictures(main: &mut Main) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let wanted = actions.iter().filter_map(|action| match action {
+        Action::Fetch {
+            number,
+            source: Source::File(bytes),
+            decode,
+        } => Some((*number, Arc::clone(bytes), *decode)),
+        _ => None,
+    });
+    for (number, bytes, decode) in wanted.collect::<Vec<_>>() {
+        let decoded = decode(&bytes);
+        let file = Ok(attached::File { bytes, decoded });
+        main.heard(Event::Fetched { number, file });
+    }
+}
+
 /// Two pictures and three files: one stored, one under way, one the server refused.
 fn attached(app: &mut App, dark: bool) {
     tools(app, dark);
@@ -500,6 +751,7 @@ fn attached(app: &mut App, dark: bool) {
             main.attach(picture);
         }
     }
+    answer_pictures(main);
     main.attach_file("signal-log.csv", vec![b'x'; 18_432]);
     answer_call(
         main,
@@ -777,6 +1029,39 @@ fn invented(width: u32, height: u32, hue: u16) -> Option<Vec<u8>> {
     rune::image::encode_png_rgba8(width, height, &rgba).ok()
 }
 
+/// A link of an answer opened in the panel, at the line it names.
+fn file_open(app: &mut App, dark: bool) {
+    let items = vec![
+        user("ask", "r1", "Where does the signal decide to start?"),
+        answer(
+            "said",
+            "r1",
+            "In [signal.rs](src/signal.rs:3), at the first low reading.",
+        ),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).cwd = "/home/keeper/lighthouse".into();
+    }
+    main.open_link("src/signal.rs:3");
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked = actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == "projects.readFile" => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let code = "const LIMIT: u32 = 1000;\n\nfn next(self, metres: u32) -> Signal {\n    \
+                    if metres < LIMIT {\n        return Signal::Sounding;\n    }\n    \
+                    Signal::Silent\n}\n";
+        let answer = Ok(serde_json::json!({"contents": code, "truncated": false}));
+        main.heard(Event::Answered { number, answer });
+    }
+}
+
 /// A run that could not go on, with what says so over the message field.
 fn run_failed(app: &mut App, dark: bool) {
     let error = "API Error: 529 Overloaded. The service is busy; try again in a moment.";
@@ -1010,6 +1295,27 @@ fn field(app: &mut App, dark: bool) {
             main.attach(picture);
         }
     }
+}
+
+/// The list of models with a second provider to take one of.
+fn two_accounts(app: &mut App) {
+    tools(app, false);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut other = main.view.catalog.providers.first().cloned();
+    if let Some(other) = &mut other {
+        "codex".clone_into(&mut other.instance);
+        "Codex".clone_into(&mut other.name);
+        for (model, name) in other.models.iter_mut().zip(["GPT-6", "GPT-6 Mini"]) {
+            name.clone_into(&mut model.name);
+        }
+    }
+    let providers = main.view.catalog.providers.iter().cloned().chain(other);
+    main.view.catalog = Arc::new(Catalog {
+        providers: providers.collect(),
+    });
+    main.open_menu(Menu::Model);
 }
 
 fn catalog() -> Catalog {

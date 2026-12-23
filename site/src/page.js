@@ -1,5 +1,5 @@
 // Three things: the cut opens as you scroll, the eyes look at the pointer, and the tab's icon sleeps when the tab does.
-// Nothing runs on a clock; every frame drawn here answers a scroll, a pointer or a key.
+// Nothing here runs on a clock; every frame drawn here answers a scroll, a pointer or a key.
 (() => {
   const root = document.documentElement;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -92,6 +92,9 @@
       ask();
     };
     dark.addEventListener("change", () => ask());
+
+    // The live count woke some of the wall, or put some to sleep. The canvas follows when their lids have moved.
+    addEventListener("wall", () => setTimeout(() => { place(); ask(); }, 400));
 
     let asked = 0;
     let moved = false;

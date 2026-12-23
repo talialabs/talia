@@ -123,5 +123,238 @@
     },
     "links": { "tools/installs/codex/1.0.0/bin/codex": "tools/installs/codex/1.0.0/lib/node_modules/@openai/codex/bin/codex.js" },
     "path": ["tools/installs/codex/1.0.0/bin"]
+  },
+  {
+    "name": "fx from its setup script",
+    "driver": "fx",
+    "files": {
+      "home/.local/bin/fx": "#!/bin/sh\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "fx from homebrew",
+    "driver": "fx",
+    "files": {
+      "brew/Cellar/fx-agent/1.0.0/bin/fx": "#!/bin/sh\n",
+      "brew/bin/brew": "#!/bin/sh\ncase \"$1\" in\n--prefix) echo ROOT/brew ;;\ninfo) echo '{\"formulae\":[{\"versions\":{\"stable\":\"2.0.0\"}}]}' ;;\nesac\n"
+    },
+    "links": { "brew/bin/fx": "brew/Cellar/fx-agent/1.0.0/bin/fx" },
+    "path": ["brew/bin"]
+  },
+  {
+    "name": "another keg that holds an fx",
+    "driver": "fx",
+    "files": {
+      "brew/Cellar/fx/1.0.0/bin/fx": "#!/bin/sh\n",
+      "brew/bin/brew": "#!/bin/sh\ncase \"$1\" in\n--prefix) echo ROOT/brew ;;\ninfo) echo '{\"formulae\":[{\"versions\":{\"stable\":\"2.0.0\"}}]}' ;;\nesac\n"
+    },
+    "links": { "brew/bin/fx": "brew/Cellar/fx/1.0.0/bin/fx" },
+    "path": ["brew/bin"]
+  },
+  {
+    "name": "fx from mise, without mise",
+    "driver": "fx",
+    "files": {
+      "home/.local/share/mise/installs/fx/1.0.0/bin/fx": "#!/bin/sh\n"
+    },
+    "path": ["home/.local/share/mise/installs/fx/1.0.0/bin"]
+  },
+  {
+    "name": "fx behind a script that runs mise",
+    "driver": "fx",
+    "files": {
+      "home/bin/fx": "#!/bin/sh\nexec mise  exec fx -- fx \"$@\"\n"
+    },
+    "path": ["home/bin"]
+  },
+  {
+    "name": "fx behind a script that only names mise",
+    "driver": "fx",
+    "files": {
+      "home/bin/fx": "#!/bin/sh\n# premise x, mise-en-place exact\n"
+    },
+    "path": ["home/bin"]
+  },
+  {
+    "name": "fx from macports",
+    "driver": "fx",
+    "files": {
+      "opt/bin/fx": "#!/bin/sh\n",
+      "opt/bin/port": "#!/bin/sh\necho \"ROOT/opt/bin/fx is provided by: fx-agent\"\n"
+    },
+    "path": ["opt/bin"]
+  },
+  {
+    "name": "fx under a macports that does not answer",
+    "driver": "fx",
+    "files": {
+      "opt/bin/fx": "#!/bin/sh\n",
+      "opt/bin/port": "#!/bin/sh\nexit 1\n"
+    },
+    "path": ["opt/bin"]
+  },
+  {
+    "name": "agy from Google's installer",
+    "driver": "antigravity",
+    "binary": "home/.local/bin/agy",
+    "files": {
+      "home/.local/bin/agy": "not a script\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "a script in agy's place",
+    "driver": "antigravity",
+    "binary": "home/.local/bin/agy",
+    "files": {
+      "home/.local/bin/agy": "#!/bin/sh\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "an agy somewhere else",
+    "driver": "antigravity",
+    "binary": "opt/agy/agy",
+    "files": {
+      "opt/agy/agy": "not a script\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "agy from homebrew",
+    "driver": "antigravity",
+    "binary": "home/.local/bin/agy",
+    "files": {
+      "brew/Cellar/agy/1.0.0/bin/agy": "not a script\n"
+    },
+    "links": { "home/.local/bin/agy": "brew/Cellar/agy/1.0.0/bin/agy" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "agy that is a link to another file",
+    "driver": "antigravity",
+    "binary": "home/.local/bin/agy",
+    "files": {
+      "home/tools/agy-1": "not a script\n"
+    },
+    "links": { "home/.local/bin/agy": "home/tools/agy-1" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "agy that is mise",
+    "driver": "antigravity",
+    "binary": "home/.local/bin/agy",
+    "files": {
+      "opt/mise": "not a script\n"
+    },
+    "links": { "home/.local/bin/agy": "opt/mise" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "pi from npm",
+    "driver": "pi",
+    "files": {
+      "prefix/lib/node_modules/@earendil-works/pi-coding-agent/dist/cli.js": "a program\n"
+    },
+    "links": { "prefix/bin/pi": "prefix/lib/node_modules/@earendil-works/pi-coding-agent/dist/cli.js" },
+    "path": ["prefix/bin"]
+  },
+  {
+    "name": "pi that updates itself",
+    "driver": "pi",
+    "files": {
+      "home/.local/bin/pi": "a program\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "pi's binary release",
+    "driver": "pi",
+    "files": {
+      "opt/pi/pi": "a program\n",
+      "opt/pi/export-html/template.html": ""
+    },
+    "links": { "home/.local/bin/pi": "opt/pi/pi" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "pi's binary release with an updater in its settings",
+    "driver": "pi",
+    "files": {
+      "opt/pi/pi": "a program\n",
+      "opt/pi/export-html/template.html": "",
+      "home/.pi/agent/settings.json": "{\"selfUpdateCommand\":[\"fetch-pi\"]}"
+    },
+    "links": { "home/.local/bin/pi": "opt/pi/pi" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "pi's binary release with an updater in its variables",
+    "driver": "pi",
+    "files": {
+      "opt/pi/pi": "a program\n",
+      "opt/pi/export-html/template.html": ""
+    },
+    "links": { "home/.local/bin/pi": "opt/pi/pi" },
+    "env": { "PI_SELF_UPDATE_COMMAND": "fetch-pi" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "pi's binary release with a settings folder of its own",
+    "driver": "pi",
+    "files": {
+      "opt/pi/pi": "a program\n",
+      "opt/pi/export-html/template.html": "",
+      "home/elsewhere/settings.json": "{\"selfUpdateCommand\":[\"fetch-pi\"]}"
+    },
+    "links": { "home/.local/bin/pi": "opt/pi/pi" },
+    "env": { "PI_CODING_AGENT_DIR": "~/elsewhere" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "pi's binary release behind a distribution's script",
+    "driver": "pi",
+    "files": {
+      "usr/bin/pi": "#!/bin/sh\nexec \"$HERE/pi\"\n  exec \"ROOT/usr/lib/pi/pi\" \"$@\"\n",
+      "usr/lib/pi/pi": "a program\n",
+      "usr/lib/pi/export-html/template.html": ""
+    },
+    "path": ["usr/bin"]
+  },
+  {
+    "name": "a project's pi",
+    "driver": "pi",
+    "files": {
+      "project/node_modules/other/pi": "a program\n"
+    },
+    "links": { "project/node_modules/.bin/pi": "project/node_modules/other/pi" },
+    "path": ["project/node_modules/.bin"]
+  },
+  {
+    "name": "pi from a keg with no brew",
+    "driver": "pi",
+    "files": {
+      "brew/Cellar/pi/1.0.0/bin/pi": "a program\n"
+    },
+    "links": { "brew/bin/pi": "brew/Cellar/pi/1.0.0/bin/pi" },
+    "path": ["brew/bin"]
+  },
+  {
+    "name": "pi behind a script that runs mise",
+    "driver": "pi",
+    "files": {
+      "home/.local/bin/pi": "#!/bin/sh\nexec mise x node@22 -- pi \"$@\"\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "codex from npm in a home with a capital sharp s",
+    "driver": "codex",
+    "files": {
+      "home/ẞa/.nvm/versions/node/v22.0.0/lib/node_modules/@openai/codex/bin/codex.js": "a program\n"
+    },
+    "links": { "home/ẞa/.nvm/versions/node/v22.0.0/bin/codex": "home/ẞa/.nvm/versions/node/v22.0.0/lib/node_modules/@openai/codex/bin/codex.js" },
+    "path": ["home/ẞa/.nvm/versions/node/v22.0.0/bin"]
   }
 ]

@@ -3,6 +3,7 @@
 
 mod actions;
 mod at_risk;
+mod auto_pull;
 mod broadcaster;
 mod changes;
 mod cleanup;
@@ -28,7 +29,9 @@ mod settle;
 mod setup;
 mod tasks;
 mod text;
+mod thread_repositories;
 mod tools;
+mod undo;
 mod unused;
 mod watch;
 mod workflow;

@@ -55,6 +55,9 @@ minutes or more.
 Ctrl+C, a closed terminal and a signal all stop it in order, and turns that ran go on at the
 next start (the setting "Continue threads after restarts", on as in T3 Code).
 
+To have talia start by itself, also after a restart of the machine, go on with
+[As a service](#as-a-service).
+
 **The redesigned web app**, `web-redesign` in the same folder (`scripts/package.sh` does not add it),
 works on the same data. Press Ctrl+C, start talia like this, and reload the page; without
 `--static-dir` it is the usual one again:
@@ -74,6 +77,68 @@ More on the import:
 - Without an import talia starts empty, and "Add project" is the first click: `serve <folder>`
   makes no project by itself.
 
+## As a service
+
+After the first try, this takes the place of tmux (steps 2, 4 and 6 above): systemd starts talia
+with the machine and again after a crash. It needs Linux with systemd; on a Mac stay with tmux.
+
+1. **Stop the talia in tmux**: `tmux -L talia attach`, then Ctrl+C. Turns that ran go on in step 2.
+
+2. **Install the service**, with the options you gave `serve` (`--port`, `--host`, `--lan`,
+   `--static-dir`, `--base-dir`, `--log-level`):
+
+       ~/.local/share/talia-app/talia service install --port 4773
+
+   For the redesigned web app add `--static-dir ~/.local/share/talia-app/web-redesign`. It says what is
+   missing before it changes anything. If it names `sudo loginctl enable-linger`, run that once (it lets
+   your services run while you are not signed in) and then this again. With `--host` or `--lan` it shows
+   the address for other devices and says what plain HTTP means.
+
+3. **Reload the page.** The browser stays signed in. For another one, this prints a link and a QR code
+   (with `--base-dir <folder>` if you gave one; the install shows the command):
+
+       ~/.local/share/talia-app/talia pair
+
+The other commands, each after `~/.local/share/talia-app/talia`:
+
+- `service status`: whether it runs, since when, which version, the address, and where the log is.
+  When it does not run, it says why.
+- `service restart`: also starts it when it is stopped, and takes a version that was installed since.
+  Turns that ran go on, as after Ctrl+C.
+- `service stop`: until the machine starts again, or `service restart`.
+- `service install` with other options changes them. It takes all of them from what you write: one that
+  you leave out goes back to its usual value, and it says what it changed. If talia does not start with
+  the new ones, those from before are put back. It writes the whole unit file anew: lines of your own
+  belong into `systemctl --user edit talia.service`, which install and uninstall leave alone.
+- `service uninstall` stops talia and removes the service; your data stays.
+
+**For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
+local network and tailnet may connect, sets the service up for it (and installs it if there is none), and
+leaves its other options as they are. `up --lan` and `up --no-lan` do it without the question. Like
+`install` it writes the unit file anew, and says before the restart which lines of yours go. If another
+version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
+restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
+also one that you started by hand, with `--json` for scripts.
+
+**Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
+first start.
+
+If talia ends five times within a quarter of an hour, systemd leaves it down until `service restart`.
+Everything that was started inside talia (terminals in the app, a tmux that an agent started) ends when
+the service stops or restarts.
+
+**Beside T3 Code:** when the processor is short, talia with its agents gets the share that all agents of
+T3 Code get together. Its memory has no limit. If its agents use all of the machine's, the kernel ends
+programs, and it can choose agents of T3 Code first. To set a limit, for example 16 GB, write
+`[Service]` and below it `MemoryMax=16G` into `systemctl --user edit talia.service`, and `service restart`.
+
+**A service does not see what your shell exports**, except `PATH`, `JAVA_HOME` and
+`T3CODE_FEATURE_FLAGS`, which talia asks your login shell for. If your agents need another variable,
+such as `CLAUDE_CONFIG_DIR` or `ANTHROPIC_API_KEY`, write it as `NAME=value` into `~/.talia/service.env`,
+run `chmod 600 ~/.talia/service.env`, and `service restart`. `service install` names those that your
+shell has and the file has not. An SSH key that only your laptop's agent holds is not there either:
+`git push` over SSH needs a key on this machine.
+
 ## Updating
 
 **What you install**, in a checkout of talia with everything committed; talia can go on running:
@@ -87,14 +152,16 @@ copies that to `~/.local/share/talia-apps/<commit>`, checks the copy, and points
 nothing. The redesigned web app is not built by either: to keep the one you have, run
 `cp -R ~/.local/share/talia-app/web-redesign target/package/` before installing.
 
-**What you restart:** talia, when it suits you. `tmux -L talia attach`, Ctrl+C, start it again
-as in step 4, and reload the page; turns that ran go on. Until then it runs the version it was
+**What you restart:** talia, when it suits you. As a service:
+`~/.local/share/talia-app/talia service restart`. In tmux: `tmux -L talia attach`, Ctrl+C, start it
+again as in step 4. Then reload the page; turns that ran go on. Until then it runs the version it was
 started from, web app included. `~/.local/share/talia-app/talia --version` says what is
 installed, and the log says at each start what runs. (A talia from before this that was started
 with `--static-dir` through `talia-app` does follow the link: `scripts/install` then asks you to
 stop it first.)
 
-**How to go back:** run the command that `scripts/install` printed, and restart. The version
+**How to go back:** run the command that `scripts/install` printed, and restart. (A version from before
+`talia service` cannot run as one: `scripts/install` then asks for `service uninstall` first.) The version
 before stays; older ones are removed unless something runs from them.
 
 If the newer version changed the database, the older one does not start: "This talia build does
@@ -109,7 +176,7 @@ copy, with talia stopped:
     cp newer/statev2.sqlite.before-<number> statev2.sqlite
 
 The higher number is from the last update. What was done since that update is not in the copy;
-it stays in `newer/`.
+it stays in `newer/`. Sessions you revoked since are good again in the copy: revoke them again.
 
 ## When something goes wrong
 
@@ -122,19 +189,27 @@ is enough to report a problem**; the times in the log are UTC.
 
 - The browser stays signed in for thirty days, over restarts too. To sign in another one,
   run `talia pair` while talia runs: it prints a new link and a QR code. For a phone or a
-  second computer start talia with `--lan`; `talia serve --lan` prints the QR code too.
+  second computer start talia (or install the service) with `--lan`; `talia serve --lan` prints the QR code too.
+  `talia auth session list` shows who is signed in, and `talia auth session revoke <id>`
+  signs one out.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
-- Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
-  makes it `https://<machine>.<tailnet>.ts.net:8443` for your devices; open the printed link
-  with that in place of `http://127.0.0.1:4773`. (Tried with a proxy that sends the same
-  headers, not with Tailscale: page, sign-in and socket work, and a page of another origin is
-  refused. 8443, because T3 Code may have the usual port.)
+- Only the machine itself can reach talia. `--tailscale-serve` publishes it for your devices as
+  `https://<machine>.<tailnet>.ts.net` and takes that down when it stops; add
+  `--tailscale-serve-port 8443` if T3 Code has the usual port. `talia serve` prints the link with
+  that address, and in the app Settings > Connections makes links with it. A route on that port
+  that leads to a program which is not listening just then is replaced, with a warning in the
+  log: give talia a port of its own if another app uses that one. (Tried with a scripted
+  `tailscale`, not with Tailscale itself.)
 - `--lan` listens on every address and closes every connection that is not from this
   machine, a local network or the tailnet; `--host <address>` listens on one address and
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
   who connects, not where they came from: behind a router, proxy or tunnel that hands the
   connection on, sign-in is what keeps others out.
+- **A Cloudflare tunnel of your own**, for anywhere: make one at Cloudflare that leads
+  `https://<host>` to `http://127.0.0.1:4773` and nothing else, put its run token in a file, and run
+  `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`
+  says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
 
 ## After an import
 
@@ -201,6 +276,10 @@ in what both work with:
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
   while it does not. `talia browser open <url>` in a thread's terminal opens the page in the
   thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
+  `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
+  `talia mcp url` prints the address an outside agent on this machine connects to.
+  `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the
+  data folder, and `--fix` does it while talia is stopped.
 
 ## What agents get
 
@@ -213,8 +292,8 @@ own `codex app-server` signs in and out. Antigravity signs in and out there too,
 code that Google's page shows, and so do agents from the ACP Registry, except in ways that need
 a terminal. OpenCode and Kiro sign in only in a terminal.
 
-They also get the environment of the shell that started talia, as with upstream's server.
-What is set there counts, above all these:
+They also get the environment of the shell that started talia, as with upstream's server (as a
+service: [what it sees](#as-a-service)). What is set there counts, above all these:
 
 - `CLAUDE_CONFIG_DIR`: the default Claude account uses the login and settings of that
   folder instead of `~/.claude`, unless the account has a folder in talia's settings.
@@ -227,9 +306,18 @@ them:
     env -i HOME="$HOME" PATH="$PATH" TERM="$TERM" LANG="$LANG" SHELL="$SHELL" \
       ~/.local/share/talia-app/talia serve ~/some/project
 
-Nothing else is installed: no service, nothing that starts by itself. To remove talia,
-delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
+Nothing starts by itself unless you ran `talia service install`. To remove talia, run
+`~/.local/share/talia-app/talia service uninstall` if you did, and delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
 installs of the development tools.)
+
+## Where talia does it differently
+
+- **Pull automatically** leaves a checkout alone where upstream would move it: while a run works
+  there, while a merge, a rebase or `git am` is not finished, when the last fetch failed, and when
+  a new commit would overwrite a file that git ignores there, such as a local `.env`. It
+  fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
+  it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
+  only to what you fetched yourself.
 
 ## What does not work yet
 
@@ -254,10 +342,20 @@ installs of the development tools.)
   Jira and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
+- **Going back to an earlier turn** in a thread with several repositories puts back only the
+  thread's own folder. The other repositories keep their changes, and the app names each that
+  the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
+  folder. While files go back there, a branch switch, pull or commit in one of the other
+  repositories waits; in T3 Code it does not.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version
 
+- **An agent elsewhere** (Claude or Codex in a terminal of its own, or on another machine) can
+  use talia's threads: `claude mcp add --transport http talia <address>/mcp`, then sign in from
+  `/mcp` in Claude. The browser asks what it may do; a browser signed in to talia approves with
+  one click. Settings → Sharing & access lists it and ends its access. It signs in again after
+  thirty days.
 - **Old sessions** of Claude, Codex and Pi from the last 30 days in a project's folder can be
   brought in as threads ("Find my projects").
 - **Agents from the ACP Registry** are searched for and installed under "Add provider".

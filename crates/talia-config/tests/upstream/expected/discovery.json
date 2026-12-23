@@ -1,0 +1,340 @@
+{
+ "direct": [
+  {
+   "name": "wildcard",
+   "endpoints": [
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://192.168.1.20:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://10.0.0.1:3773/"
+    },
+    {
+     "kind": "tailnet",
+     "httpBaseUrl": "http://100.101.102.103:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://100.72.1.1:3773/"
+    }
+   ]
+  },
+  {
+   "name": "ipv6 wildcard",
+   "endpoints": [
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://192.168.1.20:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://10.0.0.1:3773/"
+    },
+    {
+     "kind": "tailnet",
+     "httpBaseUrl": "http://100.101.102.103:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://100.72.1.1:3773/"
+    }
+   ]
+  },
+  {
+   "name": "bracketed wildcard",
+   "endpoints": [
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://192.168.1.20:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://10.0.0.1:3773/"
+    },
+    {
+     "kind": "tailnet",
+     "httpBaseUrl": "http://100.101.102.103:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://100.72.1.1:3773/"
+    }
+   ]
+  },
+  {
+   "name": "loopback",
+   "endpoints": []
+  },
+  {
+   "name": "localhost",
+   "endpoints": []
+  },
+  {
+   "name": "unset",
+   "endpoints": []
+  },
+  {
+   "name": "a lan address",
+   "endpoints": [
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://192.168.1.20:3773/"
+    }
+   ]
+  },
+  {
+   "name": "a tailnet address",
+   "endpoints": [
+    {
+     "kind": "tailnet",
+     "httpBaseUrl": "http://100.101.102.103:3773/"
+    }
+   ]
+  },
+  {
+   "name": "a tailnet ipv6",
+   "endpoints": [
+    {
+     "kind": "tailnet",
+     "httpBaseUrl": "http://[fd7a:115c:a1e0::5]:3773/"
+    }
+   ]
+  },
+  {
+   "name": "a public address",
+   "endpoints": []
+  },
+  {
+   "name": "another loopback",
+   "endpoints": []
+  },
+  {
+   "name": "a name",
+   "endpoints": []
+  },
+  {
+   "name": "a cloud machine",
+   "endpoints": [
+    {
+     "kind": "tailnet",
+     "httpBaseUrl": "http://100.101.102.103:3773/"
+    }
+   ]
+  },
+  {
+   "name": "an isolated bridge",
+   "endpoints": [
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://192.168.1.20:3773/"
+    },
+    {
+     "kind": "tailnet",
+     "httpBaseUrl": "http://100.101.102.103:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://100.72.1.1:3773/"
+    }
+   ]
+  },
+  {
+   "name": "macos",
+   "endpoints": [
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://192.168.1.20:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://10.0.0.1:3773/"
+    },
+    {
+     "kind": "tailnet",
+     "httpBaseUrl": "http://100.101.102.103:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://100.72.1.1:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://10.233.0.1:3773/"
+    }
+   ]
+  },
+  {
+   "name": "macos tunnels",
+   "endpoints": [
+    {
+     "kind": "tailnet",
+     "httpBaseUrl": "http://100.99.1.2:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://100.100.1.1:3773/"
+    },
+    {
+     "kind": "lan",
+     "httpBaseUrl": "http://10.1.2.3:3773/"
+    }
+   ]
+  },
+  {
+   "name": "no network",
+   "endpoints": []
+  }
+ ],
+ "remote": [
+  {
+   "name": "nothing",
+   "targets": []
+  },
+  {
+   "name": "sshd on the lan",
+   "targets": [
+    {
+     "kind": "mdns",
+     "host": "box.local",
+     "username": "ann"
+    }
+   ]
+  },
+  {
+   "name": "sshd on loopback only",
+   "targets": []
+  },
+  {
+   "name": "sshd in a tunnel only",
+   "targets": []
+  },
+  {
+   "name": "sshd on link local only",
+   "targets": []
+  },
+  {
+   "name": "sshd on the tailnet",
+   "targets": [
+    {
+     "kind": "tailscale",
+     "host": "box.tail1234.ts.net",
+     "username": "ann"
+    }
+   ]
+  },
+  {
+   "name": "sshd on the tailnet ipv6",
+   "targets": [
+    {
+     "kind": "tailscale",
+     "host": "box.tail1234.ts.net",
+     "username": "ann"
+    }
+   ]
+  },
+  {
+   "name": "sshd on both",
+   "targets": [
+    {
+     "kind": "tailscale",
+     "host": "box.tail1234.ts.net",
+     "username": "ann"
+    },
+    {
+     "kind": "mdns",
+     "host": "box.local",
+     "username": "ann"
+    }
+   ]
+  },
+  {
+   "name": "tailscale ssh",
+   "targets": [
+    {
+     "kind": "tailscale",
+     "host": "box.tail1234.ts.net",
+     "username": "ann"
+    }
+   ]
+  },
+  {
+   "name": "tailscale ssh while down",
+   "targets": []
+  },
+  {
+   "name": "tailscale without ssh",
+   "targets": []
+  },
+  {
+   "name": "ssh left set after down",
+   "targets": []
+  },
+  {
+   "name": "running",
+   "targets": [
+    {
+     "kind": "tailscale",
+     "host": "box.tail1234.ts.net",
+     "username": "ann"
+    }
+   ]
+  },
+  {
+   "name": "no name",
+   "targets": []
+  },
+  {
+   "name": "not json",
+   "targets": []
+  },
+  {
+   "name": "public tailscale ips are not taken",
+   "targets": []
+  },
+  {
+   "name": "no user name",
+   "targets": [
+    {
+     "kind": "mdns",
+     "host": "box.local"
+    }
+   ]
+  },
+  {
+   "name": "macos name",
+   "targets": [
+    {
+     "kind": "mdns",
+     "host": "Studio.local",
+     "username": "ann"
+    }
+   ]
+  },
+  {
+   "name": "macos without a name",
+   "targets": [
+    {
+     "kind": "mdns",
+     "host": "box.local",
+     "username": "ann"
+    }
+   ]
+  },
+  {
+   "name": "no hostname",
+   "targets": []
+  },
+  {
+   "name": "many addresses",
+   "targets": [
+    {
+     "kind": "mdns",
+     "host": "box.local",
+     "username": "ann"
+    }
+   ]
+  }
+ ]
+}
