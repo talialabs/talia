@@ -622,3 +622,37 @@ fn a_key_is_for_the_pane_with_the_caret_when_another_got_the_keyboard_without_a_
     second_choice(&mut runtime);
     assert_eq!(picked(&runtime, right), [""; 0]);
 }
+
+/// What waits for the caret to come back from a menu wakes nobody while the menu is open, nor once
+/// it is closed. After a while a menu gives its pane the keyboard together with the caret.
+#[test]
+fn nothing_wakes_for_a_caret_that_is_away() {
+    let wakes = |runtime: &mut Runtime<App>, when: &str| {
+        settle(runtime);
+        let next = runtime.next_wake();
+        let soon = std::time::Duration::from_millis(60);
+        assert!(next.is_none_or(|next| next > soon), "{when}: {next:?}");
+    };
+    for seconds in [1.0, 11.0] {
+        let mut runtime = scene("beside-question");
+        with_a_link(&mut runtime);
+        let (left, right) = both(&runtime);
+        press(&mut runtime, left, "message");
+        press_the_link(&mut runtime, Pressed::Link);
+        wakes(&mut runtime, "after a link");
+
+        press(&mut runtime, left, "message");
+        secondary(&mut runtime, LINK);
+        assert!(main_of(&runtime).link_menu().is_some());
+        wakes(&mut runtime, "with a menu");
+        runtime.frame(seconds);
+        wakes(&mut runtime, "with a menu, later");
+        assert_eq!(main_of(&runtime).keyboard_pane(), right);
+        key(&mut runtime, Key::Escape);
+        wakes(&mut runtime, "after the menu");
+        let late = seconds > 10.0;
+        assert_eq!(has_caret(&mut runtime, left), late, "{seconds}");
+        let keyboard = if late { left } else { right };
+        assert_eq!(main_of(&runtime).keyboard_pane(), keyboard, "{seconds}");
+    }
+}

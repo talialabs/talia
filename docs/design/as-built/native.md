@@ -1803,7 +1803,9 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   caret out of another (`pane_view::settle_caret`; Rune leaves it there when a link is pressed or
   the right button), and before a key the pane with the caret becomes the front one
   (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
-  a field the focus. A test of a right click moves the pointer there first.
+  a field the focus. A test of a right click moves the pointer there first. While a menu is open
+  nothing wakes for the caret: `comes_back` looks again when it returns. After ten seconds the
+  menu's end gives the caret's pane the keyboard instead.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the

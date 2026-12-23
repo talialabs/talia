@@ -683,7 +683,7 @@ fn claims(pane: El, id: app::PaneId) -> El {
     .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| app.pressed_in(id, tx))
     .on_focus_within_change(move |app: &mut App, within: bool, tx: &mut Tx| {
         // A menu gives the caret back to the pane that a press left: it goes from there.
-        if within && !pane_view::was_left(app, id) {
+        if within && !pane_view::comes_back(app, id, tx) {
             app.keyboard_in(id, tx);
         }
     })

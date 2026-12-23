@@ -152,6 +152,8 @@ pub(crate) fn with_caret(main: &Main, tx: &Tx) -> Option<PaneId> {
 pub(crate) struct Left {
     pane: PaneId,
     frame: u64,
+    /// On Rune's clock: later than this a menu that closes gives the keyboard back with the caret.
+    until: f64,
 }
 
 /// A press gave another pane the keyboard than the one with the caret. One in an open menu says
@@ -160,15 +162,19 @@ pub(crate) fn pressed_beside(app: &mut App, tx: &Tx) {
     let Some(pane) = app.caret_pane(tx) else {
         return;
     };
-    let frame = tx.frame_id();
-    app.caret_left = (Some(pane) != front(app)).then_some(Left { pane, frame });
+    let (frame, until) = (tx.frame_id(), tx.clock() + MENU);
+    app.caret_left = (Some(pane) != front(app)).then_some(Left { pane, frame, until });
 }
 
-/// A press left the caret in this pane, and it is not settled yet.
-pub(crate) fn was_left(app: &App, pane: PaneId) -> bool {
-    app.caret_left
-        .as_ref()
-        .is_some_and(|left| left.pane == pane)
+/// The caret comes to a pane. True when it is the one that a press left: a menu gave it back, and
+/// it is looked at again.
+pub(crate) fn comes_back(app: &App, pane: PaneId, tx: &mut Tx) -> bool {
+    let left = app.caret_left.as_ref();
+    let back = left.is_some_and(|left| left.pane == pane && tx.clock() < left.until);
+    if back {
+        tx.wake_after_key(SETTLE, SETTLES);
+    }
+    back
 }
 
 /// Takes the caret out of the pane that a press left. Rune leaves it there when a link is pressed
@@ -182,9 +188,13 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
     let now = app.caret_pane(tx);
     let pressed_now = left.frame == tx.frame_id();
     let stays = now == Some(left.pane) && now != front(app);
-    // It is nowhere while a menu is open, and nowhere at once when plain words were pressed.
-    if (stays && pressed_now) || (now.is_none() && !pressed_now) {
+    if stays && pressed_now {
         tx.wake_after_key(SETTLE, SETTLES);
+        return false;
+    }
+    // It is nowhere while a menu is open, and nowhere at once when plain words were pressed.
+    // Nothing wakes for that: [`comes_back`] does when the menu is closed.
+    if now.is_none() && !pressed_now && tx.clock() < left.until {
         return false;
     }
     app.caret_left = None;
@@ -194,7 +204,9 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
     stays
 }
 
-/// Until Rune has done the press, or the menu is closed.
+/// For how many seconds a menu that was opened by a press may be open.
+const MENU: f64 = 10.0;
+/// Until Rune has done the press, or has given the caret back.
 const SETTLE: WakeKey = WakeKey::new(187);
 const SETTLES: std::time::Duration = std::time::Duration::from_millis(50);
 
