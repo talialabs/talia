@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use rune::{Env, Runtime};
+use talia_native::app::settings::Page;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
@@ -153,11 +154,19 @@ fn a_message_to_a_long_idle_thread_goes_once_behind_one_compaction() {
 
     // With "Never" nothing is offered.
     until(&mut runtime, "the offer a third time", offered);
-    runtime.update(|app, _| {
-        app.main_mut()
-            .expect("paired")
-            .set_idle_compaction(Mode::Off);
+    let settings = |runtime: &mut Runtime<App>, change: fn(&mut Main)| {
+        runtime.update(move |app, _| change(app.main_mut().expect("paired")));
+    };
+    settings(&mut runtime, |main| main.open_settings(Page::Providers));
+    until(&mut runtime, "what the session may do", |runtime| {
+        runtime.state.main().is_some_and(Main::may_write_settings)
     });
+    settings(&mut runtime, |main| main.set_idle_compaction(Mode::Off));
+    until(&mut runtime, "the setting", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.idle_compaction() == Mode::Off)
+    });
+    settings(&mut runtime, Main::close_settings);
     until(&mut runtime, "no offer", |runtime| !offered(runtime));
     drop(runtime);
     tokio.block_on(server.kill());
