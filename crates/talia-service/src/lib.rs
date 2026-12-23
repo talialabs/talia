@@ -32,6 +32,10 @@ pub use crate::up::Up;
 /// link, and the service runs through it: a restart takes what it points to.
 const APP: &str = ".local/share/talia-app";
 
+/// What a talia is called with for the last migration that it brings: `update`
+/// asks the new version before anything stops.
+pub const LAST_MIGRATION: [&str; 2] = ["service", "last-migration"];
+
 /// How often a server that starts is looked at, and for how long. One that
 /// changes a large database goes on after that.
 const LOOK: Duration = Duration::from_millis(500);
@@ -216,6 +220,16 @@ fn shown(home: &Path, path: &Path) -> String {
 /// Whether `host` stands for every address of the machine.
 fn is_everywhere(host: &str) -> bool {
     host.is_empty() || [EVERYWHERE, "::"].contains(&host)
+}
+
+fn age(millis: i64) -> String {
+    let hours = millis / 3_600_000;
+    let (count, what) = match hours {
+        ..1 => return "less than an hour old".to_owned(),
+        1..48 => (hours, "hour"),
+        _ => (hours / 24, "day"),
+    };
+    format!("{count} {what}{} old", if count == 1 { "" } else { "s" })
 }
 
 fn one_line(version: &str) -> String {
@@ -903,10 +917,34 @@ impl Service<'_> {
                  is off: sudo loginctl enable-linger \"$(id -un)\"\n",
             );
         }
+        said.push_str(&self.kept(&options));
         if ours.is_some() {
             said.push_str(&format!("Sign in a browser: {}\n", self.pair(&options)));
         }
         Ok(said)
+    }
+
+    /// The databases that are kept beside the one in use.
+    fn kept(&self, options: &Install) -> String {
+        let now = self.around.clock.now_millis();
+        let line = |one: &talia_store::Kept| {
+            let made = one.made.duration_since(std::time::UNIX_EPOCH);
+            let made = made.map_or(now, |made| i64::try_from(made.as_millis()).unwrap_or(now));
+            let what = match one.before {
+                Some(_) => "database from before an update",
+                None => "database of an update that failed, which talia does not use",
+            };
+            format!(
+                "Kept: the {what}, {}, {}: {}\n",
+                talia_store::format_bytes(one.bytes),
+                age(now.saturating_sub(made)),
+                shown(&self.around.home, &one.path)
+            )
+        };
+        match talia_store::kept(&server::state(&options.base_dir)) {
+            Ok(kept) => kept.iter().map(line).collect(),
+            Err(error) => format!("{error}\n"),
+        }
     }
 
     /// The first lines of the status of a service that is not ready.

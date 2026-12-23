@@ -21,9 +21,17 @@ user. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: 
 - `update.rs`: `talia service update <package>`. It runs `scripts/install`, which is compiled into the
   program (it needs python3), restarts, and waits up to half an hour for the record. When the new version
   fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
-  one starts. When that fails too, the new one stays the installed one: it may have changed the database,
-  and then only it can go on. The database is never put back by itself. Going back is the same command
-  with the older version's folder. Refused inside talia, whose end would leave nobody to go back.
+  one starts. When that fails too, the new one stays the installed one. Going back is the same command
+  with the older version's folder.
+- **The database around an update.** Before anything stops, the new version is asked for its last migration
+  (`talia service last-migration`; not in the usage, older ones are not asked): one older than the data is
+  refused, and so is one that has to migrate with no room for the copy. The copy is the one that every
+  server makes before it migrates (`talia-store`, `backup.rs`). When the new version fails, only a copy that
+  was not there before this command is put back, and of several the first. The migrated database is moved
+  aside, not deleted: a server can have been reachable for a moment before it failed. If the copy cannot
+  be put back (another program has the database open), nothing of it is touched and talia stays stopped,
+  because the old version would refuse it. Only the database is put back, as upstream's launcher does; not
+  `settings.json` or other files that the new version changed. Refused inside talia, whose end would leave nobody to go back.
 - In `talia-server`: `options.rs` reads the options of `install` with the server's own parser and
   without the shell's variables; `service.rs` says what the process is; `--service` is how the unit
   starts the server.
@@ -80,9 +88,7 @@ unit is there, because it would be down after its next restart.
 In the order in which a person would miss it:
 
 1. An update from the web app (`serviceLauncher.ts`, `serverInstallation`), and one that fetches the new
-   version: talia has no releases yet, so `service update` wants the folder of a package. It does not ask
-   the new version beforehand whether it can read the database (`servicePreflight.ts`): it finds out by
-   starting it, which costs some seconds.
+   version: talia has no releases yet, so `service update` wants the folder of a package.
 2. macOS (launchd). There, `talia service` says that it needs systemd. Not begun, because nothing of it
    could be tried: launchd has no word for "do not start again" (exit 78) and starts a failing server for
    ever, a restart from inside the service is two steps of which the first ends the asker, and on macOS

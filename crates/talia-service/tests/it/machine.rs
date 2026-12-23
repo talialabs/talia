@@ -28,6 +28,12 @@ case "$2 $3" in
       echo "SubState=auto-restart" > "$here/state"; exit 0
     fi
     if [ -e "$here/bad-version" ] && grep -q -f "$here/bad-version" "$(cat "$here/app")/VERSION"; then
+      # As a version that copies the database, migrates it and fails.
+      if [ -d "$here/migrated" ]; then
+        state=$(dirname "$(cat "$here/record-at")")
+        cp "$state/statev2.sqlite" "$state/statev2.sqlite.before-$(cat "$here/migrated/number")"
+        cp "$here/migrated/statev2.sqlite" "$state/statev2.sqlite"
+      fi
       echo "SubState=auto-restart" > "$here/state"; exit 0
     fi
     if [ -s "$here/record" ]; then

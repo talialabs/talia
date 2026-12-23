@@ -232,6 +232,42 @@ try:
     check("update installs a package and runs it", said.returncode == 0 and "Version:  talia 4444444" in said.stdout
           and "Before:   talia 2222222" in said.stdout and answers(), said)
 
+    # A version that migrates the database, as a server does it, and then fails.
+    def last():
+        return sqlite3.connect(f"file:{data}/userdata/statev2.sqlite?mode=ro", uri=True).execute(
+            "SELECT MAX(migration_id) FROM effect_sql_migrations").fetchone()[0]
+    has = last()
+    check("the program names its last migration", talia("service", "last-migration").stdout == f"{has}\n")
+    with open(f"{top}/migrates", "w") as file:
+        file.write(f"""#!/usr/bin/env python3
+import os, sqlite3, sys
+if sys.argv[1] == "--version":
+    print(open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "VERSION")).read(), end="")
+elif sys.argv[1] == "--help":
+    print("talia service")
+elif sys.argv[1] == "service":
+    print({has + 1})
+else:
+    database = "{data}/userdata/statev2.sqlite"
+    live, copy = sqlite3.connect(database), sqlite3.connect(database + ".before-{has + 1}")
+    if live.execute("SELECT MAX(migration_id) FROM effect_sql_migrations").fetchone()[0] == {has}:
+        live.backup(copy)
+        live.execute("INSERT INTO effect_sql_migrations (migration_id, name) VALUES ({has + 1}, 'OfTheTrial')")
+        live.commit()
+    print("migrated, and broken", file=sys.stderr)
+    os._exit(1)
+""")
+    os.chmod(f"{top}/migrates", 0o755)
+    turn("t4")
+    said = talia("service", "update", make("5555555", f"{top}/migrates"))
+    print(said.stderr, flush=True)
+    check("the database from before is back with the version from before", said.returncode == 1 and "the one from before is back" in said.stderr
+          and "talia 4444444, web app of the trial runs again" in said.stderr and answers() and last() == has, said)
+    until("the turn goes on and ends with the database from before", lambda: went_on("t4"))
+    said = talia("service", "status").stdout
+    print(said, flush=True)
+    check("status names the database that is kept", "Kept: the database of an update that failed" in said, said)
+
     turn("t2")
     before = show("MainPID")
     os.kill(int(before), signal.SIGKILL)

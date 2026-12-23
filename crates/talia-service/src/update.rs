@@ -13,11 +13,13 @@ use std::time::Duration;
 
 use crate::server;
 use crate::systemd::run;
-use crate::{APP, Install, Refused, Service, Started, indented, one_line, shown};
+use crate::{APP, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line, shown};
 
 const INSTALLER: &str = include_str!("../../../scripts/install");
 /// A package is a few hundred megabytes, copied and then read twice.
 const COPYING: Duration = Duration::from_secs(15 * 60);
+/// For a program that only prints something.
+const PRINTING: Duration = Duration::from_secs(30);
 /// How often a new version is looked at, twice a second: half an hour, which is
 /// what upstream gives one that changes a large database.
 const PATIENCE: u32 = 60 * 60;
@@ -95,6 +97,71 @@ impl Service<'_> {
         )))
     }
 
+    /// Refuses, before anything stops, a package that cannot go on with this
+    /// database, and one that has to migrate it with no room for the copy.
+    async fn check_database(&self, options: &Install, package: &Path) -> Result<(), Refused> {
+        let program = package.join("talia");
+        let Some(program) = program.to_str() else {
+            return Ok(());
+        };
+        // One from before that would take these words for something else.
+        let help = run(self.around, program, &["--help"], PRINTING).await?;
+        if !help.is_some_and(|help| help.ok && help.said.contains("talia service")) {
+            return Ok(());
+        }
+        let ran = run(self.around, program, &LAST_MIGRATION, PRINTING).await?;
+        let brings = ran.filter(|ran| ran.ok);
+        let Some(brings) = brings.and_then(|ran| ran.said.trim().parse::<u32>().ok()) else {
+            return Ok(());
+        };
+        let state = server::state(&options.base_dir);
+        let unseen = |error: talia_store::Error| {
+            Refused(format!(
+                "Could not look into the database: {error}. Nothing was changed."
+            ))
+        };
+        let Some(has) = talia_store::last_migration(&state).map_err(unseen)? else {
+            return Ok(());
+        };
+        if brings < has {
+            return Err(Refused(format!(
+                "{} is older than your data and cannot read it: the database is at migration \
+                 {has}, and that version knows {brings}. \"How to go back\" in docs/running.md says \
+                 how to get an older database. Nothing was changed.",
+                self.version_in(package)
+            )));
+        }
+        if brings > has {
+            talia_store::check_room_for_copy(&state).map_err(|error| Refused(error.to_string()))?;
+        }
+        Ok(())
+    }
+
+    /// After a new version that failed, with the service stopped: the database
+    /// from before it, if it has migrated that. `kept` is what there was before
+    /// it started. Gives what to tell.
+    fn database_back(
+        &self,
+        options: &Install,
+        kept: &[talia_store::Kept],
+    ) -> Result<Option<String>, talia_store::Error> {
+        let state = server::state(&options.base_dir);
+        let made: Vec<_> = talia_store::kept(&state)?
+            .into_iter()
+            .filter(|one| one.before.is_some() && !kept.contains(one))
+            .collect();
+        if made.is_empty() {
+            return Ok(None);
+        }
+        let aside = talia_store::put_back(&state, &made)?;
+        Ok(Some(format!(
+            "The new version had changed the database, so the one from before is back. The changed \
+             one is kept in {}, in case something was written there; delete it when you miss \
+             nothing.\n",
+            shown(&self.around.home, &aside)
+        )))
+    }
+
     pub(crate) async fn update(&self, package: &Path) -> Result<String, Refused> {
         // The restart would end this, and nobody would go back.
         if self.around.inside {
@@ -124,6 +191,10 @@ impl Service<'_> {
         self.check_web_app(&options, &package)?;
         let state = self.manager.state().await?;
         self.check_free(&options, &state, state.is_up().then_some(&options))?;
+
+        self.check_database(&options, &package).await?;
+        let kept = talia_store::kept(&server::state(&options.base_dir))
+            .map_err(|error| Refused(error.to_string()))?;
 
         // What runs may be older than what is installed.
         let runs = state.pid.and_then(server::program_of);
@@ -179,11 +250,24 @@ impl Service<'_> {
         (self.around.progress)(&format!(
             "The new version does not start. Going back to {old} ..."
         ));
-        told = self.take(&before).await.map_err(|error| {
+        // First the database: until the version is changed too, the new one can
+        // go on with either.
+        let database = self.database_back(&options, &kept).map_err(|error| {
             Refused(format!(
-                "{failed}\nIt was stopped. Going back to {old} failed: {error}"
+                "{failed}\nIt has changed the database, and the one from before could not be put \
+                 back: {error}. {old} cannot read the changed one, so talia is stopped, and \
+                 {version} is the installed one. Nothing is lost. When the reason is repaired: \
+                 `{}`. Or go back by hand, see \"How to go back\" in docs/running.md.",
+                self.command("service restart")
             ))
         })?;
+        let database = database.unwrap_or_default();
+        told = self.take(&before).await.map_err(|error| {
+            Refused(format!(
+                "{failed}\n{database}It was stopped. Going back to {old} failed: {error}"
+            ))
+        })?;
+        told.insert_str(0, &database);
         let state = self.manager.state().await?;
         let again = match self.start_within(&options, &state, crate::PATIENCE).await? {
             Started::Ready(_) => {
@@ -205,18 +289,15 @@ impl Service<'_> {
             }
             Started::Failed(again) => again,
         };
-        // Then it is not the version, or the new one has changed the database
-        // and only it can go on.
+        // Then it is probably not the version.
         self.manager.stop().await?;
         let stays = match self.take(&now).await {
             Ok(_) => format!("{version} is the installed one"),
             Err(error) => format!("{old} is the installed one ({error})"),
         };
         Err(Refused(format!(
-            "{failed}\n{old}, which ran before, does not start any more either:{}\ntalia is \
-             stopped, and {stays}. When the reason is repaired: `{}`. If the second one names a \
-             database migration, \"How to go back\" in docs/running.md says how to get the \
-             database from before.",
+            "{failed}\n{old}, which ran before, does not start any more either:{}\n{database}talia \
+             is stopped, and {stays}. When the reason is repaired: `{}`.",
             indented(&again),
             self.command("service restart")
         )))

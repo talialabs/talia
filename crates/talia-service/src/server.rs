@@ -81,6 +81,10 @@ fn state_dir(base_dir: &Path) -> PathBuf {
     base_dir.join("userdata")
 }
 
+pub fn state(base_dir: &Path) -> StateDir {
+    StateDir::new(state_dir(base_dir))
+}
+
 pub fn log_file(base_dir: &Path) -> PathBuf {
     state_dir(base_dir).join("logs/talia.log")
 }
@@ -96,7 +100,7 @@ pub fn record(base_dir: &Path) -> Option<Running> {
 
 /// Whether some server has the folder.
 pub fn has_owner(base_dir: &Path) -> Result<bool, Refused> {
-    is_owner_lock_held(&StateDir::new(state_dir(base_dir))).map_err(|error| {
+    is_owner_lock_held(&state(base_dir)).map_err(|error| {
         Refused(format!(
             "Could not see whether {} is in use: {error}",
             base_dir.display()

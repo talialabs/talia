@@ -150,7 +150,12 @@ new version is installed:
 
 It installs the package as `scripts/install` below does, restarts talia with it, and waits until it is
 ready, with a large database up to half an hour. If the new version does not start, it says why, installs
-the one from before again and starts that. Afterwards it prints the command to go back, which is the same
+the one from before again and starts that. If the new version had changed the database by then, the database
+from before is put back too, and the changed one is kept beside it as `statev2.sqlite.failed-update`: talia
+does not use it, and you delete it when you miss nothing. That happens only within this command, never
+later. A package that is older than your data, or a disk without room for the copy of the database, is
+refused before anything stops. `service status` shows the copies that are kept, their size and age.
+Afterwards it prints the command to go back, which is the same
 one with the folder of the version before. Run it in a terminal of your own, not inside talia: the restart
 would end it. talia cannot fetch new versions by itself yet. The first version that has `service update` is
 installed the way that follows.
