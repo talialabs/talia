@@ -417,6 +417,13 @@ pub trait Flavor: Send + Sync {
     fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
         None
     }
+    /// Why the agent must not work under this policy, in words for the user.
+    /// Asked before its process starts, when nothing is known of it but how it
+    /// is started (`initialized` is null), once it has greeted, and before
+    /// every turn.
+    fn policy_refusal(&self, _policy: &RuntimePolicy, _initialized: &Value) -> Option<String> {
+        None
+    }
     /// The agent changed what its session offers: a config option, its mode or
     /// its commands. `update` is the `update` of its notification.
     fn reconfigured(&self, _runtime: &Runtime, _update: &Value) {}
