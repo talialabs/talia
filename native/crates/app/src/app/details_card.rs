@@ -120,13 +120,11 @@ impl Main {
     }
 
     /// Side by side, the card's button lies over the end of this pane's row of tabs: that of the
-    /// upper pane of the last column.
+    /// upper pane of the last column of the window, whichever server has it.
     pub(crate) fn under_card_button(&self) -> bool {
         let columns = self.pane_columns();
         let corner = columns.last().and_then(|column| column.panes.first());
-        columns.len() > 1
-            && corner.is_some_and(|(pane, _)| *pane == self.pane())
-            && self.card_pane().is_some()
+        self.card_corner.get() && corner.is_some_and(|(pane, _)| *pane == self.pane())
     }
 
     /// The card is open over the window, for the thread that is worked for.
