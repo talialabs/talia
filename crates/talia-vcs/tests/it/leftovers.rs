@@ -592,7 +592,10 @@ async fn a_note_alone_deletes_nothing() -> Result<()> {
 async fn an_empty_record_stops_no_later_cleanup() -> Result<()> {
     let server = server().await?;
     killed(&server)?;
-    sh(&server, "moved; touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) $aside")?;
+    sh(
+        &server,
+        "moved; touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) $aside",
+    )?;
     std::fs::write(file(&server), "")?;
     assert_eq!(finish(&server, false).await?, []);
     // Nothing is deleted for it, and the user is told of the files.

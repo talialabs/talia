@@ -131,8 +131,7 @@ impl Machine for ThisMachine {
             .or_else(|_| std::fs::read_to_string("/etc/hostname"));
         #[cfg(target_os = "macos")]
         let name = name.or_else(|_| talia_mac::host_name());
-        name.map(|name| name.trim().to_owned())
-            .unwrap_or_default()
+        name.map(|name| name.trim().to_owned()).unwrap_or_default()
     }
 
     fn username(&self) -> Option<String> {
