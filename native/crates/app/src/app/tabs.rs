@@ -874,19 +874,26 @@ impl Main {
             .filter(|one| one.id != tab)
             .map(|one| one.id.clone())
             .collect();
-        let (held, others): (Vec<_>, Vec<_>) =
-            { others.into_iter() }.partition(|one| self.held_in(one).is_some());
+        self.rearrange(|layout, ids| layout.focus_tab(tab, ids));
+        self.close_tabs(&others);
+    }
+
+    /// Closes several tabs of one pane, each as [`Main::close_tab`] does. Terminals stay until
+    /// the one question about all of them is answered.
+    pub(super) fn close_tabs(&mut self, tabs: &[String]) {
+        let (held, others): (Vec<String>, Vec<String>) =
+            { tabs.iter().cloned() }.partition(|one| self.held_in(one).is_some());
         for one in &others {
             self.remember_tab(one);
         }
-        // Each of these may ask, and stays until that is answered.
+        let mut asked = Vec::new();
+        self.terminal.closing.clear();
         for one in &held {
             self.close_tab(one);
+            asked.append(&mut self.terminal.closing);
         }
-        self.rearrange(|layout, ids| {
-            layout.close_all(&others, ids);
-            layout.focus_tab(tab, ids);
-        });
+        self.rearrange(|layout, ids| layout.close_all(&others, ids));
+        self.terminal.closing = asked;
     }
 
     /// What a tab shows instead of a conversation.

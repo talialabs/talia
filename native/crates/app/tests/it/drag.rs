@@ -3,16 +3,16 @@
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use serde_json::Value;
-use talia_native::app::App;
+use talia_native::app::{App, Main};
 use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::shell::Section;
 use talia_native_client::tabs::{Content, Frame, PaneFrame, Tab, Target};
-use talia_native_client::{Action, Store};
+use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
-use crate::threads::choose;
+use crate::threads::{asked, choose};
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -927,4 +927,91 @@ fn what_was_arranged_is_there_after_a_restart() {
     assert_eq!(shares(&runtime), before);
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn chosen_tabs_with_a_shell_are_closed_only_after_one_question() {
+    let command_w = |runtime: &mut Runtime<App>| key(runtime, Key::Command('w'), command());
+    let cross = |runtime: &mut Runtime<App>| {
+        let id = tab(runtime, "t1").1;
+        let elements = runtime.elements();
+        let mut paths = elements.iter().map(|one| one.path.to_string());
+        let found = paths.find(|path| path.contains(&id) && path.ends_with("/close"));
+        runtime.click(&found.expect("a cross"));
+        settle(runtime);
+    };
+    let ways: [&dyn Fn(&mut Runtime<App>); 2] = [&command_w, &cross];
+    for close in ways {
+        let mut runtime = scene("tools");
+        let main = |runtime: &mut Runtime<App>, act: &dyn Fn(&mut Main)| {
+            runtime.update(|app, _| act(app.main_mut().expect("the main screen")));
+            settle(runtime);
+        };
+        main(&mut runtime, &|main| {
+            main.open_surface(Surface::File("notes.txt".to_owned()));
+        });
+        let (number, _) = asked(&runtime, "projects.readFile").expect("a read");
+        main(&mut runtime, &|main| {
+            let answer = Ok(serde_json::json!({
+                "relativePath": "notes.txt", "contents": "one\n", "byteLength": 4, "truncated": false,
+            }));
+            main.heard(Event::Answered { number, answer });
+        });
+        main(&mut runtime, &|main| {
+            let edit = main.file_editor_mut("notes.txt").expect("the editor");
+            edit.text = "mine\n".to_owned();
+        });
+        main(&mut runtime, &Main::new_terminal);
+        main(&mut runtime, &Main::new_terminal);
+        // All in the pane of the thread.
+        let mut others: Vec<String> = { order(&runtime).split([' ', '|', '/', '*', '!']) }
+            .filter(|one| one.contains(':'))
+            .map(str::to_owned)
+            .collect();
+        others.sort();
+        assert_eq!(others.len(), 3, "{others:?}");
+        for other in &others {
+            if tab(&runtime, other).0.id != tab(&runtime, "t1").0.id {
+                let (from, to) = (on_tab(&runtime, other), on_tab(&runtime, "t1"));
+                drag(&mut runtime, from, to);
+            }
+        }
+        assert_eq!(main_of(&runtime).panes().len(), 1, "{}", order(&runtime));
+        let at = on_tab(&runtime, "t1");
+        click(&mut runtime, at, Mods::default());
+        for other in &others {
+            let at = on_tab(&runtime, other);
+            click(&mut runtime, at, command());
+        }
+        assert_eq!(picked(&runtime).len(), 4);
+
+        close(&mut runtime);
+        // The thread and the file are closed, the shells wait for the answer.
+        let left = order(&runtime);
+        assert!(!left.contains("t1") && !left.contains("file:"), "{left}");
+        assert_eq!(left.matches("terminal:").count(), 2, "{left}");
+        let asks = |runtime: &Runtime<App>| {
+            let elements = runtime.elements();
+            let mut names = elements.iter().filter_map(|one| one.accessible_name.clone());
+            names.any(|name| name == "Close 2 terminals?")
+        };
+        assert!(asks(&runtime));
+        // What was typed is not lost with its tab: it is written, or waits to be.
+        assert!(main_of(&runtime).is_file_unsaved("t1", "notes.txt"));
+        runtime.click("close-cancel");
+        settle(&mut runtime);
+        assert_eq!(order(&runtime).matches("terminal:").count(), 2);
+
+        let at = on_tab(&runtime, &others[1]);
+        click(&mut runtime, at, Mods::default());
+        let at = on_tab(&runtime, &others[2]);
+        click(&mut runtime, at, command());
+        main(&mut runtime, &|main| {
+            assert!(main.close_picked());
+        });
+        assert!(asks(&runtime));
+        runtime.click("close-confirm");
+        settle(&mut runtime);
+        assert!(!order(&runtime).contains("terminal:"));
+    }
 }

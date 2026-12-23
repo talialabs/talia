@@ -237,10 +237,7 @@ impl Main {
         if picked.is_empty() {
             return false;
         }
-        for tab in &picked {
-            self.remember_tab(tab);
-        }
-        self.rearrange(|layout, ids| layout.close_all(&picked, ids));
+        self.close_tabs(&picked);
         true
     }
 
