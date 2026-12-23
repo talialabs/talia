@@ -182,14 +182,93 @@ async fn compare(steps: &[Value], single: bool) -> anyhow::Result<()> {
         let (answer, expected) = (timeless(answer), timeless(step["answer"].clone()));
         let mut differences = Vec::new();
         differ("", &answer, &expected, &mut differences);
-        // The recorded upstream is older than the pages talia answers: a field
-        // that only one of them has is another test's.
-        differences.retain(|difference| !difference.contains("\"(absent)\""));
+        // The recorded upstream is older than the pages talia answers, which know
+        // the times of a check and other fields of a report, and no `cause`.
+        let newer = |at: &str| {
+            let field = at.rsplit('/').next().unwrap_or_default();
+            match method {
+                "detail" | "checks" => ["startedAt", "completedAt"].contains(&field),
+                "artifacts" => at.starts_with("/ok/items/"),
+                _ => at == "/error/cause",
+            }
+        };
+        differences.retain(|difference| {
+            let at = difference.split(": ").next().unwrap_or_default();
+            !(difference.contains("\"(absent)\"") && newer(at))
+        });
         if !differences.is_empty() {
             wrong.push(format!("{name}: {differences:#?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A page of the list that finds nothing, and who asked for it.
+async fn searched(fake: &Fake, listing: &Listing) -> Vec<String> {
+    fake.server.take_seen();
+    let listed = listing.list(&json!({ "state": "open" })).await;
+    assert!(listed.is_ok(), "{listed:?}");
+    let seen = fake.server.take_seen();
+    let searches = seen.iter().filter(|seen| seen.path == "/graphql");
+    asked(searches.map(|seen| {
+        let q = seen.body["variables"]["q"].as_str().unwrap_or_default();
+        let of = q.split(' ').find(|word| word.starts_with("repo:"));
+        (seen.login(), of.unwrap_or(seen.operation()))
+    }))
+}
+
+fn nothing_found(seen: &Seen) -> Option<Answer> {
+    Some(Answer::ok(&match seen.path.as_str() {
+        "/user" => json!({ "id": 1, "login": seen.login() }),
+        _ => json!({ "data": {
+            "search": { "nodes": [], "pageInfo": { "hasNextPage": false, "endCursor": null } },
+            "repository": { "pullRequests": {
+                "nodes": [], "pageInfo": { "hasNextPage": false, "endCursor": null },
+            } },
+        } }),
+    }))
+}
+
+/// The same two logins, each now for the other repository.
+#[tokio::test]
+async fn a_list_is_read_again_when_two_logins_change_places() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let chosen = Chosen::default();
+    let listing = started(&fake, &chosen)?;
+    fake.server.handle(nothing_found);
+    let either = [("worker", "hubot"), ("hubot", "worker")];
+    for (app, tool) in either {
+        chosen.choose(json!({ "acme/app": app, "acme/tool": tool }));
+        let asked = searched(&fake, &listing).await;
+        for one in [
+            format!("{app} repo:Acme/App"),
+            format!("{tool} repo:Acme/Tool"),
+        ] {
+            assert!(asked.contains(&one), "{one} is not in {asked:?}");
+        }
+        assert!(searched(&fake, &listing).await.is_empty());
+    }
+    Ok(())
+}
+
+/// The accounts change in Settings while GitHub takes its time over a list.
+#[tokio::test]
+async fn a_list_begun_before_the_accounts_changed_is_not_held() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let chosen = Chosen::default();
+    chosen.choose(json!({ "acme/app": "worker", "acme/tool": "worker" }));
+    let listing = started(&fake, &chosen)?;
+    fake.server.handle(nothing_found);
+    let mut search = fake.server.hold(|seen| seen.path == "/graphql");
+    let begun = Arc::clone(&listing);
+    let begun = tokio::spawn(async move { begun.list(&json!({ "state": "open" })).await });
+    (&mut search.arrived).await?;
+    listing.invalidate();
+    search.release();
+    assert!(begun.await?.is_ok());
+    assert!(!searched(&fake, &listing).await.is_empty());
+    assert!(searched(&fake, &listing).await.is_empty());
     Ok(())
 }
 

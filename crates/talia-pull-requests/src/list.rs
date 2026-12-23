@@ -1,7 +1,7 @@
 //! `pullRequests.list` over the GitHub repositories of the projects
 //! (`PullRequestService.list`, `GitHubPullRequestApi` for the two listings).
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -890,16 +890,15 @@ impl Listing {
         self.github.credential_scope(host, name).await
     }
 
-    /// The logins that the repositories of a listing are read with.
+    /// Which login each repository of a listing is read with.
     async fn list_logins(&self, input: &Value) -> String {
         let supported = self.repositories(input).await.map(|(found, _)| found);
-        let mut logins = BTreeSet::new();
+        let mut logins = Vec::new();
         for repository in supported.unwrap_or_default() {
-            logins.insert(self.read_as(&repository).await);
-            let host = self.github.credential(&repository.host, None).await;
-            logins.extend(host.map(|credential| credential.fingerprint));
+            let login = self.read_as(&repository).await;
+            logins.push(format!("{}={login}", repository.key()));
         }
-        logins.into_iter().collect::<Vec<_>>().join(" ")
+        logins.join(" ")
     }
 
     /// An answer given less than `ttl` ago, or `merged_ttl` for a merged pull
@@ -1057,12 +1056,19 @@ impl Listing {
 
     /// Upstream's `pullRequests.list`, or its error.
     pub async fn list(&self, input: &Value) -> Result<Value, Value> {
+        let mark = lock(&self.marks).of_all();
         let key = format!("list {} {input}", self.list_logins(input).await);
         if let Some(held) = self.held(&key, LIST_TTL_MS, LIST_TTL_MS) {
             return Ok(held);
         }
         let answer = self.list_uncached(input).await?;
-        self.hold(key, answer.clone());
+        let mut cache = lock(&self.cache);
+        // Not when everything was forgotten meanwhile, as with a change of the
+        // accounts. Whoever forgets marks first and clears this cache then.
+        if lock(&self.marks).of_all() == mark {
+            self.put(&mut cache, key, None, answer.clone());
+        }
+        drop(cache);
         Ok(answer)
     }
 

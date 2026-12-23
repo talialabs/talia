@@ -14,13 +14,18 @@ const projects = [project("app", "Acme/App"), project("tool", "Acme/Tool")];
 
 const expected = (name) => JSON.parse(NodeFS.readFileSync(new URL(`./expected/${name}.json`, import.meta.url), "utf8"));
 /** A request without the words of its query, which differ between the trees recorded from. */
-const alike = ({ path, body, accept }) => JSON.stringify([path, named(body) ?? body, body?.variables, accept]);
+const alike = ({ path, body }, accept) => JSON.stringify([path, named(body) ?? body, body?.variables, accept]);
 /** One recorded case: its input, and GitHub's answers to it. */
 const taken = (recorder, name, method) => {
   const found = expected(recorder).find((each) => each.name === name);
   if (found === undefined) throw new Error(`no case ${recorder}: ${name}`);
-  const answers = new Map(found.exchanges.map(({ request, reply }) => [alike(request), reply]));
-  return { method, input: found.input, answer: (request) => answers.get(alike(request)) };
+  const answers = new Map(found.exchanges.map(({ request, reply }) => [alike(request, request.accept), reply]));
+  return {
+    method,
+    input: found.input,
+    // Not every recorder wrote down which form of an answer was wanted.
+    answer: (request) => answers.get(alike(request, request.accept)) ?? answers.get(alike(request)),
+  };
 };
 
 const row = (repository, number) => ({
