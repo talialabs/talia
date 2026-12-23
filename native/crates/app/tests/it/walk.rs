@@ -252,7 +252,7 @@ fn one_too_many(counted: &mut BTreeMap<&'static str, usize>, control: &ElementIn
 }
 
 /// What the screen's controls do: the dead ones, and the ones shown as not to be pressed.
-fn walk(
+pub(crate) fn walk(
     screen: &'static str,
     taken: &Mutex<BTreeSet<String>>,
     dead: &mut BTreeSet<String>,
