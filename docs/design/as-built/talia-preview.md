@@ -194,3 +194,20 @@ Less than upstream:
 - One lock serves all profiles, where upstream waits per profile: while one is cleared (a slow
   close, a large directory), a tab of another profile waits to open.
 - No smaller pictures during motion, no close code 4503, no badge for service workers.
+
+## Talia only: the picture of a shown page
+
+`GET /api/talia/page-picture?thread=&page=&width=&scale=&appearance=` (`render/picture_route.rs`).
+Upstream has no such route: its clients draw an `html_render` page in a frame or a web view. The
+native app has neither and shows this PNG.
+
+- Needs `orchestration:read`. The page is named by its thread and attachment id; the id must be of
+  that thread's segment. The caller never gives HTML, a path or an address.
+- Drawn by the same throwaway browser as `html_preview`: empty profile, no file, no address of
+  this machine or its networks (`render/proxy.rs`). It **may** load from the public internet, as
+  the web app's frame may; the frame can also reach the viewer's own network, this cannot.
+- Limits: width 240–1144, scale 1–2, height 4000 CSS pixels, page 26 MiB, 45 s, 2 browsers at
+  once, 8 calls at most drawing or waiting. A caller that leaves ends its browser.
+- 410: no such page. 413: too large. 503: not drawn, or too many wait.
+- Nothing is kept on the server; the client keeps the picture while the thread is open.
+- A fork's inherited page is named by the thread its item is of.

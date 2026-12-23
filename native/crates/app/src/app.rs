@@ -19,6 +19,7 @@ mod fold;
 pub mod forks;
 mod going;
 pub mod issue_links;
+pub mod html;
 pub mod issues;
 pub mod keyboard;
 pub mod machines;
@@ -199,6 +200,8 @@ pub struct Main {
     pub code_blocks: code_blocks::State,
     pub read_aloud: read_aloud::State,
     pub pages: pages::State,
+    /// The pictures of the pages an agent showed.
+    pub html: html::State,
     pub palette: palette::State,
     pub usage: usage::State,
     pub workflows: workflows::State,
@@ -620,6 +623,7 @@ impl Main {
             code_blocks: code_blocks::State::default(),
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
+            html: html::State::default(),
             palette: palette::State::default(),
             usage: usage::State::default(),
             workflows: workflows::State::default(),

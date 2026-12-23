@@ -17,6 +17,7 @@ macro_rules! icons {
 }
 
 icons! {
+    MAXIMIZE r#"<path d="M9.5 2.75h3.75V6.5M13 3L9.25 6.75M6.5 13.25H2.75V9.5M3 13l3.75-3.75"/>"#
     ALARM_OFF r#"<circle cx="8" cy="9" r="4.75"/><path d="M2.25 4.5l2.25-2.25M13.75 4.5L11.5 2.25M2.5 2.5l11 11"/>"#
     CLOCK r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>"#
     UNDO r#"<path d="M5.75 3.25L2.75 6.25l3 3M2.75 6.25h6.5a4 4 0 0 1 0 8H7"/>"#

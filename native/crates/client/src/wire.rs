@@ -519,6 +519,8 @@ pub struct TurnItem {
     // Which item of the provider this is, to find the files an approval is about.
     pub provider_turn_id: Option<String>,
     pub provider_thread_id: Option<String>,
+    /// The thread the item is of.
+    pub thread_id: Option<String>,
     pub native_item_ref: Option<NativeRef>,
     pub changes: Option<Vec<FileOperation>>,
 

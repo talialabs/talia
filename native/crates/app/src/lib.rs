@@ -48,6 +48,8 @@ mod find_scenes;
 pub mod find_view;
 mod forks_scenes;
 mod forks_view;
+pub mod html_scenes;
+pub mod html_view;
 pub mod git_actions;
 pub mod icons;
 mod issue_links_scenes;
@@ -274,6 +276,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
         .children(media::preview(look, main))
+        .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))

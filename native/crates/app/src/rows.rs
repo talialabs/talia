@@ -7,6 +7,8 @@ use std::collections::HashMap;
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
+use crate::app::html;
+use crate::html_view;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::Wake;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
@@ -38,6 +40,9 @@ pub struct Shown<'a> {
     pub pictures: &'a HashMap<String, Loaded>,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
+    /// The pictures of shown pages, and whether the window is dark.
+    pub html: &'a html::State,
+    pub dark: bool,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -234,6 +239,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
         Kind::Unshown => unshown(look, item.status == Status::Running),
+        Kind::Page(page) => html_view::row(look, page, shown.html, shown.dark),
         Kind::Wake(wake) => {
             let line = Line {
                 icon: wake_icon(wake),

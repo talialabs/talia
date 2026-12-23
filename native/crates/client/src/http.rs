@@ -22,6 +22,8 @@ const PATIENCE: Duration = Duration::from_secs(15);
 /// As upstream's `THREAD_HISTORY_TIMEOUT_MS` (`threadHistoryHttp.ts`): an older page can be large
 /// and the link slow.
 const HISTORY_PATIENCE: Duration = Duration::from_secs(60);
+/// The server draws a shown page's picture when it is asked for, and waits for a browser to do so.
+const PICTURE_PATIENCE: Duration = Duration::from_secs(60);
 /// A page of a thread can hold large command outputs.
 const LARGEST_ANSWER: usize = 64 * 1024 * 1024;
 /// The version of the orchestration protocol, which every client names.
@@ -140,7 +142,14 @@ pub(crate) async fn own_file(
     let request = Request::builder()
         .uri(path)
         .header(header::AUTHORIZATION, format!("Bearer {token}"));
-    Ok(ask(origin, trust, request, String::new()).await?.to_vec())
+    let patience = if path.starts_with("/api/talia/page-picture?") {
+        PICTURE_PATIENCE
+    } else {
+        PATIENCE
+    };
+    Ok(ask_within(patience, origin, trust, request, Bytes::new())
+        .await?
+        .to_vec())
 }
 
 /// As long as a large attachment may take over a slow link.

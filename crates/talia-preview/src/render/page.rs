@@ -231,6 +231,7 @@ impl Page {
         context: &str,
         body: Encoded,
         width: u32,
+        scale: u32,
         appearance: &str,
     ) -> Result<Self, PageError> {
         let method = "Target.createTarget";
@@ -278,7 +279,7 @@ impl Page {
             "Emulation.setDeviceMetricsOverride",
             json!({
                 "width": width, "height": VIEWPORT_HEIGHT,
-                "deviceScaleFactor": 1, "mobile": false,
+                "deviceScaleFactor": scale, "mobile": false,
             }),
         )
         .await?;

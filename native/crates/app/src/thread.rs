@@ -145,12 +145,18 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     tight,
                     pictures: main.sent_pictures(),
                     code: &main.code_blocks,
+                    html: &main.html,
+                    dark,
                 };
                 // The row of a running turn counts seconds.
                 let now = (matches!(entry.row, Row::Working { paused: None, .. })
                     || entry.counts_seconds())
                 .then_some(app.now / 1_000);
-                let drawn = (main.pictures_arrived(), main.code_blocks.version());
+                let drawn = (
+                    main.pictures_arrived(),
+                    main.code_blocks.version(),
+                    main.html.version,
+                );
                 let deps = (entry.version, dark, now, tight, drawn);
                 let card = (first_sent == Some(index))
                     .then(|| main.setup_card())
@@ -217,6 +223,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
                 lines(text, 75) * 22.0 + 68.0 + media
             }
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
+            Kind::Page(page) => f32::from(u16::try_from(page.height).unwrap_or(u16::MAX)) + 12.0,
             _ => 32.0,
         },
         Row::Answer(item) => match &item.kind {

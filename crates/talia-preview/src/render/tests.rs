@@ -98,7 +98,7 @@ async fn redirected(executable: PathBuf, refuses: Refuses) -> (usize, usize) {
         .unwrap();
     let context = page::context(&browser.connection).await.unwrap();
     let body = Encoded::of(html.as_bytes());
-    let mut shown = page::Page::open(&browser.connection, &context, body, 400, "dark")
+    let mut shown = page::Page::open(&browser.connection, &context, body, 400, 1, "dark")
         .await
         .unwrap();
     // The load waits for the picture, and so for where it was sent on to.

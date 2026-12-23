@@ -11,6 +11,7 @@ mod downloads;
 mod install;
 mod lifetimes;
 mod open_route;
+mod page_picture;
 mod pdf;
 mod recording;
 mod render;
