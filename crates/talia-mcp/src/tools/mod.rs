@@ -34,7 +34,6 @@ use talia_kernel::{
     DelegatedTasks, Dispatcher, EventSink, LinkedEnvironments, PageRenderer, Reads, Sessions,
     SettingsReader, ThreadWorktrees, WorkflowRuns, WorktreeRestore,
 };
-use talia_provider::McpSessions;
 use talia_shell::ProjectShells;
 use tokio::sync::OnceCell;
 use tokio::sync::Semaphore;
@@ -64,7 +63,6 @@ fn services(app: &mut Registry) -> Arc<Services> {
         linked: app.wants::<dyn LinkedEnvironments>(),
         renderer: app.wants::<dyn PageRenderer>(),
         themes: app.wants::<PreviewThemes>(),
-        sessions: app.wants::<McpSessions>(),
         environment_id: OnceCell::new(),
         history: Semaphore::new(access::HISTORY_READS),
     })

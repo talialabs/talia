@@ -60,10 +60,35 @@ case "$2 $3" in
 esac
 "#;
 
+/// The same for launchd: the file `job` is what it has of the service.
+const LAUNCHCTL: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+echo "$*" >> "$here/calls"
+case "$1" in
+  print)
+    if [ -e "$here/no-bus" ]; then echo "Could not find domain for user gui: 1000" >&2; exit 112; fi
+    if [ "$2" = gui/1000 ]; then exit; fi
+    if [ -e "$here/job" ]; then cat "$here/job"; exit; fi
+    echo "Could not find service \"$2\" in domain for user gui: 1000" >&2; exit 113 ;;
+  print-disabled) if [ -e "$here/disabled" ]; then echo '    "dev.talialabs.talia.service" => disabled'; fi ;;
+  enable) rm -f "$here/disabled" ;;
+  bootout) rm "$here/job" ;;
+  bootstrap)
+    if [ -r /proc/$$/stat ]; then sed 's/.*) //' /proc/$$/stat > "$here/bootstrapper"; fi
+    if [ -e "$here/job" ] || [ -e "$here/disabled" ]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
+    if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$3"; then
+      cp "$here/bad-job" "$here/job"; echo "it is broken" >> "$(cat "$here/output-at")"; exit 0
+    fi
+    cp "$here/next" "$here/job"
+    cp "$here/record" "$(cat "$here/record-at")" ;;
+esac
+"#;
+
 /// Says nothing of the service, but what `journal` has.
 const JOURNALCTL: &str = r#"#!/bin/sh
 here=$(dirname "$0")
-echo "$*" >> "$here/journal-calls"
+# Of a process that ended at once it knows only the name.
+case "$*" in *" + SYSLOG_IDENTIFIER=talia _TRANSPORT=stdout "*) ;; *) exit ;; esac
 if [ -e "$here/journal" ]; then cat "$here/journal"; fi
 "#;
 
@@ -140,13 +165,16 @@ impl Machine {
             ("systemctl", SYSTEMCTL),
             ("loginctl", LOGINCTL),
             ("journalctl", JOURNALCTL),
+            ("launchctl", LAUNCHCTL),
         ] {
             let program = bin.join(name);
             std::fs::write(&program, script).unwrap();
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The scripts need a few programs, and no real `systemctl` may be found.
-        for name in ["dirname", "cat", "cp", "mv", "rm", "grep", "sed", "python3"] {
+        for name in [
+            "dirname", "cat", "cp", "mv", "rm", "sleep", "ps", "grep", "sed", "python3",
+        ] {
             let real = [Path::new("/usr/bin"), Path::new("/bin")]
                 .map(|folder| folder.join(name))
                 .into_iter()
@@ -156,6 +184,7 @@ impl Machine {
         }
         let machine = Self {
             around: Around {
+                launchd: false,
                 clock: Arc::new(Impatient(SystemClock::new())),
                 since_boot: || Duration::from_secs(100),
                 home,
@@ -197,6 +226,24 @@ impl Machine {
         );
         std::fs::create_dir_all(state.join("logs")).unwrap();
         machine
+    }
+
+    pub fn mac() -> Self {
+        let mut machine = Self::new();
+        machine.around.launchd = true;
+        let job = |state: &str| format!("gui/1000/x = {{\n\tstate = {state}\n\truns = 1\n");
+        let own = std::process::id();
+        machine.set("next", &format!("{}\tpid = {own}\n}}\n", job("running")));
+        let bad = format!("{}\tlast exit code = 1\n}}\n", job("spawn scheduled"));
+        machine.set("bad-job", &bad);
+        let output = talia_service::output_file(&machine.base_dir());
+        machine.set("output-at", &output.display().to_string());
+        machine
+    }
+
+    pub fn plist(&self) -> PathBuf {
+        let agents = self.home().join("Library/LaunchAgents");
+        agents.join(format!("{}.plist", talia_service::LABEL))
     }
 
     pub fn home(&self) -> &Path {

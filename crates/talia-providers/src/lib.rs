@@ -20,7 +20,7 @@ pub use adapters::{Adapters, Drivers, Settings};
 pub use claude::read as claude_instance;
 pub use host::{Host, Timeouts};
 pub use maintain::UPDATE;
-pub use registry::Providers;
+pub use registry::{Providers, health_interval};
 pub use rpc::{Config, REFRESH, Refresh, Source};
 pub use secrets::Carried;
 
@@ -38,9 +38,9 @@ use talia_app::{
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode, SecretReference};
 use talia_kernel::{
-    AgentDownloads, BrokenRuntimes, CheckpointScopes, DriverList, Env, InstanceModes,
-    InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SecretReader, Sessions,
-    SettingsReader, UsageReading, WorktreeRestore,
+    AgentDownloads, BackgroundWork, BrokenRuntimes, CheckpointScopes, DriverList, Env,
+    InstanceModes, InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports,
+    SecretReader, Sessions, SettingsReader, UsageReading, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions, Secret};
@@ -205,6 +205,7 @@ impl Feature for ProvidersFeature {
         let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
         let worktrees = app.wants::<dyn WorktreeRestore>();
+        let policy = app.wants::<dyn BackgroundWork>();
         let settings = settings_of(reader.clone());
         let secrets = app.wants::<dyn SecretReader>();
         let carried = Carried::default();
@@ -238,6 +239,9 @@ impl Feature for ProvidersFeature {
                 providers.releases_sessions(released.clone());
                 providers.carries(carried.clone());
                 providers.keep_in(options.get().base_dir.join("caches"));
+                if let Some(policy) = policy.get() {
+                    providers.follow_policy(Arc::clone(policy));
+                }
                 if let Some(worktrees) = worktrees.get() {
                     providers.know_worktrees(Arc::clone(worktrees));
                 }

@@ -11,8 +11,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::manager::run;
 use crate::server;
-use crate::systemd::run;
 use crate::{
     APP, Answer, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line, shown,
 };
@@ -214,7 +214,7 @@ impl Service<'_> {
 
     pub(crate) async fn update(&self, package: &Path) -> Result<String, Refused> {
         // The restart would end this, and nobody would go back.
-        if self.around.inside {
+        if self.inside {
             return Err(Refused(
                 "This runs inside talia, and would end before it knows whether the new version \
                  starts. Run it in a terminal of your own, over SSH for example."
@@ -306,7 +306,7 @@ impl Service<'_> {
             Started::Failed(why) => why,
         };
         // Once it was ready, somebody can have used it, and going back would
-        // take that away. It is systemd's then, as at any other time.
+        // take that away. It is the manager's then, as at any other time.
         let was_ready = || server::was_ready(&options.base_dir, &last_ready);
         let used = || {
             Refused(format!(
@@ -322,7 +322,7 @@ impl Service<'_> {
         }
         // Not left to try again and again, whatever comes now.
         self.manager.stop().await?;
-        // systemd may have started it once more before that.
+        // The manager may have started it once more before that.
         if was_ready() {
             self.manager.restart().await?;
             return Err(used());
