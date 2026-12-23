@@ -110,7 +110,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     };
     let empty = |marker: Marker| {
         let line = app.dragged_to(marker);
-        { places.contains(&marker) }.then(|| empty_place(&look, marker, line.as_ref()))
+        { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
     };
     let shelves = (!searching).then(|| {
         col().key("shelves").px(8.0).children(
