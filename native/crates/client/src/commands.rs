@@ -135,6 +135,18 @@ pub fn stop(command: &str, thread: &str) -> Value {
     json!({"type": "thread.stop", "commandId": command, "threadId": thread})
 }
 
+/// Stops one subagent of a run, and nothing else of its thread.
+#[must_use]
+pub fn stop_subagent(command: &str, thread: &str, run: &str, subagent: &str) -> Value {
+    json!({
+        "type": "subagent.stop",
+        "commandId": command,
+        "threadId": thread,
+        "runId": run,
+        "subagentId": subagent,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use talia_contracts_rpc::OrchestrationV2Command as Command;
@@ -155,6 +167,7 @@ mod tests {
             message(&id, "thread", "Later", Delivery::Queue),
             access(&id, "thread", "full-access"),
             unqueue(&id, "thread", "run"),
+            stop_subagent(&id, "thread", "run", "subagent"),
             branch(&id, "thread", "main"),
             steer_queued(&id, "thread", "run", "now"),
         ];

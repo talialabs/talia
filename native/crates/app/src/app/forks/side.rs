@@ -9,12 +9,16 @@ use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::forks::aside;
 use talia_native_client::output::Detail;
+use talia_native_client::preferences::Val;
 use talia_native_client::send::Outgoing;
+use talia_native_client::thread::agent::Stop;
 use talia_native_client::thread::{Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::ThreadItem;
 use talia_native_client::{Action, Call, Follow, NOT_REACHED, News};
+use talia_native_client::{commands, commits};
 
+use crate::app::notices::Notice;
 use crate::app::quotes::{links_to_chips, put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main, WHOLE};
@@ -162,8 +166,9 @@ impl Main {
     }
 
     /// Opens the thread a row or a card of the shown one tells of: a subagent or side chat
-    /// beside it, anything else and the thread it hangs on in its place (`onOpenRelatedThread`).
-    /// With the other key down it is the other way round.
+    /// beside it, or in its place where the settings say "Main view"; anything else and the
+    /// thread it hangs on always in its place (`onOpenRelatedThread`). With the other key down
+    /// it is the other way round.
     pub fn open_related(&mut self, thread: &str) {
         let beside = self.thread_id().is_some_and(|current| {
             let parent =
@@ -173,10 +178,15 @@ impl Main {
                 && parent != Some(thread)
                 && row.is_some_and(|row| row.kin.agent || row.kin.side_chat)
         });
-        if beside && !self.alternate_held {
+        let main_view = (self.device()).is("sideThreadOpenTarget", Val::Text("main"));
+        if !beside {
+            self.open_thread(thread);
+        } else if main_view == self.alternate_held {
             self.open_surface(Surface::Side(thread.to_owned()));
         } else {
-            self.open_thread(thread);
+            // Also a side chat, which `open_thread` puts beside its thread.
+            self.chose_thread();
+            self.open_alone(thread);
         }
     }
 
@@ -432,6 +442,25 @@ impl Main {
     pub fn stop_side(&mut self, thread: &str) {
         let thread = thread.to_owned();
         self.act(Action::Stop { thread });
+    }
+
+    /// Stops one subagent: its run is told, and a thread of its own is stopped with it.
+    pub fn stop_subagent(&mut self, thread: &str, id: &str, stop: &Stop) {
+        let command = self.new_id("command");
+        let told = commands::stop_subagent(&command, &stop.parent, &stop.run, id);
+        let own = stop.own;
+        self.call(Call::command(told), move |main, answer| {
+            // Where the server runs it, stopping its thread says what happened.
+            if let Err(refusal) = answer
+                && !own
+            {
+                let why = commits::refusal_words(&refusal);
+                main.notify(Notice::error("Could not stop subagent").text(why));
+            }
+        });
+        if own {
+            self.stop_side(thread);
+        }
     }
 
     fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {
