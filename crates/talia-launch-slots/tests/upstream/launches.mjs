@@ -27,6 +27,7 @@ import {
   makeUsageLimits,
   resolveUsageLimitsAfterProbe,
   usageReports,
+  workspaceUsage,
 } from "@t3tools/provider-core/server/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -163,6 +164,9 @@ const drive = (steps) =>
             step.change(instances, now);
             instances = step.list ?? instances;
             snapshots = instances.map(snapshotOf);
+            // As OpenCode's driver keeps it beside the reading of another key.
+            for (const { limits, workspace } of instances)
+              if (limits && workspace) workspaceUsage.set(limits, workspace);
             step.instances = instances.map((instance, index) => ({
               snapshot: snapshots[index],
               readings: instance.limits
@@ -173,6 +177,7 @@ const drive = (steps) =>
                 : [],
               awaitingFirstCheck: instance.awaiting,
               credentials: instance.credentials ?? null,
+              ...(instance.workspace ? { workspace: instance.workspace } : {}),
             }));
             step.instances = JSON.parse(JSON.stringify(step.instances));
             yield* PubSub.publish(changes, snapshots);
@@ -686,6 +691,43 @@ const written = [
         }),
       ),
       advance(10 * MINUTE),
+    ],
+  },
+  {
+    name: "a Go key beside a workspace without budgets releases the other providers",
+    steps: [
+      instances([opencode("o")]),
+      acquire(1, "o", { model: "anthropic/opus" }),
+      valid(1),
+      change(({ o }, now) =>
+        reading(
+          o,
+          // Later than the error below, so that the budget is what holds.
+          now + 10,
+          [window("budget:claude", 100, at(60), { providerIds: ["anthropic"] })],
+          { credentialFingerprint: "workspace:1" },
+        ),
+      ),
+      observe("o", errorItem(START + 2, {}, { class: "usage_limit", resetAt: at(60) }), {
+        model: "anthropic/opus",
+      }),
+      acquire(2, "o", { model: "anthropic/haiku" }),
+      advance(MINUTE),
+      // The Go key's windows are shown; the workspace's reading says it has no budget.
+      change(({ o }, now) => {
+        o.workspace = {
+          ...makeUnavailableUsageLimits({
+            checkedAt: iso(now),
+            reason: "unsupported",
+            message: "No budgets",
+          }),
+          credentialFingerprint: "workspace:2",
+        };
+        reading(o, now, [window("go_five_hour", 100, at(30))]);
+      }),
+      acquire(3, "o", { model: "opencode-go/fast" }),
+      acquire(4, "o", { model: "openai/gpt" }),
+      advance(40 * MINUTE),
     ],
   },
 ];

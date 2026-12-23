@@ -91,7 +91,10 @@ fn saving(look: &Look, main: &Main, page: &str, part: Part, ready: bool) -> El {
 
 fn save(page: &str, part: Part) -> impl Fn(&mut App) + use<> {
     let page = page.to_owned();
-    move |app: &mut App| act(app, |main| main.save_pull_edit(&page, part))
+    move |app: &mut App| {
+        let now = app.time();
+        act(app, |main| main.save_pull_edit(&page, part, now));
+    }
 }
 
 fn cancel_press(page: &str, part: Part) -> impl Fn(&mut App) + use<> {
@@ -121,6 +124,7 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
     let page = main.pull_key().unwrap_or_default();
     let entered = save(&page, Part::Title);
     let left = cancel_press(&page, Part::Title);
+    let changed = main.pull_field_changed(Part::Title).is_some();
     let input = TextInput::new(typed)
         .label("Pull request title")
         .width(None)
@@ -128,7 +132,10 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
         .on_edit(title_field)
         .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             if event.key == Key::Enter {
-                entered(app);
+                // Over somebody else's title only by the button that says so.
+                if !changed {
+                    entered(app);
+                }
                 return true;
             }
             let escape = event.key == Key::Escape;
@@ -175,6 +182,7 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
             let busy = main.pull_saving(Part::Body);
             let page = main.pull_key().unwrap_or_default();
             let submitted = save(&page, Part::Body);
+            let changed = main.pull_field_changed(Part::Body).is_some();
             let area = TextArea::new(typed)
                 .label("Description")
                 .placeholder("Describe the change")
@@ -183,7 +191,11 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
                 .return_inserts_newline(true)
                 .disabled(busy)
                 .on_edit(body_field)
-                .on_submit(move |app: &mut App, _: &mut Tx| submitted(app))
+                .on_submit(move |app: &mut App, _: &mut Tx| {
+                    if !changed {
+                        submitted(app);
+                    }
+                })
                 .build(&look.kit)
                 .key("pull-body-field");
             col()

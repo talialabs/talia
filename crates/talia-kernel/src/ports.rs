@@ -2240,6 +2240,12 @@ pub trait ProviderStatus: Send + Sync {
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }
+    /// A second reading that goes with `whole`, limits this driver returned:
+    /// those of the workspace, where `whole` are those of a key of its own
+    /// (`workspaceUsage`). It is not published.
+    fn workspace_usage(&self, _whole: &serde_json::Value) -> Option<serde_json::Value> {
+        None
+    }
     /// [`Self::limits`] where no person asked for a new reading (`fresh` is
     /// off): a driver may answer `None` and read in its own time.
     async fn recent_limits(&self, now: i64) -> Option<serde_json::Value> {

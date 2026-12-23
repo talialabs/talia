@@ -90,6 +90,8 @@ pub(crate) enum Unopened {
     SignIn,
     OtherServer,
     OtherVersion,
+    /// The server was reached and nothing listens on the port that the tunnel names.
+    NothingThere,
 }
 
 impl Unopened {
@@ -99,6 +101,7 @@ impl Unopened {
             Self::SignIn => "The server does not accept this sign-in any more.".to_owned(),
             Self::OtherServer => OTHER_SERVER.to_owned(),
             Self::OtherVersion => "This server speaks another version.".to_owned(),
+            Self::NothingThere => "Nothing listens on that port there.".to_owned(),
         }
     }
 }
@@ -112,6 +115,8 @@ pub(crate) enum Unanswered {
     Lost(String),
 }
 
+/// Set by the server's tunnel when it reached the port and nothing listens.
+const PORT_REFUSED: &str = "x-t3-tunnel-port-refused";
 const SOCKET_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// To open a connection and to be told on it which server it is.
 const CHECK_PATIENCE: Duration = Duration::from_secs(15);
@@ -361,6 +366,7 @@ impl Keys {
         match answer.status() {
             StatusCode::SWITCHING_PROTOCOLS => {}
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Err(Unopened::SignIn),
+            _ if answer.headers().contains_key(PORT_REFUSED) => return Err(Unopened::NothingThere),
             status => return Err(Unopened::Failed(HttpError::Status(status).to_string())),
         }
         let accepted = answer.headers().get(header::SEC_WEBSOCKET_ACCEPT);
