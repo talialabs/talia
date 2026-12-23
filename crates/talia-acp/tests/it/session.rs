@@ -1351,10 +1351,11 @@ fn is_over(event: &AdapterEvent) -> bool {
     matches!(event, AdapterEvent::TurnTerminal { .. })
 }
 
-/// A child is launched again once its subagent is over: the new one works
-/// after its turn, and its end is its own.
+/// The next turn takes on what the one before carried, over or not: a launch of
+/// a child whose subagent is over is of that one and changes nothing. The turn
+/// after has a card of its own for it (`carryoverSubagents`).
 #[tokio::test]
-async fn a_subagent_launched_again_ends_with_its_own_call() {
+async fn a_child_launched_again_has_a_card_once_the_old_one_is_dropped() {
     let agent = Agent::new(usual());
     let (mut session, prompt, mut events) = with_a_subagent(&agent).await;
     agent.reply(&prompt, json!({"stopReason": "end_turn"}));
@@ -1363,20 +1364,19 @@ async fn a_subagent_launched_again_ends_with_its_own_call() {
     events.extend(session.rest().await);
     assert_eq!(subagent_shown(&events).0, "completed");
 
-    let next = session.next_turn("again");
-    let prompt = session.start(next).await;
-    let mut call = json!({"sessionUpdate": "tool_call", "toolCallId": "task-2", "title": "Task",
-        "status": "in_progress", "rawInput": {"subagentSession": "child-1"}});
-    agent.update(0, "native-1", call.clone());
-    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
-    let events = session.until(is_over).await;
-    assert_eq!(subagent_shown(&events).0, "running");
-
-    call["sessionUpdate"] = json!("tool_call_update");
-    call["status"] = json!("completed");
-    agent.update(0, "native-1", call);
-    let events = session.rest().await;
-    assert_eq!(subagent_shown(&events).0, "completed");
+    let launch = |id: &str| {
+        let call = json!({"sessionUpdate": "tool_call", "toolCallId": id, "title": "Task",
+            "status": "in_progress", "rawInput": {"subagentSession": "child-1"}});
+        agent.update(0, "native-1", call);
+    };
+    for (id, shown) in [("task-2", Value::Null), ("task-3", json!("running"))] {
+        let next = session.next_turn("again");
+        let prompt = session.start(next).await;
+        launch(id);
+        agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+        let events = session.until(is_over).await;
+        assert_eq!(subagent_shown(&events).0, shown, "{id}");
+    }
 }
 
 /// The next turn, run to its end.
