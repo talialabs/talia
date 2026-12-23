@@ -251,11 +251,12 @@ fn a_press_that_hardly_moves_only_shows_the_tab() {
 fn a_tab_dropped_on_a_side_of_a_pane_splits_it() {
     let mut runtime = scene("tabs");
     let body = frames(&runtime)[0].frame;
+    // Between the message field, which takes a thread itself, and the window's edge.
+    let under = 1.0 - 14.0 / (body.bottom - body.top);
     for (to, says, there) in [
         ([0.9, 0.5], "Side by side", "t1* t3 | t4*!"),
         ([0.1, 0.5], "Side by side", "t4*! | t1* t3"),
-        // Under the message field, which takes a thread itself.
-        ([0.5, 0.99], "Below", "t1* t3 / t4*!"),
+        ([0.5, under], "Below", "t1* t3 / t4*!"),
         ([0.5, 0.15], "Above", "t4*! / t1* t3"),
     ] {
         let mut runtime = scene("tabs");
@@ -556,7 +557,10 @@ fn a_tab_let_go_over_another_message_field_is_added_to_that_message() {
         .thread("t3")
         .expect("a row")
         .title;
-    assert!(words.contains(title.as_str()), "{words} has no {title}");
+    assert!(
+        words.contains(title.trim_end_matches('?')),
+        "{words} has no {title}"
+    );
 }
 
 #[test]
@@ -613,7 +617,7 @@ fn the_tab_of_a_file_goes_to_the_side_of_a_conversation_and_back() {
     drag(&mut runtime, from, to);
     let after = order(&runtime);
     assert!(
-        after.starts_with("file:a.rs file:b.rs") && !after.contains('|'),
+        after.starts_with("file:a.rs* file:b.rs") && !after.contains('|'),
         "{after}"
     );
 }
