@@ -297,7 +297,12 @@ async fn a_thread_that_was_moving_stays_and_nothing_starts_for_it() {
                 "text": "Go on here", "attachments": [],
             }))
             .await;
-        assert!(sent.is_some(), "{thread}: {}\n{}", client.report, server.log.text());
+        assert!(
+            sent.is_some(),
+            "{thread}: {}\n{}",
+            client.report,
+            server.log.text()
+        );
     }
     drop(client);
     server.stop().await;

@@ -77,9 +77,13 @@ More on the import:
   Other damage is found only where it stops a thread at work from being ended: damage in the finished
   part of that thread, or in a thread that was not at work, is copied as it is and not named.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
-  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. From a T3 Code so old that it only
-  has `state.sqlite`, it needs three and a half times that file, and takes longer. A database of 5 GB took 15 to
-  18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
+  `~/.t3/userdata/attachments` and of Antigravity's conversations; up to three times the database for one
+  of an old T3 Code that keeps its free space (one with only `state.sqlite` is such), which takes longer; and
+  half the database in the temporary folder for an upgrade. If there is less, it says on which disk and how much
+  before it copies anything. A database of 5 GB took 15 to 18 seconds here with little else going on, one of
+  1 GB up to 70 seconds on a busy disk.
+- A thread that T3 Code was moving to another machine stays here and the move ends. The import names it:
+  T3 Code may finish the move, so look on that machine before you go on with the thread.
 - Ctrl+C stops it, and nothing of T3 Code is changed. The half copy stays until the next
   `talia import`, which removes it; without one, `rm -r ~/.talia/userdata.importing-*` does.
 - Without an import talia starts empty, and "Add project" is the first click: `serve <folder>`

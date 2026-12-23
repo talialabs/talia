@@ -504,7 +504,13 @@ async fn stop_thread(
     stop_unread(&records, &mut events, stopped);
     stop_delegation(&records, &mut events, stopped);
     let moved = stop_move(&records, &mut events);
-    stop_offers(&records.thread, moved, was_rolling_back, &mut events, stopped);
+    stop_offers(
+        &records.thread,
+        moved,
+        was_rolling_back,
+        &mut events,
+        stopped,
+    );
     Ok(events.all)
 }
 

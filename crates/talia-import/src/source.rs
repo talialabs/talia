@@ -31,6 +31,15 @@ pub(crate) struct Source {
     first_generation: bool,
 }
 
+/// What the space an import needs depends on.
+pub(crate) struct Before {
+    pub migration: u32,
+    /// The bytes of the pages that hold something.
+    pub live_bytes: u64,
+    /// Only writing it anew gives its free pages back.
+    pub keeps_free_pages: bool,
+}
+
 /// How the file looked, to see whether somebody wrote it meanwhile.
 #[derive(PartialEq)]
 struct Look {
@@ -133,9 +142,24 @@ impl Source {
     }
 
     /// Refuses what [`copy`](Self::copy) would refuse, before anything is made.
-    pub fn migration(&self) -> Result<u32> {
+    pub fn before(&self) -> Result<Before> {
         let database = &self.database;
-        self.check(&open(database, is_in_use(database))?)
+        let conn = open(database, is_in_use(database))?;
+        let migration = self.check(&conn)?;
+        let pragma = |name: &str| {
+            conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get::<_, i64>(0))
+                .map(|found| u64::try_from(found).unwrap_or_default())
+                .map_err(|source| Error::Copy {
+                    path: database.clone(),
+                    source,
+                })
+        };
+        let pages = pragma("page_count")?.saturating_sub(pragma("freelist_count")?);
+        Ok(Before {
+            migration,
+            live_bytes: pages.saturating_mul(pragma("page_size")?),
+            keeps_free_pages: pragma("auto_vacuum")? == 0,
+        })
     }
 
     /// Copies one state of the database to `target` and returns its migration.

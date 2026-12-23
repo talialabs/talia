@@ -4,6 +4,7 @@ use talia_import::Error;
 use talia_store::HEAD;
 use talia_store::rusqlite::Connection;
 
+use crate::busy::load;
 use crate::home::{Home, contents};
 
 fn latest(conn: &Connection) -> u32 {
@@ -294,6 +295,62 @@ async fn no_free_space_and_no_pairing_code_is_left_in_the_copy() {
         }
         assert!(contents(&home.from()) == before, "the source changed");
     }
+}
+
+/// The message ids with the word, by the row numbers that the search keeps.
+fn found(conn: &Connection) -> Vec<(i64, String)> {
+    let sql = "SELECT messages.rowid, messages.message_id
+         FROM orchestration_v2_message_search AS search
+         JOIN orchestration_v2_projection_messages AS messages ON messages.rowid = search.rowid
+         WHERE search.text MATCH 'parity' ORDER BY 1";
+    let mut statement = conn.prepare(sql).unwrap();
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+    rows.unwrap().map(Result::unwrap).collect()
+}
+
+/// A database of today's kind that was made before upstream let them shrink by
+/// themselves is written anew too. A turn of a thread that was deleted, which
+/// recovery passes over, does not stand in the way.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_database_of_the_newer_generation_is_written_anew() {
+    let home = Home::at(HEAD).await;
+    let db = home.database();
+    load(&db);
+    db.execute_batch(
+        "DELETE FROM orchestration_v2_projection_messages
+           WHERE message_id = 'parity-message-first';
+         INSERT INTO orchestration_v2_message_search (rowid, text)
+           SELECT rowid, json_extract(payload_json, '$.text')
+           FROM orchestration_v2_projection_messages;
+         UPDATE orchestration_v2_projection_threads SET deleted_at = updated_at,
+           payload_json = json_set(payload_json, '$.deletedAt', updated_at)
+           WHERE thread_id = 'parity-asking';
+         PRAGMA journal_mode = DELETE; PRAGMA auto_vacuum = NONE; VACUUM;",
+    )
+    .unwrap();
+    let kept = found(&db);
+    assert!(kept.len() > 2, "{kept:?}");
+    drop(db);
+    let before = contents(&home.from());
+
+    home.import().await.unwrap();
+
+    let db = home.imported();
+    let pragma = |name: &str| -> i64 {
+        db.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))
+            .unwrap()
+    };
+    assert_eq!((pragma("auto_vacuum"), pragma("freelist_count")), (2, 0));
+    assert_eq!(found(&db), kept);
+    let left: Vec<_> = std::fs::read_dir(home.to().join("userdata"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| name.to_string_lossy().contains("sqlite"))
+        .filter(|name| name != "statev2.sqlite")
+        .filter(|name| !name.to_string_lossy().starts_with("statev2.sqlite-"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    assert!(contents(&home.from()) == before, "the source changed");
 }
 
 /// An app of the first generation run again after the upgrade: what it made

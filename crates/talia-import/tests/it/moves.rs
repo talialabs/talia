@@ -36,7 +36,9 @@ fn moving(state: &str) -> Value {
 fn set_handoff(db: &Connection, thread: &str, handoff: &Value) {
     let sql = "UPDATE orchestration_v2_projection_threads
          SET payload_json = json_set(payload_json, '$.handoff', json(?2)) WHERE thread_id = ?1";
-    let changed = db.execute(sql, params![thread, handoff.to_string()]).unwrap();
+    let changed = db
+        .execute(sql, params![thread, handoff.to_string()])
+        .unwrap();
     assert_eq!(changed, 1);
 }
 

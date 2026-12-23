@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 
 use talia_kernel::ReadError;
 
+use crate::space::Shortage;
+
 /// Why nothing was imported. The messages are for the person who asked for it
 /// and say what to do.
 #[derive(Debug, thiserror::Error)]
@@ -38,12 +40,8 @@ pub enum Error {
     #[error("A talia is running on {0}. Stop it, then import again.")]
     InUse(PathBuf),
 
-    #[error("The import needs about {needed} free at {at}, and {free} are free.")]
-    NoSpace {
-        at: PathBuf,
-        needed: String,
-        free: String,
-    },
+    #[error("There is not enough free disk space, and nothing was copied. {}", lines(.0))]
+    NoSpace(Vec<Shortage>),
 
     #[error(
         "The database at {0} was left by a crash in a state that cannot be read without changing \
@@ -78,6 +76,11 @@ pub enum Error {
 
     #[error("Could not stop the copied work: {}", in_full(&**.0))]
     Park(#[source] talia_kernel::Cause),
+}
+
+fn lines(shortages: &[Shortage]) -> String {
+    let told: Vec<String> = shortages.iter().map(ToString::to_string).collect();
+    told.join(" ")
 }
 
 /// An error with what caused it.

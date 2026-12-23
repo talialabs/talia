@@ -25,11 +25,16 @@ goes on that the other server still does. For users: `docs/running.md`.
   to head is accepted and upgraded in the copy, a newer one refused. A home that only has the first
   generation's `state.sqlite` is copied to `statev2.sqlite` and upgraded there, as upstream does at its first
   start; its threads are converted by the server (below). Such a copy (any with `auto_vacuum` off) is then
-  written anew with `Store::rewrite`: upstream's `VACUUM INTO` does the same. Without it the space of what the
+  written anew beside itself and swapped in (`Store::rewrite_into`, `VACUUM INTO` as upstream): one more copy
+  on the target's disk and none in the temporary folder. Without it the space of what the
   upgrade drops stays, and so do old pairing codes: of 20 000 in a home at migration 25, most could still be
   read in the file. While it copies it says every five seconds how far it is, from the
   size the new file has: SQLite tells nothing during a backup in one step, and in several steps each write of the
   running app would start it over.
+- **Space** (`space.rs`): counted per disk before anything is copied: the database one and a half times (upgrade
+  and log), its live pages one and a half times more where it is written anew, attachments and conversations;
+  half the database in the temporary folder for an upgrade's index sorts. The error says for each disk that
+  lacks room what it needs, has and lacks. The factors are margins, not measured on a large upgrade.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
   runs on it is refused, and none can start on it: the import holds its owner lock until the end. A failed import
   leaves the target as it was. Old and new change places in one step (`RENAME_EXCHANGE`), so an import that is killed
@@ -64,6 +69,14 @@ goes on that the other server still does. For users: `docs/running.md`.
   switched off, and so is "Automatically pull" of each project (in the settings; in the project's row until T3 Code has
   moved it there). The report names both, and the webhooks, which lose address and secret; outbox effects, wakes, workflow runs and settle scripts that wait are deleted. Queued messages are
   cancelled, not held: a held queue goes on with the next message.
+- **Moves to another machine** (`thread.handoff`): `pending` and `departing` (also `confirmingImport`, also
+  archived) end as `failed`, with the reason on the thread and on the accepted request's card, because the server
+  would take them up at its first start, fail them for want of a link and could start a turn to say so, or retry
+  an unconfirmed import for ever while the thread takes no message. Nobody is told by a message. The report names
+  them: the other app may finish the move. `departed` and `failed` stay, and so does a request nobody answered,
+  which only a person's answer acts on. A departed thread's page leads to the other machine, so its history
+  opens in talia only once that machine is linked again; the report says so. Open runs of deleted threads end
+  too: recovery passes over them and the host counts them as work.
 - **A record that cannot be read** in a thread at work: recovery stops at the first such thread and names it.
   The import then ends that thread by its rows (every status, in the column and in the JSON) and starts
   recovery again. Left out (deleted in the copy) is one that still counts as at work afterwards, or that the thread list
