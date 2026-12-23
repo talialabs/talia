@@ -119,6 +119,7 @@ mod read_aloud;
 mod reader;
 mod real_rows;
 mod real_rows_c;
+mod real_rows_b;
 mod releases;
 mod requests;
 mod restoring;
