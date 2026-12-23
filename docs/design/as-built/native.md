@@ -323,6 +323,15 @@ the server has answered, and nothing else is saved while one is on its way (the
 web app queues). Deleting asks first, and no button of the question answers
 until a double click would be over.
 
+A press is bound to what its row showed: the key and the handler have the id and
+the command (an offer: name and command), so a list that changes under the
+pointer starts and imports nothing. The form and the delete question hold the
+action as it was; once it is changed or removed elsewhere they change nothing.
+Nothing is saved before the server's settings have arrived, and the entries the
+client cannot read stay in the list that is written. Characters that are not
+drawn, or that turn the order of others round, are shown as their numbers. The
+command field takes lines; Cmd or Ctrl with Return saves.
+
 Missing against the web app: the icon picker, the preview address and opening
 it, an action's keyboard shortcut (deleting an action leaves a shortcut the web
 app gave it), stopping the server an action started, and the action run last is

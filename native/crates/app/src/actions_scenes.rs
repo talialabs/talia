@@ -39,7 +39,10 @@ pub fn menu(app: &mut App, dark: bool) {
 pub fn edit(app: &mut App, dark: bool) {
     scenes::actions(app, dark);
     if let Some(main) = app.main_mut() {
-        main.edit_action(0);
+        let first = main.project_actions().into_iter().next();
+        if let Some(action) = first {
+            main.edit_action(action.id(), &action.command);
+        }
     }
 }
 

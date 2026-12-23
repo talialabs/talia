@@ -9,40 +9,47 @@ use crate::shell::ProjectAction;
 /// The file in a repository that offers actions.
 pub const FILE: &str = "t3.json";
 
-fn listed(value: &Value) -> Option<Vec<ProjectAction>> {
-    let list = value.as_array()?;
-    Some(list.iter().filter_map(ProjectAction::read).collect())
+fn entries(value: &Value) -> Option<Vec<Value>> {
+    value.as_array().cloned()
 }
 
-/// The project's actions: its own list in the settings, else the one the settings give every
-/// project. `own` is what the project itself was saved with, which counts only until the server
-/// has moved such lists into the settings.
+/// The project's list as it is saved, entries and all, also those that cannot be read here: a
+/// changed list is made from this one. It is the project's own list in the settings, else the one
+/// the settings give every project. `own` is what the project itself was saved with, which counts
+/// only until the server has moved such lists into the settings.
 #[must_use]
-pub fn resolve(settings: &Value, project: &str, own: &[ProjectAction]) -> Vec<ProjectAction> {
+pub fn written(settings: &Value, project: &str, own: &[Value]) -> Vec<Value> {
     let chosen = &settings["projectSettingsOverrides"][project]["defaultProjectScripts"];
-    if let Some(chosen) = listed(chosen) {
+    if let Some(chosen) = entries(chosen) {
         return chosen;
     }
-    let defaults = || listed(&settings["defaultProjectScripts"]).unwrap_or_default();
+    let defaults = || entries(&settings["defaultProjectScripts"]).unwrap_or_default();
     if settings["projectSettingsFolded"] == true {
         return defaults();
     }
     match settings["projectScriptOverrides"].get(project) {
         Some(Value::Null) => defaults(),
-        Some(legacy) => listed(legacy).unwrap_or_default(),
+        Some(legacy) => entries(legacy).unwrap_or_default(),
         None if own.is_empty() => defaults(),
         None => own.to_vec(),
     }
 }
 
-/// Every action the settings have anywhere, so that a new one gets an id of its own.
+/// The project's actions: those of its saved list that can be read.
 #[must_use]
-pub fn everywhere(settings: &Value) -> Vec<ProjectAction> {
+pub fn resolve(settings: &Value, project: &str, own: &[Value]) -> Vec<ProjectAction> {
+    let written = written(settings, project, own);
+    written.iter().filter_map(ProjectAction::read).collect()
+}
+
+/// Every entry of every list the settings have, so that a new action gets an id of its own.
+#[must_use]
+pub fn everywhere(settings: &Value) -> Vec<Value> {
     let overrides = settings["projectSettingsOverrides"].as_object();
     let lists = overrides.into_iter().flat_map(Map::values);
     let lists = lists.map(|entry| &entry["defaultProjectScripts"]);
     let lists = lists.chain([&settings["defaultProjectScripts"]]);
-    lists.filter_map(listed).flatten().collect()
+    lists.filter_map(entries).flatten().collect()
 }
 
 impl ProjectAction {
@@ -55,24 +62,57 @@ impl ProjectAction {
         self.raw[name] == true
     }
 
+    /// When it runs by itself, as its name is marked with it.
+    #[must_use]
+    pub fn mark(&self) -> Option<&'static str> {
+        mark(self.flag("runOnWorktreeCreate"), self.flag("runOnSettle"))
+    }
+
     /// Its name with when it runs by itself (`projectScriptMenuLabel`).
     #[must_use]
     pub fn label(&self) -> String {
-        labelled(
-            &self.name,
-            self.flag("runOnWorktreeCreate"),
-            self.flag("runOnSettle"),
-        )
+        labelled(&self.name, self.mark())
     }
 }
 
-fn labelled(name: &str, setup: bool, on_settle: bool) -> String {
+fn mark(setup: bool, on_settle: bool) -> Option<&'static str> {
     match (setup, on_settle) {
-        (true, true) => format!("{name} (setup, on settle)"),
-        (true, false) => format!("{name} (setup)"),
-        (false, true) => format!("{name} (on settle)"),
-        (false, false) => name.to_owned(),
+        (true, true) => Some("(setup, on settle)"),
+        (true, false) => Some("(setup)"),
+        (false, true) => Some("(on settle)"),
+        (false, false) => None,
     }
+}
+
+fn labelled(name: &str, mark: Option<&str>) -> String {
+    match mark {
+        Some(mark) => format!("{name} {mark}"),
+        None => name.to_owned(),
+    }
+}
+
+/// A sign that is not drawn, or that changes the order in which others are.
+fn hidden(sign: char) -> bool {
+    matches!(sign,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+        | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
+        | '\u{fff9}'..='\u{fffb}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e007f}')
+}
+
+/// `words` as they are shown before a press: what cannot be seen, or would show a command as
+/// another one, is written as its number.
+#[must_use]
+pub fn visible(words: &str) -> String {
+    let mut shown = String::with_capacity(words.len());
+    for sign in words.chars() {
+        if hidden(sign) {
+            shown.extend(sign.escape_unicode());
+        } else {
+            shown.push(sign);
+        }
+    }
+    shown
 }
 
 /// The one that stands for the list, to be run at one press: the one run last, else the first that
@@ -107,17 +147,17 @@ pub fn save(settings: &Value, project: &str, scripts: &[Value]) -> Call {
 /// The list with `saved` in the place of the one with its id, or at the end. Only one action runs
 /// for a new worktree, and one when a thread settles: the others give that up (`releaseClaimedRoles`).
 #[must_use]
-pub fn with(actions: &[ProjectAction], saved: &Value) -> Vec<Value> {
+pub fn with(written: &[Value], saved: &Value) -> Vec<Value> {
     let claims = |role: &str| saved[role] == true;
     let mut found = false;
-    let mut list: Vec<Value> = actions
+    let mut list: Vec<Value> = written
         .iter()
-        .map(|action| {
-            if action.raw["id"] == saved["id"] {
+        .map(|entry| {
+            if entry["id"] == saved["id"] {
                 found = true;
                 return saved.clone();
             }
-            let mut other = action.raw.clone();
+            let mut other = entry.clone();
             for role in ["runOnWorktreeCreate", "runOnSettle"] {
                 if claims(role) && other[role] == true {
                     other[role] = false.into();
@@ -134,9 +174,9 @@ pub fn with(actions: &[ProjectAction], saved: &Value) -> Vec<Value> {
 
 /// The list without the action of this id.
 #[must_use]
-pub fn without(actions: &[ProjectAction], id: &str) -> Vec<Value> {
-    let kept = actions.iter().filter(|action| action.raw["id"] != id);
-    kept.map(|action| action.raw.clone()).collect()
+pub fn without(written: &[Value], id: &str) -> Vec<Value> {
+    let kept = written.iter().filter(|entry| entry["id"] != id);
+    kept.cloned().collect()
 }
 
 /// What the form of an action says.
@@ -337,15 +377,15 @@ pub fn importable<'a>(file: &'a [Offered], actions: &[ProjectAction]) -> Vec<&'a
 }
 
 impl Offered {
-    /// Its name with when it would run by itself.
+    /// When it would run by itself.
     #[must_use]
-    pub fn label(&self) -> String {
-        labelled(&self.name, self.setup, self.on_settle)
+    pub fn mark(&self) -> Option<&'static str> {
+        mark(self.setup, self.on_settle)
     }
 
-    /// The action it becomes (`buildProjectScript`), with an id none of `others` has.
+    /// The action it becomes (`buildProjectScript`), with an id none of the entries `others` has.
     #[must_use]
-    pub fn action(&self, others: &[ProjectAction]) -> Value {
+    pub fn action(&self, others: &[Value]) -> Value {
         let mut raw = ProjectAction::new(&self.name, &self.command, others).raw;
         raw["icon"] = self.icon.clone().into();
         raw["runOnWorktreeCreate"] = self.setup.into();

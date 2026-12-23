@@ -146,6 +146,11 @@ fn the_answer_of_a_finished_turn_has_a_button_to_copy_it() {
 #[test]
 fn a_new_project_action_is_written_and_saved() {
     let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&serde_json::json!({"settings": {}}));
+    });
+    settle(&mut runtime);
     runtime.click("add-first-action");
     settle(&mut runtime);
     for letter in "Test".chars() {
@@ -153,7 +158,11 @@ fn a_new_project_action_is_written_and_saved() {
     }
     settle(&mut runtime);
     runtime.click("action-command");
-    enter(&mut runtime, "cargo test");
+    for letter in "cargo test".chars() {
+        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    runtime.click("save-action");
     settle(&mut runtime);
     let last = actions(&runtime).last();
     let Some(Action::Call { call, .. }) = last else {

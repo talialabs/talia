@@ -614,8 +614,8 @@ impl Worker {
                     | Action::Branches { .. }
                     | Action::Switch { .. }
                     | Action::LoadOlder
-                    | Action::Run(_)
                     | Action::RetryNow => {}
+                    Action::Run(_) => self.fail("Not connected."),
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);

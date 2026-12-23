@@ -1058,10 +1058,10 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
         return;
     };
     let test = ProjectAction::new("Test", "cargo test", &[]);
-    let lint = ProjectAction::new("Lint", "cargo clippy", std::slice::from_ref(&test));
+    let lint = ProjectAction::new("Lint", "cargo clippy", std::slice::from_ref(&test.raw));
     let shell = Arc::make_mut(&mut main.view.shell);
     if let Some(row) = shell.threads.first_mut() {
-        Arc::make_mut(row).actions = Arc::new(vec![test, lint]);
+        Arc::make_mut(row).actions = Arc::new(vec![test.raw, lint.raw]);
     }
     main.view.run = Some(Arc::new(RunView {
         thread: "t1".into(),

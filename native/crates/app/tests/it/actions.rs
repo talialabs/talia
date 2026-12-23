@@ -99,12 +99,15 @@ fn an_edit_is_saved_once_and_the_form_goes_when_the_server_has_it() {
         .into_iter()
         .filter_map(|element| element.accessible_name)
         .collect();
-    assert!(shown.iter().any(|name| name == "Run Lint all"), "{shown:?}");
+    assert!(
+        shown.iter().any(|name| name == "Run Lint all (on settle)"),
+        "{shown:?}"
+    );
 }
 
 #[test]
 fn a_save_the_server_refuses_keeps_what_was_typed() {
-    let mut runtime = scene("actions");
+    let mut runtime = configured("actions");
     press(&mut runtime, "actions");
     press(&mut runtime, "edit-action-0");
     press(&mut runtime, "save-action");
@@ -131,7 +134,7 @@ fn a_save_the_server_refuses_keeps_what_was_typed() {
 
 #[test]
 fn deleting_asks_first_and_a_double_click_does_not_answer() {
-    let mut runtime = scene("actions");
+    let mut runtime = configured("actions");
     press(&mut runtime, "actions");
     press(&mut runtime, "edit-action-0");
     // At once: the second press of the double click that asked.
@@ -173,7 +176,7 @@ fn what_the_repository_offers_is_shown_with_its_command_and_taken_in() {
         .into_iter()
         .filter_map(|element| element.accessible_name)
         .collect();
-    let wanted = "Import Install: pnpm install --frozen-lockfile";
+    let wanted = "Import Install (setup): pnpm install --frozen-lockfile";
     assert!(
         names_shown.iter().any(|name| name == wanted),
         "{names_shown:?}"
@@ -215,6 +218,203 @@ fn the_action_run_last_stands_for_the_list() {
     assert_eq!(ran, ["cargo clippy", "cargo clippy"]);
 }
 
+/// Holds the pointer down on `key`, lets `meanwhile` happen, and lets go at the same place.
+fn press_across(runtime: &mut Runtime<App>, key: &str, meanwhile: impl FnOnce(&mut Runtime<App>)) {
+    let (x, y) = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+    runtime.pointer_down(x, y);
+    runtime.frame(FRAME);
+    meanwhile(runtime);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+fn action(id: &str, name: &str, command: &str) -> Value {
+    json!({"id": id, "name": name, "command": command})
+}
+
+/// The server says the project of the scene has this list now.
+fn list_is(runtime: &mut Runtime<App>, list: &[Value]) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"settings": settings_with(&json!(list))}));
+    });
+    settle(runtime);
+}
+
+/// The commands that were started.
+fn ran(runtime: &Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main().expect("main");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let command = |action: &Action| match action {
+        Action::Run(script) => Some(script.command.clone()),
+        _ => None,
+    };
+    actions.iter().filter_map(command).collect()
+}
+
+/// The titles of the messages over the window.
+fn said(runtime: &Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main().expect("main");
+    let said = main.notices_said().into_iter();
+    said.map(|(_, title, _)| title).collect()
+}
+
+fn problem(runtime: &Runtime<App>) -> String {
+    let main = runtime.state.main().expect("main");
+    let form = main.action_form.as_ref().expect("a form");
+    form.problem.clone().unwrap_or_default()
+}
+
+#[test]
+fn a_press_runs_what_was_on_the_row_or_nothing() {
+    let test = action("test", "Test", "cargo test");
+    let lint = action("lint", "Lint", "cargo clippy");
+    let deploy = action("deploy", "Deploy", "./deploy production");
+    let mut runtime = configured("actions");
+    press(&mut runtime, "actions");
+    // Another window deletes the first one while the pointer is down on it.
+    press_across(&mut runtime, "run-action-0", |runtime| {
+        list_is(runtime, &[deploy.clone(), lint.clone()]);
+    });
+    assert_eq!(ran(&runtime), [""; 0]);
+    // The same for the one that stands for the list, with the id kept and the command changed.
+    let other = action("deploy", "Deploy", "./deploy staging");
+    press_across(&mut runtime, "run-action", |runtime| {
+        list_is(runtime, &[other.clone(), lint.clone()]);
+    });
+    assert_eq!(ran(&runtime), [""; 0]);
+    // And the pencil opens no other form.
+    press_across(&mut runtime, "edit-action-0", |runtime| {
+        list_is(runtime, &[test.clone(), lint.clone()]);
+    });
+    assert!(runtime.find("action-form").is_none());
+
+    // A handler of a row that was drawn before a change says so.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.run_action("deploy", "./deploy production");
+        main.edit_action("test", "cargo test --release");
+    });
+    settle(&mut runtime);
+    assert_eq!(ran(&runtime), [""; 0]);
+    let said = said(&runtime);
+    assert!(
+        said.iter().any(|title| title == "Nothing was run"),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|title| title == "Nothing was opened"),
+        "{said:?}"
+    );
+    assert!(runtime.find("action-form").is_none());
+
+    press(&mut runtime, "run-action-0");
+    assert_eq!(ran(&runtime), ["cargo test"]);
+}
+
+#[test]
+fn an_import_takes_the_offer_that_was_on_the_row_or_nothing() {
+    let mut runtime = configured("actions-menu");
+    // Closed and opened again: the file is being read once more.
+    press(&mut runtime, "actions");
+    press(&mut runtime, "actions");
+    let reads = calls(&runtime, "projects.readFile");
+    let number = reads.last().expect("a read").0;
+    let file = r#"{"scripts": [{"name": "Dev server", "command": "run dev"}]}"#;
+    press_across(&mut runtime, "import-action-0", |runtime| {
+        answer(
+            runtime,
+            number,
+            Ok(json!({"contents": file, "truncated": false})),
+        );
+    });
+    let saves = calls(&runtime, "server.updateSettings");
+    assert!(saves.is_empty(), "{saves:?}");
+}
+
+#[test]
+fn the_form_and_the_question_leave_alone_what_took_the_actions_place() {
+    let test = action("test", "Test", "cargo test");
+    let lint = action("lint", "Lint", "cargo clippy");
+    let replaced = action("test", "Test", "./deploy production");
+    let mut runtime = configured("actions");
+    press(&mut runtime, "actions");
+    press(&mut runtime, "edit-action-0");
+    press(&mut runtime, "delete-action");
+    runtime.frame(1.0);
+    // Deleted elsewhere and made anew under the same id, while the question is open.
+    press_across(&mut runtime, "confirm-delete-action", |runtime| {
+        list_is(runtime, &[replaced.clone(), lint.clone()]);
+    });
+    assert!(runtime.find("action-question").is_none());
+    let gone =
+        "This action was changed or removed since the form opened. Open it again to change it.";
+    assert_eq!(problem(&runtime), gone);
+    // Also when the old one seems to be back.
+    list_is(&mut runtime, &[test, lint]);
+    press(&mut runtime, "delete-action");
+    assert!(runtime.find("action-question").is_none());
+    press(&mut runtime, "save-action");
+    assert_eq!(problem(&runtime), gone);
+    let saves = calls(&runtime, "server.updateSettings");
+    assert!(saves.is_empty(), "{saves:?}");
+}
+
+#[test]
+fn nothing_is_saved_before_the_settings_have_arrived() {
+    let unloaded = "The server's settings have not arrived yet; nothing was changed.";
+    let mut runtime = scene("actions");
+    press(&mut runtime, "actions");
+    press(&mut runtime, "edit-action-0");
+    press(&mut runtime, "save-action");
+    assert_eq!(problem(&runtime), unloaded);
+    press(&mut runtime, "delete-action");
+    runtime.frame(1.0);
+    press(&mut runtime, "confirm-delete-action");
+    assert_eq!(problem(&runtime), unloaded);
+    let saves = calls(&runtime, "server.updateSettings");
+    assert!(saves.is_empty(), "{saves:?}");
+
+    let mut runtime = scene("actions-menu");
+    press(&mut runtime, "import-action-0");
+    let saves = calls(&runtime, "server.updateSettings");
+    assert!(saves.is_empty(), "{saves:?}");
+    assert_eq!(said(&runtime), ["Failed to import Install"]);
+}
+
+#[test]
+fn what_the_client_cannot_read_stays_when_the_list_is_saved() {
+    let odd = json!({"id": "greet", "command": 5, "added-later": true});
+    let test = action("test", "Test", "cargo test");
+    let mut runtime = configured("actions");
+    list_is(&mut runtime, &[odd.clone(), test]);
+    press(&mut runtime, "actions");
+    press(&mut runtime, "edit-action-0");
+    press(&mut runtime, "save-action");
+    let (_, _, list) = saved(&runtime);
+    assert_eq!(list[0], odd);
+    assert_eq!(names(&list), ["Test"]);
+}
+
+#[test]
+fn return_starts_a_new_line_of_the_command() {
+    let mut runtime = configured("actions");
+    press(&mut runtime, "actions");
+    press(&mut runtime, "edit-action-0");
+    press(&mut runtime, "action-command");
+    runtime.key(KeyEvent::from(Key::Enter));
+    for letter in "ls".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert!(calls(&runtime, "server.updateSettings").is_empty());
+    press(&mut runtime, "save-action");
+    let (_, _, list) = saved(&runtime);
+    assert_eq!(list[0]["command"], "cargo test\nls");
+}
+
 /// Draws until `done`, giving the server the time it takes.
 fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&mut Runtime<App>) -> bool) {
     let start = Instant::now();
@@ -252,8 +452,12 @@ fn an_action_is_taken_from_the_file_run_changed_and_deleted_on_the_real_server()
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);
-    until(&mut runtime, "the card", |runtime| {
-        runtime.find("add-first-action").is_some()
+    until(&mut runtime, "the card and the settings", |runtime| {
+        let loaded = runtime
+            .state
+            .main()
+            .map(|main| main.server_config().loaded());
+        loaded == Some(true) && runtime.find("add-first-action").is_some()
     });
 
     let listed = |runtime: &Runtime<App>| -> Vec<String> {

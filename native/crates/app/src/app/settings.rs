@@ -257,6 +257,7 @@ impl Main {
         if self.settings.config.saved(settings) {
             self.settings.reread();
             self.aim_drafts();
+            self.follow_action_form();
         }
     }
 
@@ -301,6 +302,7 @@ impl Main {
             self.sync_sign_in();
             self.sync_browser();
             self.usage_settings_arrived();
+            self.follow_action_form();
         }
     }
 

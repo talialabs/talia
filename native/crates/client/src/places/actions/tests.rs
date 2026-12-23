@@ -13,12 +13,21 @@ fn raw(actions: &[ProjectAction]) -> Value {
     actions.iter().map(|action| action.raw.clone()).collect()
 }
 
+fn listed(value: &Value) -> Option<Vec<ProjectAction>> {
+    let list = value.as_array()?;
+    Some(list.iter().filter_map(ProjectAction::read).collect())
+}
+
+fn raws(actions: &[ProjectAction]) -> Vec<Value> {
+    actions.iter().map(|action| action.raw.clone()).collect()
+}
+
 #[test]
 fn the_same_list_is_shown() {
     let cases = &expected()["scripts"];
     for case in cases.as_array().expect("cases") {
         let own = listed(&case["own"]).expect("a list");
-        let found = resolve(&case["settings"], "p", &own);
+        let found = resolve(&case["settings"], "p", &raws(&own));
         assert_eq!(raw(&found), case["shown"], "{}", case["settings"]);
     }
 }
@@ -42,7 +51,7 @@ fn others_give_up_what_a_saved_action_claims() {
     let cases = &expected()["claimed"];
     for case in cases.as_array().expect("cases") {
         let actions = listed(&json!([case["script"].clone()])).expect("a list");
-        let list = with(&actions, &case["saved"]);
+        let list = with(&raws(&actions), &case["saved"]);
         assert_eq!(
             list[0], case["left"],
             "{} {}",
@@ -101,8 +110,8 @@ fn an_edit_keeps_what_the_form_does_not_show() {
     let changed = draft.over(&actions[0].raw);
     assert_eq!(changed["previewUrl"], "http://localhost:1");
     assert_eq!(changed["icon"], "build");
-    assert_eq!(with(&actions, &changed)[0], changed);
-    assert_eq!(without(&actions, "a"), [actions[1].raw.clone()]);
+    assert_eq!(with(&raws(&actions), &changed)[0], changed);
+    assert_eq!(without(&raws(&actions), "a"), [actions[1].raw.clone()]);
     // The one run last stands for the list, while it is there.
     assert_eq!(primary(&actions, Some("b")), Some(1));
     assert_eq!(primary(&actions, Some("gone")), Some(0));
@@ -128,9 +137,46 @@ fn an_offer_is_not_shown_twice_and_keeps_its_fields() {
     assert!(importable(&file, &taken).is_empty());
     assert_eq!(importable(&file, &[]).len(), 1);
     assert_eq!(
-        file[0].action(&taken),
+        file[0].action(&raws(&taken)),
         json!({"id": "dev", "name": "Dev", "command": "run dev", "icon": "build",
             "runOnWorktreeCreate": true, "async": false, "previewUrl": "http://localhost:2",
             "autoOpenPreview": false})
     );
+}
+
+#[test]
+fn what_cannot_be_read_stays_in_the_list_and_keeps_its_id() {
+    let odd = json!({"id": "greet", "command": 5, "added-later": true});
+    let good = json!({"id": "a", "name": "A", "command": "a"});
+    let list = json!([odd, good]);
+    for settings in [
+        json!({"projectSettingsOverrides": {"p": {"defaultProjectScripts": list}}}),
+        json!({"defaultProjectScripts": list, "projectSettingsFolded": true}),
+        json!({"projectScriptOverrides": {"p": list}}),
+    ] {
+        let written = written(&settings, "p", &[]);
+        assert_eq!(written, [odd.clone(), good.clone()], "{settings}");
+        assert_eq!(resolve(&settings, "p", &[]).len(), 1);
+    }
+    let own = written(&json!({}), "p", &[odd.clone(), good.clone()]);
+    assert_eq!(own, [odd.clone(), good.clone()]);
+    let mut changed = good.clone();
+    changed["command"] = "b".into();
+    assert_eq!(with(&own, &changed), [odd.clone(), changed]);
+    assert_eq!(without(&own, "a"), std::slice::from_ref(&odd));
+    let new = ProjectAction::new("Greet", "echo", &own);
+    assert_eq!(new.raw["id"], "greet-2");
+    let all = everywhere(&json!({"defaultProjectScripts": [odd.clone()]}));
+    assert_eq!(all, [odd]);
+}
+
+#[test]
+fn what_cannot_be_seen_in_a_command_is_written_out() {
+    let spoofed = "echo \u{202e}live lruc\u{202c} end\u{200b}";
+    assert_eq!(
+        visible(spoofed),
+        "echo \\u{202e}live lruc\\u{202c} end\\u{200b}"
+    );
+    let plain = "printf 'héllo — 世界'\n\tls";
+    assert_eq!(visible(plain), plain);
 }

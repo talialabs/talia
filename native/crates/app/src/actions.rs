@@ -1,13 +1,16 @@
 //! The project's actions in the details card: the one run last as a button, all of them behind it,
 //! the form of one, the question before it is deleted, and what the one that was run prints.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextArea, TextInput};
 use serde_json::Value;
-use talia_native_client::places::actions::{self, Draft, Offered};
+use talia_native_client::places::actions::{self, Draft, Offered, visible};
 use talia_native_client::shell::ProjectAction;
 use talia_native_client::{Action, Call, NOT_CONNECTED, NOT_REACHED, RunView, Script, file_link};
 
+use crate::app::notices::Notice;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::{icons, printed};
@@ -16,6 +19,15 @@ const NAME: &str = "action-name";
 const COMMAND: &str = "action-command";
 /// No button of a question answers sooner, so that a double click cannot answer it.
 const DOUBLE_CLICK: f64 = 0.5;
+
+/// Why a save, a delete or an import is not made before the server's settings are known: it would
+/// be made from the wrong list and would take the project's other settings with it.
+const UNLOADED: &str = "The server's settings have not arrived yet; nothing was changed.";
+/// The action of the form is not the one the form was opened for any more.
+const GONE: &str =
+    "This action was changed or removed since the form opened. Open it again to change it.";
+/// What was pressed is not there as it was drawn.
+const PRESSED_GONE: &str = "That action was changed or removed just now.";
 
 /// The form for a new action, or for one there is.
 #[derive(Default)]
@@ -31,8 +43,10 @@ pub struct Form {
     pub wait: bool,
     pub on_settle: bool,
     pub stop_on_settle: bool,
-    /// The id of the action that is being changed, and its name as saved.
-    pub editing: Option<(String, String)>,
+    /// The action that is being changed, as it was saved when the form opened.
+    pub editing: Option<Saved>,
+    /// That action was changed or removed since: nothing is saved over what took its place.
+    gone: bool,
     /// The user is asked whether to delete it.
     pub deleting: bool,
     /// When that question came up.
@@ -40,6 +54,20 @@ pub struct Form {
     saving: bool,
     /// What a press of Save found missing, or what the server said against it.
     pub problem: Option<String>,
+}
+
+/// An action as the form found it.
+#[derive(Clone)]
+pub struct Saved {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+}
+
+/// The action that has this id and still this command.
+fn find<'a>(listed: &'a [ProjectAction], id: &str, command: &str) -> Option<&'a ProjectAction> {
+    let mut listed = listed.iter();
+    listed.find(|action| action.id() == id && action.command == command)
 }
 
 /// What a change of the list was, to say what failed.
@@ -60,6 +88,21 @@ impl Main {
         })
     }
 
+    /// Their saved entries, from which a changed list is made.
+    fn written_actions(&self) -> Vec<Value> {
+        self.thread_row().map_or_else(Vec::new, |thread| {
+            let settings = &self.server_config().value()["settings"];
+            actions::written(settings, &thread.project_id, &thread.actions)
+        })
+    }
+
+    /// The ids a new action must not take.
+    fn taken(&self) -> Vec<Value> {
+        let mut taken = actions::everywhere(&self.server_config().value()["settings"]);
+        taken.extend(self.written_actions());
+        taken
+    }
+
     /// The one of them that stands for the list.
     fn primary_action(&self, listed: &[ProjectAction]) -> Option<usize> {
         let project = &self.thread_row()?.project_id;
@@ -67,28 +110,28 @@ impl Main {
         actions::primary(listed, last)
     }
 
-    /// Runs the action at `index` in the open thread's folder.
-    pub fn run_action(&mut self, index: usize) {
-        let mut listed = self.project_actions();
+    /// Runs the action that has this id and command in the open thread's folder: the one that was
+    /// on the row that was pressed, or nothing.
+    pub fn run_action(&mut self, id: &str, command: &str) {
+        let listed = self.project_actions();
         let Some(thread) = self.thread_row() else {
             return;
         };
-        if index >= listed.len() {
+        let Some(action) = find(&listed, id, command) else {
+            self.notify(Notice::error("Nothing was run").text(PRESSED_GONE));
             return;
-        }
-        let action = listed.swap_remove(index);
+        };
         let project = thread.project_id.clone();
-        let id = action.id().to_owned();
         let script = Script {
             thread: thread.id.clone(),
             stop_on_settle: action.raw["stopOnSettle"] == true,
-            name: action.name,
-            command: action.command,
+            name: action.name.clone(),
+            command: action.command.clone(),
             cwd: thread.cwd.clone(),
             root: thread.root.clone(),
             worktree: thread.worktree,
         };
-        self.places.last_run.insert(project, id);
+        self.places.last_run.insert(project, id.to_owned());
         self.actions_open = false;
         self.act(Action::Run(script));
     }
@@ -119,10 +162,11 @@ impl Main {
         self.action_form = Some(form);
     }
 
-    /// Opens the form of the action at `index`.
-    pub fn edit_action(&mut self, index: usize) {
+    /// Opens the form of the action that has this id and command.
+    pub fn edit_action(&mut self, id: &str, command: &str) {
         let listed = self.project_actions();
-        let Some(action) = listed.get(index) else {
+        let Some(action) = find(&listed, id, command) else {
+            self.notify(Notice::error("Nothing was opened").text(PRESSED_GONE));
             return;
         };
         let draft = Draft::of(action);
@@ -133,9 +177,44 @@ impl Main {
             wait: draft.wait,
             on_settle: draft.on_settle,
             stop_on_settle: draft.stop_on_settle,
-            editing: Some((action.id().to_owned(), draft.name)),
+            editing: Some(Saved {
+                id: id.to_owned(),
+                name: draft.name,
+                command: action.command.clone(),
+            }),
             ..Form::default()
         });
+    }
+
+    /// Looks after the settings or the list changed whether the action of the form is still the
+    /// one it was opened for. Once it was not, it stays so: an action made anew under the same id
+    /// is another one.
+    pub(crate) fn follow_action_form(&mut self) {
+        let shown = self.shown_form();
+        let Some(saved) = shown
+            .filter(|form| !form.saving && !form.gone)
+            .and_then(|form| form.editing.as_ref())
+        else {
+            return;
+        };
+        if find(&self.project_actions(), &saved.id, &saved.command).is_none() {
+            self.lose_action();
+        }
+    }
+
+    fn lose_action(&mut self) {
+        if let Some(form) = &mut self.action_form {
+            form.gone = true;
+            form.deleting = false;
+            form.problem = Some(GONE.to_owned());
+        }
+    }
+
+    fn refuse_form(&mut self, why: &str) {
+        if let Some(form) = &mut self.action_form {
+            form.deleting = false;
+            form.problem = Some(why.to_owned());
+        }
     }
 
     /// The form, while the project it was opened for is the open one.
@@ -151,9 +230,9 @@ impl Main {
         if self.places.saving_actions || self.shown_form().is_none() {
             return;
         }
+        let loaded = self.server_config().loaded();
         let listed = self.project_actions();
-        let mut taken = actions::everywhere(&self.server_config().value()["settings"]);
-        taken.extend(listed.iter().cloned());
+        let (written, taken) = (self.written_actions(), self.taken());
         let Some(form) = &mut self.action_form else {
             return;
         };
@@ -169,6 +248,10 @@ impl Main {
             Some("Name is required.".to_owned())
         } else if draft.command.is_empty() {
             Some("Command is required.".to_owned())
+        } else if !loaded {
+            Some(UNLOADED.to_owned())
+        } else if form.gone {
+            Some(GONE.to_owned())
         } else {
             None
         };
@@ -176,11 +259,10 @@ impl Main {
             return;
         }
         let before = match &form.editing {
-            Some((id, _)) => match listed.iter().find(|one| one.id() == id) {
+            Some(saved) => match find(&listed, &saved.id, &saved.command) {
                 Some(action) => action.raw.clone(),
-                // Another window deleted it since the form opened.
                 None => {
-                    form.problem = Some("Script not found.".to_owned());
+                    self.lose_action();
                     return;
                 }
             },
@@ -188,7 +270,7 @@ impl Main {
         };
         form.saving = true;
         let number = form.number;
-        let list = actions::with(&listed, &draft.over(&before));
+        let list = actions::with(&written, &draft.over(&before));
         self.save_actions(&list, Change::Form(number));
     }
 
@@ -196,6 +278,7 @@ impl Main {
     pub fn ask_delete_action(&mut self) {
         if let Some(form) = &mut self.action_form
             && form.editing.is_some()
+            && !form.gone
         {
             form.deleting = true;
             form.asked = None;
@@ -214,12 +297,18 @@ impl Main {
             return;
         }
         let asked = self.shown_form().filter(|form| form.deleting);
-        let Some((id, _)) = asked.and_then(|form| form.editing.clone()) else {
+        let Some(saved) = asked.and_then(|form| form.editing.clone()) else {
             return;
         };
-        let list = actions::without(&self.project_actions(), &id);
-        self.action_form = None;
-        self.save_actions(&list, Change::Delete);
+        if !self.server_config().loaded() {
+            self.refuse_form(UNLOADED);
+        } else if find(&self.project_actions(), &saved.id, &saved.command).is_none() {
+            self.lose_action();
+        } else {
+            let list = actions::without(&self.written_actions(), &saved.id);
+            self.action_form = None;
+            self.save_actions(&list, Change::Delete);
+        }
     }
 
     fn save_actions(&mut self, list: &[Value], change: Change) {
@@ -256,11 +345,12 @@ impl Main {
                         form.problem = Some(why);
                         return;
                     }
-                    main.notice = Some(match change {
-                        Change::Form(_) => format!("Failed to save action: {why}"),
-                        Change::Delete => format!("Could not delete action: {why}"),
-                        Change::Import(name) => format!("Failed to import {name}: {why}"),
-                    });
+                    let title = match change {
+                        Change::Form(_) => "Failed to save action".to_owned(),
+                        Change::Delete => "Could not delete action".to_owned(),
+                        Change::Import(name) => format!("Failed to import {}", visible(&name)),
+                    };
+                    main.notify(Notice::error(title).text(why));
                 }
             }
         });
@@ -307,12 +397,16 @@ impl Main {
             .iter()
             .find(|offer| offer.name == name && offer.command == command);
         let Some(offer) = found else {
+            let words = "t3.json or the project's actions changed just now.";
+            self.notify(Notice::error("Nothing was imported").text(words));
             return;
         };
-        let listed = self.project_actions();
-        let mut taken = actions::everywhere(&self.server_config().value()["settings"]);
-        taken.extend(listed.iter().cloned());
-        let list = actions::with(&listed, &offer.action(&taken));
+        if !self.server_config().loaded() {
+            let title = format!("Failed to import {}", visible(name));
+            self.notify(Notice::error(title).text(UNLOADED));
+            return;
+        }
+        let list = actions::with(&self.written_actions(), &offer.action(&self.taken()));
         self.actions_open = false;
         self.save_actions(&list, Change::Import(offer.name.clone()));
     }
@@ -340,13 +434,13 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
     };
     let listed = main.project_actions();
     let primary = main.primary_action(&listed);
-    let mut rows = vec![head(look, main, primary.map(|at| (at, &listed[at])))];
+    let mut rows = vec![head(look, main, primary.map(|at| &listed[at]))];
     if main.actions_open {
         let all = listed.iter().enumerate();
         rows.extend(all.map(|(index, action)| other(look, index, action)));
         rows.extend(offers(look, &main.offered_actions()));
         rows.push(
-            entry(look, &icons::PLUS, "Add project action…", None)
+            entry(look, &icons::PLUS, "Add project action…", None, None)
                 .key("add-action")
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
@@ -379,34 +473,63 @@ fn offers(look: &Look, offered: &[Offered]) -> Vec<El> {
     });
     let entries = offered.iter().enumerate().map(|(index, offer)| {
         let (name, command) = (offer.name.clone(), offer.command.clone());
-        entry(look, &icons::PLAY, &offer.label(), Some(&offer.command))
+        let mark = offer.mark();
+        let spoken = spoken(&offer.name, mark);
+        let import = entry(look, &icons::PLAY, &offer.name, mark, Some(&offer.command))
             .key(format!("import-action-{index}"))
-            .label(format!("Import {}: {}", offer.name, offer.command))
+            .label(format!("Import {spoken}: {}", visible(&offer.command)))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.import_action(&name, &command);
                 }
             })
-            .child(text("Import").font(TINY).color(look.muted))
+            .child(text("Import").font(TINY).color(look.muted));
+        pinned(&[&offer.name, &offer.command], import)
     });
     heading.into_iter().chain(entries).collect()
 }
 
-/// A row of the card that is pressed, with the command it is about under its words.
-fn entry(look: &Look, sign: &'static rune::Icon, words: &str, command: Option<&str>) -> El {
-    let words_and_command = col()
-        .grow(1.0)
+/// A row that stands for this and nothing else: what it would start or change is part of its key,
+/// so that a press begun on it cannot end on a row that came into its place.
+fn pinned(parts: &[&str], row: El) -> El {
+    let mut hasher = DefaultHasher::new();
+    parts.hash(&mut hasher);
+    col()
+        .key(format!("pinned-{:x}", hasher.finish()))
+        .child(row)
+}
+
+/// A name with its mark, as it is read out.
+fn spoken(name: &str, mark: Option<&str>) -> String {
+    let name = visible(name);
+    mark.map_or_else(|| name.clone(), |mark| format!("{name} {mark}"))
+}
+
+/// A row of the card that is pressed, with the command it is about under its words. The mark says
+/// when an action runs by itself, and is not cut off with the words.
+fn entry(
+    look: &Look,
+    sign: &'static rune::Icon,
+    words: &str,
+    mark: Option<&str>,
+    command: Option<&str>,
+) -> El {
+    let title = row()
+        .gap(4.0)
         .min_w(0.0)
         .child(
-            text(words.to_owned())
+            text(visible(words))
                 .font(SMALL_MEDIUM)
                 .color(look.title)
-                .truncate(),
+                .truncate()
+                .min_w(0.0)
+                .shrink(),
         )
+        .children(mark.map(|mark| text(mark.to_owned()).font(SMALL).color(look.muted)));
+    let words_and_command = col().grow(1.0).min_w(0.0).child(title).children(
         // All of it: what a press would start is not to be cut off.
-        .children(
-            command.map(|command| text(command.to_owned()).font(TINY).color(look.muted).wrap()),
-        );
+        command.map(|command| text(visible(command)).font(TINY).color(look.muted).wrap()),
+    );
     row()
         .min_h(28.0)
         .py(if command.is_some() { 4.0 } else { 0.0 })
@@ -417,24 +540,34 @@ fn entry(look: &Look, sign: &'static rune::Icon, words: &str, command: Option<&s
         .radius(7.0)
         .role("button")
         .focusable(true)
-        .label(words)
+        .label(spoken(words, mark))
         .hover_fill(look.hover)
         .child(icon(sign, 16.0).color(look.muted))
         .child(words_and_command)
 }
 
 /// The action that stands for the list, or the way to a new one, and what opens the list.
-fn head(look: &Look, main: &Main, first: Option<(usize, &ProjectAction)>) -> El {
+fn head(look: &Look, main: &Main, first: Option<&ProjectAction>) -> El {
     let run = match first {
-        Some((index, action)) => entry(look, &icons::PLAY, &action.name, Some(&action.command))
+        Some(action) => {
+            let (id, command) = (action.id().to_owned(), action.command.clone());
+            let run = entry(
+                look,
+                &icons::PLAY,
+                &action.name,
+                None,
+                Some(&action.command),
+            )
             .key("run-action")
-            .label(format!("Run {}", action.name))
+            .label(format!("Run {}", spoken(&action.name, action.mark())))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.run_action(index);
+                    main.run_action(&id, &command);
                 }
-            }),
-        None => entry(look, &icons::TERMINAL, "Add project action…", None)
+            });
+            pinned(&[action.id(), &action.command], run)
+        }
+        None => entry(look, &icons::TERMINAL, "Add project action…", None, None)
             .key("add-first-action")
             .expanded(main.action_form.is_some())
             .on_press(|app: &mut App, tx: &mut Tx| {
@@ -456,7 +589,7 @@ fn head(look: &Look, main: &Main, first: Option<(usize, &ProjectAction)>) -> El 
     row()
         .key("actions-head")
         .items_center()
-        .child(run.grow(1.0).min_w(0.0))
+        .child(col().grow(1.0).min_w(0.0).child(run))
         .child(more)
 }
 
@@ -474,33 +607,42 @@ fn small(key: &str, name: &str, sign: &'static rune::Icon, look: &Look) -> El {
 }
 
 fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
-    let run = entry(look, &icons::PLAY, &action.label(), Some(&action.command))
-        .key(format!("run-action-{index}"))
-        .label(format!("Run {}", action.name))
-        .grow(1.0)
-        .min_w(0.0)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.run_action(index);
-            }
-        });
+    let (id, command) = (action.id().to_owned(), action.command.clone());
+    let run = entry(
+        look,
+        &icons::PLAY,
+        &action.name,
+        action.mark(),
+        Some(&action.command),
+    )
+    .key(format!("run-action-{index}"))
+    .label(format!("Run {}", spoken(&action.name, action.mark())))
+    .grow(1.0)
+    .min_w(0.0)
+    .on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.run_action(&id, &command);
+        }
+    });
+    let (id, command) = (action.id().to_owned(), action.command.clone());
     let edit = small(
         &format!("edit-action-{index}"),
-        &format!("Edit {}", action.name),
+        &format!("Edit {}", visible(&action.name)),
         &icons::PENCIL,
         look,
     )
     .on_press(move |app: &mut App, tx: &mut Tx| {
         if let Some(main) = app.main_mut() {
-            main.edit_action(index);
+            main.edit_action(&id, &command);
             tx.focus(NAME, true);
         }
     });
-    row()
+    let both = row()
         .key(format!("action-row-{index}"))
         .items_center()
         .child(run)
-        .child(edit)
+        .child(edit);
+    pinned(&[action.id(), &action.command], both)
 }
 
 fn form(look: &Look, typed: &Form, saving: bool) -> El {
@@ -573,13 +715,7 @@ fn form(look: &Look, typed: &Form, saving: bool) -> El {
             &mut form.name
         }))
         .child(text("Command").font(TINY).color(look.muted))
-        .child(input(
-            &typed.command,
-            COMMAND,
-            "Command",
-            "bun test",
-            |form| &mut form.command,
-        ))
+        .child(command_field(look, &typed.command))
         .child(check(
             "action-setup",
             "Run automatically on worktree creation",
@@ -639,6 +775,25 @@ fn form(look: &Look, typed: &Form, saving: bool) -> El {
         )
 }
 
+/// The command, over as many lines as it has: Return starts a new one, and Cmd or Ctrl with it
+/// saves.
+fn command_field(look: &Look, command: &rune::TextEdit) -> El {
+    TextArea::new(command)
+        .label("Command")
+        .placeholder("bun test")
+        .width(None)
+        .auto_grow(1, 8)
+        .return_inserts_newline(true)
+        .on_edit(|app: &mut App| form_field(app, |form| &mut form.command))
+        .on_submit(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.save_action();
+            }
+        })
+        .build(&look.kit)
+        .key(COMMAND)
+}
+
 /// A button of the question.
 fn answer(look: &Look, key: &str, words: &str, variant: ButtonVariant, press: fn(&mut Main)) -> El {
     Button::new(words)
@@ -659,11 +814,11 @@ fn answer(look: &Look, key: &str, words: &str, variant: ButtonVariant, press: fn
 /// What the user is asked before an action goes.
 pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let asked = main.shown_form().filter(|form| form.deleting);
-    let Some((_, name)) = asked.and_then(|form| form.editing.as_ref()) else {
+    let Some(saved) = asked.and_then(|form| form.editing.as_ref()) else {
         return;
     };
     let look = &app.look(dark);
-    let title = format!("Delete action \"{name}\"?");
+    let title = format!("Delete action \"{}\"?", visible(&saved.name));
     let card = col()
         .key("action-question")
         .role("alertdialog")
@@ -755,13 +910,13 @@ fn output(look: &Look, run: &RunView) -> El {
         .h(24.0)
         .gap(6.0)
         .items_center()
-        .child(text(run.name.as_str()).font(TINY_MEDIUM).color(look.title))
+        .child(text(visible(&run.name)).font(TINY_MEDIUM).color(look.title))
         .child(text(state).font(TINY).color(look.muted).grow(1.0))
         .child(close);
     col()
         .key("run-output")
         .role("group")
-        .label(format!("Output of {}", run.name))
+        .label(format!("Output of {}", visible(&run.name)))
         .px(10.0)
         .pb(6.0)
         .gap(4.0)
