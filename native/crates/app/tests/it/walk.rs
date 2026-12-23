@@ -252,7 +252,7 @@ fn one_too_many(counted: &mut BTreeMap<&'static str, usize>, control: &ElementIn
 }
 
 /// What the screen's controls do: the dead ones, and the ones shown as not to be pressed.
-pub(crate) fn walk(
+fn walk(
     screen: &'static str,
     taken: &Mutex<BTreeSet<String>>,
     dead: &mut BTreeSet<String>,
@@ -331,6 +331,11 @@ const EXPECTED: &[(&str, &str)] = &[
         "button \"Stop 1: The lamp keeps its state\" after button \"Ask an agent: What if the write \
          fails?\"",
         "the same beside the new thread",
+    ),
+    (
+        "button \"Record page\" after button \"Stop recording\"",
+        "the message about the stopped movie lies over the button for its five seconds, as the web \
+         app's toast does",
     ),
     (
         "button \"Connect\"",

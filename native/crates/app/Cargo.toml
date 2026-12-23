@@ -40,6 +40,10 @@ rustix.workspace = true
 
 [dev-dependencies]
 rqrr.workspace = true
+# A scripted speech service behind a real server (tests/it/real_rows_e.rs).
+rcgen.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
 tempfile.workspace = true
 talia-native-client = { path = "../client", features = ["testing"] }
 talia-native-testing = { path = "../testing" }

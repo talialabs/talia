@@ -48,6 +48,9 @@ mod browser_extras_more;
 pub mod browser_extras_scenes;
 mod browser_float_scenes;
 mod browser_float_view;
+pub mod browser_mark_scenes;
+mod browser_mark_view;
+mod browser_record_paint;
 mod browser_record_scenes;
 pub mod browser_scenes;
 mod browser_settings_scenes;
@@ -218,6 +221,7 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+mod raw_audio_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
 mod recent_scenes;
@@ -290,6 +294,7 @@ mod threads_page;
 mod threads_scenes;
 mod tidy_scenes;
 mod tidy_view;
+mod tool_call_scenes;
 mod tools_scenes;
 mod tools_view;
 pub mod trackers_scenes;
@@ -315,6 +320,7 @@ pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
 mod voice_device_view;
+mod voice_engines_view;
 mod voice_keys_view;
 mod voice_mic_view;
 mod voice_words_view;
@@ -662,6 +668,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    if pane_view::loses_focus(app) {
+        cx.no_focus_rescue();
+    }
     // The settings, when the welcome sent the user there, lie over the app as ever.
     if let Some(welcome) = &main.first_run.welcome
         && main.settings_page().is_none()

@@ -287,7 +287,7 @@ pub fn flatten(file: &[u8], marks: &[Mark]) -> Option<Vec<u8>> {
 }
 
 /// One pixel over another, both with straight alpha.
-fn compose(under: &mut [u8; 4], over: [u8; 4]) {
+pub(crate) fn compose(under: &mut [u8; 4], over: [u8; 4]) {
     let top = u32::from(over[3]);
     if top == 0 {
         return;

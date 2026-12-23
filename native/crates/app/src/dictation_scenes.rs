@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use talia_native_client::dictation::{
-    Ask, Chosen, ChosenMicrophone, Engine, Failure, Heard, Model, Models, Offer, Provider,
-    VoiceDevice, Way, order::Entry,
+    Ask, Chosen, ChosenMicrophone, Engine, EngineStatus, Failure, Gpu, Heard, Model, Models, Offer,
+    Provider, VoiceDevice, Way, order::Entry,
 };
 use talia_native_client::{Action, Event};
 
@@ -251,6 +251,22 @@ pub fn consent(app: &mut App, dark: bool) {
     }
 }
 
+/// The engine of a server with one graphics device and a model in memory.
+#[must_use]
+pub fn engine() -> EngineStatus {
+    EngineStatus {
+        acceleration: "auto".to_owned(),
+        gpu_devices: vec![Gpu {
+            id: "0".to_owned(),
+            name: "Graphics card".to_owned(),
+        }],
+        model_unload_timeout: "min_5".to_owned(),
+        model_load_state: Some("loaded".to_owned()),
+        supports_streaming: true,
+        supports_model_linking: true,
+    }
+}
+
 /// The answer to the last question for the server's models.
 pub fn listed(main: &mut Main, models: &[(&str, &str, u64, bool)]) {
     let number = asked(main).iter().rev().find_map(|ask| match ask {
@@ -267,16 +283,38 @@ pub fn listed(main: &mut Main, models: &[(&str, &str, u64, bool)]) {
             state: state.to_owned(),
             downloaded: (downloaded > 0).then_some(downloaded * 1024 * 1024),
             active,
-            recommended: false,
+            ..Model::default()
         })
         .collect();
     if let Some(number) = number {
         let heard = Heard::Models(Ok(Models {
             unsupported: None,
             models,
+            engine: engine(),
         }));
         main.heard(Event::Voice { number, heard });
     }
+}
+
+/// The chosen model while what is said to it is heard.
+pub fn model_test(app: &mut App, dark: bool) {
+    models(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    listed(
+        main,
+        &[
+            ("Small", "installed", 0, true),
+            ("Large", "downloadable", 0, false),
+        ],
+    );
+    main.test_speech_model("small");
+    let heard = Heard::Partial {
+        committed: "Check the upload".to_owned(),
+        tentative: " and its retry button".to_owned(),
+    };
+    told(main, heard);
 }
 
 /// The Voice settings of a server with its own engine and no model yet.
@@ -289,6 +327,8 @@ pub fn models(app: &mut App, dark: bool) {
     config["environment"]["capabilities"]["voiceTranscription"] = json!(true);
     main.set_config(&config);
     main.open_settings(Page::Voice);
+    main.may_write(Some(true));
+    main.may_read(Some(true));
     offered(main, false, vec![Provider::Openai]);
     listed(
         main,

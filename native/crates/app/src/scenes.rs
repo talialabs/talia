@@ -36,6 +36,7 @@ use crate::background_scenes;
 use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
+use crate::browser_mark_scenes;
 use crate::browser_record_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
@@ -76,6 +77,7 @@ use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::thread_pulls_scenes;
 use crate::threads_scenes;
+use crate::tool_call_scenes;
 use crate::trackers_scenes;
 use crate::turns_scenes;
 use crate::usage_many_scenes;
@@ -311,6 +313,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
     ("voice-cleanup", |app| dictation_scenes::cleanup(app, false)),
     ("speech-models", |app| dictation_scenes::models(app, false)),
+    ("speech-model-test", |app| {
+        dictation_scenes::model_test(app, false)
+    }),
     ("dictate-comment", |app| {
         dictation_scenes::comment(app, false)
     }),
@@ -689,6 +694,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser-draw-dark", |app| {
         browser_draw_scenes::drawing(app, true)
     }),
+    ("browser-mark", |app| {
+        browser_mark_scenes::marking(app, false)
+    }),
+    ("browser-mark-dark", |app| {
+        browser_mark_scenes::marking(app, true)
+    }),
     ("browser-float", |app| {
         browser_float_scenes::floating(app, false)
     }),
@@ -837,6 +848,8 @@ const FIRST: &[(&str, Scene)] = &[
         subagent_scenes::beside(app, true)
     }),
     ("subagent-thread", |app| subagent_scenes::child(app, false)),
+    ("tool-calls", |app| tool_call_scenes::calls(app, false)),
+    ("tool-calls-dark", |app| tool_call_scenes::calls(app, true)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -1371,6 +1384,8 @@ pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         pictures: 0,
         viewed: None,
         changes: Vec::new(),
+        own: None,
+        other: None,
     }
 }
 
