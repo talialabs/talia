@@ -108,6 +108,16 @@ impl Main {
         self.tabs.store = Some(store);
     }
 
+    /// For tests: [`Main::load_tabs`] after `other` has kept its own.
+    #[doc(hidden)]
+    pub fn tabs_as_kept_by(&mut self, other: &Self) {
+        self.tabs.layout.clone_from(&other.tabs.layout);
+        self.tabs.environment.clone_from(&other.tabs.environment);
+        // Ids are counted here.
+        self.tabs.ids = other.tabs.ids;
+        self.tabs.kept = true;
+    }
+
     /// Where this server's things are kept on this device.
     pub(super) fn kept_at(&self) -> Option<(&Store, &str)> {
         Some((self.tabs.store.as_ref()?, &self.tabs.environment))

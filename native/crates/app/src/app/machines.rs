@@ -285,6 +285,19 @@ impl App {
         self.machines.parked_main(environment_id)
     }
 
+    /// For tests: another connection takes the place of the shown one, as after pairing again. It
+    /// has said nothing yet.
+    #[doc(hidden)]
+    pub fn replace_scripted(&mut self) {
+        let Screen::Main(shown) = &mut self.screen else {
+            return;
+        };
+        let mut new = Box::new(Main::new(Server::Scripted(Vec::new())));
+        new.tabs_as_kept_by(shown);
+        let old = std::mem::replace(shown, new);
+        shown.take_over(*old);
+    }
+
     /// Puts the shown server aside.
     pub(super) fn park(&mut self) {
         let Some(id) = self.machines.current.take() else {

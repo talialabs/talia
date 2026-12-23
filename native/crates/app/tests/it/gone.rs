@@ -182,3 +182,142 @@ fn the_question_of_the_thread_that_comes_takes_no_key() {
     let answered = |action: &Action| matches!(action, Action::Answer { .. } | Action::Send { .. });
     assert!(!actions(&runtime).iter().any(answered));
 }
+
+/// The app as it starts: the tabs of the last time and the copy of the list.
+fn started_from_the_copy() -> Runtime<App> {
+    let mut runtime = scene("tabs");
+    runtime.update(|app, _| app.replace_scripted());
+    let view = main_of(&scene("tabs")).view.clone();
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = view;
+        let mut shell = (*view.shell).clone();
+        shell.copied = true;
+        view.shell = shell.into();
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    runtime
+}
+
+/// The server's own list, without this thread, after the copy or as the first.
+fn live_without(runtime: &mut Runtime<App>, gone: &str) {
+    let view = main_of(&scene("tabs")).view.clone();
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = view;
+        let mut shell = (*view.shell).clone();
+        shell.threads.retain(|row| row.id != gone);
+        view.shell = shell.into();
+        main.show(view, tx);
+    });
+    settle(runtime);
+}
+
+/// Letters and Return reach neither the thread that is there now nor a new one.
+fn reaches_nobody(runtime: &mut Runtime<App>) {
+    assert_ne!(main_of(runtime).thread_id(), Some("t1"));
+    assert!(!writing(runtime));
+    type_in(runtime, "and more of it");
+    enter(runtime);
+    live_without(runtime, "t1");
+    type_in(runtime, "still");
+    enter(runtime);
+    assert_eq!(draft(runtime), "");
+    assert_eq!(sent(runtime), 0);
+    // Until the person goes to the field.
+    runtime.click("message");
+    type_in(runtime, "for the next");
+    assert_eq!(draft(runtime), "for the next");
+}
+
+#[test]
+fn a_thread_that_went_while_the_app_was_closed_gives_its_words_to_no_other() {
+    let mut runtime = started_from_the_copy();
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    runtime.click("message");
+    type_in(&mut runtime, "for the first");
+    live_without(&mut runtime, "t1");
+    reaches_nobody(&mut runtime);
+}
+
+#[test]
+fn a_thread_that_is_still_there_keeps_the_keyboard_when_the_list_comes() {
+    let mut runtime = started_from_the_copy();
+    runtime.click("message");
+    type_in(&mut runtime, "for the first");
+    live_without(&mut runtime, "t4");
+    assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
+    assert!(writing(&runtime));
+    type_in(&mut runtime, " and more");
+    assert_eq!(draft(&runtime), "for the first and more");
+}
+
+#[test]
+fn a_thread_that_went_with_its_connection_gives_its_words_to_no_other() {
+    let mut runtime = scene("tabs");
+    runtime.click("message");
+    type_in(&mut runtime, "for the first");
+    runtime.update(|app, _| app.replace_scripted());
+    live_without(&mut runtime, "t1");
+    reaches_nobody(&mut runtime);
+}
+
+#[test]
+fn the_last_the_old_connection_said_gives_its_words_to_no_other() {
+    let mut runtime = scene("tabs");
+    runtime.click("message");
+    type_in(&mut runtime, "for the first");
+    // Heard as it is replaced, before the window could take the keyboard away.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        shell.threads.retain(|row| row.id != "t1");
+        view.shell = shell.into();
+        main.show_at_once(view);
+        app.replace_scripted();
+    });
+    live_without(&mut runtime, "t1");
+    reaches_nobody(&mut runtime);
+}
+
+#[test]
+fn a_terminals_thread_that_went_with_its_connection_gives_its_keys_to_no_other() {
+    let mut runtime = scene("tabs");
+    runtime.click("message");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_terminal();
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).keyboard_terminal().is_some());
+    runtime.update(|app, _| app.replace_scripted());
+    live_without(&mut runtime, "t1");
+    reaches_nobody(&mut runtime);
+}
+
+#[test]
+fn a_thread_that_went_while_another_server_was_shown_leaves_the_keyboard() {
+    let mut runtime = scene("tabs");
+    runtime.click("message");
+    type_in(&mut runtime, "for the first");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env");
+        let main = app.scripted_aside("env").expect("put aside");
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        shell.threads.retain(|row| row.id != "t1");
+        view.shell = shell.into();
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    // The person goes there again: the field has the keyboard, and keeps it with the next list.
+    runtime.update(|app, tx| app.switch_machine("env", tx));
+    settle(&mut runtime);
+    assert_ne!(main_of(&runtime).thread_id(), Some("t1"));
+    assert!(writing(&runtime));
+    again(&mut runtime);
+    assert!(writing(&runtime));
+    type_in(&mut runtime, "for the next");
+    assert_eq!(draft(&runtime), "for the next");
+}
