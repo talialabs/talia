@@ -9,7 +9,7 @@ use talia_native_client::thread::agent::{Agent, State, elapsed};
 
 use crate::app::App;
 use crate::icons;
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
@@ -167,7 +167,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
             .key("subagent-asks")
             .role("status")
             .w_full()
-            .max_w(COLUMN)
+            .max_w(look.column)
             .h(40.0)
             .px(12.0)
             .gap(8.0)
@@ -213,7 +213,7 @@ pub fn bar(look: &Look, model: &str, driver: &str, parent: &str) -> El {
             .role("group")
             .label("Subagent")
             .w_full()
-            .max_w(COLUMN)
+            .max_w(look.column)
             .h(44.0)
             .px(12.0)
             .gap(8.0)

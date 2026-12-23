@@ -3,9 +3,7 @@
 
 use std::rc::Rc;
 
-use rune::{
-    Color, Cursor, Drag, El, KeyEvent, Phase, TextStyle, Tx, WheelEvent, col, el, row, text,
-};
+use rune::{Color, Cursor, Drag, El, KeyEvent, Phase, Tx, WheelEvent, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 
@@ -13,12 +11,6 @@ use crate::app::terminal::Pressed;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL};
 
-/// The web app's code font, without the joining of letters.
-const FONT: TextStyle = TextStyle::new(13.0, 400.0)
-    .mono()
-    .lh(LINE)
-    .features("'liga' 0, 'calt' 0");
-const LINE: f32 = 17.0;
 /// Between the panel's edge and the letters.
 const PAD_X: f32 = 12.0;
 const PAD_Y: f32 = 8.0;
@@ -64,9 +56,9 @@ fn ink(look: &Look, color: Ink) -> Color {
 }
 
 /// The cell under a point of the grid, and whether it is its right half.
-fn cell(screen: &Screen, wide: f32, x: f32, y: f32) -> (u16, u16, bool) {
+fn cell(screen: &Screen, (wide, high): (f32, f32), x: f32, y: f32) -> (u16, u16, bool) {
     let across = ((x - PAD_X) / wide).max(0.0);
-    let down = ((y - PAD_Y) / LINE).max(0.0);
+    let down = ((y - PAD_Y) / high).max(0.0);
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -82,14 +74,15 @@ fn cell(screen: &Screen, wide: f32, x: f32, y: f32) -> (u16, u16, bool) {
 
 /// The letters of one row and what is behind them.
 fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
-    let top = PAD_Y + f32::from(at) * LINE;
+    let high = look.terminal_font.line_height;
+    let top = PAD_Y + f32::from(at) * high;
     let left = |col: u16| PAD_X + f32::from(col) * wide;
     let mut parts = Vec::with_capacity(row.runs.len() + 1);
     for run in &row.runs {
         if run.bg != Ink::Bg {
             parts.push(
                 el().absolute(left(run.col), top)
-                    .size(f32::from(run.width) * wide, LINE)
+                    .size(f32::from(run.width) * wide, high)
                     .fill(ink(look, run.bg)),
             );
         }
@@ -103,7 +96,7 @@ fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
         parts.push(
             el().key(format!("selected:{at}"))
                 .absolute(left(from), top)
-                .size(f32::from(to - from) * wide, LINE)
+                .size(f32::from(to - from) * wide, high)
                 .fill(over),
         );
     }
@@ -112,7 +105,7 @@ fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
         if run.style.dim {
             color = color.alpha(0.6);
         }
-        let mut font = FONT;
+        let mut font = look.terminal_font;
         if run.style.bold {
             font.weight = 700.0;
         }
@@ -126,8 +119,8 @@ fn line(look: &Look, row: &Row, at: u16, wide: f32) -> Vec<El> {
                 .color(color),
         );
         for (on, down) in [
-            (run.style.underline, LINE - 2.0),
-            (run.style.strikeout, LINE / 2.0),
+            (run.style.underline, high - 2.0),
+            (run.style.strikeout, high / 2.0),
         ] {
             if on {
                 parts.push(
@@ -149,17 +142,18 @@ fn cursor(look: &Look, screen: &Screen, wide: f32) -> Option<El> {
         Color::srgb(0x37_3737)
     };
     let left = PAD_X + f32::from(cursor.col) * wide;
-    let top = PAD_Y + f32::from(cursor.row) * LINE;
+    let high = look.terminal_font.line_height;
+    let top = PAD_Y + f32::from(cursor.row) * high;
     let shape = match cursor.shape {
         Shape::Block => el()
             .absolute(left, top)
-            .size(wide, LINE)
+            .size(wide, high)
             .fill(color.alpha(0.5)),
         Shape::Underline => el()
-            .absolute(left, top + LINE - 2.0)
+            .absolute(left, top + high - 2.0)
             .size(wide, 2.0)
             .fill(color),
-        Shape::Beam => el().absolute(left, top).size(2.0, LINE).fill(color),
+        Shape::Beam => el().absolute(left, top).size(2.0, high).fill(color),
     };
     Some(shape.key("cursor"))
 }
@@ -168,7 +162,9 @@ fn cursor(look: &Look, screen: &Screen, wide: f32) -> Option<El> {
 pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
     let look = app.look(dark);
     let term = main.terminal(terminal);
-    let wide = main.terminal.cell_width().unwrap_or(7.8);
+    let font = look.terminal_font;
+    let high = font.line_height;
+    let wide = main.terminal.cell_width().unwrap_or(font.size * 0.6);
     let screen = term.map(|term| Rc::clone(&term.screen));
     let problem = term.and_then(|term| term.problem.clone()).or_else(|| {
         (term.is_none() && main.terminal_place().is_none())
@@ -185,7 +181,7 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
             .key(format!("probe:{terminal}"))
             .absolute(0.0, 0.0)
             .opacity(0.0)
-            .child(text("M".repeat(PROBE)).font(FONT).on_layout(
+            .child(text("M".repeat(PROBE)).font(font).on_layout(
                 move |app: &mut App, rect: [f32; 4]| {
                     if let Some(main) = app.main_mut() {
                         #[expect(clippy::cast_precision_loss, reason = "forty")]
@@ -214,7 +210,7 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
             if let Some(main) = app.main_mut() {
                 main.terminal_dark(&laid, dark);
                 let columns = (rect[2] - 2.0 * PAD_X, rect[3] - 2.0 * PAD_Y);
-                main.terminal_area(&laid, columns.0, columns.1, LINE);
+                main.terminal_area(&laid, columns.0, columns.1, high);
             }
         })
         .on_drag({
@@ -223,7 +219,7 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 let (Some(main), Some(screen)) = (app.main_mut(), &screen) else {
                     return;
                 };
-                let at = cell(screen, wide, drag.x, drag.y);
+                let at = cell(screen, (wide, high), drag.x, drag.y);
                 match drag.phase {
                     Phase::Down => {
                         tx.focus(key(&pointer), false);
@@ -248,8 +244,8 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 let (Some(main), Some(screen)) = (app.main_mut(), &screen) else {
                     return false;
                 };
-                let (col, row, _) = cell(screen, wide, event.x, event.y);
-                main.terminal_wheel(&wheel, event.dy / LINE, col, row);
+                let (col, row, _) = cell(screen, (wide, high), event.x, event.y);
+                main.terminal_wheel(&wheel, event.dy / high, col, row);
                 true
             }
         })

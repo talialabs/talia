@@ -20,8 +20,6 @@ use crate::{code_blocks_view, icons, keys};
 const AREA: &str = "picture-area";
 /// What scrolls the editor.
 pub const SCROLL: &str = "file-editor";
-/// The height of a line of it.
-pub const LINE: f32 = 18.0;
 
 /// What stands behind the path in the head of the File tab: the choice between the rendered form
 /// and the source.
@@ -195,7 +193,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .key("editor")
         .label(path)
         .language(language)
-        .style(SMALL.mono().lh(LINE))
+        .style(look.code_font)
         .plain()
         .internal_scroll(false)
         .wrap_anywhere(wrapped)

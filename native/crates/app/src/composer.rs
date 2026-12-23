@@ -13,7 +13,7 @@ use talia_native_client::requests::Reply;
 use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
+use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::{ask, attachments, choose, icons, keys, limits, mentions, queue_view};
 
 pub const FIELD: &str = "message";
@@ -54,7 +54,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 main.send(tx);
             }
         })
-        .build(&look.kit)
+        .build(&look.field)
         .on_pill_press(|app: &mut App, link, press: PointerPress, _| {
             app.main_mut()
                 .is_some_and(|main| main.open_comment(link, [press.x, press.y]))
@@ -120,7 +120,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             col()
                 .key("composer")
                 .w_full()
-                .max_w(COLUMN)
+                .max_w(look.column)
                 .radius(18.0)
                 .fill(look.strip)
                 .box_shadow(look.raised_shadow)

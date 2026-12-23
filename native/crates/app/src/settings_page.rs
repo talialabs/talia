@@ -12,6 +12,7 @@ use crate::access_view;
 use crate::alerts_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
+use crate::appearance_view;
 use crate::archive_view;
 use crate::choose::access_sign;
 use crate::forges_view;
@@ -115,7 +116,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let mut layer = Vec::new();
     let body = match page {
         Page::General => alerts_view::settings(look, app, main, &mut layer),
-        Page::Appearance => appearance(look, app, main),
+        Page::Appearance => appearance(look, app, main, &mut layer),
         Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
@@ -441,7 +442,7 @@ fn sketch(dark: bool, width: f32) -> El {
         )
 }
 
-fn appearance(look: &Look, app: &App, main: &Main) -> El {
+fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
     let width = (CONTENT - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
@@ -506,35 +507,9 @@ fn appearance(look: &Look, app: &App, main: &Main) -> El {
         );
     let modes = preferences_view::marked(look, main, "color-scheme", modes);
     col()
-        .gap(10.0)
-        .child(modes)
-        .child(word_wrap(look, app.word_wrap()))
-}
-
-fn word_wrap(look: &Look, on: bool) -> El {
-    let words = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(text("Word wrap").font(SMALL_MEDIUM).color(look.text))
-        .child(
-            text("Wrap long lines in code blocks and diffs by default.")
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-        );
-    let switch = switch(look, on)
-        .key("word-wrap")
-        .focusable(true)
-        .label("Wrap code and diffs by default")
-        .on_press(move |app: &mut App| app.set_word_wrap(!on));
-    row()
-        .mt(14.0)
         .gap(16.0)
-        .items_center()
-        .justify_between()
-        .child(words)
-        .child(switch)
+        .child(modes)
+        .child(appearance_view::page(look, app, main, layer))
 }
 
 fn sign(driver: &str) -> &'static Icon {
