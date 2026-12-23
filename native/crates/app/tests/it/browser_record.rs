@@ -368,6 +368,8 @@ fn the_message_about_a_movie_leaves_the_record_button_to_be_pressed_again() {
     settle(&mut runtime);
     runtime.click("browser-record");
     finished(&mut runtime, &CLOCK, "Recording saved");
+    // A message waits while the pointer is on it.
+    runtime.pointer_move(200.0, 600.0);
     for _ in 0..12 {
         CLOCK.fetch_add(1_000, Ordering::SeqCst);
         runtime.update(|_, _| ());
