@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use rune::{
-    Color, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit,
-    Tx, col, el, icon, memo, row, text,
+    El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit, Tx, col,
+    el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
