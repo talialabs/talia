@@ -1,15 +1,16 @@
 //! The settings page Browser: what of it is not a row of the table.
 
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Select, SelectOption, TextInput};
+use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Select, SelectOption, TextInput};
 use talia_native_client::browser_extras::PRESETS;
+use talia_native_client::browser_settings::profiles::{self, COUNT_MAX, INCOGNITO_ID, Profile};
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
 
 use crate::app::browser_settings::Field;
 use crate::app::settings::Choice;
 use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::look::{Look, SMALL};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::{marked, section, way_back};
 use crate::settings_page::setting_noted;
 
@@ -18,7 +19,16 @@ const SIZE: &str = "browser-default-viewport";
 pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let agents = section(look, main, layer, "browser", "Agents", Vec::new());
     let size = size(look, main, layer);
-    let defaults = section(look, main, layer, "browser", "Browser defaults", vec![size]);
+    let profiles = profiles(look, main);
+    question(look, main, layer);
+    let defaults = section(
+        look,
+        main,
+        layer,
+        "browser",
+        "Browser defaults",
+        vec![profiles, size],
+    );
     col()
         .key("settings-browser")
         .gap(16.0)
@@ -175,7 +185,7 @@ fn field(look: &Look, main: &Main, which: Field, label: &'static str, width: f32
         })
 }
 
-fn edited<'a>(app: &'a mut App, which: Field) -> &'a mut TextEdit {
+fn edited(app: &mut App, which: Field) -> &mut TextEdit {
     match &mut app.screen {
         Screen::Main(main) => main.browser_field_mut(which),
         Screen::Pairing(_) => &mut app.nowhere,
@@ -186,4 +196,287 @@ fn commit(app: &mut App, which: Field) {
     if let Some(main) = app.main_mut() {
         main.commit_browser_field(which);
     }
+}
+
+fn small(
+    look: &Look,
+    key: String,
+    label: &str,
+    name: String,
+    off: bool,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
+    Button::new(label)
+        .variant(ButtonVariant::Ghost)
+        .disabled(off)
+        .on_press(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+            }
+        })
+        .build(&look.kit)
+        .key(key)
+        .label(name)
+}
+
+/// The list of profiles: the default one is marked, and each can be chosen, cleared or removed.
+fn profiles(look: &Look, main: &Main) -> El {
+    let device = main.device();
+    let default = profiles::default_id(device);
+    let all = profiles::all(device);
+    let full = device
+        .value(profiles::PROFILES)
+        .as_array()
+        .is_some_and(|made| made.len() >= COUNT_MAX);
+    let add = Button::new("New profile")
+        .variant(ButtonVariant::Neutral)
+        .disabled(full)
+        .on_press(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.new_profile();
+            }
+        })
+        .build(&look.kit)
+        .key("browser-profile-new");
+    let head = setting_noted(
+        look,
+        "Browser profiles",
+        "Separate cookies and logins. Incognito clears on quit.",
+        full.then(|| {
+            text("You\u{2019}ve reached the profile limit")
+                .font(TINY)
+                .color(look.faint)
+        }),
+        None,
+        vec![add],
+    );
+    let listed = all
+        .into_iter()
+        .filter(|one| one.id != INCOGNITO_ID)
+        .map(|one| profile(look, main, &one, one.id == default));
+    let list = col()
+        .key("browser-profile-list")
+        .px(16.0)
+        .pb(12.0)
+        .gap(6.0)
+        .children(listed);
+    let note = (!main.clears_profiles()).then(|| {
+        col().px(16.0).pb(12.0).child(
+            text("Connect to an environment to clear profile data")
+                .font(TINY)
+                .color(look.faint),
+        )
+    });
+    marked(
+        look,
+        main,
+        "browser-profiles",
+        col().child(head).child(list).children(note),
+    )
+}
+
+fn name_field(look: &Look, edit: &TextEdit, one: &Profile) -> El {
+    let id = || one.id.clone();
+    let (edited, typed, submit, escape, left) = (id(), id(), id(), id(), id());
+    TextInput::new(edit)
+        .label(format!("Rename {}", one.name))
+        .width(Some(200.0))
+        .text_style(SMALL)
+        .on_edit(move |app: &mut App| match &mut app.screen {
+            Screen::Main(main) => main.profile_name_field_mut(&edited),
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_change(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.profile_name_typed(&typed);
+            }
+        })
+        .on_submit(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.commit_profile_name(&submit);
+            }
+        })
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            event.key == Key::Escape
+                && app
+                    .main_mut()
+                    .is_some_and(|main| main.revert_profile_name(&escape))
+        })
+        .build(&look.kit)
+        .key(format!("browser-profile-name:{}", one.id))
+        .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
+            if !focused && let Some(main) = app.main_mut() {
+                main.commit_profile_name(&left);
+            }
+        })
+}
+
+fn profile(look: &Look, main: &Main, one: &Profile, default: bool) -> El {
+    let id = one.id.clone();
+    let name = match main.profile_name_field(&one.id) {
+        Some(edit) => name_field(look, edit, one),
+        None => row()
+            .w(200.0)
+            .child(text(one.name.clone()).font(SMALL).color(look.text)),
+    };
+    let badge = default.then(|| {
+        text("Default")
+            .key(format!("browser-profile-default:{id}"))
+            .font(TINY)
+            .color(look.muted)
+    });
+    let off = !main.clears_profiles() || main.removing_profile(&id);
+    let (chosen, cleared, removed) = (id.clone(), id.clone(), id.clone());
+    let choose = (!default).then(|| {
+        small(
+            look,
+            format!("browser-profile-choose:{id}"),
+            "Set as default",
+            format!("Set {} as default", one.name),
+            false,
+            move |main| main.make_default_profile(&chosen),
+        )
+    });
+    let clear = small(
+        look,
+        format!("browser-profile-clear:{id}"),
+        "Clear data",
+        format!("Clear cookies and cache of {}", one.name),
+        off,
+        move |main| main.ask_about_profile(&cleared, false),
+    );
+    let remove = (!one.built_in()).then(|| {
+        small(
+            look,
+            format!("browser-profile-remove:{id}"),
+            "Remove",
+            format!("Remove profile {} and its data", one.name),
+            off,
+            move |main| main.ask_about_profile(&removed, true),
+        )
+    });
+    row()
+        .key(format!("browser-profile:{id}"))
+        .gap(8.0)
+        .items_center()
+        .child(name)
+        .children(badge)
+        .child(el().grow(1.0))
+        .children(choose)
+        .child(clear)
+        .children(remove)
+}
+
+/// What is asked before a profile's data is deleted. Cancel has the keyboard, and no press
+/// answers until a double click would be over.
+fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
+    let Some(asking) = main.profile_question() else {
+        return;
+    };
+    let removing = main.removing_profile(&asking.id);
+    let (title, said, yes) = if asking.remove {
+        (
+            format!("Remove \u{201c}{}\u{201d}?", asking.name),
+            "Its cookies and logins are deleted. Server browser tabs in it close now.",
+            if removing {
+                "Removing\u{2026}"
+            } else {
+                "Remove profile"
+            },
+        )
+    } else {
+        (
+            format!(
+                "Clear \u{201c}{}\u{201d}\u{2019}s cookies and cache?",
+                asking.name
+            ),
+            "You are signed out of its sites. Server browser tabs open in this profile close now.",
+            "Clear data",
+        )
+    };
+    let answer = |key: &str, label: &str, variant, off, press: fn(&mut Main)| {
+        Button::new(label)
+            .variant(variant)
+            .disabled(off)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let (clock, double) = (tx.clock(), tx.double_click_interval());
+                if let Some(main) = app.main_mut()
+                    && main.takes_profile_answer(clock, double)
+                {
+                    press(main);
+                }
+            })
+            .build(&look.kit)
+            .key(key.to_owned())
+            .press_on_return()
+    };
+    let error = asking.error.clone().map(|error| {
+        text(error)
+            .key("browser-profile-error")
+            .role("alert")
+            .font(SMALL)
+            .color(look.failed)
+            .wrap()
+    });
+    let card = col()
+        .key("browser-profile-question")
+        .role("alertdialog")
+        .label(title.clone())
+        .w(420.0)
+        .padding(20.0)
+        .gap(6.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .on_mount(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.profile_question_shown(tx.clock());
+            }
+        })
+        .modal(false, |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.leave_profile_question();
+            }
+        })
+        .child(text(title).font(TITLE).color(look.text).wrap())
+        .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
+        .children(error)
+        .child(
+            row()
+                // The words of an error come before it.
+                .key("browser-profile-answers")
+                .gap(8.0)
+                .pt(10.0)
+                .child(el().grow(1.0))
+                .child(
+                    answer(
+                        "browser-profile-cancel",
+                        "Cancel",
+                        ButtonVariant::Neutral,
+                        removing,
+                        Main::leave_profile_question,
+                    )
+                    .autofocus(),
+                )
+                .child(answer(
+                    "browser-profile-confirm",
+                    yes,
+                    ButtonVariant::Danger,
+                    removing || !main.clears_profiles(),
+                    Main::clear_profile_confirmed,
+                )),
+        );
+    layer.push(
+        col()
+            .key("browser-profile-backdrop")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .fill(Color::BLACK.alpha(0.35))
+            .hit()
+            .child(card),
+    );
 }

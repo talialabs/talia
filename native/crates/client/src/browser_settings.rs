@@ -2,6 +2,8 @@
 //! each one does: what a new tab is given, what the address bar searches, and what a recording is
 //! made with.
 
+pub mod profiles;
+
 use serde_json::{Value, json};
 use url::Url;
 
@@ -88,6 +90,7 @@ pub fn floats_by_itself(device: &Device) -> bool {
 
 /// Gives a new tab (`preview.open`) what is chosen for new tabs.
 pub fn open_with(call: &mut Call, device: &Device) {
+    call.payload["profileId"] = profiles::default_id(device).into();
     call.payload["viewport"] = viewport(device).value();
     call.payload["zoomFactor"] = zoom(device).into();
     call.payload["colorScheme"] = match scheme(device) {
@@ -98,15 +101,18 @@ pub fn open_with(call: &mut Call, device: &Device) {
     .into();
 }
 
-/// Tells the server the frame rate that agents' recordings are made with
-/// (`BrowserProfileReporter.ts`). This app keeps no profiles of its own yet.
+/// Tells the server this device's profiles, which agents can name, and the frame rate that their
+/// recordings are made with (`BrowserProfileReporter.ts`).
 #[must_use]
 pub fn report(device: &Device) -> Call {
     Call::change(
         "preview.reportProfiles",
         json!({
-            "profiles": [],
-            "defaultProfileId": "default",
+            "profiles": match device.value(profiles::PROFILES) {
+                Value::Array(made) => made,
+                _ => Vec::new(),
+            },
+            "defaultProfileId": profiles::default_id(device),
             "recordingFrameRate": recording(device).frame_rate,
         }),
     )
@@ -482,7 +488,9 @@ mod tests {
         );
         assert_eq!(sized(&now, "800", false), None);
         assert_eq!(sized(&now, "239", true), None);
-        assert_eq!(sized(&now, "3840", false), None);
+        // More area than a page can have.
+        let wide = Viewport::Freeform(3000, 800);
+        assert_eq!(sized(&wide, "3000", false), None);
         assert_eq!(sized(&now, "1.5", true), None);
         assert_eq!(turned(&now), Viewport::Freeform(800, 1280).value());
         assert_eq!(chosen(&now, "no-such"), None);

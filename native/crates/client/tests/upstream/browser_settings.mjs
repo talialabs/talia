@@ -56,9 +56,26 @@ try {
       return { input, opens: null };
     }
   });
+  // `resolveBrowserProfiles` and the default of `browserDefaults.ts`, without the schemas above.
+  const contract = read("packages/contracts/src/browserProfile.ts");
+  writeFileSync(join(dir, "profiles.ts"), contract.slice(contract.indexOf("export const DEFAULT_BROWSER_PROFILE_ID")));
+  const p = await import(join(dir, "profiles.ts"));
+  const own = (id, name, kind = "persistent") => ({ id, name, kind });
+  const kept = [
+    [[], "default"],
+    [[own("a", "Work")], "a"],
+    [[own("a", "Work"), own("a", "Again"), own("default", "Mine")], "incognito"],
+    [[own("b", "Default", "incognito")], "b"],
+    [[own("a", "Work")], "gone"],
+  ];
+  const profiles = kept.map(([made, chosen]) => {
+    const all = p.resolveBrowserProfiles(made);
+    const found = all.find((one) => one.id === chosen && one.kind !== "incognito");
+    return { made, chosen, all: all.map((one) => [one.id, one.name]), default: found?.id ?? "default" };
+  });
   writeFileSync(
     new URL("./expected/browser_settings.json", import.meta.url),
-    `${JSON.stringify({ template, templates, addresses })}\n`,
+    `${JSON.stringify({ template, templates, addresses, profiles })}\n`,
   );
 } finally {
   rmSync(dir, { recursive: true, force: true });

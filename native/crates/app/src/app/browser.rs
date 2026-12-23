@@ -348,6 +348,15 @@ impl Main {
         self.new_browser_tab_in(thread, url, said);
     }
 
+    /// [`Main::new_browser_tab`] in a chosen profile.
+    pub fn new_browser_tab_in_profile(&mut self, profile: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let said = |refusal: &Refusal| Notice::error(refused(refusal));
+        self.new_browser_tab_with(thread, None, Some(profile), said);
+    }
+
     /// A page that was closed opens again, as a new tab.
     pub(super) fn reopen_browser_tab(&mut self, thread: String, url: Option<String>) {
         self.new_browser_tab_in(thread, url, |refusal| Notice::error(refused(refusal)));
@@ -361,10 +370,24 @@ impl Main {
         url: Option<String>,
         failed: fn(&Refusal) -> Notice,
     ) {
+        self.new_browser_tab_with(thread, url, None, failed);
+    }
+
+    /// The same, in a profile that need not be the default one.
+    fn new_browser_tab_with(
+        &mut self,
+        thread: String,
+        url: Option<String>,
+        profile: Option<&str>,
+        failed: fn(&Refusal) -> Notice,
+    ) {
         self.browser.opening += 1;
         let launcher = self.right.launcher.clone();
         let mut call = browser::open(&thread, url.as_deref());
         browser_settings::open_with(&mut call, self.device());
+        if let Some(profile) = profile {
+            call.payload["profileId"] = profile.into();
+        }
         self.call(call, move |main, answer| {
             main.browser.opening = main.browser.opening.saturating_sub(1);
             match answer {

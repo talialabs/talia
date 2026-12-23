@@ -17,6 +17,7 @@ pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_settings;
+pub mod browser_settings_profiles;
 mod calls;
 pub mod changes;
 mod children;

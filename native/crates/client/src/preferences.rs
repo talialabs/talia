@@ -80,6 +80,8 @@ pub const BUILT: &[&str] = &[
     "diff-color-scheme",
     "pull-request-links-open-in-app",
     // Browser
+    "browser-profiles",
+    "browser-default-profile",
     "browser-default-viewport",
     "browser-default-zoom",
     "browser-default-appearance",

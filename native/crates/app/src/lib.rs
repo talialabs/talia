@@ -44,6 +44,7 @@ mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
 pub mod browser_scenes;
+mod browser_settings_scenes;
 mod browser_settings_view;
 mod browser_view;
 pub mod choose;

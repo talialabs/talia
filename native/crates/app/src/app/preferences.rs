@@ -147,6 +147,7 @@ impl Main {
     pub(super) fn leave_scope(&mut self) {
         self.preferences.scope = None;
         self.preferences.fields.clear();
+        self.leave_profile_question();
     }
 
     /// The server's settings, with the projects' entries that are on their way.

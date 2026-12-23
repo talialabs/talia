@@ -16,8 +16,9 @@ pub struct State {
     url: Draft,
     width: Draft,
     height: Draft,
-    /// The frame rate the server was last told on this connection.
-    reported: Option<u32>,
+    /// What the server was last told on this connection.
+    reported: Option<Value>,
+    pub profiles: super::browser_settings_profiles::State,
 }
 
 #[derive(Default)]
@@ -85,6 +86,7 @@ impl Main {
     }
 
     pub(super) fn commit_browser_fields(&mut self) {
+        self.commit_profile_names();
         for field in [Field::Url, Field::Width, Field::Height] {
             self.commit_browser_field(field);
         }
@@ -118,6 +120,7 @@ impl Main {
                 size.map_or_else(String::new, |s| s.1.to_string()),
             ),
         ];
+        self.sync_profile_names();
         for (field, said) in said {
             let draft = self.browser_settings.draft(field);
             if !draft.dirty && draft.edit.text != said {
@@ -145,7 +148,7 @@ impl Main {
         self.keep_preference(VIEWPORT, Value::Null);
     }
 
-    /// Tells a server with a browser the recordings' frame rate, once for each value and
+    /// Tells a server with a browser the profiles and the frame rate, once for each value and
     /// connection. A refusal is left alone: the next connection or change asks again.
     pub(crate) fn report_browser_settings(&mut self) {
         if !matches!(self.view.connection, Connection::Connected { .. }) {
@@ -155,10 +158,9 @@ impl Main {
         if !self.browser_supported() {
             return;
         }
-        let rate = browser_settings::recording(self.device()).frame_rate;
-        if self.browser_settings.reported != Some(rate) {
-            self.browser_settings.reported = Some(rate);
-            let call = browser_settings::report(self.device());
+        let call = browser_settings::report(self.device());
+        if self.browser_settings.reported.as_ref() != Some(&call.payload) {
+            self.browser_settings.reported = Some(call.payload.clone());
             self.call(call, |_, _| {});
         }
     }
