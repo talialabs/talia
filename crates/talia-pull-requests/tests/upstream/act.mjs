@@ -155,6 +155,19 @@ const cases = [
       waiting: [{ id: 21, name: "CI", html_url: "https://github.com/Acme/App/actions/runs/21", status: "completed", conclusion: "action_required", head_sha: sha, head_branch: "feature/one", head_repository: { owner: { login: "Acme" } }, event: "pull_request", pull_requests: [{ number: 7 }] }],
     }),
   ],
+  [
+    "workflows are not approved once the head has moved",
+    action("approve-workflows"),
+    github({
+      replies: { ...heads, PullRequestCore: inTurn(core(), core(), core({ headRefOid: "2222222222222222222222222222222222222222" })) },
+      waiting: [run(21), run(22)],
+    }),
+  ],
+  [
+    "a run that stopped waiting is left alone",
+    action("approve-workflows"),
+    github({ replies: heads, waiting: inTurn([run(21), run(22)], [run(21), run(22)], []) }),
+  ],
   ["merged where GitHub has no ref for the head", action("merge", { mergeMethod: "squash", expectedHeadSha: sha }), github({ pull: uncompared, problems: [noRef] })],
   ["auto-merge where GitHub has no ref for the head", action("enable-auto-merge", { mergeMethod: "merge" }), github({ pull: { ...uncompared, mergeStateStatus: "BLOCKED" }, problems: [noRef] })],
   ["updated where GitHub has no ref for the head", action("update-branch"), github({ pull: uncompared, problems: [noRef] })],

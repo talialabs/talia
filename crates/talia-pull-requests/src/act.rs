@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::detail::{Pull, allowed_actions, can_write, missing_pull_ref};
+use crate::detail::{Pull, Run, allowed_actions, can_write, missing_pull_ref};
 use crate::github::{Context, GitHubError, GraphQlRequest, Method, RestRequest};
 use crate::list::{Listing, Repository};
 use crate::merge_message::without_agent_credits;
@@ -738,35 +738,28 @@ impl Listing {
             .map(drop)
     }
 
+    /// Approves the runs waiting on the head as it is now. Before each
+    /// approval the head and the waiting runs are read again: it stops once
+    /// the head has changed, and leaves a run that no longer waits.
     async fn approve_workflows(&self, target: &Target<'_>) -> Result<(), Refused> {
-        let found = self.current(target).await?;
-        let pr = &found["pullRequest"];
-        let (Some(head_sha), Some(head_owner)) = (
-            pr["headRefOid"].as_str(),
-            pr["headRepositoryOwner"]["login"].as_str(),
-        ) else {
-            return Err(Refused::say(
-                "runAction",
-                "The head revision of the pull request could not be read.",
-            ));
-        };
-        let pull = Pull {
-            repository: &target.repository,
-            number: target.number,
-            head_sha,
-            head_branch: pr["headRefName"].as_str().unwrap_or_default(),
-            head_owner: Some(head_owner),
-            cross_repository: pr["isCrossRepository"] == true,
-            interactive: true,
-        };
-        let waiting = self.waiting(&pull).await.map_err(refused("runAction"))?;
-        let Some(waiting) = waiting else {
-            return Err(Refused::say(
-                "runAction",
-                "GitHub could not determine which workflows are awaiting approval.",
-            ));
-        };
-        for run in waiting {
+        let first = self.head_to_approve(target).await?;
+        for run in self.waiting_on(target, &first, &first).await? {
+            let current = self.head_to_approve(target).await?;
+            if current.cross_repository != first.cross_repository
+                || current.sha != first.sha
+                || current.branch != first.branch
+                || current.owner.to_lowercase() != first.owner.to_lowercase()
+            {
+                let detail = format!(
+                    "The head revision of #{} changed before its workflows could be approved.",
+                    target.number
+                );
+                return Err(Refused::say("runAction", detail));
+            }
+            let still = self.waiting_on(target, &current, &first).await?;
+            if !still.iter().any(|other| other.id == run.id) {
+                continue;
+            }
             let path = format!(
                 "repos/{}/actions/runs/{}/approve",
                 target.repository.name, run.id
@@ -775,6 +768,60 @@ impl Listing {
         }
         Ok(())
     }
+
+    async fn head_to_approve(&self, target: &Target<'_>) -> Result<Head, Refused> {
+        let found = self.current(target).await?;
+        let pr = &found["pullRequest"];
+        let (Some(sha), Some(owner)) = (
+            pr["headRefOid"].as_str(),
+            pr["headRepositoryOwner"]["login"].as_str(),
+        ) else {
+            let detail = format!(
+                "GitHub did not report a complete head revision for #{}.",
+                target.number
+            );
+            return Err(Refused::say("runAction", detail));
+        };
+        Ok(Head {
+            sha: sha.to_owned(),
+            owner: owner.to_owned(),
+            branch: pr["headRefName"].as_str().unwrap_or_default().to_owned(),
+            cross_repository: pr["isCrossRepository"] == true,
+        })
+    }
+
+    /// The runs waiting on `head`, of the kind of repository `first` had.
+    async fn waiting_on(
+        &self,
+        target: &Target<'_>,
+        head: &Head,
+        first: &Head,
+    ) -> Result<Vec<Run>, Refused> {
+        let pull = Pull {
+            repository: &target.repository,
+            number: target.number,
+            head_sha: &head.sha,
+            head_branch: &head.branch,
+            head_owner: Some(&head.owner),
+            cross_repository: first.cross_repository,
+            interactive: true,
+        };
+        let waiting = self.waiting(&pull).await.map_err(refused("runAction"))?;
+        waiting.ok_or_else(|| {
+            Refused::say(
+                "runAction",
+                "GitHub could not determine which workflows are awaiting approval.",
+            )
+        })
+    }
+}
+
+/// The head an approval was asked for.
+struct Head {
+    sha: String,
+    owner: String,
+    branch: String,
+    cross_repository: bool,
 }
 
 /// `buildReviewSubmission`: comments at one position are sent as one, which
