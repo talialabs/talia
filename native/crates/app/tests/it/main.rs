@@ -77,6 +77,7 @@ mod settings;
 mod shortcuts;
 mod sign_in;
 mod split;
+mod spread;
 mod starts;
 mod still;
 mod subagent;

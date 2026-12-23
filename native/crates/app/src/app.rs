@@ -80,6 +80,7 @@ pub mod settings;
 pub mod shortcuts;
 pub mod sign_in;
 pub mod starts;
+pub mod spread;
 pub mod tabs;
 pub mod terminal;
 pub mod thread_menu;
@@ -186,6 +187,8 @@ pub struct App {
     pub releases: releases::State,
     /// A row of the list on its way to another place.
     pub(crate) dragging: drag::State,
+    /// New threads spread by load.
+    spread: spread::State,
 }
 
 pub enum Screen {
@@ -235,6 +238,7 @@ pub struct Main {
     /// What there is once for each thread on the screen, read and written as if it were here.
     panes: Panes,
     pub field: Field,
+    pub(crate) spread: spread::Machine,
     pub server: Server,
     pub view: View,
     /// What the sidebar looks for.
@@ -462,6 +466,7 @@ impl App {
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         Self {
             quitting: None,
+            spread: spread::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
@@ -889,6 +894,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
+    changed |= app.spread_tick(tx);
     let now = (app.clock)();
     changed |= app.machines.wake_parked(now);
     // Nothing of the server says that a snooze is over.
@@ -1012,6 +1018,7 @@ impl Main {
         Self {
             panes: Panes::default(),
             field: Field::default(),
+            spread: spread::Machine::default(),
             server,
             origin: String::new(),
             closing: None,

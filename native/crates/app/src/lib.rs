@@ -171,6 +171,8 @@ pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
 mod starts_scenes;
+mod spread_scenes;
+mod spread_view;
 mod starts_view;
 pub mod subagent;
 mod subagent_scenes;

@@ -96,6 +96,7 @@ pub mod secrets_page;
 pub mod send;
 pub mod settings;
 pub mod shell;
+pub mod spread;
 pub mod shortcuts;
 pub mod sign_in;
 pub mod starts;

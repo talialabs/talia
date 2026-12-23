@@ -1,0 +1,781 @@
+//! New threads spread by load (`useDraftEnvironmentRouting.ts`): the machines that have the
+//! project of the new thread, which one it is on, and moving what was written there. A machine is
+//! a paired server, each with a screen of its own, so a new thread that moves takes its words and
+//! attachments to that server's screen.
+
+use std::collections::HashMap;
+
+use rune::{Tx, WakeKey};
+use serde_json::json;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::places::files::Upload;
+use talia_native_client::shell::groups::groups;
+use talia_native_client::spread::{self, Balancing, Candidate, Resources};
+use talia_native_client::time::Millis;
+use talia_native_client::Call;
+
+use super::message::Then;
+use super::notices::Notice;
+use super::threads::{Menu, Stage};
+use super::{App, Main, Screen, Server};
+use crate::composer;
+
+pub(crate) const WAKE: WakeKey = WakeKey::new(158);
+
+/// What this app chose, read from the store when first looked at.
+#[derive(Default)]
+pub struct State {
+    chosen: Option<Balancing>,
+}
+
+/// What one server's screen knows for this.
+#[derive(Default)]
+pub struct Machine {
+    /// The setting is on, so a send waits to be looked at.
+    pub(super) on: bool,
+    load: Load,
+}
+
+impl Machine {
+    /// Gives what has come since it was last looked at the time it is now.
+    fn stamp(&mut self, now: Millis) {
+        if std::mem::take(&mut self.load.came) {
+            self.load.received = Some(now);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Load {
+    resources: Option<Resources>,
+    received: Option<Millis>,
+    failed: bool,
+    /// An answer came and has not been given its time.
+    came: bool,
+    /// The question under way: its number, so that an older answer changes nothing, and when.
+    asked: Option<(u64, Millis)>,
+    last: u64,
+}
+
+impl Load {
+    fn pending(&self, now: Millis) -> bool {
+        self.came
+            || self
+                .asked
+                .is_some_and(|(_, at)| now - at < spread::PATIENCE)
+            || (self.received.is_none() && !self.failed)
+    }
+}
+
+/// Of one new thread.
+#[derive(Default)]
+pub(super) struct Route {
+    /// The machine was chosen by hand.
+    pub(super) manual: bool,
+    /// The machine chosen by load.
+    balanced: Option<String>,
+    /// The base branch that came along from another machine.
+    carried_base: Option<String>,
+    /// The choice was made for the send that goes out now.
+    cleared: bool,
+    /// A send that waits for the machine to be chosen.
+    wanted: Option<Wanted>,
+}
+
+struct Wanted {
+    /// When the wait began, once the machines have been looked at.
+    at: Option<Millis>,
+    queue: bool,
+    then: Option<Then>,
+    /// What the field held when it was pressed.
+    words: String,
+}
+
+/// A machine that has the project of the new thread.
+#[derive(Clone, Debug)]
+pub struct Choice {
+    pub environment: String,
+    pub project: String,
+    pub label: String,
+    pub connected: bool,
+    pub current: bool,
+}
+
+/// What is shown and decided about the machine of the open new thread.
+pub struct Facts {
+    /// The machines that have its project, by name.
+    pub machines: Vec<Choice>,
+    /// "Auto balance" can be chosen.
+    pub offered: bool,
+    /// It is on: the words on the button are the automatic ones.
+    pub auto: bool,
+    /// No machine has been chosen yet.
+    pub needs: bool,
+    /// Loads are still asked.
+    pub pending: bool,
+    /// No machine can be chosen, and asking one failed.
+    pub failed: bool,
+    /// Attached files or other things that only this machine has keep the thread here.
+    pub held: bool,
+}
+
+impl Facts {
+    /// The words of the button that opens the list (`autoEnvironmentLabel`).
+    #[must_use]
+    pub fn label(&self) -> String {
+        if !self.auto {
+            let current = self.machines.iter().find(|one| one.current);
+            return current.map(|one| one.label.clone()).unwrap_or_default();
+        }
+        match () {
+            () if !self.needs => "Auto balance",
+            () if self.pending => "Checking machines…",
+            () if self.failed => "Auto balance unavailable",
+            () => "Auto balance",
+        }
+        .to_owned()
+    }
+}
+
+impl App {
+    /// What this device chose.
+    #[must_use]
+    pub fn balancing(&self) -> Balancing {
+        let kept = self.spread.chosen.clone();
+        kept.unwrap_or_else(|| self.store.balancing())
+    }
+
+    fn change_balancing(&mut self, change: impl FnOnce(&mut Balancing)) {
+        let mut chosen = self.balancing();
+        change(&mut chosen);
+        self.spread.chosen = Some(chosen.clone());
+        // A scene's choices are its own: nothing of it is written.
+        let scene = self
+            .main()
+            .is_some_and(|main| matches!(main.server, Server::Scripted(_)));
+        if scene {
+            return;
+        }
+        let written = self.store.keep_balancing(&chosen);
+        if let (Err(error), Some(main)) = (written, self.main_mut()) {
+            main.notify(Notice::error("Not saved").text(error.to_string()));
+        }
+    }
+
+    pub fn set_balancing(&mut self, on: bool) {
+        self.change_balancing(|chosen| chosen.enabled = on);
+        self.tell_balancing(on);
+    }
+
+    pub fn set_load_preference(&mut self, environment: &str, weight: u8) {
+        self.change_balancing(|chosen| {
+            chosen.weights.insert(environment.to_owned(), weight);
+        });
+    }
+
+    /// What a scene's device chose, without a file.
+    pub(crate) fn assume_balancing(&mut self, chosen: Balancing) {
+        self.spread.chosen = Some(chosen);
+        self.tell_balancing(true);
+    }
+
+    fn tell_balancing(&mut self, on: bool) {
+        if let Some(main) = self.main_mut() {
+            main.spread.on = on;
+        }
+        for (_, main) in self.machines.parked_mut() {
+            main.spread.on = on;
+        }
+    }
+
+    /// Every server's screen, with its environment, the shown one first.
+    fn every_screen(&self) -> impl Iterator<Item = (&str, &Main)> {
+        let shown = self.machines.current.as_deref().zip(self.main());
+        shown.into_iter().chain(self.machines.every_parked_by_id())
+    }
+
+    fn machine_name(&self, environment: &str, main: &Main) -> String {
+        let mut known = self.machines.known.iter();
+        let known = known.find(|one| one.environment_id == environment);
+        known.map_or_else(|| main.environment.clone(), |one| one.label.clone())
+    }
+
+    /// The machines that have this project of the shown server, by name; only itself where there
+    /// is no other, and none for a thread without a project.
+    fn machines_with(&self, project: &str) -> Vec<Choice> {
+        let Some(shown) = self.machines.current.as_deref() else {
+            return Vec::new();
+        };
+        if self
+            .main()
+            .and_then(|main| main.project(project).map(|one| main.is_scratch(&one)))
+            != Some(false)
+        {
+            return Vec::new();
+        }
+        let lists: Vec<(&str, &Main)> = self.every_screen().collect();
+        let projects = (lists.iter()).map(|(id, main)| (*id, main.view.shell.projects.as_slice()));
+        let all = groups(projects, shown);
+        let group = all.iter().find(|group| {
+            let mut members = group.members.iter();
+            members.any(|one| one.server == shown && one.project.id == project)
+        });
+        let Some(group) = group else {
+            return Vec::new();
+        };
+        let mut machines: Vec<Choice> = Vec::new();
+        // The open project stands for its own machine.
+        let own = (group.members.iter())
+            .filter(|one| one.server == shown && one.project.id == project);
+        for member in own.chain(group.members.iter()) {
+            if machines.iter().any(|one| one.environment == member.server) {
+                continue;
+            }
+            let Some((_, main)) = lists.iter().find(|(id, _)| *id == member.server) else {
+                continue;
+            };
+            machines.push(Choice {
+                environment: member.server.to_owned(),
+                project: member.project.id.clone(),
+                label: self.machine_name(member.server, main),
+                connected: matches!(main.view.connection, Connection::Connected { .. }),
+                current: member.server == shown,
+            });
+        }
+        machines.sort_by(|a, b| {
+            (a.label.to_lowercase().cmp(&b.label.to_lowercase()))
+                .then_with(|| a.environment.cmp(&b.environment))
+        });
+        machines
+    }
+
+    fn screen_of(&self, environment: &str) -> Option<&Main> {
+        let mut screens = self.every_screen();
+        screens
+            .find(|(id, _)| *id == environment)
+            .map(|(_, main)| main)
+    }
+
+    /// The screen of a paired server, shown or not.
+    pub fn screen_of_mut(&mut self, environment: &str) -> Option<&mut Main> {
+        if self.machines.current.as_deref() == Some(environment) {
+            return self.main_mut();
+        }
+        self.machines.parked_main(environment)
+    }
+
+    /// The machines a new thread of this project may be given to (`eligibleEnvironmentIds`).
+    fn eligible<'a>(&self, machines: &'a [Choice], chosen: &Balancing) -> Vec<&'a Choice> {
+        let Some(main) = self.main() else {
+            return Vec::new();
+        };
+        let Some(selection) = main.selection() else {
+            return Vec::new();
+        };
+        let catalog = main.catalog();
+        let Some(provider) = catalog.provider(&selection.instance_id) else {
+            return Vec::new();
+        };
+        let instance = (main.field.chosen.get(main.thread_id().unwrap_or_default()))
+            .and_then(|chosen| chosen.model.as_ref())
+            .map(|model| model.instance_id.as_str());
+        let mut eligible: Vec<&Choice> = (machines.iter())
+            .filter(|one| one.connected && chosen.weight(&one.environment) > 0)
+            .filter(|one| {
+                self.screen_of(&one.environment).is_some_and(|there| {
+                    let config = there.settings.config().value();
+                    spread::usable(config, &one.project, instance, &provider.driver)
+                })
+            })
+            .collect();
+        // By name, as they already are.
+        eligible.dedup_by(|a, b| a.environment == b.environment);
+        eligible
+    }
+
+    fn choose_among(&self, eligible: &[&Choice], chosen: &Balancing) -> Option<String> {
+        let candidates: Vec<Candidate> = eligible
+            .iter()
+            .filter_map(|one| {
+                let main = self.screen_of(&one.environment)?;
+                let load = &main.spread.load;
+                Some(Candidate {
+                    environment: &one.environment,
+                    resources: load.resources,
+                    received_at: load.received,
+                    weight: f64::from(chosen.weight(&one.environment)),
+                    always_on: main.settings.config().value()["environment"]["alwaysOn"] != false,
+                })
+            })
+            .collect();
+        spread::choose(&candidates, self.time()).map(str::to_owned)
+    }
+
+    /// What holds for the open new thread. None where there is none.
+    #[must_use]
+    pub fn spread_facts(&self) -> Option<Facts> {
+        let main = self.main()?;
+        let draft = main.new_draft()?;
+        let machines = self.machines_with(&draft.row.project_id);
+        let chosen = self.balancing();
+        let offered = chosen.enabled && machines.len() > 1;
+        let route = &draft.route;
+        let held = main.holds_the_draft_here();
+        let own_base = { draft.base.as_ref() }
+            .is_some_and(|base| route.carried_base.as_deref() != Some(base.name.as_str()));
+        let auto = offered
+            && !route.manual
+            && !chosen.manual.contains(&draft.row.id)
+            && (!held || route.balanced.is_some())
+            && !own_base
+            && draft.worktree.is_none();
+        let connected = |environment: &String| {
+            let mut machines = machines.iter();
+            machines.any(|one| one.environment == *environment && one.connected)
+        };
+        let needs = auto
+            && route
+                .balanced
+                .as_ref()
+                .is_none_or(|balanced| !held && !connected(balanced));
+        let (mut pending, mut failed) = (false, false);
+        if needs {
+            let now = self.time();
+            let eligible = self.eligible(&machines, &chosen);
+            let loads = eligible
+                .iter()
+                .filter_map(|one| self.screen_of(&one.environment));
+            let loads: Vec<&Load> = loads.map(|main| &main.spread.load).collect();
+            pending = loads.iter().any(|load| load.pending(now));
+            failed = !pending
+                && self.choose_among(&eligible, &chosen).is_none()
+                && loads.iter().any(|load| load.failed);
+        }
+        Some(Facts {
+            machines,
+            offered,
+            auto,
+            needs,
+            pending,
+            failed,
+            held,
+        })
+    }
+
+    /// Asks these machines for their load where what is known is older than `since`.
+    fn ask_loads(&mut self, environments: &[String], since: Millis) {
+        let now = self.time();
+        for environment in environments {
+            let Some(main) = self.screen_of_mut(environment) else {
+                continue;
+            };
+            let load = &mut main.spread.load;
+            if let Some((_, at)) = load.asked {
+                if now - at < spread::PATIENCE {
+                    continue;
+                }
+                // Not answered in time.
+                load.asked = None;
+                load.failed = true;
+                load.resources = None;
+                load.received = Some(now);
+                continue;
+            }
+            if load.received.is_some_and(|received| received >= since) {
+                continue;
+            }
+            load.last += 1;
+            let number = load.last;
+            load.asked = Some((number, now));
+            let call = Call::read(spread::RESOURCES, json!({}));
+            main.call(call, move |main, answer| {
+                let load = &mut main.spread.load;
+                if load.asked.is_none_or(|(asked, _)| asked != number) {
+                    return;
+                }
+                load.asked = None;
+                load.resources = answer.ok().as_ref().and_then(Resources::read);
+                load.failed = load.resources.is_none();
+                load.came = true;
+            });
+        }
+    }
+
+    /// Looks at the open new thread: asks for loads, gives it a machine, and lets a send that
+    /// waited for that go out. Runs after anything that may have changed one of them.
+    pub(crate) fn spread_tick(&mut self, tx: &mut Tx) -> bool {
+        let chosen = self.balancing();
+        // Read once.
+        self.spread.chosen = Some(chosen.clone());
+        let on = chosen.enabled;
+        self.tell_balancing(on);
+        let now = self.time();
+        if let Some(main) = self.main_mut() {
+            main.spread.stamp(now);
+        }
+        for (_, main) in self.machines.parked_mut() {
+            main.spread.stamp(now);
+        }
+        // A send that waits on a screen that is no longer shown does not go out unseen.
+        for (_, main) in self.machines.parked_mut() {
+            main.drop_waiting_sends();
+        }
+        let Some(main) = self.main_mut() else {
+            return false;
+        };
+        if let Some(wanted) = main.open_draft_mut().and_then(|one| one.route.wanted.as_mut()) {
+            wanted.at.get_or_insert(now);
+        }
+        let Some(draft) = main.new_draft().filter(|one| one.stage == Stage::Writing) else {
+            if let Some(main) = self.main_mut() {
+                main.drop_waiting_sends();
+            }
+            return false;
+        };
+        let id = draft.row.id.clone();
+        let has_refs = draft.refs.is_some();
+        let since = draft.route.wanted.as_ref().and_then(|wanted| wanted.at);
+        let Some(facts) = self.spread_facts() else {
+            return false;
+        };
+        let eligible: Vec<String> = (self.eligible(&facts.machines, &chosen).iter())
+            .map(|one| one.environment.clone())
+            .collect();
+        let mut changed = false;
+        // A send before any machine was chosen is not held back: it is said why it did not go.
+        if facts.needs
+            && since.is_some()
+            && let Some(main) = self.main_mut()
+            && main.take_wanted().is_some()
+        {
+            let (title, says) = spread::warning(facts.pending);
+            main.notify(Notice::warning(title).text(says));
+            return true;
+        }
+        if facts.needs || (facts.auto && since.is_some() && !facts.held) {
+            // A send is decided on answers asked for it; else on any that is still fresh.
+            let sending = since.is_some();
+            let since = since.unwrap_or(now - spread::FRESH);
+            self.ask_loads(&eligible, since);
+            tx.wake_at_unix_key(WAKE, now + spread::PATIENCE);
+            let waiting = eligible.iter().any(|one| {
+                let load = self.screen_of(one).map(|main| &main.spread.load);
+                load.is_some_and(|load| load.asked.is_some() || load.received < Some(since))
+            });
+            if waiting {
+                return false;
+            }
+            let eligible: Vec<&Choice> = (facts.machines.iter())
+                .filter(|one| eligible.contains(&one.environment))
+                .collect();
+            let pick = self.choose_among(&eligible, &chosen);
+            let target = pick.and_then(|pick| {
+                let mut all = facts.machines.iter();
+                all.find(|one| one.environment == pick).cloned()
+            });
+            let Some(target) = target else {
+                if sending
+                    && let Some(main) = self.main_mut()
+                    && main.take_wanted().is_some()
+                {
+                    let (title, says) = spread::warning(false);
+                    main.notify(Notice::warning(title).text(says));
+                    return true;
+                }
+                tx.wake_at_unix_key(WAKE, now + spread::FRESH);
+                return false;
+            };
+            if let Some(draft) = self.main_mut().and_then(Main::open_draft_mut) {
+                draft.route.balanced = Some(target.environment.clone());
+                changed = true;
+            }
+            if !target.current {
+                self.move_draft(&id, &target, false, tx);
+                // What it does next waits for the branches of the other machine.
+                return true;
+            }
+        }
+        let Some(main) = self.main_mut() else {
+            return changed;
+        };
+        let Some(draft) = main.open_draft_mut() else {
+            return changed;
+        };
+        if let Some(wanted) = &draft.route.wanted {
+            // The branch to start from is the other machine's: it is waited for a while.
+            let at = wanted.at.unwrap_or(now);
+            if !has_refs && now - at < spread::PATIENCE {
+                tx.wake_at_unix_key(WAKE, at + spread::PATIENCE);
+                return changed;
+            }
+            let Some(wanted) = draft.route.wanted.take() else {
+                return changed;
+            };
+            if wanted.words != main.draft_words() {
+                main.notify(Notice::warning(
+                    "Your message changed, so it wasn't sent.",
+                ));
+                return true;
+            }
+            if let Some(draft) = main.open_draft_mut() {
+                draft.route.cleared = true;
+            }
+            main.send_then(tx, wanted.queue, wanted.then);
+            if let Some(draft) = main.open_draft_mut() {
+                draft.route.cleared = false;
+            }
+            changed = true;
+        }
+        changed
+    }
+
+    /// "Auto balance" was chosen in the list.
+    pub fn choose_auto_machine(&mut self, tx: &mut Tx) {
+        let Some(facts) = self.spread_facts() else {
+            return;
+        };
+        if let Some(main) = self.main_mut() {
+            main.threads.menu = None;
+            composer::focus(main, tx);
+            if facts.held {
+                main.notify(
+                    Notice::warning("Keep attachments on this machine").text(
+                        "Remove attachments before choosing automatic routing, then attach them \
+                         on the selected machine.",
+                    ),
+                );
+                return;
+            }
+        }
+        let Some(id) = self.main().and_then(|main| main.new_draft()) else {
+            return;
+        };
+        let id = id.row.id.clone();
+        self.change_balancing(|chosen| {
+            chosen.manual.remove(&id);
+        });
+        if let Some(draft) = self.main_mut().and_then(Main::open_draft_mut) {
+            draft.worktree = None;
+            draft.route = Route {
+                carried_base: draft.base.as_ref().map(|base| base.name.clone()),
+                ..Route::default()
+            };
+        }
+        // Fresh answers for a fresh choice.
+        let all = facts.machines.iter().map(|one| one.environment.clone());
+        let all: Vec<String> = all.collect();
+        let now = self.time();
+        self.ask_loads(&all, now);
+        self.spread_tick(tx);
+    }
+
+    /// A machine was chosen in the list.
+    pub fn choose_machine(&mut self, environment: &str, tx: &mut Tx) {
+        let Some(facts) = self.spread_facts() else {
+            return;
+        };
+        let mut all = facts.machines.into_iter();
+        let Some(target) = all.find(|one| one.environment == environment) else {
+            return;
+        };
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.threads.menu = None;
+        composer::focus(main, tx);
+        let Some(draft) = main.open_draft_mut() else {
+            return;
+        };
+        let id = draft.row.id.clone();
+        draft.route = Route {
+            manual: true,
+            ..Route::default()
+        };
+        self.change_balancing(|chosen| chosen.hold(&id));
+        if !target.current {
+            self.move_draft(&id, &target, true, tx);
+        }
+    }
+
+    /// Takes the open new thread to the same project of another machine.
+    fn move_draft(&mut self, id: &str, target: &Choice, by_hand: bool, tx: &mut Tx) {
+        if self.machines.parked(&target.environment).is_none() {
+            return;
+        }
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some(carried) = main.lift_draft(id, by_hand) else {
+            return;
+        };
+        self.switch_machine(&target.environment, tx);
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.land_draft(&target.project, carried);
+        composer::focus(main, tx);
+        tx.wake_at_unix_key(WAKE, self.time());
+    }
+}
+
+impl Main {
+    /// Something only this machine has goes with the new thread.
+    fn holds_the_draft_here(&self) -> bool {
+        let Some(draft) = self.new_draft() else {
+            return false;
+        };
+        let id = &draft.row.id;
+        !self.pictures().is_empty()
+            || !self.files().is_empty()
+            || draft.checkout.is_some()
+            || draft.several.is_some()
+            || self.message_context(id, &self.draft_words()).is_some()
+    }
+
+    /// Whether a send of the new thread goes now: else it waits until the machine is looked at.
+    pub(super) fn machine_settled(&mut self, queue: bool, then: Option<Then>) -> bool {
+        if !self.spread.on {
+            return true;
+        }
+        let words = self.draft_words();
+        let Some(draft) = self.open_draft_mut() else {
+            return true;
+        };
+        if draft.route.manual || draft.route.cleared {
+            return true;
+        }
+        if draft.route.wanted.is_some() {
+            self.notify(Notice::info("Still sending your previous message."));
+            return false;
+        }
+        draft.route.wanted = Some(Wanted {
+            at: None,
+            queue,
+            then,
+            words,
+        });
+        false
+    }
+
+    fn take_wanted(&mut self) -> Option<Wanted> {
+        self.open_draft_mut()?.route.wanted.take()
+    }
+
+    fn drop_waiting_sends(&mut self) {
+        if self.drop_wanted_drafts() {
+            self.notify(Notice::warning("Not sent").text(
+                "The message was waiting for a machine to be chosen. Its words are still there.",
+            ));
+        }
+    }
+
+    pub fn open_machine_menu(&mut self) {
+        self.open_draft_menu(Menu::Machine);
+    }
+}
+
+/// A new thread on its way to another machine.
+pub(super) struct Carried {
+    pub(super) id: String,
+    pub(super) words: rune::TextEdit,
+    pub(super) route: Route,
+    pub(super) mode: Option<talia_native_client::threads::Mode>,
+    pub(super) base: Option<talia_native_client::threads::Ref>,
+    pub(super) from_origin: Option<bool>,
+    pub(super) model: Option<talia_native_client::wire::ModelSelection>,
+    pub(super) access: Option<&'static str>,
+    pub(super) pictures: Vec<talia_native_client::send::Picture>,
+    pub(super) files: Vec<talia_native_client::places::files::File>,
+}
+
+impl Main {
+    /// Takes the new thread off this server's screen, with what was written and attached.
+    fn lift_draft(&mut self, id: &str, by_hand: bool) -> Option<Carried> {
+        if self.thread_id() != Some(id) {
+            return None;
+        }
+        let words = std::mem::take(&mut self.draft);
+        let pictures = self.field.take(id);
+        let files = self.take_files(id);
+        let chosen = self.field.chosen.remove(id);
+        let (route, mode, base, from_origin) = self.remove_draft(id)?;
+        self.drafts.remove(id);
+        self.forget_unsent(id);
+        self.selected = None;
+        let (model, access) = chosen.map_or((None, None), |one| (one.model, one.access));
+        Some(Carried {
+            id: id.to_owned(),
+            words,
+            route,
+            mode,
+            base,
+            from_origin,
+            // A machine chosen by hand starts from its own default model.
+            model: model.filter(|_| !by_hand),
+            access,
+            pictures,
+            files,
+        })
+    }
+
+    /// Puts it on this server's screen, as a new thread of this project.
+    fn land_draft(&mut self, project: &str, carried: Carried) {
+        let Carried {
+            id,
+            words,
+            mut route,
+            mode,
+            base,
+            from_origin,
+            model,
+            access,
+            pictures,
+            mut files,
+        } = carried;
+        route.carried_base = base.as_ref().map(|base| base.name.clone());
+        if !self.adopt_draft(project, &id, route, mode, base, from_origin) {
+            return;
+        }
+        self.draft = words;
+        self.field.give_back(&id, pictures);
+        for picture in self.field.pictures.get(&id).cloned().unwrap_or_default() {
+            self.make_thumbnail(&picture);
+        }
+        if model.is_some() || access.is_some() {
+            let model = model.filter(|model| self.catalog().model(model).is_some());
+            let chosen = crate::field::Chosen { model, access };
+            self.field.chosen.insert(id.clone(), chosen);
+        }
+        // The other server does not have them.
+        for file in &mut files {
+            file.upload = Upload::UnderWay;
+        }
+        let tags = self.restore_files(&id, files);
+        for tag in tags {
+            self.upload_file(id.clone(), tag);
+        }
+    }
+}
+
+impl App {
+    /// The machines of the settings' list: every paired server.
+    #[must_use]
+    pub(crate) fn balanced_machines(&self) -> Vec<(String, String)> {
+        if !matches!(self.screen, Screen::Main(_)) {
+            return Vec::new();
+        }
+        let mut machines: HashMap<&str, String> = HashMap::new();
+        for (id, main) in self.every_screen() {
+            machines.insert(id, self.machine_name(id, main));
+        }
+        for one in &self.machines.known {
+            machines.insert(&one.environment_id, one.label.clone());
+        }
+        let mut machines: Vec<(String, String)> = machines
+            .into_iter()
+            .map(|(id, label)| (id.to_owned(), label))
+            .collect();
+        machines.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+        machines
+    }
+}
