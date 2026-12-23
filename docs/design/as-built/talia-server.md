@@ -68,7 +68,8 @@ does a method the contract does not have, or has as the other kind.
 - **A guest's connection** (`BodyDeadline::vouch_for_guest`) takes none of the
   strangers' places: whoever let the guest in counts it, by a pass the connection
   holds until its next request or its end. It may not stop reading, like a
-  stranger's, and is closed when the pass is cancelled, whether anybody reads or not.
+  stranger's, and is closed when the pass is cancelled, whether anybody reads or not
+  and when it is idle.
 - **What strangers can still do**: hold all of their 896 places for as long as they
   go on, by reading 64 KB a minute, or by asking for something small every 100 s,
   which is as cheap; a limit on the speed of reading would not change it. Until they

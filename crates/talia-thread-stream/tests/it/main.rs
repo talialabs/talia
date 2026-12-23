@@ -5,6 +5,7 @@
 mod command_output;
 mod http;
 mod projection;
+mod slow;
 mod support;
 mod terminal;
 mod turn_item;

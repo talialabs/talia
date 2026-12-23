@@ -106,7 +106,7 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 | 582 | …and counts turns when it has no id | same (`it/history.rs`) |
 | 747 | the shared Windows job | n/a (Windows) |
 | 784 | one `initialize` for two threads | same: it is sent when the session opens (`it/unload.rs`) |
-| 823 | a version rated broken is refused | **missing**: ratings are in T102's `feat/model-manifest` |
+| 823 | a version rated broken is refused | same (status.rs, scenario 53): `talia-providers` refuses it |
 | 1695 | history goes into the thread (3) | **repaired** (history.rs) |
 | 1755 | MCP servers, thread ids and skills of a session | same (threads.rs) |
 | 2453 | notes go back after a compaction by an old Codex (2) | **repaired** (threads.rs) |
@@ -172,7 +172,7 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 
 | # | Case | Verdict |
 |---|---|---|
-| 142 | one helper reads the skills of several folders and ends after 30 seconds | **different**: a Codex is started for each folder and ends at once (`status.rs`, T83's) |
+| 142 | one helper reads the skills of several folders and ends after 30 seconds | **repaired** (tests/it/status.rs): a Codex was started for each folder |
 | 186 | closing the provider stops a check | read (`status.rs`) |
 | 214 | the options of a model | same (scenario 44, `it/managed.rs`) |
 | 287 | the standard speed without a default | read (`status.rs`) |

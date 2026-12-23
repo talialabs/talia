@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use rune::{TextEdit, WakeKey};
 use talia_native_client::Call;
-use talia_native_client::commits::Term;
+use talia_native_client::commits::{Term, refusal_words};
 use talia_native_client::pull_list::{Entry, LIST};
 use talia_native_client::starts::pull::{self, Found, Prepared};
 use talia_native_client::threads::{Mode, Ref};
@@ -192,7 +192,7 @@ impl Main {
                     None
                 }
                 Ok(None) => Some("The server's answer names no pull request.".to_owned()),
-                Err(refusal) => Some(refusal.text),
+                Err(refusal) => Some(refusal_words(&refusal)),
             };
             let dialog = pulls.dialog.as_mut().filter(|one| one.number == number);
             if let Some(dialog) = dialog.filter(|one| one.settled.as_ref() == Some(&at.1)) {
@@ -244,7 +244,7 @@ impl Main {
                     return;
                 }
                 Ok(None) => "The server's answer names no branch.".to_owned(),
-                Err(refusal) => refusal.text,
+                Err(refusal) => refusal_words(&refusal),
             };
             match dialog {
                 Some(dialog) => {

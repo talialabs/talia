@@ -1,15 +1,29 @@
 //! The message being written: sent, taken back, stopped.
 
+use talia_native_client::ways::{self, Files};
+
+use super::threads::{Draft, Stage};
+use super::ways::Then;
 use super::*;
 
 impl Main {
     /// Says this of a thread where it is about that thread: over its field now if it is on the
-    /// screen, and otherwise when it is opened, for as long as the words it is about are there.
+    /// screen, and otherwise when it is opened, for as long as the words it is about are there. A
+    /// side chat is never open itself: its news is said over the field of the thread beside it.
     pub(super) fn say_of(&mut self, thread: &str, said: String) {
-        if let Some(pane) = self.pane_of(thread) {
+        let (thread, said) = self.heard_where(thread, said);
+        if let Some(pane) = self.pane_of(&thread) {
             self.in_pane(pane, |main| main.notice = Some(said));
         } else {
-            self.doubts.insert(thread.to_owned(), said);
+            self.doubts.insert(thread, said);
+        }
+    }
+
+    /// The thread over whose field news of `thread` is read, and the news as it is said there.
+    fn heard_where(&self, thread: &str, said: String) -> (String, String) {
+        match self.side_parent(thread) {
+            Some(parent) => (parent, format!("Side chat: {said}")),
+            None => (thread.to_owned(), said),
         }
     }
 
@@ -34,7 +48,8 @@ impl Main {
             "It is not known whether the message was sent. {reason} Look at the thread before you \
              send it again."
         );
-        self.doubts.insert(thread.to_owned(), said.clone());
+        let (at, kept) = self.heard_where(thread, said.clone());
+        self.doubts.insert(at, kept);
         said
     }
 
@@ -72,6 +87,9 @@ impl Main {
 
     /// `queue` has the message wait for the running turn to end.
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
+        if self.dictation_takes_send(queue) {
+            return;
+        }
         if self.asking.is_some() {
             self.advance();
             return;
@@ -84,27 +102,65 @@ impl Main {
             self.save_queued_edit();
             return;
         }
+        self.send_then(tx, queue, None);
+    }
+
+    /// Sends the message and goes where `then` says. False when there is nothing to send, or the
+    /// field holds something else than a message.
+    pub fn send_then(&mut self, tx: &mut Tx, queue: bool, then: Option<Then>) -> bool {
+        if self.asking.is_some() || self.editing_queued().is_some() {
+            return false;
+        }
+        if self.rewinding() {
+            return true;
+        }
         let text = self.draft_words().trim().to_owned();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
+            return false;
         };
         let attached = !self.pictures().is_empty() || !self.files().is_empty();
-        // A message waits until the server has its files.
-        if text.is_empty() && !attached || !self.files_ready() {
-            return;
+        if text.is_empty() && !attached {
+            return false;
         }
         // A thread that moved away, or is moving, takes no messages here.
         if self.handoff_closes_composer() {
-            return;
+            return true;
+        }
+        // A message waits until the server has its files.
+        match ways::files(self.files()) {
+            Files::Failed(_) => return true,
+            Files::Going => {
+                self.hold(&thread, queue, then);
+                return true;
+            }
+            Files::Up => {}
         }
         // Nothing works in a folder whose repository is not there yet.
         if self.open_clone().is_some() {
-            return;
+            return true;
         }
+        self.cancel_held(&thread);
+        let step = self.step_after(then);
         self.keep_shown_tab();
         if self.new_draft().is_some() {
             self.launch(tx);
-            return;
+            // It said why, if it was not started.
+            let writing = |draft: &Draft| draft.stage == Stage::Writing;
+            if self.new_draft().is_none_or(writing) {
+                return true;
+            }
+            if then == Some(Then::New) {
+                self.started_in_background(&thread);
+                self.take_step(step);
+            }
+            return true;
+        }
+        // `/fork` as the whole message forks instead of being sent, as in the web app.
+        if text.eq_ignore_ascii_case("/fork") && !attached && self.approvals().next().is_none() {
+            if self.fork_latest() {
+                self.draft.replace_text("");
+            }
+            return true;
         }
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
@@ -118,20 +174,21 @@ impl Main {
             && self.cards.get(request).is_some_and(|card| card.responding)
         {
             self.notice = Some("The answer to the approval is still on its way.".into());
-            return;
+            return true;
         }
         self.leave_quotes();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;
         self.doubts.remove(&thread);
-        tx.scroll_to_bottom(SCROLL);
+        tx.scroll_to_bottom(self.scroll_key());
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
             && !attached
         {
             let request = request.clone();
             self.decide_with(&request, Decision::Decline, Some(text));
-            return;
+            self.take_step(step);
+            return true;
         }
         for (request, _) in waiting {
             self.decide(&request, Decision::Decline);
@@ -139,7 +196,8 @@ impl Main {
         self.record_branch();
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
-        let context = self.review_context(&thread, &text);
+        // The comments of the diff and the side chats that the words point at.
+        let context = self.with_thread_context(self.message_context(&thread, &text), &text);
         let message = Outgoing {
             context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
@@ -153,6 +211,8 @@ impl Main {
         self.message_sent_off(&thread);
         self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
+        self.take_step(step);
+        true
     }
 
     pub(super) fn append_to_draft(&mut self, typed: &str) {

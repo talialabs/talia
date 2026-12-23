@@ -543,6 +543,10 @@ pub(crate) async fn serve(
                 ..Asset::plain(path)
             }
         }
+        Some(Signed::AppIcon(app)) => match web.app_icons().file(&app).await {
+            Some(path) => Asset::plain(path),
+            None => return Reply::not_found(),
+        },
         Some(Signed::ToolImage(wanted)) => {
             return match assets::tool_image(web, &wanted).await {
                 Ok(Some((mime_type, bytes))) => bytes_response(bytes, &mime_type, request),
