@@ -19,6 +19,7 @@ pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_float;
+pub mod browser_mark;
 pub mod browser_record;
 pub mod browser_settings;
 pub mod browser_settings_profiles;
@@ -246,6 +247,7 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
@@ -464,6 +466,7 @@ pub struct Main {
     pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
+    pub browser_mark: browser_mark::State,
     pub browser_extras: browser_extras::Kept,
     /// Each thread's floating browser.
     pub floats: HashMap<String, browser_float::Float>,
@@ -681,6 +684,7 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
@@ -1427,6 +1431,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
         changed |= main.tick_read_aloud();
+        main.send_marked(now, tx);
     }
     if let Some(way) = app.main_mut().and_then(Main::take_voice_enable) {
         app.choose_voice(Chosen::Way(way));
@@ -1434,6 +1439,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= app.tell_keys();
     changed |= crate::pane_view::settle_caret(app, tx);
+    crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1536,6 +1542,7 @@ impl Main {
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
+            browser_mark: browser_mark::State::default(),
             browser_extras: browser_extras::Kept::default(),
             floats: HashMap::new(),
             devices: devices::State::default(),
@@ -1645,6 +1652,7 @@ impl Main {
             self.heard(event);
             changed |= !std::mem::take(&mut self.activity.answered);
         }
+        self.send_marked_now(tx);
         if self.take_rewind_focus() {
             crate::composer::focus(self, tx);
         }

@@ -118,7 +118,52 @@ try {
     record,
     link: web.formatComposerContextReference(record),
   });
+  // Selected elements and changes of their looks, as the picker's submission carries them.
+  const element = (tag) => ({
+    pageUrl: "http://localhost:5173/",
+    pageTitle: "Harbour",
+    tagName: tag,
+    selector: `#${tag}`,
+    htmlPreview: `<${tag}></${tag}>`,
+    componentName: null,
+    source: null,
+    styles: "display: block;",
+  });
+  const changes = [
+    { targetId: "element_a_1", selector: "#button", property: "color", previousValue: "rgb(0, 0, 0)", value: "#2563eb" },
+    { targetId: "element_a_2", selector: null, property: "gap", previousValue: "", value: "4px" },
+    { targetId: "element_a_2", selector: "#a", property: "padding", previousValue: "0px", value: "p".repeat(9_000) },
+  ];
+  const picked = {
+    id: "annotation-3",
+    pageUrl: "http://localhost:5173/",
+    pageTitle: "Harbour",
+    comment: "Bluer",
+    elements: [
+      { id: "element_a_1", element: element("button") },
+      { id: "element_a_2", element: element("a") },
+    ],
+    regions: [],
+    strokes: [],
+    styleChanges: changes,
+  };
+  const rect = { x: 1, y: 2, width: 3, height: 4 };
   mkdirSync(new URL("expected", import.meta.url), { recursive: true });
+  writeFileSync(
+    new URL("expected/browser_mark.json", import.meta.url),
+    `${JSON.stringify(
+      {
+        sent: {
+          view: [800, 600],
+          elements: picked.elements.map((one) => ({ ...one, rect })),
+          styleChanges: changes,
+        },
+        record: web.previewAnnotationContextRecord(picked),
+      },
+      null,
+      1,
+    )}\n`,
+  );
   writeFileSync(new URL("expected/browser_draw.json", import.meta.url), `${JSON.stringify(cases, null, 1)}\n`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
