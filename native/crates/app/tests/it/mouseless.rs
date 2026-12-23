@@ -275,3 +275,29 @@ fn a_list_of_the_changes_tab_that_the_keyboard_opens_is_worked_with_it() {
     at(&runtime, "diff-scope");
 }
 
+#[test]
+fn the_pin_and_the_settings_sign_of_a_project_line_are_reached_by_tab() {
+    for code in PRESSES {
+        for sign in ["pin:p1", "manage:p1"] {
+            let mut runtime = whole("several");
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.set_config(&json!({"environment":
+                {"capabilities": {"projectOrganization": true}}}));
+            settle(&mut runtime);
+            runtime.click("project-list");
+            settle(&mut runtime);
+            tab_to(&mut runtime, sign);
+            stroke(&mut runtime, code, false);
+            let pinned = crate::window::actions(&runtime).iter().any(
+                |one| matches!(one, Action::Call { call, .. } if call.method == "projects.mutate"),
+            );
+            let main = crate::window::main_of(&runtime);
+            assert_eq!(pinned, sign == "pin:p1", "{sign} {code:?}");
+            assert_eq!(
+                main.places.editing.is_some(),
+                sign == "manage:p1",
+                "{code:?}"
+            );
+        }
+    }
+}

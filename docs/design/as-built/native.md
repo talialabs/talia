@@ -8,7 +8,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Part | The web app (commit `6deba9ac`) | Here |
 | --- | --- | --- |
 | Output of an open row | `orchestration.subscribeCommandOutput` for commands, `getTurnItem` for tools and edits | `client/src/output.rs`, `client/details.rs`, `app/src/printed.rs` |
-| Approvals | the card, its buttons (no key answers it), a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
+| Approvals | the card, its buttons, Return and Escape, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
 | Questions | one at a time above the message field, digits pick, free text | `client/src/requests.rs`, `app/src/ask.rs` |
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
 | Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
@@ -75,6 +75,19 @@ What `native/` does with a thread. The layout of the workspace is in
 
 ## Keys and the menu bar
 
+- Return presses the focused button wherever Space does (`Cx::press_on_return`, for the
+  whole window; a repeat presses nothing).
+- Return approves and Escape declines the first approval of the open thread while the
+  keyboard is in no field, button or dialog (`keys.rs`, `app/asked.rs`). A card just up
+  takes no key for half a second (or the double-click time), and as long after a key
+  answered the one before; a held key answers once. Not as in the web app: no "⏎" hint on
+  Approve, and no keys for the approvals of a subagent or side chat.
+- As in a web page: a sidebar row is a stop of Tab, and the Menu key and Shift+F10 give its
+  menu; the file tree and the Changes tab's file list take arrows (Right and Left fold);
+  a list of the Changes tab opened by the keyboard has it and gives it back to its button;
+  Escape on "Add environment" does what "Cancel" does; Tab reaches the pin and the
+  "Project settings" sign of a project's line. Missing: F2 renames no row, and Left and
+  Right in a tree do not go to the folder above or the first entry.
 - With ⌘ or Ctrl a keyboard gives a letter as `Key::Command`, not as text. A
   shortcut asks `keys::letter` (`app/src/keys.rs`), and its test sends what a
   keyboard sends (`app/tests/it/keys.rs`).
