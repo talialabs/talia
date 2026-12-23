@@ -13,7 +13,7 @@ use talia_native_client::timeline::Row;
 
 use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::Shown;
 use crate::{composer, icons, panel};
 
@@ -233,7 +233,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
     if items < navigate::OVERVIEW_MIN || height <= 0.0 {
         return None;
     }
-    let column = (width - 2.0 * COLUMN_PAD).min(COLUMN);
+    let column = (width - 2.0 * COLUMN_PAD).min(look.column);
     let gutter = ((width - column) / 2.0).max(0.0).floor();
     // In a narrow gutter only a thin strip is left, unseen until the pointer is over it.
     let narrow = gutter < 32.0 + 14.0;

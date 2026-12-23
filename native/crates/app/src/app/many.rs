@@ -223,6 +223,10 @@ impl Main {
         let Some(access) = self.access() else {
             return;
         };
+        // The project's own commands set every one of the worktrees up.
+        if self.asks_commands_first(&id, &project, None) {
+            return;
+        }
         let written = self.draft_words();
         let text = many::words(&written);
         let context = self.message_context(&id, &text);

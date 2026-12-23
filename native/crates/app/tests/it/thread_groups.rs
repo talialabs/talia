@@ -8,13 +8,13 @@ use talia_native_client::{Action, Event, Refusal};
 
 use crate::threads::{asked, choose, right_click};
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{enter, scene, scene_in, settle};
-use talia_native::scenes;
+use crate::{enter, scene, scene_with, settle};
+use talia_native::{SIZE, scenes};
 
 /// A scene with groups and files of its own: a heading that is turned is kept on the device.
 fn apart(name: &str) -> (Runtime<App>, tempfile::TempDir) {
     let folder = tempfile::tempdir().expect("a folder");
-    let runtime = scene_in(folder.path().to_owned(), name, || scenes::NOW);
+    let runtime = scene_with(folder.path().to_owned(), name, SIZE, || scenes::NOW);
     (runtime, folder)
 }
 

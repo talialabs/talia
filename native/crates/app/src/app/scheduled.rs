@@ -16,6 +16,9 @@ use super::Main;
 use super::schedule_form::Editor;
 use super::settings::Page;
 
+/// What a refused change of the page is called.
+const FAILED: &str = "Could not update scheduled task";
+
 #[derive(Default)]
 pub struct State {
     /// The stream's number while it is followed.
@@ -41,8 +44,8 @@ pub struct State {
 }
 
 impl Main {
-    /// Follows the list while its page is shown, and while a thread on screen shows the message
-    /// of a task, which is told by the task's name.
+    /// Follows the list while its page is shown, while the card has the thread's automations, and
+    /// while a thread on screen shows the message of a task, which is told by the task's name.
     pub(super) fn sync_scheduled(&mut self) {
         let page = self.settings_page() == Some(Page::Scheduled);
         if !page {
@@ -52,7 +55,7 @@ impl Main {
             self.scheduled.problem = None;
             self.scheduled.linked = None;
         }
-        let wanted = page || self.shows_a_task();
+        let wanted = page || self.wants_automations() || self.shows_a_task();
         if wanted == self.scheduled.following.is_some() {
             return;
         }
@@ -91,6 +94,8 @@ impl Main {
         if self.shows_a_task() {
             self.each_pane(Self::refold);
         }
+        // The card may have automations now, and their buttons ask what is allowed.
+        self.sync_details_card();
     }
 
     fn shows_a_task(&self) -> bool {
@@ -177,11 +182,12 @@ impl Main {
             id,
             scheduled::SET_ENABLED,
             scheduled::set_enabled(id, enabled),
+            FAILED,
         );
     }
 
     pub fn run_task(&mut self, id: &str) {
-        self.change_task(id, scheduled::RUN_NOW, scheduled::task(id));
+        self.change_task(id, scheduled::RUN_NOW, scheduled::task(id), FAILED);
     }
 
     #[must_use]
@@ -199,12 +205,19 @@ impl Main {
             return;
         };
         if yes {
-            self.change_task(&id, scheduled::DELETE, scheduled::task(&id));
+            self.change_task(&id, scheduled::DELETE, scheduled::task(&id), FAILED);
         }
     }
 
-    /// One change at a time for each task. What it changed comes over the stream.
-    fn change_task(&mut self, id: &str, method: &'static str, payload: Value) {
+    /// One change at a time for each task. What it changed comes over the stream. `failed` is what
+    /// a refusal is called.
+    pub(super) fn change_task(
+        &mut self,
+        id: &str,
+        method: &'static str,
+        payload: Value,
+        failed: &'static str,
+    ) {
         self.scheduled.menu = None;
         if !self.scheduled.busy.insert(id.to_owned()) {
             return;
@@ -222,7 +235,7 @@ impl Main {
             let said = if refusal.tag == NOT_REACHED {
                 "No answer came; it may have been done".to_owned()
             } else {
-                format!("Could not update scheduled task: {}", refusal.text)
+                format!("{failed}: {}", refusal.text)
             };
             // A closed page says nothing, and the change would be taken as made.
             if main.settings_page() != Some(Page::Scheduled) {
@@ -230,7 +243,7 @@ impl Main {
                     Notice::error(format!("\"{title}\": {said}"))
                 } else {
                     let why = format!("\"{title}\": {}", refusal.text);
-                    Notice::error("Could not update scheduled task").text(why)
+                    Notice::error(failed).text(why)
                 });
             } else {
                 main.scheduled.problem = Some(said);
@@ -241,7 +254,8 @@ impl Main {
     /// When a time on the shown page reads differently next.
     #[must_use]
     pub(super) fn scheduled_changes_at(&self, now: Millis) -> Option<Millis> {
-        if self.settings_page() != Some(Page::Scheduled) {
+        let card = self.wants_automations() && !self.automations().is_empty();
+        if self.settings_page() != Some(Page::Scheduled) && !card {
             return None;
         }
         let tasks = &self.scheduled()?.tasks;

@@ -250,7 +250,9 @@ impl App {
             main.keep_pull_talk();
             main.drop_link_forms();
             main.write_all_files();
+            main.drop_opens();
             main.close_row_menu();
+            main.leave_file_pages();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
@@ -266,6 +268,7 @@ impl App {
                 main.aside = true;
                 main.drop_tracker_form();
                 self.machines.parked.push((id, main));
+                self.sync_forwards();
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
         }
@@ -306,6 +309,7 @@ impl App {
         self.screen = Screen::Main(main);
         self.tell_menu_bar();
         self.machines.current = Some(environment_id.to_owned());
+        self.sync_forwards();
         // What came in meanwhile is at the end.
         if let Some(tx) = tx
             && let Some(main) = self.main()
@@ -486,6 +490,7 @@ impl App {
             match std::mem::replace(&mut self.screen, screen) {
                 Screen::Main(mut main) => {
                     main.take_over(*old);
+                    main.aside = true;
                     self.machines.parked.push((id, main));
                 }
                 Screen::Pairing(_) => {
@@ -643,13 +648,22 @@ impl App {
         {
             self.let_go_unkept();
         }
-        drop(self.machines.take(environment_id));
+        let why = "Its server was removed.";
+        let parked = self.machines.take(environment_id);
+        let mut lost = parked.map_or_else(Vec::new, |mut main| main.tidy_let_go(why));
         sweep_copies(&self.store);
         let shown = self.machines.current.as_deref() == Some(environment_id);
+        // Said while there is still a connection to say it on.
+        if shown && let Some(main) = self.main_mut() {
+            main.leave_file_pages();
+        }
         let asked_about = matches!(&self.screen, Screen::Pairing(pairing)
             if matches!(&pairing.phase, Phase::Unopened { environment_id: id, .. } if id == environment_id));
         let let_go = shown || asked_about;
         if let_go {
+            if shown && let Screen::Main(main) = &mut self.screen {
+                lost.extend(main.tidy_let_go(why));
+            }
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
         }
@@ -668,6 +682,18 @@ impl App {
         self.read_machines();
         self.removed_here(environment_id);
         self.start_here();
+        self.sync_forwards();
+        for notice in lost {
+            match &mut self.screen {
+                Screen::Main(main) => {
+                    main.notify(notice);
+                }
+                Screen::Pairing(_) => {
+                    let text = notice.text.unwrap_or_default();
+                    self.machines.said = Some(format!("{}: {text}", notice.title));
+                }
+            }
+        }
     }
 
     /// Where something went wrong: a message over the server's screen, or words on the pairing
@@ -709,6 +735,7 @@ impl Main {
         old.hear_while_away();
         old.hear_closing();
         old.hear_behind();
+        let untold = old.tidy_let_go("The connection was replaced.");
         let open = old.selected.clone();
         old.stop_writing();
         old.each_pane(|old| {
@@ -769,7 +796,7 @@ impl Main {
                 ),
             );
         }
-        for notice in unanswered {
+        for notice in untold.into_iter().chain(unanswered) {
             self.notify(notice);
         }
         self.trackers_taken_over(&old.trackers);
@@ -1010,5 +1037,40 @@ mod tests {
         app.browser_did_not_open(&asked_from, "no browser");
         let said = app.main().and_then(Main::sign_in_problem);
         assert_eq!(said, Some("no browser"));
+    }
+
+    #[test]
+    fn the_page_of_a_file_does_not_run_on_at_a_server_that_is_put_aside() {
+        use talia_native_client::Action;
+        let folder = std::env::temp_dir().join("talia-native-page-aside");
+        let mut app = App::new(Store::new(folder), || 0);
+        let mut scenes = crate::file_tools_scenes::ALL.iter();
+        let (_, draw) = scenes
+            .find(|(name, _)| *name == "file-page")
+            .expect("the scene");
+        draw(&mut app);
+        let asked = |main: &Main, method: &str| {
+            let Server::Scripted(actions) = &main.server else {
+                unreachable!("a script")
+            };
+            { actions.iter() }
+                .filter(
+                    |action| matches!(action, Action::Call { call, .. } if call.method == method),
+                )
+                .count()
+        };
+        app.machines.current = Some("one".into());
+        app.park();
+        let main = app.machines.parked_mut().map(|(_, main)| main).next();
+        let main = main.expect("put aside");
+        assert_eq!(asked(main, "preview.close"), 1);
+        // Also when something there is looked at again.
+        let drawn = asked(main, "assets.createUrl");
+        main.sync_browser();
+        assert_eq!(asked(main, "assets.createUrl"), drawn);
+        assert!(app.show_parked("one", None));
+        let main = app.main_mut().expect("the main screen");
+        main.sync_browser();
+        assert_eq!(asked(main, "assets.createUrl"), drawn + 1);
     }
 }

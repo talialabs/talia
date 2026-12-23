@@ -719,6 +719,7 @@ mod tests {
             work: Arc::default(),
             origins: Arc::default(),
             stop: None,
+            tasks: None,
             id: "t".into(),
             items: items.into(),
             runs: runs

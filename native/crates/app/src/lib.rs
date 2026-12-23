@@ -174,12 +174,13 @@ mod quotes_scenes;
 pub mod quotes_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
+mod recent_scenes;
+mod recent_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
 pub mod rewind_scenes;
 mod rewind_view;
-pub mod right_panel;
 mod row_menu;
 pub mod rows;
 mod saved_views_view;
@@ -208,6 +209,7 @@ mod starts_scenes;
 mod starts_view;
 pub mod subagent;
 mod subagent_scenes;
+pub mod surfaces;
 mod tables;
 mod tabs_scenes;
 mod tabs_view;
@@ -262,7 +264,7 @@ pub const SIZE: (f32, f32) = (1360.0, 860.0);
 /// Sans and mono, as the web app's `--font-sans` and `--font-mono` resolve: on a Mac the system's
 /// fonts, elsewhere Inter (the one built into Rune has the widths of the web app's files) and what
 /// Linux has for code. Words of other widths move everything beside them (`native/looks`).
-const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
+pub(crate) const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
     ("system-ui", "ui-monospace")
 } else {
     ("Inter", "Liberation Mono, ui-monospace")
@@ -331,6 +333,7 @@ fn host_in(
     })
     .on_key_capture(keyboard_view::capture)
     .on_modifiers(|app: &mut App, mods, tx| {
+        app.recent_modifiers(mods, tx);
         app.hold_modifiers(mods, tx);
         if let Some(main) = app.main_mut() {
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
@@ -427,15 +430,17 @@ pub fn clock() -> Millis {
     })
 }
 
-/// The threads side by side, each with its tabs. `beside`: something of the one with the keyboard
-/// stands right of them.
+/// The panes side by side, each with its tabs, in `room` points across. `beside`: the card of the
+/// thread stands right of them.
 fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
     let columns = main.pane_columns();
     let shares: f32 = columns.iter().map(|column| column.width).sum();
     let (last, split) = (columns.len() - 1, main.panes().len() > 1);
     let columns = columns.iter().enumerate().map(|(index, column)| {
         let below = column.panes.len() - 1;
-        let narrow = room * column.width / shares.max(f32::EPSILON) < NARROW;
+        let wide = (room - MARGIN) * column.width / shares.max(f32::EPSILON)
+            - HALF_GAP * (f32::from(u8::from(index > 0)) + f32::from(u8::from(index < last)));
+        let narrow = wide < NARROW;
         let panes = column
             .panes
             .iter()
@@ -443,8 +448,8 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
             .filter_map(|(row, (id, height))| {
                 let (id, height) = (*id, *height);
                 main.with_pane(id, |main| {
-                    let shown = if let Some(terminal) = main.held_terminal() {
-                        tabs_view::held(app, main, dark, terminal)
+                    let shown = if let Some(held) = main.held() {
+                        tabs_view::held(app, main, dark, held, wide)
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark)
                     } else if let Some(draft) = main.new_draft() {
@@ -479,13 +484,16 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .pr(8.0)
-        .pb(8.0)
+        .pr(MARGIN)
+        .pb(MARGIN)
         .children(columns.collect::<Vec<_>>())
 }
 
 /// In a narrower pane the choices under the message field are signs only.
 const NARROW: f32 = 500.0;
+
+/// What is between the panes and the window's edge.
+const MARGIN: f32 = 8.0;
 
 /// Half of what is between two panes.
 const HALF_GAP: f32 = 4.0;
@@ -514,7 +522,10 @@ fn claims(pane: El, id: app::PaneId) -> El {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     // Before anything reads the window's size, which is in the app's points.
-    cx.zoom(app.window_frame.zoom());
+    // The interface's font size makes everything larger, as the web app's root size does.
+    let zoom = app.window_frame.zoom() * app.look(false).scale;
+    cx.zoom(zoom);
+    cx.titlebar_height(44.0 * zoom.max(1.0));
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     let look = app.look(dark);
     let main = match &app.screen {
@@ -533,36 +544,43 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    // The settings, when the welcome sent the user there, lie over the app as ever.
+    if let Some(welcome) = &main.first_run.welcome
+        && main.settings_page().is_none()
+    {
+        let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
+        return (col().w_full().h_full().child(page))
+            .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+            .children(file_tools_view::quit_dialog(app, dark))
+            .children(workflows_view::parting(app, look, cx.window_size()))
+            .children(window_frame_view::quit_hint(app, dark));
+    }
     let width = cx.window_size().0;
     let new = main.new_draft();
     let page = pages_view::view(app, main, dark, width);
     let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
     // Side by side, a thread shows what the card has at its message field.
     let alone = main.panes().len() == 1;
-    // Beside a terminal stands what its thread's conversation has there.
-    let beside = main.panel_pane();
-    let has_panel = |main: &Main| main.held().is_none() && main.panel_tabs().is_some();
-    let shows = listed || main.page().is_none() && main.page_beside_draft();
-    let open = shows && main.with_pane(beside, has_panel) == Some(true);
-    // The panel takes the details card's place.
-    let talks = alone && main.held().is_none();
-    let offered = talks && !open && width >= panel::FITS && listed;
+    let offered = alone && main.held().is_none() && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
-    let right = open.then(|| right_panel::width(main, width));
     let thread = page.unwrap_or_else(|| {
-        let taken = right.or(details.then_some(panel::WIDTH)).unwrap_or(0.0);
-        let room = width - sidebar::width(main) - taken;
-        panes(app, main, dark, details || open, room)
+        let taken = if details { panel::WIDTH } else { 0.0 };
+        let room = width - sidebar::width(main, width) - taken;
+        panes(app, main, dark, details, room)
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_groups_view::menus(app, main, dark, &mut menus);
-    // The menus of the browser in the panel, whose presses are of the pane it belongs to.
-    let mut browser = Vec::new();
-    browser_extras_more::menus(app, main, dark, &mut browser);
-    let pane = main.pane();
-    menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
+    // The menus of the pages, whose presses are of the pane each belongs to.
+    for pane in main.panes() {
+        let mut browser = Vec::new();
+        main.with_pane(pane, |main| {
+            browser_extras_more::menus(app, main, dark, &mut browser);
+        });
+        menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
+    }
     drafts_view::menu(app, main, dark, &mut menus);
+    details_card_view::menu(app, main, dark, cx.window_size(), &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
@@ -582,7 +600,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     mcp_sign_in_card::dialog(app, main, dark, &mut questions);
     link_card::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
-    starts_view::dialog(app, main, dark, &mut questions);
+    starts_view::dialog(app, main, dark, cx.window_size().1, &mut questions);
     thread_groups_view::dialog(app, main, dark, &mut questions);
     questions.extend(file_tools_view::quit_dialog(app, dark));
     row()
@@ -590,19 +608,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .h_full()
         .fill(look.window)
-        .child(sidebar::view(app, main, dark))
+        .child(sidebar::view(app, main, dark, width))
         // The details' column is the right part of the thread's panel, and its margin.
-        .child(if details || open {
-            thread.pr(0.0)
-        } else {
-            thread
-        })
-        .children(open.then(|| right_panel::handle(main, width)))
-        .children(right.and_then(|wide| {
-            let column = |main: &Main| right_panel::column(app, main, dark, wide);
-            let column = main.with_pane(beside, column)?;
-            Some(pane_view::own(beside, column).key("side-column"))
-        }))
+        .child(if details { thread.pr(0.0) } else { thread })
         .children(details.then(|| {
             pane_view::own(main.pane(), panel::column(app, main, dark)).key("details-column")
         }))
@@ -640,6 +648,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(git_actions::layers(app, main, dark))
         .children(questions)
         .children(notices_view::view(app, main, dark, width))
+        .children(recent_view::overlay(app, main, dark))
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))

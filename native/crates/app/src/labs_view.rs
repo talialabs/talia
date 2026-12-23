@@ -4,72 +4,21 @@
 use rune::{El, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 use serde_json::json;
-use talia_native_client::preferences;
 
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
-use crate::preferences_view::marked;
-use crate::settings_page::{card, heading, setting, switch};
+use crate::preferences_view;
 
 /// This device has read what Labs is (`labsWarningAccepted`).
 const ACCEPTED: &str = "labsWarningAccepted";
 
-/// A row's id in the settings search, the server's key, and what it says.
-const ROWS: [(&str, &str, &str); 3] = [
-    (
-        "thread-groups",
-        "threadGroupsEnabled",
-        "In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks \
-         and agent-started threads join automatically. Subagents stay separate.",
-    ),
-    (
-        "workflows-beta",
-        "workflowsEnabled",
-        "Run multi-step workflows from files in the workflows folder of this server's talia home. \
-         Open them from the command palette. While off, nothing in that folder runs; runs wait \
-         until it is on again.",
-    ),
-    (
-        "mcp-gateway-beta",
-        "mcpGatewayEnabled",
-        "Agents reach HTTP MCP servers through talia, which signs them in and keeps the sign-in \
-         out of the agent's config. Servers signed in elsewhere sign in again here. Open threads \
-         switch over when their agent restarts.",
-    ),
-];
-
-pub(crate) fn page(look: &Look, main: &Main) -> El {
-    let body = col().key("settings-labs").gap(16.0);
-    if !main.device().on(ACCEPTED) {
-        return body.child(warning(look));
+pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    if main.device().on(ACCEPTED) {
+        return preferences_view::page(look, main, layer, "labs");
     }
-    let rows = ROWS.iter().map(|&(id, key, about)| {
-        let on = main.value_of(key).is_some_and(|value| value == true);
-        let title = preferences::item(id).map_or(id, |item| item.title.as_str());
-        let control = switch(look, on)
-            .key(format!("set-{id}"))
-            .label(title)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.change_scoped(key, json!(!on));
-                }
-            });
-        marked(
-            look,
-            main,
-            id,
-            setting(look, title, about, None, vec![control]),
-        )
-    });
-    body.child(
-        col()
-            .key("section-Beta")
-            .gap(10.0)
-            .child(heading(look, "Beta"))
-            .child(card(look, rows.collect())),
-    )
+    col().key("settings-labs").gap(16.0).child(warning(look))
 }
 
 fn warning(look: &Look) -> El {

@@ -33,6 +33,7 @@ use talia_native_client::{Action, Call, NOT_REACHED};
 use super::Main;
 use super::notices::Notice;
 use super::spread::Route;
+use super::ways::Then;
 
 #[derive(Default)]
 pub struct State {
@@ -262,6 +263,18 @@ impl Main {
                 None
             }
         }
+    }
+
+    /// The user says that the thread was seen up to `at` (`markThreadVisited`).
+    pub(super) fn mark_visited(&mut self, thread: &str, at: &str) {
+        let command = self.new_id("command");
+        let payload = actions::visit(&command, thread, at, false);
+        self.call(Call::command(payload).repeatable(), |main, answer| {
+            if let Err(refusal) = answer {
+                let notice = Notice::error("Failed to mark thread read");
+                main.notify(notice.text(refusal.text));
+            }
+        });
     }
 
     /// The new thread that is open, while the server's list does not have it.
@@ -566,7 +579,7 @@ impl Main {
     }
 
     /// Starts the new thread with what is in the message field.
-    pub(super) fn launch(&mut self, tx: &mut Tx) {
+    pub(super) fn launch(&mut self, tx: &mut Tx, then: Option<Then>) {
         let Some(draft) = self.new_draft().filter(|one| one.stage == Stage::Writing) else {
             return;
         };
@@ -614,6 +627,14 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
+        let prepares = matches!(
+            workspace,
+            Workspace::Worktree { .. } | Workspace::Tracked { .. }
+        );
+        // A project's own commands set a new worktree up only once a person has approved them.
+        if prepares && self.asks_commands_first(&id, &project, then) {
+            return;
+        }
         let text = self.message_to_send();
         let context = self.with_thread_context(self.message_context(&id, &text), &text);
         let launch = Launch {
@@ -635,10 +656,7 @@ impl Main {
         };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
-            draft.prepares = matches!(
-                launch.workspace,
-                Workspace::Worktree { .. } | Workspace::Tracked { .. }
-            );
+            draft.prepares = prepares;
             draft.launching = Some(Launching {
                 text: launch.text.clone(),
                 pictures: pictures.clone(),

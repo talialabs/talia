@@ -65,7 +65,7 @@ struct Held {
 }
 
 #[derive(PartialEq)]
-struct Written {
+pub(super) struct Written {
     words: String,
     pictures: Vec<Picture>,
     /// The files' numbers: how far they are is not a change.
@@ -78,7 +78,7 @@ impl Main {
     }
 
     /// What would be sent for a thread now.
-    fn written_for(&self, thread: &str) -> Written {
+    pub(super) fn written_for(&self, thread: &str) -> Written {
         let words = if self.thread_id() == Some(thread) {
             self.draft_words()
         } else {

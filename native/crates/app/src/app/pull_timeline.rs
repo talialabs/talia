@@ -17,7 +17,7 @@ pub struct State {
     /// When each address had been looked at before this run of the app first showed it.
     seen: BTreeMap<String, Option<Millis>>,
     /// The address whose timeline is on the screen.
-    showing: Option<String>,
+    showing: Vec<String>,
 }
 
 impl Main {
@@ -101,8 +101,9 @@ impl App {
     pub(crate) fn follow_pull_timeline(&mut self, now: Millis) -> bool {
         let showing = self
             .main()
-            .and_then(|main| main.with_pane(main.panel_pane(), Main::shown_timeline))
-            .flatten();
+            .map(|main| main.of_all_panes(Main::shown_timeline))
+            .unwrap_or_default();
+        let showing: Vec<String> = showing.into_iter().flatten().collect();
         let Some(main) = self.main() else {
             return false;
         };
@@ -110,19 +111,20 @@ impl App {
             return false;
         }
         let before = main.pull_timeline.showing.clone();
-        let stored = showing.as_deref().map(|url| self.store.timeline_seen(url));
-        for url in [before.as_deref(), showing.as_deref()]
-            .into_iter()
-            .flatten()
-        {
+        let new = showing.iter().filter(|url| !before.contains(url));
+        let new: Vec<_> = new
+            .map(|url| (url.clone(), self.store.timeline_seen(url)))
+            .collect();
+        let gone = before.iter().filter(|url| !showing.contains(url));
+        for url in gone.chain(new.iter().map(|(url, _)| url)) {
             // Where it cannot be written the line does not come back next time.
             let _ = self.store.keep_timeline_seen(url, now);
         }
         let Some(main) = self.main_mut() else {
             return false;
         };
-        if let (Some(url), Some(stored)) = (&showing, stored) {
-            main.pull_timeline.seen.entry(url.clone()).or_insert(stored);
+        for (url, stored) in new {
+            main.pull_timeline.seen.entry(url).or_insert(stored);
         }
         main.pull_timeline.showing = showing;
         true
