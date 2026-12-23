@@ -54,7 +54,7 @@ pub struct State {
     /// The clones the server knows of.
     pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
-    added: Option<String>,
+    pub(super) added: Option<String>,
 }
 
 impl State {
@@ -568,6 +568,18 @@ impl Main {
         &self.places.attached.files
     }
 
+    /// Attaches files the app already has, after what is there. Returns their numbers.
+    pub(super) fn add_files(&mut self, thread: &str, mut files: Vec<File>) -> Vec<u64> {
+        if files.is_empty() {
+            return Vec::new();
+        }
+        self.tag_files(&mut files);
+        let tags = files.iter().map(|file| file.tag).collect();
+        let kept = self.places.attached.files.entry(thread.to_owned());
+        kept.or_default().append(&mut files);
+        tags
+    }
+
     /// Gives files read from disk their numbers in this app.
     pub(super) fn tag_files(&mut self, files: &mut [File]) {
         let attached = &mut self.places.attached;
@@ -938,7 +950,7 @@ impl Main {
     }
 
     /// The project whose folder is this one.
-    fn project_at(&self, path: &str) -> Option<String> {
+    pub(super) fn project_at(&self, path: &str) -> Option<String> {
         let wanted = projects::normalized(path);
         let mut all = self.view.shell.projects.iter();
         let found = all.find(|one| projects::normalized(&one.workspace_root) == wanted);

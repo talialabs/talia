@@ -5,7 +5,8 @@
 use std::sync::Arc;
 
 use talia_contracts::{
-    OrchestrationV2Actor as Actor, OrchestrationV2AppThreadSettledOverride as SettledOverride,
+    GuestMessageId, OrchestrationMessageContext, OrchestrationV2Actor as Actor,
+    OrchestrationV2AppThreadSettledOverride as SettledOverride,
     OrchestrationV2AppThreadTitleRegeneration as TitleRegeneration,
     OrchestrationV2CommandMessageDispatch as MessageCommand,
     OrchestrationV2CommandMessageDispatchDeliveryIntent as DeliveryIntent,
@@ -105,6 +106,9 @@ pub(crate) async fn run(
     {
         context.guest = None;
     }
+    if let (Some(guest), Some(thread)) = (value(&sent.guest_message_id), &thread) {
+        send_for_guest(cx, command, guest, thread, &mut message)?;
+    }
     guards::within_turn_input_limit(cx, command, &message.text)?;
     let records = load(cx, &message, created_here).await?;
     let send = Send {
@@ -124,6 +128,36 @@ pub(crate) async fn run(
         },
         None => Ok(()),
     }
+}
+
+/// The owner sends a guest's message on: the words are the guest's, whatever
+/// the client wrote (`emitGuestMessageSent`). The share changes first, so the
+/// rest of the decision, which reads pending events, keeps the updated share.
+fn send_for_guest(
+    cx: &mut Decide<'_>,
+    command: &Command,
+    guest: &GuestMessageId,
+    thread: &Thread,
+    message: &mut MessageCommand,
+) -> Result<(), DispatchError> {
+    let now = cx.now();
+    let sent = rules::decide_guest_message_send(thread, guest, now);
+    let sent = sent.map_err(|why| failed(cx, command, why))?;
+    cx.emit(
+        EventDraft::new(
+            thread.id.clone(),
+            now,
+            EventBody::ThreadGuestShareUpdated(Box::new(sent.thread)),
+        )
+        .instance(thread.provider_instance_id.clone()),
+    );
+    message.text = sent.text;
+    message.context = Some(Some(OrchestrationMessageContext {
+        version: Default::default(),
+        guest: Some(Some(sent.guest)),
+        records: Default::default(),
+    }));
+    Ok(())
 }
 
 /// `isLaunchCompletion`, of the command: the server says that a thread this one
@@ -157,14 +191,10 @@ fn refuse_what_is_not_built(
     command: &Command,
     message: &MessageCommand,
 ) -> Result<(), DispatchError> {
-    let what = if value(&message.guest_message_id).is_some() {
-        "Sending a guest's message"
-    } else if value(&message.source_plan_ref).is_some() {
-        "Implementing a plan"
-    } else {
-        return Ok(());
-    };
-    Err(unbuilt(cx, command, what))
+    match value(&message.source_plan_ref) {
+        Some(_) => Err(unbuilt(cx, command, "Implementing a plan")),
+        None => Ok(()),
+    }
 }
 
 /// `readCommandProjection` with `holdRunAwaitingCapture`, and this plan's

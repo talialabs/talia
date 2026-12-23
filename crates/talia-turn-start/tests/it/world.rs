@@ -35,6 +35,15 @@ pub struct Agent {
     pub window: Option<u64>,
     /// It says that the usage of the model before holds for the chosen one.
     pub reuses: bool,
+    /// It would rather read long messages of other threads itself.
+    pub reads: bool,
+    /// It says which steers of the turn before it read.
+    pub receipts: bool,
+    /// Whether it puts earlier messages into its history: "yes", "no", or how
+    /// it fails.
+    pub injects: Option<String>,
+    /// It still has background work.
+    pub busy: bool,
     /// How applying a copy ends: `none` or `fail`; else it works.
     pub apply: Option<String>,
     /// The copy is dropped while it is applied.
@@ -191,10 +200,16 @@ impl World {
         let records = records(&scenario.records);
         let others = scenario.others.iter().map(self::records).collect();
         let now = Timestamp::parse(&scenario.now).unwrap().epoch_millis();
+        let run = records.runs.iter().find(|run| run.id == scenario.run_id);
+        let thread = run.and_then(|run| run.provider_thread_id.as_ref());
+        let mut threads = records.provider_threads.iter();
+        let thread = threads.find(|it| Some(&it.id) == thread);
+        let driver = thread.map(|thread| thread.driver.clone());
+        let driver = driver.unwrap_or_else(|| records.provider_sessions[0].driver.clone());
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
             session: records.provider_sessions[0].clone(),
-            driver: records.provider_sessions[0].driver.clone(),
+            driver,
             starts: Mutex::new(scenario.agent.start.clone()),
             records: Mutex::new(records),
             others,
@@ -774,9 +789,12 @@ impl SessionRuntime for Session {
     }
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
+            prefers_message_references: self.0.scenario.agent.reads,
+            restart_steer_receipts: self.0.scenario.agent.receipts,
             compact: self.0.scenario.agent.compacts,
             resume_turn: self.0.scenario.agent.resumes_turns,
             native_turn_kept: self.0.scenario.agent.turns.is_some(),
+            inject_history: self.0.scenario.agent.injects.is_some(),
             ..SessionFeatures::default()
         }
     }
@@ -874,6 +892,35 @@ impl SessionRuntime for Session {
         let failure = (!starts.is_empty()).then(|| starts.remove(0));
         drop(starts);
         self.0.answer(failure.as_ref(), ())
+    }
+
+    async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
+        self.0.scenario.agent.busy
+    }
+
+    async fn inject_history(
+        &self,
+        thread: &ProviderThread,
+        messages: Vec<HistoricalMessage>,
+        context: String,
+    ) -> Result<bool, AdapterError> {
+        self.0.call(
+            "injectHistory",
+            json!({ "providerThread": thread, "messages": messages, "context": context }),
+        );
+        match self.0.scenario.agent.injects.as_deref() {
+            Some("yes") => Ok(true),
+            Some("no") => Ok(false),
+            // The user stops the run while the history goes in.
+            Some("stopped") => {
+                let mut records = lock(&self.0.records);
+                let mut runs = records.runs.iter_mut();
+                let run = runs.find(|run| run.id == self.0.scenario.run_id);
+                run.expect("the run").status = RunStatus::Cancelled;
+                Ok(true)
+            }
+            failure => self.0.answer(failure.map(str::to_owned).as_ref(), true),
+        }
     }
 
     async fn native_turn_kept(
@@ -997,6 +1044,9 @@ impl RunExecutor for World {
         });
         if let Some(task) = &message.scheduled_task_id {
             message_json["scheduledTaskId"] = json!(task);
+        }
+        if !message.carried_steers.is_empty() {
+            message_json["carriedSteerMessageIds"] = json!(message.carried_steers);
         }
         if let Some(sender) = &message.sender_thread_id {
             message_json["senderThreadId"] = json!(sender);

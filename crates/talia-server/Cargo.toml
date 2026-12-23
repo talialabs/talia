@@ -63,6 +63,7 @@ talia-cmd-thread = { path = "../talia-cmd-thread" }
 talia-config = { path = "../talia-config" }
 talia-contracts = { path = "../talia-contracts" }
 talia-devices = { path = "../talia-devices" }
+talia-documents = { path = "../talia-documents" }
 talia-engine = { path = "../talia-engine" }
 talia-editors = { path = "../talia-editors" }
 talia-feedback = { path = "../talia-feedback" }
@@ -70,6 +71,7 @@ talia-files = { path = "../talia-files" }
 talia-fold = { path = "../talia-fold" }
 talia-fx = { path = "../talia-fx" }
 talia-git-actions = { path = "../talia-git-actions" }
+talia-guest = { path = "../talia-guest" }
 talia-handoff = { path = "../talia-handoff" }
 talia-host = { path = "../talia-host" }
 talia-import = { path = "../talia-import" }
@@ -133,6 +135,8 @@ url.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+p256.workspace = true
+sha2.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
