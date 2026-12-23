@@ -1967,6 +1967,110 @@
   }
  ],
  "inserted": "[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=)",
+ "contexts": [
+  {
+   "text": "see [a.ts L3](t3-context://v1/review-comment/abc_1) now",
+   "found": [
+    {
+     "start": 4,
+     "end": 51,
+     "kind": "review-comment",
+     "id": "abc_1",
+     "label": "a.ts L3"
+    }
+   ]
+  },
+  {
+   "text": "![shot](t3-context://v1/image/x-1) and [](t3-context://v1/file/f)",
+   "found": [
+    {
+     "start": 0,
+     "end": 34,
+     "kind": "image",
+     "id": "x-1",
+     "label": "shot"
+    },
+    {
+     "start": 39,
+     "end": 65,
+     "kind": "file",
+     "id": "f",
+     "label": "file"
+    }
+   ]
+  },
+  {
+   "text": "[a](t3-context://v1/File/x) [b](t3-context://v1/file/x/y) [c](t3-context://v1/file/x y) [d](t3-context://v1/file/é)",
+   "found": []
+  },
+  {
+   "text": "[[nested]](t3-context://v1/file/a) [two\nlines](t3-context://v1/file/a) [ok](t3-context://v1/file/a)[next](t3-context://v1/file/b)",
+   "found": [
+    {
+     "start": 71,
+     "end": 99,
+     "kind": "file",
+     "id": "a",
+     "label": "ok"
+    },
+    {
+     "start": 99,
+     "end": 129,
+     "kind": "file",
+     "id": "b",
+     "label": "next"
+    }
+   ]
+  },
+  {
+   "text": "```\n[in](t3-context://v1/file/a)\n```\n[out](t3-context://v1/file/b)",
+   "found": [
+    {
+     "start": 37,
+     "end": 66,
+     "kind": "file",
+     "id": "b",
+     "label": "out"
+    }
+   ]
+  },
+  {
+   "text": "[  many \\ blanks ](t3-context://v1/thread/a) [x](t3-context://v1/file/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+   "found": [
+    {
+     "start": 0,
+     "end": 44,
+     "kind": "thread",
+     "id": "a",
+     "label": "many blanks"
+    }
+   ]
+  },
+  {
+   "text": "~~~\nopen [in](t3-context://v1/file/a)",
+   "found": [
+    {
+     "start": 9,
+     "end": 37,
+     "kind": "file",
+     "id": "a",
+     "label": "in"
+    }
+   ]
+  },
+  {
+   "text": "線 [線性](t3-context://v1/terminal/t1) 😀",
+   "found": [
+    {
+     "start": 4,
+     "end": 41,
+     "kind": "terminal",
+     "id": "t1",
+     "label": "線性"
+    }
+   ]
+  }
+ ],
  "answers": [
   {
    "markdown": "The signal waits for two readings below the limit. One is not enough.",
