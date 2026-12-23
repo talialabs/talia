@@ -72,6 +72,9 @@ impl Main {
             if let Some(kept) = main.kept_while_editing() {
                 // The field holds a queued message's words: it goes back with the thread's own.
                 *kept = before(kept);
+            } else if let Some(asking) = &mut main.asking {
+                // The field holds an answer: the message waits with what was written before.
+                asking.kept = before(&asking.kept);
             } else {
                 let both = before(&main.draft_words());
                 main.set_draft_words(&both);

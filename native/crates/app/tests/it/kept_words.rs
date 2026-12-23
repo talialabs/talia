@@ -1,0 +1,98 @@
+//! What a person has written is not lost when something else takes the message field.
+
+use std::sync::Arc;
+
+use rune::{Key, KeyEvent, Runtime};
+use serde_json::json;
+use talia_native::app::{App, Main};
+use talia_native_client::send::Outgoing;
+use talia_native_client::thread::{Item, Queued, ThreadView};
+use talia_native_client::{Action, Event};
+
+use crate::requests::{change, resolve};
+use crate::window::main_of;
+use crate::{scene, settle};
+
+fn with_main(runtime: &mut Runtime<App>, with: impl FnOnce(&mut Main)) {
+    runtime.update(|app, _| with(app.main_mut().expect("paired")));
+    settle(runtime);
+}
+
+/// The server says something else about the thread it shows.
+fn server_says(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView)) {
+    with_main(runtime, |main| {
+        let mut view = main.view.clone();
+        let mut thread = ThreadView::clone(view.thread.as_deref().expect("a thread"));
+        say(&mut thread);
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+}
+
+/// The server shows `thread` with these messages waiting behind its turn.
+fn queue(runtime: &mut Runtime<App>, thread: &str, waiting: &[(&str, &str)]) {
+    server_says(runtime, |view| {
+        thread.clone_into(&mut view.id);
+        let queued = waiting.iter().map(|(run, text)| Queued {
+            run: (*run).to_owned(),
+            text: (*text).to_owned(),
+            attachments: 0,
+            editable: true,
+        });
+        view.queued = queued.collect::<Vec<_>>().into();
+    });
+}
+
+/// The agent's question of the scene "question" arrives.
+fn ask(runtime: &mut Runtime<App>) {
+    let asked: Arc<Item> = {
+        let other = scene("question");
+        let thread = main_of(&other).thread().expect("a thread");
+        let found = thread.items.iter().find(|item| item.id == "limit");
+        Arc::clone(found.expect("the question"))
+    };
+    server_says(runtime, |view| {
+        let mut items = view.items.to_vec();
+        items.push(asked);
+        view.items = items.into();
+    });
+}
+
+fn written(runtime: &Runtime<App>) -> String {
+    main_of(runtime).draft_words()
+}
+
+fn typed(runtime: &mut Runtime<App>, words: &str) {
+    runtime.click("message");
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    assert!(runtime.find(key).is_some(), "no {key}");
+    runtime.click(key);
+    settle(runtime);
+}
+
+#[test]
+fn a_message_that_comes_back_waits_with_the_thread_while_a_question_has_the_field() {
+    let mut runtime = scene("question");
+    with_main(&mut runtime, |main| {
+        main.heard(Event::NotSent {
+            thread: "t1".into(),
+            message: Outgoing {
+                text: "Check the lamp".into(),
+                ..Outgoing::default()
+            },
+            reason: "Not connected.".into(),
+            maybe_arrived: false,
+        });
+    });
+    assert_eq!(written(&runtime), "");
+    press(&mut runtime, "choice:1");
+    change(&mut runtime, "limit", resolve);
+    assert_eq!(written(&runtime), "Check the lamp");
+}
+
