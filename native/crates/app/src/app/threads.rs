@@ -652,8 +652,8 @@ impl Main {
             draft.from_origin(),
         );
         let several = draft.tracks && worktree && draft.held().is_none();
-        // The folder has not been read, so there is no branch to choose.
-        let unread = worktree && draft.held().is_none() && draft.refs.is_none() && chosen.is_none();
+        // Nor has the folder of one of several been read: there is no branch to choose yet.
+        let unread = several && draft.refs.is_none() && chosen.is_none();
         let plain = draft.refs.as_ref().is_some_and(|refs| !refs.is_repo);
         let from_origin = draft.from_origin();
         let (id, project) = (draft.row.id.clone(), draft.row.project_id.clone());
@@ -663,12 +663,13 @@ impl Main {
         }
         let server = &self.server_config().value()["environment"]["capabilities"];
         let workspace = if unread && server["worktreeLaunchWithoutBaseRef"] == true {
-            // No base is named and the server decides (`planComposerTurn`).
+            // No base is named and the server decides, as in the web app (`planComposerTurn`).
+            let plain = self.repository_base(&project);
             Some(Workspace::Tracked {
                 base: None,
-                plain_base: None,
+                plain_base: (!plain.is_empty()).then_some(plain),
                 from_origin,
-                repositories: several.then(|| self.sent_repositories(&project)).flatten(),
+                repositories: self.sent_repositories(&project),
             })
         } else if several {
             talia_native_client::starts::repositories::workspace(
