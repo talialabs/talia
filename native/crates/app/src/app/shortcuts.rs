@@ -24,13 +24,10 @@ use crate::app::browser::{ADDRESS, PAGE};
 use talia_native_client::tabs::Direction;
 
 use crate::app::pages::Page;
-use crate::app::right::Surface;
 use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::{
-    browse_view, composer, palette_view, quotes_view, right_panel, tabs_view, terminal_view,
-};
+use crate::{browse_view, composer, palette_view, quotes_view, surfaces, tabs_view, terminal_view};
 
 #[derive(Default)]
 pub struct State {
@@ -78,8 +75,8 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
-    ("diff.toggle", Reach::Thread, |main, _| {
-        right_panel::toggle_diff(main);
+    ("diff.toggle", Reach::Thread, |main, tx| {
+        surfaces::toggle_diff(main, tx);
         true
     }),
     ("editor.openFavorite", Reach::Thread, |main, _| {
@@ -115,8 +112,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         browse_view::toggle_search(main, tx);
         true
     }),
+    (
+        "pullRequests.toggle",
+        Reach::Thread,
+        surfaces::toggle_linked,
+    ),
     ("rightPanel.toggle", Reach::Thread, |main, tx| {
-        right_panel::toggle(main, tx);
+        surfaces::toggle(main, tx);
         true
     }),
     ("sidebar.toggle", Reach::Everywhere, |main, _| {
@@ -226,7 +228,6 @@ pub const WAITING: &[&str] = &[
     "preview.zoomIn",
     "preview.zoomOut",
     "pullRequest.copyNumber",
-    "pullRequests.toggle",
     "rightPanel.toggleMaximized",
     "terminal.next",
     "terminal.previous",
@@ -408,9 +409,12 @@ impl Main {
                 }
                 went
             }
-            // In a terminal's pane they are for its thread's conversation, but for its own.
-            _ if matches!(reach, Reach::Thread) && !name.starts_with("terminal.") => {
-                let pane = self.panel_pane();
+            // In the pane of a surface they are for its thread's conversation, but for its own.
+            _ if matches!(reach, Reach::Thread)
+                && !name.starts_with("terminal.")
+                && name != "chat.find" =>
+            {
+                let pane = self.talk_pane();
                 self.in_pane(pane, |main| run(main, tx)) == Some(true)
             }
             _ => run(self, tx),

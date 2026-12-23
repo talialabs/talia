@@ -1,11 +1,13 @@
-//! Terminals as tabs below their thread: where they open, and that they go and come with it.
+//! What stands beside a conversation as tabs of its own, terminals below it and the rest right of
+//! it: where it opens, and that it goes and comes with its thread.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
+use talia_native::app::changes::Scope;
 use talia_native::app::right::Surface;
 
 use crate::window::main_of;
-use crate::{scene, settle};
+use crate::{beside, scene, settle};
 
 fn command(runtime: &mut Runtime<App>, letter: char) {
     let mods = Mods {
@@ -118,23 +120,172 @@ fn hidden_terminals_stand_behind_the_conversation() {
     assert_eq!(held(&runtime), Some(id));
 }
 
+/// Opens something of the open thread, for the user.
+fn surface(runtime: &mut Runtime<App>, surface: Surface) {
+    runtime.update(|app, _| app.main_mut().expect("main").open_surface(surface));
+    settle(runtime);
+}
+
+fn file(path: &str) -> Surface {
+    Surface::File(path.to_owned())
+}
+
+/// The column of the pane with the keyboard, from the left, and how many there are.
+fn column(runtime: &Runtime<App>) -> (usize, usize) {
+    let main = main_of(runtime);
+    let columns = main.pane_columns();
+    let here = |column: &talia_native::app::tabs::PaneColumn| {
+        column.panes.iter().any(|(pane, _)| *pane == main.pane())
+    };
+    (
+        columns.iter().position(here).expect("a column"),
+        columns.len(),
+    )
+}
+
 #[test]
-fn the_panel_of_the_thread_stays_beside_its_terminal() {
+fn a_diff_opens_right_of_its_thread_and_the_next_things_in_that_pane() {
     let mut runtime = scene("tools");
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.open_surface(Surface::Diff);
-    });
+    surface(&mut runtime, Surface::Diff);
+    assert_eq!(column(&runtime), (1, 2));
+    surface(&mut runtime, file("src/signal.rs"));
+    assert_eq!(column(&runtime), (1, 2));
+    assert_eq!(beside::tabs(&runtime), ["diff", "file:src/signal.rs"]);
+    // From the conversation too, and what is there is gone to.
+    runtime.click("message");
     settle(&mut runtime);
-    assert!(runtime.find("right-panel").is_some());
-    terminal(&mut runtime);
-    assert!(runtime.find("right-panel").is_some());
-    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    surface(&mut runtime, Surface::Diff);
+    assert_eq!(column(&runtime), (1, 2));
+    assert_eq!(beside::shown(&runtime), ["diff"]);
+}
+
+#[test]
+fn a_terminal_stays_below_and_the_diff_beside() {
+    let mut runtime = scene("tools");
+    surface(&mut runtime, Surface::Diff);
+    let id = terminal(&mut runtime);
+    assert_eq!(column(&runtime), (0, 2));
+    assert_eq!(beside::shown(&runtime), ["diff"]);
     // Its key works from the terminal too, for the thread.
     command(&mut runtime, 'd');
-    let panel = runtime.find("right-panel").is_some();
     // Off a Mac, Control with a letter belongs to the shell.
-    assert_eq!(panel, !cfg!(target_os = "macos"));
+    assert_eq!(
+        beside::shown(&runtime).is_empty(),
+        cfg!(target_os = "macos")
+    );
+    assert!(
+        shown(&runtime)
+            .iter()
+            .any(|(_, of)| of.as_ref() == Some(&id))
+    );
+}
+
+#[test]
+fn what_the_user_put_away_stays_away() {
+    let mut runtime = scene("tools");
+    let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    surface(&mut runtime, Surface::Diff);
+    surface(&mut runtime, file("src/signal.rs"));
+    beside::toggle(&mut runtime);
+    assert!(beside::tabs(&runtime).is_empty());
+    open(&mut runtime, "t2");
+    open(&mut runtime, &thread);
+    assert!(beside::tabs(&runtime).is_empty());
+    beside::toggle(&mut runtime);
+    assert_eq!(beside::tabs(&runtime), ["diff", "file:src/signal.rs"]);
+    assert_eq!(beside::shown(&runtime), ["file:src/signal.rs"]);
+}
+
+#[test]
+fn two_panes_show_a_file_each_and_a_diff_of_their_own() {
+    let mut runtime = scene("beside-streaming");
+    let threads: Vec<_> = shown(&runtime).into_iter().map(|(id, _)| id).collect();
+    for thread in &threads {
+        open(&mut runtime, thread);
+        surface(&mut runtime, file(&format!("{thread}.rs")));
+    }
+    let main = main_of(&runtime);
+    let of = |main: &talia_native::app::Main| {
+        let held = main.held()?;
+        let file = main.opened_file(&format!("{}.rs", held.thread));
+        Some((held.thread.clone(), held.surface.id(), file.is_some()))
+    };
+    let panes = main.panes().into_iter();
+    let files: Vec<_> = { panes.filter_map(|pane| main.with_pane(pane, of)) }
+        .flatten()
+        .collect();
+    assert_eq!(files.len(), 2, "{files:?}");
+    for thread in &threads {
+        let its = (thread.clone(), format!("file:{thread}.rs"), true);
+        assert!(files.contains(&its), "{files:?}");
+    }
+    // The same for a diff: a scope that is chosen in one is not the other's.
+    for thread in &threads {
+        open(&mut runtime, thread);
+        surface(&mut runtime, Surface::Diff);
+    }
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.choose_scope(Scope::Turn(Some(1)));
+    });
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    let of = |main: &talia_native::app::Main| {
+        let held = main.held()?;
+        (held.surface == Surface::Diff).then(|| main.diff_scope())
+    };
+    let panes = main.panes().into_iter();
+    let scopes: Vec<_> = { panes.filter_map(|pane| main.with_pane(pane, of)) }
+        .flatten()
+        .collect();
+    assert_eq!(scopes.len(), 2);
+    assert_ne!(scopes[0], scopes[1]);
+}
+
+#[test]
+fn a_closed_file_is_opened_again_and_a_closed_terminal_is_not() {
+    let mut runtime = scene("tools");
+    surface(&mut runtime, Surface::Diff);
+    surface(&mut runtime, file("src/signal.rs"));
+    command(&mut runtime, 'w');
+    assert_eq!(beside::tabs(&runtime), ["diff"]);
+    let reopen = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            app.main_mut().expect("main").reopen_tab();
+        });
+        settle(runtime);
+    };
+    reopen(&mut runtime);
+    assert_eq!(beside::shown(&runtime), ["file:src/signal.rs"]);
+
+    let id = terminal(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.close_surface(&format!("terminal:{id}"));
+    });
+    settle(&mut runtime);
+    runtime.click("close-confirm");
+    settle(&mut runtime);
+    reopen(&mut runtime);
+    assert_eq!(held(&runtime), None);
+}
+
+/// What an agent opens never takes the keyboard from the user.
+#[test]
+fn a_page_the_agent_opens_waits_behind_what_is_shown() {
+    let mut runtime = scene("browser");
+    let before = beside::shown(&runtime);
+    let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    runtime.click("message");
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.add_surface(&thread, &Surface::Browser("tab-9".to_owned()));
+    });
+    settle(&mut runtime);
+    assert_eq!(beside::shown(&runtime), before);
+    assert!(beside::tab(&runtime, "browser:tab-9").is_some());
+    assert_eq!(main_of(&runtime).surface(), None, "the conversation has it");
 }
 
 #[test]
@@ -172,4 +323,33 @@ fn a_terminal_stays_when_the_tab_of_its_thread_is_closed() {
     let main = main_of(&runtime);
     assert_eq!(main.thread_id(), Some("t2"));
     assert_eq!(main.held_terminal(), None);
+}
+
+/// The key is heard in the field of the conversation, whose pane is worked for while it is done.
+#[test]
+fn what_a_key_opens_beside_a_conversation_gets_the_keyboard() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    settle(&mut runtime);
+    command(&mut runtime, 'd');
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    // And back, which leaves the diff where it is.
+    let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    open(&mut runtime, &thread);
+    assert_eq!(main_of(&runtime).surface(), None);
+    assert_eq!(beside::shown(&runtime), ["diff"]);
+}
+
+#[test]
+fn what_is_said_in_a_pane_without_a_field_is_said_at_the_message() {
+    let mut runtime = scene("tools");
+    surface(&mut runtime, Surface::Diff);
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").notice = Some("It did not work".to_owned());
+    });
+    settle(&mut runtime);
+    let said = |main: &talia_native::app::Main| main.notice.clone();
+    assert_eq!(main_of(&runtime).notice, None);
+    let there = beside::talk(&runtime, said);
+    assert_eq!(there.as_deref(), Some("It did not work"));
 }

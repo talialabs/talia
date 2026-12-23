@@ -155,11 +155,12 @@ impl Main {
         };
         self.open_thread(thread);
         let target = badge.target;
-        self.open_surface(Surface::PullRequest {
+        let surface = Surface::PullRequest {
             host: target.host,
             repository: target.repository,
             number: target.number,
-        });
+        };
+        self.open_surface_of(thread, &surface, None);
     }
 
     /// A press on the issues of a row: the thread, with the first of them beside it.
@@ -179,6 +180,6 @@ impl Main {
             return;
         };
         self.open_thread(thread);
-        self.open_surface(Surface::Terminal(first));
+        self.open_surface_of(thread, &Surface::Terminal(first), None);
     }
 }

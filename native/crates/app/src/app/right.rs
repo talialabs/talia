@@ -1,24 +1,20 @@
-//! The panel at the right of a thread, as the web app's: its tabs, which one is shown, and how wide
-//! it is. Each thread has its own tabs. What a tab holds is drawn by [`crate::right_panel`].
+//! The surfaces of a thread: what can be open of it besides its conversation, each as a tab. Where
+//! the tabs stand is of [`super::companions`]; what they hold is drawn by [`crate::surfaces`].
 
-use std::collections::HashMap;
+use serde_json::{Value, json};
+use talia_native_client::devices::{Platform, Target};
 
 use super::Main;
 use super::devices::DeviceTab;
 
-/// The share of the thread's column that the panel takes (the web app's
-/// `DEFAULT_LAYOUT_COMPANION_SIZES`).
-pub const SHARE: f32 = 0.45;
-
-/// One tab of the panel.
+/// Something of a thread that has a tab of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Surface {
     /// A side chat of the thread, by its own id.
     Side(String),
     /// What has changed: of the branch, of the folder, or of a turn.
     Diff,
-    /// A terminal of the thread, by its id. It has a tab of its own beside the thread
-    /// ([`super::companions`]) and is never one of the panel's.
+    /// A terminal of the thread, by its id.
     Terminal(String),
     /// A file, by its path in the thread's folder.
     File(String),
@@ -70,6 +66,68 @@ impl Surface {
         }
     }
 
+    /// What its id does not say, as it is kept over a restart ([`Surface::read`]).
+    #[must_use]
+    pub fn more(&self) -> Option<Value> {
+        match self {
+            Self::PullRequest {
+                host,
+                repository,
+                number,
+            } => Some(json!({"host": host, "repository": repository, "number": number})),
+            Self::Issue { key, .. } => Some(json!({ "key": key })),
+            Self::Device(Some(tab)) => Some(json!({
+                "host": tab.target.host, "device": tab.target.device,
+                "platform": tab.platform.wire(), "name": tab.name,
+            })),
+            _ => None,
+        }
+    }
+
+    /// The surface with this id. None for what this version does not know.
+    #[must_use]
+    pub fn read(id: &str, more: Option<&Value>) -> Option<Self> {
+        let words = |of: &str| Some(more?[of].as_str()?.to_owned());
+        let surface = match id.split_once(':') {
+            None => match id {
+                "diff" => Self::Diff,
+                "files" => Self::Files,
+                "device" => Self::Device(None),
+                "pull-requests" => Self::PullRequests,
+                _ => return None,
+            },
+            Some((kind, rest)) => match kind {
+                "side" => Self::Side(rest.to_owned()),
+                "terminal" => Self::Terminal(rest.to_owned()),
+                "file" => Self::File(rest.to_owned()),
+                "browser" => Self::Browser(rest.to_owned()),
+                "issue" => Self::Issue {
+                    id: rest.to_owned(),
+                    key: words("key")?,
+                },
+                "pull-request" => Self::PullRequest {
+                    host: words("host"),
+                    repository: words("repository")?,
+                    number: more?["number"].as_u64()?,
+                },
+                "device" => Self::Device(Some(DeviceTab {
+                    target: Target {
+                        host: words("host")?,
+                        device: words("device")?,
+                    },
+                    platform: match &*words("platform")? {
+                        "ios" => Platform::Ios,
+                        "android" => Platform::Android,
+                        _ => return None,
+                    },
+                    name: words("name")?,
+                })),
+                _ => return None,
+            },
+        };
+        Some(surface)
+    }
+
     /// What its tab says (`surfaceTabTitle`).
     #[must_use]
     pub fn title(&self) -> String {
@@ -90,135 +148,78 @@ impl Surface {
 }
 
 #[derive(Default)]
-struct Tabs {
-    open: bool,
-    surfaces: Vec<Surface>,
-    active: usize,
-    /// The file tab that the next file opened from the tree takes the place of.
-    preview: Option<String>,
-}
-
-#[derive(Default)]
 pub struct State {
-    /// By thread.
-    threads: HashMap<String, Tabs>,
-    /// The share the user has dragged it to.
-    pub share: Option<f32>,
-    /// The list behind "+" is shown.
-    pub adding: bool,
+    /// The new tab that something is being chosen in: what is opened next takes its place.
+    pub(super) launcher: Option<String>,
 }
 
 impl Main {
-    fn tabs(&self) -> Option<&Tabs> {
-        self.right.threads.get(self.thread_id()?)
-    }
-
-    fn tabs_mut(&mut self) -> Option<&mut Tabs> {
-        let thread = self.thread_id()?.to_owned();
-        Some(self.right.threads.entry(thread).or_default())
-    }
-
-    /// The panel's tabs and which of them is shown, while the panel is there. None shown: the list
-    /// of what can be opened.
-    #[must_use]
-    pub fn panel_tabs(&self) -> Option<(&[Surface], Option<&Surface>)> {
-        let tabs = self.tabs().filter(|tabs| tabs.open)?;
-        Some((&tabs.surfaces, tabs.surfaces.get(tabs.active)))
-    }
-
-    /// The tab that is shown.
+    /// What the pane shows instead of a conversation.
     #[must_use]
     pub fn surface(&self) -> Option<&Surface> {
-        self.panel_tabs()?.1
+        Some(&self.held()?.surface)
     }
 
-    /// Opens the panel at this tab, which is added if it is not there.
+    /// Goes to the tab of this surface of the open thread, which it gets if it has none.
     pub fn open_surface(&mut self, surface: Surface) {
-        self.right.adding = false;
-        if let Surface::Terminal(terminal) = &surface {
-            self.open_terminal_tab(terminal);
-            return;
+        let launcher = self.right.launcher.take();
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.open_surface_of(&thread, &surface, launcher.as_deref());
         }
-        let Some(tabs) = self.tabs_mut() else { return };
-        let id = surface.id();
-        let known = tabs.surfaces.iter().position(|one| one.id() == id);
-        tabs.active = if let Some(index) = known {
-            index
+    }
+
+    /// [`Main::open_surface`] of any thread, in the place of the new tab `launcher`.
+    pub(super) fn open_surface_of(
+        &mut self,
+        thread: &str,
+        surface: &Surface,
+        launcher: Option<&str>,
+    ) {
+        self.open_tab_of(thread, surface, launcher);
+        self.look_at_surface(thread, surface);
+    }
+
+    /// What was asked for is there: it opens where the user still is with its thread, or in the new
+    /// tab it was chosen in, and waits beside the conversation otherwise.
+    pub(super) fn surface_made(&mut self, thread: &str, surface: &Surface, launcher: Option<&str>) {
+        let launcher = launcher.filter(|tab| self.is_launcher(tab));
+        let here = |main: &Self| main.thread_id() == Some(thread);
+        if launcher.is_some() || self.of_all_panes(here).contains(&true) {
+            self.open_surface_of(thread, surface, launcher);
         } else {
-            tabs.surfaces.push(surface);
-            tabs.surfaces.len() - 1
-        };
-        tabs.open = true;
-        if tabs.preview.as_ref() == Some(&id) {
-            tabs.preview = None;
+            self.add_surface(thread, surface);
         }
-        self.shown_surface();
+    }
+
+    /// What a tab needs is asked for again, also where it was on the screen already.
+    fn look_at_surface(&mut self, thread: &str, surface: &Surface) {
+        if let Some(pane) = self.pane_showing(thread, &surface.id()) {
+            self.in_pane(pane, Self::follow_surface);
+        }
     }
 
     /// Opens a file's tab. An opened file takes the place of the standalone tree; `preview` puts
     /// it where the last file opened that way was.
     pub(super) fn open_file_tab(&mut self, path: &str, preview: bool) {
-        self.right.adding = false;
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
         let surface = Surface::File(path.to_owned());
-        let id = surface.id();
-        let Some(tabs) = self.tabs_mut() else { return };
-        tabs.surfaces.retain(|one| *one != Surface::Files);
-        let mut replaced = None;
-        if let Some(index) = tabs.surfaces.iter().position(|one| one.id() == id) {
-            tabs.active = index;
-            if !preview && tabs.preview.as_ref() == Some(&id) {
-                tabs.preview = None;
-            }
-        } else {
-            let old = preview.then(|| tabs.preview.take()).flatten();
-            let old = old.and_then(|old| tabs.surfaces.iter().position(|one| one.id() == old));
-            if let Some(index) = old {
-                replaced = Some(std::mem::replace(&mut tabs.surfaces[index], surface));
-                tabs.active = index;
-            } else {
-                tabs.surfaces.push(surface);
-                tabs.active = tabs.surfaces.len() - 1;
-            }
-            if preview {
-                tabs.preview = Some(id);
-            }
+        let old = self.preview_of(&thread).cloned().filter(|_| preview);
+        // One that is open is gone to, and the file that is only looked at stays.
+        let known = self.surfaces_of(&thread).contains(&surface);
+        let old = old.filter(|old| !known && *old != surface.id());
+        let instead: Vec<_> = { old.clone().into_iter() }
+            .chain([Surface::Files.id()])
+            .collect();
+        self.open_tab_instead(&thread, &surface, &instead, Some(preview), true);
+        if let Some(path) = old.as_deref().and_then(|old| old.strip_prefix("file:")) {
+            self.closed_surface(&thread, &Surface::File(path.to_owned()));
         }
-        tabs.open = true;
-        if let Some(replaced) = replaced {
-            self.closed_surface(&thread, &replaced);
-        }
-        self.shown_surface();
+        self.look_at_surface(&thread, &surface);
     }
 
-    /// The tab is not replaced by the next file opened.
-    pub fn keep_surface(&mut self, id: &str) {
-        if let Some(tabs) = self.tabs_mut()
-            && tabs.preview.as_deref() == Some(id)
-        {
-            tabs.preview = None;
-        }
-    }
-
-    #[must_use]
-    pub fn is_preview(&self, id: &str) -> bool {
-        self.tabs()
-            .is_some_and(|tabs| tabs.preview.as_deref() == Some(id))
-    }
-
-    pub fn show_surface(&mut self, id: &str) {
-        self.right.adding = false;
-        let Some(tabs) = self.tabs_mut() else { return };
-        if let Some(index) = tabs.surfaces.iter().position(|one| one.id() == id) {
-            tabs.active = index;
-            self.shown_surface();
-        }
-    }
-
-    /// Takes a tab away, asking first where that would end a shell. With the last one the panel
-    /// goes.
+    /// Takes a tab away, asking first where that would end a shell.
     pub fn close_surface(&mut self, id: &str) {
         if let Some(thread) = self.thread_id().map(str::to_owned) {
             self.close_surface_of(&thread, id);
@@ -228,94 +229,43 @@ impl Main {
     /// [`Main::close_surface`] of any thread.
     pub(super) fn close_surface_of(&mut self, thread: &str, id: &str) {
         if !self.keeps_tab(thread, id) {
+            self.remember_surface(thread, id);
             self.drop_surface(thread, id);
         }
     }
 
-    /// Takes a tab of a thread away, without asking.
+    /// Takes a tab of a thread away, without asking, and with it what was only there for it.
     pub(super) fn drop_surface(&mut self, thread: &str, id: &str) {
+        let closed = self.drop_tab_of(thread, id);
         if let Some(terminal) = id.strip_prefix("terminal:") {
-            self.drop_terminal_tab(thread, id);
             self.closed_terminal(thread, terminal);
-            return;
-        }
-        let Some(tabs) = self.right.threads.get_mut(thread) else {
-            return;
-        };
-        let Some(index) = tabs.surfaces.iter().position(|one| one.id() == id) else {
-            return;
-        };
-        let closed = tabs.surfaces.remove(index);
-        if tabs.active > index || tabs.active >= tabs.surfaces.len() {
-            tabs.active = tabs.active.saturating_sub(1);
-        }
-        tabs.open &= !tabs.surfaces.is_empty();
-        self.closed_surface(thread, &closed);
-        self.shown_surface();
-    }
-
-    /// Adds a tab to a thread's panel without showing it.
-    pub(super) fn add_surface(&mut self, thread: &str, surface: Surface) {
-        let tabs = self.right.threads.entry(thread.to_owned()).or_default();
-        if !tabs.surfaces.iter().any(|one| one.id() == surface.id()) {
-            tabs.surfaces.push(surface);
+        } else if let Some(closed) = closed {
+            self.closed_surface(thread, &closed);
         }
     }
 
-    /// Puts a tab into a thread's panel, in the place of `instead` if that is there, shows it and
-    /// opens the panel.
-    pub(crate) fn put_surface(&mut self, thread: &str, surface: Surface, instead: &Surface) {
-        let tabs = self.right.threads.entry(thread.to_owned()).or_default();
-        let (id, instead) = (surface.id(), instead.id());
-        let place = |surfaces: &[Surface], id: &str| surfaces.iter().position(|one| one.id() == id);
-        if let Some(index) = place(&tabs.surfaces, &instead) {
-            if place(&tabs.surfaces, &id).is_some() {
-                tabs.surfaces.remove(index);
-            } else {
-                tabs.surfaces[index] = surface;
-            }
-        } else if place(&tabs.surfaces, &id).is_none() {
-            tabs.surfaces.push(surface);
-        }
-        tabs.active = place(&tabs.surfaces, &id).unwrap_or(0);
-        tabs.open = true;
-        if self.thread_id() == Some(thread) {
-            self.shown_surface();
-        }
+    /// Adds a surface to a thread without showing it.
+    pub fn add_surface(&mut self, thread: &str, surface: &Surface) {
+        self.add_tab_of(thread, surface);
     }
 
-    /// The tabs of all threads that `which` picks: the thread and the tab's id.
-    pub(super) fn surfaces_where(&self, which: impl Fn(&Surface) -> bool) -> Vec<(String, String)> {
-        let of = |(thread, tabs): (&String, &Tabs)| {
-            let picked = tabs.surfaces.iter().filter(|one| which(one));
-            picked
-                .map(|one| (thread.clone(), one.id()))
-                .collect::<Vec<_>>()
-        };
-        self.right.threads.iter().flat_map(of).collect()
+    /// Opens a surface of a thread in the place of `instead`, if that is there. It gets the
+    /// keyboard if the `user` has asked for it and is in that thread.
+    pub(crate) fn put_surface(
+        &mut self,
+        thread: &str,
+        surface: &Surface,
+        instead: &Surface,
+        user: bool,
+    ) {
+        let focus = user && self.keyboard_thread() == Some(thread);
+        self.open_tab_instead(thread, surface, &[instead.id()], None, focus);
+        self.look_at_surface(thread, surface);
     }
 
-    /// A thread's tabs.
-    pub(super) fn surfaces_of(&self, thread: &str) -> &[Surface] {
-        let tabs = self.right.threads.get(thread);
-        tabs.map_or(&[], |tabs| &tabs.surfaces)
-    }
-
-    /// Hides the panel, or shows it as it was left.
-    pub fn toggle_panel(&mut self) {
-        self.right.adding = false;
-        let Some(tabs) = self.tabs_mut() else { return };
-        tabs.open = !tabs.open;
-        self.shown_surface();
-    }
-
-    /// The tab that is shown is another one: what it needs from the server is asked for.
-    fn shown_surface(&mut self) {
-        self.in_pane(self.panel_pane(), Self::follow_surface);
-    }
-
-    fn follow_surface(&mut self) {
-        self.disarm_pulls();
+    /// The pane shows something else, or what it shows may have changed: what it needs from the
+    /// server is asked for. Cheap when nothing changed.
+    pub(super) fn follow_surface(&mut self) {
         self.follow_diff();
         self.load_shown_file();
         self.sync_browser();
@@ -327,17 +277,12 @@ impl Main {
 
     /// A tab has gone.
     fn closed_surface(&mut self, thread: &str, surface: &Surface) {
-        if let Surface::File(path) = surface {
-            self.forget_file(path);
-        }
-        if let Surface::Browser(tab) = surface {
-            self.closed_browser(thread, tab);
+        match surface {
+            Surface::Diff => self.forget_diff(thread),
+            Surface::File(path) => self.forget_file_of(thread, path),
+            Surface::Browser(tab) => self.closed_browser(thread, tab),
+            _ => {}
         }
         self.closed_device_tab(thread, surface);
-    }
-
-    /// Dragged to `share` of the two columns together.
-    pub fn resize_panel(&mut self, share: f32) {
-        self.right.share = Some(share.clamp(0.15, 0.85));
     }
 }

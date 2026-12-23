@@ -120,7 +120,8 @@ pub fn commented(app: &mut App) {
     };
     if let Some(lines) = line(main, "src/signal.rs", 2) {
         main.start_line_comment(lines);
-        if let Some(field) = main.line_comment_field() {
+        let thread = main.thread_id().unwrap_or_default().to_owned();
+        if let Some(field) = main.line_comment_field(&thread) {
             field.insert("Why 900 metres? Make it a setting.");
         }
         main.add_line_comment(false);
@@ -198,7 +199,7 @@ pub fn tree(app: &mut App) {
     opened(app);
     if let Some(main) = app.main_mut() {
         main.changes.tree = true;
-        main.changes.picked = Some("README.md".to_owned());
+        main.diff_mut().picked = Some("README.md".to_owned());
     }
 }
 

@@ -56,15 +56,11 @@ fn head(look: &Look, range: &str) -> El {
 }
 
 /// What stands under a line.
-pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
-    let look = app.look(dark);
-    let Some(main) = app.main() else {
-        return col();
-    };
+pub fn card(look: &Look, main: &Main, mark: &Annotation) -> El {
     if mark.id == WRITING {
         return main
             .writing_line_comment()
-            .map_or_else(col, |writing| field(look, writing));
+            .map_or_else(col, |writing| field(look, main, writing));
     }
     let Some(record) = main.line_comment(&mark.id) else {
         return col();
@@ -95,7 +91,8 @@ pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
         .child(text(&record.text).font(SMALL).color(look.text).wrap())
 }
 
-fn field(look: &Look, writing: &Writing) -> El {
+fn field(look: &Look, main: &Main, writing: &Writing) -> El {
+    let thread = main.thread_id().unwrap_or_default().to_owned();
     let range = writing.range_label();
     let empty = writing.text.text.trim().is_empty();
     let area = TextArea::new(&writing.text)
@@ -117,9 +114,9 @@ fn field(look: &Look, writing: &Writing) -> El {
             }
             escape
         })
-        .on_edit(|app: &mut App| {
+        .on_edit(move |app: &mut App| {
             match &mut app.screen {
-                Screen::Main(main) => main.line_comment_field(),
+                Screen::Main(main) => main.line_comment_field(&thread),
                 Screen::Pairing(_) => None,
             }
             .unwrap_or(&mut app.nowhere)

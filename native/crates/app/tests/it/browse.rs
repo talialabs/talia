@@ -14,7 +14,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, settle};
+use crate::{FRAME, beside, enter, settle};
 
 thread_local! {
     /// How long after the scene's noon it is.
@@ -146,10 +146,9 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
     click(&mut runtime, "src/signal/horn.rs");
     assert_eq!(open_file(&runtime).as_deref(), Some("src/signal/horn.rs"));
     let main = main_of(&runtime);
-    assert!(main.is_preview("file:src/signal/horn.rs"));
+    assert!(main.is_preview(main.held().expect("a file's tab")));
     // The tree's own tab goes.
-    let tabs = main.panel_tabs().expect("a panel").0;
-    assert!(!tabs.contains(&Surface::Files), "{tabs:?}");
+    assert_eq!(beside::tabs(&runtime), ["file:src/signal/horn.rs"]);
     assert_eq!(asked(&runtime, "projects.readFile").len(), 1);
     // The next file opened from the tree takes the tab.
     runtime.update(|app, _| {
@@ -158,8 +157,7 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
             .open_project_file("src/lamp.rs", None, true);
     });
     settle(&mut runtime);
-    let tabs = main_of(&runtime).panel_tabs().expect("a panel").0;
-    assert_eq!(tabs, [Surface::File("src/lamp.rs".into())]);
+    assert_eq!(beside::tabs(&runtime), ["file:src/lamp.rs"]);
     // Too narrow for both: the tree comes in place of the file.
     assert!(runtime.find("src/lamp.rs").is_none());
     click(&mut runtime, "file-back");

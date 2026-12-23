@@ -1163,7 +1163,8 @@ impl Main {
             Some(Page::Issues) => self.issues.selected() == Some(id),
             Some(_) => false,
             None => {
-                matches!(self.surface(), Some(Surface::Issue { id: beside, .. }) if beside == id)
+                let is_it = |main: &Self| matches!(main.surface(), Some(Surface::Issue { id: beside, .. }) if beside == id);
+                self.of_all_panes(is_it).contains(&true)
             }
         };
         let Some(opened) = self.issues.opened.get_mut(id) else {

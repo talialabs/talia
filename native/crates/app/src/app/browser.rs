@@ -1,7 +1,7 @@
-//! The preview browser in the panel: the state, and what changes it.
+//! The preview browser: the state, and what changes it.
 //!
-//! The server draws the pages. The panel has one tab for each of the thread's browser tabs, and
-//! only the one that is shown has a socket: it paints into [`Live::picture`] by itself, so that a
+//! The server draws the pages. Each of a thread's browser tabs has a tab beside its conversation,
+//! and only those that are shown have a socket: it paints into [`Live::picture`] by itself, so that a
 //! new picture draws the image again and nothing else.
 
 use crate::app::notices::Notice;
@@ -27,7 +27,7 @@ pub const ADDRESS: &str = "browser-address";
 pub const PAGE: &str = "browser-page";
 /// The largest picture asked for, as the server caps it.
 const MOST: (f32, f32) = (7680.0, 4320.0);
-/// While the panel is dragged, the page is not sized more often than this.
+/// While the pane is dragged, the page is not sized more often than this.
 const RESIZE_EVERY: Millis = 150;
 /// A JPEG of this size is the largest that is read.
 const DECODE: u32 = 8192;
@@ -109,7 +109,7 @@ pub struct State {
     copied: Option<String>,
 }
 
-/// The page in a thread's panel.
+/// The page in a pane.
 #[derive(Default)]
 pub struct Shown {
     /// What stands in the address field.
@@ -221,9 +221,20 @@ impl Main {
     }
 
     #[must_use]
-    pub fn browser_title(&self, tab: &str) -> String {
-        self.browser_tab(tab)
-            .map_or_else(|| "Browser".to_owned(), Tab::label)
+    pub fn browser_title(&self, thread: &str, tab: &str) -> String {
+        let tab = { self.browser.threads.get(thread) }.and_then(|tabs| tabs.get(tab));
+        tab.map_or_else(|| "Browser".to_owned(), Tab::label)
+    }
+
+    pub(super) fn browser_url(&self, thread: &str, tab: &str) -> String {
+        let tab = { self.browser.threads.get(thread) }.and_then(|tabs| tabs.get(tab));
+        tab.map(|tab| tab.url.clone()).unwrap_or_default()
+    }
+
+    /// The tab has no address yet.
+    #[must_use]
+    pub fn is_blank_page(&self, tab: &str) -> bool {
+        self.browser_tab(tab).is_some_and(|tab| tab.url.is_empty())
     }
 
     #[must_use]
@@ -231,7 +242,7 @@ impl Main {
         &self.browser.servers
     }
 
-    /// The tab of the panel that shows a page.
+    /// The page the pane shows.
     fn shown_browser_tab(&self) -> Option<&str> {
         match self.surface() {
             Some(Surface::Browser(tab)) => Some(tab),
@@ -239,7 +250,7 @@ impl Main {
         }
     }
 
-    /// Asks for and follows what the panel shows now. Cheap when nothing changed.
+    /// Asks for and follows what the panes show now. Cheap when nothing changed.
     pub fn sync_browser(&mut self) {
         self.follow_local_servers();
         if !self.browser_supported() {
@@ -251,11 +262,11 @@ impl Main {
                 main.browser_news(news)
             });
         }
-        self.each_pane(|main| {
+        self.every_pane(|main| {
             main.list_browser_tabs();
             main.watch_shown_tab();
         });
-        self.each_pane(Self::show_address);
+        self.every_pane(Self::show_address);
     }
 
     /// The open thread's tabs, once.
@@ -323,8 +334,9 @@ impl Main {
         }
     }
 
-    /// Gives the thread's tabs their places in its panel, and takes away those that are gone. A tab
-    /// that somebody else opens, such as the agent, is shown.
+    /// Gives the thread's tabs their places beside its conversation, and takes away those that are
+    /// gone. A tab that somebody else opens, such as the agent, stands behind what is shown there,
+    /// unless it asks to be looked at. It never takes the keyboard.
     fn place_browser_tabs(&mut self, thread: &str) {
         let Some(tabs) = self.browser.threads.get(thread) else {
             return;
@@ -343,30 +355,25 @@ impl Main {
                 continue;
             }
             let asked = tab.reveal.is_some() && before.as_ref() != Some(&tab.reveal);
-            if before.is_none() && listed || asked && tab.forced {
-                shown = Some((tab.id.clone(), tab.forced));
+            if asked && tab.forced {
+                shown = Some(tab.id.clone());
             }
         }
-        let gone: Vec<String> = { self.surfaces_of(thread).iter() }
-            .filter_map(|surface| match surface {
-                Surface::Browser(tab) if listed && tabs.get(tab).is_none() => Some(surface.id()),
-                _ => None,
-            })
-            .collect();
+        let is_gone = |surface: &Surface| match surface {
+            Surface::Browser(tab) => listed && tabs.get(tab).is_none(),
+            _ => false,
+        };
+        let gone = self.surfaces_of(thread).into_iter();
+        let gone: Vec<_> = gone.filter(is_gone).map(|surface| surface.id()).collect();
         for tab in add {
-            self.add_surface(thread, Surface::Browser(tab));
+            self.add_surface(thread, &Surface::Browser(tab));
         }
         for id in gone {
             self.drop_surface(thread, &id);
         }
-        if let Some((tab, forced)) = shown
-            && let Some(pane) = self.pane_of(thread)
-        {
-            self.in_pane(pane, |main| {
-                if forced || main.panel_tabs().is_none() {
-                    main.open_surface(Surface::Browser(tab));
-                }
-            });
+        let here = |main: &Self| main.thread_id() == Some(thread);
+        if let Some(tab) = shown.filter(|_| self.of_all_panes(here).contains(&true)) {
+            self.reveal_tab_of(thread, &Surface::Browser(tab));
         }
     }
 
@@ -379,6 +386,11 @@ impl Main {
         self.new_browser_tab_in(thread, url, said);
     }
 
+    /// A page that was closed opens again, as a new tab.
+    pub(super) fn reopen_browser_tab(&mut self, thread: String, url: Option<String>) {
+        self.new_browser_tab_in(thread, url, |refusal| Notice::error(refused(refusal)));
+    }
+
     /// [`Main::new_browser_tab`] for a thread that need not be the open one, saying `failed` where
     /// it cannot be done.
     pub(crate) fn new_browser_tab_in(
@@ -388,11 +400,12 @@ impl Main {
         failed: fn(&Refusal) -> Notice,
     ) {
         self.browser.opening += 1;
+        let launcher = self.right.launcher.clone();
         let call = browser::open(&thread, url.as_deref());
         self.call(call, move |main, answer| {
             main.browser.opening = main.browser.opening.saturating_sub(1);
             match answer {
-                Ok(snapshot) => main.browser_opened(&thread, &snapshot),
+                Ok(snapshot) => main.browser_opened(&thread, &snapshot, launcher.as_deref()),
                 Err(refusal) => {
                     main.notify(failed(&refusal));
                 }
@@ -400,7 +413,7 @@ impl Main {
         });
     }
 
-    fn browser_opened(&mut self, thread: &str, snapshot: &Value) {
+    fn browser_opened(&mut self, thread: &str, snapshot: &Value, launcher: Option<&str>) {
         let Some(tab) = snapshot["tabId"].as_str().map(str::to_owned) else {
             return;
         };
@@ -410,14 +423,10 @@ impl Main {
             tab.clone(),
             snapshot["revealRequest"]["id"].as_str().map(str::to_owned),
         );
-        if let Some(pane) = self.pane_of(thread) {
-            self.in_pane(pane, |main| main.open_surface(Surface::Browser(tab)));
-        } else {
-            self.add_surface(thread, Surface::Browser(tab));
-        }
+        self.surface_made(thread, &Surface::Browser(tab), launcher);
     }
 
-    /// The tab of a thread's panel was closed: the server's tab goes with it.
+    /// The tab was closed: the server's tab goes with it.
     pub(super) fn closed_browser(&mut self, thread: &str, tab: &str) {
         let known = self.browser.threads.get(thread);
         if known.and_then(|tabs| tabs.get(tab)).is_none()
@@ -510,7 +519,7 @@ impl Main {
     /// card serves at an address that one of them can be listening on.
     fn follow_local_servers(&mut self) {
         let supported = self.browser_supported();
-        let wanted = self.of_panes(|main| {
+        let wanted = self.of_all_panes(|main| {
             let tab = main
                 .shown_browser_tab()
                 .and_then(|tab| main.browser_tab(tab));
@@ -875,7 +884,7 @@ impl Main {
         }
     }
 
-    /// Any message of the protocol, for the parts of the panel that have their own.
+    /// Any message of the protocol, for the parts of the pane that have their own.
     pub fn send_browser(&mut self, message: &Value) {
         let Some(live) = &self.page.live else {
             return;

@@ -484,6 +484,14 @@ struct Real {
     id: String,
 }
 
+/// The diff opens beside the thread, and the keyboard stays with the terminal.
+fn diff_beside(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.add_surface("one", &Surface::Diff);
+    });
+}
+
 fn shown_surface(runtime: &Runtime<App>) -> Option<String> {
     runtime.state.main()?.held_terminal().map(str::to_owned)
 }
@@ -511,16 +519,10 @@ impl Real {
             main.is_some_and(|main| main.thread().is_some())
         });
 
-        // The panel's list opens a terminal, which has the keyboard at once.
-        runtime.update(|app, _| {
-            let main = app.main_mut().expect("main");
-            main.open_surface(Surface::Diff);
-            main.right.adding = true;
-        });
-        until(&mut runtime, "the list", |runtime| {
-            runtime.find("open:terminal:").is_some()
-        });
-        runtime.click("open:terminal:");
+        // A new tab opens a terminal, which has the keyboard at once.
+        crate::settle(&mut runtime);
+        crate::beside::new_tab(&mut runtime);
+        runtime.click("open:t");
         let id = shown_surface(&runtime).expect("a terminal's tab");
         // The id has a random end until the server's list is there.
         assert!(id.starts_with("term-1"), "{id}");
@@ -604,7 +606,7 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
     });
     real.run("echo back-$((1+1))", "back-2");
 
-    // The shell knows the size of what is drawn, also after the panel beside it is dragged.
+    // The shell knows the size of what is drawn, also after something opens beside it.
     let told = |real: &mut Real, mark: &str| {
         let main = real.runtime.state.main().expect("main");
         let size = main.terminal(&real.id).expect("a terminal").screen.size;
@@ -612,13 +614,12 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
         real.run(&format!("echo {mark} $(stty size)"), &said);
         size.cols
     };
-    let narrow = told(&mut real, "first");
-    real.runtime
-        .update(|app, _| app.main_mut().expect("main").resize_panel(0.2));
+    let wide = told(&mut real, "first");
+    diff_beside(&mut real.runtime);
     real.runtime.frame(FRAME);
     real.runtime.frame(FRAME);
-    let wide = told(&mut real, "second");
-    assert!(wide > narrow, "{wide} after {narrow}");
+    let narrow = told(&mut real, "second");
+    assert!(wide > narrow, "{narrow} after {wide}");
 
     // Closing asks, and ends the shell.
     let id = real.id.clone();
@@ -695,9 +696,8 @@ fn a_terminal_is_still_there_after_the_server_was_away() {
     let server = real.server.take().expect("a server");
     let port = server.port();
     real.tokio.block_on(server.kill());
-    // Wider while nobody is there.
-    real.runtime
-        .update(|app, _| app.main_mut().expect("main").resize_panel(0.2));
+    // Narrower while nobody is there.
+    diff_beside(&mut real.runtime);
     for _ in 0..100 {
         real.runtime.frame(FRAME);
         std::thread::sleep(Duration::from_millis(5));

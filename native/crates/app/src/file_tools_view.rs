@@ -7,6 +7,7 @@ use rune_kit::{Button, ButtonVariant, CodeEditor, Markdown};
 use talia_native_client::file_tools::{self, Form, markdown};
 
 use crate::app::browse::file::Find;
+use crate::app::companions::Held;
 use crate::app::conversation::Opened;
 use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
 use crate::app::notices::Notice;
@@ -19,7 +20,9 @@ use crate::{code_blocks_view, icons, keys};
 /// The room a picture is fitted into.
 const AREA: &str = "picture-area";
 /// What scrolls the editor.
-pub const SCROLL: &str = "file-editor";
+const SCROLL: &str = "file-editor";
+/// Where that is in its pane.
+pub const SCROLL_PATH: &str = "panel/file-preview/edited/file-editor";
 /// The height of a line of it.
 pub const LINE: f32 = 18.0;
 
@@ -98,11 +101,13 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
 }
 
 /// A mark on the tab of a file that has something not written yet.
-pub fn mark(look: &Look, main: &Main, surface: &Surface) -> Option<El> {
-    let Surface::File(path) = surface else {
+pub fn mark(look: &Look, main: &Main, held: &Held) -> Option<El> {
+    let Surface::File(path) = &held.surface else {
         return None;
     };
-    main.editing(path).filter(|one| one.is_unsaved())?;
+    if !main.is_file_unsaved(&held.thread, path) {
+        return None;
+    }
     Some(
         el().key("unsaved")
             .role("img")
@@ -188,7 +193,8 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
     let found = main.file_find(path).map(Find::spans);
     let lit = { found.into_iter().flatten() }
         .map(|(range, current)| look.kit.find_highlight(range, current));
-    let (of, typed, saved) = (path.to_owned(), path.to_owned(), path.to_owned());
+    let (typed, saved) = (path.to_owned(), path.to_owned());
+    let of = (main.project_folder().unwrap_or_default(), path.to_owned());
     let name = path.rsplit('/').next().unwrap_or(path);
     let language = name.rsplit_once('.').map_or(name, |(_, ending)| ending);
     let field = CodeEditor::new(&editing.edit)
@@ -203,7 +209,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .text_highlights(lit)
         .layout_handle(&editing.layout)
         .use_tabs(editing.indents_with_tabs())
-        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_mut(&of)))
+        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_of(&of)))
         .on_change(move |app: &mut App, tx: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {

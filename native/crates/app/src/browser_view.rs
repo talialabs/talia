@@ -11,8 +11,8 @@ use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab,
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::{icons, pane_view};
 
 /// The server's close code for a browser that cannot run.
 const UNAVAILABLE: u16 = 4500;
@@ -127,6 +127,12 @@ fn outside(look: &Look, url: &str) -> El {
 }
 
 /// Back, forward, reload and the address.
+fn to_address(app: &mut App, tx: &mut Tx, ring: bool) {
+    if let Some(main) = app.main() {
+        tx.focus_in(main.pane_key(), ADDRESS, ring);
+    }
+}
+
 fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
     let control = live.and_then(|live| live.control.as_ref());
     let yours = control.is_some_and(|control| control.yours());
@@ -161,12 +167,13 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
             if let Some(main) = app.main_mut() {
                 main.submit_address();
                 main.typing_address(false);
-                tx.focus(PAGE, false);
+                tx.focus_in(main.pane_key(), PAGE, false);
             }
         })
         .build(&look.kit)
         .key(ADDRESS)
-        .on_focus_change(|app: &mut App, focused: bool, _: &mut Tx| {
+        // What has the keyboard is the field within.
+        .on_focus_within_change(|app: &mut App, focused: bool, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.typing_address(focused);
             }
@@ -187,7 +194,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
             .w_full()
             .h_full()
             .cursor(Cursor::Text)
-            .on_press(|_: &mut App, tx: &mut Tx| tx.focus(ADDRESS, false))
+            .on_press(|app: &mut App, tx: &mut Tx| to_address(app, tx, false))
     });
     let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
     let outside = (web && !main.page.typing).then(|| outside(look, &tab.url));
@@ -330,7 +337,7 @@ fn takes_input(room: El, live: &Live) -> El {
             let Some(main) = app.main_mut() else { return };
             let act = match drag.phase {
                 Phase::Down => {
-                    tx.focus(PAGE, false);
+                    tx.focus_in(main.pane_key(), PAGE, false);
                     Act::Down
                 }
                 Phase::Move => Act::Move,
@@ -379,7 +386,7 @@ fn key(app: &mut App, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
         Pressed::No => false,
         Pressed::Done => true,
         Pressed::Address => {
-            tx.focus(ADDRESS, true);
+            tx.focus_in(main.pane_key(), ADDRESS, true);
             true
         }
         Pressed::Leave => {
@@ -387,10 +394,13 @@ fn key(app: &mut App, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         Pressed::Paste => {
-            tx.read_clipboard(|app: &mut App, content, _| {
-                if let Some(main) = app.main_mut() {
-                    main.browser_type(content.text().to_owned());
-                }
+            let pane = main.pane();
+            tx.read_clipboard(move |app: &mut App, content, _| {
+                pane_view::act_in(app, pane, |app| {
+                    if let Some(main) = app.main_mut() {
+                        main.browser_type(content.text().to_owned());
+                    }
+                });
             });
             true
         }
@@ -532,7 +542,7 @@ fn empty(look: &Look, main: &Main) -> El {
             .children(cards)
     });
     let url = pill(look, Some(&icons::LINK), "Open URL", true)
-        .on_press(|_: &mut App, tx: &mut Tx| tx.focus(ADDRESS, true))
+        .on_press(|app: &mut App, tx: &mut Tx| to_address(app, tx, true))
         .key("browser-open-url");
     let sign = el()
         .size(40.0, 40.0)

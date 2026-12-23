@@ -11,7 +11,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::window::main_of;
-use crate::{FRAME, enter, settle};
+use crate::{FRAME, beside, enter, settle};
 
 const ASIDE: &str = "thread-aside";
 
@@ -125,7 +125,8 @@ fn a_side_chat_is_read_and_written_beside_its_thread_on_the_real_server() {
     assert!(runtime.find(&field).is_some());
 
     // Closing its tab puts it away.
-    runtime.click(&format!("tab:side:{ASIDE}/close"));
+    let tab = beside::tab(&runtime, &format!("side:{ASIDE}")).expect("its tab");
+    runtime.click(&format!("{tab}/tab/close"));
     settle(&mut runtime);
     assert!(runtime.find(&field).is_none());
     drop(runtime);
@@ -161,12 +162,10 @@ fn a_side_chat_is_made_from_the_menu_and_from_a_selection_on_the_real_server() {
         |runtime| runtime.find("fork-answer").is_some(),
     );
 
-    // From the panel's list of what can be opened.
-    runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_panel());
-    until(&mut runtime, "what can be opened", |runtime| {
-        runtime.find("open:side:").is_some()
-    });
-    runtime.click("open:side:");
+    // From a new tab.
+    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
+    runtime.click("open:s");
     until(&mut runtime, "the side chat", |runtime| {
         main_of(runtime).side_chats().len() == 1 && main_of(runtime).surface().is_some()
     });

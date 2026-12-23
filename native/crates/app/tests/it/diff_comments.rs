@@ -2,14 +2,14 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
+use talia_native::app::{App, Main};
 use talia_native::diff_scenes;
 use talia_native_client::Action;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::Kind;
 
 use crate::window::{actions, main_of};
-use crate::{enter, scene, settle};
+use crate::{beside, enter, scene, settle};
 
 const LINE: &str = "const LIMIT: u32 = 900;";
 
@@ -76,7 +76,12 @@ fn enter_field(runtime: &mut Runtime<App>, words: &str) {
 }
 
 fn draft(runtime: &Runtime<App>) -> String {
-    main_of(runtime).draft_words()
+    beside::talk(runtime, Main::draft_words)
+}
+
+/// What the field shows of it.
+fn shown_draft(runtime: &Runtime<App>) -> String {
+    beside::talk(runtime, |main| main.draft.text.to_string())
 }
 
 fn sent(runtime: &Runtime<App>) -> &Outgoing {
@@ -107,7 +112,7 @@ fn a_comment_on_a_line_is_shown_under_it_and_goes_with_the_message() {
     assert!(says(&runtime, "Why 900?"));
     assert!(says(&runtime, "1 comment added to the composer"));
     // The field shows the chip, not the link.
-    assert_eq!(main_of(&runtime).draft.text, "signal.rs L2 ");
+    assert_eq!(shown_draft(&runtime), "signal.rs L2 ");
 
     click(&mut runtime, "message");
     enter(&mut runtime, "please");
@@ -193,7 +198,7 @@ fn comments_stay_with_their_thread_and_follow_their_lines() {
     });
     settle(&mut runtime);
     assert_eq!(draft(&runtime), draft_before);
-    assert_eq!(main_of(&runtime).draft.text, "signal.rs L2 ");
+    assert_eq!(shown_draft(&runtime), "signal.rs L2 ");
 }
 
 #[test]
@@ -202,7 +207,8 @@ fn a_chip_that_is_typed_away_takes_its_card() {
     comment(&mut runtime, "Why 900?");
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.draft.replace_text("");
+        let talk = main.talk_pane();
+        main.in_pane(talk, |main| main.draft.replace_text(""));
     });
     settle(&mut runtime);
     assert!(!says(&runtime, "Why 900?"));

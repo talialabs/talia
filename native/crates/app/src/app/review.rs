@@ -19,14 +19,14 @@ pub const WRITING: &str = "writing";
 pub struct State {
     /// By thread. One counts while its chip is in the message.
     records: HashMap<String, Vec<Record>>,
-    writing: Option<Writing>,
+    /// The comments that are being written, by thread: each stays while its tab is away.
+    writing: HashMap<String, Writing>,
     /// Those added since the tray was last closed, by thread.
     added: HashMap<String, Vec<String>>,
 }
 
 /// A comment that is being written.
 pub struct Writing {
-    thread: String,
     section: Section,
     path: String,
     excerpt: Excerpt,
@@ -101,20 +101,16 @@ impl Main {
     /// The comment that is being written on what is shown.
     #[must_use]
     pub fn writing_line_comment(&self) -> Option<&Writing> {
-        let writing = self.review.writing.as_ref()?;
+        let writing = self.review.writing.get(self.thread_id()?)?;
         // By its id: a commit's subject, its title, comes later than the changes.
         let section = self.line_comment_section().map(|section| section.id);
-        let here = Some(writing.thread.as_str()) == self.thread_id()
-            && section.as_ref() == Some(&writing.section.id);
-        here.then_some(writing)
+        (section.as_ref() == Some(&writing.section.id)).then_some(writing)
     }
 
-    /// The field of that comment, for what is typed.
-    pub(crate) fn line_comment_field(&mut self) -> Option<&mut TextEdit> {
-        self.review
-            .writing
-            .as_mut()
-            .map(|writing| &mut writing.text)
+    /// The field of a thread's comment, for what is typed.
+    pub(crate) fn line_comment_field(&mut self, thread: &str) -> Option<&mut TextEdit> {
+        let writing = self.review.writing.get_mut(thread)?;
+        Some(&mut writing.text)
     }
 
     /// "+" beside a line, or beside the last of the selected ones.
@@ -136,19 +132,21 @@ impl Main {
         else {
             return;
         };
-        self.review.writing = Some(Writing {
-            thread,
+        let writing = Writing {
             section,
             path,
             excerpt,
             text: TextEdit::new(""),
-        });
-        self.changes.diff.set_selection(None);
+        };
+        self.review.writing.insert(thread, writing);
+        self.diff_mut().view.set_selection(None);
         self.mark_line_comments();
     }
 
     pub fn cancel_line_comment(&mut self) {
-        self.review.writing = None;
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.review.writing.remove(&thread);
+        }
         self.mark_line_comments();
     }
 
@@ -160,7 +158,10 @@ impl Main {
         if !quote && writing.text.text.trim().is_empty() {
             return;
         }
-        let Some(writing) = self.review.writing.take() else {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(writing) = self.review.writing.remove(&thread) else {
             return;
         };
         // Its own letters only: the id stands in a link.
@@ -172,10 +173,10 @@ impl Main {
             &writing.excerpt,
             &writing.text.text,
         );
-        self.insert_chip(&record);
-        let added = self.review.added.entry(writing.thread.clone()).or_default();
+        self.in_message_of(&thread, |main| main.insert_chip(&record));
+        let added = self.review.added.entry(thread.clone()).or_default();
         added.push(record.context_id.clone());
-        let records = self.review.records.entry(writing.thread).or_default();
+        let records = self.review.records.entry(thread).or_default();
         records.push(record);
         self.mark_line_comments();
     }
@@ -209,6 +210,7 @@ impl Main {
     /// Those of a thread that is gone.
     pub(super) fn forget_line_comments(&mut self, thread: &str) {
         self.review.records.remove(thread);
+        self.review.writing.remove(thread);
     }
 
     fn insert_chip(&mut self, record: &Record) {
@@ -235,8 +237,15 @@ impl Main {
 
     /// Whether the message of the open thread has this comment's chip.
     fn chip_is_there(&self, record: &Record) -> bool {
+        let Some(thread) = self.thread_id() else {
+            return false;
+        };
         let link = record.link();
-        self.draft.pills().any(|(_, id)| id == link)
+        match self.pane_of(thread).and_then(|pane| self.pane_ref(pane)) {
+            Some(pane) => pane.draft.pills().any(|(_, id)| id == link),
+            // Its conversation is not on the screen.
+            None => { self.drafts.get(thread) }.is_some_and(|words| words.contains(&link)),
+        }
     }
 
     /// A comment of the open thread whose chip is in the message.
@@ -259,7 +268,7 @@ impl Main {
             return;
         };
         let link = records.remove(at).link();
-        self.remove_chip(&link);
+        self.in_message_of(&thread, |main| main.remove_chip(&link));
         self.mark_line_comments();
     }
 
@@ -297,7 +306,7 @@ impl Main {
     pub(crate) fn mark_line_comments(&mut self) {
         let section = self.line_comment_section();
         let thread = self.thread_id().map(str::to_owned);
-        let files = self.changes.files();
+        let files = self.changes.of(thread.as_deref()).files();
         let mut marks = Vec::new();
         let records = thread.and_then(|thread| self.review.records.get_mut(&thread));
         for record in records.into_iter().flatten() {
@@ -329,7 +338,10 @@ impl Main {
                 marks.push(Annotation::new(index, line(writing.excerpt.end), WRITING));
             }
         }
-        self.changes.diff.set_annotations(marks);
+        let thread = self.thread_id().map(str::to_owned);
+        if let Some(open) = self.changes.open_in(thread.as_deref()) {
+            open.view.set_annotations(marks);
+        }
     }
 
     /// The records that a message with these words takes along.

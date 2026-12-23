@@ -38,25 +38,29 @@ pub struct State {
     views: Views,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
-    /// The file of the tab that is shown.
-    shown: Option<Key>,
+    /// What was read of each file. It is of the file and not of a tab: two panes may show one.
+    pub(super) files: HashMap<Key, Opened>,
+    /// The line each was last opened at.
+    pub(super) lines: HashMap<Key, u32>,
+    /// The line to scroll to in it, once it is there.
+    pub(super) jumps: HashMap<Key, u32>,
     /// How many times each file was written to, counted at the send and at the answer.
     written: HashMap<Key, u64>,
     pictures: HashMap<Key, Picture>,
     /// The line a file was opened at when its rendered form was asked for all the same.
-    handled: Option<(String, u32)>,
-    /// Pictures of the Markdown file that is shown, by their path.
+    handled: HashMap<Key, u32>,
+    /// Pictures of the Markdown files that are shown, by their path.
     embedded: HashMap<String, Embedded>,
     /// Those that are not decoded yet.
     decoding: HashSet<String>,
     /// Decodes them, and wakes the window when one is ready.
     cache: Option<ImageCache>,
     /// Files in the editor.
-    editing: HashMap<Key, Editing>,
+    pub(super) editing: HashMap<Key, Editing>,
     /// When the window last looked at them.
     now: Millis,
-    /// The byte of the editor's text to scroll to, once.
-    reveal: Option<usize>,
+    /// The byte of an editor's text to scroll to, once.
+    reveal: HashMap<Key, usize>,
     /// Whether there was a connection when the window last looked.
     online: bool,
 }
@@ -130,6 +134,12 @@ fn drawing(file: &[u8]) -> Option<Decoded> {
 }
 
 impl Main {
+    /// Some pane shows this file.
+    pub(super) fn is_file_shown(&self, key: &Key) -> bool {
+        let shows = |main: &Self| main.file.as_ref() == Some(key);
+        self.of_all_panes(shows).contains(&true)
+    }
+
     pub(super) fn writes_of(&self, key: &Key) -> u64 {
         self.file_tools.written.get(key).copied().unwrap_or(0)
     }
@@ -138,19 +148,23 @@ impl Main {
         *self.file_tools.written.entry(key.clone()).or_insert(0) += 1;
     }
 
-    /// Keeps up with the tab that is shown. True when its file is not read as text.
+    /// Keeps up with the file the pane shows. True when that is not read as text.
     pub(super) fn follow_file_tools(&mut self) -> bool {
         let cwd = self.thread_row().map(|row| row.cwd.clone());
         let key = match (self.surface(), cwd.filter(|cwd| !cwd.is_empty())) {
             (Some(Surface::File(path)), Some(cwd)) => Some((cwd, path.clone())),
             _ => None,
         };
-        let changed = key != self.file_tools.shown;
-        let before = std::mem::replace(&mut self.file_tools.shown, key.clone());
+        let changed = key != self.file;
+        let before = std::mem::replace(&mut self.file, key.clone());
         if changed {
-            self.file_tools.embedded.clear();
-            self.file_tools.decoding.clear();
-            if let Some(before) = &before {
+            let any = self.of_all_panes(|main| main.file.is_some() && main.file != key);
+            if !any.contains(&true) {
+                self.file_tools.embedded.clear();
+                self.file_tools.decoding.clear();
+            }
+            // Its writes go on as long as another pane shows it.
+            if let Some(before) = before.as_ref().filter(|one| !self.is_file_shown(one)) {
                 self.leave_file(before);
             }
             if let Some(key) = &key {
@@ -174,7 +188,7 @@ impl Main {
 
     /// The next look at the tab that is shown reads its pictures again.
     pub(super) fn read_pictures_again(&mut self) {
-        self.file_tools.shown = None;
+        self.file = None;
     }
 
     fn load_file_picture(&mut self, key: Key) {
@@ -278,7 +292,7 @@ impl Main {
     /// Reads the pictures of the Markdown file that is shown rendered, as far as they are not
     /// here.
     pub(super) fn load_markdown_pictures(&mut self) {
-        let Some((cwd, path)) = self.file_tools.shown.clone() else {
+        let Some((cwd, path)) = self.file.clone() else {
             return;
         };
         if !self.renders_markdown(&path) {
@@ -404,18 +418,23 @@ impl Main {
     #[must_use]
     pub fn renders_markdown(&self, path: &str) -> bool {
         let line = self.opened_line(path);
-        let handled = self.file_tools.handled.as_ref();
+        let handled = { self.key_of(path) }.and_then(|key| self.file_tools.handled.get(&key));
         file_tools::form(path) == Form::Markdown
             && self.file_tools.views.markdown
-            && line.is_none_or(|line| handled.is_some_and(|(of, at)| of == path && *at == line))
+            && line.is_none_or(|line| handled == Some(&line))
     }
 
     pub fn set_markdown_rendered(&mut self, path: &str, rendered: bool) {
         let views = Views { markdown: rendered };
         let line = self.opened_line(path).filter(|_| rendered);
-        self.file_tools.handled = line.map(|line| (path.to_owned(), line));
+        if let Some(key) = self.key_of(path) {
+            match line {
+                Some(line) => self.file_tools.handled.insert(key, line),
+                None => self.file_tools.handled.remove(&key),
+            };
+        }
         self.file_tools.views = views;
-        self.load_markdown_pictures();
+        self.every_pane(Self::load_markdown_pictures);
         if let Some(store) = &self.file_tools.store
             && let Err(error) = store.keep_file_views(views)
         {

@@ -637,15 +637,15 @@ impl App {
             let background = main.background_due(self.now);
             { second.into_iter().chain(main.advance_at) }
                 .chain(background)
-                .chain(main.browser_due())
                 .chain(main.workflows_changes_at(self.now))
                 .min()
         });
+        let pages = main.of_all_panes(|main| main.browser_due());
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
         let banners = main.of_panes(|main| main.banners_due(self.now));
         { ages.into_iter().chain(git).chain(tasks) }
-            .chain(panes.into_iter().flatten())
+            .chain(panes.into_iter().chain(pages).flatten())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
             .min()
@@ -820,9 +820,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
                 main.advance();
                 changed = true;
             }
-            main.send_due_size(now);
             visit = visit.into_iter().chain(main.visit(now)).min();
         });
+        main.every_pane(|main| main.send_due_size(now));
     }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.search_tick(now)
@@ -1093,21 +1093,21 @@ impl Main {
             main.settle_requests();
             main.follow_rewind();
             main.load_pictures();
-            main.load_shown_file();
             main.refold();
             main.follow_background();
         });
         self.find_target();
         self.reveal_thread();
-        self.in_pane(self.panel_pane(), Self::follow_diff);
+        self.every_pane(|main| {
+            main.load_shown_file();
+            main.follow_diff();
+        });
         self.open_added_project();
         self.open_scratch();
         self.each_pane(Self::load_linked_issues);
         self.open_fork();
-        self.each_pane(|main| {
-            main.name_relatives();
-            main.follow_checkout();
-        });
+        self.each_pane(Self::name_relatives);
+        self.every_pane(Self::follow_checkout);
         self.close_gone_tabs(&before);
         self.sync_archive();
         self.watch_workspace();
@@ -1156,10 +1156,10 @@ impl Main {
             Event::Fetched { number, file } => self.fetched(number, file),
             // What watches is found by its number, so that every pane can look for its own.
             Event::Seen { number, seen } if number >= devices::WATCHES => {
-                self.each_pane(|main| main.device_seen(number, &seen));
+                self.every_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
-                self.each_pane(|main| main.browser_seen(number, &seen));
+                self.every_pane(|main| main.browser_seen(number, &seen));
             }
             Event::NotAnswered {
                 thread,
@@ -1168,7 +1168,7 @@ impl Main {
                 reason,
                 maybe_arrived,
             } => {
-                self.each_pane(|main| {
+                self.every_pane(|main| {
                     if let Some(card) = main.cards.get_mut(&request) {
                         card.responding = false;
                         card.error = Some(reason.clone());
@@ -1189,7 +1189,7 @@ impl Main {
 
     #[must_use]
     pub fn thread_id(&self) -> Option<&str> {
-        // A terminal's pane is on its thread too.
+        // The pane of a surface is on its thread too.
         { self.selected.as_deref() }.or_else(|| Some(&self.held()?.thread))
     }
 

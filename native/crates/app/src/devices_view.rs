@@ -14,7 +14,7 @@ use talia_native_client::devices::{
 use crate::app::devices::{DeviceTab, Live, MenuOf};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::{icons, settings_page};
+use crate::{icons, pane_view, settings_page};
 
 /// The element of a device's screen, which has the keyboard.
 pub const SCREEN: &str = "device-screen";
@@ -960,7 +960,9 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
         .on_drag(|app: &mut App, drag: &mut Drag, tx: &mut Tx| {
             let phase = match drag.phase {
                 Phase::Down => {
-                    tx.focus(SCREEN, false);
+                    if let Some(main) = app.main() {
+                        tx.focus_in(main.pane_key(), SCREEN, false);
+                    }
                     Touch::Begin
                 }
                 Phase::Move => Touch::Move,
@@ -1041,10 +1043,13 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     if event.is_command('v') {
-        tx.read_clipboard(|app: &mut App, content, _| {
-            if let Some(main) = app.main_mut() {
-                main.device_paste(content.text());
-            }
+        let pane = main.pane();
+        tx.read_clipboard(move |app: &mut App, content, _| {
+            pane_view::act_in(app, pane, |app| {
+                if let Some(main) = app.main_mut() {
+                    main.device_paste(content.text());
+                }
+            });
         });
         return true;
     }

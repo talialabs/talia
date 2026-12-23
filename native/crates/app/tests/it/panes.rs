@@ -404,14 +404,14 @@ fn a_file_of_the_other_pane_is_neither_read_nor_written_with_every_news() {
         };
         actions(runtime).iter().filter_map(read).collect::<Vec<_>>()
     };
-    assert_eq!(read(&runtime), ["a.txt"]);
+    assert_eq!(read(&runtime), ["a.txt", "b.txt"]);
     for _ in 0..3 {
         let view = main_of(&runtime).view.clone();
         main_mut(&mut runtime).show_at_once(view);
         settle(&mut runtime);
     }
-    assert_eq!(read(&runtime), ["a.txt"]);
-    // It is read once its pane has the keyboard.
+    assert_eq!(read(&runtime), ["a.txt", "b.txt"]);
+    // Its pane getting the keyboard is no reason either.
     main_mut(&mut runtime).focus_pane(right);
     settle(&mut runtime);
     assert_eq!(read(&runtime), ["a.txt", "b.txt"]);

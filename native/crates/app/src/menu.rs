@@ -7,7 +7,7 @@ use rune::{MenuItem, Tx};
 
 use crate::app::App;
 use crate::app::settings::Page;
-use crate::{keys, right_panel, terminal_view};
+use crate::{keys, surfaces, terminal_view};
 
 /// The entries, for [`rune::App::menu_item`]. Without a server there is nothing for them to do,
 /// and they are off.
@@ -69,16 +69,16 @@ fn sidebar(app: &mut App, _: &mut Tx) {
     }
 }
 
-/// The panel is behind the settings page: these three leave it alone, as their keys do.
+/// The tabs are behind the settings page: these three leave them alone, as their keys do.
 fn panel(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut().filter(|main| main.settings_page().is_none()) {
-        right_panel::toggle(main, tx);
+        surfaces::toggle(main, tx);
     }
 }
 
-fn diff(app: &mut App, _: &mut Tx) {
+fn diff(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut().filter(|main| main.settings_page().is_none()) {
-        right_panel::toggle_diff(main);
+        surfaces::toggle_diff(main, tx);
     }
 }
 

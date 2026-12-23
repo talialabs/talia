@@ -122,7 +122,7 @@ pub struct State {
     pub configuring: Option<Configure>,
     pub checking: bool,
     pub menu: Option<MenuOf>,
-    /// The devices were asked for again since the panel was last looked at.
+    /// The devices were asked for again since they were last looked at.
     probed: bool,
     watches: u64,
     /// The last screenshot that was saved.
@@ -173,7 +173,7 @@ fn session_key(one: &devices::Opened) -> String {
 }
 
 impl Main {
-    /// Asks for and follows what the panel shows now. Cheap when nothing changed.
+    /// Asks for and follows what the panes show now. Cheap when nothing changed.
     pub fn sync_devices(&mut self) {
         if !self.devices.following && self.view.shell.loaded {
             self.devices.following = true;
@@ -181,7 +181,7 @@ impl Main {
                 main.devices_news(news)
             });
         }
-        let shown = self.of_panes(|main| match main.surface() {
+        let shown = self.of_all_panes(|main| match main.surface() {
             Some(Surface::Device(tab)) => Some((main.pane(), tab.clone())),
             _ => None,
         });
@@ -195,7 +195,7 @@ impl Main {
             self.devices.probed = true;
             self.call(devices::list_again(), |_, _| {});
         }
-        self.each_pane(|main| {
+        self.every_pane(|main| {
             let mut shown = shown.iter().flatten();
             let own = shown.find(|(pane, _)| *pane == main.pane());
             main.watch_device(own.and_then(|(_, tab)| tab.clone()));
@@ -342,7 +342,7 @@ impl Main {
                     self.devices_are(service);
                 }
             }
-            // Asked again when the panel is looked at next.
+            // Asked again when they are looked at next.
             News::Ended(_) => self.devices.following = false,
         }
     }
@@ -382,7 +382,7 @@ impl Main {
                 .closed
                 .contains(&(thread.clone(), surface.id()))
             {
-                self.put_surface(&thread, surface, &Surface::Device(None));
+                self.put_surface(&thread, &surface, &Surface::Device(None), false);
             }
         }
         self.sync_devices();
@@ -471,7 +471,7 @@ impl Main {
                 name: device.name.clone(),
             };
             let surface = Surface::Device(Some(tab));
-            main.put_surface(&thread, surface, &Surface::Device(None));
+            main.put_surface(&thread, &surface, &Surface::Device(None), true);
             main.sync_devices();
         });
     }
@@ -656,7 +656,7 @@ impl Main {
         self.act(Action::Tell { number, message });
     }
 
-    /// The tab of a device that was turned off leaves every thread's panel.
+    /// The tab of a device that was turned off goes, whichever thread it is of.
     fn drop_device_tabs(&mut self, target: &Target) {
         let of = |surface: &Surface| matches!(surface, Surface::Device(Some(tab)) if tab.target == *target);
         for (thread, id) in self.surfaces_where(of) {
@@ -667,7 +667,7 @@ impl Main {
         self.sync_devices();
     }
 
-    /// A tab of the panel has gone: an opening by an agent does not bring it back.
+    /// The tab has gone: an opening by an agent does not bring it back.
     pub(super) fn closed_device_tab(&mut self, thread: &str, surface: &Surface) {
         if matches!(surface, Surface::Device(Some(_))) {
             let closed = (thread.to_owned(), surface.id());

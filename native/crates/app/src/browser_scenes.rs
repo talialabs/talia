@@ -46,8 +46,8 @@ fn tab(app: &mut App, dark: bool, status: Value) {
         height: 600.0,
         scale: 1.0,
     };
-    main.browser_area(area, scenes::NOW);
     main.open_surface(Surface::Browser("tab-1".to_owned()));
+    main.browser_area(area, scenes::NOW);
 }
 
 /// What the tab's socket says.
@@ -97,7 +97,7 @@ fn drawn() -> Vec<u8> {
     rgba
 }
 
-/// A tab of the browser in the panel, showing the page that a dev server serves.
+/// A tab of the browser, showing the page that a dev server serves.
 pub fn page(app: &mut App, dark: bool) {
     let status = json!({"_tag": "Success", "url": "http://localhost:5173/", "title": "Beacon"});
     tab(app, dark, status);

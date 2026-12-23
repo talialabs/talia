@@ -15,7 +15,7 @@ use talia_native_client::file_tools::{self, FILE_CHANGED, Form, text};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
 
-use crate::file_tools_view::{LINE, SCROLL};
+use crate::file_tools_view::{LINE, SCROLL_PATH as SCROLL};
 
 use super::super::notices::Notice;
 use super::{Key, Main};
@@ -151,7 +151,7 @@ impl Editing {
 }
 
 impl Main {
-    fn key_of(&self, path: &str) -> Option<Key> {
+    pub(super) fn key_of(&self, path: &str) -> Option<Key> {
         let cwd = self.thread_row()?.cwd.clone();
         Some((cwd, path.to_owned()))
     }
@@ -165,8 +165,22 @@ impl Main {
     /// The editor's text, for the field to change.
     pub fn file_editor_mut(&mut self, path: &str) -> Option<&mut TextEdit> {
         let key = self.key_of(path)?;
-        let editing = self.file_tools.editing.get_mut(&key)?;
-        Some(&mut editing.edit)
+        self.file_editor_of(&key)
+    }
+
+    /// Something typed in this file of a thread is not written yet.
+    #[must_use]
+    pub fn is_file_unsaved(&self, thread: &str, path: &str) -> bool {
+        let row = { self.view.shell.thread(thread) }.map(|row| &**row);
+        let key = row.map(|row| (row.cwd.clone(), path.to_owned()));
+        let editing = key.and_then(|key| self.file_tools.editing.get(&key));
+        editing.is_some_and(Editing::is_unsaved)
+    }
+
+    /// The same for a field, which knows its file by the folder too: whichever pane is worked for
+    /// when something is typed.
+    pub(crate) fn file_editor_of(&mut self, key: &Key) -> Option<&mut TextEdit> {
+        Some(&mut self.file_tools.editing.get_mut(key)?.edit)
     }
 
     /// What was read of a file: the editor takes it, unless something typed is not saved yet.
@@ -200,15 +214,15 @@ impl Main {
                     let editing = Editing::new(contents);
                     self.make_room(key);
                     self.file_tools.editing.insert(key.clone(), editing);
-                    if self.file_tools.shown.as_ref() == Some(key) {
+                    if self.is_file_shown(key) {
                         self.hold_file(key);
                     }
                 }
             }
         }
         // A file opened at a line: the editor goes there.
-        if self.file_tools.shown.as_ref() == Some(key)
-            && let Some(line) = self.take_jump()
+        if self.is_file_shown(key)
+            && let Some(line) = self.file_tools.jumps.remove(key)
         {
             self.reveal_line(key, line);
         }
@@ -225,11 +239,11 @@ impl Main {
 
     /// Drops the editors that hold nothing of the person's, when there are many.
     fn make_room(&mut self, key: &Key) {
-        let files = &mut self.file_tools;
-        if files.editing.len() > KEPT {
-            let shown = files.shown.as_ref();
-            files.editing.retain(|one, editing| {
-                editing.is_unsaved() || editing.is_writing() || Some(one) == shown || one == key
+        if self.file_tools.editing.len() > KEPT {
+            let shown = self.of_all_panes(|main| main.file.clone());
+            let shown: Vec<_> = shown.into_iter().flatten().collect();
+            self.file_tools.editing.retain(|one, editing| {
+                editing.is_unsaved() || editing.is_writing() || shown.contains(one) || one == key
             });
         }
     }
@@ -244,7 +258,7 @@ impl Main {
             .map(str::len)
             .sum();
         (editing.edit.anchor, editing.edit.focus) = (start, start);
-        self.file_tools.reveal = Some(start);
+        self.file_tools.reveal.insert(key.clone(), start);
     }
 
     /// Selects the bytes from `start` to `end` of the editor's text and scrolls to them.
@@ -261,17 +275,19 @@ impl Main {
             text.floor_char_boundary(end),
         );
         (editing.edit.anchor, editing.edit.focus) = (start, end);
-        self.file_tools.reveal = Some(start);
+        self.file_tools.reveal.insert(key, start);
     }
 
-    /// Scrolls the editor to what is to be shown in it, if something is.
+    /// Scrolls the pane's editor to what is to be shown in it, if something is.
     #[expect(clippy::cast_precision_loss, reason = "lines of a file")]
     pub(crate) fn scroll_editor(&mut self, tx: &mut Tx) {
-        let Some(at) = self.file_tools.reveal.take() else {
+        let Some(key) = self.file.clone() else {
             return;
         };
-        let shown = self.file_tools.shown.as_ref();
-        let Some(editing) = shown.and_then(|key| self.file_tools.editing.get(key)) else {
+        let Some(at) = self.file_tools.reveal.remove(&key) else {
+            return;
+        };
+        let Some(editing) = self.file_tools.editing.get(&key) else {
             return;
         };
         let place = editing.layout.position_for_byte(at);
@@ -285,7 +301,8 @@ impl Main {
         } else {
             0.0
         };
-        tx.scroll_to(SCROLL, x, (y - 3.0 * LINE).max(0.0));
+        let editor = format!("{}/{SCROLL}", self.pane_key());
+        tx.scroll_to(editor, x, (y - 3.0 * LINE).max(0.0));
     }
 
     /// The file is shown: its writes go on.
@@ -330,7 +347,7 @@ impl Main {
         };
         let again = self.file_tools.editing.get(&key);
         if again.is_some_and(|one| one.edit.text != one.seen) {
-            self.file_read_again(path);
+            self.file_read_again(&key);
         }
         self.notice_typing(&key);
         self.wake_for_files(tx);
@@ -354,7 +371,7 @@ impl Main {
         if let Some(due) = self.files_due(now) {
             tx.wake_at_unix_key(WAKE, due);
         }
-        self.scroll_editor(tx);
+        self.every_pane(|main| main.scroll_editor(tx));
     }
 
     /// [`Main::files_tick`] without a window, for a server that is not shown. When there is more
@@ -407,7 +424,7 @@ impl Main {
                 editing.failure = Some(id);
             }
         }
-        if self.file_tools.shown.as_ref() != Some(key) {
+        if !self.is_file_shown(key) {
             self.flush_file(key);
         }
     }
@@ -417,7 +434,7 @@ impl Main {
         self.notice_typing(key);
         let now = self.file_tools.now;
         let connected = matches!(self.view.connection, Connection::Connected { .. });
-        let shown = self.file_tools.shown.as_ref() == Some(key);
+        let shown = self.is_file_shown(key);
         let Some(editing) = self.file_tools.editing.get_mut(key) else {
             return;
         };
@@ -492,10 +509,9 @@ impl Main {
     /// The connection is back: what a file that is no longer shown still holds is written.
     fn write_what_was_left(&mut self) {
         let now = self.file_tools.now;
-        let shown = self.file_tools.shown.clone();
         let left: Vec<Key> = { self.file_tools.editing.iter() }
             .filter(|(key, one)| {
-                Some(*key) != shown.as_ref() && one.is_unsaved() && one.conflict.is_none()
+                one.is_unsaved() && one.conflict.is_none() && !self.is_file_shown(key)
             })
             .map(|(key, _)| key.clone())
             .collect();
@@ -600,7 +616,7 @@ impl Main {
                 editing.conflict = Some(found);
                 let effects = editing.save.refuse(now);
                 // The question stands over the editor. A file that is left has none.
-                if self.file_tools.shown.as_ref() != Some(&key) {
+                if !self.is_file_shown(&key) {
                     self.notify(
                         Notice::warning(format!("Not saved: {} changed on disk", key.1))
                             .text("Open the file again to choose which to keep.")

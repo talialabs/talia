@@ -286,6 +286,7 @@ pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
+    main.pass_notices_on();
     let changed = main.tick_notices(now);
     if let Some(due) = main.notices_due() {
         tx.wake_at_unix_key(WAKE, due);
