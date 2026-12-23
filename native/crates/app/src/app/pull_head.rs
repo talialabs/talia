@@ -340,6 +340,12 @@ impl Main {
         });
     }
 
+    /// Whether "Approve" of this page is on its way.
+    #[must_use]
+    pub(crate) fn pull_approving(&self, page: &str) -> bool {
+        self.pull_head.approving.contains_key(page)
+    }
+
     /// True when the question was there.
     pub(crate) fn disarm_pull_approval(&mut self) -> bool {
         self.pull_head.armed.take().is_some()
@@ -382,14 +388,16 @@ impl Main {
         ))
     }
 
-    /// Switches whether maintainers may push to the branch, of the page the menu was drawn for.
-    pub(crate) fn switch_maintainer_edits(&mut self, page: &str) {
+    /// Lets maintainers push to the branch or not (`may`, as the drawn switch asks), of the page
+    /// the menu was drawn for.
+    pub(crate) fn switch_maintainer_edits(&mut self, page: &str, may: bool) {
         let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
             return;
         };
-        let Some((on, false)) = self.pull_maintainer_edits() else {
+        // A read in between may have switched it already.
+        if self.pull_maintainer_edits() != Some((!may, false)) {
             return;
-        };
+        }
         if !self.pull_may_write() {
             return;
         }
@@ -399,13 +407,13 @@ impl Main {
             shown.key.clone(),
             Edits {
                 number,
-                value: !on,
+                value: may,
                 saving: true,
             },
         );
         self.notice = None;
         let mut payload = shown.payload.clone();
-        payload["maintainerCanModify"] = (!on).into();
+        payload["maintainerCanModify"] = may.into();
         let call = Call::change("pullRequests.update", payload).within(WITHIN);
         self.call(call, move |main, answer| {
             let held = main.pull_head.edits.get_mut(&shown.key);
