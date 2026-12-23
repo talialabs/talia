@@ -25,7 +25,7 @@ const MARGIN: i32 = 4;
 /// The list of single permissions scrolls beyond this.
 const SCOPE_LIST: f32 = 232.0;
 
-pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) -> El {
+pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let now = app.now;
     let away = main.connection_banner().is_some();
     let mut page = col()
@@ -47,6 +47,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, _layer: &mut Vec<El>) ->
     }
     page = page
         .children(crate::network_view::card_of(look, main).map(|one| one.key("network")))
+        .children(crate::access_extras_view::section(look, main, layer))
         .child(permissions(look, main));
     let (read, write) = (main.may(access::READ), main.may(access::WRITE));
     if read == Some(true) || write == Some(true) {
