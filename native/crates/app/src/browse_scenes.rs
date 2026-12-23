@@ -14,6 +14,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-picker-dark", |app| picker(app, true)),
     ("content-search", |app| contents(app, false)),
     ("content-search-dark", |app| contents(app, true)),
+    ("file-find", |app| find(app, false)),
+    ("file-find-dark", |app| find(app, true)),
 ];
 
 /// Answers every request of this method that waits, with what `answer` makes of its payload.
@@ -126,4 +128,22 @@ fn contents(app: &mut App, dark: bool) {
             line("src/signal/horn.rs", 41, "// The horn starts with the first reading."),
         ]})
     });
+}
+
+/// A file of the tree, with a word looked for in it.
+fn find(app: &mut App, dark: bool) {
+    files(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.open_project_file("src/lamp.rs", None, true);
+    answer(main, "projects.readFile", |_| {
+        json!({"relativePath": "src/lamp.rs", "truncated": false, "contents":
+            "use crate::signal::horn;\n\n/// Lights the lamp, and sounds the horn in fog.\npub fn lamp(reading: u32) -> Lamp {\n    if reading < LIMIT {\n        horn::start();\n    }\n    Lamp { lit: true, turns: reading / 8, name: \"the lamp of the lighthouse, which is seen from far out at sea\" }\n}\n"})
+    });
+    if main.open_file_find() {
+        if let Some(input) = main.file_find_mut() {
+            *input = TextEdit::new("lamp");
+            input.focused = true;
+        }
+        main.file_find_changed(|_| {});
+    }
 }

@@ -15,8 +15,8 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
   counted at the size that is sent, with the chunk on its way. Updates go on
   replacing each other while it waits (`backlog.rs`). Beyond that the stream fails
   and the client resumes; one event larger than that passes alone.
-  A guest's stream (`shared.rs`) still counts events at their stored size, and merges only
-  what arrives close together (`Paced`).
+  A guest's stream (`shared.rs`) has the same limits, filled by a task of its own,
+  as `talia-guest` asks for one chunk at a time.
 - `orchestration.getThreadProjection`: the named lists of a thread, or without
   `turnItems` and `messages` named, its bounded window. Never the whole of a
   long thread.

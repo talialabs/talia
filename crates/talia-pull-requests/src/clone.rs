@@ -28,6 +28,8 @@ use crate::repository::{self, Locator};
 
 const CLONE_TIMEOUT: Duration = Duration::from_secs(120);
 const LFS_POLL: Duration = Duration::from_secs(2);
+/// Upstream's words for [`CLONE_TIMEOUT`].
+const TIMED_OUT: &str = "The clone timed out after 2m.";
 
 /// How a repository is cloned and looked up.
 pub struct Repositories {
@@ -151,8 +153,15 @@ async fn partial_lfs_bytes(folder: &Path) -> u64 {
     }
     total
 }
+/// Git leaves quotes inside a query token unescaped, so a quoted address is
+/// taken as a whole first: up to the last closing quote.
+static QUOTED_QUERY: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    pattern(
+        r#"(?i)(?:(')([a-z][a-z0-9+.-]*://[^\s?]*)\?.*'|(")([a-z][a-z0-9+.-]*://[^\s?]*)\?.*")([\s:]|$)"#,
+    )
+});
 static QUERY: LazyLock<Option<Regex>> =
-    LazyLock::new(|| pattern(r"(?i)\b([a-z][a-z0-9+.-]*://[^\s?'\x22]*)\?[^\s'\x22]*"));
+    LazyLock::new(|| pattern(r"(?i)\b([a-z][a-z0-9+.-]*://[^\s?]*)\?[^\s]*"));
 /// Userinfo can contain `@`: all up to the last one before the host.
 static USERINFO: LazyLock<Option<Regex>> =
     LazyLock::new(|| pattern(r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/?#]+@"));
@@ -164,9 +173,15 @@ fn matches(pattern: &LazyLock<Option<Regex>>, text: &str) -> bool {
 /// `redactUrlCredentials`: what git echoes is shown to a person.
 fn without_credentials(text: &str) -> String {
     let mut text = text.to_owned();
-    for pattern in [&QUERY, &USERINFO] {
+    // Of the two quotes only one matched, so the other's groups are empty.
+    let patterns = [
+        (&QUOTED_QUERY, "${1}${2}${1}${3}${4}${3}${5}"),
+        (&QUERY, "$1"),
+        (&USERINFO, "$1"),
+    ];
+    for (pattern, kept) in patterns {
         if let Some(pattern) = pattern.as_ref() {
-            text = pattern.replace_all(&text, "$1").into_owned();
+            text = pattern.replace_all(&text, kept).into_owned();
         }
     }
     text
@@ -555,7 +570,10 @@ impl Repositories {
             done = run => done,
             never = watch => match never {},
         };
-        let code = done.map_err(|_| failed("The repository could not be cloned."))?;
+        let code = done.map_err(|error| match job.timeout {
+            Some(_) if error.is_timeout() => failed(TIMED_OUT),
+            _ => failed("The repository could not be cloned."),
+        })?;
         if code == 0 {
             return Ok(());
         }
@@ -710,7 +728,7 @@ fn sentence(text: &str) -> String {
 }
 
 /// The other way to try a clone (`fallbackClone`): from SSH to HTTPS, and from
-/// a GitHub HTTPS URL to SSH, unless one was asked for.
+/// an HTTPS URL of a GitHub host to SSH, unless one was asked for.
 fn fallback(
     protocol: &str,
     url: &str,
@@ -729,7 +747,8 @@ fn fallback(
             if protocol != "https"
                 && url.to_ascii_lowercase().starts_with("https://")
                 && told == url
-                && Url::parse(url).ok()?.host_str()? == "github.com" =>
+                && talia_vcs::recognize_remote(url)
+                    .is_some_and(|forge| forge.kind.as_str() == "github") =>
         {
             ("ssh", clone_url::for_protocol(url, Protocol::Ssh)?)
         }
@@ -769,6 +788,36 @@ mod tests {
                 .as_u64()
                 .map(|p| u8::try_from(p).unwrap());
             assert_eq!(told(Some(lfs_progress(bytes, percent))), case[1], "{bytes}");
+        }
+    }
+
+    #[test]
+    fn what_git_echoes_is_redacted_as_upstream_redacts_it() {
+        let recorded: Vec<(String, String)> =
+            serde_json::from_str(include_str!("../tests/upstream/expected/redact.json")).unwrap();
+        for (line, expected) in recorded {
+            assert_eq!(without_credentials(&line), expected, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn ssh_is_tried_after_https_for_every_host_that_is_githubs() {
+        let next = |url: &str| fallback("auto", url, url, &Value::Null).map(|(next, _)| next);
+        for url in [
+            "https://github.com/a/b.git",
+            "https://acme.ghe.com/a/b.git",
+            "https://github.example.test/a/b.git",
+            "https://code.github.example.test/a/b",
+        ] {
+            assert_eq!(next(url), Some("ssh"), "{url}");
+        }
+        for url in [
+            "https://gitlab.com/a/b.git",
+            "https://example.test/a/b.git",
+            // Taken for Forgejo, as upstream takes it.
+            "https://github.forgejo.example.test/a/b.git",
+        ] {
+            assert_eq!(next(url), None, "{url}");
         }
     }
 

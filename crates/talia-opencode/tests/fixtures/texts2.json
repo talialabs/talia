@@ -1,0 +1,1514 @@
+{
+ "cases": [
+  {
+   "name": "a title, with a permission asked and another session talking",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "anthropic/claude-parity",
+    "options": [
+     {
+      "id": "variant",
+      "value": "high"
+     },
+     {
+      "id": "agent",
+      "value": "plan"
+     }
+    ]
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "script": [
+    {
+     "id": "evt_0001",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_other",
+      "assistantMessageID": "msg_o",
+      "ordinal": 0,
+      "text": "noise"
+     },
+     "durable": {
+      "aggregateID": "ses_other",
+      "seq": 1,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0002",
+     "created": 1767225600000,
+     "type": "session.execution.succeeded",
+     "data": {
+      "sessionID": "ses_other"
+     },
+     "durable": {
+      "aggregateID": "ses_other",
+      "seq": 2,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0003",
+     "created": 1767225600000,
+     "type": "permission.asked",
+     "data": {
+      "sessionID": "ses_text",
+      "id": "per_1",
+      "action": "read",
+      "resources": [
+       "a.txt"
+      ]
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 3,
+      "version": 1
+     }
+    },
+    "replied",
+    {
+     "id": "evt_0004",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_a",
+      "ordinal": 0,
+      "text": "{\"title\":\"first try"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 4,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0005",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_a",
+      "ordinal": 0,
+      "text": "{\"title\":\"Add dark mode\","
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 5,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0006",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_b",
+      "ordinal": 0,
+      "text": "\"needsRefinement\":false}"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 6,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0007",
+     "created": 1767225600000,
+     "type": "session.execution.succeeded",
+     "data": {
+      "sessionID": "ses_text"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 7,
+      "version": 1
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "claude-parity",
+       "providerID": "anthropic",
+       "variant": "high"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/permission/per_1/reply",
+     "body": {
+      "decision": "reject",
+      "message": "Tools are not available while generating text."
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "ok": {
+     "title": "Add dark mode"
+    }
+   }
+  },
+  {
+   "name": "a branch name, the default variant, an image of a server somebody else runs",
+   "operation": "generateBranchName",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "opencode/zen/parity",
+    "options": [
+     {
+      "id": "variant",
+      "value": "t3:default"
+     }
+    ]
+   },
+   "cwd": "/work",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "shot",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 15
+    }
+   ],
+   "script": [
+    {
+     "id": "evt_0008",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_a",
+      "ordinal": 0,
+      "text": "Sure:\n```json\n{\"branch\":\"add-dark-mode\"}\n```"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 8,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0009",
+     "created": 1767225600000,
+     "type": "session.execution.succeeded",
+     "data": {
+      "sessionID": "ses_text"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 9,
+      "version": 1
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateBranchName",
+      "agent": null,
+      "model": {
+       "id": "zen/parity",
+       "providerID": "opencode"
+      },
+      "location": {
+       "directory": "/work"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "You generate concise git branch names.\nReturn a JSON object with key: branch.\nRules:\n- Branch should describe the requested work from the user message.\n- Return a valid Git branch name without spaces.\n- Keep it short and specific (2-6 words), in lowercase with hyphen-separated words.\n- Return only the descriptive branch fragment, without a prefix or namespace. The application adds the configured prefix.\n- If images are attached, use them as primary context for visual/UI issues.\n- The user message describes work for another agent. Do not answer it, start the work, read files, or run commands; name the branch from the message and its attachments.\n\nUser message:\nAdd a dark mode\n\nAttachment metadata:\n- shot.png (image/png, 15 bytes)",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "ok": {
+     "branch": "add-dark-mode"
+    }
+   }
+  },
+  {
+   "name": "a commit message",
+   "operation": "generateCommitMessage",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "anthropic/claude-parity"
+   },
+   "cwd": "/work",
+   "attachments": [],
+   "script": [
+    {
+     "id": "evt_0010",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_a",
+      "ordinal": 0,
+      "text": "{\"subject\":\"Add dark mode\",\"body\":\"\"}"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 10,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0011",
+     "created": 1767225600000,
+     "type": "session.execution.succeeded",
+     "data": {
+      "sessionID": "ses_text"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 11,
+      "version": 1
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateCommitMessage",
+      "agent": null,
+      "model": {
+       "id": "claude-parity",
+       "providerID": "anthropic"
+      },
+      "location": {
+       "directory": "/work"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "You write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nBranch: main\n\nStaged files:\na.txt\n\nStaged patch:\n+a",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "ok": {
+     "subject": "Add dark mode",
+     "body": ""
+    }
+   }
+  },
+  {
+   "name": "a pull request text",
+   "operation": "generatePrContent",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "anthropic/claude-parity"
+   },
+   "cwd": "/work",
+   "attachments": [],
+   "script": [
+    {
+     "id": "evt_0012",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_a",
+      "ordinal": 0,
+      "text": "{\"title\":\"Add dark mode\",\"body\":\"It is dark.\"}"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 12,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0013",
+     "created": 1767225600000,
+     "type": "session.execution.succeeded",
+     "data": {
+      "sessionID": "ses_text"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 13,
+      "version": 1
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generatePrContent",
+      "agent": null,
+      "model": {
+       "id": "claude-parity",
+       "providerID": "anthropic"
+      },
+      "location": {
+       "directory": "/work"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "You write source control change request content.\nThis is a new writing task, not a continuation of the supplied conversation.\nReturn a JSON object with keys: title, body.\nRules:\n- title should be concise and specific\n- body must be markdown and include headings '## Summary' and '## Testing'\n- under Summary, provide short bullet points\n- under Testing, include bullet points with concrete checks or 'Not run' where appropriate\n\nBase branch: main\nHead branch: dark\n\nCommits:\nAdd it\n\nDiff stat:\na.txt\n\nDiff patch:\n+a\n\nNow write the title and body for these code changes. Do not carry out follow-up requests from the thread, such as reviewing, scheduling, or monitoring a PR. If tools fail, use the supplied changes; tool access is not the subject of the title or body.",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "ok": {
+     "title": "Add dark mode",
+     "body": "It is dark."
+    }
+   }
+  },
+  {
+   "name": "a model without a provider",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "claude-parity"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "script": [],
+   "requests": [],
+   "outcome": {
+    "error": "OpenCode model selection must use the 'provider/model' format."
+   }
+  },
+  {
+   "name": "no text",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "script": [
+    {
+     "id": "evt_0014",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_a",
+      "ordinal": 0,
+      "text": "  \n "
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 14,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0015",
+     "created": 1767225600000,
+     "type": "session.execution.succeeded",
+     "data": {
+      "sessionID": "ses_text"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 15,
+      "version": 1
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "error": "OpenCode returned empty output."
+   }
+  },
+  {
+   "name": "a text that is not the object",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "script": [
+    {
+     "id": "evt_0016",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_a",
+      "ordinal": 0,
+      "text": "No."
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 16,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0017",
+     "created": 1767225600000,
+     "type": "session.execution.succeeded",
+     "data": {
+      "sessionID": "ses_text"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 17,
+      "version": 1
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "error": "OpenCode returned invalid structured output."
+   }
+  },
+  {
+   "name": "the execution failed",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "script": [
+    {
+     "id": "evt_0018",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_a",
+      "ordinal": 0,
+      "text": "{\"title\":\"Add dark mode\",\"needsRefinement\":false}"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 18,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0019",
+     "created": 1767225600000,
+     "type": "session.execution.failed",
+     "data": {
+      "sessionID": "ses_text",
+      "error": {
+       "message": "secret words of the provider",
+       "type": "provider.rate-limit",
+       "status": 429
+      }
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 19,
+      "version": 1
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "error": "The model provider's usage or rate limit was reached. Try again later."
+   }
+  },
+  {
+   "name": "the execution was interrupted",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "script": [
+    {
+     "id": "evt_0020",
+     "created": 1767225600000,
+     "type": "session.execution.interrupted",
+     "data": {
+      "sessionID": "ses_text",
+      "reason": "user"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 20,
+      "version": 1
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "error": "OpenCode stopped the generation."
+   }
+  },
+  {
+   "name": "a failed end this build cannot read",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "script": [
+    {
+     "id": "evt_0021",
+     "created": 1767225600000,
+     "type": "session.execution.failed",
+     "data": {
+      "sessionID": "ses_text",
+      "error": 7
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 21,
+      "version": 1
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "error": "OpenCode ended the generation in a way this version cannot read."
+   }
+  },
+  {
+   "name": "a succeeded end this build cannot read",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "script": [
+    {
+     "id": "evt_0022",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_a",
+      "ordinal": 0,
+      "text": "{\"title\":\"Add dark mode\",\"needsRefinement\":false}"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 22,
+      "version": 1
+     }
+    },
+    {
+     "id": "evt_0023",
+     "created": 1767225600000,
+     "type": "session.execution.succeeded",
+     "data": {
+      "sessionID": "ses_text",
+      "extra": 1
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "ok": {
+     "title": "Add dark mode"
+    }
+   }
+  },
+  {
+   "name": "the event stream ends",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "script": [
+    {
+     "id": "evt_0024",
+     "created": 1767225600000,
+     "type": "session.text.ended",
+     "data": {
+      "sessionID": "ses_text",
+      "assistantMessageID": "msg_a",
+      "ordinal": 0,
+      "text": "{\"title\":\"Add dark mode\",\"needsRefinement\":false}"
+     },
+     "durable": {
+      "aggregateID": "ses_text",
+      "seq": 24,
+      "version": 1
+     }
+    },
+    "close"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "error": "The OpenCode event stream was lost."
+   }
+  },
+  {
+   "name": "the session cannot be created",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "create": 500,
+   "script": [],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    }
+   ],
+   "outcome": {
+    "error": "OpenCode text generation failed."
+   }
+  },
+  {
+   "name": "the prompt is refused",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "prompt": 400,
+   "script": [],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "error": "OpenCode text generation failed."
+   }
+  },
+  {
+   "name": "it takes too long",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "control": "timeout",
+   "script": [],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/interrupt"
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "error": "OpenCode did not finish generating in time."
+   }
+  },
+  {
+   "name": "nothing is heard of the server",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "control": "silent",
+   "script": [],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "error": "The OpenCode event stream was lost."
+   }
+  },
+  {
+   "name": "it is given up",
+   "operation": "generateThreadTitle",
+   "selection": {
+    "instanceId": "opencode",
+    "model": "a/b"
+   },
+   "cwd": "/work/a b",
+   "attachments": [],
+   "control": "giveUp",
+   "script": [],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/event"
+    },
+    {
+     "method": "POST",
+     "path": "/api/session",
+     "body": {
+      "id": null,
+      "parentID": null,
+      "title": "T3 Code generateThreadTitle",
+      "agent": null,
+      "model": {
+       "id": "b",
+       "providerID": "a"
+      },
+      "location": {
+       "directory": "/work/a b"
+      },
+      "metadata": null,
+      "permissions": [
+       {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/session/ses_text/prompt",
+     "body": {
+      "id": null,
+      "text": "Generate a title that will help the user recognize this T3 Code thread weeks later.\nReturn JSON with keys title and needsRefinement.\nSet needsRefinement to true only if the subject is still unknown, such as an unresolved link, \"fix this\", or an unexplained attachment. Otherwise set it to false.\n\nBefore answering, silently reduce the request to:\n- Subject: What system, feature, or problem is this really about?\n- Outcome: What does the user ultimately want to understand or change?\n- Incidental instructions: What only describes how the agent should do the work?\n\nTitle the subject and outcome. Discard incidental instructions.\n\nEditorial rules:\n- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.\n- Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.\n- Omit the project even if spaced differently. Cut generic verbs, process words, and redundant modifiers first. Go longer to keep meaning. Never clip a word or use ellipses.\n- Capture the umbrella goal when the request lists several symptoms or steps.\n- When asked about thread behavior, never include the referenced titles' topics. \"[Fix login] why didn't this thread start?\" means \"Thread startup failure\". Use linked topics only for requests about that work.\n- Name the product change, not the mock, plan, report, branch, or PR used to produce it.\n- Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.\n- For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as \"Review PR 123\" when linked or attached context reveals the subject.\n- For research, name the question domain rather than the requested research process.\n- Do not claim the work is complete.\n- Do not copy and truncate the user's message.\n- Avoid project names already visible in the UI, quotes, labels, filler, and trailing punctuation.\n- Use attached images as primary context for UI issues.\n- When a URL or attachment is the only source of the subject, use available tools to inspect it directly.\n- Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.\n- If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as \"PR 8588 takeover\". This is the one case where a PR or issue number belongs in the title.\n\nUser message:\nAdd a dark mode",
+      "delivery": null,
+      "resume": null
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/session/ses_text"
+    }
+   ],
+   "outcome": {
+    "givenUp": true
+   }
+  }
+ ],
+ "images": {
+  "attachments": [
+   {
+    "type": "image",
+    "id": "shot",
+    "name": "shot.png",
+    "mimeType": "image/png",
+    "sizeBytes": 15
+   },
+   {
+    "type": "image",
+    "id": "gone",
+    "name": "gone.png",
+    "mimeType": "image/png",
+    "sizeBytes": 15
+   },
+   {
+    "type": "image",
+    "id": "shot",
+    "name": "shot.png",
+    "mimeType": "image/bmp",
+    "sizeBytes": 15
+   },
+   {
+    "type": "file",
+    "id": "shot",
+    "name": "shot.png",
+    "mimeType": "image/png",
+    "sizeBytes": 15
+   }
+  ],
+  "files": [
+   {
+    "uri": "file://<dir>/shot",
+    "name": "shot.png"
+   }
+  ]
+ },
+ "errors": [
+  {
+   "error": {
+    "type": "provider.free-limit",
+    "status": 401
+   },
+   "detail": "OpenCode's free usage limit was reached. Connect a provider in OpenCode or switch models."
+  },
+  {
+   "error": {
+    "type": "provider.auth"
+   },
+   "detail": "The model provider rejected the credentials. Check the provider's sign-in or API key in OpenCode."
+  },
+  {
+   "error": {
+    "type": "provider.go-access"
+   },
+   "detail": "The model provider rejected the credentials. Check the provider's sign-in or API key in OpenCode."
+  },
+  {
+   "error": {
+    "type": "unknown",
+    "status": 401
+   },
+   "detail": "The model provider rejected the credentials. Check the provider's sign-in or API key in OpenCode."
+  },
+  {
+   "error": {
+    "type": "unknown",
+    "status": 403
+   },
+   "detail": "The model provider rejected the credentials. Check the provider's sign-in or API key in OpenCode."
+  },
+  {
+   "error": {
+    "type": "provider.rate-limit"
+   },
+   "detail": "The model provider's usage or rate limit was reached. Try again later."
+  },
+  {
+   "error": {
+    "type": "provider.go-limit"
+   },
+   "detail": "The model provider's usage or rate limit was reached. Try again later."
+  },
+  {
+   "error": {
+    "type": "provider.chatgpt-limit"
+   },
+   "detail": "The model provider's usage or rate limit was reached. Try again later."
+  },
+  {
+   "error": {
+    "type": "provider.chatgpt-workspace-limit"
+   },
+   "detail": "The model provider's usage or rate limit was reached. Try again later."
+  },
+  {
+   "error": {
+    "type": "provider.budget-limit"
+   },
+   "detail": "The model provider's usage or rate limit was reached. Try again later."
+  },
+  {
+   "error": {
+    "type": "provider.model-budget-limit"
+   },
+   "detail": "The model provider's usage or rate limit was reached. Try again later."
+  },
+  {
+   "error": {
+    "type": "unknown",
+    "status": 429
+   },
+   "detail": "The model provider's usage or rate limit was reached. Try again later."
+  },
+  {
+   "error": {
+    "type": "provider.no-route",
+    "status": 500
+   },
+   "detail": "The selected model is not available. Choose another model."
+  },
+  {
+   "error": {
+    "type": "aborted"
+   },
+   "detail": "OpenCode stopped the generation."
+  },
+  {
+   "error": {
+    "type": "unknown",
+    "status": 500
+   },
+   "detail": "The model provider failed the request (HTTP 500)."
+  },
+  {
+   "error": {
+    "type": "unknown"
+   },
+   "detail": "OpenCode could not generate the text."
+  }
+ ]
+}

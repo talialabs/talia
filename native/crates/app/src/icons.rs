@@ -17,6 +17,7 @@ macro_rules! icons {
 }
 
 icons! {
+    MIC r#"<rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.25"/>"#
     ARCHIVE_RESTORE r#"<rect x="2" y="2.750" width="12" height="3" rx=".75"/><path d="M3 5.750v6.250A1.25 1.25 0 0 0 4.250 13.250h1M13 5.750v6.250a1.25 1.25 0 0 1-1.25 1.250h-1M8 13.5V8.5M6 10.5l2-2 2 2"/>"#
     TRASH r#"<path d="M2.750 4.250h10.500M6 4.250v-1.5h4v1.5M4 4.250l.5 8.750a1 1 0 0 0 1 .95h5a1 1 0 0 0 1-.95l.5-8.750M6.5 7v4.25M9.5 7v4.25"/>"#
     KEYBOARD r#"<rect x="1.75" y="4" width="12.5" height="8" rx="1.5"/><path d="M4.5 6.75h.01M7 6.75h.01M9.5 6.75h.01M12 6.75h.01M5.5 9.5h5"/>"#
@@ -67,6 +68,10 @@ icons! {
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
     PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
     SEARCH r#"<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/>"#
+    LINK_OPEN r#"<path d="M6 5H5a3 3 0 0 0 0 6h1M10 5h1a3 3 0 0 1 0 6h-1"/>"#
+    ROTATE r#"<path d="M7.75 2.75 13.25 8.25 8.25 13.25 2.75 7.75zM11 2.5a5 5 0 0 1 2.5 2.5M5 13.5A5 5 0 0 1 2.5 11"/>"#
+    POINTER r#"<path d="M2.5 2.5l4.25 11 1.6-4.65 4.65-1.6z"/>"#
+    POINTER_FILL r#"<path fill="currentColor" stroke="none" d="M2.5 2.5l4.25 11 1.6-4.65 4.65-1.6z"/>"#
     PHONE r#"<rect x="4.25" y="1.75" width="7.5" height="12.5" rx="1.5"/><path d="M7.25 11.9h1.5"/>"#
     HOUSE r#"<path d="M2.75 7.25L8 2.75l5.25 4.5v5.5a.5.5 0 0 1-.5.5h-3v-3.5h-3.5v3.5h-3a.5.5 0 0 1-.5-.5z"/>"#
     SQUARE r#"<rect x="3.25" y="3.25" width="9.5" height="9.5" rx="1.5"/>"#

@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use regex::Regex;
+use talia_prims::meter;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
@@ -223,6 +224,34 @@ pub struct Done {
     pub stdout_invalid_utf8: bool,
 }
 
+/// Caller operations are diagnostic strings; only known ones may become metric
+/// labels (`gitMetricOperations`).
+fn label(operation: &str) -> &str {
+    const KNOWN: [&str; 16] = [
+        CHECKPOINT_CAPTURE_OPERATION,
+        "GitVcsDriver.checkpoints.deleteCheckpointRefs",
+        "GitVcsDriver.checkpoints.diffCheckpoints",
+        "GitVcsDriver.checkpoints.hasHeadCommit",
+        "GitVcsDriver.checkpoints.listAuthoredPaths",
+        "GitVcsDriver.checkpoints.resolveCheckpointCommit",
+        "GitVcsDriver.checkpoints.resolveGitCommonDir",
+        "GitVcsDriver.checkpoints.resolveHeadCommit",
+        "GitVcsDriver.checkpoints.restoreCheckpoint",
+        "GitVcsDriver.detectRepository",
+        "GitVcsDriver.filterIgnoredPaths",
+        "GitVcsDriver.initRepository",
+        "GitVcsDriver.isInsideWorkTree",
+        "GitVcsDriver.listRemotes",
+        "GitVcsDriver.listWorkspaceFiles",
+        "GitVcsDriver.resolveGitCommonDir",
+    ];
+    if KNOWN.contains(&operation) {
+        operation
+    } else {
+        "other"
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct VcsProcess {
     pub settings: Arc<GitSettings>,
@@ -332,6 +361,7 @@ impl VcsProcess {
         env
     }
 
+    /// Runs one of the server's git commands.
     pub async fn run(&self, mut invoke: Invoke<'_>) -> Result<Done> {
         let _permit = tokio::select! {
             () = self.cancel.cancelled() => return Err(Error::Cancelled),
@@ -350,7 +380,7 @@ impl VcsProcess {
             };
         let mut attempt = 0;
         loop {
-            let result = self.run_once(&mut invoke, &args, &env).await;
+            let result = self.run_counted(&mut invoke, &args, &env).await;
             match result {
                 Err(Error::Exit(error)) if error.retryable && attempt < retries => {
                     attempt += 1;
@@ -361,6 +391,29 @@ impl VcsProcess {
                 }
                 other => return other,
             }
+        }
+    }
+
+    /// One git process, counted by upstream's label: without the wait for a
+    /// slot, and every try by itself (`VcsProcess.ts:384-398`).
+    async fn run_counted(
+        &self,
+        invoke: &mut Invoke<'_>,
+        args: &[OsString],
+        env: &Env,
+    ) -> Result<Done> {
+        let labels = vec![("operation", label(invoke.operation).to_owned())];
+        // A command that exits with a failure counts as one, though it answers.
+        let counted = async {
+            match self.run_once(invoke, args, env).await {
+                Ok(done) if done.exit_code == 0 => Ok(done),
+                other => Err(other),
+            }
+        };
+        let timer = Some(&meter::GIT_DURATION);
+        match meter::measured(&meter::GIT_COMMANDS, timer, labels, counted).await {
+            Ok(done) => Ok(done),
+            Err(other) => other,
         }
     }
 

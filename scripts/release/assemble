@@ -43,6 +43,13 @@ case $kind in
     printf 'talia %s\nrelease %s\n' "$commit" "$version" >"$folder/VERSION"
     "$tools/third-party" "$folder/THIRD-PARTY.txt" --workspace "$source/native" --package talia-native --target "$target" \
       --note "Rune's notices and the licences of its fonts and grammars are in talia.app/Contents/Resources."
+    # The app carries talia's server too, with what that compiles in.
+    if [ -f "$folder/talia.app/Contents/MacOS/talia" ]; then
+      "$tools/third-party" "$folder/THIRD-PARTY-server.txt" --workspace "$source" --package talia-server --target "$target" \
+        --also "$source/crates/talia-preview/data/playwright/LICENSE" \
+        --also "$source/crates/talia-preview/data/playwright/NOTICE" \
+        --also "$source/crates/talia-workflows/host/LICENSE-vendor"
+    fi
     ;;
   linux-app)
     mkdir "$folder"
