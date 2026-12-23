@@ -96,6 +96,18 @@ fn binary(instance: &Instance) -> Option<&str> {
     (!path.is_empty()).then_some(path)
 }
 
+/// Puts the instance's variables into `env`. A secret nobody resolved is taken
+/// away: neither set empty, nor left to the server's own.
+fn add_variables(env: &mut Env, instance: &Instance) {
+    for variable in instance.entry.environment.iter().flatten() {
+        if variable.secret.is_some() {
+            env.remove(std::ffi::OsStr::new(variable.name.as_str()));
+        } else {
+            set(env, variable.name.as_str(), variable.value.as_str());
+        }
+    }
+}
+
 /// What an instance's `binaryPath` names: the path as written, with `~` taken
 /// for its home, and where its own `PATH` finds it.
 fn named_programs(instance: &Instance, host: &Env, home: &Path) -> Vec<PathBuf> {
@@ -103,9 +115,7 @@ fn named_programs(instance: &Instance, host: &Env, home: &Path) -> Vec<PathBuf> 
         return Vec::new();
     };
     let mut env = host.clone();
-    for variable in instance.entry.environment.iter().flatten() {
-        set(&mut env, variable.name.as_str(), variable.value.as_str());
-    }
+    add_variables(&mut env, instance);
     let own = var(&env, "HOME").filter(|own| !own.is_empty());
     let home = own.map_or_else(|| home.to_owned(), PathBuf::from);
     let expanded = expand_home(written, &home);
@@ -165,10 +175,7 @@ impl Installs {
     /// environment, the instance's variables and the vendors' folder.
     fn environment(&self, instance: &Instance) -> Env {
         let mut env = self.0.host.clone();
-        for variable in instance.entry.environment.iter().flatten() {
-            let name = variable.name.as_str().into();
-            env.insert(name, variable.value.as_str().into());
-        }
+        add_variables(&mut env, instance);
         add_install_path(&mut env, &self.0.home);
         env
     }
@@ -812,5 +819,27 @@ impl Feature for InstallFeature {
                 Ok(())
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_variable_that_names_a_secret_is_taken_away() {
+        let entry = json!({"driver": "codex", "environment": [
+            {"name": "CODEX_HOME", "value": "", "sensitive": true,
+             "secret": {"provider": "vault", "reference": "key"}},
+            {"name": "PLAIN", "value": "kept", "sensitive": false},
+        ]});
+        let settings = serde_json::from_value(json!({"providerInstances": {"codex": entry}}));
+        let instances = config::instances(&settings.unwrap());
+        let codex = instances.iter().find(|one| one.id.as_str() == "codex");
+        let mut env = Env::default();
+        env.insert("CODEX_HOME".into(), "/the/servers".into());
+        add_variables(&mut env, codex.unwrap());
+        assert_eq!(var(&env, "CODEX_HOME"), None);
+        assert_eq!(var(&env, "PLAIN"), Some("kept"));
     }
 }

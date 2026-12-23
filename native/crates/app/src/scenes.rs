@@ -39,6 +39,7 @@ use crate::find_scenes;
 use crate::forks_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::pulls_scenes;
 use crate::quotes_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
@@ -46,6 +47,7 @@ use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::subagent_scenes;
 use crate::terminal_scenes;
+use crate::thread_pulls_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
@@ -136,6 +138,8 @@ pub const ALL: &[(&str, Scene)] = &[
         usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
     }),
     ("usage-access", |app| usage_scenes::access(app, false)),
+    ("usage-model", |app| usage_scenes::model(app, false)),
+    ("usage-model-dark", |app| usage_scenes::model(app, true)),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
@@ -147,6 +151,7 @@ pub const ALL: &[(&str, Scene)] = &[
         issues_scenes::filter_labels(app, false)
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
+    ("issue-reactions", |app| issues_scenes::react(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)
@@ -165,6 +170,24 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issue-picker", |app| issue_links_scenes::picker(app, false)),
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
+    }),
+    ("pulls", |app| pulls_scenes::page(app, false)),
+    ("pulls-dark", |app| pulls_scenes::page(app, true)),
+    ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
+    ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
+    ("pulls-filter-labels", |app| {
+        pulls_scenes::filter_labels(app, false)
+    }),
+    ("linked-pulls", |app| thread_pulls_scenes::panel(app, false)),
+    ("linked-pulls-dark", |app| {
+        thread_pulls_scenes::panel(app, true)
+    }),
+    ("linked-pulls-card", |app| {
+        thread_pulls_scenes::card(app, false)
+    }),
+    ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
+    ("link-pull-dark", |app| {
+        thread_pulls_scenes::dialog(app, true)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
@@ -489,7 +512,11 @@ fn pull(app: &mut App, dark: bool) {
 }
 
 /// Answers the page's two reads, which a scene's server never does.
-fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde_json::Value) {
+pub(crate) fn answer_pull(
+    main: &mut Main,
+    detail: &serde_json::Value,
+    activity: &serde_json::Value,
+) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -543,6 +570,7 @@ fn shell(first: ThreadState) -> ShellView {
             id: id.into(),
             title: title.into(),
             scripts: Vec::new(),
+            repository_identity: None,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

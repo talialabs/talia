@@ -76,8 +76,14 @@ draft is kept as the words (`Main::draft_words`).
 - Which of two equal texts is selected comes from Rune's keys on its path
   (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
   the first of them win again.
-- Missing: the chip's pencil (a press on the chip opens the comment), a press on
-  the card of another thread only opens that thread, and dictating a comment.
+- A press on a sent message's card goes to the quoted message, in this thread or
+  another.
+- A `t3-context://` link in the words is a chip too, whatever its kind.
+  `quotes::context_links` reads them; what a kind's record is belongs to whoever
+  writes it.
+- Missing: the pencil on a quote's chip (a press on the chip opens the comment;
+  "✎" is not in the font, and a pill has no second icon), and dictating a
+  comment.
 
 ## The terminal
 
@@ -254,10 +260,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
 - The access question needs the session's scopes,
-  which only `GET /api/auth/session` says (`Source::Own`).
-- Not built: redeeming a reset credit (they are only counted), the filter of
-  providers, a model's dialog, model prices, several environments, keeping the
-  chosen period and metric across starts.
+  which only `GET /api/auth/session` says (`Source::Own`). A login's card in the
+  settings has the switch that changes the answer. Both give access, so: the
+  login is in the key of what is pressed, each entry is made when it is sent,
+  one write at a time, and no write is repeated after a broken connection.
+- A model's row opens its details (`app/src/usage_model_view.rs`); the list
+  "All providers" leaves providers out of every figure.
+- Not built: redeeming a reset credit (they are only counted; it spends a credit,
+  so ask first and send once), own model prices, several environments, keeping
+  the chosen period, metric and left-out providers across starts.
 
 ## Keys, notifications, "looked at"
 
@@ -272,6 +283,22 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   person at it.
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
+
+## A thread's linked pull requests
+
+- `client/src/thread_pulls*`: the links as the shell says them, the web app's
+  stacks and four orders, the one spelling of a key, what is read in what is
+  typed to link one, and the two commands. Held against the web app's own code
+  (`tests/upstream/thread-pulls.mjs`): 150 lists, 220 inputs.
+- The server may name a project's repository only after the list; the shell now
+  takes that answer in (`thread_pulls/identity.rs`), which a bare number needs.
+- The panel's "Linked items" tab (`thread_pulls_view.rs`): rows with stacks,
+  copy, open, unlink or dismiss, and "Link pull request". The details card has
+  the other links below the one it names.
+- Not there yet: watch and stop watching, mark ready, "Fix" checks and
+  conflicts, publishing a repository, linked issues in this tab, the dialog's
+  preview of the pull request's title and author, live state (the rows show what
+  the server last synced), and the sort is not remembered after a restart.
 
 ## What is missing
 

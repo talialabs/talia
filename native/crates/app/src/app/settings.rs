@@ -125,6 +125,7 @@ impl Main {
         self.settings.page = Some(page);
         self.settings.choosing = None;
         self.settings.problem = None;
+        self.usage_settings_opened();
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
@@ -227,6 +228,7 @@ impl Main {
             // What a provider can do decides which messages have the button to edit them.
             self.refold();
             self.sync_browser();
+            self.usage_settings_arrived();
         }
     }
 

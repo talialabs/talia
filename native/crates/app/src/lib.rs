@@ -69,6 +69,8 @@ pub mod panel;
 pub mod plan;
 pub mod printed;
 pub mod project_menu;
+pub mod pulls_scenes;
+pub mod pulls_view;
 mod quotes_scenes;
 pub mod quotes_view;
 pub mod rewind_scenes;
@@ -94,10 +96,13 @@ mod tables;
 pub mod terminal_scenes;
 pub mod terminal_view;
 pub mod thread;
+mod thread_pulls_scenes;
+pub mod thread_pulls_view;
 mod threads_scenes;
 pub mod turns_scenes;
 mod usage_chart;
 mod usage_limits_view;
+mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
 
@@ -229,6 +234,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
@@ -273,7 +279,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
             look, main,
         ))
+        .children(saved_views_view::dialog::<app::pulls::PullViews>(
+            look, main,
+        ))
         .children(issue_links_view::picker(app, main, dark))
+        .children(thread_pulls_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(menus)

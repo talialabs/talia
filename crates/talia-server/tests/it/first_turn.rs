@@ -39,6 +39,7 @@ mod scheduled;
 mod scopes;
 mod scratch;
 mod search;
+mod secrets;
 mod settlement;
 mod several;
 mod stops;
