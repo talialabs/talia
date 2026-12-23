@@ -145,6 +145,12 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
         )
         .on_press(move |app: &mut App| app.choose_theme(&chosen));
     let removing = main.theme_imports().removing.as_deref() == Some(id);
+    // The question takes the button's place, and the button the question's: the keyboard goes
+    // with them.
+    let (ask, keep) = (
+        format!("theme-remove-{key}"),
+        format!("theme-remove-no-{key}"),
+    );
     let actions = if removing {
         let gone = id.to_owned();
         vec![
@@ -154,11 +160,15 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
                 .build(&look.kit)
                 .key(format!("theme-remove-yes-{key}"))
                 .label(format!("Remove {label}")),
-            act(look, format!("theme-remove-no-{key}"), "Keep", |app| {
-                if let Some(main) = app.main_mut() {
-                    main.ask_to_remove_theme(None);
-                }
-            }),
+            button("Keep", ButtonVariant::Neutral)
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.ask_to_remove_theme(None);
+                        tx.focus_when_shown(ask.as_str(), false);
+                    }
+                })
+                .build(&look.kit)
+                .key(keep),
         ]
     } else {
         let mut actions = Vec::new();
@@ -191,12 +201,16 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
         if installed {
             let gone = id.to_owned();
             actions.push(
-                act(look, format!("theme-remove-{key}"), "Remove", move |app| {
-                    if let Some(main) = app.main_mut() {
-                        main.ask_to_remove_theme(Some(&gone));
-                    }
-                })
-                .label(format!("Remove {}", theme.label)),
+                button("Remove", ButtonVariant::Neutral)
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.ask_to_remove_theme(Some(&gone));
+                            tx.focus_when_shown(keep.as_str(), false);
+                        }
+                    })
+                    .build(&look.kit)
+                    .key(ask)
+                    .label(format!("Remove {}", theme.label)),
             );
         }
         actions

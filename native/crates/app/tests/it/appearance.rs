@@ -256,6 +256,15 @@ fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 2);
     assert_eq!(runtime.state.look(true).panel, rune::Color::srgb(0x00_2040));
 
+    // The question and the button it stands for hand the keyboard to each other.
+    let focused = |runtime: &Runtime<App>| {
+        let found = { runtime.elements().into_iter() }.find(|one| one.focused);
+        found.and_then(|one| one.key)
+    };
+    click(&mut runtime, "theme-remove-sea");
+    assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-no-sea"));
+    click(&mut runtime, "theme-remove-no-sea");
+    assert_eq!(focused(&runtime).as_deref(), Some("theme-remove-sea"));
     click(&mut runtime, "theme-remove-sea");
     click(&mut runtime, "theme-remove-yes-sea");
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
