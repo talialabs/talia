@@ -2,7 +2,8 @@
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
 GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea a
-checkout's pull requests and pages that read and change labels.
+checkout's pull requests and pages that read and change labels; on Bitbucket the same reads, and
+nothing is written.
 
 ## What exists
 
@@ -65,6 +66,17 @@ checkout's pull requests and pages that read and change labels.
   draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
   opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
   repository is refused; upstream reads that number in the checkout's own.
+- The pull request pages of a Bitbucket project (`bitbucket.rs`, `bitbucket_page.rs`), to read
+  only: the list (searched and filtered by Bitbucket, carried on from page to page), a pull
+  request with its statuses, line counts and conflicts, its conversation and commits, its
+  changes and one commit's. The token is Settings' or `T3CODE_BITBUCKET_*`; it goes to the API's
+  origin and no other, and a redirect or next page that names another is refused.
+  `bitbucket.org` is read without a checkout of the repository. As upstream,
+  `T3CODE_BITBUCKET_API_BASE_URL` points all of it elsewhere.
+- On a Bitbucket remote (`branch/bitbucket.rs`): a branch's status names its pull request, and
+  one is opened as a thread by number or address (git fetches the branch, a fork's from a remote
+  added for it into `t3code/pr-<n>/<branch>`, upstream's name). Both are held against
+  `record.sh bitbucket`, the pages too.
 - A server `fj` is signed in to is asked over HTTP with `fj`'s stored token (`forgejo_fj.rs`,
   held for that server, never sent outside `/api/v1/`); every other server over `gt`. An HTTP(S)
   remote means the server of its exact host and port, and is sent plain only when it is plain; the
@@ -232,7 +244,12 @@ next rebase begins, an hour after it was last used. Not seen against GitHub itse
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
-- Bitbucket and Azure DevOps have only the lookup.
+- Bitbucket is only read: the git menu opens no pull request, and there is no comment, review,
+  merge, decline or reviewer. Files are not ticked as viewed, there is no hover preview, line
+  counts by kind of file or review guide, and a rate limit is not remembered. A watch on one of
+  its pull requests is not tested. Never run against Bitbucket itself: a local server and a
+  script for `ssh` play its part.
+- Azure DevOps has only the lookup.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
@@ -246,7 +263,7 @@ Read at once: a link that was never read, an unmerged link when a merge or close
 
 When a shell command of the agent ends (`sync/shell.rs`, read as upstream's scanner reads it: quotes, comments, heredocs, Codex's `sh -lc`): a pull request that `gh pr create`, `glab mr create` or `src pr create` printed is linked (`source: "created"`, one command id per command, so an unlinked one stays unlinked), and a push (`git push`, `gh stack push`, `cafe stack submit`, `jj git push`) clears what the thread's watches knew of the checks. `tests/upstream/commands.mjs` records what upstream sends for 143 inputs written by hand and 2,500 put together by a seeded generator; `it::commands` compares them.
 
-GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`).
+GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`, `bitbucket_summary`).
 
 Proof: `tests/upstream/sync.mjs` runs upstream's reactor over a scripted host, clock and threads; `it::sync` compares every read and command in 23 cases. `summary.mjs` records the batched requests, `gitlab.mjs` and `forgejo.mjs` their summaries. Scenario 69 merges and closes a linked merge request on both servers: the thread settles, and one taken back stays.
 
