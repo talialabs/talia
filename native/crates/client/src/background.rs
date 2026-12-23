@@ -342,6 +342,8 @@ pub struct Shown {
     /// Since when its details count.
     pub counting: Option<Millis>,
     pub progress: Option<String>,
+    /// The thread of a subagent, which its entry opens.
+    pub child: Option<String>,
 }
 
 impl Shown {
@@ -362,6 +364,7 @@ impl Shown {
         } else {
             label
         };
+        let child = { task.child.clone() }.or_else(|| piece.and_then(|piece| piece.child.clone()));
         let label_is_command = { piece.and_then(|piece| piece.command.as_deref()) }
             .is_some_and(|command| command_text(command) == label);
         let running = piece.filter(|piece| piece.status == "running");
@@ -378,6 +381,7 @@ impl Shown {
             command: command.as_deref().map(command_text),
             started: piece.and_then(|piece| piece.started),
             label_is_command,
+            child,
             output: running
                 .filter(|piece| piece.what == "command_execution")
                 .map(|piece| piece.id.clone()),
@@ -467,6 +471,8 @@ pub struct Wake {
     /// `command`, `monitor`, `subagent`, `delegated_task`, `background_task` or `system`.
     pub source: String,
     pub failed: bool,
+    /// The server's own line, by which the message that woke the agent is found.
+    pub summary: String,
     pub body: String,
 }
 
@@ -481,6 +487,7 @@ impl Wake {
             words: woke(source, outcome, summary, detail).unwrap_or_else(|| summary.to_owned()),
             source: source.to_owned(),
             failed: outcome == "failed",
+            summary: summary.to_owned(),
             body: { detail.filter(|detail| !detail.trim().is_empty()) }
                 .unwrap_or(summary)
                 .to_owned(),
@@ -802,6 +809,7 @@ pub fn stop(thread: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::thread::ThreadFold;
 
     fn task(raw: Value) -> Task {
         Task::read(&serde_json::from_value(raw).unwrap()).unwrap()
@@ -962,5 +970,29 @@ mod tests {
             ),
             "{read:?}"
         );
+    }
+
+    /// What `wakeMessageBody` shows: the message that woke the agent, when it has the output.
+    #[test]
+    fn an_ended_command_opens_to_the_output_it_was_told_with() {
+        let summary = "Command \"Serve\" failed";
+        let told = "Serve failed.\n\nOutput tail:\nport 4000 is taken";
+        let item = json!({"id": "woke", "type": "notification", "runId": "r", "status": "completed",
+            "source": {"kind": "command"}, "outcome": "failed", "summary": summary});
+        let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+            "runs": [], "turnItems": [],
+            "messages": [{"id": "m", "role": "user", "runId": "r", "text": told,
+                "notification": {"summary": summary}}],
+            "visibleTurnItems": [{"position": 0, "visibility": "local", "item": item}],
+        }});
+        let mut fold = ThreadFold::new("t");
+        fold.apply(serde_json::from_value(snapshot).unwrap())
+            .unwrap();
+        let view = fold.view();
+        let Some(crate::thread::Kind::Wake(wake)) = view.items.first().map(|item| &item.kind)
+        else {
+            panic!("no wake row: {:?}", view.items);
+        };
+        assert_eq!(wake.body, told);
     }
 }
