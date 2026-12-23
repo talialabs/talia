@@ -1,11 +1,12 @@
 //! What runs beside the turns of a session: nothing is cut or closed under it,
 //! and Stop ends it.
 
+use super::left::tasks;
 use super::*;
 
 impl Second {
     /// The turn's `tool` answers that it left something running.
-    fn launched(&self, tool: &str, metadata: Value) {
+    pub(super) fn launched(&self, tool: &str, metadata: Value) {
         let id = format!("call_{tool}");
         let started = json!({"sessionID": SESSION, "id": id, "name": tool});
         self.push("session.tool.input.started", started);
@@ -17,21 +18,21 @@ impl Second {
     }
 
     /// The report of `source` waits in the inbox.
-    fn reported(&self, inbox: &str, metadata: Value) {
+    pub(super) fn reported(&self, inbox: &str, metadata: Value) {
         let payload = json!({"text": "It is over.", "metadata": metadata});
         let item = json!({"type": "synthetic", "payload": payload});
         let data = json!({"sessionID": SESSION, "inboxID": inbox, "item": item});
         self.push("session.inbox.enqueued", data);
     }
 
-    async fn works_beside(&self) -> bool {
+    pub(super) async fn works_beside(&self) -> bool {
         let thread = Some(&self.thread);
         let one = self.runtime.has_background_work(thread).await;
         assert_eq!(one, self.runtime.has_background_work(None).await);
         one
     }
 
-    async fn until_beside(&self, wanted: bool) {
+    pub(super) async fn until_beside(&self, wanted: bool) {
         let reached = async {
             while self.works_beside().await != wanted {
                 tokio::task::yield_now().await;
@@ -41,7 +42,7 @@ impl Second {
         reached.await.expect("the work was not counted so");
     }
 
-    async fn until_requested(&self, ending: &str, times: usize) {
+    pub(super) async fn until_requested(&self, ending: &str, times: usize) {
         let reached = async {
             while self.requests(ending) < times {
                 tokio::task::yield_now().await;
@@ -51,7 +52,7 @@ impl Second {
         reached.await.expect("the request never came");
     }
 
-    async fn over(&mut self) -> ProviderTurn {
+    pub(super) async fn over(&mut self) -> ProviderTurn {
         self.execution("session.execution.succeeded");
         self.event(|event| match event {
             AdapterEvent::TurnUpdated { turn, .. } => turn.completed_at.is_some().then_some(*turn),
@@ -60,7 +61,7 @@ impl Second {
         .await
     }
 
-    async fn stop(&self, turn: ProviderTurnId, by_a_person: bool) {
+    pub(super) async fn stop(&self, turn: ProviderTurnId, by_a_person: bool) {
         let input = InterruptTurn {
             provider_thread: self.thread.clone(),
             provider_turn_id: turn,
@@ -68,6 +69,14 @@ impl Second {
         };
         self.runtime.interrupt_turn(input).await.unwrap();
     }
+}
+
+/// A shell as the list of what runs has it.
+pub(super) fn shell_job(id: &str, status: &str) -> Value {
+    json!({
+        "kind": "shell", "shellID": id, "sessionID": SESSION,
+        "command": "watch", "status": status,
+    })
 }
 
 #[tokio::test]
@@ -95,6 +104,8 @@ async fn a_shell_that_is_over_when_its_tool_answers_is_not_counted() {
     let mut second = Second::open().await;
     running(&mut second).await;
     // Its end came before the answer; the other ran in the foreground.
+    let info = json!({"id": "sh_1", "status": "running", "metadata": {"sessionID": SESSION}});
+    second.push("shell.created", json!({ "info": info }));
     second.push("shell.exited", json!({"id": "sh_1", "exit": 0}));
     second.launched("shell", json!({"shellID": "sh_1"}));
     second.launched("shell", json!({"shellID": "sh_2", "exit": 0}));
@@ -123,7 +134,9 @@ async fn stop_ends_what_runs_beside_the_turn_and_its_report_wakes_nobody() {
     let turn = running(&mut second).await;
     second.launched("shell", json!({"shellID": "sh_1"}));
     second.launched("execute", json!({"jobID": "job_1"}));
-    second.until_beside(true).await;
+    second
+        .event(|event| tasks(event).filter(|it| !it[1].is_null()))
+        .await;
     second.stop(turn, true).await;
     assert_eq!(second.requests("DELETE /api/shell/sh_1"), 1);
     assert_eq!(second.requests("/api/experimental/job/job_1/cancel"), 1);
@@ -162,10 +175,10 @@ async fn a_session_that_opens_again_asks_what_still_runs() {
     second.launched("shell", json!({"shellID": "sh_1"}));
     second.launched("shell", json!({"shellID": "sh_2"}));
     let turn = second.over().await;
-    second.server.world().jobs = vec![
-        json!({"kind": "shell", "id": "job_1", "shellID": "sh_1", "status": "completed"}),
-        json!({"kind": "shell", "id": "job_2", "shellID": "sh_2", "status": "running"}),
-    ];
+    second.server.world().jobs = vec![shell_job("sh_1", "completed"), shell_job("sh_2", "running")];
+    let runs = json!({"status": "running", "output": ""});
+    let shells = [("sh_2".to_owned(), runs)];
+    second.server.world().shells = shells.into();
     second.reopen().await;
     assert!(second.works_beside().await);
     rewind(&second, turn).await.unwrap_err();
@@ -198,8 +211,8 @@ async fn a_session_that_opens_again_speaks_only_of_what_runs() {
     second.reopen().await;
     assert_eq!(said_of_the_session(&mut second), []);
 
-    second.server.world().jobs =
-        vec![json!({"kind": "shell", "id": "job_1", "shellID": "sh_1", "status": "running"})];
+    second.server.world().jobs = vec![shell_job("sh_1", "running")];
+    second.has_shell("sh_1", "running", None, "");
     second.reopen().await;
     assert_eq!(said_of_the_session(&mut second), [Some(true)]);
 }

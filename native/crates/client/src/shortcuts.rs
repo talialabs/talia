@@ -4,6 +4,7 @@
 //! recorded from the web app's own code (`tests/upstream/keys.mjs`), as are the defaults.
 
 pub mod page;
+pub mod sheet;
 
 use std::sync::OnceLock;
 

@@ -35,6 +35,7 @@ use crate::store::Store;
 pub const BUILT: &[&str] = &[
     // Appearance
     "color-scheme",
+    "theme",
     "setting-appearance-contrast",
     "chat-width",
     "interface-font",
@@ -106,6 +107,7 @@ pub const BUILT: &[&str] = &[
     "thread-groups",
     "thread-group-tint",
     "workflows-beta",
+    "background-compaction-beta",
     "mcp-gateway-beta",
     "guest-links",
     // Pages others built, found by their name: the page opens, no row is marked.
@@ -739,6 +741,19 @@ pub const TABLE: &[Setting] = &[
         about: "Run multi-step workflows from files in the workflows folder inside this server's data folder. While off, nothing in that folder runs; runs wait until it is on again.",
         label: "Workflows",
         reset: "Reset workflows to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "background-compaction-beta",
+        page: "labs",
+        section: "Beta",
+        key: "backgroundCompactionEnabled",
+        held: Held::Server,
+        about: "Prepare context while the agent works with Codex, Claude, OpenCode 1.x. For OpenCode 2.3.1+, changes apply the next time talia starts the server. In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn.",
+        label: "Background compaction",
+        reset: "Reset background compaction to default",
         control: Control::Switch,
         default: Val::Bool(false),
         with: None,

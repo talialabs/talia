@@ -69,10 +69,20 @@ What `native/` does with a thread. The layout of the workspace is in
   only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
-says are in `app/src/app/shortcuts/commands.rs`. `WAITING` gives the reason for each of the others: centring a column,
-the other workspaces, the sheet of layout keys, dictation, another machine's composer, themes, a maximized right panel, a
-split terminal, a thread's own window. The unit test takes the web app's whole table, so a command without a default key
-is in one of the lists too.
+says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
+the themes' two (their builder wires them), a thread's own window, and the web app's scrolling workspaces (a Labs feature
+there, off unless asked for, which the app does not have: eight commands). The Keybindings page leaves out the last nine,
+as the web app does the workspaces' with the feature off. A unit test holds the two lists against the web app's table.
+
+- `rightPanel.toggleMaximized` is the web app's `toggleThreadSidePaneFill`: what stands beside the conversation fills
+  the window (opened first where there is nothing), and the next press shows every pane again.
+- `composer.dictation` starts or writes down; keys held for 300 ms end it when let go (the web app's "auto"; its two
+  other modes have no setting here). `composer.host`/`cycleHost` are for a new thread of a project on several machines.
+- `layout.shortcutSheet`: `client/src/shortcuts/sheet.rs` says what stands on it, `app/src/shortcut_sheet_view.rs` draws
+  it; also in the palette. Written from `LayoutShortcutsOverlay.tsx`, not recorded from it. The web app's menu that
+  shows while the layout modifiers are held is not built.
+- `workspace.focusNext`/`Previous` (F6) has the messages over the window as its last stop while one is shown. The web
+  app's handler takes F6 before its toasts' own, as far as its code says; this stop was asked for here.
 
 The switcher of recent threads (`thread.recent.next`/`previous`, which have no default key): `client/src/recent_threads.rs`
 (which threads, what a key does; recorded by `tests/upstream/recent_threads.mjs`), `app/src/app/recent.rs` and
@@ -86,11 +96,8 @@ The settings page "Keybindings": `client/src/shortcuts/page.rs` has what its lin
 groups and negations), a row does not show the description under its name, and the list of commands of a new binding is
 a plain one.
 
-What is left of row 57:
-
-- `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
-  (`main.focus_notices(tx)`).
-- The menu bar's entries (`app/src/menu.rs`) still show and take the default keys, not the user's.
+What is left of row 57: scrolling workspaces (the Labs setting, a strip of columns that scrolls sideways, several
+workspaces, the overview of them: about the size of a row of its own, `layout/Overview.tsx` alone has 1,400 lines).
 
 ## Quoting an answer
 
@@ -289,10 +296,10 @@ task).
 - An ended command opens to its output only when the message that woke the
   agent carries it (codex), as in the web app.
 - A command's words are coloured (`printed::shell_words`), in its open row and
-  here. A script handed to a shell, Python or Node with `-c` or `-e` has its own
+  here. A script handed to a shell, Python or Node with `-c`, `-e` or a heredoc has its own
   (`client/src/inline_scripts.rs`, compared with the web app's `embeddedScripts`,
   `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
-  reads words and quotes only, so a heredoc, a script with a `\` in double quotes,
+  reads words, quotes and heredocs only, so a script with a `\` in double quotes,
   a command with `$(…)` beside it and the web app's other programs keep the
   shell's colours. PowerShell is told only by how a command starts. The row that tells of an
   ended subagent has "Open subagent" (`events_view::woken`).
@@ -325,11 +332,15 @@ task).
   footer of counts. A row opens the subagent's tab, which leads back ("Back to
   subagents"). Its rows are `thread/panel.rs` in the client, held against the
   web app's own functions on 400 made-up threads
-  (`tests/upstream/subagents_panel.mjs`). Missing: a workflow's phases and
-  agents under its row, subagents on a linked machine, the model of one without
-  a thread, its branch and hover card, the thread's last message where a record
-  says nothing, the time of a later run of its thread that is already over, and
-  the way back on the side chat's tab.
+  (`tests/upstream/subagents_panel.mjs`). The second line of a row has the model
+  (also of one without a thread), the thread's branch where it is not the one
+  above (cut at the end, where the web app cuts the middle), and the preview;
+  a record that says nothing gives way to the thread's last message, and a
+  later run of its thread to that run's times. Under the pointer: the web app's
+  card, as lines. A side chat's tab has no way back, as in the web app.
+  Missing: a workflow's phases and agents under its row, subagents on a linked
+  machine, and the relative time of the last change. talia's server sends no
+  `latestVisibleMessage`, so that preview shows only with other servers.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -448,9 +459,14 @@ task).
   edit when a press on a button left it, which is not copied. A row's menu gains "Move to
   project…" and "Turn into project" ("Organize" holds both). How a new title ended is said when the list says it
   (`lastTitleRegeneration`): "Title kept" or why it failed.
-- Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times, the menu's entries
-  for groups and guests. The tab's menu also lacks find in the conversation, popping the thread out, the shortcuts
-  beside its entries, and the web app's greying of what a read-only connection may not do. A new thread on a thread's
+- Also there: "Find in thread" (the palette's "Find in current thread" too), "Add to group" and "Remove from
+  group" (with groups to join, a list of them and "New group…"), and on the open thread's menu the user's own keys
+  beside pin, settle and regenerate title. A session the server says may only read sees what changes something greyed,
+  in this menu and a row's, with the reason as the entry's help (`ORCHESTRATION_OPERATE_DENIED_MESSAGE`). The server
+  is asked what the session may do when a menu first opens. A side chat's panel has no find, as in the web app.
+- Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times, a guest's link,
+  and popping the thread out into a window of its own (`thread.popout`, a Labs feature of the web app's desktop): the
+  app has no second window that shares its connections and drafts, and `thread.popout` does nothing. A new thread on a thread's
   branch: the web app copies `thread.branch` even for one in the project's folder, where the folder's checked-out
   branch wins on the screen (here as there).
 
@@ -2127,9 +2143,41 @@ What was chosen is kept on the device under the web app's client setting keys
 - **Contrast** moves words and lines in `Look::styled`, by the web app's own
   mixes.
 
-Missing: themes (their choice and import), the previews under the fonts, font
-smoothing (Mac), "Restore device defaults". The other rows of the web app's
-page (style, motion, app icon and so on) are not of row 55.
+Missing: the previews under the fonts, font smoothing (Mac), "Restore device
+defaults". The other rows of the web app's page (style, motion, app icon and so
+on) are not of row 55.
+
+### Themes
+
+The web app keeps the chosen theme in the browser, so the desktop app cannot read
+it: the built-in themes are chosen here by name, and one of the person's own
+comes over as the file the web app exports ("Add theme": a file, chosen or
+dropped, or its text pasted; several files at once are paired and told apart as
+the web app does it).
+
+- `client/src/themes/` reads colours, theme files, the two-colour "vivid" theme
+  and one changed colour as `themeColors.ts` and `themeFile.ts` do; the built-in
+  themes are generated from the web app's source
+  (`tests/upstream/themes.mjs`, which also writes the expected answers).
+- A file is bounded (256 KiB, 100 files and themes, names of 48, the nesting
+  `serde_json` follows) and checked; only a plain file is read, and nothing it
+  names is followed. `collection`, `css` and `syntax` are kept, and exported
+  again, but the last two are not yet used.
+- The choice is per appearance (`themeLight`, `themeDark`), so a theme of one
+  appearance takes that one only. `look.rs` maps the theme's roles to the look
+  as the web app's sheet maps them to its variables.
+- The editor lies over the window and the app wears the draft at once. It is
+  opened by "New theme", "Edit" and `themeEditor.toggle`; `theme.select` opens
+  the palette's list of themes.
+- The settings are a modal dialog, and what floats over a modal without being
+  one cannot be pressed or typed in. So the editor is a modal of its own.
+- `rune::Color` is linear light. Numbers in sRGB (a theme's) go in through
+  `Color::srgba_u8`, and what the web app mixes in sRGB is encoded first.
+
+Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
+style sheet and code colours; the themes a server publishes (`t3 theme set`);
+editing a theme's name into another installed one does not merge them; black
+chrome; the search of Open VSX and VS Code theme import.
 
 ## What is missing
 
@@ -2252,10 +2300,10 @@ the address.
 
 Absent, each a row of its own (files under `apps/web/src`):
 
-- Find in the thread (`components/chat`), find on a browser page (`preview.find`).
+- Find on a browser page (`preview.find`).
 - Subagents panel (`SurfaceLauncher.tsx` "subagents"), split terminal (`ThreadTerminalDrawer`).
 - New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
-  project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`).
+  project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`) as palette entries.
 - Share with a guest, use in another app (`components/mcp`), port forward
   (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, boring sidebar, design system.
 - Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
@@ -2340,8 +2388,8 @@ are picked in the page's header. Details are in
   their Markdown is made, the words of a message and the answers of a question
   card as plain text. A row whose hit may be folded inside it (a long message,
   what an agent or a task sent, an answered question) is opened for the hit and
-  stays open; a long plan shows whole while there are words in the field. The
-  script at the head of a workflow's thread is not opened for a hit.
+  stays open, the script of a workflow's thread too; a long plan shows whole
+  while there are words in the field.
 
 ## Settings: source control and issues
 
@@ -2407,14 +2455,15 @@ In a list with headings, a thread is dragged within its group, into it and out o
 it, and a heading takes its group along, by the web app's rules
 (`thread_groups/drag.rs`, compared with the web app's own functions on 300 made-up
 lists by `tests/upstream/group_drag.mjs`). As for cards, only with the "Working"
-shelf on. The web app also drags to and from Settled and Snoozed, and this app
-does not. An empty Pinned block with no pinned row has no drop target.
+shelf on. Rows are also dragged to and from Settled and Snoozed, with headings and
+without, and where nothing is pinned "Drop to pin" lies over the search field while
+a row is held.
 
-Missing: "Custom…" snooze is offered only when a group's threads are all on one
-server, and its refusals are said thread by thread (a preset's are said once, with
-a count). The Labs warning is not drawn over the blurred rows. "Background
-compaction" is left off: the server obeys it, this app does not read it. No group
-command has been tried against a real server.
+"Custom…" snooze of a group works over several servers, its refusals said once.
+Labs has "Background compaction", which the server obeys. Missing: the Labs warning
+is not drawn over the blurred rows, and a group keeps its old place until the
+server answers. Against a real server, a test covers a group's icon and one drag to
+pin; no other group command has been tried there.
 
 ## Where the session's token goes
 

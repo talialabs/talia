@@ -31,6 +31,9 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
   per pane, so it is there when the thread is come back to. A refused or lost answer is also a
   notice that stays.
 - "Make it a normal thread" over a thread that came over a limited link (`threadHandoff.adopt`).
+  A move asked here that arrives is taken over by itself when the app is connected to that machine.
+- "Link and move" on the card links a machine the app is connected to, with a code made there, and
+  then moves (`app/handoff_link.rs`).
 - A link with no answer is a warning that stays, as for Forget. Pairing the same server again says
   of every move, card's answer, link, forget and taking over still under
   way that no answer will come, and keeps the staying warnings.
@@ -40,11 +43,10 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
   files. A thread is not moved when one of them could not be copied.
 
 Missing: the web's draft thread on that machine and held sends while files are copied, finding a
-file in a list that was cut short, "Link and move" (getting the pairing code from a machine the app
-is paired with, so the card lists only linked machines), linking back, linking several at once,
-linking through another link, picking a project where the server offers none, taking unsent drafts
-along, reading a moved thread over the link without being paired, following a moved thread by
-itself ("Open on …" is pressed), file names in the question, adding over SSH, load balancing.
+file in a list that was cut short, linking back, linking several at once, linking through another
+link, picking a project where the server offers none, taking unsent drafts along, reading a moved
+thread over the link without being paired, following a moved thread by itself ("Open on …" is
+pressed), file names in the question.
 
 Surprised: settings is an overlay, so a dialog of a settings page has to be drawn inside it, or it
 lies under the page and takes no keys.

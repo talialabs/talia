@@ -14,7 +14,7 @@ use talia_prims::{js, timeout};
 use talia_provider::ProviderAdapter as _;
 use tokio::sync::oneshot;
 
-use crate::adapter::{Instance, OpenCodeAdapter};
+use crate::adapter::{Held, Instance, OpenCodeAdapter};
 use crate::client::Client;
 use crate::server::{probe_timeout, verify};
 use crate::{catalog, go, process, v2, version};
@@ -168,7 +168,7 @@ impl Instance {
     }
 
     /// `probeOpenCodeBinary`: what `opencode --version` says.
-    async fn cli_version(&self) -> Result<String, String> {
+    pub(crate) async fn cli_version(&self) -> Result<String, String> {
         let env = self.environment_for_probe();
         let limit = probe_timeout(CLI_TIMEOUT, &env);
         let run = process::run(&self.settings.binary_path, &["--version"], &env);
@@ -257,7 +257,7 @@ impl Instance {
 
     /// What the check finds, without the models the user added. `probe_ended`
     /// is told whether the version stayed unknown, as soon as that is settled.
-    async fn find(&self, probe_ended: oneshot::Sender<bool>) -> Found {
+    async fn find(self: &Arc<Self>, probe_ended: oneshot::Sender<bool>) -> Found {
         let external = self.external();
         let url = &self.settings.server_url;
         let failed = |detail: &str, found_version: Option<String>, phase: &str| {
@@ -378,7 +378,7 @@ impl Instance {
         }
     }
 
-    async fn find_second(&self, version: String) -> Found {
+    async fn find_second(self: &Arc<Self>, version: String) -> Found {
         // A configured server may have been updated since it was asked.
         self.v2.forget().await;
         let checked = v2::status::check(self, &version).await;
@@ -447,7 +447,12 @@ fn iso(now: i64) -> String {
         .unwrap_or_default()
 }
 
-pub(crate) struct Status(pub Arc<Instance>);
+pub(crate) struct Status(
+    pub Arc<Instance>,
+    /// Dropped with the status, see [`Held`].
+    #[expect(dead_code, reason = "held, never read")]
+    pub Arc<Held>,
+);
 
 impl Status {
     /// `usageLimits` of a check: what an OpenCode 2 tells of its Console
@@ -528,6 +533,26 @@ impl ProviderStatus for Status {
         snapshot
     }
 
+    /// `withOpenCode2Catalog`: models listed after the check report the same
+    /// health the check would have.
+    fn restate(&self, shown: &mut Value) {
+        let Some(listed) = self.0.watch.latest() else {
+            return;
+        };
+        let Some(version) = shown["version"].as_str().map(str::to_owned) else {
+            return;
+        };
+        if shown["status"] == "error" || shown["status"] == "disabled" {
+            return;
+        }
+        shown["status"] = "ready".into();
+        shown["auth"]["status"] = "authenticated".into();
+        shown["message"] = v2::status::ready(&version, listed.len()).into();
+        let custom = &self.0.settings.custom_models;
+        let models = v2::catalog::provider_models(&listed);
+        shown["models"] = Value::Array(catalog::with_custom(models, custom));
+    }
+
     async fn check(&self, now: i64) -> Value {
         if !self.0.settings.enabled {
             return self.pending(now);
@@ -564,6 +589,25 @@ impl ProviderStatus for Status {
 
     async fn limits(&self, now: i64) -> Option<Value> {
         Some(self.usage(now, false).await)
+    }
+
+    /// `afterUpdate` of `driver.ts`: only a configured server may be the
+    /// user's background service, which then still runs the old release.
+    async fn after_update(&self) {
+        let instance = &self.0;
+        if !instance.external() {
+            return;
+        }
+        let replaced = v2::service::replace_outdated(instance).await;
+        instance.v2.forget().await;
+        // The check that follows reports what runs.
+        if let Err(cause) = replaced {
+            tracing::error!(
+                instance = instance.id.as_str(),
+                %cause,
+                "Failed to replace the OpenCode service after an update."
+            );
+        }
     }
 
     fn workspace_usage(&self, whole: &Value) -> Option<Value> {

@@ -35,7 +35,7 @@ pub mod drawing;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
-mod fold;
+pub(crate) mod fold;
 pub mod forges;
 pub mod forks;
 pub mod forwards;
@@ -178,6 +178,8 @@ const ADVANCE_AFTER: Millis = 200;
 pub struct App {
     pub screen: Screen,
     pub looks: [Look; 2],
+    /// The theme that is being made or changed; the app wears it meanwhile.
+    pub theme_editor: Option<appearance::Editor>,
     /// Light or dark; none follows the system.
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
@@ -561,6 +563,7 @@ impl App {
             microphones: None,
             speaker: None,
             looks: Look::both(&store.device()),
+            theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             no_diff: rune_kit::diff::DiffState::default(),
@@ -596,7 +599,13 @@ impl App {
 
     /// The colours anew, after a choice of this device.
     pub(crate) fn restyle(&mut self, device: &Device) {
-        self.looks = Look::both(device);
+        self.looks = match &self.theme_editor {
+            Some(editor) => {
+                let (colors, only) = editor.preview();
+                Look::preview(device, colors, only)
+            }
+            None => Look::both(device),
+        };
     }
 
     #[must_use]
@@ -1031,6 +1040,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();
+    changed |= app.relay_adoptions();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();
@@ -1328,6 +1338,9 @@ impl Main {
     fn window_is(&mut self, focused: bool, now: Millis) {
         self.set_viewing(focused);
         self.notices_focus(focused, now);
+        if !focused {
+            self.dictation_unheld(now);
+        }
     }
 
     pub fn act(&mut self, action: Action) {

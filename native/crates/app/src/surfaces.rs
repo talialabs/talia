@@ -280,6 +280,16 @@ pub(crate) fn toggle(main: &mut Main, tx: &mut Tx) {
     tabs_view::focus(main, tx);
 }
 
+/// `rightPanel.toggleMaximized`: what stands beside the conversation fills the window, or every
+/// pane comes back.
+pub(crate) fn toggle_fill(main: &mut Main, tx: &mut Tx) -> bool {
+    let done = main.toggle_side_fill(|main| toggle(main, tx));
+    if done {
+        tabs_view::focus(main, tx);
+    }
+    done
+}
+
 pub(crate) fn toggle_diff(main: &mut Main, tx: &mut Tx) {
     if !main.toggle_tab_of(&Surface::Diff) {
         main.open_diff();

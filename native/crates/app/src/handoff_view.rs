@@ -382,7 +382,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
     match handoff.state.as_str() {
         "pending" => {
             let (thread, id) = (thread.clone(), id.clone());
-            let busy = main.cancelling_move(&id);
+            let busy = main.cancelling_move(&id) || !main.may_move_threads();
             buttons.push(button(
                 "Keep it here",
                 format!("handoff-keep:{id}"),

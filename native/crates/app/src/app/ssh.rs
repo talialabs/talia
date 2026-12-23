@@ -18,12 +18,12 @@ use talia_native_client::http::pair_blocking;
 use talia_native_client::ssh::{
     self, Door, Found, From, Kind, Link, Opening, Options, Question, Saved, SshError, Step, Target,
 };
+use talia_native_client::time::Millis;
 use talia_native_client::{Pairing as Code, Session};
 
 use super::notices::Notice;
 use super::{App, Pairing, Phase, Screen};
 
-/// The key of the answer's field.
 /// The key of the answer's field: one for each question, so that what is typed for one machine
 /// is never in the field of another's.
 pub(crate) fn answer_key(id: u32) -> String {
@@ -33,6 +33,12 @@ pub(crate) const HOST: &str = "ssh-host";
 
 /// The most suggestions shown.
 const SUGGESTED: usize = 6;
+/// How long after a question ended by itself the next one takes no keys: what was being typed
+/// for the one is not finished in the other.
+const HUSH: Millis = 5000;
+/// A "Trust" that comes sooner is the second press of a double click, which has not read the
+/// question.
+const READING: Millis = 500;
 
 /// "Add environment" over SSH.
 pub struct Form {
@@ -53,6 +59,8 @@ pub struct Asked {
     pub quiet: bool,
     pub question: Question,
     pub answer: TextEdit,
+    /// Since when it is on the screen.
+    shown_at: Millis,
 }
 
 enum Heard {
@@ -106,6 +114,8 @@ pub struct State {
     questions: u64,
     /// The question on the screen. It stays there until it is answered or given up.
     shown: Option<u32>,
+    /// When a shown question last ended without an answer of the person.
+    ended: Option<Millis>,
     /// The machines the person pressed "Connect" for.
     wanted: HashSet<String>,
     /// What a thread of its own has to tell the person.
@@ -135,16 +145,21 @@ impl State {
 
     /// Shows the question that waits, when the one that was shown is over: aside, so that no
     /// key meant for the last one reaches it.
-    fn show_next(&mut self) {
-        if self.shown.is_some_and(|id| self.asking(id).is_some()) {
-            self.mark_hidden();
-            return;
+    fn show_next(&mut self, now: Millis) {
+        if let Some(id) = self.shown {
+            if self.asking(id).is_some() {
+                self.mark_hidden();
+                return;
+            }
+            // An answer and "Cancel" forget it themselves: this one ended by itself.
+            self.ended = Some(now);
         }
         let next = (self.attempts.iter_mut())
             .filter_map(|attempt| attempt.asked.as_mut())
             .min_by_key(|asked| (asked.quiet, asked.order));
         self.shown = next.map(|asked| {
             asked.quiet = true;
+            asked.shown_at = now;
             asked.question.id
         });
         self.mark_hidden();
@@ -219,6 +234,7 @@ impl State {
                 quiet: false,
                 question,
                 answer: TextEdit::new("").secure(),
+                shown_at: 0,
             }),
             wanted: true,
             hidden: Arc::default(),
@@ -346,6 +362,8 @@ impl App {
             self.ssh
                 .attempts
                 .retain(|attempt| attempt.purpose != Purpose::Add);
+            let now = self.time();
+            self.ssh.show_next(now);
             return;
         }
         let home = self.ssh.home.clone();
@@ -485,7 +503,9 @@ impl App {
         // Gone with the field: it is kept nowhere here.
         attempt.asked = None;
         let _ = attempt.answers.send((id, answer));
-        self.ssh.show_next();
+        self.ssh.shown = self.ssh.shown.filter(|shown| *shown != id);
+        let now = self.time();
+        self.ssh.show_next(now);
     }
 
     /// Gives up the connection that asks the question `id`.
@@ -493,7 +513,21 @@ impl App {
         if let Some(at) = self.ssh.asking(id) {
             let attempt = self.ssh.attempts.remove(at);
             self.ssh_failed(&attempt.purpose, &SshError::Cancelled);
-            self.ssh.show_next();
+            self.ssh.shown = self.ssh.shown.filter(|shown| *shown != id);
+            let now = self.time();
+            self.ssh.show_next(now);
+        }
+    }
+
+    /// The button that answers, which does nothing for its first moment.
+    pub fn ssh_press_yes(&mut self, id: u32) {
+        let now = self.time();
+        let early = self
+            .ssh
+            .question_mut(id)
+            .is_none_or(|asked| (0..READING).contains(&(now - asked.shown_at)));
+        if !early {
+            self.ssh_answer(id);
         }
     }
 
@@ -582,10 +616,6 @@ impl App {
         }
         let link = Arc::new(up.link);
         watch(&link, self.waker.clone());
-        // It is connected: one that still asks for it asks for nothing.
-        self.ssh.attempts.retain(
-            |attempt| !matches!(&attempt.purpose, Purpose::Again(id) if id == environment_id),
-        );
         if let Some(held) = self.ssh.held.get_mut(environment_id) {
             link.lead(&held.door, up.port);
             held.link = Some(link);
@@ -640,7 +670,8 @@ impl App {
         self.ssh.attempts.retain(
             |attempt| !matches!(&attempt.purpose, Purpose::Again(id) if id == environment_id),
         );
-        self.ssh.show_next();
+        let now = self.time();
+        self.ssh.show_next(now);
         let saved = Saved::read(&self.store);
         let target = saved.machines.get(environment_id)?.clone();
         let written = Saved::change(&self.store, |all| {
@@ -721,15 +752,22 @@ impl App {
                 Heard::Asks(question) => {
                     self.ssh.questions += 1;
                     let order = self.ssh.questions;
+                    let now = self.time();
+                    // Asked again, the one before has ended.
+                    self.ssh.attempts[at].asked = None;
+                    self.ssh.show_next(now);
+                    let hushed =
+                        (self.ssh.ended).is_some_and(|ended| (0..HUSH).contains(&(now - ended)));
                     let attempt = &mut self.ssh.attempts[at];
                     // One that comes by itself takes the keys from nobody.
-                    let quiet = !attempt.wanted && tx.text_focused();
+                    let quiet = hushed || (!attempt.wanted && tx.text_focused());
                     let id = question.id;
                     attempt.asked = Some(Asked {
                         order,
                         quiet,
                         question,
                         answer: TextEdit::new("").secure(),
+                        shown_at: now,
                     });
                     // It takes the place of one that is aside and that nobody has begun to
                     // answer, and of no other.
@@ -739,6 +777,7 @@ impl App {
                         now.question.id != id && (!now.quiet || quiet || begun)
                     });
                     if !stays {
+                        // The one it takes the place of waits, and is not one that ended.
                         self.ssh.shown = Some(id);
                         if !quiet {
                             tx.focus(answer_key(id), false);
@@ -775,6 +814,12 @@ impl App {
                 }
             }
         }
+        // One that is connected: what still asks for it asks for nothing.
+        let held = &self.ssh.held;
+        self.ssh.attempts.retain(|attempt| {
+            !matches!(&attempt.purpose, Purpose::Again(id)
+                if (held.get(id)).is_some_and(|held| held.link.as_ref().is_some_and(|link| link.alive())))
+        });
         let ended: Vec<String> = (self.ssh.held.iter())
             .filter(|(_, held)| held.link.as_ref().is_some_and(|link| !link.alive()))
             .map(|(id, _)| id.clone())
@@ -786,7 +831,10 @@ impl App {
             self.ssh.due.push_back(id);
             changed = true;
         }
-        self.ssh.show_next();
+        let before = self.ssh.shown;
+        let now = self.time();
+        self.ssh.show_next(now);
+        changed |= before != self.ssh.shown;
         while let Some(id) = self.ssh.due.pop_front() {
             changed = true;
             if self.ssh.connecting(&id) {

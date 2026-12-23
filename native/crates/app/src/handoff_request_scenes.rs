@@ -39,6 +39,12 @@ fn scene(app: &mut App, dark: bool, project: Option<&str>) {
     ];
     let runs = [("r0", RunStatus::Running)];
     show(app, dark, thread_of(items, &runs));
+    // The server links to other machines, without which a card offers no move.
+    if let Some(main) = app.main_mut() {
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["peerLinks"] = json!(true);
+        main.set_config(&config);
+    }
 }
 
 /// The server says which machines can take the thread.

@@ -322,7 +322,7 @@ impl App {
     }
 
     /// The environments that have a screen.
-    fn all_servers(&self) -> Vec<String> {
+    pub(super) fn all_servers(&self) -> Vec<String> {
         let parked = self
             .machines
             .every_parked_by_id()
