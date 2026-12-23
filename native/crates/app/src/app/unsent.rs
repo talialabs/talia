@@ -1,7 +1,7 @@
 //! What was not sent, kept while the app is away: what of the window's state goes to disk, how it
 //! comes back, and the thread that writes it. The files are `talia_native_client::unsent`'s.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -11,7 +11,7 @@ use talia_native_client::catalog;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Outgoing;
 use talia_native_client::store::Store;
-use talia_native_client::unsent::{Message, Shelf, Unsent, over_limit};
+use talia_native_client::unsent::{Editing, Message, Shelf, Unsent, over_limit};
 
 use super::Main;
 use super::notices::Notice;
@@ -37,6 +37,9 @@ pub struct State {
     uploads: Vec<(String, u64)>,
     /// Prompts put aside, the newest first.
     stash: Vec<Unsent>,
+    /// Queued messages that were being written anew when the app ended or was paired again, by
+    /// thread, until the thread's queue is here.
+    pub(super) edits: HashMap<String, Editing>,
     warned: bool,
 }
 
@@ -50,6 +53,7 @@ impl State {
         self.waiting = old.waiting;
         self.uploads = old.uploads;
         self.stash = old.stash;
+        self.edits = old.edits;
     }
 
     pub(super) fn stashed(&self) -> &[Unsent] {
@@ -239,6 +243,13 @@ impl Main {
                 one.access = chosen.access.map(str::to_owned);
             }
         }
+        // One that is not back yet, then those in the panes, which are newer.
+        let waiting = self.unsent.edits.iter();
+        let waiting = waiting.map(|(thread, edit)| (thread.clone(), edit.clone()));
+        let in_panes = self.of_all_panes(Self::queued_edits);
+        for (thread, edit) in waiting.chain(in_panes.into_iter().flatten()) {
+            of(&mut all, &thread).editing = Some(edit);
+        }
         self.unsent_rounds(&mut all);
         self.unsent_new_threads(&mut all);
         for (thread, outgoing) in &self.unsent.sending {
@@ -248,6 +259,7 @@ impl Main {
             let messages = [&one.written].into_iter().chain(&one.asked);
             let texts: Vec<&str> = { messages.chain(&one.sending) }
                 .map(|message| message.text.as_str())
+                .chain(one.editing.iter().map(|edit| edit.text.as_str()))
                 .collect();
             one.comments = self.linked_line_comments(thread, &texts);
             one.records = self.context_records(&texts.join("\n"));
@@ -261,6 +273,9 @@ impl Main {
     /// Puts into the window what was read for a thread.
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
+        if let Some(edit) = one.editing {
+            self.unsent.edits.insert(thread.clone(), edit);
+        }
         self.keep_records(one.records);
         self.restore_line_comments(&thread, one.comments);
         let unsent = !one.sending.is_empty();
@@ -367,6 +382,7 @@ impl Main {
             });
         }
         self.drafts.remove(thread);
+        self.unsent.edits.remove(thread);
         self.doubts.remove(thread);
         self.forget_line_comments(thread);
         self.forget_keys(thread);
@@ -475,6 +491,54 @@ mod tests {
         main.forget_unsent(&id);
         assert_eq!(main.unsent_now(), []);
         assert_eq!(main.draft_words(), "");
+    }
+
+    /// The app quits with what `editing` has written anew, and starts on a thread whose queue
+    /// is `queued`.
+    fn started_again(queued: &[Queued]) -> Main {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let (mut main, id) = editing();
+        main.keep_unsent_of(&store, "a server", true);
+        main.set_draft_words("queued words, written anew");
+        main.flush_unsent();
+
+        let mut thread = crate::scenes::thread_of(Vec::new(), &[]);
+        thread.queued = queued.to_vec().into();
+        let mut again = Main::new(Server::Scripted(Vec::new()));
+        again.selected = Some(id);
+        again.keep_unsent_of(&store, "a server", true);
+        // Kept while the thread's queue is not here yet, for another quit.
+        assert!(again.unsent_now()[0].editing.is_some());
+        again.view.thread = Some(Arc::new(thread));
+        again.watch_queued_edit();
+        again
+    }
+
+    #[test]
+    fn a_queued_message_that_was_being_edited_is_edited_on_after_a_restart() {
+        let waits = Queued {
+            run: "run".into(),
+            text: "queued words".into(),
+            attachments: 0,
+            editable: true,
+        };
+        let mut main = started_again(&[waits]);
+        assert_eq!(main.editing_queued(), Some("run"));
+        assert_eq!(main.draft_words(), "queued words, written anew");
+        main.cancel_queued_edit();
+        assert_eq!(main.draft_words(), "my own words");
+    }
+
+    #[test]
+    fn an_edit_of_a_message_that_no_longer_waits_goes_into_the_field_after_a_restart() {
+        let main = started_again(&[]);
+        assert_eq!(main.editing_queued(), None);
+        assert_eq!(
+            main.draft_words(),
+            "queued words, written anew\n\nmy own words"
+        );
+        assert!(main.notice.is_some());
     }
 
     #[test]
