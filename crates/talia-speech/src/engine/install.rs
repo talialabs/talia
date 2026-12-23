@@ -123,65 +123,35 @@ const KOFFI: Package = package!(
 
 /// What dictation needs on this machine, or nothing where it has no engine.
 pub(crate) fn dictation() -> Option<Vec<Archive>> {
-    let (library, koffi) = match (crate::platform::os(), crate::platform::arch()) {
-        ("linux", "x64") => (
-            package!(
-                "@transcribe-cpp/linux-x64-cpu-vulkan",
-                "linux-x64-cpu-vulkan-0.6.0",
-                22_884_209,
-                "e263U+LEvahKQS907B+/gKymIQf0Znl8VzkD2VpJlkzYCj1W6dIkzr7qZcoy/EmKgmEg2g0xqapTZ0OrudIbUA=="
-            ),
-            package!(
-                "@koromix/koffi-linux-x64",
-                "koffi-linux-x64-3.3.6",
-                608_658,
-                "RTRbVTZ1rf1GFowSsbuU2acYoRq66ZwJGh+rTgau1Cat3muv2884p0FRH6UKfwlgWkpjIHJ7N8N0liM7Oe2eAQ=="
-            ),
+    let (os, arch) = (crate::platform::os(), crate::platform::arch());
+    let library = match (os, arch) {
+        ("linux", "x64") => package!(
+            "@transcribe-cpp/linux-x64-cpu-vulkan",
+            "linux-x64-cpu-vulkan-0.6.0",
+            22_884_209,
+            "e263U+LEvahKQS907B+/gKymIQf0Znl8VzkD2VpJlkzYCj1W6dIkzr7qZcoy/EmKgmEg2g0xqapTZ0OrudIbUA=="
         ),
-        ("linux", "arm64") => (
-            package!(
-                "@transcribe-cpp/linux-arm64-cpu-vulkan",
-                "linux-arm64-cpu-vulkan-0.6.0",
-                18_556_425,
-                "e5enhwuzJ9EdO9U/JrLCYunZ8cQm1065GCpI2g4LJ6zz7mSdTfSUegDpLlUX+ScKYUOtjNVT22boWkR8XOITdw=="
-            ),
-            package!(
-                "@koromix/koffi-linux-arm64",
-                "koffi-linux-arm64-3.3.6",
-                605_117,
-                "8LuJcdH74wTg7JcZjnRnb3z+qWPKcEDSv8HRPkWTVD56TFm0CXZXgl/WJ4maDbWem6ZoXxc87a8nQEA+wABzNA=="
-            ),
+        ("linux", "arm64") => package!(
+            "@transcribe-cpp/linux-arm64-cpu-vulkan",
+            "linux-arm64-cpu-vulkan-0.6.0",
+            18_556_425,
+            "e5enhwuzJ9EdO9U/JrLCYunZ8cQm1065GCpI2g4LJ6zz7mSdTfSUegDpLlUX+ScKYUOtjNVT22boWkR8XOITdw=="
         ),
-        ("darwin", "arm64") => (
-            package!(
-                "@transcribe-cpp/darwin-arm64-metal",
-                "darwin-arm64-metal-0.6.0",
-                2_907_098,
-                "T0hXEe/osxe6WVkWGEwyQbCvWy78rJrvEa+iKuvPldSvuWocBFb97kfs7BB+h888kSLovL+ElW/lKuC5UIm6Uw=="
-            ),
-            package!(
-                "@koromix/koffi-darwin-arm64",
-                "koffi-darwin-arm64-3.3.6",
-                411_208,
-                "++V4qscXff/Ya5cE6vOPOomcxk3T5JQu81Uc0fvoso3VVELcoHt2/dz9E0FY0EPyQNIRcWOVg7CgvsPCKId9lg=="
-            ),
+        ("darwin", "arm64") => package!(
+            "@transcribe-cpp/darwin-arm64-metal",
+            "darwin-arm64-metal-0.6.0",
+            2_907_098,
+            "T0hXEe/osxe6WVkWGEwyQbCvWy78rJrvEa+iKuvPldSvuWocBFb97kfs7BB+h888kSLovL+ElW/lKuC5UIm6Uw=="
         ),
-        ("darwin", "x64") => (
-            package!(
-                "@transcribe-cpp/darwin-x64-cpu",
-                "darwin-x64-cpu-0.6.0",
-                1_948_842,
-                "iv/oGJZbllafV7P9FI6q06WHlABl9Ut3B1q1+qGOLytaD6bQSdBqQTzxv0gDhsFxDh7PMh5+JL5pKPRH0tPM5w=="
-            ),
-            package!(
-                "@koromix/koffi-darwin-x64",
-                "koffi-darwin-x64-3.3.6",
-                455_879,
-                "eOyit0eyfkmdXCNlOkG8cNtpQUx+dikr1QsozJdwm7/zH1u7KP5dRtmsaGUMLSUY7cVYSRTUStkwHBrHjBtuzw=="
-            ),
+        ("darwin", "x64") => package!(
+            "@transcribe-cpp/darwin-x64-cpu",
+            "darwin-x64-cpu-0.6.0",
+            1_948_842,
+            "iv/oGJZbllafV7P9FI6q06WHlABl9Ut3B1q1+qGOLytaD6bQSdBqQTzxv0gDhsFxDh7PMh5+JL5pKPRH0tPM5w=="
         ),
         _ => return None,
     };
+    let koffi = koffi_binary(os, arch)?;
     Some([BINDING, KOFFI, library, koffi].map(Archive::from).to_vec())
 }
 
@@ -217,15 +187,52 @@ pub(crate) fn named(name: &str, archives: &[Archive]) -> String {
 /// The release of `github.com/pingdotgg/audio.cpp` upstream pins.
 pub(crate) const AUDIO_VERSION: &str = "t3-2026.11.30";
 
-/// The audio.cpp library of this machine, for reading aloud.
+/// What reading aloud needs on a machine: the audio.cpp library, and `koffi`
+/// to call it.
 pub(crate) struct Library {
-    pub archive: Archive,
-    /// The library in it.
+    pub archives: Vec<Archive>,
+    /// The library below the engine's folder.
     pub path: &'static str,
+    /// The backend this build speeds up; every build also runs on the CPU.
+    pub backend: &'static str,
+    /// The oldest glibc it loads on.
+    pub minimum_glibc: Option<&'static str>,
+}
+
+/// `koffi`'s binary for this machine.
+fn koffi_binary(os: &str, arch: &str) -> Option<Package> {
+    Some(match (os, arch) {
+        ("linux", "x64") => package!(
+            "@koromix/koffi-linux-x64",
+            "koffi-linux-x64-3.3.6",
+            608_658,
+            "RTRbVTZ1rf1GFowSsbuU2acYoRq66ZwJGh+rTgau1Cat3muv2884p0FRH6UKfwlgWkpjIHJ7N8N0liM7Oe2eAQ=="
+        ),
+        ("linux", "arm64") => package!(
+            "@koromix/koffi-linux-arm64",
+            "koffi-linux-arm64-3.3.6",
+            605_117,
+            "8LuJcdH74wTg7JcZjnRnb3z+qWPKcEDSv8HRPkWTVD56TFm0CXZXgl/WJ4maDbWem6ZoXxc87a8nQEA+wABzNA=="
+        ),
+        ("darwin", "arm64") => package!(
+            "@koromix/koffi-darwin-arm64",
+            "koffi-darwin-arm64-3.3.6",
+            411_208,
+            "++V4qscXff/Ya5cE6vOPOomcxk3T5JQu81Uc0fvoso3VVELcoHt2/dz9E0FY0EPyQNIRcWOVg7CgvsPCKId9lg=="
+        ),
+        ("darwin", "x64") => package!(
+            "@koromix/koffi-darwin-x64",
+            "koffi-darwin-x64-3.3.6",
+            455_879,
+            "eOyit0eyfkmdXCNlOkG8cNtpQUx+dikr1QsozJdwm7/zH1u7KP5dRtmsaGUMLSUY7cVYSRTUStkwHBrHjBtuzw=="
+        ),
+        _ => return None,
+    })
 }
 
 /// The library built for `os` and `arch`, in Node's names for them.
 pub(crate) fn library(os: &str, arch: &str) -> Option<Library> {
+    let koffi = [KOFFI, koffi_binary(os, arch)?].map(Archive::from);
     let (name, size, sha256, path) = match (os, arch) {
         ("darwin", "arm64") => (
             "macos-arm64-metal",
@@ -257,17 +264,25 @@ pub(crate) fn library(os: &str, arch: &str) -> Option<Library> {
         "https://github.com/pingdotgg/audio.cpp/releases/download/{AUDIO_VERSION}/\
          audio-{AUDIO_VERSION}-lib-{name}.tar.gz"
     );
-    Some(Library {
-        archive: Archive {
-            into: String::new(),
-            remote: Remote {
-                url,
-                size,
-                digest: Digest::Sha256(sha256.to_owned()),
-            },
-            layout: Layout::Library,
+    let library = Archive {
+        into: String::new(),
+        remote: Remote {
+            url,
+            size,
+            digest: Digest::Sha256(sha256.to_owned()),
         },
+        layout: Layout::Library,
+    };
+    let (backend, minimum_glibc) = match (os, arch) {
+        ("darwin", "arm64") => ("metal", None),
+        ("darwin", _) => ("cpu", None),
+        _ => ("vulkan", Some("2.28")),
+    };
+    Some(Library {
+        archives: std::iter::once(library).chain(koffi).collect(),
         path,
+        backend,
+        minimum_glibc,
     })
 }
 
@@ -560,4 +575,32 @@ fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) ->
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod reading_pins {
+    use super::*;
+
+    /// The library is pinned as upstream's `runtime.ts` pins it.
+    #[test]
+    fn the_library_is_upstreams() -> anyhow::Result<()> {
+        let recorded = include_str!("../../tests/upstream/reading.json");
+        let recorded: serde_json::Value = serde_json::from_str(recorded)?;
+        let pins = recorded["pins"].as_array().map_or(&[][..], Vec::as_slice);
+        assert_eq!(pins.len(), 4);
+        for pin in pins {
+            let text = |name: &str| pin[name].as_str().unwrap_or_default();
+            let ours = library(text("platform"), text("arch"));
+            let ours = ours.ok_or_else(|| anyhow::anyhow!("no library"))?;
+            let remote = ours.archives.first().map(|archive| &archive.remote);
+            let remote = remote.ok_or_else(|| anyhow::anyhow!("no archive"))?;
+            assert_eq!(remote.url, text("url"));
+            assert_eq!(Some(remote.size), pin["size"].as_u64());
+            assert!(matches!(&remote.digest, Digest::Sha256(d) if d == text("sha256")));
+            assert_eq!(ours.path, text("library"));
+            assert_eq!(ours.backend, text("backend"));
+            assert_eq!(ours.minimum_glibc, pin["minimumGlibc"].as_str());
+        }
+        Ok(())
+    }
 }

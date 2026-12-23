@@ -259,7 +259,7 @@ fn refused(failure: Failure) -> TrackerError {
             "Azure CLI (`az`) with the Azure DevOps extension is required but not available on \
              PATH.",
         ),
-        Failure::Broken => (Reason::Failed, "Azure DevOps CLI command failed."),
+        Failure::TimedOut | Failure::Broken => (Reason::Failed, "Azure DevOps CLI command failed."),
         Failure::Exit { stderr } => {
             let said = stderr.to_lowercase();
             let any = |marks: &[&str]| marks.iter().any(|mark| said.contains(mark));

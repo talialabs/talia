@@ -55,6 +55,7 @@ pub use naming::{
 pub use patch_path::unquote as unquote_patch_path;
 pub use process::{
     ChunkSink, Env, Output, OutputMode, OutputStream, RunError, Spec, run, run_with_all_it_starts,
+    wait_for_abandoned,
 };
 pub use project_file::{
     ProjectRepositories, SubmoduleMode, project_icon_path, project_repositories,
