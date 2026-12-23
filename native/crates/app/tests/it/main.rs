@@ -59,6 +59,7 @@ mod server;
 mod settings;
 mod shortcuts;
 mod sign_in;
+mod split;
 mod starts;
 mod still;
 mod subagent;
