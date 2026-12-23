@@ -1,7 +1,9 @@
 //! Only one app runs: a second start hands what it was given to the first and ends.
 //!
 //! Both sides of it lie in the app's own folder, which only its owner can look into
-//! ([`Store::make_folder`] fails for a folder of somebody else). Who holds the lock of
+//! ([`Store::make_folder`] fails for a folder of somebody else). Where that folder's path is longer
+//! than a socket's may be, the socket alone lies in `/tmp/talia-run-<user>`, a folder that both
+//! starts find to be this user's own before they use it. Who holds the lock of
 //! `running.lock` is the app that runs; it takes requests from `running.sock`. The system lets the
 //! lock go however that process ends, so a socket left behind is replaced only when nobody holds it.
 //! Neither a web page nor another user of this machine reaches the socket.
@@ -13,9 +15,10 @@
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Read as _, Write as _};
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -23,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use super::{LONGEST_LINK, MOST_TARGETS, Request};
+use super::{LONGEST_LINK, MOST_TARGETS, Request, control};
 use crate::Store;
 
 /// No line is longer: room for the longest link and what stands around it.
@@ -117,6 +120,25 @@ enum Sent {
     Leaving,
 }
 
+/// The socket of the app whose folder is `folder`, for `user`.
+fn address(folder: &Path, user: u32) -> io::Result<PathBuf> {
+    let own = folder.join("running.sock");
+    if SocketAddr::from_pathname(&own).is_ok() {
+        return Ok(own);
+    }
+    // Not the environment's temporary folder: two starts may be given different ones.
+    let short = Path::new("/tmp").join(format!("talia-run-{user}"));
+    control::prepare(&short, user)?;
+    // The name the folder gives, however its path is written: two homes never meet.
+    let real = std::fs::canonicalize(folder)?;
+    let digest = ring::digest::digest(&ring::digest::SHA256, real.as_os_str().as_bytes());
+    let name: String = digest.as_ref()[..12]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Ok(short.join(format!("{name}.sock")))
+}
+
 /// Becomes the app that runs, or hands `request` to the one that does.
 ///
 /// # Errors
@@ -129,7 +151,7 @@ pub fn claim(store: &Store, request: &Request) -> io::Result<Claim> {
         .truncate(false)
         .mode(0o600)
         .open(store.folder().join("running.lock"))?;
-    let path = store.folder().join("running.sock");
+    let path = address(store.folder(), rustix::process::geteuid().as_raw());
     let until = Instant::now() + LEAVING;
     loop {
         match lock.try_lock() {
@@ -139,15 +161,16 @@ pub fn claim(store: &Store, request: &Request) -> io::Result<Claim> {
         }
         let unreachable =
             |why: &io::Error| format!("The app runs already and cannot be reached: {why}");
-        let why = match UnixStream::connect(&path) {
+        let connected = match &path {
+            Ok(path) => UnixStream::connect(path),
+            // Waiting does not change whose the folder of the socket is.
+            Err(error) => return Ok(Claim::Handed(Err(unreachable(error)))),
+        };
+        let why = match connected {
             Ok(stream) => match send(stream, request) {
                 Sent::Done(done) => return Ok(Claim::Handed(done)),
                 Sent::Leaving => "The app runs already and is closing.".to_owned(),
             },
-            // No socket can have this path: waiting brings none.
-            Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
-                return Ok(Claim::Handed(Err(unreachable(&error))));
-            }
             Err(error) => unreachable(&error),
         };
         if Instant::now() >= until {
@@ -156,13 +179,14 @@ pub fn claim(store: &Store, request: &Request) -> io::Result<Claim> {
         std::thread::sleep(AGAIN);
     }
     // The lock's file was removed under a running app: whoever answers keeps the socket.
-    if let Ok(stream) = UnixStream::connect(&path)
+    if let Ok(path) = &path
+        && let Ok(stream) = UnixStream::connect(path)
         && let Sent::Done(done) = send(stream, request)
     {
         return Ok(Claim::Handed(done));
     }
     Ok(Claim::Run(Primary {
-        listener: listen(&path),
+        listener: path.and_then(|path| listen(&path)),
         _lock: lock,
         take_within: TAKE,
         quitting: Arc::default(),
@@ -421,6 +445,35 @@ mod tests {
             .recv()
             .expect("queued")
             .open(|| panic!("the caller was told that nothing happens"));
+    }
+
+    #[test]
+    fn a_folder_too_deep_for_a_socket_is_reached_through_one_of_this_user_s_in_tmp() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let deep = folder.path().join("a".repeat(120));
+        let store = Store::new(deep.join("app"));
+        let primary = first(&store);
+        let taken = serving(primary);
+        let second = claim(&store, &asking("/srv/tower")).expect("a claim");
+        assert!(matches!(second, Claim::Handed(Ok(()))));
+        assert_eq!(taken.recv().expect("a request"), asking("/srv/tower"));
+
+        let user = rustix::process::geteuid().as_raw();
+        let socket = address(store.folder(), user).expect("an address");
+        let short = Path::new("/tmp").join(format!("talia-run-{user}"));
+        assert_eq!(socket.parent(), Some(short.as_path()));
+        let mode = |path: &Path| path.metadata().expect("there").permissions().mode() & 0o777;
+        assert_eq!(mode(&short), 0o700);
+        assert_eq!(mode(&socket), 0o600);
+
+        // Another home is another app, with a socket of its own.
+        let other = Store::new(deep.join("other"));
+        let _primary = first(&other);
+        let others = address(other.folder(), user).expect("an address");
+        assert_ne!(socket, others);
+        for left in [socket, others] {
+            std::fs::remove_file(left).expect("removed");
+        }
     }
 
     #[test]
