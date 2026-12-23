@@ -888,7 +888,10 @@ fn a_saved_server_s_pin_is_reached_by_keyboard() {
     let mut runtime = scene("environments");
     runtime.update(|_, tx| tx.focus("environment-pin:laptop".to_owned(), true));
     settle(&mut runtime);
-    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    // Space presses a button here; Return goes to a window's default button.
+    let space = rune::KeyEvent::from(rune::Key::Text(" ".into()));
+    runtime.key(space.clone());
+    runtime.key_up(space);
     settle(&mut runtime);
     let main = runtime.state.main().expect("the main screen");
     assert!(main.machine_pinned("laptop"));
