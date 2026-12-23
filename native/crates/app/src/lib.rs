@@ -107,6 +107,8 @@ pub mod live_html_view;
 pub mod look;
 mod many_scenes;
 mod many_view;
+pub mod mcp_apps_scenes;
+mod mcp_apps_view;
 mod media;
 pub mod mentions;
 pub mod menu;

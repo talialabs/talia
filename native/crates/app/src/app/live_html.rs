@@ -13,6 +13,7 @@ use talia_native_client::html::{self, Page, Told};
 
 use super::browser::{Pressed, page_key, painter};
 use super::html::{Place, Size, Spot};
+use super::mcp_apps;
 use super::notices::Notice;
 use super::{Main, links::Followed};
 
@@ -42,7 +43,40 @@ pub struct Live {
     keys: Vec<(String, String, u32)>,
     used: u64,
     /// A press went to the page and no link has been opened since.
-    armed: bool,
+    pub(super) armed: bool,
+    /// When what runs is an MCP app: its host.
+    pub app: Option<Box<mcp_apps::Run>>,
+}
+
+impl Live {
+    pub(super) fn new(
+        spot: Spot,
+        page: Page,
+        size: Size,
+        height: u32,
+        number: u64,
+        app: Option<Box<mcp_apps::Run>>,
+    ) -> Self {
+        Self {
+            spot,
+            page,
+            size,
+            height,
+            number,
+            picture: Pixels::new(),
+            ready: false,
+            connected: false,
+            cursor: String::new(),
+            select: None,
+            width: 0.0,
+            held: 0,
+            at: (0.0, 0.0),
+            keys: Vec::new(),
+            used: 0,
+            armed: false,
+            app,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -79,7 +113,17 @@ impl State {
         self.refused.get(&key).map(String::as_str)
     }
 
-    fn number(&mut self, number: u64) -> Option<&mut Live> {
+    pub(super) fn push(&mut self, mut live: Live) {
+        self.clock += 1;
+        live.used = self.clock;
+        self.pages.push(live);
+    }
+
+    pub(super) fn open_link(&mut self, spot: Spot, url: String) {
+        self.links.push((spot, url, false));
+    }
+
+    pub(super) fn number(&mut self, number: u64) -> Option<&mut Live> {
         self.pages.iter_mut().find(|one| one.number == number)
     }
 
@@ -125,43 +169,20 @@ impl Main {
         {
             return;
         }
-        while self.html.live.pages.len() >= MOST {
-            let eldest = self.html.live.pages.iter().min_by_key(|one| one.used);
-            let Some(number) = eldest.map(|one| one.number) else {
-                break;
-            };
-            self.close_live(number);
-        }
+        self.room_for_live();
         let number = self.watch_number();
-        let picture = Pixels::new();
+        let live = Live::new(spot, page, size, height, number, None);
         let watch = Watch {
             path: html::live_path(
-                &page,
+                &live.page,
                 (size.width, height),
                 size.scale,
                 size.dark,
                 size.background,
             ),
-            paint: painter(picture.clone()),
+            paint: painter(live.picture.clone()),
         };
-        self.html.live.pages.push(Live {
-            spot,
-            page,
-            size,
-            height,
-            number,
-            picture,
-            ready: false,
-            connected: false,
-            cursor: String::new(),
-            select: None,
-            width: 0.0,
-            held: 0,
-            at: (0.0, 0.0),
-            keys: Vec::new(),
-            used,
-            armed: false,
-        });
+        self.html.live.push(live);
         self.html.version += 1;
         self.act(Action::Watch { number, watch });
     }
@@ -174,7 +195,18 @@ impl Main {
         }
     }
 
-    fn close_live(&mut self, number: u64) {
+    /// Closes what was looked at longest ago until there is room for one more.
+    pub(super) fn room_for_live(&mut self) {
+        while self.html.live.pages.len() >= MOST {
+            let eldest = self.html.live.pages.iter().min_by_key(|one| one.used);
+            let Some(number) = eldest.map(|one| one.number) else {
+                break;
+            };
+            self.close_live(number);
+        }
+    }
+
+    pub(super) fn close_live(&mut self, number: u64) {
         let pages = &mut self.html.live.pages;
         let Some(at) = pages.iter().position(|one| one.number == number) else {
             return;
@@ -191,10 +223,12 @@ impl Main {
             .live
             .pages
             .iter()
-            .filter(|live| {
-                !self
+            .filter(|live| match &live.app {
+                // An app stays for as long as its row is there.
+                Some(_) => self.pane_ref(live.spot.pane).is_none(),
+                None => !self
                     .html
-                    .still_shows(live.spot, &live.page.attachment, live.size)
+                    .still_shows(live.spot, &live.page.attachment, live.size),
             })
             .map(|live| live.number)
             .collect();
@@ -218,7 +252,10 @@ impl Main {
             return false;
         };
         match seen {
-            Seen::Open => live.connected = true,
+            Seen::Open => {
+                live.connected = true;
+                self.app_opened(number);
+            }
             Seen::Size(..) => {
                 live.ready = true;
                 self.html.version += 1;
@@ -236,10 +273,16 @@ impl Main {
                 self.close_live(number);
                 self.html.live.refused.insert(key, why);
             }
+            Seen::Said(value) if value["type"] == "app" => {
+                if live.app.is_some() {
+                    self.app_said(number, &value["data"]);
+                }
+            }
             Seen::Said(value) => match (html::told(value), browser::said(value)) {
                 (Some(Told::Link { url, held }), _) => {
                     // Only what the person just pressed, and once.
-                    if std::mem::take(&mut live.armed) {
+                    // An app asks its host for a link.
+                    if live.app.is_none() && std::mem::take(&mut live.armed) {
                         let spot = live.spot;
                         self.html.live.links.push((spot, url, held));
                     }

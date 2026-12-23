@@ -60,6 +60,15 @@ fn claude_name(server: &str, tool: &str) -> String {
     format!("mcp__{prefix}__{}", part(tool))
 }
 
+/// An app in a thread: which call shows it, for what is asked of the server about it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shown {
+    pub app: App,
+    /// The thread the call is of; a fork shows its source's.
+    pub thread: String,
+    pub item: String,
+}
+
 /// The app a tool call shows, if it shows one (`mcpAppFromToolItem`): its output names one, and the
 /// call was to the tool it names.
 #[must_use]

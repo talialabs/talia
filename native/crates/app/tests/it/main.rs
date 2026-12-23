@@ -48,6 +48,7 @@ mod links;
 mod live_html;
 mod machines;
 mod many;
+mod mcp_apps;
 mod models;
 mod navigate;
 mod notices;

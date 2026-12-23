@@ -101,7 +101,7 @@ fn key(app: &mut App, number: u64, down: bool, event: &KeyEvent, tx: &mut Tx) ->
 }
 
 /// The running page's pictures, as large as the still ones.
-fn running(look: &Look, page: &Page, live: &Live) -> El {
+pub(crate) fn running(look: &Look, page: &Page, live: &Live) -> El {
     let number = live.number;
     let name = format!("live-page-{number}");
     #[expect(clippy::cast_precision_loss, reason = "a page's width and height")]

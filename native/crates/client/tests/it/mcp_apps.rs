@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use talia_native_client::mcp_apps::{self, App, Ask, Download, Host, Out, Refusal};
 
 fn expected() -> Value {
-    serde_json::from_str(include_str!("../upstream/expected/mcp_apps.json")).expect("the script wrote it")
+    serde_json::from_str(include_str!("../upstream/expected/mcp_apps.json"))
+        .expect("the script wrote it")
 }
 
 fn app(value: &Value) -> App {

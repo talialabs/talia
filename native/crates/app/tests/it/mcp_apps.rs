@@ -1,0 +1,288 @@
+//! An app of an MCP server in the answer: what runs, what it may ask for and what waits for the
+//! person. The server is scripted; what the app posts is made up.
+
+use std::sync::atomic::{AtomicI64, Ordering};
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::{App, Server};
+use talia_native::scenes;
+use talia_native_client::browser::stream::Seen;
+use talia_native_client::{Action, Event};
+
+use crate::{scene_timed, settle};
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    let mut names = runtime.elements().into_iter();
+    names.any(|one| {
+        [one.accessible_name, one.text, one.label]
+            .into_iter()
+            .flatten()
+            .any(|name| name == words)
+    })
+}
+
+/// What was asked of the server, and by whom, as the test goes.
+#[derive(Default)]
+struct Asked(Vec<Action>);
+
+impl Asked {
+    fn take(&mut self, runtime: &mut Runtime<App>) {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let Server::Scripted(actions) = &mut main.server else {
+            panic!("a scene has no server");
+        };
+        self.0.append(actions);
+    }
+
+    /// The oldest unanswered call of `method`.
+    fn call(&mut self, runtime: &mut Runtime<App>, method: &str) -> Option<(u64, Value)> {
+        self.take(runtime);
+        let at = self.0.iter().position(
+            |action| matches!(action, Action::Call { call, .. } if call.method == method),
+        )?;
+        match self.0.remove(at) {
+            Action::Call { number, call } => Some((number, call.payload)),
+            _ => None,
+        }
+    }
+
+    /// What was told to the app since this was last asked.
+    fn posted(&mut self, runtime: &mut Runtime<App>) -> Vec<Value> {
+        self.take(runtime);
+        let mut posted = Vec::new();
+        self.0.retain(|action| {
+            let Action::Tell { message, .. } = action else {
+                return true;
+            };
+            let message: Value = serde_json::from_str(&message.0).expect("JSON");
+            if message["type"] == "app" {
+                posted.push(message["data"].clone());
+            }
+            false
+        });
+        posted
+    }
+
+    fn watch(&mut self, runtime: &mut Runtime<App>) -> Option<(u64, String)> {
+        self.take(runtime);
+        self.0.iter().find_map(|action| match action {
+            Action::Watch { number, watch } => Some((*number, watch.path.clone())),
+            _ => None,
+        })
+    }
+}
+
+fn heard(runtime: &mut Runtime<App>, event: Event) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(event);
+    settle(runtime);
+}
+
+fn answer(runtime: &mut Runtime<App>, number: u64, value: Value) {
+    let answer = Ok(value);
+    heard(runtime, Event::Answered { number, answer });
+}
+
+fn posts(runtime: &mut Runtime<App>, number: u64, data: Value) {
+    let message = json!({ "type": "app", "data": data });
+    let seen = Seen::Said(message);
+    heard(runtime, Event::Seen { number, seen });
+}
+
+fn request(id: u32, method: &str, params: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+}
+
+/// The app is run, as it is when it comes on screen, and has said hello.
+fn run(runtime: &mut Runtime<App>, asked: &mut Asked) -> u64 {
+    settle(runtime);
+    let (number, path) = asked.watch(runtime).expect("the app is run");
+    assert!(
+        path.contains("/api/talia/page-live?thread=scene&page=scene-"),
+        "{path}"
+    );
+    assert!(path.ends_with("&app=1"), "{path}");
+    let seen = Seen::Open;
+    heard(runtime, Event::Seen { number, seen });
+    let seen = Seen::Size(72, 26);
+    heard(runtime, Event::Seen { number, seen });
+    let (item, payload) = asked
+        .call(runtime, "orchestration.getTurnItem")
+        .expect("the call of the app");
+    assert_eq!(payload, json!({ "threadId": "scene", "itemId": "call" }));
+    let output = json!({ "result": { "content": [{ "type": "text", "text": "noon" }] } });
+    answer(
+        runtime,
+        item,
+        json!({ "item": { "input": { "port": "north" }, "output": output } }),
+    );
+    posts(runtime, number, request(1, "ui/initialize", json!({})));
+    let ready = json!({ "jsonrpc": "2.0", "method": "ui/notifications/initialized" });
+    posts(runtime, number, ready);
+    let posted = asked.posted(runtime);
+    let methods: Vec<&str> = posted
+        .iter()
+        .filter_map(|one| one["method"].as_str())
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            "ui/notifications/tool-input",
+            "ui/notifications/tool-result"
+        ],
+        "{posted:?}"
+    );
+    assert_eq!(posted[0]["result"]["hostContext"]["displayMode"], "inline");
+    number
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    runtime.click(key);
+    settle(runtime);
+}
+
+static LATER: AtomicI64 = AtomicI64::new(0);
+
+fn clock() -> i64 {
+    scenes::NOW + LATER.load(Ordering::Relaxed)
+}
+
+/// A new question takes no press at once.
+fn wait(runtime: &mut Runtime<App>) {
+    settle(runtime);
+    LATER.fetch_add(1_000, Ordering::Relaxed);
+}
+
+#[test]
+fn a_tool_that_changes_something_waits_for_the_person() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    let call = json!({ "name": "raise", "arguments": { "gate": 2 } });
+    posts(&mut runtime, number, request(2, "tools/call", call));
+    let (info, payload) = asked
+        .call(&mut runtime, "mcpApps.toolInfo")
+        .expect("toolInfo");
+    assert_eq!(
+        payload["name"], "tides",
+        "the app's own tool, asked at the start"
+    );
+    answer(
+        &mut runtime,
+        info,
+        json!({ "callable": true, "readOnly": true, "tool": {} }),
+    );
+    let (info, payload) = asked
+        .call(&mut runtime, "mcpApps.toolInfo")
+        .expect("toolInfo");
+    assert_eq!(payload["name"], "raise");
+    answer(
+        &mut runtime,
+        info,
+        json!({ "callable": true, "readOnly": false }),
+    );
+    assert!(says(&runtime, "Allow harbour to run raise?"));
+    assert_eq!(asked.call(&mut runtime, "mcpApps.callTool"), None);
+    wait(&mut runtime);
+    press(&mut runtime, "allow");
+    let (done, payload) = asked
+        .call(&mut runtime, "mcpApps.callTool")
+        .expect("callTool");
+    assert_eq!(payload["arguments"], json!({ "gate": 2 }));
+    assert!(!says(&runtime, "Allow harbour to run raise?"));
+    answer(&mut runtime, done, json!({ "content": [] }));
+    let posted = asked.posted(&mut runtime);
+    assert!(
+        posted
+            .iter()
+            .any(|one| one["id"] == 2 && one["result"]["content"] == json!([]))
+    );
+}
+
+#[test]
+fn what_is_declined_is_not_done_and_a_hidden_tool_is_not_run() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    asked
+        .call(&mut runtime, "mcpApps.toolInfo")
+        .expect("the app's own tool");
+    let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
+    posts(&mut runtime, number, request(2, "ui/message", words));
+    assert!(says(&runtime, "Send this message from harbour?"));
+    wait(&mut runtime);
+    press(&mut runtime, "decline");
+    let posted = asked.posted(&mut runtime);
+    assert_eq!(posted[0]["error"]["message"], "Declined by the user.");
+    asked.take(&mut runtime);
+    assert!(!asked.0.iter().any(|one| matches!(one, Action::Send { .. })));
+
+    let call = json!({ "name": "secret" });
+    posts(&mut runtime, number, request(3, "tools/call", call));
+    let (info, _) = asked
+        .call(&mut runtime, "mcpApps.toolInfo")
+        .expect("toolInfo");
+    answer(
+        &mut runtime,
+        info,
+        json!({ "callable": false, "readOnly": true }),
+    );
+    let posted = asked.posted(&mut runtime);
+    assert_eq!(
+        posted[0]["error"]["message"],
+        "This app cannot call that tool."
+    );
+    assert_eq!(asked.call(&mut runtime, "mcpApps.callTool"), None);
+
+    // A link without a press.
+    let link = json!({ "url": "https://example.org/" });
+    posts(&mut runtime, number, request(4, "ui/open-link", link));
+    let posted = asked.posted(&mut runtime);
+    assert_eq!(
+        posted[0]["error"]["message"],
+        "Links open only from a click in the app."
+    );
+}
+
+#[test]
+fn a_message_is_sent_once_it_is_allowed() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    let words = json!({ "role": "user", "content": [{ "type": "text", "text": "hello" }] });
+    posts(&mut runtime, number, request(2, "ui/message", words));
+    wait(&mut runtime);
+    press(&mut runtime, "allow");
+    asked.take(&mut runtime);
+    let sent: Vec<&str> = (asked.0.iter())
+        .filter_map(|one| match one {
+            Action::Send { message, .. } => Some(message.text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, ["hello"]);
+}
+
+#[test]
+fn an_app_closes_itself_and_comes_back_by_hand() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    let close = json!({ "jsonrpc": "2.0", "method": "ui/notifications/request-teardown" });
+    posts(&mut runtime, number, close);
+    assert!(says(&runtime, "The harbour app was closed"));
+    asked.take(&mut runtime);
+    assert!(
+        asked
+            .0
+            .iter()
+            .any(|one| matches!(one, Action::Unwatch { number: n } if *n == number))
+    );
+    asked.0.clear();
+    press(&mut runtime, "show-app");
+    assert!(asked.watch(&mut runtime).is_some());
+    // What the closed one asked for and was answered late lands nowhere.
+    posts(&mut runtime, number, request(9, "ping", json!({})));
+    assert!(asked.posted(&mut runtime).is_empty());
+}

@@ -47,6 +47,7 @@ pub mod links;
 pub mod live_html;
 pub mod machines;
 pub mod many;
+pub mod mcp_apps;
 mod message;
 pub mod model_picker;
 pub mod navigate;
@@ -290,6 +291,7 @@ pub struct Main {
     pub pages: pages::State,
     /// The pictures of the pages an agent showed.
     pub html: html::State,
+    pub mcp_apps: mcp_apps::State,
     pub palette: palette::State,
     pub usage: usage::State,
     viewer: viewer::State,
@@ -1058,6 +1060,7 @@ impl Main {
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
             html: html::State::default(),
+            mcp_apps: mcp_apps::State::default(),
             palette: palette::State::default(),
             usage: usage::State::default(),
             viewer: viewer::State::default(),

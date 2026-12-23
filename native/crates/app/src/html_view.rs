@@ -60,7 +60,7 @@ fn seen(element: El, page: &Page, spot: Spot, strip: u32) -> El {
         })
 }
 
-fn rgb(colour: Color) -> u32 {
+pub(crate) fn rgb(colour: Color) -> u32 {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,

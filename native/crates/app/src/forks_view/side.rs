@@ -394,6 +394,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     seen: main.seen(),
                     code: &main.code_blocks,
                     html: &main.html,
+                    apps: &main.mcp_apps,
                     dark,
                     place: crate::app::html::Place::Side,
                     machines: &app.machines.known,

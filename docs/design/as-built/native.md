@@ -1458,3 +1458,21 @@ are picked in the page's header. Details are in
   is not built: the sidebar lists no drafts.
 - Find's words are marked in what is drawn as text. Not looked into: a hit in a
   part that is folded inside its row, such as a long message's hidden rest.
+
+## An app of an MCP server in the answer
+
+`client/src/mcp_apps.rs` is the web's host (`mcpApps/host.ts`) ported message by message and held
+against it under Node (`tests/upstream/mcp_apps.mjs`); `app/src/app/mcp_apps.rs` does what it asks.
+The document runs on the server (`page-live` with `app=1`), after its call's row, when it comes on
+screen; at most two pages or apps run here, and "Show app" runs one by hand.
+
+A tool that does not say it only reads, a message and a file to save wait for "Allow" under the
+app; a question takes no press for 600 ms after it appears. A link opens only just after a press
+in the app. `resources/read` and the context note go to the server without asking, as in the web.
+
+Missing, against the web: full screen (only `inline` is offered); no camera, microphone, place or
+clipboard permission whatever the server declared; an app stops after five minutes without input
+(the server's limit) and when its row is gone, and starts afresh; the app is not told locale or
+time zone; an approval is shown under the app, not as a dialog; an app in a side chat cannot send
+a message. Tried only with a scripted server and a made-up document: no
+real MCP server.
