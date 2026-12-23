@@ -81,6 +81,7 @@ impl HandoffHost for Stubs {
             home: self.root.join("home"),
             submodules: None,
             refresh_index_before_returning: false,
+            checkout_cache: None,
         }
     }
 

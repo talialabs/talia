@@ -472,6 +472,26 @@ mod tests {
         }
     }
 
+    /// The sign-in terminal shows a login command and takes a password.
+    #[test]
+    fn seeing_and_typing_into_a_sign_in_terminal_takes_managing_providers() {
+        let typed = json!({
+            "instanceId": "agent", "flowId": "f", "interactionId": "terminal",
+            "response": { "type": "terminal", "data": "secret\r" },
+        });
+        let all = super::super::administrative();
+        let others = holding(all.iter().filter(|one| **one != Scope::ProvidersManage));
+        for (method, payload) in [
+            ("provider.auth.subscribe", json!({ "instanceId": "agent" })),
+            ("provider.auth.respond", typed),
+        ] {
+            let refused = Err(missing(Scope::ProvidersManage));
+            assert_eq!(authorize(&others, method, &payload), refused, "{method}");
+            let manages = holding([&Scope::ProvidersManage]);
+            assert_eq!(authorize(&manages, method, &payload), Ok(()), "{method}");
+        }
+    }
+
     #[test]
     fn a_method_nobody_knows_is_refused() {
         let all = holding(&super::super::administrative());

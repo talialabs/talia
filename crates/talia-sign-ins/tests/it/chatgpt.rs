@@ -19,10 +19,11 @@ use talia_sign_ins::chatgpt::{
     Account, ChatGptSignIn, Credentials, Parts, Place, Transferred, answer_to, return_url,
 };
 use talia_sign_ins::flow::{
-    Callback, CallbackMode, Controls, Flow, Owner, Refused, StopSessions, refused,
+    Callback, CallbackMode, Controls, Flow, Owner, Refused, States, StopSessions, refused,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::{mpsc, oneshot};
 use url::{Url, form_urlencoded};
 
@@ -75,7 +76,28 @@ impl Secrets for Files {
     }
 }
 
-type States = mpsc::UnboundedReceiver<Value>;
+/// What is told of the sign-in that is watched: by the flow, or by the server
+/// that signs in for another one.
+enum Watched {
+    Flow(States),
+    Handed(mpsc::UnboundedReceiver<Value>),
+}
+
+impl Watched {
+    async fn recv(&mut self) -> Option<Value> {
+        match self {
+            Self::Flow(states) => states.recv().await,
+            Self::Handed(states) => states.recv().await,
+        }
+    }
+
+    fn try_recv(&mut self) -> Result<Value, TryRecvError> {
+        match self {
+            Self::Flow(states) => states.try_recv(),
+            Self::Handed(states) => states.try_recv(),
+        }
+    }
+}
 
 struct World {
     clock: ManualClock,
@@ -83,7 +105,7 @@ struct World {
     files: Arc<Files>,
     account: Arc<Account>,
     flow: Arc<Flow>,
-    watched: States,
+    watched: Watched,
     seen: Vec<Value>,
     /// The id of the last attempt.
     attempt: String,
@@ -125,7 +147,7 @@ impl World {
         let (clock, files) = (ManualClock::default(), Arc::<Files>::default());
         let (account, flow) = opened(&server, &clock, Arc::clone(&files) as _);
         Self {
-            watched: flow.subscribe("own").await,
+            watched: Watched::Flow(flow.subscribe("own").await),
             seen: Vec::new(),
             attempt: String::new(),
             clock,
@@ -280,7 +302,7 @@ impl World {
             "restart" => {
                 let files = Arc::clone(&self.files) as _;
                 (self.account, self.flow) = opened(&self.server, &self.clock, files);
-                self.watched = self.flow.subscribe("own").await;
+                self.watched = Watched::Flow(self.flow.subscribe("own").await);
             }
             "save" => self.save([given(1), given(2)]),
             "records" => return Ok(self.records()),
@@ -321,10 +343,10 @@ impl World {
             "return" => return Ok(self.comes_back(&fields(1)).await),
             "hand off" => {
                 let helper = service::World::at(Vec::new(), self.server.place());
-                self.watched = helper.hand_off(json!({
+                self.watched = Watched::Handed(helper.hand_off(json!({
                     "instanceId": INSTANCE, "environmentId": ENVIRONMENT, "attemptId": "one",
                     "returnUrl": given(2), "profile": given(1),
-                }));
+                })));
                 self.helper = Some(helper);
                 self.until(&["waiting"]).await;
             }

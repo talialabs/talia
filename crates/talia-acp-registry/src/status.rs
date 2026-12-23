@@ -401,7 +401,7 @@ impl Status {
             command,
             client_info: json!({"name": "t3-code-provider-test", "version": "0.0.0"}),
             client_capabilities: json!({
-                "auth": {"terminal": false},
+                "auth": {"terminal": true},
                 "elicitation": {"url": {}},
                 "fs": {"readTextFile": false, "writeTextFile": false},
                 "terminal": false,

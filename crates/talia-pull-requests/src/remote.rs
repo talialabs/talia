@@ -99,7 +99,7 @@ fn canonical_segment(segment: &str) -> String {
     }
 }
 
-fn canonical_path(path: &str) -> String {
+pub(crate) fn canonical_path(path: &str) -> String {
     let segments: Vec<String> = path.split('/').map(canonical_segment).collect();
     segments.join("/")
 }

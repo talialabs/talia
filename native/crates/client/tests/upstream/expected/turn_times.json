@@ -1,0 +1,638 @@
+{
+  "latestRun": {
+    "runId": "r2",
+    "status": "completed",
+    "startedAt": "2026-12-21T10:01:40.000Z",
+    "completedAt": "2026-12-21T10:01:46.000Z"
+  },
+  "scenarios": [
+    {
+      "name": "a turn of an older page: from its message to the end of its reply",
+      "older": [
+        {
+          "id": "r1-asked",
+          "type": "user_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 1,
+          "status": "completed",
+          "messageId": "r1-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:00:00.000Z"
+        },
+        {
+          "id": "r1-work",
+          "type": "command_execution",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 2,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:00:02.000Z",
+          "completedAt": "2026-12-21T10:00:02.240Z",
+          "updatedAt": "2026-12-21T10:00:02.240Z"
+        },
+        {
+          "id": "r1-answer",
+          "type": "assistant_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 3,
+          "status": "completed",
+          "messageId": "r1-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:00:02.300Z",
+          "completedAt": "2026-12-21T10:00:40.000Z",
+          "updatedAt": "2026-12-21T10:00:40.000Z"
+        }
+      ],
+      "latest": [
+        {
+          "id": "r2-asked",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 24,
+          "status": "completed",
+          "messageId": "r2-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:40.000Z"
+        },
+        {
+          "id": "r2-work",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 25,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:41.000Z",
+          "completedAt": "2026-12-21T10:01:42.000Z",
+          "updatedAt": "2026-12-21T10:01:42.000Z"
+        },
+        {
+          "id": "r2-answer",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 26,
+          "status": "completed",
+          "messageId": "r2-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:43.000Z",
+          "completedAt": "2026-12-21T10:01:45.000Z",
+          "updatedAt": "2026-12-21T10:01:45.000Z"
+        }
+      ],
+      "run": null,
+      "folds": [
+        "Worked for 40s",
+        "Worked for 6s"
+      ]
+    },
+    {
+      "name": "work that ends after the reply was made",
+      "older": [
+        {
+          "id": "r1-asked",
+          "type": "user_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 4,
+          "status": "completed",
+          "messageId": "r1-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:00:00.000Z"
+        },
+        {
+          "id": "r1-work",
+          "type": "command_execution",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 5,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:00:02.000Z",
+          "completedAt": "2026-12-21T10:00:03.000Z",
+          "updatedAt": "2026-12-21T10:00:03.000Z"
+        },
+        {
+          "id": "r1-answer",
+          "type": "assistant_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 6,
+          "status": "completed",
+          "messageId": "r1-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:00:04.000Z",
+          "completedAt": "2026-12-21T10:01:30.000Z",
+          "updatedAt": "2026-12-21T10:01:30.000Z"
+        },
+        {
+          "id": "r1-late",
+          "type": "command_execution",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 7,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:00:30.000Z",
+          "completedAt": "2026-12-21T10:00:31.000Z",
+          "updatedAt": "2026-12-21T10:00:31.000Z"
+        }
+      ],
+      "latest": [
+        {
+          "id": "r2-asked",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 30,
+          "status": "completed",
+          "messageId": "r2-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:40.000Z"
+        },
+        {
+          "id": "r2-work",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 31,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:41.000Z",
+          "completedAt": "2026-12-21T10:01:42.000Z",
+          "updatedAt": "2026-12-21T10:01:42.000Z"
+        },
+        {
+          "id": "r2-answer",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 32,
+          "status": "completed",
+          "messageId": "r2-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:43.000Z",
+          "completedAt": "2026-12-21T10:01:45.000Z",
+          "updatedAt": "2026-12-21T10:01:45.000Z"
+        }
+      ],
+      "run": null,
+      "folds": [
+        "Worked for 1m 30s",
+        "Worked for 6s"
+      ]
+    },
+    {
+      "name": "a message sent into the turn",
+      "older": [
+        {
+          "id": "r1-asked",
+          "type": "user_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 8,
+          "status": "completed",
+          "messageId": "r1-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:00:00.000Z"
+        },
+        {
+          "id": "r1-work",
+          "type": "command_execution",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 9,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:00:02.000Z",
+          "completedAt": "2026-12-21T10:00:03.000Z",
+          "updatedAt": "2026-12-21T10:00:03.000Z"
+        },
+        {
+          "id": "r1-steer",
+          "type": "user_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 10,
+          "status": "completed",
+          "messageId": "r1-steer-message",
+          "text": "Count the herons.",
+          "inputIntent": "steer",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:00:20.000Z"
+        },
+        {
+          "id": "r1-more",
+          "type": "command_execution",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 11,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:00:25.000Z",
+          "completedAt": "2026-12-21T10:00:26.000Z",
+          "updatedAt": "2026-12-21T10:00:26.000Z"
+        },
+        {
+          "id": "r1-answer",
+          "type": "assistant_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 12,
+          "status": "completed",
+          "messageId": "r1-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:00:27.000Z",
+          "completedAt": "2026-12-21T10:01:05.000Z",
+          "updatedAt": "2026-12-21T10:01:05.000Z"
+        }
+      ],
+      "latest": [
+        {
+          "id": "r2-asked",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 36,
+          "status": "completed",
+          "messageId": "r2-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:40.000Z"
+        },
+        {
+          "id": "r2-work",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 37,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:41.000Z",
+          "completedAt": "2026-12-21T10:01:42.000Z",
+          "updatedAt": "2026-12-21T10:01:42.000Z"
+        },
+        {
+          "id": "r2-answer",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 38,
+          "status": "completed",
+          "messageId": "r2-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:43.000Z",
+          "completedAt": "2026-12-21T10:01:45.000Z",
+          "updatedAt": "2026-12-21T10:01:45.000Z"
+        }
+      ],
+      "run": null,
+      "folds": [
+        "Worked for 1m 5s",
+        "Continued for 45s",
+        "Worked for 6s"
+      ]
+    },
+    {
+      "name": "a page that begins inside the turn",
+      "older": [
+        {
+          "id": "r1-work",
+          "type": "command_execution",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 13,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:00:02.000Z",
+          "completedAt": "2026-12-21T10:00:03.000Z",
+          "updatedAt": "2026-12-21T10:00:03.000Z"
+        },
+        {
+          "id": "r1-answer",
+          "type": "assistant_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 14,
+          "status": "completed",
+          "messageId": "r1-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:00:09.000Z",
+          "completedAt": "2026-12-21T10:00:14.000Z",
+          "updatedAt": "2026-12-21T10:00:14.000Z"
+        }
+      ],
+      "latest": [
+        {
+          "id": "r2-asked",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 42,
+          "status": "completed",
+          "messageId": "r2-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:40.000Z"
+        },
+        {
+          "id": "r2-work",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 43,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:41.000Z",
+          "completedAt": "2026-12-21T10:01:42.000Z",
+          "updatedAt": "2026-12-21T10:01:42.000Z"
+        },
+        {
+          "id": "r2-answer",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 44,
+          "status": "completed",
+          "messageId": "r2-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:43.000Z",
+          "completedAt": "2026-12-21T10:01:45.000Z",
+          "updatedAt": "2026-12-21T10:01:45.000Z"
+        }
+      ],
+      "run": null,
+      "folds": [
+        "Worked for 12s",
+        "Worked for 6s"
+      ]
+    },
+    {
+      "name": "work that a stop cut short",
+      "older": [
+        {
+          "id": "r1-asked",
+          "type": "user_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 15,
+          "status": "completed",
+          "messageId": "r1-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:00:00.000Z"
+        },
+        {
+          "id": "r1-work",
+          "type": "command_execution",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 16,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:00:02.000Z",
+          "completedAt": "2026-12-21T10:00:03.000Z",
+          "updatedAt": "2026-12-21T10:00:03.000Z"
+        },
+        {
+          "id": "r1-cut",
+          "type": "command_execution",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 17,
+          "status": "interrupted",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:00:04.000Z",
+          "completedAt": "2026-12-21T10:01:12.000Z",
+          "updatedAt": "2026-12-21T10:01:12.000Z"
+        }
+      ],
+      "latest": [
+        {
+          "id": "r2-asked",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 48,
+          "status": "completed",
+          "messageId": "r2-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:40.000Z"
+        },
+        {
+          "id": "r2-work",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 49,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:41.000Z",
+          "completedAt": "2026-12-21T10:01:42.000Z",
+          "updatedAt": "2026-12-21T10:01:42.000Z"
+        },
+        {
+          "id": "r2-answer",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 50,
+          "status": "completed",
+          "messageId": "r2-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:43.000Z",
+          "completedAt": "2026-12-21T10:01:45.000Z",
+          "updatedAt": "2026-12-21T10:01:45.000Z"
+        }
+      ],
+      "run": null,
+      "folds": [
+        "Worked for 1m 12s",
+        "Worked for 6s"
+      ]
+    },
+    {
+      "name": "a run whose own times say otherwise, and which is not the latest",
+      "older": [
+        {
+          "id": "r1-asked",
+          "type": "user_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 18,
+          "status": "completed",
+          "messageId": "r1-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:00:00.000Z"
+        },
+        {
+          "id": "r1-work",
+          "type": "command_execution",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 19,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:00:02.000Z",
+          "completedAt": "2026-12-21T10:00:03.000Z",
+          "updatedAt": "2026-12-21T10:00:03.000Z"
+        },
+        {
+          "id": "r1-answer",
+          "type": "assistant_message",
+          "runId": "r1",
+          "nodeId": null,
+          "ordinal": 20,
+          "status": "completed",
+          "messageId": "r1-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:00:04.000Z",
+          "completedAt": "2026-12-21T10:00:12.000Z",
+          "updatedAt": "2026-12-21T10:00:12.000Z"
+        }
+      ],
+      "latest": [
+        {
+          "id": "r2-asked",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 54,
+          "status": "completed",
+          "messageId": "r2-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:40.000Z"
+        },
+        {
+          "id": "r2-work",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 55,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:41.000Z",
+          "completedAt": "2026-12-21T10:01:42.000Z",
+          "updatedAt": "2026-12-21T10:01:42.000Z"
+        },
+        {
+          "id": "r2-answer",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 56,
+          "status": "completed",
+          "messageId": "r2-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:43.000Z",
+          "completedAt": "2026-12-21T10:01:45.000Z",
+          "updatedAt": "2026-12-21T10:01:45.000Z"
+        }
+      ],
+      "run": {
+        "startedAt": "2026-12-21T10:00:05.000Z",
+        "completedAt": "2026-12-21T10:00:08.000Z"
+      },
+      "folds": [
+        "Worked for 12s",
+        "Worked for 6s"
+      ]
+    },
+    {
+      "name": "the latest turn goes by its run",
+      "older": [],
+      "latest": [
+        {
+          "id": "r2-asked",
+          "type": "user_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 60,
+          "status": "completed",
+          "messageId": "r2-asked-message",
+          "text": "Count the herons.",
+          "inputIntent": "turn_start",
+          "startedAt": null,
+          "completedAt": null,
+          "updatedAt": "2026-12-21T10:01:40.000Z"
+        },
+        {
+          "id": "r2-work",
+          "type": "command_execution",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 61,
+          "status": "completed",
+          "input": "ls",
+          "startedAt": "2026-12-21T10:01:41.000Z",
+          "completedAt": "2026-12-21T10:01:42.000Z",
+          "updatedAt": "2026-12-21T10:01:42.000Z"
+        },
+        {
+          "id": "r2-answer",
+          "type": "assistant_message",
+          "runId": "r2",
+          "nodeId": null,
+          "ordinal": 62,
+          "status": "completed",
+          "messageId": "r2-answer-message",
+          "text": "Seven.",
+          "streaming": false,
+          "startedAt": "2026-12-21T10:01:43.000Z",
+          "completedAt": "2026-12-21T10:01:45.000Z",
+          "updatedAt": "2026-12-21T10:01:45.000Z"
+        }
+      ],
+      "run": null,
+      "folds": [
+        "Worked for 6s"
+      ]
+    }
+  ]
+}

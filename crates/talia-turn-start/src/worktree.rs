@@ -8,7 +8,7 @@ use talia_contracts::{
     OrchestrationV2Actor as Actor, OrchestrationV2ConversationMessageRole as Role,
     OrchestrationV2CreationSource as Source,
 };
-use talia_kernel::FolderLease;
+use talia_kernel::{FolderLease, WorktreeLocked};
 use talia_model::*;
 use talia_rules::{idle_compaction_of, is_compaction_command};
 
@@ -60,7 +60,10 @@ impl Start {
             }
             // Git can refuse, say while the project folder has the branch.
             let path = thread.worktree_path.as_ref().map(ToString::to_string);
-            let missing = path.filter(|path| matches!(Path::new(path).try_exists(), Ok(false)));
+            // Of a locked one the message says more than that the folder is gone.
+            let missing = path.filter(|path| {
+                !error.is::<WorktreeLocked>() && matches!(Path::new(path).try_exists(), Ok(false))
+            });
             let (signal, title) = (
                 "worktree-recreate-failure",
                 "Couldn't recreate thread workspace",
