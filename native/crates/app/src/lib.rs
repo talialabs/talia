@@ -60,6 +60,8 @@ mod code_blocks_scenes;
 mod code_blocks_view;
 pub mod codex_setup_scenes;
 mod codex_setup_view;
+pub mod comment_help_scenes;
+mod comment_help_view;
 pub mod compaction;
 pub mod composer;
 mod delete_dialog;
@@ -195,9 +197,12 @@ mod pull_branch_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
+mod pull_guide_lines_view;
 pub mod pull_guide_scenes;
 mod pull_guide_view;
 mod pull_lines_view;
+pub mod pull_media_scenes;
+mod pull_media_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
@@ -707,8 +712,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
-        .fill(look.window)
-        .child(sidebar::view(app, main, dark, width))
+        .fill(app.look(app.chrome_dark(dark)).window)
+        .child(sidebar::view(app, main, app.chrome_dark(dark), width))
         // The details' column is the right part of the thread's panel, and its margin.
         .child(if details { thread.pr(0.0) } else { thread })
         .children(details.then(|| {
