@@ -1,5 +1,6 @@
 # A stand-in for the device hub, for tests: one Android emulator, of which only the pictures are
-# real. It writes what it was asked into hub.log and runs nothing.
+# real: screenshots, and video.h264 over and over. It writes what it was asked into hub.log and runs
+# nothing.
 #
 #   devices.py <port> <folder>
 import base64
@@ -95,6 +96,31 @@ class Hub(BaseHTTPRequestHandler):
         else:
             self.answer({}, status=404)
 
+    def video(self, writing):
+        """The access units, ten a second, from the start again after the last."""
+        with open(os.path.join(FOLDER, "video.h264"), "rb") as file:
+            stream = file.read()
+        delimiter = b"\x00\x00\x00\x01\x09"
+        units = [delimiter + unit for unit in stream.split(delimiter) if unit]
+        at = 0
+        while units:
+            unit = units[at % len(units)]
+            key = 1 if at % len(units) == 0 else 0
+            message = b"SEMU" + bytes([1, key]) + bytes(10) + unit
+            if len(message) < 126:
+                head = bytes([0x82, len(message)])
+            elif len(message) < 65536:
+                head = bytes([0x82, 126]) + struct.pack(">H", len(message))
+            else:
+                head = bytes([0x82, 127]) + struct.pack(">Q", len(message))
+            try:
+                with writing:
+                    self.wfile.write(head + message)
+            except (OSError, ValueError):
+                return
+            at += 1
+            time.sleep(0.1)
+
     def socket(self):
         key = self.headers["Sec-WebSocket-Key"] + GUID
         accept = base64.b64encode(hashlib.sha1(key.encode()).digest()).decode()
@@ -105,6 +131,9 @@ class Hub(BaseHTTPRequestHandler):
         self.end_headers()
         note("socket " + self.path)
         self.close_connection = True
+        writing = threading.Lock()
+        if "frame-meta=1" in self.path:
+            threading.Thread(target=self.video, args=(writing,), daemon=True).start()
         while True:
             head = self.rfile.read(2)
             if len(head) < 2:
@@ -120,7 +149,8 @@ class Hub(BaseHTTPRequestHandler):
             if kind == 8:
                 return
             if kind == 9:
-                self.wfile.write(bytes([0x8A, len(data)]) + data)
+                with writing:
+                    self.wfile.write(bytes([0x8A, len(data)]) + data)
             elif kind in (1, 2):
                 note("input " + data.decode("utf-8", "replace"))
 

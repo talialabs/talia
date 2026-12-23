@@ -8,7 +8,7 @@ use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{issues_view, pulls_view, settings_page, tabs_view, usage_view, workflows_view};
+use crate::{issues_view, pulls_view, settings_page, usage_view, workflows_view};
 
 /// The pages that have an entry, in the web app's order.
 const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Workflows, Page::Usage];
@@ -17,10 +17,10 @@ const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Workflows, Page::Usa
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     match main.page()? {
         Page::Issues => Some(issues_view::view(app, main, dark, window)),
-        Page::NewTab => Some(tabs_view::new_tab(app, main, dark)),
         Page::Pulls => Some(pulls_view::view(app, main, dark)),
         Page::Workflows => Some(workflows_view::page(app, main, dark)),
-        Page::Usage => None,
+        // A new tab is drawn in its pane.
+        Page::NewTab | Page::Usage => None,
     }
 }
 

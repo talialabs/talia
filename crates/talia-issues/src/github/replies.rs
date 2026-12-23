@@ -141,6 +141,23 @@ pub(crate) struct Login {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct LinkData {
+    pub repository: Option<LinkRepository>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct LinkRepository {
+    pub issue: Option<LinkedIssue>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct LinkedIssue {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct DetailData {
     pub viewer: Login,
     pub repository: Option<DetailRepository>,

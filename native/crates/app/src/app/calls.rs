@@ -16,6 +16,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 use talia_native_client::attached::{Decoder, File, Source};
+use talia_native_client::browser_files::Job;
 use talia_native_client::{Action, Call, Follow, News, Refusal};
 
 use super::pane::Asker;
@@ -110,6 +111,18 @@ impl Main {
             name,
             bytes,
         });
+    }
+
+    /// Saves a download of a preview tab, or gives its picker files.
+    pub(super) fn browser_file(
+        &mut self,
+        job: Job,
+        then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
+    ) {
+        let number = self.waiting.next();
+        let asker = self.asker();
+        self.waiting.calls.insert(number, (asker, Box::new(then)));
+        self.act(Action::BrowserFile { number, job });
     }
 
     /// Follows a stream until [`Main::unfollow`] or its end. The number is for [`Main::unfollow`].

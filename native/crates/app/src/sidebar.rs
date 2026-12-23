@@ -44,6 +44,12 @@ const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Listed]>;
 
+/// What it takes of the window's width now.
+#[must_use]
+pub fn width(main: &Main) -> f32 {
+    if main.sidebar_hidden { RAIL } else { WIDTH }
+}
+
 pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
@@ -58,11 +64,11 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
         && all.iter().all(|it| it.row.section == Section::Settled)
-        && (all.is_empty() || !main.scoped_projects().is_empty());
+        && (all.is_empty() || app.narrowed(main));
     let list = if searching {
         find_view::results(app, main, dark)
     } else if none {
-        find_view::no_threads(look, main)
+        find_view::no_threads(app, look, main)
     } else {
         cards("threads", listed, dark)
     };
@@ -88,7 +94,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         .role("navigation")
         .label("Threads")
         .child(header(look, main))
-        .child(search(look, main))
+        .child(search(app, look, main))
         .child(
             col()
                 .key("thread-list")
@@ -138,7 +144,7 @@ fn header(look: &Look, main: &Main) -> El {
         .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.go(true);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         }))
         .child(tool(
@@ -150,7 +156,7 @@ fn header(look: &Look, main: &Main) -> El {
             |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.go(false);
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             },
         ))
@@ -207,7 +213,7 @@ fn tool(
     }
 }
 
-fn search(look: &Look, main: &Main) -> El {
+fn search(app: &App, look: &Look, main: &Main) -> El {
     let field = TextInput::new(&main.search)
         .label("Search threads")
         .placeholder("Search")
@@ -236,11 +242,11 @@ fn search(look: &Look, main: &Main) -> El {
         |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.new_thread();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         },
     );
-    let projects = find_view::scope_button(look, main);
+    let projects = find_view::scope_button(app, look, main);
     row()
         .px(8.0)
         .pt(4.0)
@@ -272,12 +278,12 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 let Some(it) = threads.get(index) else {
                     return el();
                 };
-                let Some(main) = app.screen_of(it.there.as_deref()) else {
+                let Some(main) = app.server_screen(&it.server) else {
                     return el();
                 };
-                let (thread, there) = (&it.row, it.there.as_ref());
+                let (thread, server) = (&it.row, &it.server);
                 let look = app.look(dark);
-                let chosen = there.is_none() && main.thread_id() == Some(&thread.id);
+                let chosen = !it.there && main.thread_id() == Some(&thread.id);
                 let shown = glance::shown(thread, Link::of(&main.view.connection));
                 // How long the word of the row has been so.
                 let counted = shown.since.map(|since| working(app.now - since));
@@ -289,7 +295,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 let snoozable = thread.can_snooze(app.now);
                 let marks = main.row_marks(thread);
                 // While the times are open from the row's clock, its buttons stay.
-                let held = there.is_none() && { main.row_menu() }
+                let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
                 let version = (
                     (
@@ -306,24 +312,23 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         thread.section as u8,
                         thread.pinned,
                         (thread.settled, thread.retitling, snoozable, held),
-                        there.is_some(),
+                        it.server.as_ref(),
                         one_line,
                         chosen,
                         dark,
                     ),
                 );
                 // A title that is being written is drawn anew with each letter.
-                let renaming = { main.renaming() }
-                    .filter(|rename| there.is_none() && rename.thread == thread.id);
+                let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
                 let title = match renaming {
-                    Some(rename) => title_field(look, &rename.text),
+                    Some(rename) => title_field(look, server, &rename.text),
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
                     if one_line {
                         let row = Row {
                             thread,
-                            there,
+                            server,
                             shown,
                             chosen,
                         };
@@ -334,7 +339,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     } else {
                         let row = Row {
                             thread,
-                            there,
+                            server,
                             shown,
                             chosen,
                         };
@@ -390,7 +395,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
     };
     let chosen = threads
         .iter()
-        .any(|it| it.there.is_none() && main.thread_id() == Some(it.row.id.as_str()));
+        .any(|it| !it.there && main.thread_id() == Some(it.row.id.as_str()));
     let open = asked.unwrap_or(chosen);
     let count = threads.len();
     let press: fn(&mut App, &mut Tx) = match (which, open) {
@@ -454,8 +459,8 @@ fn set_shelf(app: &mut App, which: Shelf, open: bool) {
 #[derive(Clone, Copy)]
 struct Row<'a> {
     thread: &'a ThreadRow,
-    /// Its server, when that is not the shown one. Such a row is for opening its thread.
-    there: Option<&'a Arc<str>>,
+    /// Its server, on whose screen everything done to the row is done.
+    server: &'a Arc<str>,
     shown: Shown,
     chosen: bool,
 }
@@ -463,11 +468,10 @@ struct Row<'a> {
 fn surface(look: &Look, row: El, it: Row) -> El {
     let Row {
         thread,
-        there,
+        server,
         shown,
         chosen,
     } = it;
-    let id = thread.id.clone();
     let (fill, hover) = if chosen {
         (look.card, look.card)
     } else {
@@ -486,10 +490,7 @@ fn surface(look: &Look, row: El, it: Row) -> El {
         .radius(8.0)
         .fill(fill)
         .hover_fill(hover);
-    let row = match there {
-        None => here(row, id),
-        Some(server) => elsewhere(row, Arc::clone(server), id),
-    };
+    let row = presses(row, server, &thread.id);
     if chosen {
         row.box_shadow(look.raised_shadow)
     } else {
@@ -497,71 +498,53 @@ fn surface(look: &Look, row: El, it: Row) -> El {
     }
 }
 
-/// What a press does on a row of the shown server.
-fn here(row: El, id: String) -> El {
-    row.on_secondary_press({
-        let id = id.clone();
-        move |app: &mut App, at: PointerPress, _: &mut Tx| {
-            let now = app.now;
-            if let Some(main) = app.main_mut() {
-                main.open_row_menu(&id, at, now);
-            }
-        }
+/// What a press does on a row, on the screen of its server.
+fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
+    let one = || (Arc::clone(server), thread.to_owned());
+    let (of, id) = one();
+    let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+        app.row_menu_on(&of, |main, now| main.open_row_menu(&id, at, now));
+    });
+    let (of, id) = one();
+    let row = row.on_middle_press(move |app: &mut App, tx: &mut Tx| {
+        app.open_there(&of, tx, |main| main.open_in_tab(&id));
+        composer::focus_shown(app, tx);
+    });
+    let (of, id) = one();
+    row.on_press(move |app: &mut App, tx: &mut Tx| {
+        app.open_there(&of, tx, |main| main.open_row(&id));
+        composer::focus_shown(app, tx);
     })
-    .on_middle_press({
-        let id = id.clone();
-        move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.open_in_tab(&id);
-                composer::focus(tx);
-            }
-        }
-    })
-    .on_press(move |app: &mut App, tx: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            main.open_row(&id);
-            composer::focus(tx);
-        }
-    })
-}
-
-/// And on a row of another one.
-fn elsewhere(row: El, server: Arc<str>, id: String) -> El {
-    let (in_tab, thread) = (Arc::clone(&server), id.clone());
-    row.on_middle_press(move |app: &mut App, tx: &mut Tx| {
-        app.open_placed(&in_tab, &thread, true, tx);
-    })
-    .on_press(move |app: &mut App, tx: &mut Tx| app.open_placed(&server, &id, false, tx))
 }
 
 /// Project and status, title, and where it runs with which agent.
 /// The title as a field, while the thread is being renamed: Return and leaving it keep the words,
 /// Escape drops them.
-fn title_field(look: &Look, title: &TextEdit) -> El {
+fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
+    let (edited, sent, dropped, left) = (
+        Arc::clone(server),
+        Arc::clone(server),
+        Arc::clone(server),
+        Arc::clone(server),
+    );
     TextInput::new(title)
         .label("Thread title")
         .width(None)
         .height(22.0)
         .text_style(SMALL)
         .select_all_on_focus(true)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.renaming_text() {
-                Some(text) => text,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
-        .on_submit(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_edit(move |app: &mut App| app.text_on(&edited, Main::renaming_text))
+        .on_submit(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.server_mut(&sent) {
                 main.commit_rename();
-                composer::focus(tx);
+                composer::focus_shown(app, tx);
             }
         })
-        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let escape = event.key == Key::Escape;
-            if escape && let Some(main) = app.main_mut() {
+            if escape && let Some(main) = app.server_mut(&dropped) {
                 main.cancel_rename();
-                composer::focus(tx);
+                composer::focus_shown(app, tx);
             }
             escape
         })
@@ -570,8 +553,8 @@ fn title_field(look: &Look, title: &TextEdit) -> El {
         .fill(look.panel)
         .radius(6.0)
         .grow(1.0)
-        .on_focus_change(|app: &mut App, focused, _: &mut Tx| {
-            if !focused && let Some(main) = app.main_mut() {
+        .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
+            if !focused && let Some(main) = app.server_mut(&left) {
                 main.commit_rename();
             }
         })
@@ -598,7 +581,7 @@ fn card(
 ) -> El {
     let Row {
         thread,
-        there,
+        server,
         shown,
         chosen,
     } = it;
@@ -623,18 +606,7 @@ fn card(
                 .grow(1.0)
                 .truncate(),
         )
-        .children(thread.pinned.then(|| {
-            match there {
-                None => unpin(look, &thread.id),
-                Some(_) => el()
-                    .key("pinned")
-                    .center()
-                    .w(16.0)
-                    .h(16.0)
-                    .label("Pinned")
-                    .child(icon(&icons::PIN, 12.0).color(look.muted)),
-            }
-        }))
+        .children(thread.pinned.then(|| unpin(look, server, &thread.id)))
         // Over how the thread is doing: it is on its way out.
         .child({
             let corner = glance_view::corner(
@@ -658,22 +630,22 @@ fn card(
         });
     // Over the corner, and as much of the line as they need, under the pointer and while the
     // keyboard is in the row, which a press of the pointer alone does not count as.
-    let top =
-        el().h(20.0)
-            .child(top.w_full())
-            .children((when != DELETING && there.is_none()).then(|| {
-                let buttons = row()
-                    .absolute(0.0, 0.0)
-                    .w_full()
-                    .h(20.0)
-                    .justify_end()
-                    .child(actions(look, thread, snoozable));
-                if held {
-                    buttons
-                } else {
-                    buttons.group_opacity(0.0, 1.0)
-                }
-            }));
+    let top = el()
+        .h(20.0)
+        .child(top.w_full())
+        .children((when != DELETING).then(|| {
+            let buttons = row()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h(20.0)
+                .justify_end()
+                .child(actions(look, server, thread, snoozable));
+            if held {
+                buttons
+            } else {
+                buttons.group_opacity(0.0, 1.0)
+            }
+        }));
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
     } else {
@@ -720,8 +692,8 @@ fn card(
 }
 
 /// "Snooze thread" and "Settle" on a card (`SidebarThreadRow`).
-fn actions(look: &Look, thread: &ThreadRow, snoozable: bool) -> El {
-    let id = thread.id.clone();
+fn actions(look: &Look, server: &Arc<str>, thread: &ThreadRow, snoozable: bool) -> El {
+    let (id, of) = (thread.id.clone(), Arc::clone(server));
     let snooze = snoozable.then(|| {
         small(look, "row-snooze", "Snooze thread")
             .w(20.0)
@@ -731,10 +703,7 @@ fn actions(look: &Look, thread: &ThreadRow, snoozable: bool) -> El {
                 let at = tx
                     .press_point()
                     .map_or((24.0, 120.0), |point| (point.window_x, point.window_y));
-                let now = app.now;
-                if let Some(main) = app.main_mut() {
-                    main.open_snooze_menu(&id, at, now);
-                }
+                app.row_menu_on(&of, |main, now| main.open_snooze_menu(&id, at, now));
             })
     });
     let settle = (!thread.settled).then(|| {
@@ -743,7 +712,7 @@ fn actions(look: &Look, thread: &ThreadRow, snoozable: bool) -> El {
             .px(6.0)
             .child(icon(&icons::CHECK, 12.0).color(look.muted))
             .child(text("Settle").font(TINY).color(look.muted))
-            .on_press(row_entry(&thread.id, RowAction::Settle))
+            .on_press(row_entry(server, &thread.id, RowAction::Settle))
     });
     row()
         .gap(2.0)
@@ -754,7 +723,7 @@ fn actions(look: &Look, thread: &ThreadRow, snoozable: bool) -> El {
 }
 
 /// "Un-settle thread" or "Wake thread now", where a line says how old or how long asleep.
-fn slim_action(look: &Look, thread: &ThreadRow) -> Option<El> {
+fn slim_action(look: &Look, server: &Arc<str>, thread: &ThreadRow) -> Option<El> {
     let (words, sign, action) = match thread.section {
         Section::Snoozed => ("Wake thread now", &icons::ALARM_OFF, RowAction::Wake),
         Section::Settled => ("Un-settle thread", &icons::UNDO, RowAction::Unsettle),
@@ -764,7 +733,7 @@ fn slim_action(look: &Look, thread: &ThreadRow) -> Option<El> {
         .w(20.0)
         .fill(look.raised)
         .child(icon(sign, 14.0).color(look.muted))
-        .on_press(row_entry(&thread.id, action));
+        .on_press(row_entry(server, &thread.id, action));
     Some(button)
 }
 
@@ -780,18 +749,18 @@ fn small(look: &Look, key: &str, words: &str) -> El {
         .hover_fill(look.hover)
 }
 
-fn row_entry(thread: &str, action: RowAction) -> impl Fn(&mut App) + 'static {
-    let id = thread.to_owned();
+fn row_entry(server: &Arc<str>, thread: &str, action: RowAction) -> impl Fn(&mut App) + 'static {
+    let (server, id) = (Arc::clone(server), thread.to_owned());
     move |app: &mut App| {
-        if let Some(main) = app.main_mut() {
+        if let Some(main) = app.server_mut(&server) {
             main.row_action(&id, action);
         }
     }
 }
 
 /// The mark of a pinned thread, which takes it off again (`SidebarThreadRow`).
-fn unpin(look: &Look, thread: &str) -> El {
-    let id = thread.to_owned();
+fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
+    let entry = row_entry(server, thread, RowAction::Unpin);
     row()
         .key("unpin")
         .role("button")
@@ -803,17 +772,13 @@ fn unpin(look: &Look, thread: &str) -> El {
         .radius(4.0)
         .hover_fill(look.hover)
         .child(icon(&icons::PIN, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.row_action(&id, RowAction::Unpin);
-            }
-        })
+        .on_press(entry)
 }
 
 fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> El {
     let Row {
         thread,
-        there,
+        server,
         shown,
         chosen,
     } = it;
@@ -845,7 +810,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
         })
         .children(glance_view::marks(look, &thread.id, marks, 0))
         .child(
-            match slim_action(look, thread).filter(|_| when != DELETING && there.is_none()) {
+            match slim_action(look, server, thread).filter(|_| when != DELETING) {
                 Some(button) => el()
                     .min_w(20.0)
                     .child(

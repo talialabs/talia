@@ -61,7 +61,7 @@ pub fn badge(look: &Look, main: &Main) -> Option<El> {
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_stash_menu();
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             })
     })
@@ -82,7 +82,7 @@ pub fn suggestion(look: &Look, main: &Main) -> Option<El> {
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.accept_suggestion();
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             })
     })
@@ -159,7 +159,7 @@ fn entry(look: &Look, one: &Unsent, marked: bool, now: Millis) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.unstash(&restored);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         });
     let delete = el()
@@ -173,7 +173,7 @@ fn entry(look: &Look, one: &Unsent, marked: bool, now: Millis) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.delete_stashed(&deleted);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         });
     let line = row()
