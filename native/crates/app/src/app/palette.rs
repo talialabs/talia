@@ -1501,7 +1501,8 @@ impl App {
             over.as_ref(),
             self.appearance(),
             now,
-            self.snapshots.is_some(),
+            self.snapshots.is_some()
+                && self.snapshot_device().on(super::snapshot_settings::ENABLED),
         )
     }
 }

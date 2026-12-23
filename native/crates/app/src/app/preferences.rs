@@ -76,6 +76,7 @@ pub fn page_of(web: &str) -> Option<Page> {
         "chat" => Page::Chat,
         "diffs" => Page::Diffs,
         "keybindings" => Page::Keybindings,
+        "snap-shot" => Page::SnapShots,
         "voice" => Page::Voice,
         "providers" => Page::Providers,
         "tools" => Page::Tools,

@@ -46,6 +46,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Chat, &icons::THREADS),
             (Page::Diffs, &icons::FILE_CHANGED),
             (Page::Keybindings, &icons::KEYBOARD),
+            (Page::SnapShots, &icons::SCAN),
         ],
     ),
     (
@@ -150,6 +151,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
+        Page::SnapShots => crate::snapshot_settings_view::page(look, app, main),
         Page::Browser => preferences_view::browser(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
