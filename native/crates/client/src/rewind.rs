@@ -451,19 +451,34 @@ pub fn resource(carried: &Carried) -> Value {
     }})
 }
 
-/// Whether the message has context that would be gone: excerpts of a terminal, comments on a diff
-/// and the like. Attachments come back as they are, and a mention stays as its words.
+/// Whether the message has context that would be gone: a part of a page, a comment on a pull
+/// request and the like. Attachments come back as they are, a mention stays as its words, and
+/// lines of a diff or of a terminal go back into the field (see [`carried_context`]).
 #[must_use]
 pub fn loses_context(context: &Value) -> bool {
     let records = context["records"].as_array();
     records.is_some_and(|records| {
-        records.iter().any(|record| {
-            !matches!(
-                record["kind"].as_str(),
-                Some("image" | "file" | "thread" | "environment")
-            )
+        records.iter().any(|record| match record["kind"].as_str() {
+            Some("image" | "file" | "thread" | "environment" | "terminal") => false,
+            // This app has nowhere to keep which pull request it is about.
+            Some("review-comment") => !record["pullRequest"].is_null(),
+            _ => true,
         })
     })
+}
+
+/// The records of a message that go back into the field with its words: comments on lines and
+/// excerpts of a terminal.
+#[must_use]
+pub fn carried_context(context: &Value) -> Vec<Value> {
+    let records = context["records"].as_array().into_iter().flatten();
+    records
+        .filter(|record| {
+            matches!(record["kind"].as_str(), Some("review-comment" | "terminal"))
+                && record["contextId"].is_string()
+        })
+        .cloned()
+        .collect()
 }
 
 const ULTRATHINK: &str = "Ultrathink:\n";
@@ -472,8 +487,8 @@ const ATTACHMENTS_ONLY: &str = "[User attached one or more files without additio
 const PLAN_IMPLEMENTATION: &str = "PLEASE IMPLEMENT THIS PLAN:\n";
 const CHIP: &str = "](t3-context://v1/";
 
-/// A line's chips, `[label](t3-context://v1/…)`, as their labels.
-fn without_chips(line: &str) -> String {
+/// A line's chips, `[label](t3-context://v1/…)`, as their labels, except those of `kept`.
+fn without_chips(line: &str, kept: &[Value]) -> String {
     let mut rest = line;
     let mut out = String::new();
     while let Some(at) = rest.find(CHIP) {
@@ -484,10 +499,16 @@ fn without_chips(line: &str) -> String {
             (Some(open), Some(close))
                 if rest[target + close..].starts_with(')') && !rest[open + 1..at].contains(']') =>
             {
-                let before = &rest[..open];
-                out.push_str(before.strip_suffix('!').unwrap_or(before));
-                out.push_str(&rest[open + 1..at]);
-                rest = &rest[target + close + 1..];
+                let end = target + close + 1;
+                let id = rest[target..end - 1].rsplit('/').next();
+                if kept.iter().any(|one| one["contextId"].as_str() == id) {
+                    out.push_str(&rest[..end]);
+                } else {
+                    let before = &rest[..open];
+                    out.push_str(before.strip_suffix('!').unwrap_or(before));
+                    out.push_str(&rest[open + 1..at]);
+                }
+                rest = &rest[end..];
             }
             _ => {
                 out.push_str(&rest[..target]);
@@ -500,9 +521,9 @@ fn without_chips(line: &str) -> String {
 }
 
 /// The text of a sent message as the field can hold it (`recallableComposerPrompt`). Empty for a
-/// message that the app wrote itself.
+/// message that the app wrote itself. The chips of the records of `kept` stay chips.
 #[must_use]
-pub fn restored_prompt(sent: &str) -> String {
+pub fn restored_prompt(sent: &str, kept: &[Value]) -> String {
     let text = sent.trim();
     let text = text.strip_prefix(ULTRATHINK).unwrap_or(text);
     let mut fenced = false;
@@ -516,7 +537,7 @@ pub fn restored_prompt(sent: &str) -> String {
             if fenced {
                 line.to_owned()
             } else {
-                without_chips(line)
+                without_chips(line, kept)
             }
         })
         .collect();

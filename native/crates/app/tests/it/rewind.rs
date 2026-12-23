@@ -452,10 +452,10 @@ fn attachments_are_in_hand_before_anything_is_thrown_away() {
 
 #[test]
 fn what_cannot_be_put_back_refuses() {
-    let terminal = json!({"records": [{"kind": "terminal", "contextId": "c"}]});
+    let element = json!({"records": [{"kind": "element", "contextId": "c"}]});
     let odd = vec![stored("voice", "v", "memo", "audio/ogg")];
     for (attachments, context, why) in [
-        (Vec::new(), terminal, rewind::LOST_CONTEXT),
+        (Vec::new(), element, rewind::LOST_CONTEXT),
         (odd, Value::Null, rewind::UNKNOWN_ATTACHMENT),
     ] {
         let mut runtime = scene("rewind");
@@ -467,6 +467,56 @@ fn what_cannot_be_put_back_refuses() {
         assert_eq!(rollbacks(&runtime), []);
         assert_eq!(notice(&runtime), Some(why));
     }
+}
+
+#[test]
+fn lines_of_a_terminal_and_of_a_diff_come_back_as_chips_and_are_sent_again() {
+    const WORDS: &str = "Why does [Zsh line 3](t3-context://v1/terminal/terminal_1) come from \
+        [signal.rs L2](t3-context://v1/review-comment/review-comment_r1)";
+    let line = json!({"version": 1, "contextId": "terminal_1", "kind": "terminal",
+        "label": "Zsh line 3", "terminalId": "term-1", "terminalLabel": "Zsh",
+        "lineStart": 3, "lineEnd": 3, "text": "exit 1"});
+    let comment = json!({"version": 1, "contextId": "review-comment_r1",
+        "kind": "review-comment", "label": "signal.rs L2", "sectionId": "branch",
+        "sectionTitle": "Branch changes", "filePath": "src/signal.rs", "startIndex": 1,
+        "endIndex": 1, "rangeLabel": "+2", "text": "Why 900?",
+        "diff": "@@ -0,0 +2,1 @@\n+900", "fenceLanguage": "diff"});
+    let context = json!({"version": 1, "records": [line, comment]});
+    let sent = context.clone();
+    let mut runtime = scene("rewind");
+    show(&mut runtime, move |thread| {
+        let mut items: Vec<_> = thread.items.to_vec();
+        let mut item: Item = (*items[2]).clone();
+        item.kind = Kind::User {
+            text: WORDS.into(),
+            attachments: Vec::new(),
+            context: sent,
+            retried: false,
+            author: Author::You,
+            fresh: false,
+        };
+        items[2] = Arc::new(item);
+        thread.items = items.into();
+    });
+    let (number, _) = rewind_second(&mut runtime);
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    show(&mut runtime, rewound);
+    assert_eq!(notice(&runtime), None);
+    assert_eq!(draft(&runtime), "Why does Zsh line 3 come from signal.rs L2");
+    assert_eq!(main_of(&runtime).draft.pills().count(), 2);
+
+    runtime.click("message");
+    enter(&mut runtime, "");
+    settle(&mut runtime);
+    let message = { actions(&runtime).iter().rev() }.find_map(|one| match one {
+        Action::Send { message, .. } => Some(message.clone()),
+        _ => None,
+    });
+    let message = message.expect("a message");
+    assert_eq!(message.text, WORDS);
+    let records = &message.context.expect("context")["records"];
+    // The comment first, then the terminal's lines, each as it was.
+    assert_eq!(records, &json!([context["records"][1], context["records"][0]]));
 }
 
 #[test]

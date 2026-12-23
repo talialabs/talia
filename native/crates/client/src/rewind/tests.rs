@@ -418,39 +418,59 @@ fn context_that_cannot_be_put_back_refuses() {
     let kept = json!({"records": [{"kind": "image"}, {"kind": "file"}, {"kind": "thread"},
         {"kind": "environment"}]});
     assert!(!loses_context(&kept));
-    for kind in ["terminal", "review-comment", "element", "something-new"] {
+    for kind in ["element", "preview-annotation", "something-new"] {
         let context = json!({"records": [{"kind": "file"}, {"kind": kind}]});
         assert!(loses_context(&context), "{kind}");
     }
+    let lines = json!({"records": [{"kind": "terminal", "contextId": "t"},
+        {"kind": "review-comment", "contextId": "r"}, {"kind": "file", "contextId": "f"}]});
+    assert!(!loses_context(&lines));
+    let carried: Vec<_> = carried_context(&lines).iter().map(|one| one["contextId"].clone()).collect();
+    assert_eq!(carried, ["t", "r"]);
+    // A comment on a pull request has nowhere to go back to.
+    let pull = json!({"records": [{"kind": "review-comment", "pullRequest": {"number": 1}}]});
+    assert!(loses_context(&pull));
 }
 
 #[test]
 fn the_text_comes_back_as_it_was_written() {
-    assert_eq!(restored_prompt("  hello\nthere  "), "hello\nthere");
-    assert_eq!(restored_prompt("Ultrathink:\nthink"), "think");
+    assert_eq!(restored_prompt("  hello\nthere  ", &[]), "hello\nthere");
+    assert_eq!(restored_prompt("Ultrathink:\nthink", &[]), "think");
     let only = "[User attached one or more files without additional text. Respond using the \
         conversation context and the attached files.]";
-    assert_eq!(restored_prompt(only), "");
-    assert_eq!(restored_prompt("PLEASE IMPLEMENT THIS PLAN:\n# Plan"), "");
+    assert_eq!(restored_prompt(only, &[]), "");
+    assert_eq!(restored_prompt("PLEASE IMPLEMENT THIS PLAN:\n# Plan", &[]), "");
 }
 
 #[test]
 fn a_chip_stays_as_its_words_except_in_code() {
     let chip = "[notes.md](t3-context://v1/thread/abc)";
     assert_eq!(
-        restored_prompt(&format!(
-            "see {chip} and ![a.png](t3-context://v1/image/x) now"
-        )),
+        restored_prompt(
+            &format!("see {chip} and ![a.png](t3-context://v1/image/x) now"),
+            &[]
+        ),
         "see notes.md and a.png now"
     );
     let code = format!("```\n{chip}\n```");
-    assert_eq!(restored_prompt(&code), code);
+    assert_eq!(restored_prompt(&code, &[]), code);
     // What only looks like one stays whole.
     let not = "[a](t3-context://v1/thread/abc def) [b] (t3-context://v1/x)";
-    assert_eq!(restored_prompt(not), not);
+    assert_eq!(restored_prompt(not, &[]), not);
     assert_eq!(
-        restored_prompt("](t3-context://v1/x)"),
+        restored_prompt("](t3-context://v1/x)", &[]),
         "](t3-context://v1/x)"
+    );
+}
+
+#[test]
+fn a_chip_of_what_goes_back_stays_a_chip() {
+    let kept = [json!({"contextId": "terminal_1"})];
+    let sent = "see [Zsh line 3](t3-context://v1/terminal/terminal_1) and \
+        [a.rs](t3-context://v1/thread/other)";
+    assert_eq!(
+        restored_prompt(sent, &kept),
+        "see [Zsh line 3](t3-context://v1/terminal/terminal_1) and a.rs"
     );
 }
 

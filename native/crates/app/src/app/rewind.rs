@@ -30,6 +30,8 @@ pub struct Confirm {
 /// The message that is to come back.
 struct Message {
     text: String,
+    /// Comments on lines and excerpts of a terminal, which go back with the words.
+    context: Vec<Value>,
     attachments: Vec<Carried>,
     /// The bytes of each, as they arrive.
     got: Vec<Option<Arc<[u8]>>>,
@@ -330,6 +332,7 @@ impl Main {
             restore_files,
             message: Message {
                 text: text.clone(),
+                context: rewind::carried_context(context),
                 got: vec![None; attachments.len()],
                 attachments,
             },
@@ -524,6 +527,7 @@ impl Main {
             if !said.is_empty() {
                 self.notice = Some(said.join(" "));
             }
+            self.mark_line_comments();
             // Not out of the hands of somebody who types in another pane.
             self.rewind.focus = self.is_front();
         }
@@ -560,7 +564,9 @@ impl Main {
     }
 
     fn give_message_back(&mut self, thread: &str, message: Message) {
-        let restored = rewind::restored_prompt(&message.text);
+        // Before the words: their chips stand for these.
+        self.take_back_context(thread, &message.context);
+        let restored = rewind::restored_prompt(&message.text, &message.context);
         if !restored.is_empty() {
             let open = self.thread_id() == Some(thread);
             match &mut self.asking {
@@ -593,6 +599,17 @@ impl Main {
             }
         }
         self.field.give_back(thread, pictures);
+    }
+
+    /// The records of a rewound message go where those of a message being written are kept.
+    fn take_back_context(&mut self, thread: &str, records: &[Value]) {
+        let (comments, lines): (Vec<Value>, Vec<Value>) = { records.iter().cloned() }
+            .partition(|record| record["kind"] == "review-comment");
+        let comments = { comments.into_iter() }
+            .filter_map(|record| serde_json::from_value(record).ok())
+            .collect();
+        self.restore_line_comments(thread, comments);
+        self.keep_records(lines);
     }
 
     /// Whether the field is to have the keys now; once.
