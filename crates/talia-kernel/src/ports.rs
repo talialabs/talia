@@ -184,6 +184,12 @@ pub trait SettingsReader: Send + Sync {
     fn changes(&self) -> BoxStream<'static, ()> {
         Box::pin(futures_util::stream::pending())
     }
+    /// The settings as each change made them, for a switch that must be seen
+    /// though the next change has already turned it back. The default never
+    /// tells.
+    fn values(&self) -> BoxStream<'static, Arc<ServerSettings>> {
+        Box::pin(futures_util::stream::pending())
+    }
 }
 
 /// `remoteSshDeviceHosts` over the `deviceHosts` a client saves: an SSH host
@@ -396,6 +402,41 @@ pub trait ThreadFolders: Send + Sync {
     ) -> Result<Workspace, Cause>;
 }
 
+/// A repository a thread reaches besides its own folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadRepository {
+    pub name: String,
+    /// Where the thread has it checked out.
+    pub path: String,
+    /// The checkout of the project that `path` stands in for; `path` itself
+    /// without one. It names the same repository in every worktree.
+    pub repository_path: String,
+}
+
+/// The folder made for a thread of a project with several repositories.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadTaskFolder {
+    /// Else the project's folder is no repository, and only linked into it.
+    pub project_is_worktree: bool,
+    /// The worktrees of the tracked repositories.
+    pub worktrees: Vec<String>,
+}
+
+/// The tracked repositories of a thread and the submodules below them and its
+/// own folder (`WorkspaceFolders.forThread` and `submodules`). Always `wants`:
+/// without it only a thread's own folder has checkpoints. `talia-vcs`.
+#[async_trait]
+pub trait ThreadRepositories: Send + Sync {
+    async fn of_thread(
+        &self,
+        project_id: &ProjectId,
+        worktree_path: Option<&str>,
+    ) -> Result<Vec<ThreadRepository>, Cause>;
+
+    /// The task folder that is, or contains, a thread's worktree.
+    async fn task_folder(&self, worktree_path: &str) -> Result<Option<ThreadTaskFolder>, Cause>;
+}
+
 /// What the forge of a checkout adds to the environment of its agents
 /// (`AgentSourceControlEnvironment.forCheckout`). Always `wants`: without it
 /// nothing is added.
@@ -513,7 +554,7 @@ pub trait MediaSizes: Send + Sync {
 
 /// When the accounts behind a hub can work again (`UsageLimitResetFallback`),
 /// for an agent that hit a limit there and does not say. Always `wants`.
-/// `talia-usage`; `talia-run` asks when a turn has failed.
+/// `talia-limit-sources`; `talia-run` asks when a turn has failed.
 #[async_trait]
 pub trait HubResets: Send + Sync {
     /// The first reset, in ISO, of the accounts that the hub at `endpoint` gives
@@ -1939,16 +1980,21 @@ pub struct RunningProgram {
 }
 
 /// The server's own download of an agent's program, for its one-click update
-/// (`AntigravityDriver.ts`). `talia-install`.
+/// (`AntigravityDriver.ts`, `CodexManagedProvider.ts`). `talia-install`.
+/// `driver` says whose: `antigravity` or `codex`.
 #[async_trait]
 pub trait AgentDownloads: Send + Sync {
     /// The release that is installed and the one an install would bring, the
     /// vendor asked at most hourly and not at all with update checks off.
-    async fn releases(&self) -> (Option<String>, Option<String>);
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>);
     /// The newest release the vendor's channel names, asked now.
-    async fn channel_release(&self) -> Option<String>;
+    async fn channel_release(&self, driver: &str) -> Option<String>;
     /// Installs the newest release, telling each step.
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String>;
 }
 
 /// One instance as the provider list shows it (`ManagedProvider` of
@@ -2117,6 +2163,18 @@ pub trait ModelApis: Send + Sync {
 
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
+
+/// Whether work that nobody asked for may run now (`BackgroundPolicy`): the
+/// host is not saving or locked, and for a folder's status somebody looks at
+/// it. Always `wants`: without it such work always runs. `talia-telemetry`.
+pub trait BackgroundWork: Send + Sync {
+    /// `shouldRunHostWork`.
+    fn host_work(&self) -> bool;
+
+    /// `shouldRunScopeWork` for the `vcs-status` of this folder, named as the
+    /// client that reports it did.
+    fn status_work(&self, cwd: &str) -> bool;
+}
 
 /// Whether a program still runs in one of a thread's terminals
 /// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none

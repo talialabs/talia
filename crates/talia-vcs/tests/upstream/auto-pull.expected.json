@@ -1,0 +1,68 @@
+{
+ "behind": {
+  "head": "two",
+  "changes": ""
+ },
+ "behind-again": {
+  "head": "two",
+  "changes": ""
+ },
+ "dirty": {
+  "head": "one",
+  "changes": " M b\n"
+ },
+ "staged": {
+  "head": "one",
+  "changes": "M  b\n"
+ },
+ "untracked": {
+  "head": "one",
+  "changes": "?? new\n"
+ },
+ "ignored": {
+  "head": "two",
+  "changes": ""
+ },
+ "ahead": {
+  "head": "local",
+  "changes": ""
+ },
+ "aheadonly": {
+  "head": "local",
+  "changes": ""
+ },
+ "detached": {
+  "head": "one",
+  "changes": ""
+ },
+ "branch": {
+  "head": "one",
+  "changes": ""
+ },
+ "noupstream": {
+  "head": "one",
+  "changes": ""
+ },
+ "disabled": {
+  "head": "one",
+  "changes": ""
+ },
+ "sub": {
+  "head": "two",
+  "changes": ""
+ },
+ "nohead": {
+  "head": "two",
+  "changes": ""
+ },
+ "uptodate": {
+  "head": "two",
+  "changes": ""
+ },
+ "trunk": {
+  "head": "two",
+  "changes": ""
+ },
+ "plain": "not a repository",
+ "gone": "missing"
+}

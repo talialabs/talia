@@ -4,13 +4,14 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Drag, El, Key, KeyEvent, Phase, TextStyle, Tx, WheelEvent, col, el, row, text,
+    Color, Cursor, Drag, El, KeyEvent, Phase, TextStyle, Tx, WheelEvent, col, el, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Dialog};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 
 use crate::app::terminal::Pressed;
 use crate::app::{App, Main};
+use crate::keys;
 use crate::look::{Look, SMALL};
 
 /// The web app's code font, without the joining of letters.
@@ -295,22 +296,24 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
 /// Control belongs to the shell.
 pub fn toggle_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
-    let letter = match &event.key {
-        Key::Command(c) => c.to_string(),
-        Key::Text(text) => text.to_ascii_lowercase(),
-        _ => return false,
+    let toggles = match keys::letter(event) {
+        Some('j') => !mods.alt,
+        Some('t') => mods.alt,
+        _ => false,
     };
-    let toggles = (letter == "j" && !mods.alt) || (letter == "t" && mods.alt);
     if !(mods.cmd || mods.ctrl) || mods.shift || !toggles {
         return false;
     }
-    let Some(main) = app.main_mut() else {
+    toggle(app, tx)
+}
+
+/// Shows a terminal and gives it the keyboard, or hides it. False where there is no panel to see.
+pub(crate) fn toggle(app: &mut App, tx: &mut Tx) -> bool {
+    // The settings page is in front of the panel.
+    let shown = app.main_mut().filter(|main| main.settings_page().is_none());
+    let Some(main) = shown else {
         return false;
     };
-    // The settings page is in front of the panel.
-    if main.settings_page().is_some() {
-        return false;
-    }
     if let Some(terminal) = main.toggle_terminal() {
         tx.focus(key(&terminal), false);
     }
@@ -338,11 +341,11 @@ fn button(
 /// The question before a terminal is closed, as the web app asks it (`confirmTerminalClose`).
 pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let mut layers = Vec::new();
-    let Some((_, terminal)) = &main.terminal.closing else {
+    let Some(name) = main.closing_title() else {
         return layers;
     };
     let look = app.look(dark);
-    let title = format!("Close \"{}\"?", main.terminal_title(terminal));
+    let title = format!("Close \"{name}\"?");
     let footer = row()
         .w_full()
         .gap(8.0)
