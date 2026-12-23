@@ -614,17 +614,29 @@ fn escape_drops_the_words_first_and_a_lost_page_says_they_are_gone() {
 
 #[test]
 fn the_dictation_keys_on_the_page_are_the_annotations() {
-    let mut runtime = speaking();
-    drag(&mut runtime, (0.8, 0.8), (0.8, 0.8));
-    runtime.key(KeyEvent {
-        key: Key::Text("d".to_owned()),
-        mods: Mods {
-            ctrl: true,
-            shift: true,
-            ..Mods::default()
-        },
-    });
-    settle(&mut runtime);
-    told(&mut runtime, Heard::Transcript("From the page.".to_owned()));
-    assert_eq!(comment(&runtime), "From the page.");
+    // With the keyboard on the page itself, and in the panel over it.
+    for on in ["browser-page", "browser-mark-comment"] {
+        let mut runtime = speaking();
+        drag(&mut runtime, (0.8, 0.5), (0.8, 0.5));
+        if on == "browser-mark-comment" {
+            press(&mut runtime, on);
+        }
+        let held = |one: rune::ElementInfo| one.focused && one.key.as_deref() == Some(on);
+        assert!(runtime.elements().into_iter().any(held), "{on}");
+        // `mod+shift+d`, the default of `composer.dictation`.
+        let mac = cfg!(target_os = "macos");
+        runtime.key(KeyEvent {
+            key: Key::Command('d'),
+            mods: Mods {
+                cmd: true,
+                ctrl: !mac,
+                logo: mac,
+                shift: true,
+                ..Mods::default()
+            },
+        });
+        settle(&mut runtime);
+        told(&mut runtime, Heard::Transcript("From the page.".to_owned()));
+        assert_eq!(comment(&runtime), "From the page.", "{on}");
+    }
 }

@@ -738,7 +738,10 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let kept = tx.focused().is_some_and(|key| {
         let terminal = key.starts_with(&terminal_view::key(""));
         let program = terminal || key == PAGE || key == sign_in_terminal_view::KEY;
-        program && !taken_from_program(&command, terminal)
+        // A page that is marked gives the dictation keys to the annotation, as the web app's does
+        // (`isDictationChord` in `PickPreload.ts`).
+        let spoken = key == PAGE && command == "composer.dictation" && main.mark_focused();
+        program && !spoken && !taken_from_program(&command, terminal)
     });
     if first && (kept || command == "thread.stop") {
         return false;
