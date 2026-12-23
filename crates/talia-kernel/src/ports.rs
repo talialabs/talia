@@ -148,6 +148,14 @@ pub trait LegacyTranscripts: Send + Sync {
     async fn ensure_transcript(&self, thread_id: &ThreadId) -> Result<(), Cause>;
 }
 
+/// Settlement's first sweep of the stored threads after a start
+/// (`ThreadSettlementService.ts`, `start`). `talia-settlement`.
+#[async_trait]
+pub trait FirstSweep: Send + Sync {
+    /// Returns once that sweep is over: what it settles is written.
+    async fn swept(&self);
+}
+
 /// Holds back clients' commands until startup has repaired what the last
 /// process left behind, and refuses them once the server stops
 /// (`makeCommandGate`, `serverRuntimeStartup.ts:107-151`). Server code that

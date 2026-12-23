@@ -126,10 +126,21 @@ is done: a thread then shows its latest two messages, or is not listed at all. `
 upstream's `LegacyV1ThreadImporter`, and `ImportFeature` runs it in every server:
 
 - at `Phase::Recover`, a shell (record and latest messages) for every thread without one;
-- at `Phase::Background`, the transcripts, one thread after the other, 50 messages to a write;
-- at once through `talia_kernel::LegacyTranscripts`: before every command but the read state (`talia-engine`),
-  when a client opens the thread (`talia-thread-stream`, `talia-peers`) and when its messages or items are read
-  (`talia-reads`).
+- at `Phase::Background`, once settlement's first sweep is over (`talia_kernel::FirstSweep`), the transcripts,
+  one thread after the other, 50 messages to a write;
+- at once through `talia_kernel::LegacyTranscripts`: before every command but the read state and settlement's own
+  `thread.auto-settle` (`talia-engine`), when a client opens the thread (`talia-thread-stream`, `talia-peers`) and
+  when its messages or items are read (`talia-reads`).
+
+The order of conversion and settlement matters for the times. Settling sets a thread's `updatedAt` to now; each message converted
+afterwards sets it to that message's old time, so an old thread that settles at a start keeps its place. Upstream's
+sweep goes straight to the orchestrator, past `ensureCommandTranscripts`, and is there before the background
+import. A thread whose two latest messages are all it has gets nothing more, and shows now on both. A thread opened
+before the sweep reaches it, or settled by a later sweep (a branch whose pull request was not asked yet), is
+converted first and shows now.
+
+The reads of the handler that decides a command convert nothing (`Reads::records_as_stored`), as upstream's
+orchestrator reads its store as it is: `thread.settle` asks for turn items.
 
 The old tables are only read. A conversion that stops goes on where it was. Clients are told through the
 lifecycle event `legacyThreadMigration`, their "Migrating threads" toast.
