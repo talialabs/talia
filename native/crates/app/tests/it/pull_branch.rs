@@ -638,3 +638,24 @@ fn the_question_of_a_page_beside_another_servers_is_its_own() {
         assert!(!done(on(&runtime, "env-desk")), "{key}");
     }
 }
+
+#[test]
+fn the_approval_question_of_a_page_beside_another_servers_is_its_own() {
+    const KEY: &str = "pull-head-approve";
+    let mut runtime = timed("pull");
+    talia_native::pull_head_scenes::on_two_servers(&mut runtime.state);
+    settle(&mut runtime);
+    press_on(&mut runtime, "env-desk", KEY);
+    assert!(on(&runtime, "env-desk").pull_approve_state().0);
+    pass(&mut runtime, 500);
+    press_on(&mut runtime, "env-tower", KEY);
+    assert!(!on(&runtime, "env-desk").pull_approve_state().0);
+    assert!(on(&runtime, "env-tower").pull_approve_state().0);
+    pass(&mut runtime, 500);
+    press_on(&mut runtime, "env-tower", KEY);
+    assert!(
+        on(&runtime, "env-tower").pull_approve_state().1,
+        "confirmed"
+    );
+    assert!(!on(&runtime, "env-desk").pull_approve_state().1);
+}
