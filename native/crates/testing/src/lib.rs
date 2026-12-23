@@ -7,6 +7,7 @@
 
 mod devices;
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -157,11 +158,44 @@ fn program(name: &str) -> PathBuf {
     program
 }
 
-/// The machine's `PATH` with a test's own programs before it: a scripted `gh` in `<home>/bin`.
-fn path_with(programs: &Path) -> std::ffi::OsString {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let folders = std::iter::once(programs.to_owned()).chain(std::env::split_paths(&path));
-    std::env::join_paths(folders).unwrap_or(path)
+/// The command-line tools of code hosts. A server that looks for code hosts starts each one it
+/// finds, and some of them reach the network by themselves (`az` does).
+const HOST_TOOLS: [&str; 8] = ["az", "cafe", "fj", "gh", "glab", "gt", "origin", "src"];
+
+/// `PATH` for a server under test: the test's own programs in `<home>/bin` (a scripted `gh`), then
+/// for each code host's tool one that only fails, the machine's `node` (workflows run on it, and it
+/// is often not in a system folder), then the system's own folders. Not the machine's `PATH`: a server would start the agents and tools installed on it, which reach the network.
+///
+/// # Panics
+///
+/// If the folder cannot be made.
+#[must_use]
+pub fn server_path(home: &Home) -> OsString {
+    let absent = home.path().join("absent");
+    std::fs::create_dir_all(&absent).expect("a folder");
+    for tool in HOST_TOOLS {
+        devices::program(&absent.join(tool), "#!/bin/sh\nexit 127\n");
+    }
+    let machine = std::env::var_os("PATH").unwrap_or_default();
+    let node = std::env::split_paths(&machine)
+        .map(|folder| folder.join("node"))
+        .find(|node| node.is_file());
+    if let Some(node) = node {
+        // Already there when the server is started again.
+        match std::os::unix::fs::symlink(node, absent.join("node")) {
+            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+                panic!("the link to node: {error}")
+            }
+            _ => {}
+        }
+    }
+    let folders = [
+        home.path().join("bin"),
+        absent,
+        "/usr/bin".into(),
+        "/bin".into(),
+    ];
+    std::env::join_paths(folders).expect("folders without a colon")
 }
 
 pub struct Server {
@@ -188,7 +222,7 @@ impl Server {
         let mut child = Command::new(program("talia"))
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
-            .env("PATH", path_with(&home.path().join("bin")))
+            .env("PATH", server_path(home))
             .envs(devices::environment(home))
             .env("HOME", home.path().join("home"))
             // Test machines forbid the browser's sandbox.
