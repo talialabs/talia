@@ -220,7 +220,7 @@ fn branch(look: &Look, id: &str, child: El, last: bool) -> El {
 fn code(look: &Look, task: &str, command: &str) -> El {
     // The colours are the theme's.
     let version = (command, format!("{:?}{:?}", look.text, look.code));
-    memo(("background-command", task), version, || {
+    memo(format!("background-command:{task}"), version, || {
         printed::shell_words(look, &printed::code(command))
     })
 }
