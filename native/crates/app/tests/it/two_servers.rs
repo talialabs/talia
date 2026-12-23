@@ -365,7 +365,7 @@ fn a_file_and_a_shell_are_those_of_the_panes_server() {
         two.until("the terminal", |two| {
             let main = two.of(at).expect("a server");
             main.held_terminal()
-                .and_then(|id| main.terminal(&id))
+                .and_then(|id| main.terminal(id))
                 .is_some_and(|term| term.screen.text().contains('$'))
         });
     }
