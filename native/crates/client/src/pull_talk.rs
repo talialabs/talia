@@ -117,6 +117,8 @@ pub struct Thread {
     pub comments: Vec<Remark>,
     /// Also those the host left out.
     pub count: u64,
+    /// Where the next of its comments are read from, where the host gives them in pages.
+    pub cursor: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -215,6 +217,7 @@ pub fn read(activity: &Value) -> Talk {
             outdated: thread.is_outdated,
             can_resolve: thread.can_resolve,
             count: thread.comment_count.unwrap_or(held).max(held),
+            cursor: thread.next_comments_cursor.clone(),
             comments,
         });
     }
@@ -240,6 +243,37 @@ pub fn read(activity: &Value) -> Talk {
         posted,
         threads_complete,
     }
+}
+
+/// Reads the next comments of a conversation.
+pub const MORE: &str = "pullRequests.threadComments";
+
+/// Puts an answer of [`MORE`], asked with `cursor`, into what was read of the activity. False
+/// where the conversation is no longer at that place, or the answer cannot be read.
+pub fn add_comments(activity: &mut Value, thread: &str, cursor: &str, answer: &Value) -> bool {
+    let Some(more) = answer["comments"].as_array() else {
+        return false;
+    };
+    for list in ["reviewThreads", "overviewThreads"] {
+        let Some(found) = activity[list].as_array_mut().and_then(|threads| {
+            threads
+                .iter_mut()
+                .find(|one| one["id"] == thread && one["nextCommentsCursor"] == cursor)
+        }) else {
+            continue;
+        };
+        let Some(comments) = found["comments"].as_array_mut() else {
+            return false;
+        };
+        for comment in more {
+            if !comments.iter().any(|one| one["id"] == comment["id"]) {
+                comments.push(comment.clone());
+            }
+        }
+        found["nextCommentsCursor"] = answer["nextCursor"].clone();
+        return true;
+    }
+    false
 }
 
 /// The words of this comment, wherever it stands.

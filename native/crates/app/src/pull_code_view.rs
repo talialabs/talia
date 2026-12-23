@@ -695,6 +695,22 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
             .child(count(format!("-{}", grouped(file.deletions)), look.removed))
     });
     let stale = marks && tab.viewed.is_stale(&file.path);
+    let notes = Some(tab.notes(index)).filter(|notes| *notes > 0 && !narrow);
+    let notes = notes.map(|notes| {
+        let words = if notes == 1 {
+            "1 comment on this file".to_owned()
+        } else {
+            format!("{notes} comments on this file")
+        };
+        row()
+            .key("notes")
+            .role("img")
+            .label(words)
+            .gap(3.0)
+            .items_center()
+            .child(icon(&icons::COMMENT, 12.0).color(look.muted))
+            .child(text(notes.to_string()).font(TINY).color(look.muted))
+    });
     let viewed = marks.then(|| {
         let path = file.path.clone();
         let words = if stale {
@@ -747,8 +763,10 @@ fn header(look: &Look, index: usize, tab: &Code, file: &File, marks: bool, narro
                         .truncate_head()
                         .min_w(0.0),
                 )
+                .children(notes)
                 .children((stale && !narrow).then(|| {
                     el().key("stale")
+                        .help("This file has been pushed to since you marked it viewed.")
                         .child(text("Changed since viewed").font(TINY).color(look.waiting))
                 }))
                 .child(el().grow(1.0))

@@ -380,9 +380,65 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
     });
     block
         .children(comments)
-        .children((left_out > 0).then(|| quiet(look, format!("{left_out} more on the host"))))
+        .children(rest(look, main, one, &page, left_out))
         .child(actions)
         .children(field)
+}
+
+/// What of a long conversation is not here: read from the host's next page, or else seen there.
+fn rest(look: &Look, main: &Main, one: &Thread, page: &str, left_out: u64) -> Option<El> {
+    let id = one.id.clone();
+    if let Some(cursor) = one.cursor.clone() {
+        let busy = main.pull_more_busy(&id);
+        let words = if busy { "Loading..." } else { "Load more comments" };
+        let (page, thread) = (page.to_owned(), id.clone());
+        let button = small_button(look, format!("pull-more:{id}"), words, busy).on_press(
+            move |app: &mut App| {
+                act(app, |main| {
+                    main.load_more_pull_comments(&page, &thread, &cursor);
+                });
+            },
+        );
+        return Some(row().key("pull-thread-more").child(button));
+    }
+    if left_out == 0 {
+        return None;
+    }
+    let words = if left_out == 1 {
+        "1 more reply".to_owned()
+    } else {
+        format!("{left_out} more replies")
+    };
+    let url = one.comments.iter().find_map(|comment| comment.url.clone());
+    let link = url.filter(|url| url.starts_with("https://")).map(|url| {
+        row()
+            .key(format!("pull-more-host:{id}"))
+            .role("link")
+            .focusable(true)
+            .label("View on host")
+            .px(4.0)
+            .radius(6.0)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if tx.open_url(&url).is_err() {
+                    act(app, |main| {
+                        main.notify(
+                            crate::app::notices::Notice::error("Unable to open link")
+                                .text(url.clone()),
+                        );
+                    });
+                }
+            })
+            .child(text("View on host").font(TINY).color(look.link))
+    });
+    Some(
+        row()
+            .key("pull-thread-more")
+            .gap(8.0)
+            .items_center()
+            .child(quiet(look, words))
+            .children(link),
+    )
 }
 
 pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {

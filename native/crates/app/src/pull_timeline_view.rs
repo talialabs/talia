@@ -1,7 +1,8 @@
 //! The Timeline tab of a pull request's page.
 
-use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Icon, ScrollPos, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::commits::pulls::Detail;
+use talia_native_client::issues::Actor;
 use talia_native_client::pull_review::{host_label, term};
 use talia_native_client::pull_timeline::{self as timeline, Entry, Kind, Outcome, Thread};
 use talia_native_client::time::{Millis, age, millis};
@@ -9,6 +10,7 @@ use talia_native_client::time::{Millis, age, millis};
 use crate::app::pull_code::Code;
 use crate::app::{App, Main};
 use crate::icons;
+use crate::pane_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// With this many rows or fewer, their text is open from the start.
@@ -53,16 +55,35 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
                 })),
         )
         .children(failed.map(|error| failure(look, error)))
-        .child(
-            col()
-                .key("pull-timeline-scroll")
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(body),
-        )
+        .child(kept(main, body))
+}
+
+/// The key of what is scrolled.
+const SCROLL: &str = "pull-timeline-scroll";
+
+/// The rows in what scrolls them, which is where it was left when the tab comes back.
+fn kept(main: &Main, body: El) -> El {
+    let pane = main.pane();
+    col()
+        .key(SCROLL)
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
+            pane_view::act_in(app, pane, |app| {
+                if let Some(down) = app.main().and_then(Main::pull_timeline_scrolled) {
+                    tx.scroll_to_y(SCROLL, down);
+                }
+            });
+        })
+        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, _: &mut Tx| {
+            pane_view::act_in(app, pane, |app| {
+                act(app, |main| main.note_pull_timeline_scroll(at.offset[1]));
+            });
+        })
+        .child(body)
 }
 
 fn failure(look: &Look, error: &str) -> El {
@@ -124,6 +145,7 @@ fn drawn(look: &Look, main: &Main, detail: &Detail, rows: &[Entry], now: Millis)
             drawn.push(new_since(look, &ago(seen, now)));
         }
         let at = millis(&entry.at).map_or_else(String::new, |at| ago(at, now));
+        let at = (at, timeline::full_date(&entry.at));
         let stale = timeline::stale(&entry.at, newest);
         drawn.push(one(look, main, detail, entry, &at, stale, by_default));
     }
@@ -156,12 +178,29 @@ fn new_since(look: &Look, when: &str) -> El {
         .child(rule("pull-timeline-new-after"))
 }
 
+/// How long ago a row was, and its whole date.
+type When = (String, String);
+
+/// Who did it: the first letter for the picture, as everywhere in the app, and the name.
+fn who(look: &Look, login: &str) -> El {
+    let actor = Actor {
+        login: login.to_owned(),
+        name: None,
+    };
+    row()
+        .key("who")
+        .gap(5.0)
+        .items_center()
+        .child(crate::issues_view::avatar(look, &actor))
+        .child(strong(look, "name", login))
+}
+
 fn name(login: Option<&str>) -> &str {
     login.unwrap_or("ghost")
 }
 
 /// The line of a row: its sign, its words and how long ago it was.
-fn line(look: &Look, sign: &'static Icon, color: rune::Color, words: Vec<El>, at: &str) -> El {
+fn line(look: &Look, sign: &'static Icon, color: rune::Color, words: Vec<El>, at: &When) -> El {
     row()
         .key("pull-timeline-line")
         .w_full()
@@ -179,7 +218,13 @@ fn line(look: &Look, sign: &'static Icon, color: rune::Color, words: Vec<El>, at
                 .items_center()
                 .children(words),
         )
-        .child(text(at.to_owned()).font(TINY).color(look.faint))
+        .child(
+            text(at.0.clone())
+                .key("pull-timeline-when")
+                .font(TINY)
+                .color(look.faint)
+                .help(at.1.clone()),
+        )
 }
 
 fn strong(look: &Look, key: &str, words: &str) -> El {
@@ -265,7 +310,7 @@ fn one(
     main: &Main,
     detail: &Detail,
     entry: &Entry,
-    at: &str,
+    at: &When,
     stale: bool,
     by_default: bool,
 ) -> El {
@@ -284,7 +329,7 @@ fn one(
                 &icons::PULL_REQUEST,
                 look.muted,
                 vec![
-                    strong(look, "who", name(actor.as_deref())),
+                    who(look, name(actor.as_deref())),
                     quiet(look, "did", &format!("opened this {term}")),
                 ],
                 at,
@@ -336,7 +381,7 @@ fn one(
                 &icons::USER_PLUS,
                 look.muted,
                 vec![
-                    strong(look, "who", name(actor.as_deref())),
+                    who(look, name(actor.as_deref())),
                     quiet(look, "did", did),
                     strong(look, "whom", &reviewers.join(", ")),
                 ],
@@ -370,7 +415,7 @@ fn one(
                 Outcome::Dismissed => (&icons::CIRCLE_DOT, look.muted),
             };
             let mut words = vec![
-                strong(look, "who", name(author.as_deref())),
+                who(look, name(author.as_deref())),
                 quiet(look, "did", outcome.verb()),
             ];
             if stale {
@@ -420,7 +465,7 @@ fn commit(
     detail: &Detail,
     frame: El,
     entry: &Entry,
-    at: &str,
+    at: &When,
     headline: &str,
     author: Option<&str>,
     checks: Option<&timeline::Checks>,
@@ -432,7 +477,7 @@ fn commit(
     };
     let short: String = entry.id.chars().take(7).collect();
     let mut words = Vec::new();
-    words.extend(author.map(|author| strong(look, "who", author)));
+    words.extend(author.map(|author| who(look, author)));
     words.push(
         text(headline.to_owned())
             .key("headline")
