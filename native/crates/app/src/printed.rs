@@ -450,5 +450,7 @@ mod tests {
         let coloured = ink(python, "return");
         assert_eq!(coloured.map(|(length, _)| length), Some(6), "{coloured:?}");
         assert_ne!(coloured, ink(shell, "return"));
+        let inside = ink("echo \"$(python3 -c 'return')\"", "return");
+        assert_eq!(inside, coloured);
     }
 }
