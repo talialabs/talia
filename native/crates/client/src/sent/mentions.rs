@@ -154,7 +154,10 @@ fn file_chip(words: &str, url: &str, cwd: &str) -> Option<String> {
     let written = file_link::decode(written.strip_prefix("file://").unwrap_or(written));
     let written = normal(&written);
     let written = match line {
-        Some(line) => written.split(&format!(":{line}")).next().unwrap_or(&written),
+        Some(line) => written
+            .split(&format!(":{line}"))
+            .next()
+            .unwrap_or(&written),
         None => &written,
     };
     let said = normal(said);

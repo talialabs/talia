@@ -33,7 +33,9 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         words,
         markdown,
         Rc::default(),
-        BTreeMap::new(), |_, _, _| {})
+        BTreeMap::new(),
+        |_, _, _| {},
+    )
 }
 
 /// [`wire`], with `chips` beside the links: by address, what `open` is given on a press.

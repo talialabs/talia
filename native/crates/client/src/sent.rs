@@ -400,7 +400,10 @@ mod tests {
                 "see [signal.rs](src/signal.rs)",
                 "see [signal.rs](src/signal.rs)",
             ),
-            ("[src/signal.rs](src/signal.rs)", "[signal.rs](src/signal.rs)"),
+            (
+                "[src/signal.rs](src/signal.rs)",
+                "[signal.rs](src/signal.rs)",
+            ),
             (
                 "[signal.rs](/repo/src/signal.rs:12)",
                 "[signal.rs · L12](/repo/src/signal.rs:12)",
