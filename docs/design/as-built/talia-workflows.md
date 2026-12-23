@@ -31,6 +31,9 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `src/triggers.rs`: deletes the next-time row of a trigger no file defines any more.
 - `src/pools.rs`: deletes one place row when a body leaves its `within`.
 - `src/signals.rs`: `expire_mail` deletes undelivered mail and signal receipts past their time.
+- `src/forge.rs`: `issues.create`, `issues.comment`, `issues.setState`, `pullRequests.comment` and
+  `pullRequests.act` change things on a forge with the server's sign-ins. Only a definition file
+  reaches them, from a step, and a step is not tried again unless it asks to (`retry`).
 - `src/turns.rs`: starts and continues agents' threads and interrupts their turns. It reaches
   nothing a definition could not already: the file runs as the server's user.
 
@@ -62,6 +65,11 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `issues.opened` and `pullRequests.opened` (`src/opened.rs`): each minute, with the server's
   sign-ins, the project's listing; a run for each item opened since the trigger's mark, keyed by
   its address. The first look only sets the mark; a look that could not read everything leaves it.
+- `issues.list`, `.read`, `.comment`, `.setState`, `.create` and `pullRequests.list`, `.read`,
+  `.comment`, `.act` in a step or `onEnd` (`src/forge.rs`, the tracker's and host's own calls by
+  name). A refusal is a `WorkflowForgeError` the step can catch. `pullRequests.wait` is a wait with
+  `watch_json`; the sweep looks once a minute and ends it where upstream's `standingOf` says
+  (compared with upstream in `tests/fixtures/standing.json`).
 - Old skipped runs are deleted by the sweep (`src/prune.rs`); their keys stay, so the same
   issue or delivery starts no run again. An ended run's journal goes when it ends, all but the
   row that says it began here, which every run that is not deleted keeps.

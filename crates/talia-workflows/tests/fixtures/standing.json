@@ -1,0 +1,2465 @@
+[
+ {
+  "detail": {
+   "state": "open",
+   "checks": [],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "none",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "success",
+     "status": "success"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "success",
+     "status": "success"
+    },
+    {
+     "name": "pending",
+     "status": "pending"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "pending",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "failure",
+     "status": "failure"
+    },
+    {
+     "name": "pending",
+     "status": "pending"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "pending",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "failure",
+     "status": "failure"
+    },
+    {
+     "name": "success",
+     "status": "success"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "cancelled",
+     "status": "cancelled"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "action-required",
+     "status": "action-required"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "neutral",
+     "status": "neutral"
+    },
+    {
+     "name": "skipped",
+     "status": "skipped"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "pending",
+     "status": "pending",
+     "placeholder": true
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "none",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "failure",
+     "status": "failure"
+    },
+    {
+     "name": "success",
+     "status": "success",
+     "required": true
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "pending",
+     "status": "pending",
+     "required": false
+    },
+    {
+     "name": "failure",
+     "status": "failure",
+     "required": true
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "open",
+   "checks": [
+    {
+     "name": "pending",
+     "status": "pending",
+     "required": true,
+     "placeholder": true
+    },
+    {
+     "name": "success",
+     "status": "success"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "open",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": false
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": false
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "none",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "success",
+     "status": "success"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "success",
+     "status": "success"
+    },
+    {
+     "name": "pending",
+     "status": "pending"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "pending",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "failure",
+     "status": "failure"
+    },
+    {
+     "name": "pending",
+     "status": "pending"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "pending",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "failure",
+     "status": "failure"
+    },
+    {
+     "name": "success",
+     "status": "success"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "cancelled",
+     "status": "cancelled"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "action-required",
+     "status": "action-required"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "neutral",
+     "status": "neutral"
+    },
+    {
+     "name": "skipped",
+     "status": "skipped"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "pending",
+     "status": "pending",
+     "placeholder": true
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "none",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "failure",
+     "status": "failure"
+    },
+    {
+     "name": "success",
+     "status": "success",
+     "required": true
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "pending",
+     "status": "pending",
+     "required": false
+    },
+    {
+     "name": "failure",
+     "status": "failure",
+     "required": true
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "closed",
+   "checks": [
+    {
+     "name": "pending",
+     "status": "pending",
+     "required": true,
+     "placeholder": true
+    },
+    {
+     "name": "success",
+     "status": "success"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "closed",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "none",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "success",
+     "status": "success"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "success",
+     "status": "success"
+    },
+    {
+     "name": "pending",
+     "status": "pending"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "pending",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "failure",
+     "status": "failure"
+    },
+    {
+     "name": "pending",
+     "status": "pending"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "pending",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "failure",
+     "status": "failure"
+    },
+    {
+     "name": "success",
+     "status": "success"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "cancelled",
+     "status": "cancelled"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "action-required",
+     "status": "action-required"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "neutral",
+     "status": "neutral"
+    },
+    {
+     "name": "skipped",
+     "status": "skipped"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "pending",
+     "status": "pending",
+     "placeholder": true
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "none",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "failure",
+     "status": "failure"
+    },
+    {
+     "name": "success",
+     "status": "success",
+     "required": true
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "pending",
+     "status": "pending",
+     "required": false
+    },
+    {
+     "name": "failure",
+     "status": "failure",
+     "required": true
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "failing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ },
+ {
+  "detail": {
+   "state": "merged",
+   "checks": [
+    {
+     "name": "pending",
+     "status": "pending",
+     "required": true,
+     "placeholder": true
+    },
+    {
+     "name": "success",
+     "status": "success"
+    }
+   ],
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "standing": {
+   "state": "merged",
+   "checks": "passing",
+   "mergeability": "unknown",
+   "url": "https://example.test/pull/1"
+  },
+  "settled": [
+   {
+    "until": "checks",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "checks",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "merged",
+    "without": 120000,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 0,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 119999,
+    "is": true
+   },
+   {
+    "until": "closed",
+    "without": 120000,
+    "is": true
+   }
+  ]
+ }
+]

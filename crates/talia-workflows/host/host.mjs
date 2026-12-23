@@ -283,6 +283,7 @@ const waitClaimed = (run, kind, name, options) => {
       request: options.request,
       channel: options.channel,
       pool: options.pool,
+      watch: options.watch,
       timeoutMs:
         timeout === undefined || !Duration.isFinite(timeout)
           ? undefined
@@ -591,6 +592,95 @@ const runs = (filter) =>
       },
     });
   });
+
+// ---- the project's tracker and git host (`forgeApi.ts`); the server does each
+
+class WorkflowForgeError extends Error {
+  _tag = "WorkflowForgeError";
+  constructor(reason) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+const forge = (name, args) =>
+  inStep((at) =>
+    ask(at.run, "forge", { name, args }).pipe(
+      Effect.flatMap((reply) =>
+        reply.problem === undefined
+          ? Effect.succeed(reply.value ?? undefined)
+          : Effect.fail(new WorkflowForgeError(reply.problem)),
+      ),
+    ),
+  );
+
+const issues = {
+  opened: V.issuesOpened,
+  list: (query) => {
+    V.checkOptions("issues.list", query, [
+      "project",
+      "state",
+      "labels",
+      "query",
+      "assignee",
+      "sort",
+      "limit",
+    ]);
+    return forge("issues.list", { query });
+  },
+  read: (address) => forge("issues.read", { address }),
+  comment: (address, body) => forge("issues.comment", { address, body }),
+  setState: (address, state) => forge("issues.setState", { address, state }),
+  create: (input) => {
+    V.checkOptions("issues.create", input, ["project", "title", "body", "labels", "assignees"]);
+    return forge("issues.create", { input });
+  },
+};
+
+const PullRequestStanding = Schema.Struct({
+  state: Schema.Literals(["open", "closed", "merged"]),
+  checks: Schema.Literals(["passing", "failing", "pending", "none"]),
+  mergeability: Schema.Literals(["mergeable", "conflicting", "unknown"]),
+  url: Schema.String,
+});
+
+const pullRequests = {
+  opened: V.pullRequestsOpened,
+  list: (query) => {
+    V.checkOptions("pullRequests.list", query, ["project", "state", "query", "limit"]);
+    return forge("pullRequests.list", { query });
+  },
+  read: (address) => forge("pullRequests.read", { address }),
+  comment: (address, body) => forge("pullRequests.comment", { address, body }),
+  act: (address, action, options) => {
+    V.checkOptions("pullRequests.act", options, ["mergeMethod"]);
+    return forge("pullRequests.act", { address, action, mergeMethod: options?.mergeMethod });
+  },
+  /** In the body: until the pull request gets there, or nothing after `timeout`. */
+  wait: (name, pullRequest, options) => {
+    V.checkOptions(`pullRequests.wait("${name}")`, options, ["until", "timeout"]);
+    return Effect.orDie(
+      waitAs("wait", name, {
+        returns: PullRequestStanding,
+        timeout: options.timeout,
+        watch: {
+          kind: "pullRequest",
+          until: options.until,
+          // Only the address: a listing's row carries far more than a wait needs to keep.
+          pullRequest:
+            "url" in pullRequest && "project" in pullRequest
+              ? { project: pullRequest.project, url: pullRequest.url }
+              : {
+                  projectId: pullRequest.projectId,
+                  host: pullRequest.host,
+                  repository: pullRequest.repository,
+                  number: pullRequest.number,
+                },
+        },
+      }),
+    );
+  },
+};
 
 /** State that outlives a run and is shared by every workflow on this server. */
 let storeLock = Promise.resolve();
@@ -1276,12 +1366,12 @@ const t3 = {
   webhook: V.webhook,
   Tick: V.Tick,
   WebhookRequest: V.WebhookRequest,
-  issues: { opened: V.issuesOpened },
-  pullRequests: { opened: V.pullRequestsOpened },
+  issues,
+  pullRequests,
   Issue: Schema.Json,
   IssueDetail: Schema.Json,
   PullRequest: Schema.Json,
-  PullRequestStanding: Schema.Json,
+  PullRequestStanding,
   step,
   sleep,
   wait,

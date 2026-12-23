@@ -23,6 +23,7 @@ use crate::host::{Host, HostError};
 use crate::{runs, store};
 
 mod agent;
+mod forge;
 mod opened;
 mod pools;
 mod prune;

@@ -44,10 +44,13 @@ pub(crate) struct Looks {
     /// Said once per engine: the same item is in every look until newer ones
     /// push it out.
     turned_down: HashSet<String>,
+    /// When a waited-on pull request was last looked at, by run and wait.
+    pub(crate) watched: HashMap<String, i64>,
+    pub(crate) no_checks_since: HashMap<String, i64>,
 }
 
-struct Listed {
-    entries: Vec<Value>,
+pub(crate) struct Listed {
+    pub(crate) entries: Vec<Value>,
     cursors: Option<Value>,
     /// A repository or a tracker scope could not be read, which may hide an
     /// earlier opening until the next look.
@@ -56,7 +59,7 @@ struct Listed {
 
 /// A listing answers with what it could read. One that read nothing is a
 /// failure.
-fn page(mut result: Value) -> Result<Listed, String> {
+pub(crate) fn page(mut result: Value) -> Result<Listed, String> {
     let entries = match result["entries"].take() {
         Value::Array(entries) => entries,
         _ => Vec::new(),
@@ -89,7 +92,7 @@ fn millis_of(at: &Value) -> Option<i64> {
 }
 
 impl Forge {
-    async fn project_id(&self, project: &str) -> Result<String, String> {
+    pub(crate) async fn project_id(&self, project: &str) -> Result<String, String> {
         if !is_project_path(project) {
             return Ok(project.to_owned());
         }

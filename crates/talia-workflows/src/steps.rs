@@ -61,6 +61,7 @@ impl Engine {
             "store.get" => self.store_get(fields).await,
             "store.list" => self.store_list(fields).await,
             "store.write" => self.store_write(fields).await,
+            "forge" => self.forge_call(fields).await,
             _ => return None,
         })
     }

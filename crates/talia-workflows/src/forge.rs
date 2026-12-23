@@ -1,0 +1,368 @@
+//! What the code of a step, or of `onEnd`, reads and does on the project's
+//! tracker and git host (`T3.issues.*`, `T3.pullRequests.*`), and the wait on a
+//! pull request (`pullRequests.wait`). Upstream: `WorkflowForge.ts`,
+//! `forgeApi.ts` and `fireWatches` of `WorkflowEngine.ts`.
+//!
+//! SECURITY: `issues.create`, `issues.comment`, `issues.setState`,
+//! `pullRequests.comment` and `pullRequests.act` change things on a forge with
+//! the server's own sign-ins. All five are in [`Forge::call`], reached only by
+//! the host's `forge` request, which a definition file makes from a step.
+
+use serde_json::{Map, Value, json};
+use talia_fold::change_request_key;
+
+use crate::engine::Engine;
+use crate::host::Answer;
+use crate::opened::{Forge, page};
+use crate::store;
+
+/// The host is asked about a waited-on pull request this often.
+const LOOK_EVERY_MS: i64 = 60_000;
+/// Checks take a moment to be listed after a push, so "none" only counts once
+/// it has stayed none.
+const NO_CHECKS_AFTER_MS: i64 = 2 * 60_000;
+
+/// What a listing takes besides its project, as `issues.list` and
+/// `pullRequests.list` name it; the tracker or host decodes each.
+const ISSUE_QUERY: [&str; 6] = ["state", "labels", "query", "assignee", "sort", "limit"];
+const PULL_REQUEST_QUERY: [&str; 3] = ["state", "query", "limit"];
+const ISSUE_FIELDS: [&str; 5] = ["projectId", "tracker", "host", "scope", "key"];
+const PULL_REQUEST_FIELDS: [&str; 4] = ["projectId", "host", "repository", "number"];
+
+fn fields_of(from: &Value, names: &[&str]) -> Map<String, Value> {
+    names
+        .iter()
+        .filter_map(|name| Some(((*name).to_owned(), from.get(*name)?.clone())))
+        .collect()
+}
+
+fn with(mut map: Map<String, Value>, name: &str, value: Value) -> Value {
+    if !value.is_null() {
+        map.insert(name.to_owned(), value);
+    }
+    Value::Object(map)
+}
+
+impl Forge {
+    async fn issue(&self, method: &str, input: Value, reason: &str) -> Result<Value, String> {
+        let done = self.issues.issues(method, input).await;
+        done.map_err(|error| {
+            tracing::warn!(%error, "{reason}");
+            reason.to_owned()
+        })
+    }
+
+    async fn pull_request(
+        &self,
+        method: &str,
+        input: Value,
+        reason: &str,
+    ) -> Result<Value, String> {
+        let done = self.pull_requests.pull_requests(method, input).await;
+        done.map_err(|error| {
+            tracing::warn!(%error, "{reason}");
+            reason.to_owned()
+        })
+    }
+
+    /// An issue by its web address, or as a trigger or a listing gave it.
+    async fn issue_ref(&self, address: &Value) -> Result<Map<String, Value>, String> {
+        let Some(project) = address["project"].as_str() else {
+            return Ok(fields_of(address, &ISSUE_FIELDS));
+        };
+        let url = address["url"].as_str().unwrap_or_default();
+        let input = json!({ "url": url, "preferredProjectId": self.project_id(project).await? });
+        let reason = format!("Could not find the issue at {url}");
+        let found = self.issue("resolveUrl", input, &reason).await?;
+        Ok(fields_of(&found, &ISSUE_FIELDS))
+    }
+
+    async fn pull_request_ref(&self, address: &Value) -> Result<Map<String, Value>, String> {
+        let Some(project) = address["project"].as_str() else {
+            return Ok(fields_of(address, &PULL_REQUEST_FIELDS));
+        };
+        let url = address["url"].as_str().unwrap_or_default();
+        let key = change_request_key(url)
+            .ok_or_else(|| format!("{url} is not a pull request address."))?;
+        let mut found = Map::new();
+        found.insert("projectId".into(), self.project_id(project).await?.into());
+        found.insert("host".into(), key.host.into());
+        found.insert("repository".into(), key.repository.into());
+        found.insert("number".into(), key.number.into());
+        Ok(found)
+    }
+
+    /// Fresh, not a held copy: checks that passed before a push must not end a
+    /// wait after it.
+    async fn read_pull_request(&self, address: &Value) -> Result<Value, String> {
+        let input = self.pull_request_ref(address).await?;
+        let input = with(input, "allowStale", false.into());
+        self.pull_request("detail", input, "Could not read the pull request")
+            .await
+    }
+
+    /// The listing's entries, open ones when no `state` is asked for.
+    async fn listing(&self, query: &Value, names: &[&str]) -> Result<Value, String> {
+        let project = query["project"].as_str().unwrap_or_default();
+        let mut input = fields_of(query, names);
+        input.insert("projectId".into(), self.project_id(project).await?.into());
+        input.entry("state").or_insert_with(|| "open".into());
+        Ok(Value::Object(input))
+    }
+
+    /// One call of `T3.issues` or `T3.pullRequests`. `args` are the call's own.
+    pub(crate) async fn call(&self, call: &str, args: &Value) -> Result<Value, String> {
+        let address = &args["address"];
+        match call {
+            "issues.list" => {
+                let input = self.listing(&args["query"], &ISSUE_QUERY).await?;
+                let reason = "Could not list issues";
+                let listed = self.issue("list", input, reason).await?;
+                let listed = page(listed).map_err(|_| reason.to_owned())?;
+                Ok(Value::Array(listed.entries))
+            }
+            "issues.read" => {
+                let input = Value::Object(self.issue_ref(address).await?);
+                self.issue("detail", input, "Could not read the issue")
+                    .await
+            }
+            "issues.comment" => {
+                let input = self.issue_ref(address).await?;
+                let input = with(input, "body", args["body"].clone());
+                self.issue("comment", input, "Could not comment on the issue")
+                    .await?;
+                Ok(Value::Null)
+            }
+            "issues.setState" => {
+                let input = self.issue_ref(address).await?;
+                let input = with(input, "state", args["state"].clone());
+                let reason = "Could not change the issue's state";
+                self.issue("setState", input, reason).await?;
+                Ok(Value::Null)
+            }
+            "issues.create" => {
+                let new = &args["input"];
+                let project = new["project"].as_str().unwrap_or_default();
+                let project = json!({ "projectId": self.project_id(project).await? });
+                let reason = "Could not find the project's issue tracker";
+                let scope = self.issue("projectScope", project, reason).await?;
+                let mut input = fields_of(&scope, &["projectId", "tracker", "host", "scope"]);
+                input.extend(fields_of(new, &["title"]));
+                let given = |name: &str, or: Value| new.get(name).cloned().unwrap_or(or);
+                input.insert("body".into(), given("body", "".into()));
+                input.insert("labels".into(), given("labels", json!([])));
+                input.insert("assignees".into(), given("assignees", json!([])));
+                self.issue("create", Value::Object(input), "Could not file the issue")
+                    .await
+            }
+            "pullRequests.list" => {
+                let input = self.listing(&args["query"], &PULL_REQUEST_QUERY).await?;
+                let reason = "Could not list pull requests";
+                let listed = self.pull_request("list", input, reason).await?;
+                let listed = page(listed).map_err(|_| reason.to_owned())?;
+                Ok(Value::Array(listed.entries))
+            }
+            "pullRequests.read" => self.read_pull_request(address).await,
+            "pullRequests.comment" => {
+                let input = self.pull_request_ref(address).await?;
+                let input = with(input, "body", args["body"].clone());
+                let reason = "Could not comment on the pull request";
+                self.pull_request("comment", input, reason).await?;
+                Ok(Value::Null)
+            }
+            "pullRequests.act" => {
+                let input = self.pull_request_ref(address).await?;
+                let action = args["action"].as_str().unwrap_or_default();
+                let reason = format!("Could not {action} the pull request");
+                let Value::Object(input) = with(input, "action", action.into()) else {
+                    return Err(reason);
+                };
+                let input = with(input, "mergeMethod", args["mergeMethod"].clone());
+                self.pull_request("runAction", input, &reason).await?;
+                Ok(Value::Null)
+            }
+            other => Err(format!("There is no call {other}.")),
+        }
+    }
+}
+
+/// What a wait on a pull request keeps for the engine to look at.
+struct Watched {
+    until: String,
+    pull_request: Value,
+}
+
+impl Watched {
+    /// `None` for what is not such a wait: an agent's turn is watched too.
+    fn of(json: &str) -> Option<Self> {
+        let mut watch: Value = serde_json::from_str(json).ok()?;
+        if watch["kind"] != "pullRequest" {
+            return None;
+        }
+        Some(Self {
+            until: watch["until"].as_str()?.to_owned(),
+            pull_request: watch["pullRequest"].take(),
+        })
+    }
+}
+
+/// Where a pull request stands (`standingOf`). Required checks decide when the
+/// host marks any as required; otherwise all of them do.
+fn standing_of(detail: &Value) -> Value {
+    let listed: Vec<&Value> = detail["checks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|check| check["placeholder"] != true)
+        .collect();
+    let required = listed.iter().any(|check| check["required"] == true);
+    let counted: Vec<&&Value> = listed
+        .iter()
+        .filter(|check| !required || check["required"] == true)
+        .collect();
+    let any = |statuses: &[&str]| {
+        counted.iter().any(|check| {
+            check["status"]
+                .as_str()
+                .is_some_and(|status| statuses.contains(&status))
+        })
+    };
+    // Nothing moves an `action-required` check but a person, so a run waiting
+    // for it would wait for good. Pending first: the wait is for none of them
+    // still running, even once one has failed.
+    let checks = if counted.is_empty() {
+        "none"
+    } else if any(&["pending"]) {
+        "pending"
+    } else if any(&["failure", "cancelled", "action-required"]) {
+        "failing"
+    } else {
+        "passing"
+    };
+    json!({
+        "state": detail["state"],
+        "checks": checks,
+        "mergeability": detail["mergeability"],
+        "url": detail["url"],
+    })
+}
+
+/// Whether a wait `until` this is over, the host having listed no checks for
+/// `without_checks_ms`.
+fn is_settled(until: &str, standing: &Value, without_checks_ms: i64) -> bool {
+    if standing["state"] != "open" {
+        return true;
+    }
+    if until != "checks" {
+        return false;
+    }
+    match standing["checks"].as_str() {
+        Some("none") => without_checks_ms >= NO_CHECKS_AFTER_MS,
+        checks => checks != Some("pending"),
+    }
+}
+
+impl Engine {
+    /// The host's `forge` request. A refusal is the step's to catch, so it is
+    /// an answer and not an error.
+    pub(crate) async fn forge_call(&self, fields: &mut Map<String, Value>) -> Answer {
+        let call = fields.remove("name").unwrap_or(Value::Null);
+        let args = fields.remove("args").unwrap_or(Value::Null);
+        let Some(forge) = &self.forge else {
+            return Ok(
+                json!({ "problem": "Issues and pull requests are not available to workflows on this server." }),
+            );
+        };
+        Ok(
+            match forge.call(call.as_str().unwrap_or_default(), &args).await {
+                Ok(value) => json!({ "value": value }),
+                Err(problem) => json!({ "problem": problem }),
+            },
+        )
+    }
+
+    /// Ends each wait on a pull request that has got where the wait wanted it
+    /// (`fireWatches`). The wait's own timeout ends one that cannot be read.
+    pub(crate) async fn fire_watches(&self) -> talia_store::Result<()> {
+        let Some(forge) = &self.forge else {
+            return Ok(());
+        };
+        for (run_id, name) in self.store.read(store::watched).await? {
+            let (run, step) = (run_id.clone(), name.clone());
+            let wait = self
+                .store
+                .read(move |conn| store::wait(conn, &run, &step))
+                .await?;
+            let Some(watch) = wait.and_then(|wait| Watched::of(wait.watch_json.as_deref()?)) else {
+                continue;
+            };
+            let id = format!("{run_id}/{name}");
+            let now = self.env.clock.now_millis();
+            {
+                let mut looks = self.looks.lock().await;
+                if looks
+                    .watched
+                    .get(&id)
+                    .is_some_and(|last| now - last < LOOK_EVERY_MS)
+                {
+                    continue;
+                }
+                looks.watched.insert(id.clone(), now);
+            }
+            let detail = match forge.read_pull_request(&watch.pull_request).await {
+                Ok(detail) => detail,
+                Err(error) => {
+                    tracing::warn!(
+                        wait = id,
+                        error,
+                        "a workflow could not look at a pull request"
+                    );
+                    continue;
+                }
+            };
+            let standing = standing_of(&detail);
+            // How long the host has listed no checks, not how long the wait is
+            // open: a push can clear the list for a moment in a long wait.
+            let without = {
+                let mut looks = self.looks.lock().await;
+                if standing["checks"] == "none" {
+                    now - *looks.no_checks_since.entry(id.clone()).or_insert(now)
+                } else {
+                    looks.no_checks_since.remove(&id);
+                    0
+                }
+            };
+            if !is_settled(&watch.until, &standing, without) {
+                continue;
+            }
+            let woke = json!({ "expired": false, "value": standing });
+            self.write(&run_id, move |run| run.wait_claimed(&name, &woke))
+                .await?;
+            let mut looks = self.looks.lock().await;
+            looks.watched.remove(&id);
+            looks.no_checks_since.remove(&id);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod standing {
+    use super::{Value, is_settled, standing_of};
+
+    #[test]
+    fn says_what_upstream_says() {
+        let recorded = include_str!("../tests/fixtures/standing.json");
+        let cases: Vec<Value> = serde_json::from_str(recorded).unwrap();
+        for case in cases {
+            let standing = standing_of(&case["detail"]);
+            assert_eq!(standing, case["standing"], "{}", case["detail"]);
+            for one in case["settled"].as_array().unwrap() {
+                let until = one["until"].as_str().unwrap();
+                let without = one["without"].as_i64().unwrap();
+                let settled = is_settled(until, &standing, without);
+                assert_eq!(settled, one["is"].as_bool().unwrap(), "{one} {standing}");
+            }
+        }
+    }
+}

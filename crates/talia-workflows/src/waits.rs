@@ -114,6 +114,9 @@ impl Engine {
         let timeout = take("timeoutMs").as_f64();
         // A queue for a place in a pool; only the pool ends it.
         let pool = take("pool");
+        // What the engine itself looks at to end this wait.
+        let watch = take("watch");
+        let watch = (!watch.is_null()).then(|| talia_json::stringify(&watch));
         let pool = pool["name"].as_str().zip(pool["size"].as_i64());
         let pool = pool.map(|(name, size)| (name.to_owned(), size));
         let mut over = self.pass_of(run_id)?;
@@ -133,7 +136,11 @@ impl Engine {
         };
         let queued = pool.as_ref().map(|(name, _)| name.clone());
         self.write(run_id, move |run| {
-            if run.wait_opened(&open)? {
+            let opened = run.wait_opened(&open)?;
+            if let Some(watch) = &watch {
+                run.wait_watches(&open.name, watch)?;
+            }
+            if opened {
                 run.step_started(&open.name, &kind)?;
                 let Some(pool) = queued else {
                     run.status("waiting", &open.name)?;

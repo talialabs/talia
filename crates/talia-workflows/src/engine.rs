@@ -792,6 +792,7 @@ impl Engine {
         self.places_swept().await?;
         self.fire_schedules().await?;
         self.fire_opened().await?;
+        self.fire_watches().await?;
         let registered = self.registered();
         let at = self.now();
         let on_end: Vec<String> = registered

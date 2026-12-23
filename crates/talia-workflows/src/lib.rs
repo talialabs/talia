@@ -6,6 +6,7 @@ mod definitions;
 mod engine;
 mod error;
 mod exec;
+mod forge;
 mod hooks;
 mod host;
 mod opened;
