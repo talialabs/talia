@@ -37,8 +37,8 @@ pub struct Emojis {
 /// What the picker offers.
 #[derive(Debug, Deserialize)]
 pub struct Picker {
-    /// Each colour's name on the wire and in words, in the web app's order.
-    pub colors: Vec<(String, String)>,
+    /// Each colour's name on the wire and in words, and its middle shade, in the web app's order.
+    pub colors: Vec<(String, String, String)>,
     pub sections: Vec<Section>,
     pub emojis: Vec<Emojis>,
 }
@@ -58,7 +58,7 @@ pub fn picker() -> &'static Picker {
 /// Where a colour stands among the eighteen; blue for a name that is none of them.
 #[must_use]
 pub fn color_index(color: &str) -> usize {
-    let at = |name: &str| picker().colors.iter().position(|(it, _)| it == name);
+    let at = |name: &str| picker().colors.iter().position(|it| it.0 == name);
     at(color).or_else(|| at("blue")).unwrap_or(0)
 }
 

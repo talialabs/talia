@@ -60,6 +60,8 @@ await withPackages(async (dir) => {
       return file.slice(start, file.indexOf("\n];", start) + 2);
     })()};`,
   )(msg).map(({ value, label }) => [value, label]);
+  const theme = source("packages/shared/src/mobileTheme.ts");
+  for (const color of colors) color.push(new RegExp(`\\b${color[0]}: "(#[0-9a-f]{6})"`).exec(theme)[1]);
   writeFileSync(
     join(here, "../../src/group_icon/picker.json"),
     `${JSON.stringify({ colors, sections, emojis }, null, 1)}\n`,

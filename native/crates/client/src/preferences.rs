@@ -35,6 +35,7 @@ use crate::store::Store;
 pub const BUILT: &[&str] = &[
     // Labs
     "thread-groups",
+    "thread-group-tint",
     "workflows-beta",
     "mcp-gateway-beta",
     // Appearance

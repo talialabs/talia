@@ -2,6 +2,7 @@
 //! the user or rests, and under them the shelves "Working" and "Settled". The web app's folder and
 //! new-thread buttons and its row of pages at the bottom are not here: this app has not got those.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::{
@@ -9,6 +10,7 @@ use rune::{
     el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
+use serde_json::Value;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::{self, Section, ThreadRow};
@@ -26,6 +28,7 @@ use crate::drafts_view;
 use crate::environments;
 use crate::find_view;
 use crate::glance_view;
+use crate::group_icon_view;
 use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -300,6 +303,15 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
         .iter()
         .all(|it| matches!(it.row.section, Section::Snoozed | Section::Settled));
     let pitch = if one_line { SLIM_PITCH } else { PITCH };
+    // The icon of each grouped row's group, by the row's place, for the colour behind it.
+    let behind: HashMap<usize, Value> = { lines.iter() }
+        .flat_map(|lines| lines.iter())
+        .filter_map(|line| match line {
+            Entry::Head(head) => head.group.icon.as_ref().map(|icon| (head, icon)),
+            Entry::Row(_) => None,
+        })
+        .flat_map(|(head, icon)| head.rows.iter().map(|&at| (at, icon.clone())))
+        .collect();
     let keys = Arc::clone(&threads);
     let (keyed, estimated) = (lines.clone(), lines.clone());
     let count = lines.as_ref().map_or(threads.len(), |lines| lines.len());
@@ -394,9 +406,18 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                         dark,
                     ),
                     (lifted, line.map(|line| (line.after, line.verb))),
-                    it.group.is_some(),
+                    (
+                        it.group.is_some(),
+                        behind.get(&index).map(Value::to_string),
+                        main.device().on("sidebarThreadGroupTint"),
+                    ),
                 );
                 let member = it.group.is_some();
+                let tinted =
+                    (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
+                // A card that is dragged away goes without its group's colour.
+                let tint = { behind.get(&index).filter(|_| tinted && !lifted) }
+                    .and_then(|icon| group_icon_view::tint(look, icon));
                 // A title that is being written is drawn anew with each letter.
                 let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
                 let title = match renaming {
@@ -417,7 +438,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                             .h(SLIM_PITCH)
                             .py(2.0)
                             .child(slim(look, row, &when, &marks, title));
-                        thread_groups_view::member(look, line, member)
+                        thread_groups_view::member(look, line, member, tint)
                     } else {
                         let row = Row {
                             thread,
@@ -444,7 +465,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, dark: bool) -> El {
                             .pt(CARD_TOP)
                             .child(card)
                             .children(line.map(|line| drop_line(look, line)));
-                        let place = thread_groups_view::member(look, place, member);
+                        let place = thread_groups_view::member(look, place, member, tint);
                         // With headings a line is not a row's place.
                         if active && !grouped {
                             takes_row(place, server, &thread.id)
@@ -1124,7 +1145,7 @@ pub fn badge(look: &Look, project: &str) -> El {
 }
 
 /// `projectMonogram`, but by characters, not by the clusters of the scripts that join them.
-fn monogram(name: &str) -> String {
+pub(crate) fn monogram(name: &str) -> String {
     let mut words = name
         .split(|letter: char| !letter.is_alphanumeric())
         .filter(|word| !word.is_empty());
@@ -1151,7 +1172,7 @@ fn monogram(name: &str) -> String {
 }
 
 /// Which of the web app's eighteen colours, by the name (`projectColor`).
-fn colour(name: &str) -> usize {
+pub(crate) fn colour(name: &str) -> usize {
     let name = name.trim().to_lowercase();
     let seed = if name.is_empty() { "project" } else { &name };
     seed.chars()

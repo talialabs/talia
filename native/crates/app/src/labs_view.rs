@@ -63,12 +63,36 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
             setting(look, title, about, None, vec![control]),
         )
     });
+    let mut rows: Vec<El> = rows.collect();
+    rows.insert(1, tint(look, main));
     body.child(
         col()
             .key("section-Beta")
             .gap(10.0)
             .child(heading(look, "Beta"))
-            .child(card(look, rows.collect())),
+            .child(card(look, rows)),
+    )
+}
+
+/// "Group color background", a choice of this device.
+fn tint(look: &Look, main: &Main) -> El {
+    let (id, key) = ("thread-group-tint", "sidebarThreadGroupTint");
+    let on = main.device().on(key);
+    let title = preferences::item(id).map_or(id, |item| item.title.as_str());
+    let control = switch(look, on)
+        .key(format!("set-{id}"))
+        .label(title)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.keep_preference(key, json!(!on));
+            }
+        });
+    let about = "Tint a thread group and its threads with the group's icon color.";
+    marked(
+        look,
+        main,
+        id,
+        setting(look, title, about, None, vec![control]),
     )
 }
 

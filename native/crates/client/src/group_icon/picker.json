@@ -2,75 +2,93 @@
  "colors": [
   [
    "gray",
-   "Gray"
+   "Gray",
+   "#6b7280"
   ],
   [
    "red",
-   "Red"
+   "Red",
+   "#ef4444"
   ],
   [
    "orange",
-   "Orange"
+   "Orange",
+   "#f97316"
   ],
   [
    "amber",
-   "Amber"
+   "Amber",
+   "#f59e0b"
   ],
   [
    "yellow",
-   "Yellow"
+   "Yellow",
+   "#eab308"
   ],
   [
    "lime",
-   "Lime"
+   "Lime",
+   "#84cc16"
   ],
   [
    "green",
-   "Green"
+   "Green",
+   "#22c55e"
   ],
   [
    "emerald",
-   "Emerald"
+   "Emerald",
+   "#10b981"
   ],
   [
    "teal",
-   "Teal"
+   "Teal",
+   "#14b8a6"
   ],
   [
    "cyan",
-   "Cyan"
+   "Cyan",
+   "#06b6d4"
   ],
   [
    "sky",
-   "Sky"
+   "Sky",
+   "#0ea5e9"
   ],
   [
    "blue",
-   "Blue"
+   "Blue",
+   "#3b82f6"
   ],
   [
    "indigo",
-   "Indigo"
+   "Indigo",
+   "#6366f1"
   ],
   [
    "violet",
-   "Violet"
+   "Violet",
+   "#8b5cf6"
   ],
   [
    "purple",
-   "Purple"
+   "Purple",
+   "#a855f7"
   ],
   [
    "fuchsia",
-   "Fuchsia"
+   "Fuchsia",
+   "#d946ef"
   ],
   [
    "pink",
-   "Pink"
+   "Pink",
+   "#ec4899"
   ],
   [
    "rose",
-   "Rose"
+   "Rose",
+   "#f43f5e"
   ]
  ],
  "sections": [

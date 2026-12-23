@@ -147,6 +147,37 @@ fn a_group_is_renamed_for_every_thread_in_it() {
     }
 }
 
+#[test]
+fn a_group_gets_an_icon_in_a_colour_and_loses_it() {
+    let (mut runtime, _folder) = apart("thread-group-edit");
+    let click = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.click(key);
+        settle(runtime);
+    };
+    assert!(runtime.find("group-icon-remove").is_none());
+    click(&mut runtime, "group-glyph0-kanban");
+    click(&mut runtime, "group-color-rose");
+    assert!(runtime.find("group-icon-remove").is_some());
+    click(&mut runtime, "thread-group-confirm");
+    let commands = sent(&runtime);
+    assert_eq!(commands.len(), 2);
+    for command in &commands {
+        assert_eq!(
+            command["group"]["icon"],
+            json!({"kind": "lucide", "name": "kanban", "color": "rose"})
+        );
+    }
+
+    let (mut runtime, _folder) = apart("thread-group-edit");
+    click(&mut runtime, "group-glyph0-kanban");
+    click(&mut runtime, "group-icon-remove");
+    click(&mut runtime, "thread-group-confirm");
+    assert_eq!(
+        sent(&runtime)[0]["group"],
+        json!({"id": "g-lamps", "name": "Lamps"})
+    );
+}
+
 /// The headings of the list, as they are said.
 fn headings(runtime: &Runtime<App>) -> Vec<String> {
     (runtime.elements().iter())
@@ -360,4 +391,29 @@ fn with_groups_the_numbers_beside_the_rows_count_as_the_list_is_drawn() {
     assert_eq!(number(&runtime, "t2"), None);
     assert_eq!(number(&runtime, "t5"), key(1));
     assert_eq!(number(&runtime, "t4"), key(3));
+}
+
+#[test]
+fn a_group_that_is_all_settled_keeps_its_heading() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for row in &mut shell.threads {
+            if row.id == "t5" {
+                let row = std::sync::Arc::make_mut(row);
+                row.settled = true;
+                row.section = talia_native_client::shell::Section::Settled;
+            }
+        }
+        main.view.shell = std::sync::Arc::new(shell);
+    });
+    settle(&mut runtime);
+    runtime.click("Settled");
+    settle(&mut runtime);
+    let said = headings(&runtime);
+    assert!(
+        said.iter().any(|one| one.starts_with("Harbour, 1")),
+        "{said:?}"
+    );
 }
