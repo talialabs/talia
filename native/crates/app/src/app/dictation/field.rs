@@ -84,7 +84,6 @@ impl Main {
     pub(in crate::app) fn speaking_field(&self) -> Option<Field> {
         self.help_focused_field()
             .filter(|field| Self::field_takes_speech(*field))
-            .or_else(|| self.mark_focused().then_some(Field::Mark))
     }
 
     fn field_at(&self, field: Field) -> Option<At> {

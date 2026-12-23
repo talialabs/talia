@@ -218,9 +218,12 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("composer.cycleHost", Reach::Thread, |_, _| false),
     ("composer.host", Reach::Thread, |_, _| false),
     ("composer.dictation", Reach::Thread, |main, tx| {
-        // The web app takes the keyboard to the comment being dictated into.
-        if main.speaking_field() == Some(Field::Mark) {
+        // On the page or in the annotation's panel over it, the keys are the annotation's, as
+        // in the web app, and the keyboard goes to the comment.
+        if tx.focus_within(PAGE) && main.mark_field_at().is_some() {
             tx.focus_in(main.pane_key(), browser_mark_view::FIELD, false);
+            main.press_field_dictation(Field::Mark);
+            return true;
         }
         main.dictation_by_key()
     }),
