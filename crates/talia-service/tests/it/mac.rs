@@ -15,7 +15,7 @@ fn changes(machine: &Machine) -> Vec<String> {
 
 #[tokio::test]
 async fn install_and_everything_after_it() {
-    let mut machine = Machine::mac();
+    let machine = Machine::mac();
     let said = machine.run(machine.install()).await.unwrap();
     assert!(
         said.contains("It starts when you sign in to this Mac"),
@@ -64,9 +64,14 @@ async fn install_and_everything_after_it() {
         [format!("bootout {job}"), bootstrap]
     );
 
-    machine.around.inside = true;
-    machine.run(Command::Uninstall).await.unwrap_err();
-    machine.around.inside = false;
+    // The server is what started this process.
+    let job = std::fs::read_to_string(machine.bin().join("job")).unwrap();
+    let pid = |pid: u32| format!("pid = {pid}\n");
+    let above = pid(std::os::unix::process::parent_id());
+    machine.set("job", &job.replace(&pid(std::process::id()), &above));
+    let refused = machine.run(Command::Uninstall).await.unwrap_err();
+    assert!(refused.to_string().contains("inside talia"), "{refused}");
+    machine.set("job", &job);
     machine.run(Command::Uninstall).await.unwrap();
     assert!(!machine.plist().exists() && !machine.bin().join("job").exists());
 }

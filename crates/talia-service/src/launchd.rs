@@ -75,6 +75,28 @@ fn state_of(said: &str) -> State {
     }
 }
 
+/// Whether `server` is a parent of `process`, or a parent of one, by a list of
+/// each process and its parent.
+fn is_below(all: &str, process: u32, server: u32) -> bool {
+    let parents: std::collections::HashMap<u32, u32> = all
+        .lines()
+        .filter_map(|line| {
+            let (process, parent) = line.trim().split_once(' ')?;
+            Some((process.parse().ok()?, parent.trim().parse().ok()?))
+        })
+        .collect();
+    let mut at = process;
+    // The list is not of one moment, so it could have a circle.
+    for _ in 0..parents.len() {
+        match parents.get(&at) {
+            Some(parent) if *parent == server => return true,
+            Some(parent) => at = *parent,
+            None => return false,
+        }
+    }
+    false
+}
+
 /// Whether `launchctl print-disabled` has the job.
 fn is_disabled(said: &str) -> bool {
     said.lines().any(|line| {
@@ -151,6 +173,20 @@ impl<'a> Launchd<'a> {
         let ran = run(self.around, "launchctl", &ask, SHORT).await?;
         state.enabled = self.unit().is_file() && !ran.is_some_and(|ran| is_disabled(&ran.said));
         Ok(state)
+    }
+
+    /// `XPC_SERVICE_NAME` says nothing: only the job's first process has it.
+    pub async fn has_below(&self, process: u32) -> bool {
+        let Ok(Some(said)) = self.print().await else {
+            return false;
+        };
+        let Some(server) = state_of(&said).pid else {
+            return false;
+        };
+        let ask = ["-axo", "pid=,ppid="];
+        let ran = run(self.around, "ps", &ask, SHORT).await;
+        let said = ran.ok().flatten().map_or_else(String::new, |ran| ran.said);
+        is_below(&said, process, server)
     }
 
     pub async fn enable(&self) -> Result<(), Refused> {
@@ -245,6 +281,17 @@ impl<'a> Launchd<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_child_of_a_child_is_inside() {
+        let all = "    1     0\n  300     1\n  310   300\n12345   310\n    7     8\n    8     7\n";
+        assert!(is_below(all, 12345, 300));
+        assert!(is_below(all, 310, 300));
+        assert!(!is_below(all, 300, 300));
+        assert!(!is_below(all, 300, 310));
+        assert!(!is_below(all, 7, 300));
+        assert!(!is_below(all, 9, 300));
+    }
 
     /// As macOS 15 prints them, shortened.
     #[test]

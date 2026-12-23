@@ -171,6 +171,15 @@ impl<'a> Manager<'a> {
         ask!(self, it => it.state().await)
     }
 
+    /// Whether the server is among the parents of this process. systemd has a
+    /// better answer, its control group.
+    pub async fn has_below(&self, process: u32) -> bool {
+        match self {
+            Self::Systemd(_) => false,
+            Self::Launchd(launchd) => launchd.has_below(process).await,
+        }
+    }
+
     /// Makes the manager read the file again. launchd does that at each start.
     pub async fn reload(&self) -> Result<(), Refused> {
         match self {

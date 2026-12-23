@@ -68,10 +68,8 @@ pub fn run(command: Command) -> ExitCode {
         uid,
         root: PathBuf::from("/"),
         sudo: uid == 0 && std::env::var_os("SUDO_USER").is_some(),
-        // launchd names the job to its program, which leaves that to its own.
-        inside: std::env::var("XPC_SERVICE_NAME").is_ok_and(|job| job == talia_service::LABEL)
-            || std::fs::read_to_string("/proc/self/cgroup")
-                .is_ok_and(|cgroup| talia_service::is_inside(&cgroup)),
+        inside: std::fs::read_to_string("/proc/self/cgroup")
+            .is_ok_and(|cgroup| talia_service::is_inside(&cgroup)),
         path: None,
         shell: folder("SHELL"),
         zdotdir: std::env::var_os("ZDOTDIR")
