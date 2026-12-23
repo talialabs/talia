@@ -1421,3 +1421,11 @@ are picked in the page's header. Details are in
   is not built: the sidebar lists no drafts.
 - Find's words are marked in what is drawn as text. Not looked into: a hit in a
   part that is folded inside its row, such as a long message's hidden rest.
+
+Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
+math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
+Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
+What counts as math is Rune's parser, held against the web app's in `tests/it/math.rs`; it differs on a `$`
+right after a letter or digit, `$$…$$` inside a line, and `\(…\)` starting a paragraph. With the setting off
+an equation alone on its lines shows as a code block (the web app leaves the words). Rune runs RaTeX (wasm in
+`wasmi`), not KaTeX. Cost: release binary +2.4 MB (91.9 to 94.4), eight crates more, build time about the same.

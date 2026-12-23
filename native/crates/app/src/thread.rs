@@ -195,22 +195,22 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     );
     memo(entry.row.key(), deps, || {
         rune_kit::math::collect(entry.row.key(), || {
-        let row = rows::view(&entry.row, &shown);
-        let row = if found {
-            find_view::mark(shown.look, row)
-        } else {
-            row
-        };
-        let row = match words {
-            Some(words) => navigate_view::mark(shown.look, row, words, at),
-            None => row,
-        };
-        // With and without the card: its coming must not move the message's buttons.
-        let card =
-            card.map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
-        let row = col().child(row).children(card);
-        // It is built when it is scrolled to, so the walk over the pane misses it.
-        pane_view::own(main.pane(), row)
+            let row = rows::view(&entry.row, &shown);
+            let row = if found {
+                find_view::mark(shown.look, row)
+            } else {
+                row
+            };
+            let row = match words {
+                Some(words) => navigate_view::mark(shown.look, row, words, at),
+                None => row,
+            };
+            // With and without the card: its coming must not move the message's buttons.
+            let card = card
+                .map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
+            let row = col().child(row).children(card);
+            // It is built when it is scrolled to, so the walk over the pane misses it.
+            pane_view::own(main.pane(), row)
         })
     })
 }
