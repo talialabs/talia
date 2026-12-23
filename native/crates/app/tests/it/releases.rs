@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::menu;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::releases::Newer;
@@ -82,6 +83,18 @@ fn answered(app: &mut App, now: i64) -> Option<i64> {
         assert!(start.elapsed() < Duration::from_secs(20), "no answer");
         std::thread::yield_now();
     }
+}
+
+/// Takes the answer of a press, which the window's own run may take first.
+fn pressed(runtime: &mut Runtime<App>) {
+    let start = Instant::now();
+    while runtime.state.releases.checking() {
+        runtime.state.releases_tick(scenes::NOW);
+        assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+        std::thread::yield_now();
+    }
+    runtime.update(|_, _| ());
+    settle(runtime);
 }
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
@@ -180,15 +193,7 @@ fn a_press_says_what_it_found_also_a_failure() {
     settle(&mut runtime);
     let press = |runtime: &mut Runtime<App>| {
         runtime.click("release-check");
-        // The window's own run may take the answer before this does.
-        let start = Instant::now();
-        while runtime.state.releases.checking() {
-            runtime.state.releases_tick(scenes::NOW);
-            assert!(start.elapsed() < Duration::from_secs(20), "no answer");
-            std::thread::yield_now();
-        }
-        runtime.update(|_, _| ());
-        settle(runtime);
+        pressed(runtime);
     };
     press(&mut runtime);
     assert!(says(&runtime, "Could not check for updates"));
@@ -202,6 +207,43 @@ fn a_press_says_what_it_found_also_a_failure() {
     runtime.update(|app, _| app.main_mut().expect("a window").close_settings());
     settle(&mut runtime);
     assert!(runtime.find("release").is_some());
+}
+
+#[test]
+fn a_failed_look_leaves_a_sign_that_looks_again() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    released(
+        app,
+        serve(&[("500 Internal Server Error", ""), ("200 OK", "[]")]),
+    );
+    // The look after the start, a moment ago: its next try is not due yet.
+    app.releases_tick(scenes::NOW - 20_000);
+    app.releases_tick(scenes::NOW - 5_000);
+    answered(app, scenes::NOW - 4_000);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    assert!(says(&runtime, "Check for updates: "));
+    runtime.click("release-retry");
+    pressed(&mut runtime);
+    assert!(runtime.find("release-retry").is_none());
+}
+
+#[test]
+fn the_menu_bar_of_a_release_looks_and_shows_the_answer() {
+    let entry = |released| {
+        let items = menu::items(true, released).into_iter();
+        { items }.find(|item| item.title() == "Check for Updates…")
+    };
+    assert!(entry(false).is_none());
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    released(&mut runtime.state, serve(&[("200 OK", "[]")]));
+    let entry = entry(true).expect("an entry");
+    runtime.update(|app, tx| assert!(entry.invoke(app, tx)));
+    pressed(&mut runtime);
+    assert!(says(&runtime, "Up to Date"));
 }
 
 #[test]

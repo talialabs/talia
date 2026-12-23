@@ -10,9 +10,11 @@ use crate::app::settings::Page;
 use crate::{keys, right_panel, terminal_view};
 
 /// The entries, for [`rune::App::menu_item`]. Without a server there is nothing for them to do,
-/// and they are off.
+/// and they are off. `released`: this build has a release version, so it can look for a newer one.
 #[must_use]
-pub fn items(paired: bool) -> Vec<MenuItem<App>> {
+pub fn items(paired: bool, released: bool) -> Vec<MenuItem<App>> {
+    // No key does this, so it is not one of `item`'s.
+    let updates = released.then(|| MenuItem::new("Check for Updates…", check_updates));
     let items = [
         item("Settings…", "mod+,", settings),
         item("New Thread", "mod+n", keys::new_thread).menu("File"),
@@ -28,9 +30,18 @@ pub fn items(paired: bool) -> Vec<MenuItem<App>> {
         item("Zoom Out", "mod+-", zoom_out).menu("View"),
         item("Toggle Full Screen", "ctrl+mod+f", full_screen).menu("View"),
     ];
-    { items.map(|item| item.enabled(paired)).into_iter() }
+    { updates.into_iter().chain(items) }
+        .map(|item| item.enabled(paired))
         .chain(window)
         .collect()
+}
+
+/// The About page says what the look found.
+fn check_updates(app: &mut App, _: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::About);
+        app.check_releases();
+    }
 }
 
 fn actual_size(app: &mut App, _: &mut Tx) {
