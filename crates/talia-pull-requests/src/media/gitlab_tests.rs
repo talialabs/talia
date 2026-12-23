@@ -11,12 +11,13 @@ use async_trait::async_trait;
 use futures_util::StreamExt as _;
 use hyper::header::{AUTHORIZATION, HeaderMap};
 use serde_json::{Value, json};
+use talia_contracts::ServerSettings;
 use talia_kernel::{Cause, HostMediaAnswer, HostMediaRequest, cause};
 use talia_prims::ManualClock;
 use url::Url;
 
 use super::super::glab::Tokens;
-use super::super::{Account, Fetcher, Hop, Login};
+use super::super::{Account, Fetcher, Hop, Login, claimed};
 use super::{Logins, media_url};
 
 const RECORDED: &str = include_str!("../../tests/upstream/expected/media-gitlab.json");
@@ -154,6 +155,25 @@ fn takes_the_uploads_upstream_takes() {
         });
         assert_eq!(json!(ours), case["media"], "{address}");
     }
+}
+
+#[test]
+fn takes_no_upload_while_gitlab_is_switched_off() {
+    let upload = "https://gitlab.com/g/p/uploads/0123456789abcdef0123456789abcdef/a.png";
+    let settings = |hosts: Value| {
+        let settings = json!({ "sourceControlHosts": hosts });
+        serde_json::from_value::<ServerSettings>(settings).expect("settings")
+    };
+    assert!(claimed(&settings(json!({})), upload).is_some());
+    let off = settings(json!({ "gitlab": { "enabled": false } }));
+    assert!(claimed(&off, upload).is_none());
+    // A file of GitHub under a folder named like GitLab's stays GitHub's.
+    let file = "https://github.com/o/r/blob/main/uploads/0123456789abcdef0123456789abcdef/a.png";
+    let raw = claimed(&off, file).expect("GitHub's");
+    assert!(
+        raw.fetch_url
+            .starts_with("https://raw.githubusercontent.com/")
+    );
 }
 
 /// A `glab` that knows the login of `gitlab.corp.example` alone and, asked
