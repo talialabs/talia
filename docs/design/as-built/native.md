@@ -164,8 +164,8 @@ list or a quote are dropped; the chip of a pasted key takes no press.
 A file link named by its file, and `$name` of a skill the thread's provider has,
 are chips (`client/src/sent/mentions.rs`); the words stay as typed otherwise. A
 file chip wears the file's sign and opens it; a skill chip shows what the skill is
-for. A message with a `$` asks for the folder's skills. Unlike the web app, two
-files of one name are not told apart by their folders.
+for. A message with a `$` asks for the folder's skills. Two files of one name in a
+message are told apart by their folders (`file_link::parent_suffixes`).
 
 ## The terminal
 
