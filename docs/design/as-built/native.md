@@ -661,9 +661,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   pull request. A row's menu watches and stops watching. Held against the web
   app's code (`tests/upstream/pullwork.mjs`). The page has no "Fix": the web's
   there also carries the review threads.
-- Not there yet: publishing a repository, linked issues in this tab, the dialog's
-  preview of the pull request's title and author, live state (the rows show what
-  the server last synced), and the sort is not remembered after a restart.
+- The dialog says title, author, base and state of what its link names once the
+  typing has settled (only for the host of the thread's project). Rows say what
+  a pull request's page has read since the row's last sync. The thread's linked
+  issues stand above the pull requests (no hover card there).
+- Not there yet: publishing a repository; the sort is not remembered after a
+  restart, and it orders by what the rows say.
 ## Messages
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings
@@ -826,6 +829,18 @@ it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
   reference.
 - The message is only in memory until the thread shows the rewind: quitting in
   between loses it.
+
+## The palette's other entries
+
+After the web app's list, read from its sources (`client/tests/upstream/palette-entries.mjs`), with
+their words, order and keys: new thread without a project, go to file, search project contents,
+pull requests, workflows, copy (what is in front, and the thread's link), link a pull request,
+linked items, restart agent session. `app/tests/it/palette_rest.rs` holds every entry of the web app
+as present or named as absent. Absent because the app has no such function: find in the thread,
+prompt links, subagents panel, split terminal and panes, new project, choose workspace, triage,
+share with a guest, project pin, use in another app, custom frontend, the sidebar and focus
+entries. "Show linked items" asks for a linked pull request: the panel does not list issues.
+"Copy thread" gives the server's address, not the hosted app's, and no clipboard chip.
 
 ## Links of answers
 

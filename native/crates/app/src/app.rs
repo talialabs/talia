@@ -41,6 +41,7 @@ pub mod offline;
 pub mod outside;
 pub mod pages;
 pub mod palette;
+mod palette_rest;
 mod pane;
 pub mod places;
 pub mod preferences;
@@ -837,6 +838,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         && let Some(due) = main.palette_tick(now)
     {
         tx.wake_at_unix_key(palette::WAKE, due);
+    }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.preview_tick(now)
+    {
+        tx.wake_at_unix_key(pullwork::WAKE, due);
     }
     if let Some(due) = visit {
         tx.wake_at_unix_key(VISIT, due);

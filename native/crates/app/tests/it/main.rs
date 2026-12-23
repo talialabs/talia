@@ -45,6 +45,7 @@ mod offline;
 mod outside;
 mod pages;
 mod palette;
+mod palette_rest;
 mod panes;
 mod places;
 mod preferences;
