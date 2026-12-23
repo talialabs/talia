@@ -438,6 +438,7 @@ impl Main {
         self.disarm_pull_approval()
             | self.disarm_pull_branch()
             | self.disarm_merge()
+            | self.close_pull_methods()
             | self.drop_stack_question()
     }
 
@@ -729,6 +730,7 @@ impl Main {
         page.detail = Some(detail);
         page.fresh = true;
         self.pull_head_read(&shown.key);
+        self.pull_checks_read(&shown.key);
         // Commits pushed since the Code tab was read are read now, not at the next change of
         // the view.
         self.follow_pull_code();

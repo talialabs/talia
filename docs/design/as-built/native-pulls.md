@@ -108,38 +108,38 @@ something on the host. Upstream has no assignees, milestone or linked issues.
 
 | Upstream | Ours | State |
 |---|---|---|
-| One line: "All checks passed" or what failed, "N of M" passed | what failed, no count | differs |
-| Folded until pressed | always open | differs |
-| A run: sign, name, how long it took or its state in words | name, description; state only for the screen reader | missing |
-| "Awaiting approval" for a workflow held back | "awaiting action" | differs |
-| "Fix in a thread" on a failing run | | missing |
-| "Approve workflows to run" in the checks (writes) | with the other actions | differs |
-| "No checks reported." | "No checks reported" | same |
-| Out of date against the list's read, "Refresh" | | missing |
+| One line: "All checks passed" or what failed, "N of M" passed | `pull_checks_view.rs` | same |
+| Folded until pressed | `app/pull_checks.rs` | same |
+| A run: sign, name, how long it took or its state in words | `pull_checks_view.rs` | same |
+| "Awaiting approval" for a workflow held back | `client/src/pull_checks.rs` | same |
+| "Fix in a thread" on a failing run | a new thread gets no checkout of its own, and is told to see to it | differs |
+| "Approve workflows to run" in the checks (writes) | `pull_branch_view.rs` | same |
+| "No checks reported." | `pull_checks_view.rs` | same |
+| Out of date against the list's read, "Refresh" | `app/pull_checks.rs` | same |
 | A press opens the run | | same |
 
 ### Reviews
 
 | Upstream | Ours | State |
 |---|---|---|
-| "Approved by X and N more", "Changes requested by …", "Waiting on reviews", "No reviews yet" | | missing |
-| "N of M approved" | | missing |
-| Each reviewer with the verdict, those who reviewed unasked too | names of those asked | missing |
+| "Approved by X and N more", "Changes requested by …", "Waiting on reviews", "No reviews yet" | `pull_checks_view.rs` | same |
+| "N of M approved" | `pull_checks_view.rs` | same |
+| Each reviewer with the verdict, those who reviewed unasked too | the name and the verdict's sign, no picture | differs |
 | Request a review (writes) | | same |
 
 ### Merge box
 
 | Upstream | Ours | State |
 |---|---|---|
-| Conflicts with, checking, no conflicts, N commits behind | two lines | same |
-| Number of commits beside it | | missing |
+| Conflicts with, checking, no conflicts, N commits behind | a folded row | same |
+| Number of commits beside it | `pull_checks_view.rs` | same |
 | Update branch, update with rebase (writes) | rebase asks twice | same |
 | Resolve conflicts in a thread | | same |
 | Merge, by the method, on a second press (writes) | | same |
 | Auto-merge instead while checks have not passed (writes) | | same |
 | Ready for review (writes) | | same |
-| Methods in a menu beside the button | radios above it | differs |
-| "… is on: the host merges this once its requirements are met" | the method alone | missing |
+| Methods in a menu beside the button | the list holds the methods; merge now, auto-merge and updating stay on the page | differs |
+| "… is on: the host merges this once its requirements are met" | `pull_checks_view.rs` | same |
 | Queued with place and state; remove, disable (writes) | | same |
 | Merged into, closed without merging | | same |
 | Reopen, revert, delete branch, convert to draft, close (writes) | a row under the title | differs (place) |

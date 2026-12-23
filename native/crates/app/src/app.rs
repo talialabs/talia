@@ -105,6 +105,7 @@ pub mod providers;
 pub mod publish;
 pub mod pull_ask;
 pub mod pull_branch;
+pub mod pull_checks;
 pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_guide;
@@ -469,6 +470,7 @@ pub struct Main {
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
     pub pull_head: pull_head::State,
+    pub pull_checks: pull_checks::State,
     pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
@@ -1557,6 +1559,7 @@ impl Main {
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
             pull_head: pull_head::State::default(),
+            pull_checks: pull_checks::State::default(),
             pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
