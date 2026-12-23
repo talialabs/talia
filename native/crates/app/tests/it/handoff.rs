@@ -17,8 +17,9 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
 
+use crate::palette::chord;
 use crate::server::{has_answer, now, until};
-use crate::threads::{git, right_click, wait_out_a_double_click};
+use crate::threads::{choose, git, right_click, wait_out_a_double_click};
 use crate::window::actions;
 use crate::{FRAME, enter, scene, settle};
 
@@ -92,6 +93,8 @@ fn notices(runtime: &Runtime<App>) -> Vec<String> {
     said.map(|(_, title, text)| format!("{title} {}", text.unwrap_or_default()))
         .collect()
 }
+
+const MOVE: &str = "Continue on another machine…";
 
 fn open_thread(runtime: &Runtime<App>) -> String {
     let thread = runtime.state.main().and_then(|main| main.thread_id());
@@ -359,6 +362,70 @@ fn the_menu_of_a_row_opens_the_question() {
     let thread = thread.expect("an open thread").to_owned();
     right_click(&mut runtime, &thread);
     assert!(says(&runtime, "Continue on another machine…"));
+}
+
+/// Goes down the open menu to the move and presses Enter.
+fn key_to_the_move(runtime: &mut Runtime<App>) {
+    let there = |runtime: &Runtime<App>| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.focused && one.accessible_name.as_deref() == Some(MOVE))
+    };
+    for _ in 0..30 {
+        if there(runtime) {
+            break;
+        }
+        runtime.key(KeyEvent::from(Key::Down));
+        settle(runtime);
+    }
+    assert!(there(runtime), "no key leads to the move");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+}
+
+#[test]
+fn a_menu_gives_way_to_the_question_of_a_move_pressed_or_keyed() {
+    let mut runtime = scene("handoff");
+    press(&mut runtime, "handoff-cancel");
+    let thread = open_thread(&runtime);
+    for way in ["row, pressed", "row, keyed", "title, keyed", "palette"] {
+        match way {
+            "row, pressed" => {
+                right_click(&mut runtime, &thread);
+                choose(&mut runtime, MOVE);
+            }
+            "row, keyed" => {
+                right_click(&mut runtime, &thread);
+                key_to_the_move(&mut runtime);
+            }
+            "title, keyed" => {
+                wait_out_a_double_click(&mut runtime);
+                press(&mut runtime, "tab");
+                key_to_the_move(&mut runtime);
+            }
+            _ => {
+                chord(&mut runtime);
+                for letter in "Continue on another".chars() {
+                    runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+                }
+                settle(&mut runtime);
+                runtime.key(KeyEvent::from(Key::Enter));
+                settle(&mut runtime);
+            }
+        }
+        let elements = runtime.elements();
+        let left = elements.iter().filter(|one| one.role == "menuitem").count();
+        assert_eq!(left, 0, "{way}: the menu stays over the question");
+        let focused = elements.iter().find(|one| one.focused);
+        let focused = focused.map(|one| one.path.as_str()).unwrap_or_default();
+        assert!(
+            focused.contains("handoff-dialog"),
+            "{way}: the keyboard is at {focused:?}"
+        );
+        // One Escape is enough.
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(runtime.find("handoff-dialog").is_none(), "{way}");
+    }
 }
 
 #[test]
