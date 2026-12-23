@@ -263,7 +263,7 @@ fn talked(comments: &[String]) -> Vec<String> {
     let mut runtime = scene_in("pull-media-coming", (1400.0, 2400.0), || NOW);
     let comments: Vec<Value> = (comments.iter().enumerate())
         .map(|(number, body)| {
-            json!({"id": format!("c{number}"), "kind": "comment", "author": {"login": "bea"},
+            json!({"id": format!("c{number}"), "kind": "issue-comment", "author": {"login": "bea"},
                 "body": body, "createdAt": "2026-12-20T15:00:00.000Z"})
         })
         .collect();
