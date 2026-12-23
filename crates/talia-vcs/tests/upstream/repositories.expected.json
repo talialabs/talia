@@ -1,0 +1,328 @@
+{
+ "a repository alone": [],
+ "submodules, a clone inside, folders beside": [
+  {
+   "name": "tools",
+   "path": "$ROOT/shop/tools",
+   "repositoryPath": "$ROOT/shop/tools"
+  },
+  {
+   "name": "beside",
+   "path": "$ROOT/beside",
+   "repositoryPath": "$ROOT/beside"
+  },
+  {
+   "name": "inner",
+   "path": "$ROOT/shop/lib/inner",
+   "repositoryPath": "$ROOT/shop/lib/inner"
+  },
+  {
+   "name": "deep",
+   "path": "$ROOT/shop/lib/inner/deep",
+   "repositoryPath": "$ROOT/shop/lib/inner/deep"
+  },
+  {
+   "name": "other",
+   "path": "$ROOT/shop/other",
+   "repositoryPath": "$ROOT/shop/other"
+  },
+  {
+   "name": "sub",
+   "path": "$ROOT/beside/sub",
+   "repositoryPath": "$ROOT/beside/sub"
+  }
+ ],
+ "a worktree with its submodules": [
+  {
+   "name": "inner",
+   "path": "$ROOT/trees/one/lib/inner",
+   "repositoryPath": "$ROOT/shop/lib/inner"
+  },
+  {
+   "name": "deep",
+   "path": "$ROOT/trees/one/lib/inner/deep",
+   "repositoryPath": "$ROOT/shop/lib/inner/deep"
+  },
+  {
+   "name": "other",
+   "path": "$ROOT/trees/one/other",
+   "repositoryPath": "$ROOT/shop/other"
+  }
+ ],
+ "a worktree without them": [],
+ "a plain folder of repositories": [
+  {
+   "name": "apart",
+   "path": "$ROOT/many/apart",
+   "repositoryPath": "$ROOT/many/apart"
+  },
+  {
+   "name": "api",
+   "path": "$ROOT/many/api",
+   "repositoryPath": "$ROOT/many/api"
+  },
+  {
+   "name": "cloned",
+   "path": "$ROOT/many/cloned",
+   "repositoryPath": "$ROOT/many/cloned"
+  },
+  {
+   "name": "late",
+   "path": "$ROOT/many/late",
+   "repositoryPath": "$ROOT/many/late"
+  },
+  {
+   "name": "web",
+   "path": "$ROOT/many/web",
+   "repositoryPath": "$ROOT/many/web"
+  },
+  {
+   "name": "beside",
+   "path": "$ROOT/beside",
+   "repositoryPath": "$ROOT/beside"
+  },
+  {
+   "name": "ui",
+   "path": "$ROOT/many/web/ui",
+   "repositoryPath": "$ROOT/many/web/ui"
+  },
+  {
+   "name": "sub",
+   "path": "$ROOT/beside/sub",
+   "repositoryPath": "$ROOT/beside/sub"
+  }
+ ],
+ "its task folder": [
+  {
+   "name": "api",
+   "path": "$ROOT/task/api",
+   "repositoryPath": "$ROOT/many/api"
+  },
+  {
+   "name": "web",
+   "path": "$ROOT/task/web",
+   "repositoryPath": "$ROOT/many/web"
+  },
+  {
+   "name": "beside",
+   "path": "$ROOT/task/beside",
+   "repositoryPath": "$ROOT/beside"
+  },
+  {
+   "name": "cloned",
+   "path": "$ROOT/task/cloned",
+   "repositoryPath": "$ROOT/many/cloned"
+  },
+  {
+   "name": "late",
+   "path": "$ROOT/task/late",
+   "repositoryPath": "$ROOT/many/late"
+  },
+  {
+   "name": "ui",
+   "path": "$ROOT/task/web/ui",
+   "repositoryPath": "$ROOT/many/web/ui"
+  }
+ ],
+ "below its task folder": [
+  {
+   "name": "api",
+   "path": "$ROOT/task/api",
+   "repositoryPath": "$ROOT/many/api"
+  },
+  {
+   "name": "web",
+   "path": "$ROOT/task/web",
+   "repositoryPath": "$ROOT/many/web"
+  },
+  {
+   "name": "beside",
+   "path": "$ROOT/task/beside",
+   "repositoryPath": "$ROOT/beside"
+  },
+  {
+   "name": "ui",
+   "path": "$ROOT/task/web/ui",
+   "repositoryPath": "$ROOT/many/web/ui"
+  }
+ ],
+ "a worktree of a project that is gone": [
+  {
+   "name": "inner",
+   "path": "$ROOT/trees/one/lib/inner",
+   "repositoryPath": "$ROOT/trees/one/lib/inner"
+  },
+  {
+   "name": "deep",
+   "path": "$ROOT/trees/one/lib/inner/deep",
+   "repositoryPath": "$ROOT/trees/one/lib/inner/deep"
+  },
+  {
+   "name": "other",
+   "path": "$ROOT/trees/one/other",
+   "repositoryPath": "$ROOT/trees/one/other"
+  }
+ ],
+ "more submodules than a thread takes": [
+  {
+   "name": "s1",
+   "path": "$ROOT/crowded/s1",
+   "repositoryPath": "$ROOT/crowded/s1"
+  },
+  {
+   "name": "s2",
+   "path": "$ROOT/crowded/s2",
+   "repositoryPath": "$ROOT/crowded/s2"
+  },
+  {
+   "name": "s3",
+   "path": "$ROOT/crowded/s3",
+   "repositoryPath": "$ROOT/crowded/s3"
+  },
+  {
+   "name": "s4",
+   "path": "$ROOT/crowded/s4",
+   "repositoryPath": "$ROOT/crowded/s4"
+  },
+  {
+   "name": "s5",
+   "path": "$ROOT/crowded/s5",
+   "repositoryPath": "$ROOT/crowded/s5"
+  },
+  {
+   "name": "s6",
+   "path": "$ROOT/crowded/s6",
+   "repositoryPath": "$ROOT/crowded/s6"
+  },
+  {
+   "name": "s7",
+   "path": "$ROOT/crowded/s7",
+   "repositoryPath": "$ROOT/crowded/s7"
+  },
+  {
+   "name": "s8",
+   "path": "$ROOT/crowded/s8",
+   "repositoryPath": "$ROOT/crowded/s8"
+  },
+  {
+   "name": "s9",
+   "path": "$ROOT/crowded/s9",
+   "repositoryPath": "$ROOT/crowded/s9"
+  },
+  {
+   "name": "s10",
+   "path": "$ROOT/crowded/s10",
+   "repositoryPath": "$ROOT/crowded/s10"
+  },
+  {
+   "name": "s11",
+   "path": "$ROOT/crowded/s11",
+   "repositoryPath": "$ROOT/crowded/s11"
+  },
+  {
+   "name": "s12",
+   "path": "$ROOT/crowded/s12",
+   "repositoryPath": "$ROOT/crowded/s12"
+  },
+  {
+   "name": "s13",
+   "path": "$ROOT/crowded/s13",
+   "repositoryPath": "$ROOT/crowded/s13"
+  },
+  {
+   "name": "s14",
+   "path": "$ROOT/crowded/s14",
+   "repositoryPath": "$ROOT/crowded/s14"
+  },
+  {
+   "name": "s15",
+   "path": "$ROOT/crowded/s15",
+   "repositoryPath": "$ROOT/crowded/s15"
+  },
+  {
+   "name": "s16",
+   "path": "$ROOT/crowded/s16",
+   "repositoryPath": "$ROOT/crowded/s16"
+  },
+  {
+   "name": "s17",
+   "path": "$ROOT/crowded/s17",
+   "repositoryPath": "$ROOT/crowded/s17"
+  },
+  {
+   "name": "s18",
+   "path": "$ROOT/crowded/s18",
+   "repositoryPath": "$ROOT/crowded/s18"
+  },
+  {
+   "name": "s19",
+   "path": "$ROOT/crowded/s19",
+   "repositoryPath": "$ROOT/crowded/s19"
+  },
+  {
+   "name": "s20",
+   "path": "$ROOT/crowded/s20",
+   "repositoryPath": "$ROOT/crowded/s20"
+  },
+  {
+   "name": "s21",
+   "path": "$ROOT/crowded/s21",
+   "repositoryPath": "$ROOT/crowded/s21"
+  },
+  {
+   "name": "s22",
+   "path": "$ROOT/crowded/s22",
+   "repositoryPath": "$ROOT/crowded/s22"
+  },
+  {
+   "name": "s23",
+   "path": "$ROOT/crowded/s23",
+   "repositoryPath": "$ROOT/crowded/s23"
+  },
+  {
+   "name": "s24",
+   "path": "$ROOT/crowded/s24",
+   "repositoryPath": "$ROOT/crowded/s24"
+  },
+  {
+   "name": "s25",
+   "path": "$ROOT/crowded/s25",
+   "repositoryPath": "$ROOT/crowded/s25"
+  },
+  {
+   "name": "s26",
+   "path": "$ROOT/crowded/s26",
+   "repositoryPath": "$ROOT/crowded/s26"
+  },
+  {
+   "name": "s27",
+   "path": "$ROOT/crowded/s27",
+   "repositoryPath": "$ROOT/crowded/s27"
+  },
+  {
+   "name": "s28",
+   "path": "$ROOT/crowded/s28",
+   "repositoryPath": "$ROOT/crowded/s28"
+  },
+  {
+   "name": "s29",
+   "path": "$ROOT/crowded/s29",
+   "repositoryPath": "$ROOT/crowded/s29"
+  },
+  {
+   "name": "s30",
+   "path": "$ROOT/crowded/s30",
+   "repositoryPath": "$ROOT/crowded/s30"
+  },
+  {
+   "name": "s31",
+   "path": "$ROOT/crowded/s31",
+   "repositoryPath": "$ROOT/crowded/s31"
+  },
+  {
+   "name": "s32",
+   "path": "$ROOT/crowded/s32",
+   "repositoryPath": "$ROOT/crowded/s32"
+  }
+ ]
+}

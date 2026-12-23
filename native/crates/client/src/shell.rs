@@ -16,6 +16,8 @@ pub struct ShellView {
     pub threads: Vec<Arc<ThreadRow>>,
     /// The whole list has arrived.
     pub loaded: bool,
+    /// How far into the server's events this is.
+    pub sequence: Option<i64>,
 }
 
 impl ShellView {
@@ -106,10 +108,14 @@ pub struct ThreadRow {
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
     pub project_id: String,
+    /// The lists show it: not a subagent, a side chat or a workflow's step.
+    pub listed: bool,
     /// The project's folder.
     pub root: String,
     /// The project's actions.
     pub actions: Arc<Vec<ProjectAction>>,
+    /// The issues it is linked to.
+    pub issues: Arc<Vec<crate::issues::Link>>,
     pub state: ThreadState,
     /// Why its last run failed (`lastError`).
     pub error: Option<String>,
@@ -119,6 +125,8 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// The pull request its card names.
+    pub pull: Option<crate::commits::pulls::PullRef>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
     /// The user has it settled (`settledOverride`), so that it offers "Un-settle".
@@ -154,14 +162,17 @@ impl ThreadRow {
             cwd: String::new(),
             worktree: false,
             project_id: "p".to_owned(),
+            listed: true,
             root: String::new(),
             actions: Arc::default(),
+            issues: Arc::default(),
             state,
             error: None,
             section: Section::of(state, false, false),
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            pull: None,
             pinned: false,
             settled: false,
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
@@ -194,6 +205,8 @@ pub enum Section {
     /// A run goes on and needs nothing from the user.
     Working,
     Settled,
+    /// In no list: it is shown inside another thread's view. Not while it waits for the user.
+    Unlisted,
 }
 
 impl Section {
@@ -269,7 +282,13 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let settled = thread.settled_override.as_deref() == Some("settled")
         || (thread.settled_at.is_some() && thread.settled_override.is_none());
     let pinned = thread.pinned_at.is_some() && !settled;
-    let section = Section::of(state, settled, pinned);
+    // One that waits for the user has a row all the same, or nobody could answer it.
+    let waits = matches!(state, ThreadState::NeedsApproval | ThreadState::NeedsInput);
+    let section = if thread.lineage.is_listed() || waits {
+        Section::of(state, settled, pinned)
+    } else {
+        Section::Unlisted
+    };
     let created = crate::time::millis(&thread.created_at);
     let requested = optional(thread.latest_run_requested_at.as_ref());
     let started = optional(thread.latest_run_started_at.as_ref());
@@ -299,8 +318,15 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             .max(optional(thread.latest_user_authored_message_at.as_ref()).or(requested))
             .unwrap_or_default(),
         Section::Settled => optional(thread.settled_at.as_ref()).unwrap_or(at),
+        Section::Unlisted => at,
     };
+    let pull = crate::commits::pulls::of_thread(
+        &thread.pull_requests,
+        thread.linked_pull_request.as_ref(),
+        thread.branch_pull_request.as_ref(),
+    );
     ThreadRow {
+        pull,
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
@@ -319,6 +345,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             project.map_or_else(String::new, |project| project.workspace_root.clone())
         }),
         worktree: thread.worktree_path.is_some(),
+        listed: thread.lineage.is_listed(),
         project_id: thread.project_id.clone(),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
         actions: project.map_or_else(Arc::default, |project| {
@@ -328,6 +355,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
                     .collect(),
             )
         }),
+        issues: Arc::new(thread.issues.clone()),
         state,
         error: thread.last_error.clone().filter(|error| !error.is_empty()),
         section,
@@ -378,6 +406,8 @@ fn model_name(model: &str) -> String {
 #[derive(Default)]
 pub struct ShellFold {
     sequence: Option<i64>,
+    /// The sequence before the first item that could not be read, since the last snapshot.
+    unread: Option<i64>,
     projects: Vec<Arc<Project>>,
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
@@ -447,6 +477,21 @@ impl ShellFold {
         }
     }
 
+    /// An item of the stream could not be read: what comes after it may be incomplete. True for
+    /// the first one since the last snapshot, on which the list is asked for anew.
+    pub fn unread(&mut self) -> bool {
+        let first = self.unread.is_none();
+        self.unread.get_or_insert(self.sequence.unwrap_or(0));
+        first
+    }
+
+    /// Where a new subscription goes on from. A list with a hole in it is asked for whole, so
+    /// that a snapshot mends it.
+    #[must_use]
+    pub fn resume_after(&self) -> Option<i64> {
+        self.sequence.filter(|_| self.unread.is_none())
+    }
+
     fn is_new(&mut self, sequence: i64) -> bool {
         let new = self.sequence.is_none_or(|known| sequence > known);
         if new {
@@ -457,6 +502,7 @@ impl ShellFold {
 
     fn restore(&mut self, snapshot: ShellSnapshot) {
         self.sequence = Some(snapshot.snapshot_sequence);
+        self.unread = None;
         self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
         self.threads = snapshot
             .threads
@@ -512,6 +558,8 @@ impl ShellFold {
             projects: self.projects.clone(),
             threads,
             loaded: self.sequence.is_some(),
+            // As far as everything is known: the server then refuses to delete what was not.
+            sequence: self.unread.or(self.sequence),
         }
     }
 }
@@ -547,6 +595,92 @@ mod tests {
             "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
             "latestRunRequestedAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
         })
+    }
+
+    #[test]
+    fn side_chats_and_subagents_are_in_no_list() {
+        let child = |id: &str, lineage: serde_json::Value| {
+            let mut child = thread(id, 1, "running");
+            child["lineage"] = lineage;
+            child
+        };
+        let mut fold = ShellFold::default();
+        assert!(fold.apply(item(json!({"kind": "snapshot", "snapshot": {
+            "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
+            "projects": [{"id": "p", "title": "A project"}],
+            "threads": [
+                child("agent", json!({"parentThreadId": "a", "relationshipToParent": "subagent"})),
+                child("aside", json!({"parentThreadId": "a", "relationshipToParent": "fork",
+                    "sideChat": true})),
+                child("step", json!({"workflowStep": true})),
+                child("fork", json!({"parentThreadId": "a", "relationshipToParent": "fork"})),
+                thread("a", 2, "idle"),
+            ],
+        }}))));
+        let view = fold.view();
+        let sections: Vec<(&str, Section)> = { view.threads.iter() }
+            .map(|row| (row.id.as_str(), row.section))
+            .collect();
+        let of = |id: &str| sections.iter().find(|(one, _)| *one == id).unwrap().1;
+        for id in ["agent", "aside", "step"] {
+            assert_eq!(of(id), Section::Unlisted, "{id}");
+        }
+        assert_eq!(of("fork"), Section::Working);
+        assert_eq!(of("a"), Section::Active);
+    }
+
+    #[test]
+    fn one_that_waits_for_the_user_is_in_the_list_until_it_is_answered() {
+        let aside = |waits: Option<&str>| {
+            let mut aside = thread("aside", 1, "running");
+            aside["lineage"] = json!({"parentThreadId": "a", "sideChat": true});
+            if let Some(kind) = waits {
+                aside["pendingRuntimeRequest"] = json!({"kind": kind});
+            }
+            serde_json::from_value::<Thread>(aside).expect("a thread")
+        };
+        let mut fold = ShellFold::default();
+        for (waits, section) in [
+            (None, Section::Unlisted),
+            (Some("command"), Section::Active),
+            (Some("user_input"), Section::Active),
+            (None, Section::Unlisted),
+        ] {
+            fold.keep(aside(waits));
+            let view = fold.view();
+            assert_eq!(view.threads[0].section, section, "{waits:?}");
+            assert!(!view.threads[0].listed, "it is still no thread of its own");
+        }
+    }
+
+    #[test]
+    fn what_could_not_be_read_is_not_counted_as_seen() {
+        let snapshot = |sequence| {
+            item(json!({"kind": "snapshot", "snapshot": {
+                "schemaVersion": 1, "snapshotSequence": sequence, "archivedThreads": [],
+                "projects": [], "threads": [],
+            }}))
+        };
+        let update = |sequence| {
+            item(
+                json!({"kind": "thread.updated", "sequence": sequence, "location": "active",
+                "thread": thread("one", 1, "idle")}),
+            )
+        };
+        let mut fold = ShellFold::default();
+        fold.apply(snapshot(10));
+        assert_eq!(fold.resume_after(), Some(10));
+        // Asked for anew once, and from the start.
+        assert!(fold.unread());
+        assert_eq!(fold.resume_after(), None);
+        assert!(fold.apply(update(12)));
+        assert!(!fold.unread());
+        // The list goes on from 12, and vouches only for what came before the gap.
+        assert_eq!(fold.sequence(), Some(12));
+        assert_eq!(fold.view().sequence, Some(10));
+        fold.apply(snapshot(20));
+        assert_eq!(fold.view().sequence, Some(20));
+        assert_eq!(fold.resume_after(), Some(20));
     }
 
     #[test]

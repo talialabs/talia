@@ -1,14 +1,39 @@
 //! `talia service`: what `talia-service` has to know of this process.
 
+use std::io::{BufRead as _, IsTerminal as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
 use talia_prims::SystemClock;
-use talia_service::{Around, Command};
+use talia_service::{Answer, Around, Command};
 
 use crate::{access, version};
+
+/// Asks in the terminal, until the answer is one.
+fn ask(question: &str, usual: bool) -> Answer {
+    let input = std::io::stdin();
+    if !input.is_terminal() || !std::io::stderr().is_terminal() {
+        return Answer::Nobody;
+    }
+    let choice = if usual { "Y/n" } else { "y/N" };
+    loop {
+        eprint!("{question} [{choice}] ");
+        let mut line = String::new();
+        // Nothing at all is the end of the input: Ctrl+D.
+        if !input.lock().read_line(&mut line).is_ok_and(|read| read > 0) {
+            eprintln!();
+            return Answer::Left;
+        }
+        match line.trim().to_lowercase().as_str() {
+            "" => return Answer::Said(usual),
+            "y" | "yes" => return Answer::Said(true),
+            "n" | "no" => return Answer::Said(false),
+            _ => {}
+        }
+    }
+}
 
 pub fn run(command: Command) -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -53,6 +78,7 @@ pub fn run(command: Command) -> ExitCode {
         address: |host, port, lan| access::address(Some(host), port, lan),
         exposure: access::exposure,
         progress: |what| eprintln!("{what}"),
+        ask,
     };
     match runtime.block_on(talia_service::run(command, &around)) {
         Ok(said) => {

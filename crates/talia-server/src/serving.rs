@@ -60,6 +60,9 @@ where
 }
 
 async fn connection(stream: TcpStream, peer: SocketAddr, app: Router, clock: Arc<dyn Clock>) {
+    // Node's servers send small writes at once; held back, each would wait for
+    // the answer to the one before it. A socket that refuses is served as is.
+    let _ = stream.set_nodelay(true);
     let heard = Arc::new(Notify::new());
     let app = TowerToHyperService::new(app);
     let service = {

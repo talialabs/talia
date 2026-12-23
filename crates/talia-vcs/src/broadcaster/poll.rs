@@ -54,6 +54,15 @@ impl PollLoop {
                 .and_then(|folder| folder.poller.as_ref());
             poller.map_or_else(Vec::new, |poller| poller.demand.keys().cloned().collect())
         };
+        // Nobody looks, or the device asks for rest. The ticks went on, so the
+        // first one after it is due.
+        if !self.first
+            && !demand
+                .iter()
+                .any(|folder| self.inner.policy.may_poll(folder))
+        {
+            return interval;
+        }
         let refresh = RemoteRefresh {
             refresh_upstream: !configured.is_zero(),
             demand,

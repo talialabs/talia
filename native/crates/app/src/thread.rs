@@ -7,7 +7,7 @@ use talia_native_client::timeline::Row;
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM};
 use crate::rows::{self, Shown};
-use crate::{composer, setup_card, sidebar};
+use crate::{composer, find_view, setup_card, sidebar};
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -134,12 +134,19 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 let card = (first_sent == Some(index))
                     .then(|| main.setup_card())
                     .flatten();
+                let found = main.found_row() == Some(entry.row.key());
                 let deps = (
                     deps,
                     card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
+                    found,
                 );
                 memo(entry.row.key(), deps, || {
                     let row = rows::view(&entry.row, &shown);
+                    let row = if found {
+                        find_view::mark(shown.look, row)
+                    } else {
+                        row
+                    };
                     match card {
                         Some((setup, watch)) => col().child(row).child(setup_card::view(
                             shown.look,
