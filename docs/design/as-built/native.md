@@ -77,12 +77,11 @@ What `native/` does with a thread. The layout of the workspace is in
 Row 57 (every default key) is not finished. Its first slice is the table above. What is left, for whoever goes on:
 
 - Commands in `WAITING` whose function the app already has, each one line in `DONE`: `thread.stop` (`Main::stop`; its `when` keeps
-  it off a terminal and a typed-in field), `modelPicker.toggle`, `composer.effort`, `composer.mode`, `composer.branch`
+  it off a terminal and a typed-in field), `composer.effort`, `composer.mode`, `composer.branch`
   (`Main::open_menu`, `field::Menu`; check in the web app which menu each one opens), `usage.*` (`Main::open_usage`),
   `preview.toggle`/`refresh`/`focusUrl` (`app/browser.rs`, whose `browser_key` still reads ⌘R and ⌘L itself),
   `appearance.cycle`. Not looked at: the other `composer.*`, `thread.copyReference` (`lib/copyThreadReference.ts`),
-  `thread.editQueuedMessage`, `thread.steerQueuedMessage`, `terminal.split*`/`next`/`previous`, `tab.new`/`next`/`previous`,
-  `modelPicker.jump`/`nextProvider`/`previousProvider`.
+  `thread.editQueuedMessage`, `thread.steerQueuedMessage`, `terminal.split*`/`next`/`previous`, `tab.new`/`next`/`previous`.
 - `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
   (`main.focus_notices(tx)`, promised by the builder of the messages; not in the code yet).
 - `filePicker.toggle` and `projectSearch.toggle`: their builder adds them in `keyboard_view.rs`; move them into `DONE`.
@@ -794,6 +793,26 @@ runs their logic.
 - Rune's `TextArea` sends on Return unless `return_inserts_newline(true)`.
 - Missing: "Needs attention", remembered Codex approvals, a project's own
   servers, what a managed policy locks, the confirmations after a save.
+
+## The list of models
+
+`client/src/model_list.rs` is the web app's `ModelPickerContent`, its search
+(`model_search.rs`, `rankModelPickerSearch`) and what is said of models that need
+an update (`model_list/update.rs`); `tests/upstream/model_list.mjs` records the
+web app's answers. `app/src/app/model_picker.rs` is the state,
+`model_picker_view.rs` the list, which the message field and a new thread share.
+
+- Favourites are the server's `settings.favorites`, so they outlive a restart and
+  the web app shows the same.
+- The open list, of this and of the other menus of the field, belongs to its pane
+  and closes when the keyboard leaves it.
+- A search field of a menu that is not a dialog is not focused by `autofocus`:
+  whoever opens the list calls `tx.focus_when_shown(SEARCH, false)`.
+- A provider that is not ready has a tab that says why (the web app disables it
+  and says it in a tooltip).
+- Missing: one message to several models at once (the second part of row 44),
+  the "+" of the rail and the entries that set a provider up, models found in a
+  workspace, the numbers beside the rows, telling apart two equal initials.
 
 ## What is missing
 

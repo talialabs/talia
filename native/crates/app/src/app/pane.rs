@@ -35,6 +35,9 @@ pub struct Pane {
     pub open: HashSet<String>,
     pub draft: TextEdit,
     pub notice: Option<String>,
+    /// The list that is open under the message field, and where the list of models is.
+    pub(crate) menu: Option<crate::field::Menu>,
+    pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
     /// The request whose question the message field answers now.
@@ -84,6 +87,8 @@ impl Pane {
             open: HashSet::new(),
             draft: TextEdit::new(""),
             notice: None,
+            menu: None,
+            models: model_picker::State::default(),
             cards: HashMap::new(),
             asking: None,
             advance_at: None,
@@ -512,6 +517,7 @@ impl Main {
 
     /// What waits for a second press here waits no longer.
     fn lose_keyboard(&mut self) {
+        self.menu = None;
         self.commits.question = None;
         self.rewind.confirm = None;
         self.commits.menu = false;

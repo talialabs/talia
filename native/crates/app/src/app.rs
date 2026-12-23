@@ -35,6 +35,7 @@ mod keeping;
 pub mod keyboard;
 pub mod machines;
 mod message;
+pub mod model_picker;
 pub mod notices;
 pub mod offline;
 pub mod outside;

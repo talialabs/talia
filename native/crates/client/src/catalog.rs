@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::model_list::ModelList;
 use crate::model_names;
 use crate::wire::ModelSelection;
 
@@ -17,6 +18,8 @@ pub const MODES: [(&str, &str); 4] = [
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Catalog {
     pub providers: Vec<Provider>,
+    /// What the model list shows: every provider and model, older ones too.
+    pub list: ModelList,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,6 +129,7 @@ impl Catalog {
         });
         Self {
             providers: providers.collect(),
+            list: ModelList::read(config),
         }
     }
 
