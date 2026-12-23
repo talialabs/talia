@@ -54,6 +54,21 @@ fn a_move_names_the_machine_and_project_and_a_lost_answer_is_no_refusal() {
     assert_eq!(calls[0].1, json!({"threadId": "t1", "turnItemId": "waits"}));
 }
 
+#[test]
+fn a_policy_that_turns_links_off_turns_the_card_off() {
+    let mut runtime = scene("handoff-card");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        let mut config = main.server_config().value().clone();
+        config["managedPolicy"]["limits"]["linkedEnvironments"] = json!(false);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert!(on_screen(&runtime, "can move it or decline"));
+    press(&mut runtime, "Not now");
+    assert_eq!(sent(&runtime, CANCEL).len(), 0);
+}
+
 fn cards(runtime: &Runtime<App>) -> Vec<State> {
     let thread = runtime.state.main().and_then(|main| main.thread());
     let items = thread.into_iter().flat_map(|thread| thread.items.iter());
