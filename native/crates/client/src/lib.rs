@@ -96,6 +96,7 @@ pub mod tabs;
 mod term;
 pub mod terminal;
 pub mod thread;
+pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;
 pub mod threads;

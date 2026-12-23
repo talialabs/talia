@@ -5,8 +5,7 @@
 //! "Working" shelf), `pinOrderKey.ts` and `planSidebarThreadDrop` (`Sidebar.logic.ts`). Keys are
 //! strings, and a smaller one lists higher.
 //!
-//! Thread groups (a switch under Labs, off unless turned on) are not read: with it off the web
-//! app lists as if no thread had one.
+//! Where a server has thread groups on, [`crate::thread_groups::arrange`] orders theirs.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -41,14 +40,21 @@ pub fn implied(at: Millis) -> String {
 /// What a thread is sorted by (`computeInboxThreadSortKey`): the key the user gave it, unless it
 /// has returned since, and its return otherwise. `stamped` is when the key was written.
 pub(super) fn sort_key(key: Option<&str>, stamped: Option<Millis>, returned: Millis) -> String {
-    match (key, stamped) {
-        (Some(key), Some(stamped)) if returned <= stamped => {
-            // One written above the first row may be far in the future: a later return beats it.
-            let top = implied(stamped + SKEW);
-            if *key < *top { top } else { key.to_owned() }
-        }
-        _ => implied(returned),
-    }
+    arranged(key, stamped, returned).unwrap_or_else(|| implied(returned))
+}
+
+/// The place the user gave a thread, if it still holds at `returned` (`arrangedInboxKey`).
+pub(crate) fn arranged(
+    key: Option<&str>,
+    stamped: Option<Millis>,
+    returned: Millis,
+) -> Option<String> {
+    let (key, stamped) = key.zip(stamped)?;
+    (returned <= stamped).then(|| {
+        // One written above the first row may be far in the future: a later return beats it.
+        let top = implied(stamped + SKEW);
+        if *key < *top { top } else { key.to_owned() }
+    })
 }
 
 fn valid(key: &str) -> bool {

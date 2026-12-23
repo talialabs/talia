@@ -165,6 +165,8 @@ pub struct ThreadRow {
     pub pull: Option<crate::commits::pulls::PullRef>,
     /// Its linked pull requests, the dismissed ones among them.
     pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
+    /// The group it is in, whether or not its server has groups switched on.
+    pub group: Option<Arc<crate::thread_groups::Member>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
@@ -193,13 +195,13 @@ pub struct ThreadRow {
     /// When a message was written that no run has taken up.
     unadopted: Option<Millis>,
     /// Its place among the pinned ones; those without one come after, newest first.
-    pin_key: Option<String>,
+    pub(crate) pin_key: Option<String>,
     /// What its section is sorted by, newest first.
-    order: Millis,
+    pub(crate) order: Millis,
     /// Where the user put it among the active ones, as the server has it.
-    active_key: Option<String>,
+    pub(crate) active_key: Option<String>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
-    active_sort: String,
+    pub(crate) active_sort: String,
 }
 
 impl ThreadRow {
@@ -242,6 +244,7 @@ impl ThreadRow {
             pull: None,
             pulls: Arc::default(),
             handoff: None,
+            group: None,
             pinned: false,
             moved_to: None,
             background: None,
@@ -653,6 +656,17 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         used: used(thread),
         facts,
         glance,
+        group: thread.group.clone().map(|group| {
+            Arc::new(crate::thread_groups::Member {
+                group,
+                created: created.unwrap_or_default(),
+                anchor: created
+                    .max(optional(thread.unsettled_at.as_ref()))
+                    .unwrap_or_default(),
+                run: requested.max(completed).unwrap_or_default(),
+                stamped: optional(thread.active_order_at.as_ref()),
+            })
+        }),
         pinned,
         moved_to: moved_to(thread),
         background: (thread.active_run_id.is_none() && thread.status != "queued")
