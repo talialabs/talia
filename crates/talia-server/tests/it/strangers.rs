@@ -84,6 +84,8 @@ async fn slow_requests_of_strangers_leave_room_for_who_is_signed_in() {
     }
     let json = "Content-Type: application/json\r\n";
     let slow = format!("{json}Cookie: {cookie}\r\n");
+    // Here the session is only looked at with what the body says.
+    let mut decision = begin(&server, "POST /oauth/mcp/decision", &slow).await;
     let mut slow = begin(&server, "POST /api/auth/pairing-token", &slow).await;
 
     // Whoever is signed in notices nothing: not a request, not a socket, not
@@ -130,15 +132,17 @@ async fn slow_requests_of_strangers_leave_room_for_who_is_signed_in() {
     let lines = lines.matches("too many bodies are on their way").count();
     assert_eq!(lines, 1);
 
-    // The slow one of somebody who is signed in was waited for.
-    assert_eq!(told(&mut slow).await, None);
+    // The slow ones of somebody who is signed in were waited for.
     let rest = format!("{:>999}", "}");
-    slow.write_all(rest.as_bytes()).await.expect("it reads");
-    let mut answer = String::new();
-    let read = slow.read_to_string(&mut answer);
-    let read = tokio::time::timeout(PATIENCE, read).await;
-    read.expect("an answer").expect("text");
-    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    for (socket, says) in [(&mut slow, "200"), (&mut decision, "400")] {
+        assert_eq!(told(socket).await, None);
+        socket.write_all(rest.as_bytes()).await.expect("it reads");
+        let mut answer = String::new();
+        let read = socket.read_to_string(&mut answer);
+        let read = tokio::time::timeout(PATIENCE, read).await;
+        read.expect("an answer").expect("text");
+        assert_eq!(answer.get(9..12), Some(says), "{answer}");
+    }
 }
 
 /// Strangers that hold their connections, with a request that never ends to
