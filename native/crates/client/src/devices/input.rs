@@ -387,6 +387,19 @@ fn emu_key(key: &Key, held: Held) -> Vec<String> {
     vec![plain(&json!({"type": "key", "keycode": code}))]
 }
 
+/// A dead key on a simulator: it types nothing here, but the simulator's own layout composes it
+/// with the key after it, as the web app's `sendKey` lets it. Empty for a key that types no
+/// character (an arrow, a modifier) and for an emulator, which takes the composed character.
+#[must_use]
+pub fn dead_key(protocol: Protocol, code: &str, held: Held) -> Vec<String> {
+    match usage_of(code) {
+        Some(usage @ (0x04..=0x27 | 0x2d..=0x38)) if protocol == Protocol::Sim => {
+            pressed(usage, held.shift, held)
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// Pasted text, which only serve-emu takes.
 #[must_use]
 pub fn text(protocol: Protocol, text: &str) -> Vec<String> {
@@ -546,6 +559,21 @@ mod tests {
             let message = json!({"type": "key", "keycode": android[name]});
             assert_eq!(plainly(Protocol::Emu, &one), [plain(&message)], "{name}");
         }
+    }
+
+    #[test]
+    fn only_a_key_that_types_a_character_is_a_dead_key() {
+        let held = Held::default();
+        assert_eq!(dead_key(Protocol::Sim, "Quote", held).len(), 2);
+        assert_eq!(
+            dead_key(Protocol::Sim, "ArrowUp", held),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            dead_key(Protocol::Sim, "ShiftLeft", held),
+            Vec::<String>::new()
+        );
+        assert_eq!(dead_key(Protocol::Emu, "Quote", held), Vec::<String>::new());
     }
 
     #[test]

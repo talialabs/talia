@@ -5,6 +5,7 @@
 //! tab is shown is watched, and its pictures are painted into [`Live::picture`] by themselves, so
 //! that a new one draws the image again and nothing else.
 
+use rune::Ime;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -54,6 +55,10 @@ impl DeviceTab {
 pub struct Shown {
     /// The room for its screen, as it was last laid out.
     pub room: (f32, f32),
+    /// Its screen has the keyboard.
+    pub typing: bool,
+    /// What an input method has composed so far for an emulator.
+    pub composing: Option<String>,
     pub live: Option<Live>,
     pub tools: super::devices_tools::Shown,
 }
@@ -663,6 +668,46 @@ impl Main {
         heard
     }
 
+    /// A key that types nothing by itself (`PhysicalInput` with no text).
+    pub fn device_dead_key(&mut self, code: &str, held: Held) -> bool {
+        let Some(live) = self.device.live.as_ref().filter(|live| live.input) else {
+            return false;
+        };
+        let messages = input::dead_key(live.protocol, code, held);
+        let heard = !messages.is_empty();
+        self.send_device(messages);
+        heard
+    }
+
+    /// The screen has or has lost the keyboard: what was being composed goes with it.
+    pub fn device_focus(&mut self, typing: bool) {
+        self.device.typing = typing;
+        self.device.composing = None;
+    }
+
+    /// An input method's word, for the pane whose screen has the keyboard.
+    pub fn device_composed(&mut self, ime: &Ime) -> bool {
+        let mut heard = false;
+        self.every_pane(|main| {
+            if !main.device.typing {
+                return;
+            }
+            heard = true;
+            match ime {
+                Ime::Preedit(words, ..) => {
+                    main.device.composing = (!words.is_empty()).then(|| words.clone());
+                }
+                Ime::Commit(words) => {
+                    main.device.composing = None;
+                    main.device_paste(words);
+                }
+                _ => main.device.composing = None,
+            }
+        });
+        heard
+    }
+
+    /// Pasted or composed text, which only an emulator takes.
     pub fn device_paste(&mut self, text: &str) {
         let Some(live) = self.device.live.as_ref() else {
             return;

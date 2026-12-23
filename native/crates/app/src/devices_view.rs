@@ -2,7 +2,8 @@
 //! device's screen with its buttons. The frame around a screen is flat.
 
 use rune::{
-    Cursor, Drag, El, Icon, Key, KeyEvent, Phase, SurfaceFit, Tx, col, el, icon, row, text,
+    Cursor, Drag, El, Icon, Ime, Key, KeyEvent, Mods, Phase, PhysicalInput, SurfaceFit, Tx, col,
+    el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
 use talia_native_client::devices::input::{self, Held, Key as Press, Touch};
@@ -995,6 +996,17 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
             }
         })
         .on_key(typed)
+        .on_physical_input(dead)
+        .on_focus_change(|app: &mut App, typing: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.device_focus(typing);
+            }
+        })
+        // Where an input method composes: an emulator takes any text, a simulator key places only.
+        .children(
+            (main.device.typing && device.platform == Platform::Android)
+                .then(|| el().size(1.0, 18.0).ime_cursor()),
+        )
         .child(
             el().w_full()
                 .h_full()
@@ -1022,10 +1034,13 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
                     .children(extra),
             )
     };
+    let composing = main.device.composing.as_deref();
+    let composing = composing.map(|words| over(format!("Composing: {words}"), None));
     let slow = live.slow.as_deref();
     let slow = slow.map(|why| format!("One picture a second: {why}."));
     let frames = devices_tools_view::overlay(look, main, wide - 8.0, high - 8.0);
     room.child(screen.children(frames))
+        .children(composing)
         .children(match (&live.error, lost, slow) {
             (Some(error), ..) => Some(over(error.clone(), Some(reconnect(look)))),
             (None, Some(lost), _) => Some(over(lost, None)),
@@ -1077,18 +1092,8 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         });
         return true;
     }
-    let mac = cfg!(target_os = "macos");
-    // Off macOS Rune reports Control as `cmd` too.
-    let held = Held {
-        control: mods.ctrl || !mac && mods.cmd,
-        shift: mods.shift,
-        alt: mods.alt,
-        meta: mods.logo || mac && mods.cmd,
-        alt_graph: tx.key_modifier_state().alt_graph(),
-    };
-    let code = tx.physical_key().map(|code| format!("{code:?}"));
-    // Rune's name for the Super keys is not the web's.
-    let code = code.map(|code| code.replace("Super", "Meta"));
+    let held = held(mods, tx);
+    let code = tx.physical_key().map(|code| web_code(&format!("{code:?}")));
     let key = match &event.key {
         Key::Text(text) => Press::Text(text.clone()),
         // A letter typed with ⌘ or Control.
@@ -1109,6 +1114,55 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         _ => return false,
     };
     main.device_key(&key, code.as_deref(), held)
+}
+
+/// Which modifiers are down, as the web app's `sendKey` reads them off the event.
+fn held(mods: Mods, tx: &Tx) -> Held {
+    let mac = cfg!(target_os = "macos");
+    // Off macOS Rune reports Control as `cmd` too.
+    Held {
+        control: mods.ctrl || !mac && mods.cmd,
+        shift: mods.shift,
+        alt: mods.alt,
+        meta: mods.logo || mac && mods.cmd,
+        alt_graph: tx.key_modifier_state().alt_graph(),
+    }
+}
+
+/// Rune's name of a key's place, as the web's `KeyboardEvent.code` has it.
+fn web_code(code: &str) -> String {
+    // Rune's name for the Super keys is not the web's.
+    code.replace("Super", "Meta")
+}
+
+/// A dead key gives no key event, only its place: a simulator hears that.
+fn dead(app: &mut App, event: &PhysicalInput, tx: &mut Tx) -> bool {
+    let PhysicalInput::Key {
+        key,
+        mods,
+        pressed: true,
+        repeat: false,
+        text: None,
+        ..
+    } = event
+    else {
+        return false;
+    };
+    let held = held(*mods, tx);
+    if held.control || held.meta {
+        return false;
+    }
+    let code = web_code(&format!("{key:?}"));
+    app.main_mut()
+        .is_some_and(|main| main.device_dead_key(&code, held))
+}
+
+/// What an input method composes while an emulator's screen has the keyboard.
+pub(crate) fn composed(app: &mut App, ime: &Ime, tx: &mut Tx) -> bool {
+    if tx.focused() != Some(SCREEN) {
+        return false;
+    }
+    app.main_mut().is_some_and(|main| main.device_composed(ime))
 }
 
 /// The buttons beside the screen.

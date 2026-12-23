@@ -349,6 +349,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_ime(devices_view::composed)
     .on_key_up_capture(app::shortcuts::release)
     .on_modifiers(|app: &mut App, mods, tx| {
         app.recent_modifiers(mods, tx);

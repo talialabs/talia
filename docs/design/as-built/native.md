@@ -227,8 +227,14 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   keyboard (its own layout says what that types) with Control, Shift, Alt and,
   for R only, ⌘ around it; an emulator gets keycodes and text. Ctrl+V and
   Shift+Insert paste. Not done: a modifier held alone or a key held down (each
-  press goes down and up at once), and input methods, which the web app's screen
-  has none of either. No sound: the hub's proxy has no path for it.
+  press goes down and up at once).
+- An emulator takes what an input method composes (`App::on_ime`, on only while
+  its screen has the keyboard, with what is being composed shown under it). A
+  simulator takes key places only, so no input method runs for it; a dead key
+  is sent as its place (`input::dead_key`), and the simulator composes. The web
+  app's screen has no input method at all.
+- No sound: the server passes video only (the hub's proxy has no path for audio
+  and the web app's WebRTC offer is video only).
 - Panes that show the same device share one stream and one picture.
 - Only the tabs that are shown watch. A device that an agent opens gets a tab; a
   tab you closed stays closed.

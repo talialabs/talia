@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Ime, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
@@ -294,6 +294,31 @@ fn the_screen_and_the_buttons_speak_to_the_device() {
     runtime.click("device:home");
     runtime.click("device-screen");
     assert_eq!(told(&runtime).len(), before);
+}
+
+#[test]
+fn what_an_input_method_composes_is_typed_on_an_emulator() {
+    let mut runtime = scene("device");
+    let before = told(&runtime).len();
+    // Nothing is taken while the screen has no keyboard.
+    runtime.ime(Ime::Commit("é".to_owned()));
+    settle(&mut runtime);
+    assert_eq!(told(&runtime).len(), before);
+
+    runtime.click("device-screen");
+    settle(&mut runtime);
+    let before = told(&runtime).len();
+    runtime.ime(Ime::Preedit("ni".to_owned(), None, Vec::new()));
+    settle(&mut runtime);
+    assert!(named(&runtime, "Composing: ni"));
+    assert_eq!(told(&runtime).len(), before);
+    runtime.ime(Ime::Commit("你好".to_owned()));
+    settle(&mut runtime);
+    assert!(!named(&runtime, "Composing: ni"));
+    assert_eq!(
+        told(&runtime)[before..],
+        [r#"{"type":"text","text":"你好"}"#]
+    );
 }
 
 #[test]
