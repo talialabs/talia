@@ -150,7 +150,7 @@ fn database_cause(json: &Value) -> Cause {
             .into_iter()
             .find(|known| known.as_str() == capability)
             .expect("a capability of the cases"),
-            detail: "Not supported.".into(),
+            detail: "Not supported.",
         });
     }
     if let Some(read) = json.get("read") {
