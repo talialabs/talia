@@ -317,7 +317,7 @@ impl Shared {
             let shared = Arc::clone(self);
             let id = id.clone();
             tokio::spawn(async move {
-                if let Err(error) = shared.steer(steer).await {
+                if let Err(error) = shared.steer(steer, false).await {
                     tracing::warn!(%error, "an ACP turn could not be sent on");
                     shared.fail_hidden(&id, sequence, &fault);
                 }

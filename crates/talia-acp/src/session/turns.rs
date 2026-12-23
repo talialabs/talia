@@ -1042,8 +1042,14 @@ impl Shared {
         });
     }
 
-    /// `steerWithPrompt`
-    pub(super) async fn steer(self: &Arc<Self>, input: SteerTurn) -> Result<(), AdapterError> {
+    /// `steerWithPrompt`. `tracked` for a message of a person: it waits for no
+    /// open question, and the thread shows when the agent comes to it. What
+    /// the adapter sends by itself (`hidden_failure`) is neither.
+    pub(super) async fn steer(
+        self: &Arc<Self>,
+        input: SteerTurn,
+        tracked: bool,
+    ) -> Result<(), AdapterError> {
         let (driver, thread) = (&self.adapter.driver, &input.provider_thread.id);
         let id = &input.provider_turn_id;
         let runtime = self.runtime();
@@ -1094,7 +1100,7 @@ impl Shared {
             {
                 return Err(inactive());
             }
-            if !state.requests.is_empty() {
+            if tracked && !state.requests.is_empty() {
                 // A question is open: the message would wait behind it.
                 return Err(AdapterError::SteerDeclined {
                     driver: driver.clone(),
@@ -1114,7 +1120,8 @@ impl Shared {
             state.with_turn(out, now, |_, turn, emit| {
                 let pending = !turn.steers.is_empty();
                 let reply = turn.last_reply().filter(|_| !turn.last_reply_is_final());
-                let queued = turn.boundary.as_mut().map_or(Queued::Nothing, |boundary| {
+                let boundary = turn.boundary.as_mut().filter(|_| tracked);
+                let queued = boundary.map_or(Queued::Nothing, |boundary| {
                     boundary.queued(settled, pending, reply.is_some())
                 });
                 match (queued, reply) {
@@ -1639,7 +1646,7 @@ impl SessionRuntime for AcpSession {
     }
 
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
-        self.shared.steer(input).await
+        self.shared.steer(input, true).await
     }
 
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
