@@ -57,6 +57,16 @@ impl Feature for Settings {
 /// The feature on a machine whose home is `home` and whose settings are
 /// `settings`, with `variables` besides. The server's state is in `home`.
 async fn app(home: &Path, settings: Value, variables: &[(&str, &str)]) -> App {
+    app_on(ManualClock::at(NOW), home, settings, variables).await
+}
+
+/// The same, on a clock that the test moves.
+async fn app_on(
+    clock: ManualClock,
+    home: &Path,
+    settings: Value,
+    variables: &[(&str, &str)],
+) -> App {
     let settings = Settings(Arc::new(
         serde_json::from_value(settings).expect("settings"),
     ));
@@ -67,7 +77,7 @@ async fn app(home: &Path, settings: Value, variables: &[(&str, &str)]) -> App {
     }
     let state = home.join("userdata");
     let store = Store::open(talia_store::Options::new(StateDir::new(&state)));
-    let clock = Arc::new(ManualClock::at(NOW));
+    let clock = Arc::new(clock);
     let random = Arc::new(SeededRandom::from_number(1));
     let services = Services {
         env: Env {

@@ -73,6 +73,7 @@ impl World {
             base_dir: home.path().to_owned(),
             state_dir: home.path().join("userdata"),
             environment: environment(home.path()),
+            scopes: Default::default(),
         };
         let server = ServerBrowser::new(
             config,

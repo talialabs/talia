@@ -40,6 +40,17 @@ pub fn card(look: &Look, main: &Main) -> Vec<El> {
     rows
 }
 
+/// The rows of the panel's "Linked items" tab: every issue of the open thread.
+pub fn panel(look: &Look, main: &Main) -> Vec<El> {
+    let links = main.linked_issues().iter();
+    links
+        .map(|link| {
+            let id = issue_id(&link.reference());
+            line(look, main, link).key(format!("panel-issue:{id}"))
+        })
+        .collect()
+}
+
 /// What a row and its hover card show of an issue: from the read one where it is here, else from
 /// the link.
 struct Shown<'a> {

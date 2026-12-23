@@ -1,0 +1,377 @@
+// What upstream asks Bitbucket and answers for a project there: the pages
+// (`PullRequestService` over the Bitbucket provider), and the branch's pull
+// request, one by name and a checkout (`BitbucketApi`). Projects, accounts and
+// answers are invented; every request is answered by the script.
+
+import { Effect, Layer, ManagedRuntime, Option, RateLimit } from "./harness.mjs";
+import { file, pkg, writeExpected } from "./lib.mjs";
+
+const PubSub = await pkg("effect/PubSub");
+const ConfigProvider = await pkg("effect/ConfigProvider");
+const { HttpClient, HttpClientResponse } = await pkg("effect/http");
+const NodeCrypto = await pkg("@effect/platform-node/NodeCrypto");
+const NodeServices = await pkg("@effect/platform-node/NodeServices");
+
+const server = "apps/server/src";
+const Service = await file(`${server}/pullRequest/PullRequestService.ts`);
+const Registry = await file(`${server}/pullRequest/PullRequestProviderRegistry.ts`);
+const ReadCache = await file(`${server}/pullRequest/PullRequestReadCache.ts`);
+const Viewed = await file(`${server}/persistence/PullRequestFilesViewed.ts`);
+const Settings = await file(`${server}/serverSettings.ts`);
+const Projects = await file(`${server}/project/ProjectService.ts`);
+const Identities = await file(`${server}/project/RepositoryIdentityResolver.ts`);
+const SourceControl = await file(`${server}/sourceControl/SourceControlProviderRegistry.ts`);
+const Contracts = await file("packages/contracts/src/settings.ts");
+const bitbucket = "packages/source-control-bitbucket/src/server";
+const Provider = await file(`${bitbucket}/BitbucketPullRequestProvider.ts`);
+const PullApi = await file(`${bitbucket}/BitbucketPullRequestApi.ts`);
+const Api = await file(`${bitbucket}/BitbucketApi.ts`);
+const TestHost = await file("packages/source-control-testing/src/TestSourceControlHost.ts");
+
+export const API = "https://api.bitbucket.org/2.0";
+const REPO = "/repositories/acme/web";
+const sha = (digit) => digit.repeat(40);
+const user = (nickname) => ({
+  nickname,
+  display_name: `${nickname} Person`,
+  account_id: `id-${nickname}`,
+  uuid: `{uuid-${nickname}}`,
+  links: { avatar: { href: `https://example.test/${nickname}.png` } },
+});
+const branch = (name, hash, repository = "acme/web") => ({
+  branch: { name },
+  commit: { hash },
+  repository: { full_name: repository },
+});
+const pull = (id, over = {}) => ({
+  id,
+  title: `Change ${id}`,
+  description: `What change ${id} does.`,
+  state: "OPEN",
+  draft: false,
+  author: user("author-one"),
+  source: branch(`feature/${id}`, sha("b")),
+  destination: branch("main", sha("a")),
+  created_on: "2026-01-01T00:00:00.000000+00:00",
+  updated_on: `2026-01-02T00:00:0${id}.000000+00:00`,
+  closed_on: null,
+  reviewers: [],
+  participants: [],
+  links: { html: { href: `https://bitbucket.org/acme/web/pull-requests/${id}` } },
+  ...over,
+});
+const PULLS = {
+  3: pull(3, { draft: true, source: branch("feature/3", sha("c"), "fork-owner/web") }),
+  4: pull(4, {
+    reviewers: [user("octo"), user("author-two")],
+    participants: [
+      { user: user("author-two"), role: "REVIEWER", approved: true, state: "approved", participated_on: "2026-01-01T13:00:00.000000+00:00" },
+      { user: user("octo"), role: "REVIEWER", approved: false, state: null, participated_on: "2026-01-01T14:00:00.000000+00:00" },
+    ],
+  }),
+  5: pull(5, { state: "MERGED", closed_on: "2026-01-03T00:00:00.000000+00:00" }),
+  6: pull(6, { state: "DECLINED", closed_on: "2026-01-03T00:00:00.000000+00:00" }),
+  7: pull(7, { state: "SUPERSEDED", closed_on: "2026-01-03T00:00:00.000000+00:00" }),
+};
+const DIFF = "diff --git a/src/a.ts b/src/a.ts\nindex 1111111..2222222 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-one\n+two\n";
+const comment = (id, over) => ({
+  id,
+  content: { raw: `Comment ${id}.` },
+  user: user("author-two"),
+  created_on: `2026-01-01T12:00:${String(id).padStart(2, "0")}.000000+00:00`,
+  deleted: false,
+  pending: false,
+  links: { html: { href: `https://bitbucket.org/acme/web/pull-requests/4/_/diff#comment-${id}` } },
+  ...over,
+});
+const COMMENTS = [
+  comment(1, {}),
+  comment(2, { inline: { path: "src/a.ts", from: null, to: 1, outdated: false } }),
+  comment(3, { parent: { id: 2 }, user: user("octo") }),
+  comment(4, { inline: { path: "src/a.ts", from: 3, to: null, outdated: true }, resolution: { type: "comment_resolution" } }),
+  comment(5, { deleted: true }),
+  comment(6, { pending: true }),
+  comment(7, { content: { raw: "" } }),
+];
+const COMMITS = [
+  { hash: sha("b"), message: "The second change\n\nwith a body", date: "2026-01-01T11:00:00+00:00", author: { raw: "Author One <one@example.test>", user: user("author-one") } },
+  { hash: sha("9"), message: "The first change", date: "2026-01-01T10:00:00+00:00", author: { raw: "Somebody <s@example.test>" } },
+  { hash: sha("8"), message: "No date" },
+];
+const STATUSES = [
+  { key: "build", name: "Build", state: "SUCCESSFUL", url: "https://ci.example.test/1", description: "Built", commit: { hash: sha("b") } },
+  { key: "lint", name: null, state: "INPROGRESS", url: "https://ci.example.test/2", commit: { hash: sha("b") } },
+  { key: "old", name: "Deploy", state: "STOPPED", url: null, commit: null },
+];
+
+/** What Bitbucket holds, by path and query. */
+const answer = (url) => {
+  const path = url.pathname.slice("/2.0".length);
+  const query = url.searchParams;
+  if (path === "/user") return { body: { nickname: "octo", display_name: "Octo Person", account_id: "id-octo" } };
+  if (path === "/user/workspaces/acme/permissions/repositories") return { body: { values: [{ permission: "write" }] } };
+  if (path === REPO) {
+    return { body: { full_name: "acme/web", mainbranch: { name: "main" }, links: { html: { href: "https://bitbucket.org/acme/web" }, clone: [{ name: "https", href: "https://bitbucket.org/acme/web.git" }, { name: "ssh", href: "git@bitbucket.org:acme/web.git" }] } } };
+  }
+  if (path === "/repositories/fork-owner/web") {
+    return { body: { full_name: "fork-owner/web", links: { html: { href: "https://bitbucket.org/fork-owner/web" }, clone: [{ name: "https", href: "https://octo@bitbucket.org/fork-owner/web.git" }, { name: "ssh", href: "git@bitbucket.org:fork-owner/web.git" }] } } };
+  }
+  if (path === `${REPO}/pullrequests`) {
+    const states = query.getAll("state");
+    const wanted = (each) => states.length === 0 || states.includes(each.state);
+    const q = query.get("q") ?? "";
+    const head = /source\.branch\.name = "([^"]*)"/.exec(q)?.[1];
+    const listed = [PULLS[4], PULLS[3], PULLS[7], PULLS[6], PULLS[5]].filter(wanted).filter((each) => head === undefined || each.source.branch.name === head);
+    // The first page of the open ones says where the second is.
+    if (head === undefined && q === "" && states.join() === "OPEN") {
+      return query.get("page") === "2"
+        ? { body: { values: listed.slice(1) } }
+        : { body: { values: listed.slice(0, 1), next: `${API}${REPO}/pullrequests?state=OPEN&page=2` } };
+    }
+    return { body: { values: listed } };
+  }
+  const commit = new RegExp(`^${REPO}/diff/([0-9a-f]{40})$`).exec(path);
+  if (commit) return { body: DIFF.replace("+two", "+from a commit") };
+  const one = new RegExp(`^${REPO}/pullrequests/(\\d+)(?:/(\\w+))?$`).exec(path);
+  if (one) {
+    const [, id, what] = one;
+    const found = PULLS[id];
+    if (found === undefined) return { status: 404, body: { type: "error", error: { message: "Not found" } } };
+    if (what === undefined) return { body: found };
+    if (what === "diffstat") return { body: { values: [{ status: "modified", lines_added: 2, lines_removed: 1, new: { path: "src/a.ts" }, old: { path: "src/a.ts" } }, { status: "added", lines_added: 3, lines_removed: null, new: { path: "src/b.ts" }, old: null }] } };
+    if (what === "conflicts") return { body: { values: id === "3" ? [{ path: "src/a.ts", scenario: "conflict" }] : [] } };
+    if (what === "statuses") return { body: { values: STATUSES } };
+    if (what === "comments") return { body: { values: COMMENTS } };
+    if (what === "commits") return { body: { values: COMMITS } };
+    if (what === "diff") return { body: DIFF };
+  }
+  return { status: 404, body: { type: "error", error: { message: "Not recorded" } } };
+};
+
+const project = {
+  id: "app",
+  title: "app",
+  workspaceRoot: "/work/app",
+  repositoryIdentity: {
+    canonicalKey: "bitbucket.org/acme/web",
+    locator: { source: "git-remote", remoteName: "origin", remoteUrl: "git@bitbucket.org:acme/web.git" },
+    provider: "bitbucket",
+    owner: "acme",
+    name: "web",
+    displayName: "acme/web",
+  },
+  scripts: [],
+};
+
+/**
+ * The layers of one Bitbucket. `change` stands in for some of its answers,
+ * `env` for the variables; `git` is what the checkout's git says.
+ */
+const upstreamLayers = ({ change, env = { T3CODE_BITBUCKET_ACCESS_TOKEN: "test-token" }, git = {} } = {}) => {
+  let asked = [];
+  const http = Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request, url) =>
+      Effect.sync(() => {
+        const reply = change?.(url) ?? answer(url);
+        const body = typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body);
+        asked.push({
+          method: request.method,
+          url: url.href,
+          authorization: request.headers.authorization ?? null,
+          reply: { status: reply.status ?? 200, ...(reply.headers ? { headers: reply.headers } : {}), body },
+        });
+        return HttpClientResponse.fromWeb(request, new Response(body, { status: reply.status ?? 200, headers: reply.headers }));
+      }),
+    ),
+  );
+  const api = Api.layer.pipe(
+    Layer.provide(RateLimit.layer),
+    Layer.provide(http),
+    Layer.provideMerge(TestHost.layer({ git })),
+    Layer.provide(NodeServices.layer),
+    Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
+  );
+  return {
+    api,
+    taken: () => {
+      const now = asked;
+      asked = [];
+      return now;
+    },
+  };
+};
+
+const outcome = (effect) =>
+  effect.pipe(
+    Effect.match({
+      onSuccess: (ok) => ({ ok: ok === undefined ? null : JSON.parse(JSON.stringify(ok)) }),
+      onFailure: (error) => ({ error: JSON.parse(JSON.stringify(error)) }),
+    }),
+  );
+
+const pages = (options) => {
+  const layers = upstreamLayers(options);
+  const service = Layer.unwrap(
+    Effect.gen(function* () {
+      const provider = yield* Provider.make;
+      return Service.layer.pipe(
+        Layer.provide(Layer.succeed(Registry.PullRequestProviderRegistry, Registry.fromProviders([provider]))),
+      );
+    }),
+  );
+  const runtime = ManagedRuntime.make(
+    service.pipe(
+      Layer.provide(PullApi.layer),
+      Layer.provide(layers.api),
+      Layer.provide(NodeCrypto.layerDigest),
+      Layer.provide(RateLimit.layer),
+      Layer.provide(
+        Layer.mock(Settings.ServerSettingsService)({
+          getSettings: Effect.succeed(Contracts.DEFAULT_SERVER_SETTINGS),
+          subscribeChanges: PubSub.unbounded().pipe(Effect.flatMap(PubSub.subscribe)),
+        }),
+      ),
+      Layer.provide(
+        Layer.mock(Projects.ProjectService)({
+          listShells: () => Effect.succeed([project]),
+          getShell: () => Effect.succeed(Option.some(project)),
+          topologyRevision: Effect.succeed(0),
+        }),
+      ),
+      Layer.provide(Layer.mock(Identities.RepositoryIdentityResolver)({ resolve: () => Effect.succeed(null) })),
+      Layer.provide(
+        Layer.mock(SourceControl.SourceControlProviderRegistry)({
+          get: () => Effect.succeed({}),
+          resolveHandle: () => Effect.die("no remote is unrecognized"),
+        }),
+      ),
+      Layer.provide(Layer.mock(Viewed.PullRequestFilesViewedRepository)({ list: () => Effect.succeed([]) })),
+      Layer.provide(
+        Layer.succeed(ReadCache.PullRequestReadCache, {
+          get: (_key, lookup) => lookup,
+          invalidate: () => Effect.void,
+        }),
+      ),
+      Layer.provide(NodeCrypto.layerSecureRandom),
+    ),
+  );
+  return {
+    call: (method, input, options) =>
+      runtime.runPromise(
+        Effect.gen(function* () {
+          const pullRequests = yield* Service.PullRequestService;
+          return yield* outcome(pullRequests[method](input, options));
+        }),
+      ),
+    taken: layers.taken,
+    dispose: () => runtime.dispose(),
+  };
+};
+
+const reference = { provider: "bitbucket", host: "bitbucket.org", projectId: "app", repository: "acme/web", number: 4 };
+const at = (number) => ({ ...reference, number });
+const fresh = { bypassCache: true };
+const CASES = [
+  { name: "the open ones", method: "list", input: { state: "open" } },
+  { name: "the merged ones", method: "list", input: { state: "merged" } },
+  { name: "the closed ones", method: "list", input: { state: "closed" } },
+  { name: "all of them", method: "list", input: { state: "all" } },
+  { name: "a search", method: "list", input: { state: "open", query: 'say "more"', filters: { author: "author-one", draft: "hide" } } },
+  { name: "mine", method: "list", input: { state: "open", involvement: "authored" } },
+  { name: "to review", method: "list", input: { state: "open", involvement: "reviewing" } },
+  { name: "one pull request", method: "detail", input: reference },
+  { name: "a draft from a fork with conflicts", method: "detail", input: at(3) },
+  { name: "a merged one", method: "detail", input: at(5) },
+  { name: "a declined one", method: "detail", input: at(6) },
+  { name: "its conversation", method: "activity", input: reference },
+  { name: "its changes", method: "diff", input: reference },
+  { name: "the changes of a commit", method: "diff", input: { ...reference, commit: sha("b") } },
+  ...[3, 4, 5, 6].map((number) => ({ name: `the summary of ${number}`, method: "summary", input: at(number), options: fresh })),
+  { name: "one that is not there", method: "detail", input: at(9) },
+];
+const status = (code, on) => (url) => (on === undefined || url.pathname.endsWith(on) ? { status: code, body: { type: "error" } } : undefined);
+const FAILING = [
+  { name: "a refused token, the list", method: "list", input: { state: "open" }, change: status(401) },
+  { name: "a refused token, one", method: "detail", input: reference, change: status(401) },
+  { name: "no access to the repository", method: "detail", input: reference, change: status(403, "/pullrequests/4") },
+  { name: "statuses refused", method: "detail", input: reference, change: status(403, "/statuses") },
+  { name: "statuses refused, the summary", method: "summary", input: reference, options: fresh, change: status(403, "/statuses") },
+  { name: "only reading", method: "detail", input: reference, change: (url) => (url.pathname.endsWith("/permissions/repositories") ? { body: { values: [{ permission: "read" }] } } : undefined) },
+  { name: "comments and commits refused", method: "activity", input: reference, change: (url) => (/\/(comments|commits)$/.test(url.pathname) ? { status: 403, body: { type: "error" } } : undefined) },
+  { name: "too many requests", method: "detail", input: reference, change: status(429) },
+  { name: "a next page elsewhere", method: "list", input: { state: "open" }, change: (url) => (url.pathname.endsWith("/pullrequests") ? { body: { values: [PULLS[4]], next: "https://elsewhere.example.test/2.0/next" } } : undefined) },
+  { name: "a redirect elsewhere", method: "detail", input: reference, change: (url) => (url.pathname.endsWith("/pullrequests/4") ? { status: 302, headers: { location: "https://elsewhere.example.test/4" }, body: "" } : undefined) },
+  { name: "no token, the list", method: "list", input: { state: "open" }, env: {}, change: status(401) },
+  { name: "no token, one", method: "detail", input: reference, env: {}, change: status(401) },
+];
+
+const recorded = [];
+const record = (test, said, asked) => {
+  recorded.push({ name: test.name, method: test.method, input: test.input, answer: said, asked });
+  console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 200) : "ok");
+};
+
+const upstream = pages();
+for (const test of CASES) {
+  record(test, await upstream.call(test.method, test.input, test.options), upstream.taken());
+}
+await upstream.dispose();
+for (const test of FAILING) {
+  const failing = pages({ change: test.change, ...(test.env ? { env: test.env } : {}) });
+  record(test, await failing.call(test.method, test.input, test.options), failing.taken());
+  await failing.dispose();
+}
+
+// The branch's pull request, one by name, and a checkout.
+const branches = [];
+const gitOutput = (stdout) => ({ exitCode: 0, stdout, stderr: "", stdoutTruncated: false, stderrTruncated: false });
+const remotes = {
+  remotes: [{ name: "origin", url: "git@bitbucket.org:acme/web.git", pushUrl: Option.none(), isPrimary: true }],
+};
+const checkoutGit = (ran, held) => {
+  const note = (method, input, result) =>
+    Effect.sync(() => {
+      const { cwd: _cwd, operation: _operation, ...rest } = typeof input === "object" ? input : { input };
+      ran.push([method, rest]);
+      return result;
+    });
+  return {
+    execute: (input) => note("execute", input, gitOutput("git@bitbucket.org:acme/web.git\n")),
+    readConfigValue: (_cwd, key) => note("readConfigValue", { key }, "git@bitbucket.org:acme/web.git"),
+    resolvePrimaryRemoteName: () => note("resolvePrimaryRemoteName", {}, "origin"),
+    ensureRemote: (input) => note("ensureRemote", input, input.preferredName),
+    fetchRemoteBranch: (input) => note("fetchRemoteBranch", input),
+    fetchRemoteTrackingBranch: (input) => note("fetchRemoteTrackingBranch", input),
+    setBranchUpstream: (input) => note("setBranchUpstream", input),
+    switchRef: (input) => note("switchRef", input, { refName: input.refName }),
+    listLocalBranchNames: () => note("listLocalBranchNames", {}, held),
+    remotes: () => Effect.succeed(Effect.succeed(remotes)),
+  };
+};
+const ASKED_OF_A_BRANCH = [
+  { name: "the open one of a branch", method: "listPullRequests", input: { headSelector: "feature/4", state: "open", limit: 100 } },
+  { name: "any of a branch", method: "listPullRequests", input: { headSelector: "acme:feature/5", state: "all", limit: 100 } },
+  { name: "a number", method: "getPullRequest", input: { reference: "#4" } },
+  { name: "an address", method: "getPullRequest", input: { reference: "https://bitbucket.org/acme/web/pull-requests/5/overview" } },
+  { name: "a missing number", method: "getPullRequest", input: { reference: "9" } },
+  { name: "check out a branch of the repository", method: "checkoutPullRequest", input: { reference: "4" }, held: ["main"] },
+  { name: "check out one already held", method: "checkoutPullRequest", input: { reference: "4" }, held: ["main", "feature/4"] },
+  { name: "check out a fork's", method: "checkoutPullRequest", input: { reference: "3" }, held: ["main"] },
+];
+for (const test of ASKED_OF_A_BRANCH) {
+  const ran = [];
+  const layers = upstreamLayers({ git: checkoutGit(ran, test.held ?? []) });
+  const runtime = ManagedRuntime.make(layers.api);
+  const said = await runtime.runPromise(
+    Effect.gen(function* () {
+      const api = yield* Api.BitbucketApi;
+      return yield* outcome(api[test.method]({ cwd: "/work/app", ...test.input }));
+    }),
+  );
+  await runtime.dispose();
+  branches.push({ ...test, answer: said, asked: layers.taken(), git: ran });
+  console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 200) : "ok");
+}
+
+writeExpected("bitbucket", { api: API, pages: recorded, branches });

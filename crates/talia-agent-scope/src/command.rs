@@ -23,6 +23,18 @@ fn script() -> String {
     .join("\n")
 }
 
+/// Without a scope: only the score, for a server that hands on a lower one.
+const RAISED: &str = "{ echo SCORE >/proc/self/oom_score_adj; } 2>/dev/null\nexec \"$@\"";
+
+/// The arguments of [`SHELL`].
+pub(crate) fn raised(command: &str, args: &[String]) -> Vec<String> {
+    let script = RAISED.replace("SCORE", &OOM_SCORE.to_string());
+    let mut all = vec!["-c".to_owned(), script, "talia-agent".to_owned()];
+    all.push(command.to_owned());
+    all.extend_from_slice(args);
+    all
+}
+
 pub(crate) const SHELL: &str = "/bin/sh";
 
 pub(crate) struct Scoped<'a> {

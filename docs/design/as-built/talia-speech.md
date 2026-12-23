@@ -8,7 +8,19 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   models, answered as upstream answers them where nothing is installed.
 - The settings routes (acceleration, unload timeout, select, remove) and the cloud keys, which are
   written through `talia_kernel::SettingsWriter` into the secret files.
-- `/ws/voice`: every start is refused as upstream refuses one that failed.
+- `/ws/voice` (`live.rs`, `socket.rs`): live dictation on the same worker.
+- Models on this machine (`store.rs`, `slot.rs`, `local.rs`): download with progress, pause, go
+  on, remove and link. A file is used only when its SHA-256 is the catalog's. A linked model is a
+  symbolic link; removing it never touches the file. A dictation model is installed only with the
+  engine that runs it: without that it is offered for download, which fetches what is missing, and
+  linking it again installs the engine too.
+- Dictation with a downloaded model, from an upload or while the person speaks (`recognizer.rs`, `engine/`, `host/`):
+  upstream's own worker runs under the machine's Node.js as a child process and loads upstream's
+  native packages. It gets a few variables of the environment and no others, and its process
+  group is killed with it; it ends by itself when the server is killed. The model stays loaded for
+  the time the person set. The Node.js is asked what it is with the same environment, and the
+  program it names is the one that runs. The binding is told which library to load
+  (`TRANSCRIBE_LIBRARY`).
 - Dictation through OpenAI, xAI, OpenRouter or ElevenLabs with the user's key (`cloud/`), with the
   user's spellings and without filler words (`text.rs`), and their catalogs for reading aloud.
 - The clean-up of a dictation by a model (`post_process.rs`, `POST /api/voice/post-process`), asked
@@ -27,19 +39,50 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 
 ## What is missing
 
-- No speech engine: nothing transcribes or speaks on this machine. The status says
-  `supported: false` with a reason and `voiceTranscription` is off, as upstream has both where its
-  engines do not run, so the page offers no model to download. `speech_unavailable` answers
-  download, link, prepare and unload. `SpeechFeature::with_engine` is for the tests, which compare
-  with upstream where an engine runs.
+- Reading aloud with a local model. Until something reads with them, the local models are listed
+  without an `install` (the page offers none), and their download and link answer
+  `speech_unavailable` (`Speech::unwritten`).
+- Graphics devices are not listed, so none can be chosen; `auto` may still use one.
+- M4A is not decoded, so a model on this machine refuses it (`invalid_audio`).
+- English filler words are removed by the word list; upstream has a tagger model as well.
 - Word times for xAI and OpenRouter: upstream finds them with a local speech model. Those
   readings carry the loudness (PCM) and no words, as upstream's do without that model.
-- `POST /api/voice/synthesis/local/models/link`, the local model store's downloads.
 - Words for formulas: `synthesis/math` answers `null` for each (KaTeX and Speech Rule Engine are
   JavaScript). The web app says formulas itself; only clients that cannot would ask.
 
+## What is downloaded
+
+Only when a person asks for something that needs it: never at start, never for showing a page.
+Each is checked against the digest before it is used, and deleted when it does not match.
+Requests go out through `talia-net`, so the proxies of the environment apply.
+Sizes are bytes.
+
+| Part | Address | Version | Check | Licence | linux x64 | linux arm64 | macOS arm64 | macOS x64 |
+|---|---|---|---|---|---|---|---|---|
+| Binding | registry.npmjs.org `transcribe-cpp` | 0.6.0 | SHA-512 of upstream's lockfile | MIT | 63,766 | 63,766 | 63,766 | 63,766 |
+| Its library | registry.npmjs.org `@transcribe-cpp/…` | 0.6.0 | same | MIT (ggml too) | 22,884,209 | 18,556,425 | 2,907,098 | 1,948,842 |
+| koffi | registry.npmjs.org `koffi` | 3.3.6 | same | MIT | 304,300 | 304,300 | 304,300 | 304,300 |
+| koffi's binary | registry.npmjs.org `@koromix/koffi-…` | 3.3.6 | same | MIT | 608,658 | 605,117 | 411,208 | 455,879 |
+| audio.cpp | github.com/pingdotgg/audio.cpp releases | t3-2026.11.30 | SHA-256 of upstream's `runtime.ts` | Apache-2.0; espeak-ng in it is GPL-3.0 | 49,079,881 | 42,474,999 | 16,899,419 | 18,015,764 |
+| Models, Silero, aligner | huggingface.co | upstream's revision | upstream's SHA-256 | each model's own; the aligner is CC BY-NC 4.0 | per model | | | |
+
+The engine of dictation is 23.9 MB (linux x64), 19.5 MB (linux arm64), 3.7 MB (macOS arm64) or
+2.8 MB (macOS x64), fetched with the first model and counted in its progress. Node.js 22 or newer
+is not downloaded: the person installs it or names it with `TALIA_NODE`. An engine's folder has a
+digest of its pins in its name, so a new pin is a new folder, and it counts only once all of it
+is on disk.
+
+Left as they are:
+
+- The linux builds need glibc 2.28 or newer, which talia does not check.
+- A linked file that was checked is known again by its size, times and inode, not hashed each time.
+
 ## What surprised
 
+- Upstream's speech worker talks over Node's channel to its parent. `host/host.mjs` gives it that
+  channel over pipes, so the worker runs unchanged (`host/build.mjs` copies it from the pin).
+- A model's load and its use are one at a time, so a recording that starts while a model loads
+  ahead of it waits for that load.
 - Upstream lets only those who may operate read anything of speech, and names the older scope as
   `requiredScope` beside the fine one.
 - The encoder is not upstream's LAME: its delay is 1057 samples against 1105, so encoded audio

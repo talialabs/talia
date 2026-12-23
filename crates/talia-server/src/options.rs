@@ -49,8 +49,11 @@ Usage: talia [start|serve] [options] [cwd]
                              [--log-level <level>]
        talia service status|restart|stop|uninstall
        talia service update <package>
+       talia service protect [--undo] [--yes]
        talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
        talia status [--json] [--base-dir <dir>]
+       talia install
+       talia uninstall [--yes]
        talia tunnel setup --token-file <file> --address https://<host>
        talia tunnel status|remove
 
@@ -110,12 +113,18 @@ Usage: talia [start|serve] [options] [cwd]
   comes back after a crash. The options are those of `serve`; install again to
   change them. update installs a package that `scripts/package.sh` made and
   restarts with it; when that does not start, the version from before runs
-  again. restart takes what is installed.
+  again. restart takes what is installed. protect (Linux) keeps the server's
+  memory for it when agents fill the machine's: it shows what it adds to systemd's
+  settings, asks, and uses sudo; --undo removes that, --yes asks nothing.
 
   up lets the devices of the local network and the tailnet reach the service, or
   no longer; it installs the service if there is none and asks what is not said.
     --yes            ask nothing, and keep what is not named
   status shows the service and who can reach it; --json is for scripts.
+
+  install makes the command `talia` in ~/.local/bin for the installed version.
+  uninstall removes the service, that command and every installed version; your
+  data stays. It asks first; --yes does not.
 
   tunnel lets you reach talia from anywhere through a Cloudflare tunnel of your
   own, which leads https://<host> to http://127.0.0.1:4773 (talia's port). talia
@@ -564,6 +573,7 @@ fn service(
         "stop" => Some(talia_service::Command::Stop),
         "uninstall" => Some(talia_service::Command::Uninstall),
         "update" => return update(&arguments, around),
+        "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help),
         other => return Err(UsageError(format!("there is no `talia service {other}`"))),
     };
@@ -588,6 +598,25 @@ fn service(
     Ok(Command::Service(talia_service::Command::Install(
         install_options(arguments, &flags, around)?,
     )))
+}
+
+/// The arguments after `service protect`.
+fn protect(arguments: &[OsString]) -> Result<Command, UsageError> {
+    let mut protect = talia_service::Protect {
+        undo: false,
+        yes: false,
+    };
+    for argument in arguments {
+        match argument.to_string_lossy().as_ref() {
+            "--undo" => protect.undo = true,
+            "--yes" => protect.yes = true,
+            "-h" | "--help" => return Ok(Command::Help),
+            other => {
+                return Err(UsageError(format!("service protect does not take {other}")));
+            }
+        }
+    }
+    Ok(Command::Service(talia_service::Command::Protect(protect)))
 }
 
 /// The arguments after `service update`.
@@ -804,6 +833,35 @@ pub fn parse(
     if let Some(what) = arguments.next_if(|first| first == "up" || first == "status") {
         return access(what == "up", arguments, around);
     }
+    if arguments.next_if(|first| first == "install").is_some() {
+        return match arguments.next() {
+            None => Ok(Command::Service(talia_service::Command::AddCommand)),
+            Some(help) if help == "-h" || help == "--help" => Ok(Command::Help),
+            Some(other) => Err(UsageError(format!(
+                "install does not take {}: it makes the command `talia` for the installed \
+                 version. `scripts/install <package>` installs one",
+                other.to_string_lossy()
+            ))),
+        };
+    }
+    if arguments.next_if(|first| first == "uninstall").is_some() {
+        let mut yes = false;
+        for argument in arguments {
+            match argument.to_string_lossy().as_ref() {
+                "--yes" | "-y" => yes = true,
+                "-h" | "--help" => return Ok(Command::Help),
+                other => return Err(UsageError(format!("uninstall does not take {other}"))),
+            }
+        }
+        return Ok(Command::Service(talia_service::Command::RemoveAll { yes }));
+    }
+    if arguments.next_if(|first| first == "update").is_some() {
+        return Err(UsageError(
+            "talia cannot fetch new versions by itself yet. `talia service update <package>` \
+             installs one that `scripts/package.sh` made"
+                .to_owned(),
+        ));
+    }
     if arguments.next_if(|first| first == "tunnel").is_some() {
         return tunnel(arguments, around);
     }
@@ -819,6 +877,8 @@ pub fn parse(
         return Ok(Command::Version);
     }
     refuse_unbuilt(around.env)?;
+    // Upstream does not start with an export setting it cannot read.
+    talia_host::check_export_environment(around.env).map_err(|why| UsageError(why.to_owned()))?;
     // The option, else the variable, and the name to blame for a bad value.
     // An empty variable is not set, as upstream reads it; an empty option is
     // what it says (`--host ""` is every address).
@@ -1059,6 +1119,21 @@ mod tests {
                 assert!(known.contains(name), "{name}");
             }
         }
+    }
+
+    #[test]
+    fn an_export_setting_that_cannot_be_read_stops_the_start() {
+        for (name, value) in [
+            ("T3CODE_OTLP_PROTOCOL", "grpc"),
+            ("T3CODE_OTLP_HEADERS", "a-key-without-a-name"),
+            ("T3CODE_OTLP_EXPORT_INTERVAL_MS", "soon"),
+        ] {
+            let error = read("--base-dir t", &[(name, value)]).unwrap_err();
+            assert!(error.starts_with(name), "{error}");
+            assert!(!error.contains(value), "{error}");
+        }
+        // An empty one is not set.
+        assert!(read("--base-dir t", &[("T3CODE_OTLP_PROTOCOL", "")]).is_ok());
     }
 
     #[test]
@@ -1633,6 +1708,17 @@ mod tests {
                 yes,
             }))
         };
+        assert_eq!(
+            read("service protect --undo --yes"),
+            Ok(talia_service::Command::Protect(talia_service::Protect {
+                undo: true,
+                yes: true
+            }))
+        );
+        assert_eq!(read("install"), Ok(talia_service::Command::AddCommand));
+        let remove = |yes| Ok(talia_service::Command::RemoveAll { yes });
+        assert_eq!(read("uninstall"), remove(false));
+        assert_eq!(read("uninstall -y"), remove(true));
         assert_eq!(read("up"), up(None, false));
         assert_eq!(read("up --yes --lan"), up(Some(true), true));
         assert_eq!(read("up --no-lan"), up(Some(false), false));
@@ -1648,6 +1734,10 @@ mod tests {
             ("service update", "needs the folder of a package"),
             ("service update --port 5", "does not take --port"),
             ("service update a b", "unexpected argument b"),
+            ("service protect --port 5", "does not take --port"),
+            ("install target/package", "scripts/install <package>"),
+            ("uninstall talia", "does not take talia"),
+            ("update", "talia service update <package>"),
             ("up --port 5", "up does not take --port"),
             ("status --yes", "unknown option --yes"),
             ("status here", "unexpected argument here"),
