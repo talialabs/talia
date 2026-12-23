@@ -11,13 +11,9 @@ use crate::settings_page::{card, heading};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
 
 pub fn page(look: &Look, main: &Main) -> El {
-    let problem = main
-        .trackers_problem()
-        .map(|why| alert(look, why).key("trackers-problem"));
     col()
         .key("source-control")
         .gap(12.0)
-        .children(problem)
         .child(tools(look, main))
         .child(accounts(look, main))
 }
@@ -215,9 +211,9 @@ fn token(look: &Look, label: &str, form: &Form) -> El {
     labelled(look, label, field)
 }
 
-fn save(look: &Look, label: &str, form: &Form) -> El {
+fn save(look: &Look, main: &Main, label: &str, form: &Form) -> El {
     let label = if form.saving { "Saving…" } else { label };
-    let off = form.saving || form.token.text.trim().is_empty();
+    let off = form.saving || main.changing() || form.token.text.trim().is_empty();
     button(
         look,
         "save-token",
@@ -228,14 +224,14 @@ fn save(look: &Look, label: &str, form: &Form) -> El {
     )
 }
 
-fn remove(look: &Look, label: &str, removal: Removal) -> El {
+fn remove(look: &Look, main: &Main, label: &str, removal: Removal) -> El {
     let key = format!("remove:{}", removal.key());
     button(
         look,
         &key,
         label,
         ButtonVariant::Ghost,
-        false,
+        main.changing(),
         move |main| {
             main.ask_forget(removal.clone());
         },
@@ -249,7 +245,9 @@ fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> 
         keyed.variable, keyed.cli, keyed.label, keyed.cli_label, keyed.access
     );
     let saved = main.saved_hosts(keyed);
-    let none = saved.is_empty().then(|| {
+    let unknown =
+        (!main.knows_tokens()).then(|| words(look, "Reading which tokens the server keeps…"));
+    let none = (main.knows_tokens() && saved.is_empty()).then(|| {
         words(
             look,
             format!(
@@ -273,7 +271,9 @@ fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> 
                     .min_w(0.0)
                     .child(words(look, format!("Saved for {host}."))),
             )
-            .child(remove(look, "Remove", removal).label(format!("Remove the token of {host}")))
+            .child(
+                remove(look, main, "Remove", removal).label(format!("Remove the token of {host}")),
+            )
     });
     let host = input(
         look,
@@ -293,6 +293,7 @@ fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> 
         .pb(14.0)
         .gap(10.0)
         .child(words(look, about))
+        .children(unknown)
         .children(none)
         .child(col().key("saved-tokens").gap(6.0).children(held))
         .child(
@@ -307,7 +308,7 @@ fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> 
             row()
                 .key("token-save")
                 .justify_end()
-                .child(save(look, "Save", form)),
+                .child(save(look, main, "Save", form)),
         )
 }
 
@@ -318,7 +319,9 @@ fn accounts(look: &Look, main: &Main) -> El {
         failed(look, "trackers-load", what, why, Main::read_accounts)
     });
     section = section.children(problem);
-    let Some(all) = main.tracker_accounts() else {
+    // Shown once the list above it has its length, so that no button moves away under the pointer.
+    let above = main.tools().is_some() || main.tools_problem().is_some();
+    let Some(all) = main.tracker_accounts().filter(|_| above) else {
         let waiting = main
             .accounts_problem()
             .is_none()
@@ -333,7 +336,7 @@ fn accounts(look: &Look, main: &Main) -> El {
     // A tracker that has an account can get another.
     let more: Vec<&Account> = all
         .iter()
-        .filter(|one| one.id.is_none())
+        .filter(|one| one.id.is_none() && main.adds_accounts())
         .filter(|first| {
             first.connected
                 || all
@@ -365,7 +368,7 @@ fn accounts(look: &Look, main: &Main) -> El {
     let adding = main.tracker_form().and_then(|form| match &form.of {
         Target::Add(tracker) => {
             let first = all.iter().find(|one| &one.tracker == tracker)?;
-            Some(new_account(look, first, form))
+            Some(new_account(look, main, first, form))
         }
         _ => None,
     });
@@ -392,7 +395,7 @@ fn account(look: &Look, main: &Main, one: &Account) -> El {
         .map(|form| {
             let label = if one.connected { "Replace" } else { "Connect" };
             let disconnect = one.connected.then(|| {
-                remove(look, "Disconnect", Removal::of(one))
+                remove(look, main, "Disconnect", Removal::of(one))
                     .label(format!("Disconnect {}", one.name))
             });
             let about = format!("New {}. Stored on the server.", one.key_label);
@@ -402,7 +405,7 @@ fn account(look: &Look, main: &Main, one: &Account) -> El {
                     .gap(8.0)
                     .justify_end()
                     .children(disconnect)
-                    .child(save(look, label, form)),
+                    .child(save(look, main, label, form)),
             )
         });
     col()
@@ -411,7 +414,7 @@ fn account(look: &Look, main: &Main, one: &Account) -> El {
         .children(open)
 }
 
-fn new_account(look: &Look, first: &Account, form: &Form) -> El {
+fn new_account(look: &Look, main: &Main, first: &Account, form: &Form) -> El {
     let about = format!("For the new {} account.", first.name);
     let tracker = first.tracker.clone();
     let cancel = button(
@@ -437,7 +440,7 @@ fn new_account(look: &Look, first: &Account, form: &Form) -> El {
                     .gap(8.0)
                     .justify_end()
                     .child(cancel)
-                    .child(save(look, "Connect", form)),
+                    .child(save(look, main, "Connect", form)),
             ),
         )
 }
@@ -478,33 +481,22 @@ fn credentials(look: &Look, one: &Account, form: &Form, about: &str) -> El {
 /// The question before a token or an account is taken away.
 pub fn question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let asked = main.forget_asked()?.clone();
+    let name = main.name_of(&asked);
     let (ask, yes) = match &asked {
-        Removal::Token { kind, host } => {
-            let name = trackers::keyed(kind).map_or(*kind, |one| one.label);
-            (
-                format!("Remove the saved {name} token for {host}?"),
-                "Remove",
-            )
-        }
-        Removal::Account { tracker, id, who } => {
-            let all = main.tracker_accounts().unwrap_or_default();
-            let found = all
-                .iter()
-                .find(|one| &one.tracker == tracker && &one.id == id);
-            let name = found.map_or(tracker.as_str(), |one| one.name.as_str());
-            let who = if who.is_empty() {
-                "account with the rejected credential".to_owned()
-            } else {
-                format!("account {who}")
+        Removal::Token { .. } => (format!("Remove {name}?"), "Remove"),
+        Removal::Account { projects, .. } => {
+            let lose = match projects {
+                0 => "No project is bound to it.".to_owned(),
+                1 => "1 project bound to it loses its binding.".to_owned(),
+                n => format!("{n} projects bound to it lose their binding."),
             };
-            let ask =
-                format!("Disconnect the {name} {who}? Projects bound to it lose their binding.");
-            (ask, "Disconnect")
+            (format!("Disconnect {name}? {lose}"), "Disconnect")
         }
     };
+    let changing = main.changing();
     let answer = |key: String, label: &str, variant, yes: bool| {
         let asked = asked.clone();
-        button(look, &key, label, variant, false, move |main| {
+        button(look, &key, label, variant, yes && changing, move |main| {
             main.answer_forget(&asked, yes);
         })
     };

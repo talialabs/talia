@@ -320,6 +320,7 @@ impl Main {
             self.sync_browser();
             self.usage_settings_arrived();
             self.follow_action_form();
+            self.sync_forget();
         }
     }
 

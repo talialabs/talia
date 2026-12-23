@@ -6,11 +6,14 @@
 
 use rune::TextEdit;
 use serde_json::Value;
-use talia_native_client::Refusal;
 use talia_native_client::trackers::{self, Account, Keyed, Tool};
+use talia_native_client::{NOT_REACHED, Refusal};
 
 use super::Main;
+use super::notices::Notice;
 use super::settings::Page;
+
+const UNREADABLE: &str = "The server's answer could not be read.";
 
 /// The row whose form is open.
 #[derive(Clone, PartialEq, Eq)]
@@ -35,6 +38,9 @@ pub enum Removal {
         id: Option<String>,
         /// Who the key was when the question was asked; empty for a rejected one.
         who: String,
+        workspace: String,
+        /// The projects that lose their binding.
+        projects: usize,
     },
 }
 
@@ -45,6 +51,8 @@ impl Removal {
             tracker: account.tracker.clone(),
             id: account.id.clone(),
             who: account.account.clone().unwrap_or_default(),
+            workspace: account.workspace.clone().unwrap_or_default(),
+            projects: account.projects,
         }
     }
 
@@ -53,9 +61,15 @@ impl Removal {
     pub fn key(&self) -> String {
         match self {
             Self::Token { kind, host } => format!("token:{kind}:{host}"),
-            Self::Account { tracker, id, who } => {
+            Self::Account {
+                tracker,
+                id,
+                who,
+                workspace,
+                projects,
+            } => {
                 format!(
-                    "account:{tracker}:{}:{who}",
+                    "account:{tracker}:{}:{who}:{workspace}:{projects}",
                     id.as_deref().unwrap_or_default()
                 )
             }
@@ -91,8 +105,13 @@ pub struct State {
     form: Option<Form>,
     serial: u64,
     asked: Option<Removal>,
-    /// Why something was not done whose form is not on screen.
-    problem: Option<String>,
+    /// The newest scan and read; an older answer that comes later is left alone.
+    scan: u64,
+    read: u64,
+    /// The changes that are not answered, by their number and what they are about.
+    sending: Vec<(u64, String)>,
+    /// A change was answered and the list from after it is not in: what is shown may be old.
+    stale: bool,
 }
 
 impl Main {
@@ -106,7 +125,6 @@ impl Main {
         // What was typed or asked goes with the page.
         self.trackers.form = None;
         self.trackers.asked = None;
-        self.trackers.problem = None;
         if shown {
             self.scan_tools();
             self.read_accounts();
@@ -114,31 +132,47 @@ impl Main {
     }
 
     pub fn scan_tools(&mut self) {
-        if self.trackers.scanning {
-            return;
+        if !self.trackers.scanning {
+            self.scan_anew();
         }
+    }
+
+    /// Scans also while a scan is on its way, which may have looked before a change.
+    fn scan_anew(&mut self) {
+        self.trackers.scan += 1;
+        let number = self.trackers.scan;
         self.trackers.scanning = true;
         self.trackers.tools_problem = None;
-        self.call(trackers::discover(), |main, answer| {
+        self.call(trackers::discover(), move |main, answer| {
+            if main.trackers.scan != number {
+                return;
+            }
             main.trackers.scanning = false;
-            match answer {
-                Ok(found) => main.trackers.tools = Some(trackers::tools(&found)),
+            match answer.map(|found| trackers::tools(&found)) {
+                Ok(Some(tools)) => main.trackers.tools = Some(tools),
+                Ok(None) => main.trackers.tools_problem = Some(UNREADABLE.to_owned()),
                 Err(refusal) => main.trackers.tools_problem = Some(trackers::why(&refusal, "")),
             }
         });
     }
 
     pub fn read_accounts(&mut self) {
+        self.trackers.read += 1;
+        let number = self.trackers.read;
         self.trackers.accounts_problem = None;
-        self.call(trackers::list(), |main, answer| match answer {
-            Ok(found) => {
-                main.trackers.accounts = Some(trackers::accounts(&found));
-                // A question about an account that is gone does not come back with it.
-                if main.forget_asked().is_none() {
-                    main.trackers.asked = None;
-                }
+        self.call(trackers::list(), move |main, answer| {
+            if main.trackers.read != number {
+                return;
             }
-            Err(refusal) => main.trackers.accounts_problem = Some(trackers::why(&refusal, "")),
+            match answer.map(|found| trackers::accounts(&found)) {
+                Ok(Some(accounts)) => {
+                    main.trackers.accounts = Some(accounts);
+                    main.trackers.stale = false;
+                    main.sync_forget();
+                }
+                Ok(None) => main.trackers.accounts_problem = Some(UNREADABLE.to_owned()),
+                Err(refusal) => main.trackers.accounts_problem = Some(trackers::why(&refusal, "")),
+            }
         });
     }
 
@@ -168,11 +202,6 @@ impl Main {
     }
 
     #[must_use]
-    pub fn trackers_problem(&self) -> Option<&str> {
-        self.trackers.problem.as_deref()
-    }
-
-    #[must_use]
     pub fn tracker_form(&self) -> Option<&Form> {
         self.trackers.form.as_ref()
     }
@@ -193,7 +222,6 @@ impl Main {
 
     /// Opens the form of `target`, or closes it when it is the open one.
     pub fn toggle_tracker_form(&mut self, target: Target) {
-        self.trackers.problem = None;
         if self
             .trackers
             .form
@@ -249,6 +277,11 @@ impl Main {
 
     /// Sends the typed token; the field is empty from here on.
     pub fn save_token(&mut self) {
+        // Return under an open question is not an answer to it, nor a save.
+        if self.forget_asked().is_some() || self.changing() {
+            return;
+        }
+        let adds = self.adds_accounts();
         let Some(form) = &mut self.trackers.form else {
             return;
         };
@@ -274,6 +307,10 @@ impl Main {
             }
             Target::Account(key) | Target::Add(key) => {
                 let add = matches!(form.of, Target::Add(_));
+                // An older server would take it for the first account's new key.
+                if add && !adds {
+                    return;
+                }
                 let key = if add { format!("{key}:") } else { key.clone() };
                 let all = self.trackers.accounts.as_deref().unwrap_or_default();
                 let Some(account) = all.iter().find(|one| one.key() == key) else {
@@ -301,19 +338,36 @@ impl Main {
         form.token = hidden();
         form.saving = true;
         form.problem = None;
+        let number = self.begin_change(&name);
         self.call(call, move |main, answer| {
-            main.token_saved(serial, &name, &token, answer);
+            main.token_saved(number, serial, &name, &token, answer);
         });
+    }
+
+    fn begin_change(&mut self, name: &str) -> u64 {
+        self.trackers.serial += 1;
+        let number = self.trackers.serial;
+        self.trackers.sending.push((number, name.to_owned()));
+        number
     }
 
     fn token_saved(
         &mut self,
+        number: u64,
         serial: u64,
         name: &str,
         token: &str,
         answer: Result<Value, Refusal>,
     ) {
-        let failed = answer.err().map(|refusal| trackers::why(&refusal, token));
+        self.trackers.sending.retain(|one| one.0 != number);
+        let never_sent = answer.as_ref().is_err_and(Refusal::never_sent);
+        let failed = answer.err().map(|refusal| {
+            if lost(&refusal) {
+                "No answer from the server: the token may have been saved.".to_owned()
+            } else {
+                trackers::why(&refusal, token)
+            }
+        });
         let open = self
             .trackers
             .form
@@ -327,18 +381,69 @@ impl Main {
                     self.trackers.form = None;
                 }
             }
-            (None, Some(why)) => self.trackers.problem = Some(format!("{name}: {why}")),
+            (None, Some(why)) => {
+                self.notify(Notice::error(format!("{name}: {why}")));
+            }
             (None, None) => {}
         }
-        if failed.is_none() {
+        // Whatever it said, what the server has now is looked up.
+        if !never_sent {
             self.after_a_change();
         }
     }
 
     fn after_a_change(&mut self) {
+        self.trackers.stale = true;
+        // What was asked for before this answer no longer counts.
+        self.trackers.read += 1;
+        self.trackers.scan += 1;
+        self.trackers.scanning = false;
         if self.trackers.shown {
-            self.scan_tools();
+            self.scan_anew();
             self.read_accounts();
+        }
+    }
+
+    /// The connection is back: what the page shows is asked for again.
+    pub(super) fn trackers_reconnected(&mut self) {
+        if self.trackers.shown {
+            self.scan_anew();
+            self.read_accounts();
+        }
+    }
+
+    /// Something is being changed, or the list from after a change is not in yet. Nothing else is
+    /// saved or removed meanwhile: it could hit another key than the one shown.
+    #[must_use]
+    pub fn changing(&self) -> bool {
+        !self.trackers.sending.is_empty() || self.trackers.stale
+    }
+
+    /// Whether the server can keep more than one account of a tracker.
+    #[must_use]
+    pub fn adds_accounts(&self) -> bool {
+        self.server_config().value()["environment"]["capabilities"]["issueTrackerAccounts"] == true
+    }
+
+    /// Puts a question away for good once what it names is gone.
+    pub(super) fn sync_forget(&mut self) {
+        if self.forget_asked().is_none() {
+            self.trackers.asked = None;
+        }
+    }
+
+    /// The screen is put aside: a typed token and an open question do not wait in it.
+    pub(super) fn drop_tracker_form(&mut self) {
+        self.trackers.form = None;
+        self.trackers.asked = None;
+    }
+
+    /// The connection of `old` was replaced: what it had sent is not answered here any more.
+    pub(super) fn trackers_taken_over(&mut self, old: &State) {
+        for (_, name) in &old.sending {
+            let words = "the connection was replaced before the answer. The change may have been \
+                         made.";
+            self.notify(Notice::error(format!("{name}: {words}")));
         }
     }
 
@@ -357,7 +462,9 @@ impl Main {
     }
 
     pub fn ask_forget(&mut self, removal: Removal) {
-        self.trackers.problem = None;
+        if self.changing() {
+            return;
+        }
         self.trackers.asked = Some(removal);
     }
 
@@ -374,26 +481,80 @@ impl Main {
 
     /// Answers the question about `about`; a press meant for another question does nothing.
     pub fn answer_forget(&mut self, about: &Removal, yes: bool) {
-        if self.trackers.asked.as_ref() != Some(about) {
+        if self.trackers.asked.as_ref() != Some(about) || (yes && self.changing()) {
             return;
         }
         self.trackers.asked = None;
         if !yes || !self.still_there(about) {
             return;
         }
-        let (call, name) = match about {
-            Removal::Token { kind, host } => (trackers::set_token(kind, host, ""), host.clone()),
-            Removal::Account { tracker, id, who } => {
-                (trackers::disconnect(tracker, id.as_deref()), who.clone())
-            }
+        let name = self.name_of(about);
+        let call = match about {
+            Removal::Token { kind, host } => trackers::set_token(kind, host, ""),
+            Removal::Account { tracker, id, .. } => trackers::disconnect(tracker, id.as_deref()),
         };
-        self.call(call, move |main, answer| match answer {
-            Ok(_) => main.after_a_change(),
-            Err(refusal) => {
-                let why = trackers::why(&refusal, "");
-                main.trackers.problem = Some(format!("Could not remove {name}: {why}"));
+        let number = self.begin_change(&name);
+        self.call(call, move |main, answer| {
+            main.trackers.sending.retain(|one| one.0 != number);
+            let Err(refusal) = answer else {
+                return main.after_a_change();
+            };
+            if !refusal.never_sent() {
+                main.after_a_change();
             }
+            let words = if lost(&refusal) {
+                format!("No answer from the server: {name} may have been removed.")
+            } else {
+                format!("Could not remove {name}: {}", trackers::why(&refusal, ""))
+            };
+            main.notify(Notice::error(words));
         });
+    }
+
+    /// What a removal takes away, in words that tell it from every other.
+    #[must_use]
+    pub fn name_of(&self, removal: &Removal) -> String {
+        match removal {
+            Removal::Token { kind, host } => {
+                let label = trackers::keyed(kind).map_or(*kind, |one| one.label);
+                format!("the {label} token for {host}")
+            }
+            Removal::Account {
+                tracker,
+                id,
+                who,
+                workspace,
+                ..
+            } => {
+                let all = self.tracker_accounts().unwrap_or_default();
+                let of: Vec<&Account> = all.iter().filter(|one| &one.tracker == tracker).collect();
+                let name = of.first().map_or(tracker.as_str(), |one| one.name.as_str());
+                let mut words = if who.is_empty() {
+                    format!("the {name} account with the rejected key")
+                } else {
+                    format!("the {name} account {who}")
+                };
+                if !workspace.is_empty() {
+                    words = format!("{words} ({workspace})");
+                }
+                let alike = of.iter().filter(|one| {
+                    one.account.as_deref().unwrap_or_default() == who
+                        && one.workspace.as_deref().unwrap_or_default() == workspace
+                });
+                if alike.count() > 1
+                    && let Some(at) = of.iter().position(|one| &one.id == id)
+                {
+                    words = format!("{words}, number {} in the list", at + 1);
+                }
+                words
+            }
+        }
+    }
+
+    /// Whether the server has said its settings, and so which tokens it keeps.
+    #[must_use]
+    pub fn knows_tokens(&self) -> bool {
+        !self.server_config().settings().is_null()
     }
 
     /// The hosts of this kind with a saved token.
@@ -401,4 +562,9 @@ impl Main {
     pub fn saved_hosts(&self, keyed: &Keyed) -> Vec<String> {
         trackers::saved_hosts(self.server_config().settings(), keyed.kind)
     }
+}
+
+/// The call went out and was not answered: it may have been done.
+fn lost(refusal: &Refusal) -> bool {
+    refusal.tag == NOT_REACHED && !refusal.never_sent()
 }

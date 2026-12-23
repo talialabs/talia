@@ -82,6 +82,7 @@ pub fn page(app: &mut App, dark: bool) {
         let mut config = settings_scenes::config(46);
         config["settings"]["sourceControlHosts"] =
             json!({"github": {"tokens": {"github.com": "••••••"}}});
+        config["environment"]["capabilities"]["issueTrackerAccounts"] = json!(true);
         main.set_config(&config);
         main.open_settings(Page::SourceControl);
         answer(main, trackers::DISCOVER, Ok(found()));

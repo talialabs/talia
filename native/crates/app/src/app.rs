@@ -920,9 +920,12 @@ impl Main {
         if view.catalog.providers.is_empty() {
             view.catalog = Arc::clone(&self.view.catalog);
         }
+        let was = matches!(self.view.connection, Connection::Connected { .. });
         self.view = view;
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.forget_runs();
+        } else if !was {
+            self.trackers_reconnected();
         }
         self.forget_started();
         self.bring_back_waiting();

@@ -140,6 +140,7 @@ impl App {
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
                 main.forget_runs();
+                main.drop_tracker_form();
                 self.machines.parked.push((id, main));
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
@@ -555,6 +556,7 @@ impl Main {
         if let Some(open) = open {
             self.switch(&open);
         }
+        self.trackers_taken_over(&old.trackers);
         self.return_unstored();
         self.asks = old.asks;
         for ask in self.asks.values_mut() {

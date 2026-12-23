@@ -5,9 +5,10 @@ use std::path::Path;
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
+use talia_native::app::trackers::{Removal, Target};
 use talia_native::app::{App, Screen};
-use talia_native::{SIZE, host_with, trackers_scenes};
-use talia_native_client::{Action, Refusal, Store, trackers};
+use talia_native::{SIZE, host_with, settings_scenes, trackers_scenes};
+use talia_native_client::{Action, Event, Refusal, Store, trackers};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -56,6 +57,13 @@ fn type_token(runtime: &mut Runtime<App>, token: &str) {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(runtime);
+}
+
+/// Answers a change, and the reading of the list that follows it.
+fn looked_again(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>) {
+    answer(runtime, method, value);
+    answer(runtime, trackers::DISCOVER, Ok(trackers_scenes::found()));
+    answer(runtime, trackers::LIST, Ok(trackers_scenes::accounts()));
 }
 
 /// Turns the wheel to the foot of the page.
@@ -167,6 +175,7 @@ fn a_new_account_is_connected_with_its_fields() {
     assert_eq!(calls[0]["fields"]["email"], "keeper@example.com");
     assert!(calls[0].get("addAccount").is_none());
 
+    looked_again(&mut runtime, trackers::CONNECT, Ok(json!({})));
     runtime.wheel(700.0, 400.0, 2000.0);
     settle(&mut runtime);
     press(&mut runtime, "add:linear");
@@ -179,7 +188,7 @@ fn a_new_account_is_connected_with_its_fields() {
     assert_eq!(calls[1]["tracker"], "linear");
     answer(&mut runtime, trackers::CONNECT, Ok(json!({})));
     assert!(main_of(&runtime).tracker_form().is_none());
-    assert_eq!(sent(&runtime, trackers::LIST).len(), 2);
+    assert!(sent(&runtime, trackers::LIST).len() > 1);
 }
 
 #[test]
@@ -197,10 +206,11 @@ fn a_removal_is_asked_first_and_names_what_it_was_asked_for() {
         calls[0]["patch"]["sourceControlHosts"]["github"]["tokens"],
         json!({"github.com": ""})
     );
+    looked_again(&mut runtime, "server.updateSettings", Ok(json!({})));
 
     press(&mut runtime, "tracker:linear:a2");
-    press(&mut runtime, "remove:account:linear:a2:");
-    press(&mut runtime, "remove-yes:account:linear:a2:");
+    press(&mut runtime, "remove:account:linear:a2:::0");
+    press(&mut runtime, "remove-yes:account:linear:a2:::0");
     let calls = sent(&runtime, trackers::CONNECT);
     assert_eq!(
         calls[0],
@@ -211,7 +221,7 @@ fn a_removal_is_asked_first_and_names_what_it_was_asked_for() {
 #[test]
 fn a_question_goes_when_its_account_changes_under_it() {
     let mut runtime = scene("source-control-remove");
-    let yes = "remove-yes:account:linear::mira@example.com";
+    let yes = "remove-yes:account:linear::mira@example.com:Harbour:0";
     assert!(runtime.find(yes).is_some());
     let mut other = trackers_scenes::accounts();
     other["trackers"][0]["account"] = json!("juno@example.com");
@@ -221,6 +231,162 @@ fn a_question_goes_when_its_account_changes_under_it() {
     assert!(runtime.find(yes).is_none());
     assert!(runtime.find("remove-question").is_none());
     assert!(sent(&runtime, trackers::CONNECT).is_empty());
+}
+
+fn broke() -> Refusal {
+    Refusal {
+        tag: "NotReached".to_owned(),
+        text: "The connection broke.".to_owned(),
+    }
+}
+
+#[test]
+fn a_lost_answer_is_not_called_a_failure_and_the_page_looks_again() {
+    let mut runtime = scene("source-control-token");
+    type_token(&mut runtime, SECRET);
+    press(&mut runtime, "save-token");
+    let looked = sent(&runtime, trackers::LIST).len();
+    answer(&mut runtime, "server.updateSettings", Err(broke()));
+    assert!(says(&runtime, "the token may have been saved"));
+    assert_eq!(sent(&runtime, trackers::LIST).len(), looked + 1);
+}
+
+#[test]
+fn a_refusal_that_comes_after_the_page_was_left_is_still_said() {
+    let mut runtime = scene("source-control-token");
+    type_token(&mut runtime, SECRET);
+    press(&mut runtime, "save-token");
+    press(&mut runtime, "close-settings");
+    let refused = Refusal {
+        tag: "ServerSettingsError".to_owned(),
+        text: json!({"detail": "The disk is full."}).to_string(),
+    };
+    answer(&mut runtime, "server.updateSettings", Err(refused));
+    assert!(says(&runtime, "GitHub: The disk is full."));
+}
+
+#[test]
+fn a_lost_removal_is_said_as_perhaps_done() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "host:github");
+    press(&mut runtime, "remove:token:github:github.com");
+    press(&mut runtime, "remove-yes:token:github:github.com");
+    answer(&mut runtime, "server.updateSettings", Err(broke()));
+    assert!(says(&runtime, "github.com may have been removed"));
+}
+
+#[test]
+fn an_answer_that_cannot_be_read_is_not_an_empty_list() {
+    let mut runtime = scene("source-control");
+    main_of_mut(&mut runtime).read_accounts();
+    answer(&mut runtime, trackers::LIST, Ok(json!({"new": "shape"})));
+    assert!(says(&runtime, "could not be read"));
+    assert!(says(&runtime, "Connected as mira@example.com"));
+}
+
+#[test]
+fn an_older_server_is_not_offered_a_second_account() {
+    let mut runtime = scene("source-control");
+    assert!(runtime.find("add:linear").is_some());
+    let mut config = settings_scenes::config(46);
+    config["environment"]["capabilities"]["issueTrackerAccounts"] = json!(false);
+    main_of_mut(&mut runtime).set_config(&config);
+    settle(&mut runtime);
+    assert!(runtime.find("add:linear").is_none());
+    // Nor is it sent by a form that was open before the server said so.
+    let main = main_of_mut(&mut runtime);
+    main.toggle_tracker_form(Target::Add("linear".to_owned()));
+    if let Some(edit) = main.tracker_token_mut() {
+        edit.text = SECRET.to_owned();
+    }
+    main.save_token();
+    assert!(sent(&runtime, trackers::CONNECT).is_empty());
+}
+
+#[test]
+fn nothing_else_is_removed_until_the_list_after_a_change_is_in() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "tracker:linear:");
+    down(&mut runtime);
+    type_token(&mut runtime, SECRET);
+    down(&mut runtime);
+    press(&mut runtime, "save-token");
+    let disconnect = |runtime: &mut Runtime<App>| {
+        let main = main_of_mut(runtime);
+        let first = main.tracker_accounts().and_then(|all| all.first());
+        let removal = first.map(Removal::of).expect("an account");
+        main.ask_forget(removal.clone());
+        main.answer_forget(&removal, true);
+        settle(runtime);
+    };
+    // While the key is checked, and after, while the list still names the old one.
+    disconnect(&mut runtime);
+    assert_eq!(sent(&runtime, trackers::CONNECT).len(), 1);
+    answer(&mut runtime, trackers::CONNECT, Ok(json!({})));
+    disconnect(&mut runtime);
+    assert_eq!(sent(&runtime, trackers::CONNECT).len(), 1);
+    let mut juno = trackers_scenes::accounts();
+    juno["trackers"][0]["account"] = json!("juno@example.com");
+    answer(&mut runtime, trackers::LIST, Ok(juno));
+    disconnect(&mut runtime);
+    assert_eq!(sent(&runtime, trackers::CONNECT).len(), 2);
+}
+
+#[test]
+fn an_older_list_that_comes_last_is_left_alone() {
+    let mut runtime = scene("source-control");
+    let main = main_of_mut(&mut runtime);
+    main.read_accounts();
+    let older = number_of(&runtime, trackers::LIST);
+    main_of_mut(&mut runtime).read_accounts();
+    let mut newer = trackers_scenes::accounts();
+    newer["trackers"][0]["account"] = json!("juno@example.com");
+    answer(&mut runtime, trackers::LIST, Ok(newer));
+    main_of_mut(&mut runtime).heard(Event::Answered {
+        number: older,
+        answer: Ok(trackers_scenes::accounts()),
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "Connected as juno@example.com"));
+}
+
+#[test]
+fn a_save_during_a_scan_scans_again() {
+    let mut runtime = scene("source-control-token");
+    press(&mut runtime, "rescan");
+    let scans = sent(&runtime, trackers::DISCOVER).len();
+    type_token(&mut runtime, SECRET);
+    press(&mut runtime, "save-token");
+    answer(&mut runtime, "server.updateSettings", Ok(json!({})));
+    assert_eq!(sent(&runtime, trackers::DISCOVER).len(), scans + 1);
+}
+
+#[test]
+fn a_question_does_not_come_back_when_its_token_does() {
+    let mut runtime = scene("source-control");
+    press(&mut runtime, "host:github");
+    press(&mut runtime, "remove:token:github:github.com");
+    let mut config = settings_scenes::config(46);
+    config["settings"]["sourceControlHosts"] = json!({"github": {"tokens": {}}});
+    main_of_mut(&mut runtime).set_config(&config);
+    config["settings"]["sourceControlHosts"] =
+        json!({"github": {"tokens": {"github.com": "••••••"}}});
+    main_of_mut(&mut runtime).set_config(&config);
+    settle(&mut runtime);
+    assert!(runtime.find("remove-question").is_none());
+}
+
+fn number_of(runtime: &Runtime<App>, method: &str) -> u64 {
+    let calls = actions(runtime);
+    let found = calls.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == method => Some(*number),
+        _ => None,
+    });
+    found.expect("a call")
+}
+
+fn main_of_mut(runtime: &mut Runtime<App>) -> &mut talia_native::app::Main {
+    runtime.state.main_mut().expect("the main screen")
 }
 
 fn script(path: &Path, words: &str) {
@@ -296,11 +462,20 @@ fn a_token_is_kept_by_a_real_server_and_taken_away_again() {
 
     runtime.click("host:github");
     until(&mut runtime, "the form", shows("token"));
+    // Never github.com: the server asks it about a token that is saved for it. No address answers
+    // to this name.
+    let host = main_of_mut(&mut runtime)
+        .tracker_host_mut()
+        .expect("the host");
+    host.text = "github.invalid".to_owned();
     runtime.click("token");
     runtime.frame(FRAME);
     enter(&mut runtime, SECRET);
-    let saved = "remove:token:github:github.com";
+    let saved = "remove:token:github:github.invalid";
     until(&mut runtime, "the saved token", shows(saved));
+    until(&mut runtime, "the list from after it", |runtime| {
+        !main_of(runtime).changing()
+    });
     assert!(!shown(&runtime).contains(SECRET));
     let base = home.path().join("base");
     let kept = holding(&base, SECRET);
@@ -308,7 +483,7 @@ fn a_token_is_kept_by_a_real_server_and_taken_away_again() {
     assert!(holding(&home.path().join("home"), SECRET).is_empty());
 
     runtime.click(saved);
-    let yes = "remove-yes:token:github:github.com";
+    let yes = "remove-yes:token:github:github.invalid";
     until(&mut runtime, "the question", shows(yes));
     runtime.click(yes);
     until(&mut runtime, "the token gone", |runtime| {

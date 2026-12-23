@@ -201,14 +201,13 @@ impl Tool {
     }
 }
 
-/// The answer of [`DISCOVER`]: the version control tools, then the providers.
+/// The answer of [`DISCOVER`]: the version control tools, then the providers. None when it is not
+/// that answer.
 #[must_use]
-pub fn tools(answer: &Value) -> Vec<Tool> {
-    ["versionControlSystems", "sourceControlProviders"]
-        .iter()
-        .flat_map(|part| answer[*part].as_array().into_iter().flatten())
-        .map(Tool::read)
-        .collect()
+pub fn tools(answer: &Value) -> Option<Vec<Tool>> {
+    let systems = answer["versionControlSystems"].as_array()?;
+    let providers = answer["sourceControlProviders"].as_array()?;
+    Some(systems.iter().chain(providers).map(Tool::read).collect())
 }
 
 /// What a tracker needs beside its key, such as a site and an email.
@@ -234,6 +233,8 @@ pub struct Account {
     pub fields: Vec<Field>,
     /// The saved values beside the key, which are not secret.
     pub values: Vec<(String, String)>,
+    /// How many projects read their issues through this account.
+    pub projects: usize,
 }
 
 impl Account {
@@ -264,6 +265,7 @@ impl Account {
                 .flatten()
                 .filter_map(|(key, value)| Some((key.clone(), text(value)?)))
                 .collect(),
+            projects: 0,
         }
     }
 
@@ -281,7 +283,14 @@ impl Account {
     #[must_use]
     pub fn summary(&self) -> String {
         match (&self.account, self.connected) {
-            (Some(account), true) => format!("Connected as {account}"),
+            (Some(account), true) => {
+                let linked = match self.projects {
+                    0 => "no projects linked yet".to_owned(),
+                    1 => "1 project linked".to_owned(),
+                    n => format!("{n} projects linked"),
+                };
+                format!("Connected as {account} · {linked}")
+            }
             (None, true) => self
                 .detail
                 .clone()
@@ -291,17 +300,31 @@ impl Account {
     }
 }
 
-/// The answer of [`LIST`]: each tracker's first account, followed by the added ones.
+/// The answer of [`LIST`]: each tracker's first account, followed by the added ones. None when it
+/// is not that answer.
 #[must_use]
-pub fn accounts(answer: &Value) -> Vec<Account> {
+pub fn accounts(answer: &Value) -> Option<Vec<Account>> {
     let part = |name: &str| answer[name].as_array().into_iter().flatten();
-    part("trackers")
+    answer["trackers"].as_array()?;
+    let all = part("trackers")
         .flat_map(|first| {
             let added = part("accounts").filter(move |one| one["tracker"] == first["tracker"]);
             std::iter::once(first).chain(added)
         })
-        .map(Account::read)
-        .collect()
+        .map(|one| {
+            let mut account = Account::read(one);
+            account.projects = ["bindings", "accountBindings"]
+                .iter()
+                .flat_map(|part| answer[*part].as_object().into_iter().flatten())
+                .filter(|(_, binding)| {
+                    binding["tracker"] == account.tracker.as_str()
+                        && binding["accountId"].as_str() == account.id.as_deref()
+                })
+                .count();
+            account
+        })
+        .collect();
+    Some(all)
 }
 
 /// Stores `token` for a tracker: a new account with `add`, else the one of `id`.
@@ -344,16 +367,38 @@ pub fn disconnect(tracker: &str, id: Option<&str>) -> Call {
 #[must_use]
 pub fn why(refusal: &Refusal, secret: &str) -> String {
     let error: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
-    let said = error["detail"].as_str().unwrap_or(&refusal.text).trim();
-    let said = if said.is_empty() {
-        "The request failed."
-    } else {
-        said
+    let said = match error["detail"].as_str() {
+        Some(detail) => detail.to_owned(),
+        None if error["_tag"] == "ServerSettingsError" => settings_error(&error),
+        None => refusal.text.clone(),
+    };
+    let said = match said.trim() {
+        "" => "The request failed.".to_owned(),
+        said => said.to_owned(),
     };
     if secret.is_empty() {
-        said.to_owned()
-    } else {
-        said.replace(secret, "…")
+        return said;
+    }
+    // Also as JSON writes it, should the words be the error as it came.
+    let written = Value::from(secret).to_string();
+    said.replace(secret, "…")
+        .replace(written.trim_matches('"'), "…")
+}
+
+/// Upstream's sentence for a `ServerSettingsError`, which carries none of its own.
+fn settings_error(error: &Value) -> String {
+    let text = |name: &str| error[name].as_str();
+    let operation = text("operation").unwrap_or("change");
+    let manager = text("managedBy").unwrap_or("your organization");
+    match operation {
+        "write-managed-setting" => {
+            let setting = text("managedSetting").unwrap_or("This setting");
+            format!("{setting} is managed by {manager} and cannot be changed.")
+        }
+        _ => match text("settingsPath") {
+            Some(path) => format!("Server settings {operation} failed at {path}."),
+            None => format!("Server settings {operation} failed."),
+        },
     }
 }
 
@@ -384,6 +429,32 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_error_is_said_in_words() {
+        // The two shapes a server writes: talia's `ServerSettingsError::wire`, and a managed
+        // setting as the contract has it.
+        let said = |text: Value| {
+            let refusal = Refusal {
+                tag: "ServerSettingsError".to_owned(),
+                text: text.to_string(),
+            };
+            why(&refusal, "ghp_secret")
+        };
+        let failed = json!({"_tag": "ServerSettingsError", "settingsPath": "/srv/settings.json",
+            "operation": "write-secret", "cause": {"name": "Error", "message": "no"}});
+        assert_eq!(
+            said(failed),
+            "Server settings write-secret failed at /srv/settings.json."
+        );
+        let managed = json!({"_tag": "ServerSettingsError", "settingsPath": "/srv/settings.json",
+            "operation": "write-managed-setting", "managedSetting": "sourceControlHosts",
+            "managedBy": "Harbour IT"});
+        assert_eq!(
+            said(managed),
+            "sourceControlHosts is managed by Harbour IT and cannot be changed."
+        );
+    }
+
+    #[test]
     fn saved_hosts_are_those_with_a_mark() {
         let settings = json!({"sourceControlHosts": {"github": {"tokens": {
             "github.com": "••••••", "gone.example": "", "vault.example": {"ref": "x"}}}}});
@@ -409,7 +480,9 @@ mod tests {
                 {"kind": "gitlab", "label": "GitLab", "executable": "glab", "status": "missing",
                  "installHint": "Install glab.", "version": {"_tag": "None"},
                  "auth": {"status": "unknown"}}],
-        }));
+        }))
+        .unwrap();
+        assert!(tools(&json!({})).is_none());
         assert_eq!(found[0].chip.0, "Coming soon");
         assert_eq!(found[1].summary, "Signed in as octo");
         assert_eq!(found[1].logins[0].account, "octo");
@@ -427,9 +500,16 @@ mod tests {
                          {"tracker": "jira", "displayName": "Jira", "connected": false}],
             "accounts": [{"tracker": "linear", "accountId": "a2", "displayName": "Linear",
                           "connected": true, "account": "mira"}],
-        }));
+            "bindings": {"p1": {"tracker": "linear", "scope": "A"}},
+        }))
+        .unwrap();
+        assert!(accounts(&json!({})).is_none());
         let keys: Vec<String> = found.iter().map(Account::key).collect();
         assert_eq!(keys, ["linear:", "linear:a2", "jira:"]);
-        assert_eq!(found[1].summary(), "Connected as mira");
+        assert_eq!(found[0].projects, 1);
+        assert_eq!(
+            found[1].summary(),
+            "Connected as mira · no projects linked yet"
+        );
     }
 }
