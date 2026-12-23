@@ -215,7 +215,6 @@ fn branch(look: &Look, id: &str, child: El, last: bool) -> El {
         .child(col().grow(1.0).min_w(0.0).pb(4.0).child(child))
 }
 
-/// A command or a monitor: what it is for, the command, and what it has printed.
 /// A task's command in the shell's colours. Reading it for them is kept from draw to draw.
 fn code(look: &Look, task: &str, command: &str) -> El {
     // The colours are the theme's.
@@ -225,6 +224,7 @@ fn code(look: &Look, task: &str, command: &str) -> El {
     })
 }
 
+/// A command or a monitor: what it is for, the command, and what it has printed.
 fn task(look: &Look, main: &Main, now: Millis, shown: &Shown) -> El {
     let status = || {
         row()
