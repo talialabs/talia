@@ -141,7 +141,7 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
     let question = (app.machines.removing.as_deref() == Some(environment_id)).then(|| {
         let machine =
             { app.machines.known.iter() }.find(|one| one.environment_id == environment_id);
-        machine.map(|machine| environments::confirm(look, machine))
+        machine.map(|machine| environments::confirm(app, look, machine))
     });
     col()
         .key("unopened")

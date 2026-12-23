@@ -132,6 +132,13 @@ Usage: talia [start|serve] [options] [cwd]
   and whenever it runs. remove ends that and forgets the token.
     --token-file <file>  has the run token, and is not needed afterwards
     --address <url>      the public address, as it is set at Cloudflare
+  Instead of these, setup can make the tunnel and its DNS record, and remove
+  takes both away again when it gets the API token too:
+    --domain <domain>    a domain in your Cloudflare account
+    --name <name>        for https://<name>.<domain>. Default: talia
+    --api-token-file <file>  an API token with Account > Cloudflare Tunnel > Edit
+                         and Zone > DNS > Edit; - or none reads standard input.
+                         It is not kept.
     --base-dir <dir>     as above
 
   methods lists the calls of the web app as built, placeholder (a fixed, empty
@@ -722,9 +729,10 @@ fn tunnel(
     mut arguments: impl Iterator<Item = OsString>,
     around: &Surroundings<'_>,
 ) -> Result<Command, UsageError> {
-    use talia_tunnel::command::{Command as Tunnel, host_of};
+    use talia_tunnel::command::{ApiToken, Command as Tunnel, host_of};
 
     let (mut what, mut token_file, mut address, mut base_dir) = (None, None, None, None);
+    let (mut domain, mut called, mut api_token) = (None, None, None);
     while let Some(argument) = arguments.next() {
         let argument = argument.to_string_lossy().into_owned();
         let (name, inline) = match argument.split_once('=') {
@@ -734,6 +742,9 @@ fn tunnel(
         let value = match name {
             "--token-file" => &mut token_file,
             "--address" => &mut address,
+            "--domain" => &mut domain,
+            "--name" => &mut called,
+            "--api-token-file" => &mut api_token,
             "--base-dir" => &mut base_dir,
             "-h" | "--help" => return Ok(Command::Help),
             "setup" | "status" | "remove" if what.is_none() => {
@@ -748,7 +759,32 @@ fn tunnel(
         *value = Some(given.ok_or_else(|| UsageError(format!("{name} needs a value")))?);
     }
     let base_dir = around.base_dir(base_dir.as_deref())?;
+    let api_token = match api_token.as_deref() {
+        None => None,
+        Some("-") => Some(ApiToken::Stdin),
+        Some(file) => Some(ApiToken::File(around.path(file)?)),
+    };
+    let takes_up = token_file.is_some() || address.is_some();
+    let makes = domain.is_some() || called.is_some();
+    if takes_up && (makes || api_token.is_some()) {
+        return Err(UsageError(
+            "tunnel setup takes up a tunnel (--token-file, --address) or makes one (--domain, \
+             --name, --api-token-file)"
+                .to_owned(),
+        ));
+    }
     let command = match what.as_deref() {
+        Some("setup") if makes || api_token.is_some() => {
+            let domain = domain.ok_or("tunnel setup needs --domain, such as example.org");
+            let domain = domain.map_err(|error| UsageError(error.to_owned()))?;
+            Tunnel::Make {
+                domain: domain
+                    .parse()
+                    .map_err(|error| UsageError(format!("{error}")))?,
+                name: called.unwrap_or_else(|| "talia".to_owned()),
+                api_token: api_token.unwrap_or(ApiToken::Stdin),
+            }
+        }
         Some("setup") => Tunnel::Setup {
             host: address
                 .as_deref()
@@ -766,13 +802,18 @@ fn tunnel(
                 }
             },
         },
-        _ if token_file.is_some() || address.is_some() => {
+        _ if takes_up || makes => {
             return Err(UsageError(
-                "--token-file and --address are for tunnel setup".to_owned(),
+                "--token-file, --address, --domain and --name are for tunnel setup".to_owned(),
             ));
         }
-        Some("status") => Tunnel::Status,
-        Some("remove") => Tunnel::Remove,
+        Some("remove") => Tunnel::Remove { api_token },
+        Some("status") if api_token.is_none() => Tunnel::Status,
+        Some("status") => {
+            return Err(UsageError(
+                "tunnel status needs no --api-token-file".to_owned(),
+            ));
+        }
         _ => return Err(UsageError("tunnel setup, status or remove?".to_owned())),
     };
     Ok(Command::Tunnel(command, base_dir.join("userdata")))
@@ -1365,7 +1406,7 @@ mod tests {
 
     #[test]
     fn a_tunnel_is_set_up_with_an_address_and_a_file() {
-        use talia_tunnel::command::Command as Tunnel;
+        use talia_tunnel::command::{ApiToken, Command as Tunnel};
 
         let read = |arguments: &str| {
             let around = Surroundings {
@@ -1395,11 +1436,51 @@ mod tests {
             read("tunnel --base-dir t status"),
             Ok((Tunnel::Status, "/work/t/userdata".into()))
         );
-        assert_eq!(read("tunnel remove"), Ok((Tunnel::Remove, state)));
+        let made = |name: &str, api_token| {
+            let (domain, name) = ("example.org".parse().unwrap(), name.to_owned());
+            let make = Tunnel::Make {
+                domain,
+                name,
+                api_token,
+            };
+            Ok((make, state.clone()))
+        };
+        assert_eq!(
+            read("tunnel setup --domain example.org"),
+            made("talia", ApiToken::Stdin)
+        );
+        assert_eq!(
+            read("tunnel setup --domain example.org --name t --api-token-file key"),
+            made("t", ApiToken::File("/work/key".into()))
+        );
+        let with_token = Tunnel::Remove {
+            api_token: Some(ApiToken::Stdin),
+        };
+        assert_eq!(
+            read("tunnel remove --api-token-file -"),
+            Ok((with_token, state.clone()))
+        );
+        assert_eq!(
+            read("tunnel remove"),
+            Ok((Tunnel::Remove { api_token: None }, state))
+        );
         for (arguments, why) in [
             ("tunnel", "setup, status or remove?"),
             ("tunnel setup --token-file key", "needs --address"),
             ("tunnel setup --address a.example.org", "needs --token-file"),
+            ("tunnel setup --name t", "needs --domain"),
+            (
+                "tunnel setup --domain a.example.org --address a.example.org",
+                "or makes one",
+            ),
+            (
+                "tunnel setup --domain example.org --api-token eyJh",
+                "does not take --api-token",
+            ),
+            (
+                "tunnel status --api-token-file key",
+                "needs no --api-token-file",
+            ),
             ("tunnel setup --token eyJh", "does not take --token"),
             ("tunnel setup --token=eyJh", "does not take --token"),
             (

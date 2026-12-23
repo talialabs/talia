@@ -26,6 +26,8 @@ struct Stop {
     roots: Vec<String>,
     /// All turns it ends, so far.
     turns: Vec<String>,
+    /// Those that were over before it and left something running.
+    left: Vec<String>,
     /// Those Codex was asked to interrupt.
     told: HashSet<String>,
     ended: Ended,
@@ -57,6 +59,9 @@ impl Stop {
             shared: Arc::clone(shared),
             roots,
             turns: targets.iter().map(|it| it.turn.clone()).collect(),
+            left: { targets.iter().filter(|it| !it.active) }
+                .map(|it| it.turn.clone())
+                .collect(),
             told: HashSet::new(),
             ended: Ended::new(),
             queued: targets.iter().any(|it| it.queued),
@@ -174,13 +179,16 @@ impl Stop {
             .update(|state, now| state.events.stopped(&self.turns, now));
     }
 
-    /// After a refusal: nothing below the turn may go on unseen.
+    /// After a refusal: nothing below the turn may go on unseen. What an
+    /// earlier turn left still runs and stays open, for the next Stop.
     async fn give_up(&mut self) {
         if (self.joined || self.queued) && self.has_running_root() {
             self.hand_over();
             return;
         }
         self.close().await;
+        self.turns.retain(|turn| !self.left.contains(turn));
+        self.shared.lock().events.stop_over(&self.left);
         let ended = { self.shared.end_processes(&self.turns, &mut self.ended) }.await;
         if let Err(error) = ended {
             tracing::warn!(%error, "a Stop left something running");
@@ -196,6 +204,7 @@ impl Stop {
             targets: Vec::new(),
             roots: std::mem::take(&mut self.roots),
             turns: std::mem::take(&mut self.turns),
+            left: std::mem::take(&mut self.left),
             told: std::mem::take(&mut self.told),
             ended: std::mem::take(&mut self.ended),
             queued: self.queued,
@@ -243,7 +252,36 @@ impl Drop for Marked<'_> {
 impl Shared {
     /// `interruptTurn`. `false` when Codex did not confirm it in time.
     pub(super) async fn interrupt(self: &Arc<Self>, input: &InterruptTurn) -> Result<bool, Failed> {
-        let starting = self.lock().events.stop_starting(&input.provider_turn_id);
+        let turn = &input.provider_turn_id;
+        let native = super::native_id(&input.provider_thread);
+        let (awaits_start, starting) = {
+            let events = &self.lock().events;
+            (
+                events.awaits_start(native, turn),
+                events.stop_starting(turn),
+            )
+        };
+        if !awaits_start {
+            return self.interrupt_now(input, starting).await;
+        }
+        // Only the caller stops waiting, and the pause of a goal is part of its
+        // ten seconds: Codex is told once it begins the turn.
+        let (shared, input) = (Arc::clone(self), input.clone());
+        let stop = tokio::spawn(async move { shared.interrupt_now(&input, starting).await });
+        let clock = &self.adapter.host.env.clock;
+        match timeout(&**clock, TEN_SECONDS, stop).await {
+            Some(Ok(stopped)) => stopped,
+            Some(Err(error)) => Err(protocol(format!("The Stop broke off: {error}")).into()),
+            None => Ok(false),
+        }
+    }
+
+    /// `starting` are the turns of a run whose next turn Codex has not named.
+    async fn interrupt_now(
+        self: &Arc<Self>,
+        input: &InterruptTurn,
+        starting: Option<Vec<String>>,
+    ) -> Result<bool, Failed> {
         let native = super::native_id(&input.provider_thread);
         let _stop = native.map(|native| self.stops_goal(native));
         let goal = match native {
