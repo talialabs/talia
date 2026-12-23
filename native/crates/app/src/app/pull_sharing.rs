@@ -4,8 +4,7 @@
 //!
 //! While no machine is trusted a screen holds nothing back, and every call goes as before.
 
-use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::{Rc, Weak};
@@ -17,7 +16,8 @@ use talia_native_client::pull_sharing::route::{
     self, Heard, Machines, Memory, Said, Say, question,
 };
 use talia_native_client::pull_sharing::{Permission, Trusted, is_local, permission_of};
-use talia_native_client::{Action, Refusal, Store};
+use talia_native_client::time::Millis;
+use talia_native_client::{Action, Refusal, Store, commits, pull_review};
 
 use super::{App, Connection, Main};
 
@@ -31,14 +31,29 @@ pub(crate) struct Held {
     pub(crate) unfolded: bool,
     /// The machine whose list of choices is open there.
     pub(crate) choosing: Option<String>,
+    /// The saved address of the session it was opened with. A scene has none.
+    pub(crate) saved: Option<String>,
+    /// It was connected at the last step.
+    connected: bool,
     /// Tells this screen from a later one of the same server.
     screen: Rc<()>,
+}
+
+/// The address of the server a screen talks to: the only one trust is held against. The saved list
+/// may say another, where saving the new pairing failed.
+fn address(main: &Main) -> &str {
+    // Over SSH `main.origin` is the door here, which is not where the server is.
+    main.sharing.saved.as_deref().unwrap_or(&main.origin)
+}
+
+fn is_connected(main: &Main) -> bool {
+    matches!(main.view.connection, Connection::Connected { .. })
 }
 
 /// The machines as they were at the last step, for the router to look at while it runs.
 struct Seen {
     id: String,
-    /// Its saved address.
+    /// The address of its screen.
     origin: String,
     connected: bool,
     checks: bool,
@@ -46,6 +61,7 @@ struct Seen {
 
 struct Desk {
     store: Store,
+    clock: Cell<fn() -> Millis>,
     seen: RefCell<Vec<Seen>>,
     /// Questions for machines, to be sent at the next step.
     out: RefCell<Vec<(String, Call, Say)>>,
@@ -86,6 +102,10 @@ impl Machines for Desk {
         self.seen(machine, |one| one.checks) == Some(true)
     }
 
+    fn now(&self) -> i64 {
+        (self.clock.get())()
+    }
+
     fn ask(&self, machine: &str, call: Call) -> Heard {
         let (say, heard) = question();
         self.out.borrow_mut().push((machine.to_owned(), call, say));
@@ -104,21 +124,19 @@ pub(crate) struct State {
     desk: Rc<Desk>,
     memory: Rc<RefCell<Memory>>,
     jobs: Vec<Job>,
-    /// The machines that were connected at the last step.
-    connected: BTreeSet<String>,
 }
 
 impl State {
-    pub(super) fn new(store: Store) -> Self {
+    pub(super) fn new(store: Store, clock: fn() -> Millis) -> Self {
         Self {
             desk: Rc::new(Desk {
                 store,
+                clock: Cell::new(clock),
                 seen: RefCell::default(),
                 out: RefCell::default(),
             }),
             memory: Rc::default(),
             jobs: Vec::new(),
-            connected: BTreeSet::new(),
         }
     }
 }
@@ -128,18 +146,36 @@ fn of(label: &str, refusal: Refusal) -> Refusal {
     if refusal.never_sent() {
         return refusal;
     }
-    let text = match serde_json::from_str::<Value>(&refusal.text) {
-        Ok(mut error @ Value::Object(_)) => {
+    // Judged before the name is in front: it would hide how the words start.
+    let open = pull_review::unsure(&refusal);
+    let error = serde_json::from_str::<Value>(&refusal.text).ok();
+    let mut error = match error.filter(Value::is_object) {
+        Some(mut error) => {
             let detail = error["detail"].as_str().map_or_else(
                 || format!("{label} could not do it."),
                 |detail| format!("{label}: {detail}"),
             );
             error["detail"] = json!(detail);
-            error.to_string()
+            error
         }
-        _ => format!("{label}: {}", refusal.text),
+        None => {
+            let detail = format!("{label}: {}", commits::refusal_words(&refusal));
+            if !open {
+                return Refusal {
+                    text: detail,
+                    ..refusal
+                };
+            }
+            json!({ "detail": detail })
+        }
     };
-    Refusal { text, ..refusal }
+    if open {
+        error[pull_review::MAYBE_DONE] = json!(true);
+    }
+    Refusal {
+        text: error.to_string(),
+        ..refusal
+    }
 }
 
 impl App {
@@ -153,8 +189,11 @@ impl App {
         self.store.pull_sharing()
     }
 
-    /// The saved address of a machine.
+    /// The address of a machine: of its screen, else the saved one.
     pub(crate) fn machine_origin(&self, environment_id: &str) -> Option<String> {
+        if let Some(main) = self.screen_of(environment_id) {
+            return Some(address(main).to_owned());
+        }
         let mut known = self.machines.known.iter();
         let found = known.find(|one| one.environment_id == environment_id);
         found.map(|one| one.origin.clone())
@@ -183,6 +222,16 @@ impl App {
         Ok(())
     }
 
+    /// Takes back what a machine was let do.
+    pub(super) fn drop_pull_sharing(&mut self, environment_id: &str) {
+        if let Err(error) = self.store.forget_pull_sharing(environment_id) {
+            self.say(format!(
+                "Could not take back pull request routing permission: {error}"
+            ));
+        }
+        self.tell_sharing();
+    }
+
     pub(super) fn tell_sharing(&mut self) {
         let on = self.sharing_on();
         if let Some(main) = self.main_mut() {
@@ -200,22 +249,44 @@ impl App {
             .iter()
             .map(|one| {
                 let screen = self.screen_of(&one.environment_id);
-                let connected = screen.is_some_and(|main| {
-                    matches!(main.view.connection, Connection::Connected { .. })
-                });
+                let connected = screen.is_some_and(is_connected);
                 let checks = screen.is_some_and(|main| {
                     main.server_config().value()["environment"]["capabilities"]["pullRequestChecks"]
                         == true
                 });
                 Seen {
                     id: one.environment_id.clone(),
-                    origin: one.origin.clone(),
+                    origin: self.machine_origin(&one.environment_id).unwrap_or_default(),
                     connected,
                     checks,
                 }
             })
             .collect();
         *self.sharing.desk.seen.borrow_mut() = seen;
+        self.sharing.desk.clock.set(self.clock);
+    }
+
+    /// Looked at in every step, calls or none: a machine that came back while nothing was asked
+    /// may know more than before.
+    fn note_connections(&mut self) {
+        let mut anew = Vec::new();
+        let mut note = |id: &str, main: &mut Main| {
+            let connected = is_connected(main);
+            if connected && !std::mem::replace(&mut main.sharing.connected, connected) {
+                anew.push(id.to_owned());
+            }
+            main.sharing.connected = connected;
+        };
+        let shown = self.machines.current.clone();
+        if let (Some(id), Some(main)) = (shown, self.main_mut()) {
+            note(&id, main);
+        }
+        for (id, main) in self.machines.parked_mut() {
+            note(id, main);
+        }
+        for id in anew {
+            self.sharing.memory.borrow_mut().connected(&id);
+        }
     }
 
     fn take_held(&mut self) -> Vec<(String, Weak<()>, u64, Call)> {
@@ -241,21 +312,12 @@ impl App {
     /// Takes what the screens hold back to the router, and each of its calls as far as the
     /// answers allow. True when one moved.
     pub(crate) fn step_sharing(&mut self) -> bool {
+        self.note_connections();
         let mut held = self.take_held();
         if held.is_empty() && self.sharing.jobs.is_empty() {
             return false;
         }
         self.look_at_machines();
-        let desk = &self.sharing.desk;
-        let connected: BTreeSet<String> = desk
-            .known()
-            .into_iter()
-            .filter(|id| desk.connected(id))
-            .collect();
-        for anew in connected.difference(&self.sharing.connected) {
-            self.sharing.memory.borrow_mut().connected(anew);
-        }
-        self.sharing.connected = connected;
         let mut changed = false;
         loop {
             let mut moved = !held.is_empty();
@@ -271,6 +333,11 @@ impl App {
                 });
             }
             for mut job in std::mem::take(&mut self.sharing.jobs) {
+                // The screen that asked is gone: nothing more is sent for it.
+                if !self.asked_by(&job) {
+                    moved = true;
+                    continue;
+                }
                 let mut context = Context::from_waker(Waker::noop());
                 match job.router.as_mut().poll(&mut context) {
                     Poll::Pending => self.sharing.jobs.push(job),
@@ -307,17 +374,22 @@ impl App {
             Some(label) => said.answer.map_err(|refusal| of(&label, refusal)),
             None => said.answer,
         };
-        let Some(main) = self.screen_of_mut(&job.origin) else {
+        if !self.asked_by(job) {
             return;
-        };
-        // A server that was paired again has a new screen, which did not ask.
-        if job
-            .screen
-            .upgrade()
-            .is_some_and(|screen| Rc::ptr_eq(&screen, &main.sharing.screen))
-        {
+        }
+        if let Some(main) = self.screen_of_mut(&job.origin) {
             main.answered(job.number, answer);
         }
+    }
+
+    /// Whether the screen that asked is still the one of its server: one that was paired again has
+    /// a new screen, which did not ask.
+    fn asked_by(&self, job: &Job) -> bool {
+        let screen = job.screen.upgrade();
+        screen.is_some_and(|screen| {
+            self.screen_of(&job.origin)
+                .is_some_and(|main| Rc::ptr_eq(&screen, &main.sharing.screen))
+        })
     }
 }
 

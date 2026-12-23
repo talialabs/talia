@@ -634,6 +634,8 @@ impl App {
     pub fn remove_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.removing = None;
         self.machines.said = None;
+        // Trust goes with the press, whatever comes of the removal: paired again meanwhile or not.
+        self.drop_pull_sharing(environment_id);
         let id = environment_id.to_owned();
         let removed = id.clone();
         let made = self.machines.times_paired(&id);
@@ -701,12 +703,7 @@ impl App {
         }
         self.read_machines();
         // Paired again it starts untrusted.
-        if let Err(error) = self.store.forget_pull_sharing(environment_id) {
-            self.say(format!(
-                "Its pull request sharing could not be removed: {error}"
-            ));
-        }
-        self.tell_sharing();
+        self.drop_pull_sharing(environment_id);
         self.removed_here(environment_id);
         self.start_here();
         self.sync_forwards();

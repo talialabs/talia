@@ -21,7 +21,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use super::Permission;
-use crate::client::{Call, NOT_CONNECTED, NOT_REACHED};
+use crate::client::{Call, NOT_CONNECTED, NOT_REACHED, NOT_SENT_LATE};
 use crate::rpc::Refusal;
 
 const READS: [&str; 13] = [
@@ -64,6 +64,9 @@ const PROBE: Duration = Duration::from_secs(2);
 const READ: Duration = Duration::from_secs(30);
 const FORGET: Duration = Duration::from_secs(1);
 const REPORT: Duration = Duration::from_secs(5);
+/// A change leaves within this long of the press, or not at all, in milliseconds: what has to be
+/// asked first may wait through the computer's sleep, and nothing is done hours later.
+pub const SEND_WITHIN: i64 = 15_000;
 /// How many pull requests, and how many refused repositories, are remembered.
 const HELD: usize = 256;
 
@@ -140,6 +143,8 @@ pub trait Machines {
     fn local(&self, machine: &str) -> bool;
     /// It says it can list checks by themselves.
     fn checks(&self, machine: &str) -> bool;
+    /// The clock on the wall, in milliseconds.
+    fn now(&self) -> i64;
     fn ask(&self, machine: &str, call: Call) -> Heard;
 }
 
@@ -284,12 +289,21 @@ fn allowed(machines: &dyn Machines, origin: &str, target: &str, write: bool) -> 
     }
 }
 
+/// A question before a call. Before a change it is asked once: asked again after a reconnect, its
+/// answer could send the change long after the press.
+fn probe(method: &'static str, input: Value, write: bool) -> Call {
+    let call = Call::read(method, input).within(PROBE);
+    if write { call.once() } else { call }
+}
+
 /// The machines of one send, and what is remembered across them.
 #[derive(Clone)]
 struct Desk {
     machines: Rc<dyn Machines>,
     memory: Rc<RefCell<Memory>>,
     origin: String,
+    /// For a change: when it may no longer leave.
+    send_by: Option<i64>,
 }
 
 /// The read as the origin answers it, asked at most once: when the router falls back to it.
@@ -306,7 +320,7 @@ impl Source {
             return answer.clone();
         }
         let answer = desk
-            .ask(&desk.origin, self.strict.clone().within(READ))
+            .ask(&desk.origin, self.strict.clone().at_most(READ))
             .await;
         self.lost = answer
             .as_ref()
@@ -317,7 +331,17 @@ impl Source {
 }
 
 impl Desk {
+    /// The one way out to a machine: a change that is too late stays here.
     fn ask(&self, machine: &str, call: Call) -> Heard {
+        let late = self.send_by.is_some_and(|by| self.machines.now() > by);
+        if late && WRITES.contains(&call.method) {
+            let (say, heard) = question();
+            say.answer(Err(Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: NOT_SENT_LATE.to_owned(),
+            }));
+            return heard;
+        }
         self.machines.ask(machine, call)
     }
 
@@ -481,7 +505,7 @@ impl Desk {
         let key = repository_key(&asked);
         let mut identity = None;
         if !others.is_empty() && !self.memory.borrow().unsupported(&self.origin, &key) {
-            let probe = Call::read(ROUTING, Value::Object(asked.clone())).within(PROBE);
+            let probe = probe(ROUTING, Value::Object(asked.clone()), write);
             match self.ask(&self.origin, probe).await {
                 Ok(found) if found["accountId"].is_string() && found["host"].is_string() => {
                     identity = Some(found);
@@ -542,14 +566,14 @@ impl Desk {
             }
             let mut answer = if other {
                 let call = guarded.clone();
-                let call = if write { call } else { call.within(READ) };
+                let call = if write { call } else { call.at_most(READ) };
                 self.ask(&target, call).await
             } else {
                 match source.as_mut() {
                     Some((source, _)) => source.get(self).await,
                     None => {
                         let call = guarded.clone();
-                        let call = if write { call } else { call.within(READ) };
+                        let call = if write { call } else { call.at_most(READ) };
                         self.ask(&target, call).await
                     }
                 }
@@ -613,7 +637,7 @@ impl Desk {
         }
         // A server that does not know this call would also not hold to `expectedAccountId`.
         let input = json!({"host": identity["host"], "repository": asked.get("repository")});
-        let probe = Call::read(ROUTING_IDENTITY, input).within(PROBE);
+        let probe = probe(ROUTING_IDENTITY, input, write);
         let Ok(found) = self.ask(target, probe).await else {
             return false;
         };
@@ -659,12 +683,17 @@ pub async fn send(
     origin: String,
     call: Call,
 ) -> Said {
+    let method = call.method;
+    let send_by = WRITES.contains(&method).then(|| {
+        let pressed = call.pressed_at().unwrap_or_else(|| machines.now());
+        pressed.saturating_add(SEND_WITHIN)
+    });
     let desk = Desk {
         machines,
         memory,
         origin,
+        send_by,
     };
-    let method = call.method;
     let asked = reference(&call.payload).filter(|_| READS.contains(&method));
     let Some(asked) = asked else {
         return desk.place(call, None).await;

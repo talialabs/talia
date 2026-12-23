@@ -2,14 +2,17 @@
 //! (`tests/upstream/pull_routing.mjs`): the same calls, to the same machines, with the same inputs,
 //! given the same answers.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
+use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native_client::client::{Call, NOT_REACHED};
-use talia_native_client::pull_sharing::route::{self, Heard, Machines, Memory, Said, question};
+use talia_native_client::pull_sharing::route::{
+    self, Heard, Machines, Memory, Said, Say, question,
+};
 use talia_native_client::pull_sharing::{
     Permission, Trusted, connection_key, is_local, permission_of,
 };
@@ -80,6 +83,11 @@ impl Machines for Replay {
 
     fn checks(&self, machine: &str) -> bool {
         self.machine(machine)["checks"] == true
+    }
+
+    // A recorded story takes no time.
+    fn now(&self) -> i64 {
+        0
     }
 
     fn ask(&self, machine: &str, call: Call) -> Heard {
@@ -268,4 +276,142 @@ fn a_call_that_names_no_pull_request_stays() {
     assert!(!route::routed("pullRequests.list"));
     assert!(!route::routed("pullRequests.reviewGuide"));
     assert!(!route::routed("vcs.status"));
+}
+
+/// Two machines that may both change things, on a clock the test moves. "far" runs on this
+/// computer, so a change is offered to it first.
+#[derive(Default)]
+struct Slow {
+    now: Cell<i64>,
+    asked: RefCell<Vec<(String, Call, Say)>>,
+}
+
+impl Machines for Slow {
+    fn known(&self) -> Vec<String> {
+        vec!["origin".to_owned(), "far".to_owned()]
+    }
+
+    fn permission(&self, _: &str) -> Permission {
+        Permission::ReadWrite
+    }
+
+    fn connected(&self, _: &str) -> bool {
+        true
+    }
+
+    fn local(&self, machine: &str) -> bool {
+        machine == "far"
+    }
+
+    fn checks(&self, _: &str) -> bool {
+        true
+    }
+
+    fn now(&self) -> i64 {
+        self.now.get()
+    }
+
+    fn ask(&self, machine: &str, call: Call) -> Heard {
+        let (say, heard) = question();
+        self.asked
+            .borrow_mut()
+            .push((machine.to_owned(), call, say));
+        heard
+    }
+}
+
+fn comment() -> Call {
+    let payload = json!({"projectId": "p", "repository": "a/b", "number": 1, "body": "Once."});
+    Call::change("pullRequests.comment", payload)
+}
+
+/// Sends `call`, letting `takes` pass before each question is answered. Returns what came of it,
+/// and each question as (machine, method, whether it would be asked again after a reconnect).
+fn sent_slowly(call: Call, takes: i64) -> (Said, Vec<(String, &'static str, bool)>) {
+    let machines = Rc::new(Slow::default());
+    machines.now.set(1_000_000);
+    let memory = Rc::new(RefCell::new(Memory::default()));
+    let mut router = std::pin::pin!(route::send(
+        machines.clone(),
+        memory,
+        "origin".to_owned(),
+        call
+    ));
+    let mut context = Context::from_waker(Waker::noop());
+    let mut asked = Vec::new();
+    loop {
+        if let Poll::Ready(said) = router.as_mut().poll(&mut context) {
+            return (said, asked);
+        }
+        let questions = std::mem::take(&mut *machines.asked.borrow_mut());
+        assert!(!questions.is_empty(), "nothing to answer");
+        for (machine, call, say) in questions {
+            asked.push((machine, call.method, call.asks_again()));
+            machines.now.set(machines.now.get() + takes);
+            say.answer(Ok(json!({"host": "github.com", "accountId": "account",
+                "provider": "github", "projectTitle": "t", "workspaceRoot": "/w"})));
+        }
+    }
+}
+
+fn comments<'a>(asked: &'a [(String, &'static str, bool)]) -> Vec<(&'a str, bool)> {
+    { asked.iter() }
+        .filter(|one| one.1 == "pullRequests.comment")
+        .map(|one| (one.0.as_str(), one.2))
+        .collect()
+}
+
+#[test]
+fn a_change_asks_each_question_once_and_leaves_in_time_or_not_at_all() {
+    // In time: one question to each, neither asked again, and one send.
+    let (said, asked) = sent_slowly(comment(), 100);
+    assert!(said.answer.is_ok(), "{said:?}");
+    assert_eq!(comments(&asked), [("far", false)]);
+    let probes: Vec<_> = { asked.iter() }
+        .filter(|one| one.1.starts_with("pullRequests.routing"))
+        .collect();
+    assert_eq!(probes.len(), 2, "{asked:?}");
+    assert!(probes.iter().all(|one| !one.2), "{probes:?}");
+
+    // The computer slept while the questions were out.
+    let (said, asked) = sent_slowly(comment(), 3_600_000);
+    let refusal = said.answer.expect_err("nothing sent");
+    assert!(refusal.never_sent(), "{refusal:?}");
+    assert_eq!(comments(&asked), []);
+
+    // Pressed long before: something else was asked first.
+    let (said, asked) = sent_slowly(comment().since(1_000_000 - route::SEND_WITHIN), 100);
+    assert!(said.answer.expect_err("nothing sent").never_sent());
+    assert_eq!(comments(&asked), []);
+}
+
+/// A read waits no longer than the caller gave it, and no longer than the router's own limit.
+#[test]
+fn a_read_keeps_the_shorter_limit() {
+    let payload = json!({"projectId": "p", "repository": "a/b", "number": 1});
+    for (caller, sent) in [(15, 15), (120, 30)] {
+        let machines = Rc::new(Slow::default());
+        let memory = Rc::new(RefCell::new(Memory::default()));
+        let call = Call::change("pullRequests.detail", payload.clone())
+            .within(Duration::from_secs(caller));
+        let mut router = std::pin::pin!(route::send(
+            machines.clone(),
+            memory,
+            "origin".to_owned(),
+            call
+        ));
+        let mut context = Context::from_waker(Waker::noop());
+        // The questions, then the read itself.
+        let read = loop {
+            assert!(router.as_mut().poll(&mut context).is_pending());
+            let mut questions = std::mem::take(&mut *machines.asked.borrow_mut());
+            let (_, call, say) = questions.pop().expect("a question");
+            if call.method == "pullRequests.detail" {
+                break call;
+            }
+            say.answer(Ok(json!({"host": "github.com", "accountId": "account",
+                "provider": "github"})));
+        };
+        assert_eq!(read.waits(), Duration::from_secs(sent));
+    }
 }

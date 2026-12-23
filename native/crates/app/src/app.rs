@@ -609,7 +609,7 @@ impl App {
             about: about::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
-            sharing: pull_sharing::State::new(store.clone()),
+            sharing: pull_sharing::State::new(store.clone(), clock),
             store,
             choices_seen: 0,
             keeper: None,
@@ -774,6 +774,7 @@ impl App {
         })?;
         let mut main = Main::new(Server::Live(client));
         main.sharing.on = self.sharing_on();
+        main.sharing.saved = Some(saved.origin.clone());
         main.environment = environment;
         main.origin.clone_from(&origin);
         main.sign_in = sign_in::State::at(&saved.origin);

@@ -2311,6 +2311,11 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   against calls recorded from the web app's own code (`tests/upstream/pull_routing.mjs`).
   `app/pull_sharing.rs` holds back a screen's pull request calls while any machine is trusted.
   A write goes to one machine, and on to the next only when it was refused before it was sent.
+- Trust is held against the address the machine's **screen** talks to, not the saved list's: pairing
+  moves the screen first, and a save that fails leaves the list at the old address.
+- A write leaves within 15 s of the press or not at all (`route::SEND_WITHIN`, and the screens that
+  read first check it themselves): a question that waited through the computer's sleep must not send
+  a merge hours later. Its probes are asked once.
 - Not as the web: two calls at once each ask which account is signed in.
 
 ## Settings: Worktrees, Maintenance and Diagnostics (`upkeep`)
