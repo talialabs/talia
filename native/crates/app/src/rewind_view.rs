@@ -3,7 +3,7 @@
 
 use rune::{Color, El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
-use talia_native_client::rewind;
+use talia_native_client::rewind::{self, Restore};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
@@ -28,7 +28,14 @@ fn answers(press: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static {
 
 /// The confirmation over the window, when one is asked for.
 pub fn overlay(look: &Look, main: &Main) -> Option<El> {
-    let restores = main.rewind_question()?;
+    let restore = main.rewind_question()?;
+    let restores = restore.is_some();
+    let (label, about) = match restore {
+        Some(Restore::Repositories) => {
+            (rewind::RESTORE_REPOSITORIES, rewind::ABOUT_REPOSITORIES)
+        }
+        _ => (rewind::RESTORE, rewind::ABOUT),
+    };
     let cancel = button(
         look,
         "rewind-cancel",
@@ -42,7 +49,7 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
     let files = button(
         look,
         "rewind-files",
-        rewind::RESTORE,
+        label,
         ButtonVariant::Danger,
         restores,
     );
@@ -74,7 +81,7 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
         .modal(false, answers(Main::cancel_rewind))
         .child(text(rewind::TITLE).font(TITLE).color(look.text).wrap())
         .child(
-            text(rewind::ABOUT)
+            text(about)
                 .font(SMALL.lh(18.0))
                 .color(look.muted)
                 .wrap(),

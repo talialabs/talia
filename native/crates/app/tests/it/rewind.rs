@@ -170,6 +170,44 @@ fn the_files_go_back_only_in_a_worktree() {
 }
 
 #[test]
+fn the_repositories_of_a_task_folder_go_back_where_its_own_snapshot_is_missing() {
+    let mut runtime = scene("rewind");
+    runtime.update(|app, _| rewind_scenes::shown(app, false, true));
+    settle(&mut runtime);
+    show(&mut runtime, |thread| {
+        let mut facts = (*thread.rewind).clone();
+        for mark in &mut facts.marks {
+            "missing".clone_into(&mut mark.status);
+        }
+        let mut lib = facts.marks[1].clone();
+        "lib-1".clone_into(&mut lib.id);
+        "lib".clone_into(&mut lib.scope);
+        "ready".clone_into(&mut lib.status);
+        facts.scopes.push(rewind::Scope {
+            id: "lib".to_owned(),
+            repository_path: Some("lib".to_owned()),
+        });
+        facts.marks.push(lib);
+        thread.rewind = Arc::new(facts);
+    });
+    runtime.click("again/sent/buttons/edit-from-here");
+    settle(&mut runtime);
+    // Not before the task folder has said what it is.
+    assert!(off(&runtime, "rewind-files"));
+    let (number, asked) = calls(&runtime, "workspace.taskFolder").pop().expect("asked");
+    assert!(asked["worktreePath"].is_string(), "{asked}");
+    let folder = json!({"taskFolder": {"projectIsWorktree": false}});
+    answer(&mut runtime, number, Ok(folder));
+    let words = runtime.elements().into_iter();
+    let words = words.filter_map(|one| one.text.or(one.label)).collect::<Vec<_>>();
+    assert!(words.iter().any(|one| one == rewind::RESTORE_REPOSITORIES), "{words:?}");
+    runtime.click("rewind-files");
+    settle(&mut runtime);
+    let (_, sent) = rollbacks(&runtime).pop().expect("a command");
+    assert_eq!(sent["restoreFiles"], true);
+}
+
+#[test]
 fn the_message_comes_back_only_when_the_thread_has_gone_back() {
     let mut runtime = scene("rewind");
     let (number, sent) = rewind_second(&mut runtime);

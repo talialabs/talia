@@ -8,9 +8,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native_client::attached::{self, Source};
-use talia_native_client::rewind::{self, Carried, Conditions, Outcome, Watch};
+use talia_native_client::rewind::{self, Carried, Conditions, Outcome, Restore, Watch};
 use talia_native_client::send::{MOST_PICTURES, Picture};
 use talia_native_client::thread::{Kind, RunStatus};
 use talia_native_client::time::Millis;
@@ -25,6 +25,8 @@ pub struct Confirm {
     pub item: String,
     /// The turn that the thread goes back to.
     pub turn: u32,
+    /// Of the thread's task folder, asked where the folder's own snapshot is missing.
+    pub project_is_worktree: Option<bool>,
 }
 
 /// The message that is to come back.
@@ -228,24 +230,49 @@ impl Main {
             thread,
             item: item.to_owned(),
             turn,
+            project_is_worktree: None,
+        });
+        self.ask_task_folder(item, turn);
+    }
+
+    /// Only a missing snapshot depends on the task folder: its repositories may still go back.
+    fn ask_task_folder(&mut self, item: &str, turn: u32) {
+        let missing = self.thread().is_some_and(|open| {
+            rewind::mark_for(&open.rewind, turn).is_some_and(|mark| mark.status == "missing")
+        });
+        let folder = { self.thread_row() }
+            .filter(|row| row.worktree && missing)
+            .map(|row| row.cwd.clone());
+        let Some(folder) = folder else { return };
+        let item = item.to_owned();
+        let ask = Call::read("workspace.taskFolder", json!({"worktreePath": folder}));
+        self.call(ask, move |main, answer| {
+            let confirm = main.rewind.confirm.as_mut();
+            let Some(confirm) = confirm.filter(|confirm| confirm.item == item) else {
+                return;
+            };
+            // Unanswered, the button stays off.
+            confirm.project_is_worktree =
+                answer.ok().and_then(|answer| answer["taskFolder"]["projectIsWorktree"].as_bool());
         });
     }
 
-    /// The confirmation of a thread on the screen, and whether the files can go back too.
+    /// The confirmation of a thread on the screen, and what can go back besides the chat.
     #[must_use]
-    pub fn rewind_question(&self) -> Option<bool> {
+    pub fn rewind_question(&self) -> Option<Option<Restore>> {
         let confirm = self.rewind.confirm.as_ref()?;
         self.with_pane(self.pane_of(&confirm.thread)?, |main| {
             main.rewind_question_here(confirm)
         })?
     }
 
-    fn rewind_question_here(&self, confirm: &Confirm) -> Option<bool> {
+    fn rewind_question_here(&self, confirm: &Confirm) -> Option<Option<Restore>> {
         let open = self.thread()?;
         (confirm.thread == open.id).then(|| {
             let worktree = self.thread_row().is_some_and(|row| row.worktree);
-            rewind::mark_for(&open.rewind, confirm.turn)
-                .is_some_and(|mark| rewind::restores_files(mark, worktree))
+            rewind::mark_for(&open.rewind, confirm.turn).and_then(|mark| {
+                rewind::file_restore(&open.rewind, mark, worktree, confirm.project_is_worktree)
+            })
         })
     }
 
@@ -258,7 +285,7 @@ impl Main {
         let Some(restores) = self.rewind_question() else {
             return;
         };
-        if restore_files && !restores {
+        if restore_files && restores.is_none() {
             return;
         }
         let Some(confirm) = self.rewind.confirm.take() else {

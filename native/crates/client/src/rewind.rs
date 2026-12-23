@@ -16,6 +16,10 @@ pub const TITLE: &str = "Edit from here?";
 pub const ABOUT: &str = "Rewind chat to before this message. Your prompt and attachments return to \
     the composer. “Revert files too” also undoes your own edits.";
 pub const RESTORE: &str = "Revert files too";
+pub const ABOUT_REPOSITORIES: &str = "Rewind chat to before this message. Your prompt and \
+    attachments return to the composer. “Revert repositories too” also undoes your own edits in \
+    this thread’s repository worktrees. Files in the project folder itself stay as they are.";
+pub const RESTORE_REPOSITORIES: &str = "Revert repositories too";
 pub const KEEP: &str = "Revert and keep changes";
 
 pub const CHANGED: &str = "The thread has changed. Select a message to rewind again.";
@@ -267,11 +271,65 @@ pub fn targets(facts: &Facts, said: &[Said], more_history: bool) -> HashMap<Stri
     targets
 }
 
-/// Whether "Revert files too" is offered. The server restores files only in a worktree of the
-/// thread's own.
+/// What "too" reverts besides the chat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Restore {
+    Files,
+    /// The repositories of a task folder, whose own folder has no snapshot.
+    Repositories,
+}
+
+/// `repositoryRewindCheckpoint`: whether the marks of one repository can take it back to `turn`.
+fn rewindable(marks: &[&Mark], turn: u32) -> bool {
+    let ready = { marks.iter() }
+        .filter(|mark| mark.status == "ready" && mark.ordinal_in_scope >= turn);
+    let Some(first) = ready.min_by_key(|mark| mark.ordinal_in_scope) else {
+        return false;
+    };
+    // A later run's own snapshot holds that run's changes, not the state before them.
+    if first.ordinal_in_scope != turn && first.run.is_some() {
+        return false;
+    }
+    // A run whose snapshot failed in between may have changed the repository unrecorded.
+    !marks.iter().any(|mark| {
+        mark.run.is_some()
+            && matches!(mark.status.as_str(), "error" | "missing")
+            && mark.ordinal_in_scope > turn
+            && mark.ordinal_in_scope < first.ordinal_in_scope
+    })
+}
+
+/// `rewindFileRestore`. The server restores only in a worktree of the thread's own.
+/// `project_is_worktree` is what the task folder says of itself, once it has been asked: it is
+/// asked only where the folder's own snapshot is missing.
 #[must_use]
-pub fn restores_files(mark: &Mark, worktree: bool) -> bool {
-    worktree && !mark.conversation_only && mark.status == "ready"
+pub fn file_restore(
+    facts: &Facts,
+    mark: &Mark,
+    worktree: bool,
+    project_is_worktree: Option<bool>,
+) -> Option<Restore> {
+    if !worktree || mark.conversation_only {
+        return None;
+    }
+    if mark.status == "ready" {
+        return Some(Restore::Files);
+    }
+    if mark.status != "missing" || project_is_worktree != Some(false) {
+        return None;
+    }
+    let turn = mark.turn.unwrap_or(0);
+    let repositories = facts
+        .scopes
+        .iter()
+        .filter(|scope| scope.repository_path.is_some());
+    let can = repositories.into_iter().any(|scope| {
+        let marks: Vec<&Mark> = { facts.marks.iter() }
+            .filter(|mark| mark.scope == scope.id)
+            .collect();
+        rewindable(&marks, turn)
+    });
+    can.then_some(Restore::Repositories)
 }
 
 /// What has to hold to begin, and again when the answer to the confirmation arrives.

@@ -224,20 +224,65 @@ fn a_checkpoint_without_a_run_counts_only_as_the_start_or_as_a_conversation() {
 
 #[test]
 fn files_come_back_only_in_a_worktree_from_a_ready_checkpoint() {
-    assert!(restores_files(&mark(1), true));
-    assert!(!restores_files(&mark(1), false));
+    let restore = |mark: &Mark, worktree| file_restore(&facts(), mark, worktree, None);
+    assert_eq!(restore(&mark(1), true), Some(Restore::Files));
+    assert_eq!(restore(&mark(1), false), None);
     for status in ["missing", "error", "stale"] {
         let mark = Mark {
             status: status.to_owned(),
             ..mark(1)
         };
-        assert!(!restores_files(&mark, true), "{status}");
+        assert_eq!(restore(&mark, true), None, "{status}");
     }
     let talk = Mark {
         conversation_only: true,
         ..mark(1)
     };
-    assert!(!restores_files(&talk, true));
+    assert_eq!(restore(&talk, true), None);
+}
+
+#[test]
+fn a_task_folders_repositories_come_back_where_one_can() {
+    let missing = Mark {
+        status: "missing".to_owned(),
+        ..mark(1)
+    };
+    let of = |turn: u32, status: &str| Mark {
+        scope: "lib".to_owned(),
+        status: status.to_owned(),
+        ..mark(turn)
+    };
+    let restore = |marks: Vec<Mark>, project_is_worktree| {
+        let mut facts = facts();
+        facts.scopes.push(Scope {
+            id: "lib".to_owned(),
+            repository_path: Some("lib".to_owned()),
+        });
+        facts.marks.extend(marks);
+        file_restore(&facts, &missing, true, project_is_worktree)
+    };
+    let can = Some(Restore::Repositories);
+    assert_eq!(restore(vec![of(1, "ready")], Some(false)), can);
+    // Not before the folder has answered, and not where the project itself is the worktree.
+    assert_eq!(restore(vec![of(1, "ready")], None), None);
+    assert_eq!(restore(vec![of(1, "ready")], Some(true)), None);
+    assert_eq!(restore(Vec::new(), Some(false)), None);
+    // A later run's own snapshot holds its changes, not the state before them.
+    assert_eq!(restore(vec![of(2, "ready")], Some(false)), None);
+    // Where the repository joined later, the snapshot taken then has no run.
+    let joined = Mark { run: None, ..of(2, "ready") };
+    assert_eq!(restore(vec![joined.clone()], Some(false)), can);
+    // A run in between whose snapshot failed may have changed it unrecorded.
+    let failed = Mark {
+        ordinal_in_scope: 2,
+        ..of(2, "error")
+    };
+    let later = Mark {
+        ordinal_in_scope: 3,
+        run: None,
+        ..of(3, "ready")
+    };
+    assert_eq!(restore(vec![failed, later], Some(false)), None);
 }
 
 #[test]
