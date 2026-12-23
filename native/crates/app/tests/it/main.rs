@@ -152,6 +152,7 @@ mod sign_in;
 mod sign_in_terminal;
 mod small_menus;
 mod snapshot;
+mod snapshot_desktops;
 mod split;
 mod spread;
 mod ssh;

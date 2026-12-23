@@ -3659,15 +3659,16 @@ and the frame rate by `preview.reportProfiles`.
 
 ## SnapShots: taking the picture
 
-"Take snapshot" in the command palette takes a picture of another window and puts it, with what it
-is of (`source`), into the draft of the thread that was in front when it was asked for. Mac only:
-on another system there is no row. The server drops `source` when it saves the file, so
+"Take snapshot" in the command palette takes a picture of a window and puts it, with what it
+is of (`source`), into the draft of the thread that was in front when it was asked for. On a Mac
+and on Linux under Wayland: elsewhere there is no row. On a Mac, asked from inside talia, it is the
+window behind; on Linux, as in the web app, it is the window that has the focus, which is then
+talia's own (where the desktop lets the person choose, what they choose). The server drops `source` when it saves the file, so
 `send::with_sources` puts it back, on every way of sending. A draft on disk keeps it.
 
 - A way of taking it is behind `talia_native_client::snapshot::Desktop`. `mac.rs`: `osascript` (the
   windows of the app in front), `screencapture -l`, `sips` when the picture is larger than the
-  window. A Wayland way (the screenshot portal) is not offered; it is kept on the branch
-  `wip/native2-snapshot-portal`.
+  window. The Linux ways are below.
 - The window picked is checked against upstream's own code (`tests/upstream/snapshot_window.mjs`).
   Asked from inside talia, or with nothing but a sharing mark in front, the app behind is taken.
 - What goes to the agent with the picture, the program's name and the window's title, is on the
@@ -3679,11 +3680,12 @@ on another system there is no row. The server drops `source` when it saves the f
 - A Mac without Screen Recording is asked for it and its settings are opened.
 - Settings has a SnapShots page (`snapshot_settings_view.rs`): the switch and its set-up, the global
   shortcut with its recorder, the capture's sound and the flash over the window. Where there is no
-  way of taking a picture (anywhere but a Mac) the list of pages has no row for it.
+  way of taking a picture (anywhere but a Mac and Linux on Wayland) the list of pages has no row for
+  it.
 - Upstream's default shortcut is both Shift keys, which this app's host cannot hear: ours is
   Control+Shift+2.
 
-Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
+Missing: app text and the app's icon, "Copy snapshot", bringing a picture back with its
 `source` when a sent message is rewound.
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
@@ -3706,6 +3708,47 @@ What a person must try on a real Mac, in this order:
 8. ⌘C, F5 and ⌘K are refused in the recorder.
 9. Switch off, or quit talia: the chord reaches other apps again.
 10. On the pairing screen, and with Settings open, the press says where it went or why not.
+
+## SnapShots on Linux: which desktop, Niri, Hyprland
+
+`client/src/snapshot/linux/`, behind the same `Desktop`; Wayland only. `mod.rs` and `take.rs`
+tell the desktop and pick the way. `keys.rs`, `kdl.rs`, `edit.rs` and `setup.rs` are the web
+app's rules, checked against its own code (`tests/upstream/snapshot_linux.mjs`).
+
+- Niri: the picture is asked for on `NIRI_SOCKET` (25.11 or newer). talia owns
+  `dev.talialabs.talia.native.SnapShot` on the session bus; the line in Niri's config calls it.
+- Hyprland: `hyprctl` says where the focused window is and `grim` takes that part of the screen,
+  with whatever lies over the window. The web app installs a helper of its own instead; talia has
+  none, so `grim` must be installed.
+- `config.rs` puts the line into Niri's or Hyprland's config, shown first and saved only on
+  asking, the old file kept beside it. `app/snapshot_linux.rs` does all of it on a thread.
+- D-Bus is `rune-dbus`, which Rune already brings.
+
+Not verified: no real Niri or Hyprland session, no real bus of a desktop, no real config. The
+tests stand in a socket, scripts, a temporary home and a `dbus-daemon` of their own.
+
+## SnapShots on Linux: the portal, KDE, GNOME, and the page
+
+- `portal.rs`: `org.freedesktop.portal.Screenshot` takes the window in front where the portal can
+  (version 3 with that target); where nothing can, it is asked for its chooser, in place of the
+  web app's own picker. The shortcut is the `GlobalShortcuts` portal's; a refused one can be asked
+  again. The file the portal hands over is read from the address it gave, at most 32 MiB, and is
+  never removed: a copy of each picture may stay where the desktop put it (with the chooser,
+  which the web app does not use, too), and the page says so.
+- `kde.rs`: KWin gives a picture only to a program a desktop entry names, so "Install helper"
+  copies the talia program into the data folder with such an entry; run with `--kde-snapshot` it
+  is the helper.
+- `gnome.rs` and `client/assets/gnome-extension/`: talia's own extension
+  (`snap-shot@talia.talialabs.dev`, adapted from upstream's, MIT), put into the home folder and
+  turned on when the person presses for it. GNOME loads it after the next sign-in.
+- The page (`snapshot_linux_view.rs`): what the desktop needs, step by step, and in Niri's and
+  Hyprland's case the change to the config, shown before it is saved. `act.rs` does the steps.
+
+Missing: the web app's region capture (Windows only there too), KDE's flash and its activation
+script, GNOME's animation, choosing another config file.
+
+Not verified: none of GNOME, KDE, a real portal, Niri or Hyprland has been tried. The tests stand
+a portal, KWin and the GNOME Shell's extension service in on a `dbus-daemon` of their own.
 
 ## Marking a page
 

@@ -144,6 +144,7 @@ pub mod sign_in;
 pub mod small_menu;
 pub mod snapshot;
 pub(crate) mod snapshot_keys;
+pub mod snapshot_linux;
 pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
