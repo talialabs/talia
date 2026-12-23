@@ -2,7 +2,6 @@
 //! APIs with a bearer token: `GitCafe` and TanStack Source.
 
 mod gitcafe;
-mod listing;
 mod tanstack;
 
 use std::sync::Arc;

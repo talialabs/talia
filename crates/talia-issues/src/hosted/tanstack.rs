@@ -16,7 +16,7 @@ use talia_pull_requests::Api;
 use url::form_urlencoded;
 
 use super::Forge;
-use super::listing::{Listing, Place, Read, Row};
+use talia_pull_requests::tanstack_listing::{Listing, Place, Read, Row};
 use crate::tracker::{
     At, Capabilities, Changes, IssueDetail, IssueTracker, ListQuery, NewIssue, Page, Reason, Scope,
     TrackerError,
@@ -418,7 +418,7 @@ impl IssueTracker for TanStack {
                         format!("{path}/issues?{}", query.finish())
                     };
                     let rows: Rows = self.get(host, &path).await?;
-                    Ok(Read {
+                    Ok::<_, TrackerError>(Read {
                         items: rows.items,
                         next: rows.next,
                     })
