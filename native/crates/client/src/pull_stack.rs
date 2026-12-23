@@ -451,7 +451,7 @@ mod tests {
             let what = format!("{act:?} #{number} of {}", case["stack"]);
             let off = case["disabled"].as_bool().expect("said");
             assert_eq!(stack.blocker(act, number).is_some(), off, "{what}");
-            let touched: Vec<u64> = { stack.touched(act, number).iter() }
+            let touched: Vec<u64> = { stack.touched(act, number).into_iter() }
                 .map(|layer| layer.number)
                 .collect();
             assert_eq!(json!(touched), case["layers"], "{what}");
