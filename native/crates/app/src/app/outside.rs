@@ -259,7 +259,7 @@ impl Main {
     }
 
     /// Whether the server shown has this machine's files, so that a path here is a path there.
-    fn has_these_files(&self) -> bool {
+    pub(super) fn has_these_files(&self) -> bool {
         outside::data_is_here(self.server_config().value())
     }
 

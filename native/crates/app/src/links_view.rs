@@ -17,7 +17,8 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::issues_view::{avatar, state_sign};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{project_mark, sidebar};
+use crate::project_mark;
+use crate::project_setup_view::icon;
 
 /// The key of the card.
 const CARD: &str = "link-card";
@@ -53,7 +54,7 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
     let marks: BTreeMap<String, Pixels> = projects
         .iter()
         .filter_map(|(thread, project)| {
-            let (letters, ink) = sidebar::identity(look, project);
+            let (letters, ink) = icon::letters(look, project);
             Some((thread.clone(), project_mark::mark(&letters, ink)?))
         })
         .collect();

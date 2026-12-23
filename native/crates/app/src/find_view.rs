@@ -11,8 +11,10 @@ use talia_native_client::time::age;
 
 use crate::app::find::FoundAt;
 use crate::app::{App, Main, Screen};
+use crate::icons;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
-use crate::{icons, sidebar, tidy_view};
+use crate::project_setup_view::icon;
+use crate::tidy_view;
 
 /// The button of the project filter.
 pub const SCOPE: &str = "project-list";
@@ -49,11 +51,11 @@ pub fn scope_button(app: &App, look: &Look, main: &Main) -> El {
     };
     let sign = match &scoped[..] {
         [] => icon(&icons::FOLDER, 16.0).color(look.muted),
-        [one] => sidebar::badge(look, one),
+        [one] => icon::named(look, main, one, 16.0),
         [first, second, ..] => row()
             .gap(1.0)
-            .child(sidebar::badge(look, first))
-            .child(sidebar::badge(look, second)),
+            .child(icon::named(look, main, first, 16.0))
+            .child(icon::named(look, main, second, 16.0)),
     };
     el().key(SCOPE)
         .size(28.0, 28.0)
@@ -207,7 +209,10 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
         let screen = app.server_screen(server);
         screen.is_some_and(|screen| screen.scoped_projects().iter().any(|one| one.id == *id))
     });
-    let sign = sidebar::badge(look, &name);
+    let sign = match app.server_screen(&server) {
+        Some(screen) => icon::of(look, screen, &id, 16.0),
+        None => el().size(16.0, 16.0),
+    };
     let (name_of_pin, pins) = (name.clone(), members.clone());
     // The keys of the shown server's lines are the plain ones.
     let key = if *server == *app.shown_server() {
@@ -228,7 +233,7 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
             if *server != *app.shown_server() {
                 close(app);
             }
-            app.open_there(&server, tx, |main| main.edit_project(&id));
+            app.open_there(&server, tx, |main| main.set_up_project(&id));
         });
     let mut choice = choice(look, format!("scope:{key}"), &name, sign, Some(on));
     if let Some(servers) = servers {
@@ -475,7 +480,10 @@ fn result(
         .gap(6.0)
         .items_center()
         .radius(8.0)
-        .child(sidebar::badge(look, &thread.project))
+        .children(
+            app.main()
+                .map(|main| icon::of(look, main, &thread.project_id, 16.0)),
+        )
         .child(words)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.open_there(&at, tx, |main| main.open_result(&id));

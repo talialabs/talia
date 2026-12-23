@@ -1410,6 +1410,7 @@ impl Main {
         self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();
+        self.sync_project_setup();
         self.each_pane(Self::load_linked_issues);
         self.open_fork();
         self.each_pane(|main| {

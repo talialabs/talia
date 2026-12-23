@@ -42,7 +42,7 @@ pub enum Page {
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[Page::Projects];
+const NOT_BUILT: &[Page] = &[];
 
 impl Page {
     /// The page's name in an element's key.
@@ -235,6 +235,7 @@ impl Main {
 
     pub fn close_settings(&mut self) {
         self.commit_typed();
+        self.leave_project_setup();
         self.clear_search();
         self.unmark_setting();
         self.leave_scope();

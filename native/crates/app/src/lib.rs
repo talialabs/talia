@@ -622,7 +622,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
-        .children(project_menu::dialog(look, main))
         .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
             look, main,
@@ -638,6 +637,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(handoff_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .children(project_menu::dialog(look, app, main))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))

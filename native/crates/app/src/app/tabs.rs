@@ -55,6 +55,7 @@ pub struct Name<'a> {
     pub title: Cow<'a, str>,
     /// Its project, for a thread.
     pub project: Option<&'a str>,
+    pub project_id: Option<&'a str>,
     pub draft: bool,
 }
 
@@ -499,6 +500,7 @@ impl Main {
                 }
                 .into(),
                 project: row.map(|row| &*row.project),
+                project_id: row.map(|row| &*row.project_id),
                 draft: false,
             };
         }
@@ -506,6 +508,7 @@ impl Main {
             return Name {
                 title: "New tab".into(),
                 project: None,
+                project_id: None,
                 draft: false,
             };
         };
@@ -515,6 +518,7 @@ impl Main {
         Name {
             title: row.map_or("New thread", |row| &row.title).into(),
             project: { row.or(written) }.map(|row| &*row.project),
+            project_id: { row.or(written) }.map(|row| &*row.project_id),
             draft: row.is_none(),
         }
     }
