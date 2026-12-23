@@ -372,7 +372,7 @@ mod tests {
             agent_feedback: false,
             origin: None,
             exposure: Exposure::read(&HeaderMap::new()),
-            asks_people: false,
+            input: None,
         };
         let has = BTreeSet::from([McpCapability::PullRequests]);
         assert!(may_read_pull_requests(&caller(has)).is_ok());

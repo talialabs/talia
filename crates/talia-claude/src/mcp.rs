@@ -281,8 +281,16 @@ mod tests {
 
     fn every_tool() -> BTreeSet<&'static str> {
         static CATALOGUE: LazyLock<Vec<Value>> = LazyLock::new(|| {
-            serde_json::from_str(include_str!("../../talia-mcp/data/tools.json"))
-                .expect("the catalogue is a list")
+            [
+                include_str!("../../talia-mcp/data/tools.json"),
+                // Those behind a flag.
+                include_str!("../../talia-mcp/data/widget-tools.json"),
+            ]
+            .into_iter()
+            .flat_map(|file| {
+                serde_json::from_str::<Vec<Value>>(file).expect("the catalogue is a list")
+            })
+            .collect()
         });
         CATALOGUE
             .iter()
@@ -321,6 +329,16 @@ mod tests {
         assert!(!general.contains("### "), "{general}");
         assert!(!general.contains("\n\n\n\n"), "{general}");
         assert!(general.starts_with("\n\n## T3 Code orchestration\n\nOrdinary coding"));
+    }
+
+    /// Upstream says it with its `home_widgets` flag, which is when the tool is there.
+    #[test]
+    fn the_line_on_widgets_goes_with_the_tool() {
+        let line = "- A widget for the user's own phone Home Screen: `t3_widget_set`";
+        assert!(TEXTS.general.contains(line));
+        let without = offered(&TEXTS.general, &BTreeSet::from(["t3_widget_set"]));
+        assert!(!without.contains("t3_widget_set"));
+        assert_eq!(without.lines().count() + 1, TEXTS.general.lines().count());
     }
 
     #[test]

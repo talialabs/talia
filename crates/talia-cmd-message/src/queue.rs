@@ -17,7 +17,7 @@ use talia_rules as rules;
 
 use crate::dispatch::{Delivery, Send, Stop, load_runs};
 use crate::output;
-use crate::records::NewRun;
+use crate::records::{NewRun, shown};
 use crate::refuse::{failed, optional, value};
 
 /// `behind` is the run that comes first; `setup_failed` when that one never got
@@ -48,16 +48,11 @@ pub(crate) async fn queue(
     let now = send.cx.now();
     let ordinal = rules::next_run_ordinal(&records.runs);
     let run_id = derive::run(&message.thread_id, ordinal);
-    let resumes = value(&message.manual_continuation_of_run_id).is_some();
-    if resumes {
-        // The source is the last run, so only one that waits for a rewind or a
-        // worktree is in the way.
-        return Err(send.unbuilt("Resuming a thread that is not ready"));
-    }
+    let (text, notification) = shown(&send);
     let new = NewRun {
         message,
-        text: send.text(),
-        notification: send.notification().cloned(),
+        text,
+        notification,
         wake: send.wake.clone(),
         follows_thread_selection: delivery.follows_thread_selection,
         ordinal,

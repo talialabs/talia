@@ -19,9 +19,11 @@ mod signal;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
-use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest};
+use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, Want};
 use talia_contracts_rpc::ClientActivityReportInput;
-use talia_kernel::{AgentServers, BackgroundWork, Env, ModelApis, SettingsReader};
+use talia_kernel::{
+    AgentServers, BackgroundWork, Env, ModelApis, SecretReader, SettingsReader, WorktreeRestore,
+};
 
 use activity::{Leases, Policy};
 use generators::{Generators, Writing};
@@ -41,6 +43,7 @@ fn die(error: impl std::fmt::Display) -> RpcError {
 async fn mode_limits(
     settings: &Need<dyn SettingsReader>,
     places: Arc<ClaudePlaces>,
+    worktrees: &Want<dyn WorktreeRestore>,
     request: RpcRequest,
 ) -> Result<Value, RpcError> {
     let field = |name: &str| {
@@ -49,7 +52,11 @@ async fn mode_limits(
             .map(str::to_owned)
             .ok_or_else(|| die(format!("no {name}")))
     };
-    let (instance, cwd) = (field("instanceId")?, field("cwd")?);
+    let (instance, mut cwd) = (field("instanceId")?, field("cwd")?);
+    // A thread's worktree that is gone is read as its project's folder.
+    if let Some(worktrees) = worktrees.get() {
+        cwd = worktrees.scan_directory(&cwd).await;
+    }
     let settings = settings.get().current();
     let read = move || limits::read(&places, &settings, &instance, &cwd);
     tokio::task::spawn_blocking(read).await.map_err(die)
@@ -134,9 +141,11 @@ fn register_checks(
 
 /// `server.listTextGeneratorModels`.
 fn register_generators(app: &mut Registry, env: &Need<Env>, settings: &Need<dyn SettingsReader>) {
+    let secrets = app.wants::<dyn SecretReader>();
     app.provides::<dyn ModelApis>(Arc::new(Writing {
         env: env.clone(),
         settings: settings.clone(),
+        secrets: secrets.clone(),
     }));
     let generators = Arc::new(Generators::default());
     let (env, settings) = (env.clone(), settings.clone());
@@ -144,13 +153,18 @@ fn register_generators(app: &mut Registry, env: &Need<Env>, settings: &Need<dyn 
         "server.listTextGeneratorModels",
         move |request: RpcRequest| {
             let (generators, env) = (Arc::clone(&generators), env.clone());
-            let settings = settings.clone();
+            let (settings, secrets) = (settings.clone(), secrets.clone());
             async move {
                 let input = serde_json::from_value(request.payload).map_err(die)?;
                 let settings = settings.get().current();
                 let clock = Arc::clone(&env.get().clock);
                 generators
-                    .list(clock.as_ref(), &settings, input)
+                    .list(
+                        clock.as_ref(),
+                        &settings,
+                        secrets.get().map(Arc::as_ref),
+                        input,
+                    )
                     .await
                     .map_err(|detail| {
                         RpcError::Fail(json!({"_tag": "TextGeneratorError", "detail": detail}))
@@ -241,9 +255,11 @@ impl Feature for TelemetryFeature {
             }
         });
         let claude = Arc::new(claude);
+        let worktrees = app.wants::<dyn WorktreeRestore>();
         app.unary("server.getProviderRuntimeModeLimits", move |request| {
             let (settings, claude) = (settings.clone(), Arc::clone(&claude));
-            async move { mode_limits(&settings, claude, request).await }
+            let worktrees = worktrees.clone();
+            async move { mode_limits(&settings, claude, &worktrees, request).await }
         });
         app.stream(
             "subscribeDiscoveredLocalServers",

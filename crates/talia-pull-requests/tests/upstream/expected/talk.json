@@ -1420,7 +1420,7 @@
      "method": "POST",
      "path": "/graphql",
      "body": {
-      "query": "query ReviewerCandidates($owner:String!$name:String!$number:Int!$query:String){rateLimit{cost} repository(owner:$owner name:$name){assignableUsers(first:100 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}pullRequest(number:$number){author{__typename login}reviewRequests(first:100){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}...on Bot{login avatarUrl}}}}}}}",
+      "query": "query ReviewerCandidates($owner:String!$name:String!$number:Int!$query:String){rateLimit{cost} repository(owner:$owner name:$name){assignableUsers(first:100 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}pullRequest(number:$number){author{__typename login}reviewRequests(first:100){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}...on Bot{login avatarUrl}}}}suggestedReviewers{isAuthor isCommenter reviewer{login name avatarUrl}}requestEvents:timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT]last:100){nodes{__typename...on ReviewRequestedEvent{createdAt requestedReviewer{__typename...on User{login}...on Team{slug}...on Bot{login}}}}}}}}",
       "operationName": "ReviewerCandidates",
       "variables": {
        "owner": "Acme",
@@ -1472,6 +1472,92 @@
             "requestedReviewer": null
            }
           ]
+         },
+         "suggestedReviewers": [
+          {
+           "isAuthor": true,
+           "isCommenter": true,
+           "reviewer": {
+            "__typename": "User",
+            "login": "toucher",
+            "name": "Toucher",
+            "avatarUrl": "https://example.test/t.png"
+           }
+          },
+          {
+           "isAuthor": false,
+           "isCommenter": true,
+           "reviewer": {
+            "__typename": "User",
+            "login": "reviewer-one",
+            "name": null,
+            "avatarUrl": ""
+           }
+          },
+          {
+           "isAuthor": false,
+           "isCommenter": false,
+           "reviewer": {
+            "__typename": "User",
+            "login": "guessed",
+            "name": " ",
+            "avatarUrl": ""
+           }
+          },
+          {
+           "isAuthor": true,
+           "isCommenter": false,
+           "reviewer": {
+            "__typename": "User",
+            "login": "asked",
+            "name": null,
+            "avatarUrl": ""
+           }
+          },
+          {
+           "isAuthor": true,
+           "isCommenter": false,
+           "reviewer": {
+            "__typename": "User",
+            "login": "author-one",
+            "name": null,
+            "avatarUrl": ""
+           }
+          },
+          null
+         ],
+         "requestEvents": {
+          "nodes": [
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-03T00:00:00Z",
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "asked"
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-02T00:00:00Z",
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "asked"
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-04T00:00:00Z",
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core"
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-05T00:00:00Z",
+            "requestedReviewer": null
+           }
+          ]
          }
         },
         "assignableUsers": {
@@ -1515,7 +1601,8 @@
       "login": "Acme/core",
       "name": "Core",
       "avatarUrl": null,
-      "isRequested": true
+      "isRequested": true,
+      "requestedAt": "2026-01-04T00:00:00Z"
      },
      {
       "id": "helper-bot",
@@ -1531,15 +1618,35 @@
       "login": "asked",
       "name": "Asked Already",
       "avatarUrl": "https://example.test/k.png",
-      "isRequested": true
+      "isRequested": true,
+      "requestedAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "id": "toucher",
+      "kind": "user",
+      "login": "toucher",
+      "name": "Toucher",
+      "avatarUrl": "https://example.test/t.png",
+      "isRequested": false,
+      "suggestion": "touched these files"
      },
      {
       "id": "reviewer-one",
       "kind": "user",
       "login": "reviewer-one",
       "name": null,
-      "avatarUrl": "https://example.test/r.png",
-      "isRequested": false
+      "avatarUrl": null,
+      "isRequested": false,
+      "suggestion": "commented on these files"
+     },
+     {
+      "id": "guessed",
+      "kind": "user",
+      "login": "guessed",
+      "name": null,
+      "avatarUrl": null,
+      "isRequested": false,
+      "suggestion": "suggested by GitHub"
      }
     ],
     "truncated": false
@@ -1600,7 +1707,7 @@
      "method": "POST",
      "path": "/graphql",
      "body": {
-      "query": "query ReviewerCandidates($owner:String!$name:String!$number:Int!$query:String){rateLimit{cost} repository(owner:$owner name:$name){assignableUsers(first:100 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}pullRequest(number:$number){author{__typename login}reviewRequests(first:100){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}...on Bot{login avatarUrl}}}}}}}",
+      "query": "query ReviewerCandidates($owner:String!$name:String!$number:Int!$query:String){rateLimit{cost} repository(owner:$owner name:$name){assignableUsers(first:100 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}pullRequest(number:$number){author{__typename login}reviewRequests(first:100){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}...on Bot{login avatarUrl}}}}suggestedReviewers{isAuthor isCommenter reviewer{login name avatarUrl}}requestEvents:timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT]last:100){nodes{__typename...on ReviewRequestedEvent{createdAt requestedReviewer{__typename...on User{login}...on Team{slug}...on Bot{login}}}}}}}}",
       "operationName": "ReviewerCandidates",
       "variables": {
        "owner": "Acme",
@@ -1652,6 +1759,92 @@
             "requestedReviewer": null
            }
           ]
+         },
+         "suggestedReviewers": [
+          {
+           "isAuthor": true,
+           "isCommenter": true,
+           "reviewer": {
+            "__typename": "User",
+            "login": "toucher",
+            "name": "Toucher",
+            "avatarUrl": "https://example.test/t.png"
+           }
+          },
+          {
+           "isAuthor": false,
+           "isCommenter": true,
+           "reviewer": {
+            "__typename": "User",
+            "login": "reviewer-one",
+            "name": null,
+            "avatarUrl": ""
+           }
+          },
+          {
+           "isAuthor": false,
+           "isCommenter": false,
+           "reviewer": {
+            "__typename": "User",
+            "login": "guessed",
+            "name": " ",
+            "avatarUrl": ""
+           }
+          },
+          {
+           "isAuthor": true,
+           "isCommenter": false,
+           "reviewer": {
+            "__typename": "User",
+            "login": "asked",
+            "name": null,
+            "avatarUrl": ""
+           }
+          },
+          {
+           "isAuthor": true,
+           "isCommenter": false,
+           "reviewer": {
+            "__typename": "User",
+            "login": "author-one",
+            "name": null,
+            "avatarUrl": ""
+           }
+          },
+          null
+         ],
+         "requestEvents": {
+          "nodes": [
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-03T00:00:00Z",
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "asked"
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-02T00:00:00Z",
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "asked"
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-04T00:00:00Z",
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core"
+            }
+           },
+           {
+            "__typename": "ReviewRequestedEvent",
+            "createdAt": "2026-01-05T00:00:00Z",
+            "requestedReviewer": null
+           }
+          ]
          }
         },
         "assignableUsers": {
@@ -1695,15 +1888,17 @@
       "login": "asked",
       "name": "Asked Already",
       "avatarUrl": "https://example.test/k.png",
-      "isRequested": true
+      "isRequested": true,
+      "requestedAt": "2026-01-03T00:00:00Z"
      },
      {
       "id": "reviewer-one",
       "kind": "user",
       "login": "reviewer-one",
       "name": null,
-      "avatarUrl": "https://example.test/r.png",
-      "isRequested": false
+      "avatarUrl": null,
+      "isRequested": false,
+      "suggestion": "commented on these files"
      }
     ],
     "truncated": false

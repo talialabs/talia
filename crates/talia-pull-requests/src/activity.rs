@@ -34,6 +34,19 @@ struct Remarks {
     comments: Vec<Value>,
     stats: HashMap<String, Value>,
     truncated: bool,
+    /// Where a next read would start, when the comments or reviews go on.
+    next: Option<[Value; 2]>,
+    /// The host's time of the first answer.
+    read_at: Option<i64>,
+}
+
+/// Where the reading of the comments and reviews begins.
+enum From {
+    Start {
+        commits: bool,
+    },
+    /// After these comments and reviews; a `null` one was read to its end.
+    Cursors([Value; 2]),
 }
 
 /// The review threads and what else the same read carries.
@@ -51,6 +64,8 @@ struct Threads {
     avatars: HashMap<String, String>,
     bots: HashSet<String>,
     commits: Vec<Value>,
+    /// `None` when the threads could not be read.
+    review_requests: Option<Vec<Value>>,
 }
 
 impl Listing {
@@ -84,23 +99,84 @@ impl Listing {
         Ok(activity)
     }
 
-    /// The conversation as the host has it now, for the watch.
-    pub(crate) async fn fresh_activity(&self, input: &Value) -> Result<Value, ReadFailure> {
+    /// A pull request's `state` and `checks` read alone, for the watch of a
+    /// host that sends no change events: Forgejo is the one with checks.
+    pub(crate) async fn watch_checks(&self, input: &Value) -> Result<Value, ReadFailure> {
+        let Some((gt, repository)) = self.on_forgejo(input).await else {
+            return Err(ReadFailure {
+                reason: Reason::Failed,
+                detail: "This host's checks are not read alone.".to_owned(),
+                operation: "checks",
+            });
+        };
+        let number = input["number"].as_u64().unwrap_or_default();
+        let checks = self.forgejo_checks(gt, &repository, number).await;
+        checks.map_err(|error| ReadFailure::of_wire(&error))
+    }
+
+    /// The conversation as the host has it now, for the watch: from its start,
+    /// or from where an earlier read stopped (that read's `nextRemarks`). No
+    /// commits, which the watch does not look at.
+    pub(crate) async fn watch_conversation(
+        &self,
+        input: &Value,
+        after: Option<&Value>,
+    ) -> Result<Value, ReadFailure> {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             let activity = self.gitlab_activity(glab, &repository, input).await;
             return activity.map_err(|error| ReadFailure::of_wire(&error));
         }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            let activity = self.forgejo_activity(gt, &repository, input).await;
+            return activity.map_err(|error| ReadFailure::of_wire(&error));
+        }
         let repository = self.addressed(input).await;
         let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
-        let number = input["number"].as_u64().unwrap_or_default();
-        self.read_activity(&repository, number).await
+        let target = Self::target(&repository, input["number"].as_u64().unwrap_or_default())?;
+        let from = match after {
+            None => From::Start { commits: false },
+            Some(after) => From::Cursors([
+                after["commentsAfter"].clone(),
+                after["reviewsAfter"].clone(),
+            ]),
+        };
+        let (remarks, threads) = match after {
+            None => {
+                let (remarks, threads) =
+                    join(self.remarks(&target, from), self.shown_threads(&target)).await;
+                (remarks.map_err(ReadFailure::from)?, threads?)
+            }
+            // The review threads and why reviews were dismissed are the first
+            // read's.
+            Some(after) => {
+                let dismissals = serde_json::from_value(after["dismissals"].clone());
+                let threads = Threads {
+                    dismissals: dismissals.unwrap_or_default(),
+                    ..Threads::default()
+                };
+                let remarks = self.remarks(&target, from).await;
+                (remarks.map_err(ReadFailure::from)?, threads)
+            }
+        };
+        let read_at = remarks.read_at;
+        let next = remarks.next.clone().map(|[comments, reviews]| {
+            json!({
+                "commentsAfter": comments,
+                "reviewsAfter": reviews,
+                "dismissals": threads.dismissals,
+            })
+        });
+        let mut page = combine(&repository.host, remarks, threads);
+        if let Some(at) = read_at {
+            page["remarksReadAt"] = json!(at);
+        }
+        if let Some(next) = next {
+            page["nextRemarks"] = next;
+        }
+        Ok(page)
     }
 
-    async fn read_activity(
-        &self,
-        repository: &Repository,
-        number: u64,
-    ) -> Result<Value, ReadFailure> {
+    fn target<'a>(repository: &'a Repository, number: u64) -> Result<Target<'a>, ReadFailure> {
         let Some((owner, name)) = repository.name.split_once('/') else {
             return Err(ReadFailure {
                 reason: Reason::Failed,
@@ -108,23 +184,38 @@ impl Listing {
                 operation: "activity",
             });
         };
-        let target = Target {
+        Ok(Target {
             repository,
             owner,
             name,
             number,
-        };
-        let (remarks, threads) = join(self.remarks(&target), self.threads(&target)).await;
-        let threads = match threads {
-            Ok(threads) => threads,
-            Err(error) if limited(&error) => return Err(ReadFailure::from(error)),
+        })
+    }
+
+    /// The review threads, or that they could not be read.
+    async fn shown_threads(&self, target: &Target<'_>) -> Result<Threads, ReadFailure> {
+        match self.threads(target).await {
+            Ok(threads) => Ok(threads),
+            Err(error) if limited(&error) => Err(ReadFailure::from(error)),
             // The conversation is still shown without its threads.
-            Err(_) => Threads {
+            Err(_) => Ok(Threads {
                 truncated: true,
                 more_threads: true,
                 ..Threads::default()
-            },
-        };
+            }),
+        }
+    }
+
+    async fn read_activity(
+        &self,
+        repository: &Repository,
+        number: u64,
+    ) -> Result<Value, ReadFailure> {
+        let target = Self::target(repository, number)?;
+        let from = From::Start { commits: true };
+        let (remarks, threads) =
+            join(self.remarks(&target, from), self.shown_threads(&target)).await;
+        let threads = threads?;
         Ok(combine(
             &repository.host,
             remarks.map_err(ReadFailure::from)?,
@@ -202,6 +293,18 @@ impl Listing {
         name: &str,
         variables: Value,
     ) -> Result<Value, GitHubError> {
+        let answer = self.dated_page(target, operation, name, variables).await;
+        answer.map(|(data, _)| data)
+    }
+
+    /// [`page`](Self::page) with the host's time of the answer.
+    async fn dated_page(
+        &self,
+        target: &Target<'_>,
+        operation: &str,
+        name: &str,
+        variables: Value,
+    ) -> Result<(Value, Option<i64>), GitHubError> {
         let query = DOCUMENTS.lines().find(|line| {
             let after = line.split_once(' ').map_or("", |(_, rest)| rest);
             after
@@ -216,7 +319,9 @@ impl Listing {
             timeout: None,
         };
         let context = Context::new(&target.repository.host, operation).interactive(true);
-        self.github.graphql(&context, request).await?.strict()
+        let answer = self.github.graphql(&context, request).await?;
+        let date = answer.date;
+        Ok((answer.strict()?, date))
     }
 
     /// The `pullRequest` of an answer, which has to be there.
@@ -239,11 +344,16 @@ impl Listing {
         Ok(found.clone())
     }
 
-    async fn remarks(&self, target: &Target<'_>) -> Result<Remarks, GitHubError> {
+    async fn remarks(&self, target: &Target<'_>, from: From) -> Result<Remarks, GitHubError> {
         const OPERATION: &str = "getPullRequestActivity";
         let mut remarks = Remarks::default();
-        let mut after = [Value::Null, Value::Null];
-        let mut wanted = [true, true];
+        let (mut after, mut wanted, commits) = match from {
+            From::Start { commits } => ([Value::Null, Value::Null], [true, true], commits),
+            From::Cursors(after) => {
+                let wanted = [!after[0].is_null(), !after[1].is_null()];
+                (after, wanted, false)
+            }
+        };
         let mut unstated = Vec::new();
         for page in 0..PAGES {
             if wanted == [false, false] {
@@ -253,17 +363,20 @@ impl Listing {
                 "owner": target.owner,
                 "name": target.name,
                 "number": target.number,
-                "head": page == 0,
+                "head": commits && page == 0,
                 "withComments": wanted[0],
                 "commentsAfter": after[0],
                 "withReviews": wanted[1],
                 "reviewsAfter": after[1],
             });
-            let data = self
-                .page(target, OPERATION, "PullRequestActivity", variables)
+            let (data, date) = self
+                .dated_page(target, OPERATION, "PullRequestActivity", variables)
                 .await?;
             let pr = Self::pull_request(target, OPERATION, &data)?;
             if page == 0 {
+                remarks.read_at = date;
+            }
+            if commits && page == 0 {
                 remarks.author = actor(&pr["author"]).unwrap_or_default();
                 for node in nodes(&pr["commits"]) {
                     let commit = &node["commit"];
@@ -293,6 +406,7 @@ impl Listing {
             }
         }
         remarks.truncated = after != [Value::Null, Value::Null];
+        remarks.next = remarks.truncated.then_some(after);
         if !unstated.is_empty() {
             // A commit without its counts is still a commit.
             let ids = json!({ "ids": unstated });
@@ -319,6 +433,7 @@ impl Listing {
                 "name": target.name,
                 "number": target.number,
                 "requestedReviewers": reviewers,
+                "requestEvents": reviewers > 0,
             })
         };
         let mut data = self
@@ -430,6 +545,12 @@ impl Threads {
                 shaped["nextCommentsCursor"] = json!(next);
                 self.truncated = true;
             }
+            // Only the threads' own query asks for the hunk.
+            let hunk = nodes(&thread["firstComment"]).next();
+            let lines = snippet(hunk.and_then(|comment| comment["diffHunk"].as_str()));
+            if !lines.is_empty() {
+                shaped["snippet"] = json!(lines);
+            }
             self.comment_count += count;
             self.threads.push(shaped);
         }
@@ -453,6 +574,12 @@ impl Threads {
         for raw in requested.iter().chain(&latest) {
             self.meet(raw);
         }
+        for node in nodes(&pr["reviewRequestEvents"]).filter(|node| node.get("createdAt").is_some())
+        {
+            self.meet(&node["actor"]);
+            self.meet(&node["requestedReviewer"]);
+        }
+        self.review_requests = Some(review_requests(&pr["reviewRequestEvents"]));
         let mut listed = HashSet::new();
         for raw in requested.into_iter().chain(latest) {
             let Some(reviewer) = actor(raw).or_else(|| team(raw)) else {
@@ -477,6 +604,12 @@ impl Threads {
                     .filter_map(linked_author)
                     .collect::<Vec<_>>(),
             }));
+            if let (Some(checks), Some(shaped)) = (
+                commit_checks(&commit["statusCheckRollup"]),
+                self.commits.last_mut(),
+            ) {
+                shaped["checks"] = checks;
+            }
         }
         for node in nodes(&pr["comments"]).chain(nodes(&pr["reviews"])) {
             let Some(id) = trimmed(&node["id"]) else {
@@ -537,6 +670,97 @@ pub(crate) fn actor(raw: &Value) -> Option<Value> {
         actor["isBot"] = json!(true);
     }
     Some(actor)
+}
+
+/// `toReviewRequestEvents`: who was asked for a review and when, oldest
+/// first. A request for a deleted team names nobody.
+fn review_requests(connection: &Value) -> Vec<Value> {
+    let mut requests: Vec<Value> = nodes(connection)
+        .filter_map(|node| {
+            let at = trimmed(&node["createdAt"])?;
+            let asked = &node["requestedReviewer"];
+            let reviewer = team(asked).or_else(|| actor(asked))?;
+            Some(json!({ "actor": actor(&node["actor"]), "reviewer": reviewer, "createdAt": at }))
+        })
+        .collect();
+    requests.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
+    requests
+}
+
+/// `toCommitChecks`: GitHub's verdict on a commit and how many of its checks
+/// passed.
+fn commit_checks(rollup: &Value) -> Option<Value> {
+    let contexts = &rollup["contexts"];
+    let total = contexts["totalCount"].as_u64().filter(|total| *total > 0)?;
+    let state = match rollup["state"].as_str()?.to_uppercase().as_str() {
+        "SUCCESS" => "passing",
+        "FAILURE" | "ERROR" => "failing",
+        "PENDING" | "EXPECTED" => "pending",
+        _ => return None,
+    };
+    let counted = |counts: &str, passing: &[&str]| -> u64 {
+        let entries = contexts[counts].as_array().into_iter().flatten();
+        entries
+            .filter(|entry| {
+                let state = entry["state"].as_str().unwrap_or_default().to_uppercase();
+                passing.contains(&state.as_str())
+            })
+            .filter_map(|entry| entry["count"].as_u64())
+            .sum()
+    };
+    let passed = counted("checkRunCountsByState", &["SUCCESS", "NEUTRAL", "SKIPPED"])
+        + counted("statusContextCountsByState", &["SUCCESS"]);
+    Some(json!({ "state": state, "passed": passed.min(total), "total": total }))
+}
+
+/// How many hunk lines a thread carries: its own line and the two above it.
+const SNIPPET_LINES: usize = 3;
+
+/// `reviewThreadSnippet`: the end of a comment's diff hunk, numbered.
+fn snippet(hunk: Option<&str>) -> Vec<Value> {
+    let mut lines = hunk.unwrap_or_default().split('\n');
+    let Some((mut old, mut new)) = lines.next().and_then(hunk_starts) else {
+        return Vec::new();
+    };
+    let mut numbered = Vec::new();
+    let at = |line: u64| (line > 0).then_some(line);
+    for raw in lines {
+        let (kind, line) = match raw.chars().next() {
+            Some('+') => {
+                new += 1;
+                ("added", at(new - 1))
+            }
+            Some('-') => {
+                old += 1;
+                ("deleted", at(old - 1))
+            }
+            Some(' ') | None => {
+                old += 1;
+                new += 1;
+                ("context", at(new - 1))
+            }
+            Some(_) => continue,
+        };
+        let text = raw.get(1..).unwrap_or_default();
+        numbered.push(json!({ "kind": kind, "line": line, "text": text }));
+    }
+    numbered.split_off(numbered.len().saturating_sub(SNIPPET_LINES))
+}
+
+/// The first old and new line of `@@ -a[,b] +c[,d] @@`.
+fn hunk_starts(header: &str) -> Option<(u64, u64)> {
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|c| c.is_ascii_digit());
+    let range = |text: &str| -> Option<u64> {
+        let (start, count) = match text.split_once(',') {
+            Some((start, count)) => (start, Some(count)),
+            None => (text, None),
+        };
+        (digits(start) && count.is_none_or(digits)).then_some(())?;
+        start.parse().ok()
+    };
+    let (old, rest) = header.strip_prefix("@@ -")?.split_once(" +")?;
+    let (new, _) = rest.split_once(" @@")?;
+    Some((range(old)?, range(new)?))
 }
 
 /// `org/slug`, which no user's login can be.
@@ -760,7 +984,12 @@ fn combine(host: &str, remarks: Remarks, mut threads: Threads) -> Value {
     }
     let mut author = remarks.author;
     with_avatar(&mut author, &threads, host);
-    json!({
+    let mut requests = threads.review_requests.take();
+    for request in requests.iter_mut().flatten() {
+        with_avatar(&mut request["actor"], &threads, host);
+        with_avatar(&mut request["reviewer"], &threads, host);
+    }
+    let mut conversation = json!({
         "author": author,
         "reviewers": threads.reviewers,
         "reactions": threads.reactions,
@@ -770,5 +999,9 @@ fn combine(host: &str, remarks: Remarks, mut threads: Threads) -> Value {
         "commentsTruncated": remarks.truncated || threads.truncated,
         "reviewThreadsTruncated": threads.more_threads,
         "reviewThreads": review_threads,
-    })
+    });
+    if let Some(requests) = requests {
+        conversation["reviewRequests"] = json!(requests);
+    }
+    conversation
 }

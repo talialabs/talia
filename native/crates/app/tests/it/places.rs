@@ -7,6 +7,7 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::places::clones::Phase;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -575,6 +576,9 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
             .output();
         head.is_ok_and(|head| head.status.success())
     });
+    until(&mut runtime, "the banner to go", |runtime| {
+        main_of(runtime).open_clone().is_none()
+    });
 
     // It gets another name, then goes, with its threads. Its folder stays.
     let project = |runtime: &Runtime<App>, title: &str| {
@@ -938,4 +942,150 @@ fn a_removal_without_a_connection_says_that_nothing_was_done() {
     let editing = main_of(&runtime).places.editing.as_ref();
     let said = editing.and_then(|editing| editing.error.as_deref());
     assert_eq!(said, Some("Not connected; the project was not removed"));
+}
+
+#[test]
+fn a_project_that_is_being_cloned_says_so_and_takes_no_message() {
+    let mut runtime = timed_scene("clone");
+    assert!(runtime.find("clone-banner").is_some());
+    runtime.click("message");
+    type_in(&mut runtime, "Light the lamp");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(main_of(&runtime).draft.text, "Light the lamp");
+    let before = actions(&runtime).len();
+    runtime.click("send");
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), before);
+
+    runtime.click("cancel-clone");
+    settle(&mut runtime);
+    let project = main_of(&runtime)
+        .thread_row()
+        .expect("open")
+        .project_id
+        .clone();
+    let (number, payload) = asked(&runtime, "projectClone.cancel")
+        .pop()
+        .expect("a call");
+    assert_eq!(payload, json!({ "projectId": project }));
+    let refused = Refusal {
+        tag: "ProjectCloneError".to_owned(),
+        text: "No clone runs.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(refused));
+    let notice = main_of(&runtime).notice.clone();
+    assert_eq!(
+        notice.as_deref(),
+        Some("Failed to cancel clone: No clone runs.")
+    );
+
+    // Done: the banner goes and the message can be sent.
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.cloned(&[json!([])]);
+        }
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("clone-banner").is_none());
+    runtime.click("message");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(main_of(&runtime).draft.text, "");
+}
+
+#[test]
+fn a_clone_that_failed_is_tried_again_or_its_project_removed() {
+    let mut runtime = timed_scene("clone-failed");
+    let project = main_of(&runtime)
+        .thread_row()
+        .expect("open")
+        .project_id
+        .clone();
+    runtime.click("retry-clone");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "projectClone.retry").pop().expect("a call");
+    assert_eq!(payload, json!({ "projectId": project }));
+
+    // Through the question there is for any project.
+    runtime.click("remove-clone");
+    settle(&mut runtime);
+    assert!(runtime.find("project-question").is_some());
+    wait();
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["projectId"], project.as_str());
+}
+
+#[test]
+fn a_real_server_says_why_a_clone_failed() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let theirs = home.path().join("home");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&theirs);
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    // A repository that is not there.
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click("source-url");
+    settle(&mut runtime);
+    let nowhere = home.path().join("nowhere");
+    type_in(&mut runtime, nowhere.to_str().expect("a path"));
+    press(&mut runtime, Key::Enter);
+    press(&mut runtime, Key::Enter);
+    let failed = |runtime: &Runtime<App>| {
+        let clone = main_of(runtime).open_clone();
+        clone.is_some_and(|clone| clone.phase == Phase::Failed && clone.error.is_some())
+    };
+    until(&mut runtime, "the failure", failed);
+    settle(&mut runtime);
+    assert!(runtime.find("clone-banner").is_some());
+
+    // It can be tried again once the repository is there.
+    for arguments in [
+        &["init", "--quiet"][..],
+        &[
+            "-c",
+            "user.name=a",
+            "-c",
+            "user.email=a@b",
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            "one",
+        ],
+    ] {
+        std::fs::create_dir_all(&nowhere).expect("a folder");
+        let done = std::process::Command::new("git")
+            .args(arguments)
+            .current_dir(&nowhere)
+            .status()
+            .expect("git");
+        assert!(done.success());
+    }
+    runtime.click("retry-clone");
+    until(&mut runtime, "the second try", |runtime| {
+        main_of(runtime).open_clone().is_none() && runtime.find("clone-banner").is_none()
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

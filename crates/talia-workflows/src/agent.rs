@@ -7,12 +7,13 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::{Value, json};
-use talia_kernel::{WorkflowFilter, WorkflowRefusal, WorkflowRuns};
+use talia_kernel::{SignalDelivery, WorkflowFilter, WorkflowRefusal, WorkflowRuns};
 
 use crate::definitions::Registered;
 use crate::engine::RunError;
 use crate::error::Error;
 use crate::service::{Live, Service};
+use crate::signals::{Address, Delivery};
 use crate::{hooks, store, view};
 
 pub(crate) struct AgentRuns(pub(crate) Arc<Service>);
@@ -138,6 +139,42 @@ impl WorkflowRuns for AgentRuns {
 
     async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), WorkflowRefusal> {
         self.0.cancel(run_id, reason).await.map_err(refusal)
+    }
+
+    async fn signal(
+        &self,
+        address: Value,
+        value: Value,
+        id: &str,
+        answered_by: Option<String>,
+    ) -> Result<SignalDelivery, WorkflowRefusal> {
+        let (live, _) = self.able().await?;
+        let address = Address::of(&address)
+            .ok_or_else(|| WorkflowRefusal::Refused("A signal needs an address.".to_owned()))?;
+        let sent = live
+            .engine
+            .signal_from(address, value, id.to_owned(), answered_by)
+            .await
+            .map_err(refusal)?;
+        Ok(match sent {
+            Delivery::Delivered => SignalDelivery::Delivered,
+            Delivery::Buffered => SignalDelivery::Buffered,
+            Delivery::AlreadyDelivered => SignalDelivery::AlreadyDelivered,
+        })
+    }
+
+    async fn withdraw(
+        &self,
+        run_id: &str,
+        wait: &str,
+        by: &str,
+        reason: Option<String>,
+    ) -> Result<bool, WorkflowRefusal> {
+        let (live, _) = self.able().await?;
+        live.engine
+            .withdraw_question(run_id, wait, by, reason)
+            .await
+            .map_err(refusal)
     }
 
     async fn stored(&self, prefix: &str) -> Result<Vec<Value>, WorkflowRefusal> {

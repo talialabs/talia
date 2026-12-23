@@ -1,5 +1,9 @@
 //! The button under an answer that forks from it, and the line that says where a fork was made.
 
+mod lineage;
+
+pub use lineage::section as lineage;
+
 use rune::{El, icon, row, text};
 
 use crate::app::App;

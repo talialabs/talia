@@ -16,6 +16,7 @@ use crate::Services;
 use crate::background::{Dying, end_native_subagent_trees, has_pending_work};
 use crate::hold::{hold_stopped_thread, mark_stopped_run};
 use crate::interrupt::run_interrupt;
+use crate::orphans::cancel_idle_orphans;
 use crate::support::*;
 
 pub(crate) async fn stop(
@@ -92,6 +93,7 @@ pub(crate) async fn stop(
     if !interrupted {
         leave_stopped(services, cx, command, &records, target, reason).await?;
     }
+    cancel_idle_orphans(cx, command, &records.subagents, &records.turn_items).await?;
     // Queued after the interrupt, since a thread's effects run in order.
     if delegated {
         cx.effect(
