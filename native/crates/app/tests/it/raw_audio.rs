@@ -934,6 +934,7 @@ fn was_sent(runtime: &mut Runtime<App>, id: &str, seconds: u64) {
             attachments: vec![stored],
             context: Value::Null,
             retried: false,
+            steer: None,
             author: Author::You,
             fresh: false,
             script: None,
