@@ -124,7 +124,7 @@ pub(crate) fn settings(app: &App, look: &Look) -> Option<El> {
         .variant(if on {
             ButtonVariant::Contrast
         } else {
-            ButtonVariant::Secondary
+            ButtonVariant::Neutral
         })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.set_balancing(!on);

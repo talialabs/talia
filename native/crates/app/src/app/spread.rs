@@ -14,9 +14,9 @@ use talia_native_client::spread::{self, Balancing, Candidate, Resources};
 use talia_native_client::time::Millis;
 use talia_native_client::Call;
 
-use super::message::Then;
 use super::notices::Notice;
 use super::threads::{Menu, Stage};
+use super::ways::Then;
 use super::{App, Main, Screen, Server};
 use crate::composer;
 
@@ -79,10 +79,10 @@ pub(super) struct Route {
     /// The choice was made for the send that goes out now.
     cleared: bool,
     /// A send that waits for the machine to be chosen.
-    wanted: Option<Wanted>,
+    pub(super) wanted: Option<Wanted>,
 }
 
-struct Wanted {
+pub(super) struct Wanted {
     /// When the wait began, once the machines have been looked at.
     at: Option<Millis>,
     queue: bool,
@@ -189,7 +189,7 @@ impl App {
     }
 
     /// Every server's screen, with its environment, the shown one first.
-    fn every_screen(&self) -> impl Iterator<Item = (&str, &Main)> {
+    fn all_screens(&self) -> impl Iterator<Item = (&str, &Main)> {
         let shown = self.machines.current.as_deref().zip(self.main());
         shown.into_iter().chain(self.machines.every_parked_by_id())
     }
@@ -213,7 +213,7 @@ impl App {
         {
             return Vec::new();
         }
-        let lists: Vec<(&str, &Main)> = self.every_screen().collect();
+        let lists: Vec<(&str, &Main)> = self.all_screens().collect();
         let projects = (lists.iter()).map(|(id, main)| (*id, main.view.shell.projects.as_slice()));
         let all = groups(projects, shown);
         let group = all.iter().find(|group| {
@@ -250,7 +250,7 @@ impl App {
     }
 
     fn screen_of(&self, environment: &str) -> Option<&Main> {
-        let mut screens = self.every_screen();
+        let mut screens = self.all_screens();
         screens
             .find(|(id, _)| *id == environment)
             .map(|(_, main)| main)
@@ -765,7 +765,7 @@ impl App {
             return Vec::new();
         }
         let mut machines: HashMap<&str, String> = HashMap::new();
-        for (id, main) in self.every_screen() {
+        for (id, main) in self.all_screens() {
             machines.insert(id, self.machine_name(id, main));
         }
         for one in &self.machines.known {
