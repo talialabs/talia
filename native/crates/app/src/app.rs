@@ -1662,6 +1662,9 @@ impl Main {
             Event::Failed { reason } => {
                 self.notify(Notice::error(reason));
             }
+            Event::FailedAt { title, reason } => {
+                self.notify(Notice::error(title).text(reason));
+            }
             Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::ReadAloud { number, heard } => self.read_aloud_heard(number, heard),
             Event::Answered { number, answer } => self.answered(number, answer),

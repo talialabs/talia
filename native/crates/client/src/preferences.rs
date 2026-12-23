@@ -71,6 +71,8 @@ pub const BUILT: &[&str] = &[
     "resize-image-attachments",
     "open-threads-at-last-user-message",
     "tool-call-visibility",
+    "screen-reader-announcements",
+    "screen-reader-window-title",
     // Threads
     "add-project-starts-in",
     "ghq-clone-layout",
@@ -757,6 +759,40 @@ pub const TABLE: &[Setting] = &[
             Val::Text("zen") => "Zen",
         ]),
         default: Val::Text("showAll"),
+        with: None,
+    },
+    Setting {
+        id: "screen-reader-announcements",
+        page: "chat",
+        section: "Screen reader",
+        key: "screenReaderAnnouncements",
+        held: Held::Device,
+        about: "What a screen reader hears from the open thread: a turn starting, needing you, \
+                and ending. Status and messages adds what the agent writes before its last \
+                message. Everything adds each step.",
+        label: "Screen reader announcements",
+        reset: "Reset screen reader announcements to default",
+        control: Control::Select(choices![
+            Val::Text("status") => "Status only",
+            Val::Text("messages") => "Status and messages",
+            Val::Text("everything") => "Everything",
+        ]),
+        default: Val::Text("status"),
+        with: None,
+    },
+    Setting {
+        id: "screen-reader-window-title",
+        page: "chat",
+        section: "Screen reader",
+        key: "screenReaderWindowTitle",
+        held: Held::Device,
+        about: "Start the window title with the thread's status, like Needs approval, and its \
+                name, so screen readers read them first when you switch apps. Taskbars, shared \
+                screens, and time trackers see it too.",
+        label: "Screen reader window title",
+        reset: "Reset screen reader window title to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
         with: None,
     },
     Setting {
