@@ -7,8 +7,8 @@ use talia_native_client::browser_draw::{INK, place};
 
 use crate::app::browser_mark::{EDGE, MarkTool, STROKE};
 use crate::app::{App, Main, Screen};
-use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::{icons, pane_view};
 
 const FIELD: &str = "browser-mark-comment";
 /// How wide the panel is where the page has the room, and how tall it is taken to be before it
@@ -224,9 +224,11 @@ fn panel(look: &Look, main: &Main, tab: &str) -> Option<El> {
         .radius(10.0)
         .fill(look.raised)
         .border(1.0, look.line)
-        .on_layout_tx(|app: &mut App, rect: [f32; 4], _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.mark_panel_laid(rect[3]);
+        .on_layout_tx(|app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && main.mark_panel_laid(rect[3])
+            {
+                pane_view::focus_now(main, tx, FIELD, false);
             }
         })
         .child(body);
@@ -253,8 +255,6 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         .placeholder("Describe the change…")
         .width(None)
         .auto_grow(1, 4)
-        // It has the keyboard as soon as the first thing is chosen.
-        .autofocus()
         // Return adds; Shift+Return begins a line; with ⌘ or Ctrl it sends.
         .on_submit(|app: &mut App, tx: &mut Tx| submit(app, false, tx))
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {

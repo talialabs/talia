@@ -187,7 +187,8 @@ fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
 
     // A box round nothing stays a box; one round elements selects them instead.
     press(&mut runtime, "browser-mark-tool:Region");
-    drag(&mut runtime, (0.4, 0.5), (0.6, 0.6));
+    // Below the line, clear of the panel, which stands beside what is marked.
+    drag(&mut runtime, (0.4, 0.75), (0.6, 0.85));
     let rect = last(&runtime);
     assert_eq!(rect["op"], "rect");
     let boxed = |found: u32| json!({"type": "boxed", "found": found, "rect": rect.clone()});
@@ -199,7 +200,7 @@ fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
 
     // The eraser asks the page first: an element there goes before a box.
     press(&mut runtime, "browser-mark-tool:Erase");
-    drag(&mut runtime, (0.5, 0.55), (0.5, 0.55));
+    drag(&mut runtime, (0.5, 0.8), (0.5, 0.8));
     let erase = last(&runtime);
     assert_eq!(erase["op"], "erase");
     let erased = |element: bool| json!({"type": "erased", "element": element, "x": erase["x"], "y": erase["y"]});

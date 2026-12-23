@@ -85,6 +85,8 @@ struct Submit {
 struct Marking {
     /// Whether the server has begun picking elements for it.
     picks: bool,
+    /// The comment was given the keyboard, which happens once.
+    asked_to_type: bool,
     /// Why it has not, where it has not.
     why: Option<&'static str>,
     /// Where the selected elements are, in pixels of the page's view.
@@ -170,8 +172,12 @@ impl Main {
         self.browser_mark.panel
     }
 
-    pub fn mark_panel_laid(&mut self, height: f32) {
+    /// The panel was laid out. True the first time of a marking, when its comment takes the
+    /// keyboard: as the first thing is chosen.
+    pub fn mark_panel_laid(&mut self, height: f32) -> bool {
         self.browser_mark.panel = height;
+        let on = self.marking_mut();
+        on.is_some_and(|on| !std::mem::replace(&mut on.asked_to_type, true))
     }
 
     /// How many elements are selected.
@@ -374,6 +380,7 @@ impl Main {
         comments.entry(key).or_insert_with(|| TextEdit::new(""));
         self.browser_mark.on = Some(Marking {
             picks,
+            asked_to_type: false,
             why,
             places: Vec::new(),
             socket,
