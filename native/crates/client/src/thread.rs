@@ -158,6 +158,10 @@ pub enum Kind {
         info: bool,
         /// How often the turn said it.
         count: u32,
+        /// Its heading, when it has one that says more than the words.
+        title: Option<String>,
+        /// It says that a server needs a sign-in: it stays in its place, where one can answer.
+        sign_in: bool,
     },
     /// A thread the agent made.
     Created {
@@ -416,14 +420,18 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             &item.failure,
             &item.retry,
         ))),
-        "system_notice" => Some(Kind::Notice {
-            words: events::notice_words(
-                &text(&mut item.message),
-                item.mcp_sign_in["server"].as_str(),
-            ),
-            info: item.level.as_deref() == Some("info"),
-            count: 1,
-        }),
+        "system_notice" => {
+            let server = item.mcp_sign_in["server"].as_str();
+            let words = events::notice_words(&text(&mut item.message), server);
+            let title = item.title.take().map(|title| title.trim().to_owned());
+            Some(Kind::Notice {
+                title: title.filter(|title| !title.is_empty() && *title != words.trim()),
+                sign_in: server.is_some(),
+                info: item.level.as_deref() == Some("info"),
+                words,
+                count: 1,
+            })
+        }
         "thread_created" => Some(Kind::Created {
             thread: item.target_thread_id.take()?,
             title: item.title.take().filter(|title| !title.is_empty()),

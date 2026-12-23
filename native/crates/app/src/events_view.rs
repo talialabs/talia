@@ -11,7 +11,6 @@ use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::thread::{Item, Kind};
 
 use crate::app::notices::Notice;
-use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
@@ -22,6 +21,8 @@ use crate::{diff_comments, icons, media, quotes_view};
 pub struct Told {
     /// The name of the thread a message is from.
     pub sender: Option<String>,
+    /// The name of the scheduled task a message is from, when the server's list has it.
+    pub task: Option<String>,
     /// The thread a row can open is one of this server.
     pub opens: bool,
     /// What a message took along is shown under it.
@@ -47,6 +48,10 @@ impl Main {
                         let title = thread.map(|thread| thread.title.trim().to_owned());
                         told.sender = { title.filter(|title| !title.is_empty()) }
                             .or_else(|| sender.title.clone());
+                    }
+                    Author::Automation(Some(task)) => {
+                        let task = self.scheduled_task(task);
+                        told.task = task.map(|task| task.title.clone());
                     }
                     Author::Moved(_) => told.here.clone_from(&self.environment),
                     _ => {}
@@ -338,8 +343,9 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         }
     };
     let (plain, _) = events::chips(words, context);
-    let summary = plain.lines().map(str::trim).find(|line| !line.is_empty());
-    let summary = summary.unwrap_or_default().to_owned();
+    let first = plain.lines().map(str::trim).find(|line| !line.is_empty());
+    let named = shown.aside.events.task.as_deref();
+    let summary = named.or(first).unwrap_or_default().to_owned();
     let copied = plain.clone();
     let toggles = item.id.clone();
     let head = row()
@@ -390,19 +396,22 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
     });
     // What opens where the message came from stands with the buttons under it.
     let origin = match author {
-        Author::Automation(Some(_)) => Some(
-            link_button(
-                look,
-                "open-automation",
-                "Open automation",
-                "Open automation".to_owned(),
+        Author::Automation(Some(task)) => {
+            let task = task.clone();
+            Some(
+                link_button(
+                    look,
+                    "open-automation",
+                    "Open automation",
+                    "Open automation".to_owned(),
+                )
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_task(&task);
+                    }
+                }),
             )
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_settings(Page::Scheduled);
-                }
-            }),
-        ),
+        }
         Author::Agent(sender) if shown.aside.events.opens => {
             let thread = sender.thread.clone().unwrap_or_default();
             Some(

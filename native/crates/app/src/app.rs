@@ -1105,6 +1105,7 @@ impl Main {
         self.find_target();
         self.reveal_thread();
         self.follow_diff();
+        self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();
         self.each_pane(Self::load_linked_issues);
