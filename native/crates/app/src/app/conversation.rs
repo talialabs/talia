@@ -18,6 +18,8 @@ use crate::app::Notice;
 
 /// Twice the points a picture takes in the conversation at most.
 const SMALL: (u32, u32) = (1200, 768);
+/// A picture opened in the panel.
+const LARGE: u32 = 2400;
 /// A picture of a sent message.
 #[derive(Clone)]
 pub enum Loaded {
