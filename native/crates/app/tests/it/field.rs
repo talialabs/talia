@@ -101,6 +101,24 @@ fn a_dropped_picture_is_attached_and_another_kind_of_picture_is_refused() {
 }
 
 #[test]
+fn of_several_refused_files_every_one_is_named() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let scan = folder.path().join("scan.tiff");
+    let blank = folder.path().join("blank.txt");
+    let notes = folder.path().join("notes.txt");
+    std::fs::write(&scan, "no agent takes this").expect("a file");
+    std::fs::write(&blank, "").expect("a file");
+    std::fs::write(&notes, "Oil the lamp.").expect("a file");
+    let mut runtime = scene("tools");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.attach_files(&[scan, blank, notes]);
+    let said = main.notice.clone().expect("said");
+    assert!(said.contains("'scan.tiff'"), "{said}");
+    assert!(said.contains("'blank.txt'"), "{said}");
+    assert_eq!(main.files().len(), 1);
+}
+
+#[test]
 fn a_queued_message_can_be_taken_away_or_steered() {
     let mut runtime = scene("field");
     for _ in 0..3 {

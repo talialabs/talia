@@ -397,3 +397,38 @@ fn the_suggested_prompt_is_written_with_tab_and_put_away_with_escape() {
     key(&mut runtime, Key::Tab);
     assert_eq!(draft(&runtime), "");
 }
+
+#[test]
+fn what_is_said_about_keys_names_those_of_this_machine() {
+    let (stash, command) = if cfg!(target_os = "macos") {
+        ("⌘S", "⌘")
+    } else {
+        ("Ctrl+S", "Ctrl")
+    };
+    let mut runtime = scene("streaming");
+    writing(&mut runtime, "and the lamp");
+    let elements = runtime.elements();
+    let send = elements.iter().find(|one| one.path.ends_with("/send"));
+    let help = send
+        .and_then(|one| one.help.as_deref())
+        .expect("what it says");
+    let expected = [
+        format!("{command} with Return steers instead"),
+        format!("{command} with Return queues it instead"),
+    ];
+    assert!(expected.iter().any(|one| one == help), "{help}");
+
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.toggle_stash_menu();
+        }
+    });
+    settle(&mut runtime);
+    let said =
+        format!("Nothing stashed yet. Press {stash} with a prompt in the composer to stash it.");
+    let elements = runtime.elements();
+    let none = elements
+        .iter()
+        .find(|one| one.path.ends_with("/stash-none"));
+    assert_eq!(none.and_then(|one| one.text.as_deref()), Some(&*said));
+}

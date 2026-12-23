@@ -10,11 +10,17 @@ use talia_native_client::commits::{pulls, refusal_words};
 use talia_native_client::pull_code::comments::Held;
 use talia_native_client::pull_talk::{self, Drafts};
 use talia_native_client::reactions::{self, Reaction};
+use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal, Store, pull_review};
 
 use super::Main;
 use super::commits::pulls::Shown;
 use super::notices::Notice;
+
+/// How long "close with comment" waits for its second press, and how soon it takes one, as the
+/// merge button does.
+const ASKS_FOR: Millis = 3_000;
+const TOO_SOON: Millis = 400;
 
 /// The host's work, which can take a while.
 const WITHIN: Duration = Duration::from_secs(120);
@@ -54,8 +60,9 @@ pub struct State {
     summaries: HashMap<String, TextEdit>,
     /// Comments on lines that wait for the review, by page.
     pub(super) held: HashMap<String, Vec<Held>>,
-    /// The page whose "close with comment" was pressed once, and the words it was pressed for.
-    closing: Option<(String, String)>,
+    /// The page whose "close with comment" was pressed once, the words it was pressed for, and
+    /// when.
+    closing: Option<(String, String, Millis)>,
     /// By page and thread.
     replies: HashMap<(String, String), TextEdit>,
     /// The thread whose reply field is open, by page.
@@ -132,7 +139,8 @@ impl Main {
         self.pull_talk.kept = store.pull_drafts(&environment);
         for (page, draft) in &self.pull_talk.kept {
             let words = |from: &str| TextEdit::new(from);
-            let (text, summary) = (words(&draft.text), words(&draft.summary));
+            let summary = draft.summary.as_deref().unwrap_or_default();
+            let (text, summary) = (words(&draft.text), words(summary));
             self.pull_talk.drafts.insert(page.clone(), text);
             self.pull_talk.summaries.insert(page.clone(), summary);
             if !draft.comments.is_empty() {
@@ -159,7 +167,7 @@ impl Main {
         if left {
             self.pull_talk.reacting = None;
         }
-        let disarmed = { self.pull_talk.closing.as_ref() }.is_some_and(|(page, words)| {
+        let disarmed = { self.pull_talk.closing.as_ref() }.is_some_and(|(page, words, _)| {
             Some(page) != shown.as_ref() || *words != self.pull_draft().text
         });
         if disarmed {
@@ -179,7 +187,7 @@ impl Main {
         }
         for (page, summary) in &held.summaries {
             if !summary.text.trim().is_empty() {
-                drafts.entry(page.clone()).or_default().summary = summary.text.clone();
+                drafts.entry(page.clone()).or_default().summary = Some(summary.text.clone());
             }
         }
         for (page, comments) in &held.held {
@@ -188,6 +196,8 @@ impl Main {
             }
         }
         for (page, draft) in &mut drafts {
+            // Also an empty one is written, which tells this file from an old one.
+            draft.summary.get_or_insert_default();
             draft.mode = held.modes.get(page).map(|mode| (*mode).to_owned());
         }
         if drafts == held.kept {
@@ -272,12 +282,26 @@ impl Main {
     #[must_use]
     pub fn pull_close_armed(&self) -> bool {
         { self.pull_talk.closing.as_ref() }
-            .is_some_and(|(page, _)| self.talk_key().as_ref() == Some(page))
+            .is_some_and(|(page, ..)| self.talk_key().as_ref() == Some(page))
+    }
+
+    /// Stops asking where it has asked long enough. True when something changed.
+    pub(super) fn pull_talk_tick(&mut self, now: Millis) -> bool {
+        let over = { self.pull_talk.closing.as_ref() }.is_some_and(|(.., at)| at + ASKS_FOR <= now);
+        if over {
+            self.pull_talk.closing = None;
+        }
+        over
+    }
+
+    pub(super) fn pull_talk_changes_at(&self) -> Option<Millis> {
+        let asked = self.pull_talk.closing.as_ref();
+        asked.map(|(.., at)| at + ASKS_FOR)
     }
 
     /// Posts the comment and then closes the pull request, or opens it again. Closing takes a
     /// second press.
-    pub fn comment_and(&mut self, page: &str, action: &'static str) {
+    pub fn comment_and(&mut self, page: &str, action: &'static str, now: Millis) {
         if !self.talk_on(page) || self.pull_reviewing() {
             return;
         }
@@ -290,9 +314,15 @@ impl Main {
         }
         let kind = detail.provider.clone();
         if action == "close" {
-            let armed = (page.to_owned(), body.clone());
-            if self.pull_talk.closing.as_ref() != Some(&armed) {
-                self.pull_talk.closing = Some(armed);
+            self.note_time(now);
+            let asked = { self.pull_talk.closing.as_ref() }
+                .filter(|(of, words, at)| of == page && *words == body && now < at + ASKS_FOR);
+            let Some(&(_, _, at)) = asked else {
+                self.pull_talk.closing = Some((page.to_owned(), body, now));
+                return;
+            };
+            // The second of a double click is no answer.
+            if now < at + TOO_SOON {
                 return;
             }
         }
@@ -340,8 +370,15 @@ impl Main {
                 return;
             }
             main.pull_talk.sending.remove(&at);
-            if let Err(refusal) = answer {
-                main.talk_failed(&refusal, write.shown.number, &failed, &hint);
+            match answer {
+                Err(refusal) if refusal.never_sent() => {
+                    let words = refusal_words(&refusal);
+                    let number = write.shown.number;
+                    let said = format!("#{number}: {words} The comment was posted.");
+                    main.notify(Notice::error(failed).text(said));
+                }
+                Err(refusal) => main.talk_failed(&refusal, write.shown.number, &failed, &hint),
+                Ok(_) => {}
             }
             // Also where it failed: the comment is in.
             main.reread_pull(write.shown);
@@ -651,10 +688,7 @@ impl Main {
         let number = self.pull_talk.tries;
         let at = (shown.key.clone(), subject.to_owned());
         let held = self.pull_talk.pressed.entry(at.clone()).or_default();
-        // One request for a reaction at a time.
-        if held.iter().any(|one| one.content == content && !one.saved) {
-            return;
-        }
+        // As the web app: the last press counts, and the answer to an earlier one changes nothing.
         held.retain(|one| one.content != content);
         held.push(Pressed {
             content,

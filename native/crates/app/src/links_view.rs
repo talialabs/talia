@@ -2,10 +2,10 @@
 //! pointer (`MarkdownAnchor`, `MarkdownThreadLink`, `PullRequestLinkPreview`, `IssueLinkPreview`,
 //! `ThreadChipHoverCard`). The state is [`crate::app::links`].
 
-use std::collections::{BTreeSet, hash_map::DefaultHasher};
+use std::collections::{BTreeMap, BTreeSet, hash_map::DefaultHasher};
 use std::hash::{Hash as _, Hasher as _};
 
-use rune::{Color, El, Icon, PillStyle, PointerPress, Tx, col, icon, row, text};
+use rune::{Color, El, Icon, PillStyle, Pixels, PointerPress, Tx, col, icon, row, text};
 use rune_kit::{HoverCard, Markdown, Placement};
 use talia_native_client::issues::{Actor, ago};
 use talia_native_client::link_subject::{Comment, Commit, Subject};
@@ -17,6 +17,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::issues_view::{avatar, state_sign};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::{project_mark, sidebar};
 
 /// The key of the card.
 const CARD: &str = "link-card";
@@ -26,7 +27,12 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
     let origin = Some(main.origin.clone()).filter(|origin| !origin.is_empty());
     let origins: Vec<String> = origin.into_iter().collect();
     let named: Vec<&str> = origins.iter().map(String::as_str).collect();
-    let gone: BTreeSet<String> = read::thread_links(words, &named)
+    let links = read::thread_links(words, &named);
+    let projects: BTreeMap<String, String> = links
+        .iter()
+        .filter_map(|link| Some((link.thread.clone(), main.chip_project(link)?)))
+        .collect();
+    let gone: BTreeSet<String> = links
         .iter()
         .filter(|link| main.thread_chip(link, None).1)
         .map(|link| link.thread.clone())
@@ -42,7 +48,15 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
         return markdown;
     }
     let mut key = DefaultHasher::new();
-    (&origins, &gone, look.kit.dark).hash(&mut key);
+    (&origins, &gone, &projects, look.kit.dark).hash(&mut key);
+    // The project's two letters on its colour before the title, as the web app's chip has it.
+    let marks: BTreeMap<String, Pixels> = projects
+        .iter()
+        .filter_map(|(thread, project)| {
+            let (letters, ink) = sidebar::identity(look, project);
+            Some((thread.clone(), project_mark::mark(&letters, ink)?))
+        })
+        .collect();
     let (bg, ring, muted) = (look.bubble, look.edge, look.muted);
     markdown
         .link_pill(move |url| {
@@ -58,7 +72,7 @@ pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdo
             } else {
                 style
             };
-            Some((style, None))
+            Some((style, marks.get(&link.thread).cloned()))
         })
         .link_pill_key(key.finish())
 }

@@ -315,6 +315,8 @@ fn a_refused_save_is_said_in_the_question() {
 #[test]
 fn a_session_that_could_not_be_looked_at_is_looked_at_again() {
     let mut runtime = scene("tools");
+    runtime.click("open-usage");
+    settle(&mut runtime);
     let looks = |runtime: &rune::Runtime<talia_native::app::App>| -> Vec<u64> {
         actions(runtime)
             .iter()
@@ -328,16 +330,12 @@ fn a_session_that_could_not_be_looked_at_is_looked_at_again() {
             })
             .collect()
     };
-    // Other parts of the app have asked the same for themselves.
-    let others = looks(&runtime).len();
-    runtime.click("open-usage");
-    settle(&mut runtime);
     let first = looks(&runtime);
-    assert_eq!(first.len(), others + 1);
+    assert_eq!(first.len(), 1);
     heard(
         &mut runtime,
         Event::Fetched {
-            number: first[others],
+            number: first[0],
             file: Err(Refusal {
                 tag: "NotReached".to_owned(),
                 text: "Not connected.".to_owned(),
@@ -356,7 +354,7 @@ fn a_session_that_could_not_be_looked_at_is_looked_at_again() {
             answer,
         },
     );
-    assert_eq!(looks(&runtime).len(), others + 2);
+    assert_eq!(looks(&runtime).len(), 2);
 }
 
 #[test]
@@ -532,6 +530,8 @@ fn an_answer_given_in_another_window_meanwhile_is_left_alone() {
 #[test]
 fn the_limits_refresh_looks_at_the_session_again() {
     let mut runtime = scene("tools");
+    runtime.click("open-usage");
+    settle(&mut runtime);
     let looks = |runtime: &rune::Runtime<talia_native::app::App>| -> Vec<u64> {
         actions(runtime)
             .iter()
@@ -545,16 +545,12 @@ fn the_limits_refresh_looks_at_the_session_again() {
             })
             .collect()
     };
-    // Other parts of the app have asked the same for themselves.
-    let others = looks(&runtime).len();
-    runtime.click("open-usage");
-    settle(&mut runtime);
     let first = looks(&runtime);
-    assert_eq!(first.len(), others + 1);
+    assert_eq!(first.len(), 1);
     heard(
         &mut runtime,
         Event::Fetched {
-            number: first[others],
+            number: first[0],
             file: Err(Refusal {
                 tag: "NotReached".to_owned(),
                 text: "Not connected.".to_owned(),
@@ -572,10 +568,10 @@ fn the_limits_refresh_looks_at_the_session_again() {
             answer: Ok(json!({"providers": []})),
         },
     );
-    assert_eq!(looks(&runtime).len(), others + 1);
+    assert_eq!(looks(&runtime).len(), 1);
     runtime.click("usage-refresh");
     settle(&mut runtime);
-    assert_eq!(looks(&runtime).len(), others + 2);
+    assert_eq!(looks(&runtime).len(), 2);
 }
 
 /// The key of the switch on the card that is shown.

@@ -400,7 +400,10 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             Button::new(words)
                 .variant(ButtonVariant::Neutral)
                 .disabled(busy || main.pull_draft().text.trim().is_empty())
-                .on_press(move |app: &mut App| act(app, |main| main.comment_and(&page, action)))
+                .on_press(move |app: &mut App| {
+                    let now = app.time();
+                    act(app, |main| main.comment_and(&page, action, now));
+                })
                 .build(&look.kit)
                 // Both labels as wide, so that the confirming press lands on the button.
                 .min_w(170.0)

@@ -32,11 +32,17 @@ fn canonical(value: &Value, out: &mut String) {
     }
 }
 
+/// The JSON of `value` with every object's keys sorted by their UTF-16.
+pub fn canonical_json(value: &Value) -> String {
+    let mut text = String::new();
+    canonical(value, &mut text);
+    text
+}
+
 /// `canonicalJsonDigest`: 64-bit FNV-1a, in hex, over the UTF-16 of the JSON
 /// with every object's keys sorted. Two servers compare such digests.
 pub fn canonical_digest(value: &Value) -> String {
-    let mut text = String::new();
-    canonical(value, &mut text);
+    let text = canonical_json(value);
     let bytes = text.encode_utf16().flat_map(u16::to_le_bytes);
     let digest = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |digest, byte| {
         (digest ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)

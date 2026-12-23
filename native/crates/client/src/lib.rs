@@ -9,6 +9,7 @@
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
 pub mod access;
+pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
 pub mod appearance;
@@ -30,6 +31,7 @@ pub mod commits;
 pub mod connection;
 pub mod details;
 pub mod details_card;
+mod device;
 pub mod devices;
 pub mod dictation;
 pub mod events;
@@ -43,6 +45,7 @@ pub mod forges;
 pub mod forks;
 pub mod glance;
 pub mod handoff;
+pub mod handoff_request;
 pub mod html;
 pub mod http;
 pub mod issues;
@@ -55,12 +58,14 @@ pub mod issues;
 mod js;
 pub mod keyboard;
 pub mod limits;
+pub mod link_request;
 pub mod link_subject;
 pub mod linking;
 pub mod links;
 pub mod machines;
 pub mod many;
 pub mod mcp_apps;
+pub mod mcp_sign_in;
 pub mod model_list;
 pub mod model_names;
 mod model_search;
@@ -74,6 +79,7 @@ pub mod pages;
 pub mod pairing;
 pub mod palette;
 pub mod palette_rest;
+pub mod pasted;
 pub mod pictures;
 pub mod places;
 pub mod preferences;
@@ -101,6 +107,7 @@ pub mod rpc;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod secret;
 pub mod secrets_page;
 pub mod send;
 pub mod settings;
@@ -113,6 +120,7 @@ pub mod store;
 pub mod tabs;
 mod term;
 pub mod terminal;
+pub mod text_generators;
 pub mod thread;
 pub mod thread_groups;
 pub mod thread_menu;
@@ -139,10 +147,15 @@ pub mod workflows;
 pub mod writing;
 
 pub use client::{
-    Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script,
-    View, new_id,
+    Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView,
+    STALLED, Script, View, Wake, new_id,
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;
 pub use store::{Locked, Machine, Opened, Session, Store, Unopened, Vault};
 pub use transport::Trust;
+
+/// `text` with each run of white space as one space, as a web page draws it.
+pub(crate) fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}

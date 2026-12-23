@@ -19,7 +19,7 @@ use talia_milestones::{
 use crate::support::{Answer, World, fixture};
 
 /// 2026-01-01, the clock of the recording.
-const START: i64 = 1_767_225_600_000;
+pub(crate) const START: i64 = 1_767_225_600_000;
 
 /// The milestones feature, keeping hold of the hub that the endpoint reads.
 #[derive(Default)]
@@ -36,14 +36,14 @@ impl Feature for Probe {
     }
 }
 
-struct Stage {
-    world: World,
-    hub: Arc<Hub>,
-    agent: String,
+pub(crate) struct Stage {
+    pub world: World,
+    pub hub: Arc<Hub>,
+    pub agent: String,
     _lease: McpLease,
 }
 
-async fn stage() -> Stage {
+pub(crate) async fn stage() -> Stage {
     let probe = Probe::default();
     let world = World::beside(&probe);
     let hub = probe.0.lock().unwrap().take().unwrap();
@@ -61,6 +61,11 @@ async fn stage() -> Stage {
 
 impl Stage {
     async fn send(&self, recorded: &Value) -> Answer {
+        self.world.send(self.request(recorded)).await
+    }
+
+    /// A recorded request, with the agent's own token.
+    pub(crate) fn request(&self, recorded: &Value) -> Request<Body> {
         let mut request = Request::post("/mcp")
             .header("host", "127.0.0.1:3773")
             .header("content-type", "application/json");
@@ -72,7 +77,7 @@ impl Stage {
             request = request.header(name, value);
         }
         let body = Body::from(talia_json::stringify(&recorded["body"]));
-        self.world.send(request.body(body).unwrap()).await
+        request.body(body).unwrap()
     }
 }
 
@@ -95,7 +100,7 @@ fn known(value: &Value) -> &'static str {
     words.into_iter().find(|word| value == word).unwrap()
 }
 
-fn milestone(event: &Value) -> Milestone {
+pub(crate) fn milestone(event: &Value) -> Milestone {
     let actor = &event["actor"];
     let actor = Actor {
         kind: match actor["type"].as_str().unwrap() {

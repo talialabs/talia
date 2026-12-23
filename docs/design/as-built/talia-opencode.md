@@ -90,6 +90,23 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
 - What T3's tools showed from inside a Code Mode script (`html_render`,
   `send_to_user`) is recovered from the call's `toolCalls`
   (`session/turn/recovered.rs`).
+- Undo and fork (`session/history.rs`): OpenCode cuts its own session
+  (`revert`, staged and committed, the files left to T3's checkpoints) and
+  copies it (`fork`), both before the first prompt after the kept turn. A
+  command gets no id of ours, so its turn records where the history was. A
+  session that runs, or has work beneath it, is refused. A revert that failed
+  is cleared, at the latest before the next prompt. A thread can also be read.
+- Steering (`session/steer.rs`): a message goes into OpenCode's inbox of the
+  running turn. An execution that ends before it was read does not end the turn.
+  What a turn did not read is taken back before the next prompt. A tool that
+  runs is not moved to the background for it, as upstream does.
+- What runs beside the turns (`session/background.rs`): shells, scripts, images
+  and subagents that outlast the call that began them, and their reports in the
+  inbox, are counted and, when a session is loaded, asked for. Nothing is cut or
+  closed under them, and a person's Stop ends them (not an image, as upstream).
+- After a lost connection the next session finds what the last one left at
+  OpenCode: a revert that failed, and a steer nobody read. Both are taken back
+  before the next prompt; upstream reconnects inside its session and knows.
 - What an execution OpenCode began by itself ends before the prompt has gone
   does not end the turn, so the prompt is still sent. Upstream holds such an
   execution and replays it into the turn (wakes), which talia does not.
@@ -105,9 +122,9 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   stopped server of talia's is not started just to reread. The holding back of
   delegated tasks on these readings is `talia-launch-slots`.
 
-Missing: steering, subagents in the background and everything else that runs
-beside a turn (their reports wake the session, which talia does not follow),
-undo and fork, a goal holding its turn open, the
+Missing: showing what a session is woken to say by a report of work in the
+background, and the rows of that work after its turn,
+a goal holding its turn open, the
 event stream's reconnect (a lost stream fails the session), user MCP servers,
 skill mentions; upstream's `workspaceUsage` side channel (with a local Go key
 on a workspace without a Go plan or budgets, the page shows the Go windows and a
@@ -117,13 +134,14 @@ after an update, upstream stops and restarts the user's registered background
 service (`OpenCode2Service.ts`), which talia does not do.
 
 Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
-`parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs` and
-`72-opencode2-subagents.mjs` (the last two compare every request OpenCode gets)
-against the scripted server `parity/fake-opencode2`; `tests/it/second.rs` and
-`orphan.rs`; for texts `tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`,
-upstream's client and generator on a scripted server) and
-`parity/scenarios/65-opencode2-texts.mjs`; for budgets
-`tests/fixtures/usage2.json` (`tests/oracle/usage2.mjs`) and
+`parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs`,
+`72-opencode2-subagents.mjs`, `73-opencode2-undo.mjs` and
+`78-opencode2-steer.mjs` (all but the first compare every request OpenCode
+gets) against the scripted server
+`parity/fake-opencode2`; `tests/it/second.rs` and `orphan.rs`; for texts
+`tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`, upstream's client and
+generator on a scripted server) and `parity/scenarios/65-opencode2-texts.mjs`;
+for budgets `tests/fixtures/usage2.json` (`tests/oracle/usage2.mjs`) and
 `parity/scenarios/77-opencode2-budget.mjs`. Never run against a real OpenCode.
 
 Found by scenario 63, in `talia-providers` and not in this crate: an instance

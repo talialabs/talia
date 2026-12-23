@@ -453,10 +453,12 @@ fn a_card_and_a_kind_of_tomorrow_have_a_row_and_a_failed_card_keeps_the_thread_r
     let shown: Vec<(String, bool)> = { view.items.iter() }
         .map(|item| (item.id.clone(), item.kind == Kind::Unshown))
         .collect();
+    // A secret, a link and a handoff have cards of their own.
+    let cards = ["secret_request", "link_request", "handoff_request"];
     let expected = kinds
         .iter()
         .take(5)
-        // The agent's ask to move has a card.
-        .map(|(kind, _)| ((*kind).to_owned(), *kind != "handoff_request"));
+        .map(|(kind, _)| ((*kind).to_owned(), !cards.contains(kind)));
     assert_eq!(shown, expected.collect::<Vec<_>>());
+    assert!(matches!(view.items[0].kind, Kind::Secret(_)));
 }

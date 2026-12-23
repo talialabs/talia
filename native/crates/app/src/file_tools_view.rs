@@ -240,15 +240,20 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .text_highlights(lit)
         .layout_handle(&editing.layout)
         .use_tabs(editing.indents_with_tabs())
-        // A press or a drag over the line numbers comments on those lines.
+        // A press or a drag over the line numbers comments on those lines; with Shift, the
+        // comment being written reaches to the line pressed.
         .on_gutter_press(move |app: &mut App, event: GutterEvent, tx: &mut Tx| {
             if event.phase == GutterPhase::Up
                 && let Some(main) = app.main_mut()
-                && main.writing_line_comment().is_none()
+                && (main.writing_line_comment().is_none() || event.mods.shift)
             {
                 let number = |line: usize| u32::try_from(line + 1).unwrap_or(u32::MAX);
                 let (from, to) = (number(event.anchor_line), number(event.line));
-                main.start_file_comment(&noted, from, to);
+                if main.writing_line_comment().is_none() {
+                    main.start_file_comment(&noted, from, to);
+                } else {
+                    main.widen_file_comment(&noted, to);
+                }
                 tx.focus_when_shown(diff_comments::FIELD, false);
             }
             // The editor selects the lines itself.

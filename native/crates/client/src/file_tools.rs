@@ -134,9 +134,9 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_file_views(&self, views: Views) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
+        let _lock = self.hold_choices()?;
         let value = json!({"renderMarkdown": views.markdown, "renderTable": views.table});
-        std::fs::write(self.folder().join(VIEWS), talia_json::stringify(&value))
+        self.put_choice(VIEWS, talia_json::stringify(&value).as_bytes())
     }
 }
 
