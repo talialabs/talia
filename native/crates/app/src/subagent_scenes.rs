@@ -108,6 +108,11 @@ pub(crate) fn approvals(app: &mut App, dark: bool) {
     };
     let under = [("oil-thread", "Measure the oil"), ("aside", "Side chat")];
     let shell = Arc::make_mut(&mut main.view.shell);
+    // What the thread waits for is these, so no line over the message field tells of it.
+    let parent = shell.threads.iter_mut().find(|row| row.id == "t1");
+    if let Some(asking) = parent.and_then(|row| Arc::make_mut(row).asking.as_mut()) {
+        asking.approval = true;
+    }
     for (id, title) in under {
         let mut row = ThreadRow::sample(id, title, "Lighthouse", ThreadState::NeedsApproval, NOW);
         row.listed = false;
