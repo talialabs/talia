@@ -326,9 +326,9 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
 - "+" beside a line, then a comment or a quote of the lines. It is a chip in the
   message field, the same pill as a quoted answer's, and goes as a
   `review-comment` record beside the words. A sent message shows it as a card.
-- The records are kept in memory by thread (`Record`, which serde writes as the
-  wire has it). Whatever keeps drafts across a quit has to keep them with the
-  words, or the chips come back without their comments.
+- The records are kept by thread (`Record`, which serde writes as the wire has
+  it). A thread's draft file holds those its words link to, so they outlive a
+  quit with the words.
 - The new-thread screen has no diff, so a comment needs a thread that exists.
 - Not built: pressing a comment's chip (the web shows the comment and its
   lines), the lines' excerpt on a sent message's card.

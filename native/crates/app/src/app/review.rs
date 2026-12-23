@@ -180,6 +180,37 @@ impl Main {
         self.mark_line_comments();
     }
 
+    /// The comments of a thread that one of these texts links to: what its draft keeps.
+    pub(super) fn linked_line_comments(&self, thread: &str, texts: &[&str]) -> Vec<Record> {
+        let records = self.review.records.get(thread).into_iter().flatten();
+        let linked = records.filter(|record| {
+            let link = record.link();
+            texts.iter().any(|text| text.contains(&link))
+        });
+        linked.cloned().collect()
+    }
+
+    /// Takes back the comments that were kept with a thread's draft.
+    pub(super) fn restore_line_comments(&mut self, thread: &str, comments: Vec<Record>) {
+        if comments.is_empty() {
+            return;
+        }
+        let records = self.review.records.entry(thread.to_owned()).or_default();
+        for comment in comments {
+            if !records
+                .iter()
+                .any(|one| one.context_id == comment.context_id)
+            {
+                records.push(comment);
+            }
+        }
+    }
+
+    /// Those of a thread that is gone.
+    pub(super) fn forget_line_comments(&mut self, thread: &str) {
+        self.review.records.remove(thread);
+    }
+
     fn insert_chip(&mut self, record: &Record) {
         let (_, end) = self.draft.range();
         self.draft.set_selection(end, end);
