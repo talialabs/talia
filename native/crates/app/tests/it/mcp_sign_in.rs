@@ -16,7 +16,11 @@ use talia_native_testing::{Home, Server, call};
 use crate::server::until;
 use crate::{FRAME, enter, scene, settle};
 
-fn path(runtime: &Runtime<App>, what: &str, wanted: impl Fn(&rune::ElementInfo) -> bool) -> String {
+pub(crate) fn path(
+    runtime: &Runtime<App>,
+    what: &str,
+    wanted: impl Fn(&rune::ElementInfo) -> bool,
+) -> String {
     let found = runtime.elements().into_iter().find(|one| wanted(one));
     found
         .unwrap_or_else(|| panic!("no {what} on the screen"))

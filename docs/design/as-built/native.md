@@ -285,6 +285,18 @@ was. A session without `orchestration:operate` gets the reason instead of the bu
 Not built, so hidden: "Link and move" (link from the card), "Add project and move", synced
 projects, and the machines' own icons.
 
+### The card of a link to a machine
+
+`client/src/link_request.rs`, `app/src/app/link.rs`, `app/src/link_card.rs`. It gives another
+machine to the agents, so: the dialog shows the address the pairing code will go to (scheme and
+host) and says this app cannot tell whose it is; the code stands in a masked field with no history
+and no copy, goes only into `peerLinks.answerRequest`, is not printed and is never sent again by
+itself. The dialog, and the code with it, goes on "Cancel", on a link made, when its card goes and
+when another thread or server is shown. A session without `access:write` gets a line.
+
+Not built: picking a machine that is already known, a code minted on a connected machine, and "use
+the existing link". The address and the code are typed by hand.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of

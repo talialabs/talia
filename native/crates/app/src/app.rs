@@ -22,6 +22,7 @@ pub mod handoff;
 pub mod issue_links;
 pub mod issues;
 pub mod keyboard;
+pub mod link;
 pub mod machines;
 pub mod mcp_sign_in;
 mod message;
@@ -183,6 +184,7 @@ pub struct Main {
     pub secrets: secrets::Secrets,
     pub mcp: mcp_sign_in::McpSignIns,
     pub handoffs: handoff::Handoffs,
+    pub links: link::Links,
     /// The questions that wait, by request.
     asks: HashMap<String, Ask>,
     /// The request whose question the message field answers now.
@@ -293,6 +295,8 @@ pub struct Aside {
     pub mcp: Option<mcp_sign_in::Card>,
     /// Of a hand-off card: changes with what is picked and said on it.
     pub handoff: Option<u64>,
+    /// Of a link card: changes with what is said on it.
+    pub link: Option<u64>,
 }
 
 impl PartialEq for Aside {
@@ -310,6 +314,7 @@ impl PartialEq for Aside {
             && self.secret == other.secret
             && self.mcp == other.mcp
             && self.handoff == other.handoff
+            && self.link == other.link
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -611,6 +616,7 @@ impl Main {
             secrets: secrets::Secrets::default(),
             mcp: mcp_sign_in::McpSignIns::default(),
             handoffs: handoff::Handoffs::default(),
+            links: link::Links::default(),
             asks: HashMap::new(),
             asking: None,
             advance_at: None,

@@ -9,6 +9,7 @@ use talia_native_client::attached::{self, Source};
 use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::link_request;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
 use talia_native_client::send::Picture;
@@ -40,6 +41,7 @@ use crate::forks_scenes;
 use crate::handoff_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::link_scenes;
 use crate::mcp_sign_in_scenes;
 use crate::quotes_scenes;
 use crate::scheduled_scenes;
@@ -219,6 +221,9 @@ pub const ALL: &[(&str, Scene)] = &[
     ("hand-off-projects", |app| {
         handoff_scenes::projects(app, false)
     }),
+    ("link", |app| link_scenes::asked(app, false)),
+    ("link-dialog", |app| link_scenes::dialog(app, false)),
+    ("link-dialog-dark", |app| link_scenes::dialog(app, true)),
     ("mcp-sign-in", |app| mcp_sign_in_scenes::asked(app, false)),
     ("mcp-sign-in-dialog", |app| {
         mcp_sign_in_scenes::dialog(app, false)
@@ -418,6 +423,9 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         // The server lists a waiting card as a question.
         Kind::Unshown if item.status == Status::Running => Some(ThreadState::NeedsInput),
         Kind::Secret(asked) if asked.open() => Some(ThreadState::NeedsInput),
+        Kind::Link(asked) if asked.state == link_request::State::Pending => {
+            Some(ThreadState::NeedsInput)
+        }
         _ => None,
     });
     let first = asks.unwrap_or(if running {

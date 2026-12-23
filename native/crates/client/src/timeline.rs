@@ -475,6 +475,7 @@ fn segment_rows(
                 | Kind::Secret(_)
                 | Kind::McpSignIn(_)
                 | Kind::Handoff(_)
+                | Kind::Link(_)
         );
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());

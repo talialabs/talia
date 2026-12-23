@@ -25,6 +25,7 @@ mod issue_links;
 mod issues;
 mod keyboard;
 mod keys;
+mod link;
 mod machines;
 mod mcp_sign_in;
 mod pages;

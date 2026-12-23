@@ -573,6 +573,13 @@ pub struct TurnItem {
     pub environment_id: Option<String>,
     pub project_id: Option<String>,
 
+    // A machine the agent asks to be linked to (`link_request`), with `url` and `reason` above.
+    pub link_status: Option<String>,
+    pub requested_access: Option<String>,
+    pub linked_label: Option<String>,
+    pub linked_access: Option<String>,
+    pub hint: Option<String>,
+
     // Notices.
     pub message: Option<String>,
     /// An object on an `error` item, words on a card that failed.

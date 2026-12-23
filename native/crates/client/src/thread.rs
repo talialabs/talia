@@ -13,7 +13,6 @@ use crate::background::{self, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
 use crate::forks;
 use crate::forks::lineage;
-use crate::handoff_request;
 use crate::mcp_sign_in;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
@@ -24,6 +23,7 @@ use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
     RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
+use crate::{handoff_request, link_request};
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
 #[derive(Clone, Debug)]
@@ -140,6 +140,8 @@ pub enum Kind {
     McpSignIn(Box<mcp_sign_in::Asked>),
     /// The agent asks to move its thread to another machine.
     Handoff(Box<handoff_request::Asked>),
+    /// The agent asks for a link to another machine.
+    Link(Box<link_request::Asked>),
     Todo(Vec<(String, Status)>),
     /// The user stopped the turn.
     Stopped(String),
@@ -453,6 +455,10 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         }),
         "handoff_request" => Some(match handoff_request::read(item, local) {
             Some(asked) => Kind::Handoff(Box::new(asked)),
+            None => Kind::Unshown,
+        }),
+        "link_request" => Some(match link_request::read(item, local) {
+            Some(asked) => Kind::Link(Box::new(asked)),
             None => Kind::Unshown,
         }),
         // A kind that is newer than this app, or a status of a card that is.

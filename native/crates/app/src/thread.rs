@@ -134,7 +134,10 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                         rows::is_step(item)
                             || matches!(
                                 item.kind,
-                                Kind::Approval(_) | Kind::Secret(_) | Kind::Handoff(_)
+                                Kind::Approval(_)
+                                    | Kind::Secret(_)
+                                    | Kind::Handoff(_)
+                                    | Kind::Link(_)
                             )
                     }
                     Row::Group { .. } | Row::Live { .. } => true,
@@ -151,6 +154,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     code: &main.code_blocks,
                     secrets: &main.secrets,
                     handoffs: &main.handoffs,
+                    links: &main.links,
                 };
                 // The row of a running turn counts seconds.
                 let now = (matches!(entry.row, Row::Working { paused: None, .. })
