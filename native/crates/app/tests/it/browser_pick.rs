@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::browser_mark::MarkTool;
-use talia_native::app::{App, Server};
+use talia_native::app::{App, Server, poll};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::{Action, Event, Store};
@@ -73,6 +73,15 @@ fn shows(runtime: &Runtime<App>, words: &str) -> bool {
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
     runtime.click(key);
+    settle(runtime);
+}
+
+/// The app's timers, run as a wake runs them: by every pane, of which only the one with the page
+/// has its socket.
+fn tick(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        poll(app, 0.0, tx);
+    });
     settle(runtime);
 }
 
@@ -278,16 +287,29 @@ fn a_server_that_says_nothing_is_said_to_be_too_old_to_pick() {
     settle(&mut runtime);
     press(&mut runtime, "browser-pick");
     CLOCK.fetch_add(4_000, Ordering::SeqCst);
-    runtime.update(|_, _| ());
-    runtime.frame(0.5);
+    tick(&mut runtime);
     assert_eq!(asked(&runtime).len(), 1);
     CLOCK.fetch_add(2_000, Ordering::SeqCst);
-    runtime.update(|_, _| ());
-    runtime.frame(0.5);
-    settle(&mut runtime);
+    tick(&mut runtime);
     assert_eq!(asked(&runtime).last(), Some(&json!({"type": "pick", "on": false})));
     assert!(!picking(&runtime));
     assert!(shows(&runtime, "cannot pick elements"));
+}
+
+#[test]
+fn a_send_that_gets_no_answer_says_so_and_keeps_what_is_marked() {
+    static CLOCK: AtomicI64 = AtomicI64::new(0);
+    CLOCK.store(scenes::NOW, Ordering::SeqCst);
+    let mut runtime = scene_timed("browser", || CLOCK.load(Ordering::SeqCst));
+    settle(&mut runtime);
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    press(&mut runtime, "browser-mark-add");
+    CLOCK.fetch_add(6_000, Ordering::SeqCst);
+    tick(&mut runtime);
+    assert!(shows(&runtime, "No answer came from the page"));
+    assert!(picking(&runtime));
+    assert_eq!(marked(&runtime), 1);
 }
 
 #[test]

@@ -585,7 +585,11 @@ impl Input {
     /// Whether it is taken while somebody else moves the page.
     #[must_use]
     pub fn without_control(&self) -> bool {
-        matches!(self, Self::TakeControl | Self::FrameCap(..))
+        // Ending one's own picking puts the page back, whoever holds it by then.
+        matches!(
+            self,
+            Self::TakeControl | Self::FrameCap(..) | Self::Pick(false)
+        )
     }
 
     #[must_use]

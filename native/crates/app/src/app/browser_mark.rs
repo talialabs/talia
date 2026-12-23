@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use rune::{Key, KeyEvent, TextEdit, Tx};
 use serde_json::{Value, json};
 use talia_native_client::browser::{Act, Button, Control, Input};
+use talia_native_client::Action;
 use talia_native_client::browser_draw::{self, Annotation, Mark, picked};
 use talia_native_client::time::Millis;
 
@@ -291,18 +292,39 @@ impl Main {
             self.notify(Notice::error("Take control of the page to pick an element"));
             return;
         }
+        let number = live.number();
+        self.end_marking_elsewhere();
         // On only once the server says so: an older one says nothing.
-        self.browser_mark.asked = Some((live.number(), now + ANSWER));
+        self.browser_mark.asked = Some((number, now + ANSWER));
         self.tell_browser(&Input::Pick(true));
     }
 
-    /// Ends it; the page goes back to how it was.
+    /// Ends it on the page that is shown; the page goes back to how it was. Another pane's is
+    /// not this one's to end.
     pub fn end_element_pick(&mut self) {
-        if self.picking_element() || self.asked_to_pick() {
+        let (marking, asked) = (self.picking_element(), self.asked_to_pick());
+        if marking || asked {
             self.tell_browser(&Input::Pick(false));
         }
-        self.browser_mark.on = None;
-        self.browser_mark.asked = None;
+        if marking {
+            self.browser_mark.on = None;
+        }
+        if asked {
+            self.browser_mark.asked = None;
+        }
+    }
+
+    /// One page is marked at a time: what is begun elsewhere is ended first.
+    fn end_marking_elsewhere(&mut self) {
+        let off = Input::Pick(false).message();
+        let on = self.browser_mark.on.take().map(|on| on.socket);
+        let asked = self.browser_mark.asked.take().map(|(socket, _)| socket);
+        for number in on.into_iter().chain(asked) {
+            self.act(Action::Tell {
+                number,
+                message: off.clone().into(),
+            });
+        }
     }
 
     /// "Cancel": ends it and forgets what was typed about it.
@@ -513,28 +535,24 @@ impl Main {
         }
     }
 
-    /// When an asking that got no answer is given up.
+    /// When an asking that got no answer is given up. Only the pane that shows the page it was
+    /// asked of says so: the others have no such socket.
     pub(super) fn pick_due(&self) -> Option<Millis> {
-        let submit = self.browser_mark.on.as_ref();
-        let submit = submit.and_then(|on| on.submit.as_ref()).map(|one| one.by);
-        let asked = self.browser_mark.asked.map(|(_, at)| at);
-        asked.into_iter().chain(submit).min()
+        let submit = self.marking().and_then(|on| on.submit.as_ref());
+        let asked = self.browser_mark.asked.filter(|_| self.asked_to_pick());
+        let submit = submit.map(|one| one.by);
+        asked.map(|(_, at)| at).into_iter().chain(submit).min()
     }
 
     pub(super) fn give_up_pick(&mut self, now: Millis) {
-        if self.browser_mark.asked.is_some_and(|(_, at)| at <= now) {
-            let shown = self.asked_to_pick();
-            self.end_element_pick();
-            self.browser_mark.asked = None;
-            if shown {
-                self.too_old_to_pick();
-            }
+        if self.pick_due().is_none_or(|at| at > now) {
+            return;
         }
-        let late = (self.browser_mark.on.as_mut()).and_then(|on| {
-            let late = on.submit.as_ref().is_some_and(|one| one.by <= now);
-            late.then(|| on.submit.take())
-        });
-        if late.is_some() && self.marking().is_some() {
+        if self.asked_to_pick() {
+            self.end_element_pick();
+            self.too_old_to_pick();
+        } else if let Some(on) = self.marking_mut() {
+            on.submit = None;
             self.notify(Notice::error(
                 "No answer came from the page. Nothing was added.",
             ));
