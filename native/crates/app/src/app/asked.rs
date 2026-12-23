@@ -146,6 +146,10 @@ impl Main {
     /// To the next question, or sends the answers after the last one.
     pub fn advance(&mut self) {
         self.advance_at = None;
+        // `/side` as the answer of one's own starts a side chat and leaves the question.
+        if self.side_command() {
+            return;
+        }
         let (Some(asked), Some(answer), Some(ask)) = (self.question(), self.answer(), self.ask())
         else {
             return;

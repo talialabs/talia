@@ -22,7 +22,7 @@ pub struct Ask {
     pub responding: bool,
     pub error: Option<String>,
     /// The message that was being written.
-    kept: String,
+    pub(super) kept: String,
     /// When a picked choice goes on by itself.
     advance_at: Option<Millis>,
 }

@@ -241,6 +241,8 @@ pub struct Offer<'a> {
     pub hide_clear: bool,
     /// The last answer can be forked from, so `/fork` is offered.
     pub fork: bool,
+    /// `/side` and `/btw` are offered, with why neither can be used just now.
+    pub side: Option<Option<&'static str>>,
     /// The setting "Show skills in slash menu".
     pub skills_in_slash: bool,
     pub projects: &'a [Project<'a>],
@@ -314,6 +316,17 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         name: "model",
         description: "Switch response model for this thread",
     }];
+    if let Some(barred) = offer.side {
+        for (name, said) in [
+            ("side", "Ask a side question in a new side chat"),
+            ("btw", "Same as /side"),
+        ] {
+            all.push(search::Entry::Own {
+                name,
+                description: barred.unwrap_or(said),
+            });
+        }
+    }
     if offer.fork {
         all.push(search::Entry::Own {
             name: "fork",
@@ -327,6 +340,7 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         (shadows || !names.contains(&name))
             && (command.name != "compact" || offer.compact)
             && command.name != "fork"
+            && (offer.side.is_none() || !matches!(command.name.as_str(), "side" | "btw"))
             && (command.name != "clear" || !offer.hide_clear)
     });
     all.extend(commands.map(|command| {
@@ -360,19 +374,19 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         Some(match entry {
             search::Entry::Own { name, description } => Row {
                 id: format!("slash:{name}"),
-                sign: if name == "fork" {
-                    Sign::Command
-                } else {
+                sign: if name == "model" {
                     Sign::Model
+                } else {
+                    Sign::Command
                 },
                 prefix: "",
                 label: format!("/{name}"),
                 description: description.to_owned(),
                 group: "talia".to_owned(),
-                pick: if name == "fork" {
-                    Pick::Fork
-                } else {
-                    Pick::Model
+                pick: match name {
+                    "model" => Pick::Model,
+                    "fork" => Pick::Fork,
+                    _ => Pick::Command(name.to_owned()),
                 },
             },
             search::Entry::Command(command, description) => Row {

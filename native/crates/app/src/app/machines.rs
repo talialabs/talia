@@ -560,6 +560,7 @@ impl Main {
                 old.drafts.insert(open, words);
             }
         });
+        let side = old.side_leftovers();
         self.take_over_files(&mut old);
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
@@ -579,6 +580,7 @@ impl Main {
             self.switch(&open);
         }
         self.return_launches();
+        self.side_take_over(side);
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
             ask.responding = false;

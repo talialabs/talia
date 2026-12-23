@@ -120,6 +120,7 @@ fn offer<'a>(abilities: &'a Abilities, found: &'a [Found], at_start: bool) -> Of
         skills_in_slash: true,
         hide_clear: true,
         fork: false,
+        side: None,
         projects: &[],
         found,
     }

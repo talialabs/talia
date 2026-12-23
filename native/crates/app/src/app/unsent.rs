@@ -202,6 +202,9 @@ impl Main {
                 of(&mut all, &open).written.text = text;
             }
         }
+        for (thread, words) in self.side_drafts() {
+            of(&mut all, thread).written.text = words;
+        }
         for (thread, pictures) in &self.field.pictures {
             if !pictures.is_empty() {
                 of(&mut all, thread).written.pictures.clone_from(pictures);
@@ -329,6 +332,7 @@ impl Main {
             });
         }
         self.drafts.remove(thread);
+        self.side_forget(thread);
         self.doubts.remove(thread);
         self.forget_line_comments(thread);
         self.field.forget(thread);

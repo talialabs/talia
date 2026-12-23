@@ -282,6 +282,7 @@ impl Main {
             compact: said && alone,
             hide_clear: said,
             fork: alone && self.latest_fork().is_some(),
+            side: self.side_commands(),
             skills_in_slash: self.device().on("showSkillsInSlashMenu"),
             projects: &projects,
             // What another folder's search found is not offered.
@@ -378,6 +379,10 @@ impl Main {
             return;
         };
         let pick = row.pick.clone();
+        // One that cannot be used says why, and stays.
+        if self.side_barred(&pick) {
+            return;
+        }
         let Some(now) = detect(&self.draft.text, self.draft.focus) else {
             return;
         };
