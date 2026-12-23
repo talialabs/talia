@@ -92,7 +92,10 @@ pub(crate) fn install(look: &Look, main: &Main, instance: &str) -> Option<El> {
         // As the web app: Antigravity says that there is nothing to do, a managed Codex shows
         // what is there, and a vendor's script has no part of the page.
         let (title, said) = match part.subject.kind {
-            Kind::Antigravity => ("Setup unavailable", "Provider setup is read-only.".to_owned()),
+            Kind::Antigravity => (
+                "Setup unavailable",
+                "Provider setup is read-only.".to_owned(),
+            ),
             Kind::Codex => ("Runtime", part.shown.description.clone()),
             Kind::Script => return None,
         };

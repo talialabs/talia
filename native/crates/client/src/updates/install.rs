@@ -110,7 +110,9 @@ pub enum Kind {
 pub fn installer(driver: &str) -> Option<&'static str> {
     match driver {
         "claudeAgent" => Some("curl -fsSL https://claude.ai/install.sh | bash"),
-        "codex" => Some("curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh"),
+        "codex" => {
+            Some("curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh")
+        }
         _ => None,
     }
 }

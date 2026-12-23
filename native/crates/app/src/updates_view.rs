@@ -452,9 +452,7 @@ fn version(look: &Look, main: &Main, instance: &str) -> Option<El> {
                     .variant(ButtonVariant::Neutral)
                     .control_size(ControlSize::Regular)
                     .disabled(
-                        updating
-                            || main.server_updating()
-                            || main.updates.installs.busy(instance),
+                        updating || main.server_updating() || main.updates.installs.busy(instance),
                     )
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut() {

@@ -33,9 +33,7 @@ struct Followed {
 
 impl Followed {
     fn busy(&self) -> bool {
-        self.pending.is_some()
-            || self.unheard
-            || self.install.as_ref().is_some_and(Install::active)
+        self.pending.is_some() || self.unheard || self.install.as_ref().is_some_and(Install::active)
     }
 }
 
