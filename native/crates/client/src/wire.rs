@@ -154,6 +154,8 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    /// Who handed this work to the thread, for one that another delegated.
+    pub delegated_from: Value,
     pub latest_user_authored_message_at: Option<String>,
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,

@@ -3,6 +3,7 @@
 //! port of `paletteSearch.ts`, whose files are compiled here.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use serde::Deserialize;
 
@@ -301,6 +302,76 @@ fn subject(row: &ThreadRow) -> thread::Subject {
     }
 }
 
+/// How many threads a mention offers (`COMPOSER_THREAD_RESULT_LIMIT`).
+const MENTIONED: usize = 5;
+
+/// The machines `@` offers (`matchComposerEnvironmentItems`): the paired ones, then those the
+/// server only links, without `own`, whose names hold what is typed. Each is an id and a name.
+#[must_use]
+pub fn machines_named<'a>(
+    typed: &str,
+    own: &str,
+    paired: &'a [(String, String)],
+    linked: &'a [(String, String)],
+) -> Vec<(&'a str, &'a str)> {
+    let query = fold::fold_search_query(typed);
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let only_linked = linked
+        .iter()
+        .filter(|(id, _)| !paired.iter().any(|(known, _)| known == id));
+    (paired.iter().chain(only_linked))
+        .filter(|(id, name)| id != own && fold::fold_search_query(name).contains(&query))
+        .map(|(id, name)| (id.as_str(), name.as_str()))
+        .collect()
+}
+
+/// The threads that a mention in the message of `open` offers for `typed`, the best first
+/// (`matchComposerThreadItems`). Picks do not count here. `recent` lists the newest without words,
+/// as `#` does; `@` alone is for files.
+#[must_use]
+pub fn mentioned<'a>(
+    typed: &str,
+    now: Millis,
+    threads: &'a [Arc<ThreadRow>],
+    open: &str,
+    recent: bool,
+) -> Vec<&'a ThreadRow> {
+    let query = fold::fold_search_query(typed);
+    if query.is_empty() && !recent {
+        return Vec::new();
+    }
+    let offered = threads
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|row: &&ThreadRow| {
+            // Closing an unused side chat deletes it, so only one with a message is offered.
+            let own_side_chat = row.kin.side_chat
+                && row.kin.parent.as_deref() == Some(open)
+                && row.used.activity_at.is_some();
+            let departed = row
+                .handoff
+                .as_ref()
+                .is_some_and(|it| it.state == "departed");
+            row.id != open && !departed && !row.delegated && (row.listed || own_side_chat)
+        });
+    let mut offered: Vec<&ThreadRow> = offered.collect();
+    if query.is_empty() {
+        offered.sort_by(|a, b| b.marks.updated.cmp(&a.marks.updated));
+    } else {
+        let query = thread::ThreadQuery::new(&query);
+        let ranked = thread::rank(&offered, |row, typos| {
+            let subject = subject(row);
+            let fields = thread::thread_fields(&subject);
+            thread::score(&query, &subject, &fields, millis(now), typos, false)
+        });
+        offered = ranked.into_iter().map(|(at, _)| offered[at]).collect();
+    }
+    offered.truncate(MENTIONED);
+    offered
+}
+
 /// The places of `matches`, best first (`compareSearchGroupMatches`, then the order given).
 fn ordered(matches: &[(usize, Match)]) -> Vec<usize> {
     let ranked = thread::rank(matches, |(_, one), _| {
@@ -578,6 +649,79 @@ mod tests {
     #[allow(clippy::cast_possible_truncation, reason = "whole milliseconds")]
     fn at(value: &Value) -> Millis {
         value.as_f64().expect("a time") as Millis
+    }
+
+    /// The machines a mention offers (`tests/upstream/mentions.mjs`).
+    #[test]
+    fn a_mention_offers_the_machines_the_web_app_does() {
+        let expected: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/mentions.json"))
+                .expect("the file the script writes");
+        let named = |value: &Value| -> Vec<(String, String)> {
+            { list(value).iter() }
+                .map(|one| (text(&one[0]).to_owned(), text(&one[1]).to_owned()))
+                .collect()
+        };
+        let paired = named(&expected["paired"]);
+        let linked = crate::handoff::names(&expected["links"]);
+        for case in list(&expected["machines"]) {
+            let found = machines_named(text(&case["query"]), "here", &paired, &linked);
+            let ids: Vec<&str> = found.iter().map(|(id, _)| *id).collect();
+            assert_eq!(ids, texts(&case["ids"]), "{case}");
+            let names: Vec<&str> = found.iter().map(|(_, name)| *name).collect();
+            assert_eq!(names, texts(&case["labels"]), "{case}");
+        }
+        assert!(list(&expected["machines"]).len() > 8);
+    }
+
+    /// The threads a mention offers (`tests/upstream/mentions.mjs`).
+    #[test]
+    fn a_mention_offers_the_threads_the_web_app_does() {
+        let expected: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/mentions.json"))
+                .expect("the file the script writes");
+        let now = at(&expected["now"]);
+        let threads: Vec<Arc<ThreadRow>> = list(&expected["threads"])
+            .iter()
+            .map(|one| {
+                let hours = one["hours"].as_i64().expect("hours");
+                let mut row = ThreadRow::sample(
+                    text(&one["id"]),
+                    text(&one["title"]),
+                    "Lighthouse",
+                    ThreadState::Idle,
+                    0,
+                );
+                row.marks.updated = format!("{:05}", 10_000 - hours);
+                row.branch = one["branch"].as_str().map(str::to_owned);
+                row.settled = one["settled"] == true;
+                row.delegated = one["delegated"] == true;
+                row.kin.side_chat = one["side"].is_string();
+                row.kin.parent = one["side"].as_str().map(str::to_owned);
+                row.listed = one["relation"].is_null() && !row.kin.side_chat;
+                row.handoff = (one["departed"] == true).then(|| {
+                    Arc::new(crate::handoff::Handoff {
+                        state: "departed".to_owned(),
+                        ..Default::default()
+                    })
+                });
+                row.used.activity_at =
+                    (one["wrote"] == true || !row.kin.side_chat).then(|| now - hours * 3_600_000);
+                Arc::new(row)
+            })
+            .collect();
+        for case in list(&expected["cases"]) {
+            let found = mentioned(
+                text(&case["query"]),
+                now,
+                &threads,
+                "open",
+                case["recent"] == true,
+            );
+            let ids: Vec<&str> = found.iter().map(|row| row.id.as_str()).collect();
+            assert_eq!(ids, texts(&case["ids"]), "{case}");
+        }
+        assert!(list(&expected["cases"]).len() > 20);
     }
 
     fn row(thread: &Value) -> ThreadRow {

@@ -629,7 +629,8 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 `mentions.rs`, `attachments.rs`, `add_project.rs`, `project_menu.rs`,
 `clone_banner.rs`.
 
-- `@` files and folders, `/` commands, `$` skills; pictures with thumbnails and
+- `@` files, folders, threads and machines, `#` pull requests, `/` commands,
+  `$` skills; pictures with thumbnails and
   other files as attachments; a model of another provider in an existing thread.
 - A project is added from a folder or by cloning a Git URL, renamed and removed.
   Removing deletes its threads and never its files; the question's button ignores
@@ -642,6 +643,22 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 - Not built: HEIC and TIFF pictures, pictures over 10 MB, the web's clone toasts
   (a clone is only shown while its project is open), filtering the list by
   project.
+
+### Context without copying (row 50)
+
+Each becomes a link in the words and a record with the message; the record is
+compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
+`aside.mjs`, `pull-mentions.mjs`).
+
+- Selected terminal output ("Add to chat", with the terminal), picked lines of a
+  file (a review comment), a file or folder from the tree.
+- Another thread: offered by `@` and `#`, "Add to message" on its row, or
+  dragged from the list into the message.
+- `@` also offers machines: paired ones and those this server links.
+- `#` offers the project's pull requests (`places/pulls.rs`), then threads.
+- Missing: threads of other machines; copying in the transcript of a thread
+  dragged from another server; `@` rows for models and projects. `#` asks the
+  server once at a time where the web app waits for typing to pause.
 
 ## An agent that waits for something else
 

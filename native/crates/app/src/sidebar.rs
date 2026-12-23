@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use rune::{
-    Drag, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el,
-    icon, memo, row, text,
+    El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit, Tx, col,
+    el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
@@ -16,7 +16,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
 
-use crate::app::drag::{DISTANCE, Line};
+use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
 use crate::app::one_list::Listed;
 use crate::app::{App, Main, Screen};
@@ -309,10 +309,6 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 } else {
                     (false, None)
                 };
-                let arranges = active
-                    && app.can_drag()
-                    && main.can_arrange()
-                    && main.renaming().is_none_or(|it| it.thread != thread.id);
                 let hint = main.jump_hint(&thread.id);
                 let version = (
                     (
@@ -340,7 +336,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         chosen,
                         dark,
                     ),
-                    (lifted, line.map(|line| (line.after, line.verb)), arranges),
+                    (lifted, line.map(|line| (line.after, line.verb))),
                 );
                 // A title that is being written is drawn anew with each letter.
                 let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
@@ -379,18 +375,18 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             title,
                             Buttons { snoozable, held },
                         );
-                        // A card being dragged keeps what hears the drag, and is fainter.
-                        let card = if arranges || lifted {
-                            dragged(card, server, &thread.id)
-                        } else {
-                            card
-                        };
+                        // The card being dragged is fainter where it was.
                         let card = if lifted { card.opacity(0.5) } else { card };
-                        col()
+                        let place = col()
                             .h(PITCH)
                             .pt(CARD_TOP)
                             .child(card)
-                            .children(line.map(|line| drop_line(look, line)))
+                            .children(line.map(|line| drop_line(look, line)));
+                        if active {
+                            takes_row(place, server, &thread.id)
+                        } else {
+                            place
+                        }
                     }
                 };
                 match renaming {
@@ -401,12 +397,25 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
         )
 }
 
-/// The card, which the pointer can take to another place.
-fn dragged(card: El, server: &Arc<str>, thread: &str) -> El {
+/// A card's place in the list, where a dragged row can be let go.
+fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
+    let (over_server, over_thread) = (Arc::clone(server), thread.to_owned());
     let (server, thread) = (Arc::clone(server), thread.to_owned());
-    card.click_slop(DISTANCE)
-        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
-            app.drag_row(&server, &thread, drag);
+    place
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+            let over = hover.point().map(|point| Over {
+                server: &over_server,
+                thread: &over_thread,
+                y: point.y,
+            });
+            app.aim_row(over);
+        })
+        .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
+            app.drop_row(Over {
+                server: &server,
+                thread: &thread,
+                y: point.y,
+            });
         })
 }
 
@@ -571,6 +580,12 @@ fn surface(look: &Look, row: El, it: Row) -> El {
     }
 }
 
+/// What a row that is dragged carries: the thread it stands for, and its server.
+pub(crate) struct ThreadDrag {
+    pub(crate) server: Arc<str>,
+    pub(crate) thread: String,
+}
+
 /// What a press does on a row, on the screen of its server.
 fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
@@ -583,6 +598,21 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         app.open_there(&of, tx, |main| main.open_in_tab(&id));
         composer::focus_shown(app, tx);
     });
+    // One drag for both: over the list the row moves, over a message field it is added there.
+    let carried = ThreadDrag {
+        server: Arc::clone(server),
+        thread: thread.to_owned(),
+    };
+    let row = row
+        .drag_payload(carried)
+        .drag_threshold(DISTANCE)
+        .click_slop(DISTANCE)
+        .on_payload_drag_start(|app: &mut App, payload, _: &mut Tx| {
+            if let Some(row) = payload.downcast_ref::<ThreadDrag>() {
+                app.lift_row(row);
+            }
+        })
+        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag());
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.open_there(&of, tx, |main| main.open_row(&id));

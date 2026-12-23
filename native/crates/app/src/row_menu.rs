@@ -15,9 +15,9 @@ use crate::{composer, sidebar, tabs_view};
 
 pub const KEY: &str = "thread-menu";
 
-pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
     // The menu of a row is on the screen of the row's server.
-    let Some((server, main)) = app.screen_with(main, |screen| screen.row_menu().is_some()) else {
+    let Some((server, main)) = app.screen_with(shown, |screen| screen.row_menu().is_some()) else {
         return;
     };
     let Some((row, at, open)) = main.row_menu() else {
@@ -40,6 +40,10 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             }
         });
     // A tab's menu begins with what is done to the tab.
+    // Into the message being written, which is on this server's screen.
+    let adds = std::ptr::eq(main, shown)
+        && main.thread_id().is_some_and(|open| open != row.id)
+        && main.takes_quote();
     let of_tab = !open.only_times && main.tab_menu().is_some();
     if of_tab {
         menu = tabs_view::entries(main, menu).separator();
@@ -66,6 +70,10 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         actions::entries(row, app.now, main.offers())
     };
     for entry in entries {
+        // With what hands the thread on, ahead of "Delete".
+        if entry.action == RowAction::Delete && adds {
+            menu = menu.separator().item(add_item(&server, &row.id));
+        }
         // It stands before "Delete", with what hands the thread on.
         if entry.action == RowAction::Delete
             && let Some(item) = crate::handoff_view::menu_item(main, &server, row)
@@ -142,6 +150,20 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         menu = menu.item(item);
     }
     menu.build_overlay(&app.look(dark).kit, layer);
+}
+
+/// "Add to message": the thread goes with the message as a chip, as when it is dragged there.
+fn add_item(server: &Arc<str>, thread: &str) -> MenuItem {
+    let (server, id) = (Arc::clone(server), thread.to_owned());
+    MenuItem::new("Add to message")
+        .key(format!("{KEY}-add-to-message"))
+        .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.server_mut(&server) {
+                main.close_row_menu();
+                main.add_to_chat(&id);
+                composer::focus_shown(app, tx);
+            }
+        })
 }
 
 fn copy(main: &mut Main, tx: &mut Tx, thread: &str, what: Copied) {

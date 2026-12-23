@@ -138,6 +138,8 @@ pub struct ThreadRow {
     pub kin: Kin,
     /// The lists show it: not a subagent, a side chat or a workflow's step.
     pub listed: bool,
+    /// Another thread delegated work to it, which keeps it out of a mention's list.
+    pub delegated: bool,
     /// The thread that started it, for a subagent run by its provider's own program. Such a one
     /// takes no messages (`isProviderNativeSubagentThread`).
     pub runs_under: Option<String>,
@@ -234,6 +236,7 @@ impl ThreadRow {
             project_id: "p".to_owned(),
             kin: Kin::default(),
             listed: true,
+            delegated: false,
             runs_under: None,
             asking: None,
             root: String::new(),
@@ -638,6 +641,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         worktree: thread.worktree_path.is_some(),
         listed: thread.lineage.is_listed(),
+        delegated: !thread.delegated_from.is_null(),
         runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
             && thread.creation_source.as_deref() == Some("provider"))
         .then(|| thread.lineage.parent_thread_id.clone())
