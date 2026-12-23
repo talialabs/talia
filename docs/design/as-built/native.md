@@ -363,11 +363,16 @@ client cannot read stay in the list that is written. Characters that are not
 drawn, or that turn the order of others round, are shown as their numbers. The
 command field takes lines; Cmd or Ctrl with Return saves.
 
-Missing against the web app: the icon picker, the preview address and opening
-it, an action's keyboard shortcut (deleting an action leaves a shortcut the web
-app gave it), stopping the server an action started, and the action run last is
-forgotten when the app ends. The form keeps the icon and the preview fields of an
-action it changes.
+An action has an icon and, if wanted, a preview address that is opened once a run
+has typed its command, without waiting for the server to answer, as in the web
+app: as a tab of the Browser where the server draws one, else in this machine's
+browser (a loopback address becomes the server's host when that is on a private
+network). The web app opens nothing in that second case. The card shows a dot and
+Stop while a server of this thread listens on the address's port. The action run
+last is a device preference.
+
+Missing against the web app: an action's keyboard shortcut (deleting an action
+leaves a shortcut the web app gave it) and the Servers section of the card.
 
 ## What is not sent
 

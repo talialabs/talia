@@ -183,7 +183,7 @@ impl Main {
     /// Opens the address of the action that was run, once its command is in the terminal
     /// (`runProjectScript`): in the Browser tab, or in this machine's browser where the server
     /// has none to draw it with.
-    pub(crate) fn open_run_preview(&mut self, tx: &mut Tx) {
+    pub fn open_run_preview(&mut self, tx: &mut Tx) {
         let typed = self.view.run.as_ref().and_then(|run| run.typed);
         let waiting = &mut self.places.preview_after;
         let Some((_, thread, written)) = waiting.take_if(|(tag, ..)| typed == Some(*tag)) else {

@@ -6,8 +6,8 @@ use std::time::Instant;
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
-use talia_native::{SIZE, host_with};
-use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
 use crate::{FRAME, enter, scene, settle};
@@ -413,6 +413,184 @@ fn return_starts_a_new_line_of_the_command() {
     press(&mut runtime, "save-action");
     let (_, _, list) = saved(&runtime);
     assert_eq!(list[0]["command"], "cargo test\nls");
+}
+
+/// The scene's server, able to do what `capabilities` says, with this list of actions.
+fn able(capabilities: &Value, list: &[Value]) -> Runtime<App> {
+    let mut runtime = scene("actions");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({
+            "environment": {"capabilities": capabilities},
+            "settings": settings_with(&json!(list)),
+        }));
+    });
+    settle(&mut runtime);
+    runtime
+}
+
+/// An action whose server listens on 5173, and whose preview opens when it is run.
+fn serving(url: &str) -> Value {
+    json!({"id": "dev", "name": "Dev", "command": "run dev", "previewUrl": url,
+           "autoOpenPreview": true})
+}
+
+/// The command of the run that was started is in the terminal now.
+fn typed(runtime: &mut Runtime<App>, tag: u64) {
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let run = view.run.as_mut().expect("a run");
+        std::sync::Arc::make_mut(run).typed = Some(tag);
+        main.show_at_once(view);
+        main.open_run_preview(tx);
+    });
+    settle(runtime);
+}
+
+/// The server found these, as it says on the list that is followed.
+fn listening(runtime: &mut Runtime<App>, servers: &Value) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        let number = actions.iter().rev().find_map(|action| match action {
+            Action::Follow { number, follow }
+                if follow.method == "subscribeDiscoveredLocalServers" =>
+            {
+                Some(*number)
+            }
+            _ => None,
+        });
+        let news = News::Values(vec![json!({ "servers": servers })]);
+        let number = number.expect("the list is followed");
+        main.heard(Event::Streamed { number, news });
+    });
+    settle(runtime);
+}
+
+/// A server on 5173 that the process `pid` of this thread's terminal runs.
+fn found(pid: u32, thread: &str) -> Value {
+    json!([{"host": "localhost", "port": 5173, "url": "http://localhost:5173/", "pid": pid,
+            "terminal": {"threadId": thread, "terminalId": "one"}}])
+}
+
+#[test]
+fn an_icon_and_an_address_are_saved_with_the_action() {
+    let mut runtime = configured("actions");
+    press(&mut runtime, "actions");
+    press(&mut runtime, "edit-action-0");
+    press(&mut runtime, "action-icon");
+    press(&mut runtime, "action-icon-debug");
+    press(&mut runtime, "action-preview-url");
+    for letter in "localhost:5173".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    press(&mut runtime, "action-open-preview");
+    press(&mut runtime, "save-action");
+    let (_, _, list) = saved(&runtime);
+    assert_eq!(list[0]["icon"], "debug");
+    assert_eq!(list[0]["previewUrl"], "localhost:5173");
+    assert_eq!(list[0]["autoOpenPreview"], true);
+}
+
+#[test]
+fn the_address_opens_in_a_tab_once_the_command_is_typed() {
+    let browser = json!({"serverBrowser": true});
+    let mut runtime = able(&browser, &[serving("localhost:5173")]);
+    press(&mut runtime, "run-action");
+    assert!(calls(&runtime, "preview.open").is_empty());
+    typed(&mut runtime, 1);
+    let opened = calls(&runtime, "preview.open");
+    assert_eq!(opened.len(), 1, "{opened:?}");
+    assert_eq!(opened[0].1["threadId"], "t1");
+    assert_eq!(opened[0].1["url"], "http://localhost:5173/");
+    // What is said again opens nothing again.
+    typed(&mut runtime, 1);
+    assert_eq!(calls(&runtime, "preview.open").len(), 1);
+
+    // A row whose address changed under the pointer runs and opens nothing.
+    press(&mut runtime, "actions");
+    press_across(&mut runtime, "run-action-0", |runtime| {
+        list_is(runtime, &[serving("https://example.com/")]);
+    });
+    assert_eq!(ran(&runtime), ["run dev"]);
+}
+
+#[test]
+fn the_server_of_an_action_is_stopped_from_the_card() {
+    let stops = json!({"localServerStop": true});
+    let mut runtime = able(&stops, &[serving("http://localhost:5173")]);
+    assert!(runtime.find("stop-action").is_none());
+    // Another thread's server is not this one's to stop.
+    listening(&mut runtime, &found(42, "t2"));
+    assert!(runtime.find("stop-action").is_none());
+    listening(&mut runtime, &found(42, "t1"));
+    // Another process listens by the time the pointer is let go.
+    press_across(&mut runtime, "stop-action", |runtime| {
+        listening(runtime, &found(43, "t1"));
+    });
+    assert!(calls(&runtime, "preview.stopLocalServer").is_empty());
+    press(&mut runtime, "stop-action");
+    // Once, however often it is pressed while it is on its way.
+    runtime.click("stop-action");
+    settle(&mut runtime);
+    let stopped = calls(&runtime, "preview.stopLocalServer");
+    assert_eq!(stopped.len(), 1, "{stopped:?}");
+    assert_eq!(stopped[0].1, json!({"pid": 43, "port": 5173}));
+    let refusal = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The socket closed.".to_owned(),
+    };
+    answer(&mut runtime, stopped[0].0, Err(refusal));
+    assert_eq!(said(&runtime), ["Could not stop server"]);
+}
+
+#[test]
+fn the_action_run_last_is_first_again_after_a_restart() {
+    let home = Home::new();
+    let store = || Store::in_home(&home.path().join("home"));
+    let started = || {
+        let mut runtime = scene("actions");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.load_preferences(store());
+        });
+        settle(&mut runtime);
+        runtime
+    };
+    let mut runtime = started();
+    press(&mut runtime, "actions");
+    press(&mut runtime, "run-action-1");
+    let mut runtime = started();
+    press(&mut runtime, "run-action");
+    assert_eq!(ran(&runtime), ["cargo clippy"]);
+}
+
+#[test]
+fn the_form_is_saved_from_a_window_it_is_taller_than() {
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW);
+    let mut runtime = host.headless_runtime((SIZE.0, 500.0), Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(name, _)| *name == "actions-icons")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"settings": {}}));
+    });
+    settle(&mut runtime);
+    let (x, _) = runtime.find("action-name").expect("the form");
+    // Down, to what stands below.
+    runtime.wheel(x, 250.0, -2000.0);
+    settle(&mut runtime);
+    let (_, y) = runtime.find("save-action").expect("Save");
+    assert!(y < 500.0, "Save is below the window at {y}");
+    press(&mut runtime, "save-action");
+    assert_eq!(saved(&runtime).0, 1);
 }
 
 /// Draws until `done`, giving the server the time it takes.
