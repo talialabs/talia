@@ -1223,11 +1223,7 @@ impl ForgeTool {
         let reports = match self.actions()?.pull_requests("artifacts", input).await {
             Ok(reports) => reports,
             Err(error) => {
-                let skipped = matches!(
-                    error["reason"].as_str(),
-                    Some("not-found" | "provider-unsupported")
-                );
-                return if skipped {
+                return if no_artifacts(&error) {
                     Ok(None)
                 } else {
                     Err(forge(message_of(&error)))
@@ -1761,5 +1757,29 @@ impl Tool for ForgeTool {
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
         let result = self.run(&call.caller, &call.arguments).await?;
         Ok(output(self.which.name(), &result))
+    }
+}
+
+/// Whether a pull request is shown without its artifacts after this failure.
+fn no_artifacts(error: &Value) -> bool {
+    let reason = error["reason"].as_str();
+    matches!(reason, Some("not-found" | "provider-unsupported")) || error["forbidden"] == true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forbidden_artifacts_do_not_fail_the_read() {
+        for skipped in [
+            json!({ "reason": "not-found" }),
+            json!({ "forbidden": true }),
+        ] {
+            assert!(no_artifacts(&skipped), "{skipped}");
+        }
+        assert!(!no_artifacts(
+            &json!({ "detail": "GitHub returned HTTP 500." })
+        ));
     }
 }
