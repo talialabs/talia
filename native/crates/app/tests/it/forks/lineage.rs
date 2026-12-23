@@ -21,7 +21,7 @@ use crate::{FRAME, enter, scene, scene_timed, settle};
 
 fn refusal() -> Refusal {
     Refusal {
-        tag: "OrchestrationDispatchCommandError".into(),
+        tag: "OrchestrationV2DispatchCommandError".into(),
         text: "Thread t1 was deleted.".into(),
     }
 }
