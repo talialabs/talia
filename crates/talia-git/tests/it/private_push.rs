@@ -1148,3 +1148,156 @@ async fn large() {
     git(&driver, &repo, &["remote", "remove", "acme"]).await;
     look("an ordinary one", "fork").await;
 }
+
+// ---- T165, second read. Each of these fails. ----
+
+/// Work of a person's own that is public in every part, beside a private
+/// remote named after the organization.
+async fn is_pushed(commands: &[&[&str]]) {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    all(&driver, &repo, commands).await;
+    let pushed = push_of(&driver, &repo, "mine", false).await;
+    assert_eq!(pushed.as_deref(), Ok("origin"));
+}
+
+const FROM_MAIN: &[&str] = &["switch", "-q", "--no-track", "-c", "mine", "origin/main"];
+
+/// The packages of `acme` are called `@acme/…`, and the remote `acme`.
+#[tokio::test]
+async fn t165b_a_commit_message_names_the_organization() {
+    let bump = &[
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "Bump @acme/ui to 2.1",
+    ];
+    is_pushed(&[FROM_MAIN, bump]).await;
+}
+
+/// The private repository has the public main too.
+#[tokio::test]
+async fn t165b_the_public_main_was_merged_from_the_private_remote() {
+    let main = &["update-ref", "refs/remotes/acme/main", "origin/main"];
+    let old = &["switch", "-q", "--no-track", "-c", "mine", "origin/main~1"];
+    let merge = &["merge", "-q", "-m", "Merge main", "acme/main"];
+    is_pushed(&[main, old, COMMIT, merge]).await;
+}
+
+/// A merge of the private branch that was taken back.
+#[tokio::test]
+async fn t165b_a_private_merge_was_undone() {
+    let merge = &["merge", "-q", "-m", "m", "acme/feature/8"];
+    let undo = &["reset", "-q", "--hard", "HEAD~1"];
+    is_pushed(&[FROM_MAIN, COMMIT, merge, undo, COMMIT]).await;
+}
+
+/// The private pull request was merged as one commit into the public main,
+/// and that commit is brought to an older release.
+#[tokio::test]
+async fn t165b_a_merged_request_is_backported() {
+    is_pushed(&[
+        &["update-ref", "refs/remotes/origin/release", "origin/main"],
+        &["switch", "-q", "--detach", "origin/main"],
+        &["merge", "-q", "--squash", "acme/feature/8"],
+        &["commit", "-q", "-m", "The feature (#8)"],
+        &["update-ref", "refs/remotes/origin/main", "HEAD"],
+        &["switch", "-q", "--no-track", "-c", "mine", "origin/release"],
+        // The release has a commit of its own.
+        COMMIT,
+        &["cherry-pick", "origin/main"],
+    ])
+    .await;
+}
+
+/// Pull requests of the public repository, fetched to `refs/remotes/pr/`.
+#[tokio::test]
+async fn t165b_public_requests_below_a_name_of_no_remote() {
+    is_pushed(&[
+        FROM_MAIN,
+        COMMIT,
+        &[
+            "config",
+            "--add",
+            "remote.origin.fetch",
+            "+refs/pull/*/head:refs/remotes/pr/*",
+        ],
+        &["update-ref", "refs/remotes/pr/9", "mine"],
+        COMMIT,
+    ])
+    .await;
+}
+
+/// The same short file on both sides.
+#[tokio::test]
+async fn t165b_the_same_short_file_on_both_sides() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    let theirs = &["switch", "-q", "--detach", "acme/feature/8"];
+    all(&driver, &repo, &[theirs]).await;
+    fs::write(repo.join(".nvmrc"), "22\n").unwrap();
+    all(
+        &driver,
+        &repo,
+        &[
+            &["add", "."],
+            &["commit", "-q", "-m", "node, private"],
+            &["update-ref", "refs/remotes/acme/feature/8", "HEAD"],
+            FROM_MAIN,
+        ],
+    )
+    .await;
+    fs::write(repo.join(".nvmrc"), "22\n").unwrap();
+    all(
+        &driver,
+        &repo,
+        &[&["add", "."], &["commit", "-q", "-m", "node"]],
+    )
+    .await;
+    let pushed = push_of(&driver, &repo, "mine", false).await;
+    assert_eq!(pushed.as_deref(), Ok("origin"));
+}
+
+const PRUNED: &[&str] = &["update-ref", "-d", "refs/remotes/acme/feature/8"];
+
+/// Squashed as many do, and the private ref is pruned later. The branch's log
+/// still says where it began.
+#[tokio::test]
+async fn t165b_squashed_by_a_soft_reset_then_pruned() {
+    let soft = &["reset", "-q", "--soft", "origin/main"];
+    stays_private(&[MINE, soft, &["commit", "-q", "-m", "one commit"], PRUNED]).await;
+}
+
+/// `git pull acme feature/8` and `git fetch acme feature/8:mine` write the
+/// remote and the branch with a space between them.
+#[tokio::test]
+async fn t165b_fetched_by_the_remotes_name_then_pruned() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    let from = dir.path().join("private.git");
+    let from = from.to_string_lossy();
+    let at = "acme/feature/8:refs/heads/feature/8";
+    let there = format!("url.{from}.insteadOf");
+    all(
+        &driver,
+        &repo,
+        &[
+            &["init", "-q", "--bare", &from],
+            &["push", "-q", &from, &format!("refs/remotes/{at}")],
+            &["config", &there, PRIVATE],
+            &["fetch", "-q", "acme", "feature/8:mine"],
+            &["update-ref", "-d", "refs/remotes/acme/feature/8"],
+        ],
+    )
+    .await;
+    git(&driver, &repo, &["cat-file", "-e", "mine:secret.txt"]).await;
+    let pushed = push_of(&driver, &repo, "mine", false).await;
+    assert!(pushed.is_err(), "goes to {pushed:?}");
+}
+
+/// The remote was removed; no note, but the branch's log names it.
+#[tokio::test]
+async fn t165b_a_branch_made_by_hand_after_the_remote_was_removed() {
+    stays_private(&[MINE, &["remote", "remove", "acme"]]).await;
+}
