@@ -1,8 +1,9 @@
 // Writes expected/pull_media.json: which addresses the web app has its server fetch with the host's
-// credential, where a changed picture of a diff is, and which paths are pictures.
+// credential, where a changed picture of a diff is, which paths are pictures, and which lines of a
+// text its `splitPullRequestBody` draws as media.
 // Needs `. scripts/upstream-env.sh`, then `node pull_media.mjs`.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -100,6 +101,78 @@ const raws = [
   return { ...one, url: github.gitHubRawFileUrl({ repositoryUrl, sha: one.sha, path: one.path }) };
 });
 
+// The splitter itself, with upstream's own markdown helpers beside it.
+mkdirSync(join(host, "shared"));
+symlinkSync(
+  join(process.env.TALIA_UPSTREAM, "packages/shared/node_modules"),
+  join(host, "node_modules"),
+);
+const shared = execFileSync(
+  "git",
+  ["-C", process.env.TALIA_UPSTREAM, "ls-tree", "--name-only", WEB, "packages/shared/src/"],
+  { encoding: "utf8" },
+);
+for (const path of shared.split("\n")) {
+  const name = path.split("/").pop();
+  if (name.endsWith(".ts") && !name.endsWith(".test.ts")) {
+    writeFileSync(join(host, "shared", name), read(path));
+  }
+}
+const clients = `
+import * as github from "./github.ts";
+import * as gitlab from "./gitlab.ts";
+import * as tanstack from "./tanstack.ts";
+const sourceControlClients = {
+  mediaUrl(address) {
+    const url = URL.parse(address);
+    if (url === null) return null;
+    return github.gitHubMediaUrl(url) ?? gitlab.gitLabMediaUrl(url) ?? tanstack.tanStackSourceMediaUrl(url);
+  },
+};
+const GITHUB_EMOJI_ALIASES = {};
+`;
+let splitter = read("packages/client-runtime/src/pullRequestMarkdown.ts");
+const from = splitter.indexOf("export function makePullRequestMediaKindAtom");
+const to = splitter.indexOf("function tableRows");
+if (from < 0 || to < 0) throw new Error("the splitter has moved");
+splitter = (splitter.slice(0, from) + splitter.slice(to))
+  .replace(/^import .*(effect|githubEmojiAliases|sourceControlClients).*\n/gm, "")
+  .replace(/"@t3tools\/shared\/(\w+)"/g, '"./shared/$1.ts"');
+const { splitPullRequestBody } = await module("split.ts", clients + splitter);
+
+const ATTACHED = "https://github.com/user-attachments/assets/1a2b-3c";
+const bodies = [
+  "https://x.invalid/shot.png",
+  "<https://x.invalid/shot.gif>",
+  "Look:\n\nhttps://x.invalid/a.JPG\n\nand https://x.invalid/b.png inline",
+  "[the lamp](https://x.invalid/lamp.png)",
+  "[a [nested] label](https://x.invalid/lamp.webp \"title\")",
+  "[docs](https://x.invalid/page)",
+  "[one](https://x.invalid/a.png) and more",
+  `${ATTACHED}`,
+  `[clip](${ATTACHED})`,
+  "https://x.invalid/clip.mp4",
+  "```\nhttps://x.invalid/no.png\n```",
+  "    https://x.invalid/indented.png",
+  "- https://x.invalid/listed.png",
+  "> https://x.invalid/quoted.png",
+  "<!--\nhttps://x.invalid/comment.png\n-->",
+  "`code\nhttps://x.invalid/span.png\n`",
+  "text\nhttps://x.invalid/soft.png\nmore",
+  "![alt](https://x.invalid/explicit.png)",
+  "https://x.invalid/report?file=demo.png",
+  "https://x.invalid/shot.avif",
+];
+const media = (body) => {
+  const found = [];
+  for (const segment of splitPullRequestBody(body, () => [])) {
+    if (segment.kind === "attachment" && segment.media !== "video") {
+      found.push({ url: segment.url, media: segment.media, label: segment.label ?? "" });
+    }
+  }
+  return found;
+};
+
 mkdirSync(new URL("./expected", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("./expected/pull_media.json", import.meta.url),
@@ -108,6 +181,7 @@ writeFileSync(
       media: addresses.map((address) => ({ address, fetch: mediaUrl(address) })),
       raw: raws,
       previewed: paths.map((path) => ({ path, yes: previews.isWorkspaceImagePreviewPath(path) })),
+      split: bodies.map((body) => ({ body, media: media(body) })),
     },
     null,
     1,

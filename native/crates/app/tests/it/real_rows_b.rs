@@ -15,6 +15,7 @@ use talia_native_client::device_settings_clouds::{Kind, has_key};
 use talia_native_client::usage::iso;
 use talia_native_testing::{Home, Server, ask};
 
+use crate::issues::{GitHub, script};
 use crate::server::{has_answer, now, until};
 use crate::{FRAME, enter, settle};
 
@@ -209,6 +210,15 @@ fn gateway() -> (String, Arc<Mutex<Vec<String>>>) {
     (origin, asked)
 }
 
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    runtime.elements().into_iter().any(|one| {
+        [one.text, one.accessible_name]
+            .into_iter()
+            .flatten()
+            .any(|said| said.contains(words))
+    })
+}
+
 fn hosts(runtime: &Runtime<App>, kind: Kind) -> Vec<Value> {
     let main = runtime.state.main().expect("the screen");
     main.cloud_hosts(kind)
@@ -306,16 +316,7 @@ fn an_expo_and_a_simlock_host_are_saved_changed_and_removed_on_a_real_server() {
     until(&mut runtime, "the check", |_| {
         asked.lock().expect("the list").contains(&bearer)
     });
-    let signed = |runtime: &Runtime<App>| {
-        let mut all = runtime.elements().into_iter();
-        all.any(|one| {
-            let words = [one.text, one.accessible_name];
-            words
-                .into_iter()
-                .flatten()
-                .any(|words| words.contains("harbour-agent"))
-        })
-    };
+    let signed = |runtime: &Runtime<App>| says(runtime, "harbour-agent");
     until(&mut runtime, "who it is", signed);
     press(&mut runtime, "device-cloud-save");
     closed(&mut runtime);
@@ -479,4 +480,203 @@ fn usage_of_two_real_servers_is_added_up_and_an_own_price_is_saved_on_both() {
     drop(sessions);
     tokio.block_on(desk.kill());
     tokio.block_on(tower.kill());
+}
+
+/// `gh` is signed in as `octo`; GitHub makes the one repository it is asked for.
+fn makes(name: &str, _: &[(String, Value)]) -> Option<Value> {
+    match name {
+        "POST /user/repos" => Some(json!({"full_name": "octo/project",
+            "html_url": "https://github.com/octo/project",
+            "ssh_url": "git@github.com:octo/project.git"})),
+        "GET /user" => Some(json!({"login": "octo"})),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_folder_is_published_to_a_real_server_s_scripted_github() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    repository(&home);
+    let git = |arguments: &[&str]| {
+        let done = Command::new("git")
+            .args(arguments)
+            .current_dir(home.path().join("project"))
+            .env("HOME", home.path().join("home"))
+            .output()
+            .expect("git runs");
+        assert!(done.status.success(), "{arguments:?}");
+        String::from_utf8_lossy(&done.stdout).trim().to_owned()
+    };
+    git(&["remote", "remove", "origin"]);
+    // Where a push to GitHub ends up: a folder of this test.
+    let bare = home.path().join("github.git");
+    let bare = bare.display().to_string();
+    git(&["init", "--quiet", "--bare", &bare]);
+    let address = "git@github.com:octo/project.git";
+    let config = format!("[url \"{bare}\"]\n\tinsteadOf = {address}\n");
+    std::fs::write(home.path().join("home/.gitconfig"), config).expect("a config");
+
+    let bin = home.path().join("bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let socket = home.path().join("gh.sock");
+    let signed_in = json!({"hosts": {"github.com": [{"state": "success", "active": true,
+        "host": "github.com", "login": "octo", "tokenSource": "keyring",
+        "gitProtocol": "ssh"}]}});
+    script(
+        &bin.join("gh"),
+        &format!(
+            "#!/bin/sh\ncase \"$1 $2\" in\n  \"--version \") echo 'gh version 2.80.0' ;;\n  \
+             \"auth status\") echo '{signed_in}' ;;\n  \"auth token\") echo test-token ;;\n  \
+             \"config get\")\n    case \"$3\" in\n      http_unix_socket) echo '{}' ;;\n      \
+             user) echo octo ;;\n      *) exit 1 ;;\n    esac ;;\n  *) exit 1 ;;\nesac\n",
+            socket.display()
+        ),
+    );
+    script(
+        &bin.join("ssh"),
+        "#!/bin/sh\necho 'no ssh in this test' >&2\nexit 255\n",
+    );
+    let github = GitHub::start(&socket, makes);
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let mut runtime = app(&home);
+    paired(&mut runtime, &link);
+    // The card's Git rows are off until a person turns them on.
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("gitActions", true);
+    });
+    press(&mut runtime, "git-push-button");
+    until(&mut runtime, "the account", |runtime| {
+        says(runtime, "github.com/octo/")
+    });
+    write_in(&mut runtime, "publish-name", "project");
+    until(&mut runtime, "where it goes", |runtime| {
+        says(runtime, "github.com/octo/project")
+    });
+    press(&mut runtime, "publish-submit");
+    until(&mut runtime, "it is there", |runtime| {
+        says(runtime, "Open on GitHub")
+    });
+    let made = github.sent("POST /user/repos").expect("asked to make it");
+    assert_eq!(made, json!({"name": "project", "private": true}));
+    assert_eq!(git(&["config", "remote.origin.url"]), address);
+    let pushed = git(&["--git-dir", &bare, "rev-parse", "refs/heads/main"]);
+    assert_eq!(pushed, git(&["rev-parse", "HEAD"]));
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// Has the streaming agent keep the address the server gives it for its tools, and on the prompt
+/// `show a page` call `html_render` there as an agent does, saying what came back.
+const SHOWS: &str = r#"    if request.get("subtype") == "mcp_set_servers":
+        TOOLS.update(request.get("servers", {}).get("t3-code", {}))
+    if kind == "user" and prompt_of(frame) == "show a page":
+        show_a_page()
+        continue
+"#;
+
+const SHOW: &str = r#"TOOLS = {}
+
+
+def tool(method, params, number=None):
+    import urllib.request
+    body = {"jsonrpc": "2.0", "method": method, "params": params}
+    if number is not None:
+        body["id"] = number
+    headers = {**TOOLS.get("headers", {}), **SESSION_HEADERS, "Content-Type": "application/json",
+               "Accept": "application/json, text/event-stream"}
+    asked = urllib.request.Request(TOOLS["url"], json.dumps(body).encode(), headers)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(asked, timeout=60) as answer:
+        if answer.headers.get("Mcp-Session-Id"):
+            SESSION_HEADERS["Mcp-Session-Id"] = answer.headers["Mcp-Session-Id"]
+        text = answer.read().decode()
+    for line in text.splitlines():
+        if line.startswith("data:"):
+            text = line[5:]
+    return json.loads(text) if text.strip() else {}
+
+
+SESSION_HEADERS = {}
+
+
+def show_a_page():
+    page = {"html": "<h1>Lamp hours</h1><p>Seven tonight.</p>", "title": "Lamp hours", "height": 260}
+    tool("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                        "clientInfo": {"name": "scripted", "version": "1"}}, 1)
+    tool("notifications/initialized", {})
+    answer = tool("tools/call", {"name": "html_render", "arguments": page}, 2)
+    content = answer.get("result", {}).get("content", [{"type": "text", "text": json.dumps(answer)}])
+    system("init", cwd=os.getcwd(), model="claude-sonnet-4-6", tools=[], mcp_servers=[],
+           permissionMode="bypassPermissions", slash_commands=[], claude_code_version="2.1.353")
+    call = {"type": "tool_use", "id": "toolu_page", "name": "mcp__t3-code__html_render", "input": page}
+    turn_block(call, {"type": "input_json_delta", "partial_json": json.dumps(page)})
+    said = {"type": "tool_result", "tool_use_id": "toolu_page", "content": content}
+    say({"type": "user", "message": {"role": "user", "content": [said]}})
+    turn_block({"type": "text", "text": "There it is."}, {"type": "text_delta", "text": "There it is."})
+    result("There it is.", False)
+
+
+for line in sys.stdin:
+"#;
+
+#[test]
+fn a_page_an_agent_shows_through_a_real_server_is_drawn_and_enlarged() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().streaming();
+    // The server draws the page with a headless browser; without one it would download one.
+    if !home.browser() {
+        eprintln!("no chrome-headless-shell here: skipped");
+        return;
+    }
+    let path = home.path().join("claude.py");
+    let agent = std::fs::read_to_string(&path).expect("the agent");
+    let limit = "    if kind == \"user\" and prompt_of(frame) == \"meet the limit\":";
+    assert!(agent.contains(limit) && agent.contains("for line in sys.stdin:\n"));
+    let agent = agent
+        .replacen("for line in sys.stdin:\n", SHOW, 1)
+        .replacen(limit, &format!("{SHOWS}{limit}"), 1);
+    std::fs::write(&path, agent).expect("the agent");
+    repository(&home);
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let mut runtime = app(&home);
+    paired(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.frame(FRAME);
+    runtime.click("composer");
+    enter(&mut runtime, "show a page");
+    until(&mut runtime, "the page's picture", |runtime| {
+        runtime.find("strip-0").is_some()
+    });
+    press(&mut runtime, "enlarge");
+    until(&mut runtime, "the large one", |runtime| {
+        runtime.find("close-page").is_some()
+    });
+    press(&mut runtime, "close-page");
+    until(&mut runtime, "closed", |runtime| {
+        runtime.find("close-page").is_none()
+    });
+    drop(server);
 }
