@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::app::App;
-use crate::app::providers::{Scope, Text};
+use crate::app::providers::{Scope, SourceAt, Text};
 use crate::app::settings::Page;
 use crate::scenes::Scene;
 use crate::settings_scenes;
@@ -20,6 +20,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("providers-add-config-dark", |app| add(app, true, 2)),
     ("providers-remove", |app| remove(app, false)),
     ("providers-remove-dark", |app| remove(app, true)),
+    ("providers-sources", |app| sources(app, false)),
+    ("providers-sources-dark", |app| sources(app, true)),
+    ("providers-field-source", |app| field_source(app, false)),
+    ("providers-field-source-dark", |app| field_source(app, true)),
     ("providers-models", |app| models(app, false)),
     ("providers-models-dark", |app| models(app, true)),
     ("providers-models-add", |app| adding(app, false)),
@@ -63,6 +67,67 @@ pub(crate) fn second(app: &mut App, dark: bool) {
     open(app, dark);
     if let Some(main) = app.main_mut() {
         main.show_provider("claude_work");
+    }
+}
+
+/// [`config`] where variables can be read from a secret provider: one of the second account is,
+/// and so is the key of a Grok account.
+fn with_sources() -> Value {
+    let mut config = config();
+    config["featureFlags"] = json!({"secretProviders": true});
+    config["secretReferences"] = json!(true);
+    config["environment"]["capabilities"] = json!({"secretSourceCheck": true});
+    config["settings"]["secretProviders"] = json!({"team": {"kind": "one_password",
+        "label": "Team vault", "config": {"account": "lighthouse"}}});
+    let from = |name: &str, path: &str| {
+        json!({"name": name, "value": "", "sensitive": true,
+            "secret": {"provider": "team", "reference": path}})
+    };
+    let work = &mut config["settings"]["providerInstances"]["claude_work"];
+    if let Some(variables) = work["environment"].as_array_mut() {
+        variables.push(from("GITHUB_TOKEN", "op://Lighthouse/GitHub/token"));
+    }
+    config["settings"]["providerInstances"]["cursor_work"] = json!({"driver": "cursor",
+        "displayName": "Night watch", "enabled": true,
+        "environment": [from("CURSOR_API_KEY", "op://Lighthouse/Grok/key")]});
+    let grok = json!({"instanceId": "cursor_work", "driver": "cursor",
+        "displayName": "Night watch", "enabled": true, "installed": true, "status": "ready",
+        "version": "1.4.0", "auth": {"status": "authenticated"}, "models": []});
+    if let Some(providers) = config["providers"].as_array_mut() {
+        providers.push(grok);
+    }
+    config
+}
+
+/// The second account with a variable from a provider, and one whose path is not yet right.
+pub(crate) fn sources(app: &mut App, dark: bool) {
+    open(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.set_config(&with_sources());
+    main.show_provider("claude_work");
+    main.add_variable();
+    let added = main.provider_editor().and_then(|one| one.rows.last());
+    let Some(id) = added.map(|row| row.id) else {
+        return;
+    };
+    if let Some(name) = main.provider_text_mut(Scope::Detail, Text::RowName(id)) {
+        name.replace_text("NPM_TOKEN");
+    }
+    main.choose_variable_source(SourceAt::Row(id), Some("team".to_owned()));
+    if let Some(path) = main.provider_text_mut(Scope::Detail, Text::RowRef(id)) {
+        path.replace_text("op://Lighthouse");
+    }
+    main.commit_reference(SourceAt::Row(id));
+}
+
+/// A key a driver asks for by name, read from a provider.
+pub(crate) fn field_source(app: &mut App, dark: bool) {
+    open(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&with_sources());
+        main.show_provider("cursor_work");
     }
 }
 
