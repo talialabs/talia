@@ -50,6 +50,8 @@ fn a_row_is_unfolded_by_the_keyboard_too() {
     reach(&mut runtime, "pull-checks");
     reach(&mut runtime, "pull-checks");
     assert!(shut(&runtime));
+    runtime.update(|_, tx| tx.focus("pull-checks", true));
+    settle(&mut runtime);
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert!(runtime.find("check:0").is_some());
@@ -68,8 +70,8 @@ fn what_the_list_read_since_puts_the_runs_out_of_date() {
     main.refresh_pulls();
     issues_scenes::answer(main, "pullRequests.list", Ok(pulls_scenes::listing("all")));
     settle(&mut runtime);
-    // The row of the list says they passed.
-    assert!(says(&runtime, "Checks: All checks have passed"));
+    // The row of the list says they passed; a workflow still waits to be let run.
+    assert!(says(&runtime, "Checks: Some checks haven't completed yet"));
     reach(&mut runtime, "pull-checks");
     assert!(says(&runtime, "Check details are out of date."));
     assert!(runtime.find("check:0").is_none());
