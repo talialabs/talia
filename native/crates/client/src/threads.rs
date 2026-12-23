@@ -4,6 +4,7 @@
 
 pub mod actions;
 pub mod delete;
+pub mod outbox;
 pub mod setup;
 pub mod snooze;
 pub mod visit;

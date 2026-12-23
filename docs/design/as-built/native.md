@@ -2406,7 +2406,6 @@ chrome; the search of Open VSX and VS Code theme import.
   their marks. SVG is drawn by Rune, which fetches nothing a file names.
 - `:emoji:`: only where the web app turns them, in the words of a GitHub pull request (description,
   comments, timeline) and in the excerpt of a comment's link card (`client/src/emoji.rs`).
-- Not built: the pill of a thread link has the project's letters also where it has an icon.
 
 ## What is missing
 
@@ -2582,12 +2581,15 @@ The two link settings are there: "Open links in" (Settings, Browser) sends a web
 where the server has one, and "Open pull requests in talia" (Diff) off leaves a pull request to the same rule.
 A key held with the press still means the computer's browser.
 
-A thread chip with a known project has the sidebar's two letters on the project's colour as its picture
-(`project_mark.rs`; the letters are drawn from `assets/letters`, made by its `make.mjs`), else the chat sign.
+A thread chip with a known project has the project's icon as its picture, as the lists do
+(`project_setup_view/icon.rs`, `mark`): the chosen drawing in its colour, the chosen letters, the picture
+the server found, else the two letters of the name on its colour (`project_mark.rs`; the letters are
+drawn from `assets/letters`, made by its `make.mjs`). A pill takes only a picture, so a project whose
+icon is an emoji has its name's letters.
 
 Missing:
 
-  A name whose letters are not A to Z or digits keeps the chat sign on a chip.
+  Letters that are not A to Z or digits (of a name, or chosen) keep the chat sign on a chip.
 
 ## A page an agent showed, run
 
@@ -2643,17 +2645,18 @@ a token, and the "offer when adding a project" switch. A token goes only into a 
 call; a removal names what it was asked for. GitLab, Forgejo and Azure have CLI sign-ins
 only, in the web too, so there is nothing to store for them.
 
-What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
-
 Also built: how commits and pull requests are written (style, own instructions, templates,
 writer model), review guides with their model and instructions, agent credits and the default
-merge method (`trackers_writing_view.rs`, rows of `client/src/preferences.rs`).
+merge method (`trackers_writing_view.rs`, rows of `client/src/preferences.rs`); GitHub's
+account rules per host, owner and repository, and the tracker scopes a project reads
+(`client/src/trackers_rules.rs`, held against the web app's code, `app/trackers/rules.rs`,
+`trackers_view/rules.rs`).
 
-- GitHub's account selection rules: `SourceControlAccountSettings.tsx` and its `.logic.ts`.
-- Signing in with the GitHub app: `SourceControlAppSignInSettings.tsx`.
-- Projects bound to a tracker's scopes (`issueTrackers.bindProject`; the list's `bindings`
-  and `accountBindings`): `ProjectBindings` in `IssueTrackerSettings.tsx`, logic in
-  `packages/client-runtime/src/state/issueTrackers.ts`. The app only counts them.
+What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
+
+- Signing in with the GitHub app is not in this version, and the page has no button for it:
+  `SourceControlAppSignInSettings.tsx`.
+- A project's own account on its page of defaults (`ProjectSourceControlAccountRow`).
 Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
 math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
 Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.

@@ -6,12 +6,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use rune::{LiveRegion, Tx};
-use talia_native_client::Call;
 use talia_native_client::notices::undo::{Claim, Done, LASTING, Step, plan};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::time::Millis;
 
 use super::Notice;
+use crate::app::outbox::cancelled_on_device;
 use crate::app::settings::Page;
 use crate::app::threads::Draft;
 use crate::app::threads::drafts::Discarded;
@@ -322,14 +322,29 @@ impl Main {
         let step = undoing.entry.steps.remove(0);
         let id = self.new_id("command");
         let command = step.command(&id, &undoing.entry.thread);
-        self.call(Call::command(command), move |main, answer| match answer {
+        self.triage(command, move |main, answer| match answer {
             Err(refusal) if !step.expired(&refusal.text) => {
                 let notice = Notice::error(undoing.entry.done.failed());
                 main.notify(notice.text(refusal.text));
                 main.undid(&undoing, false);
             }
-            _ => main.undo_step(undoing),
+            answer => {
+                if answer.is_ok_and(|answer| cancelled_on_device(&answer)) {
+                    main.restore_after_cancel(&mut undoing);
+                }
+                main.undo_step(undoing);
+            }
         });
+    }
+
+    /// The settle never left this computer, so there is nothing of it to take back: only a
+    /// snooze that was waiting too, and went with it, is asked for again
+    /// (`restoresAfterDeviceCancel`).
+    fn restore_after_cancel(&self, undoing: &mut Undoing) {
+        let row = self.listed(&undoing.entry.thread);
+        let held = row.and_then(|row| row.snoozed_until());
+        let steps = &mut undoing.entry.steps;
+        steps.retain(|step| matches!(step, Step::Snooze(at) if held != Some(at.as_str())));
     }
 
     fn undid(&mut self, undoing: &Undoing, done: bool) {
