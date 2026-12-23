@@ -203,6 +203,7 @@ pub mod pull_code_scenes;
 mod pull_code_view;
 pub mod pull_comment_scenes;
 mod pull_comment_view;
+mod pull_description_view;
 mod pull_edit_view;
 mod pull_guide_lines_view;
 pub mod pull_guide_scenes;

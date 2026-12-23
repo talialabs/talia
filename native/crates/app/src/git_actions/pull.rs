@@ -251,7 +251,10 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         .children(page.talk.as_ref().and_then(|talk| {
             let can = detail.capabilities.reactions == Some(true) && main.pull_may_write();
             crate::pull_talk_view::reactions(look, main, "", &talk.reactions, can)
-        }));
+        }))
+        .children(crate::pull_description_view::attachments(
+            look, main, detail,
+        ));
 
     // A read that failed leaves what was read before, which may no longer be so.
     let error = page.error.clone().map(|error| {
