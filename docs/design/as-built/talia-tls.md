@@ -11,26 +11,43 @@ upstream's server (Node) has it.
   plain HTTP.
 - The file is read as Node reads it: certificates in PEM up to the first that is
   broken, other blocks and text passed over, a warning when not all of it could
-  be read, and the server goes on.
-- A listed certificate that a server presents as its own is accepted when it is
-  in date and names the host, though it says it may issue others (`listed.rs`):
-  `openssl req -x509` makes such certificates and Node takes them.
-- Nothing turns a check off.
-- `talia-source-rules` fails a client that builds its own roots.
+  be read, and the server goes on. Only a regular file of at most 8 MiB. Why it
+  failed is said in fixed words: a parser's own can hold a line of a key.
+- `sort.rs`: what each certificate may do, which webpki asks of no root. An
+  authority that signed itself (CA, may sign certificates, for servers)
+  vouches for others. A certificate that signed itself and may be a server's is
+  trusted where a server shows exactly it, for nothing else. An authority that
+  another signed only completes the way to a root of the file. Any other is
+  named in a warning with the reason, and so is a file that holds none.
+- `verify.rs`: the system's roots decide first, by rustls's own verifier. Only
+  what they refuse is held against the file: dates and the root's path length at
+  the time of the connection, the key usage of the server and of every authority
+  on the way, and always the host's name. Nothing turns a check off.
+- `talia-source-rules` fails a client that builds roots, a configuration or a
+  check of its own.
 
-## Differences
+## Differences: talia refuses more
 
-- A certificate without a subject alternative name is refused (rustls). Node
-  falls back to the common name for DNS names.
+- A certificate without a subject alternative name (rustls). Node falls back to
+  the common name for DNS names.
+- A server's certificate that says it is an authority and that another signed.
+- An authority without a signature of its own (cross-signed only), one of an
+  old version that a server shows as its own, one with a critical extension
+  outside the usual ones.
+- A root's path length counts self-issued authorities too.
 - A block labelled `X509 CERTIFICATE` is not read.
+
+## Differences: elsewhere
+
 - `SSL_CERT_FILE` and `SSL_CERT_DIR` still replace the system's certificates;
   Node ignores them.
 - A service sees the variable only if it is in `<base dir>/service.env`; a
   terminal's export does not reach it (upstream's server does not take it from
-  the login shell either).
+  the login shell either). `talia service` says so.
 
 ## Proof
 
-`tests/oracle/certificates.sh` makes certificates and records what upstream's
-Node says of each server with each file (`tests/fixtures/node.json`); the tests
-ask `talia-tls` the same.
+`tests/oracle/certificates.sh` makes authorities, their limits and the servers
+under them, and records what upstream's Node says of each server with each file
+(`tests/fixtures/node.json`); the tests ask `talia-tls` the same and get the
+same answer for every pair.

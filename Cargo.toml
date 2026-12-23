@@ -112,6 +112,7 @@ unicode-normalization = "0.1.26"
 unicode-segmentation = "=1.13.3"
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
+x509-parser = { version = "0.18.1", features = ["verify"] }
 # The YAML front matter of Claude skills, which upstream reads with `yaml`.
 yaml-rust2 = "0.13.2"
 zstd = "0.13.3"

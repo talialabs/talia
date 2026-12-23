@@ -28,12 +28,12 @@ fn fixture(name: &str) -> PathBuf {
 #[allow(deprecated, reason = "ring, as the clients use")]
 async fn serve(name: &str) -> Result<u16> {
     let pem = fixture(&format!("{name}.pem"));
-    let certificate = CertificateDer::from_pem_file(pem)?;
+    let chain = CertificateDer::pem_file_iter(pem)?.collect::<Result<Vec<_>, _>>()?;
     let key = std::fs::read(fixture(&format!("{name}.key.der")))?;
     let config = ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
         .with_safe_default_protocol_versions()?
         .with_no_client_auth()
-        .with_single_cert(vec![certificate], PrivatePkcs8KeyDer::from(key).into())?;
+        .with_single_cert(chain, PrivatePkcs8KeyDer::from(key).into())?;
     let acceptor = TlsAcceptor::from(Arc::new(config));
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
@@ -89,7 +89,7 @@ async fn a_client_trusts_what_upstreams_node_trusts_with_the_same_file() -> Resu
         servers.push((name.clone(), serve(name).await?));
     }
     let cases = recorded["cases"].as_array().context("no cases")?;
-    assert!(cases.len() > 10);
+    assert!(cases.len() > 20);
     for case in cases {
         let file = case["file"].as_str();
         let held = || file.map_or_else(Extra::default, |file| read(&fixture(file)));
@@ -149,5 +149,82 @@ async fn the_variable_adds_the_files_certificates_to_the_processs_clients() -> R
             "{file:?}: {said}"
         );
     }
+    Ok(())
+}
+
+/// What is wrong with each certificate that is trusted for nothing.
+#[test]
+fn a_certificate_that_is_trusted_for_nothing_is_named_with_the_reason() {
+    for (file, name, why) in [
+        ("client-ca.pem", "client-ca", "it is not for servers"),
+        (
+            "mid.pem",
+            "mid",
+            "the authority that signed it is not in the file",
+        ),
+        (
+            "under-dull.pem",
+            "under-dull",
+            "it is a server's certificate that somebody else signed",
+        ),
+    ] {
+        let extra = read(&fixture(file));
+        let said = format!("the certificate of `CN={name}` is not trusted: {why}");
+        assert_eq!(extra.refused, [said], "{file}");
+        assert!(extra.is_empty(), "{file}");
+    }
+    // Nothing is wrong with an authority's root and the one between.
+    let both = read(&fixture("root-and-mid.pem"));
+    assert_eq!((both.loaded, both.refused.len()), (2, 0));
+}
+
+#[test]
+fn a_broken_key_in_the_file_is_not_told_of() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let file = folder.path().join("key.pem");
+    let key = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg";
+    let kind = "PRIVATE KEY";
+    // A key on one line with `\n` written out, as it stands in a variable.
+    let line = format!("-----BEGIN {kind}-----\\n{key}\\n-----END {kind}-----\n");
+    let base64 = format!("-----BEGIN CERTIFICATE-----\n{key}!!\n-----END CERTIFICATE-----\n");
+    let open = format!("-----BEGIN CERTIFICATE-----\n{key}\n");
+    let unclosed = format!("-----BEGIN {kind} {key}\n");
+    for (text, why) in [
+        (line, "a PEM block has no end"),
+        (unclosed, "a line starts a PEM block and is not one"),
+        (base64, "a PEM block is not base64"),
+        (open, "a PEM block has no end"),
+    ] {
+        std::fs::write(&file, text)?;
+        let extra = read(&file);
+        assert_eq!(extra.failure.as_deref(), Some(why));
+        assert!(extra.refused.is_empty());
+        // Nothing that is logged holds any of the key, as text or as numbers.
+        let said = format!("{extra:?}");
+        assert!(
+            !said.contains(&key[..8]) && !said.contains("77, 73, 71"),
+            "{said}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn only_a_regular_file_of_a_sensible_size_is_read() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let pipe = folder.path().join("pipe");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status()?;
+    anyhow::ensure!(made.success(), "mkfifo: {made}");
+    // Reading it would wait for somebody to write.
+    assert_eq!(
+        read(&pipe).failure.as_deref(),
+        Some("it is not a regular file")
+    );
+    let huge = folder.path().join("huge.pem");
+    std::fs::File::create(&huge)?.set_len(8 * 1024 * 1024 + 1)?;
+    assert_eq!(
+        read(&huge).failure.as_deref(),
+        Some("it is larger than 8 MiB")
+    );
     Ok(())
 }

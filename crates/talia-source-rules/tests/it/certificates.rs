@@ -4,10 +4,13 @@
 
 use std::path::Path;
 
-/// What would give a client roots of its own.
+/// What would give a client roots or a check of its own.
 const OWN_TRUST: &[&str] = &[
+    "ClientConfig::builder",
     "RootCertStore",
+    "dangerous()",
     "load_native_certs",
+    "with_custom_certificate_verifier",
     "with_native_roots",
     "with_provider_and_native_roots",
     "with_provider_and_webpki_roots",
@@ -16,8 +19,37 @@ const OWN_TRUST: &[&str] = &[
     "with_webpki_roots",
 ];
 
-/// What makes a client, which then has to name `talia_tls` in the same file.
-const MAKES_A_CLIENT: &[&str] = &["ClientConfig::builder", "HttpsConnectorBuilder::new"];
+/// The file without its test modules, which may trust what they like.
+fn without_tests(text: &str) -> String {
+    let mut code = String::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        let module = |line: &&str| line.starts_with("mod ") && line.ends_with('{');
+        if line == "#[cfg(test)]" && lines.peek().is_some_and(module) {
+            // `rustfmt` closes a module of the file's top with a bare brace.
+            for inner in lines.by_ref() {
+                if inner == "}" {
+                    break;
+                }
+            }
+            continue;
+        }
+        code.push_str(line);
+        code.push('\n');
+    }
+    code
+}
+
+/// Each client is built with a configuration that was handed to it: what
+/// makes one itself is in [`OWN_TRUST`].
+fn clients(code: &str) -> impl Iterator<Item = bool> {
+    code.split("HttpsConnectorBuilder::new")
+        .skip(1)
+        .map(|after| {
+            let chain = after.split(".build()").next().unwrap_or_default();
+            chain.contains(".with_tls_config(")
+        })
+}
 
 #[test]
 fn every_client_takes_its_trust_from_talia_tls() {
@@ -25,31 +57,39 @@ fn every_client_takes_its_trust_from_talia_tls() {
     let mut found = Vec::new();
     crate::defaults::sources(&crates, &mut found);
     let mut wrong = Vec::new();
-    let mut clients = 0;
+    let mut built = 0;
     for path in found {
         let shown = path.strip_prefix(&crates).unwrap_or(&path);
         let shown = shown.to_string_lossy();
         if shown.starts_with("talia-tls/") || !shown.contains("/src/") {
             continue;
         }
-        let text = std::fs::read_to_string(&path).unwrap_or_default();
-        // A crate's own tests come last in a file and may trust what they like.
-        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        let code = without_tests(&std::fs::read_to_string(&path).unwrap_or_default());
         for word in OWN_TRUST {
             if code.contains(word) {
                 wrong.push(format!("{shown}: {word}"));
             }
         }
-        if MAKES_A_CLIENT.iter().any(|word| code.contains(word)) {
-            clients += 1;
-            if !code.contains("talia_tls::") {
+        for given in clients(&code) {
+            built += 1;
+            if !given {
+                wrong.push(format!("{shown}: a client with certificates of its own"));
+            } else if !code.contains("talia_tls::") {
                 wrong.push(format!("{shown}: a client without talia_tls"));
             }
         }
     }
-    assert!(clients > 10, "the clients were not found: {clients}");
+    assert!(built > 10, "the clients were not found: {built}");
     assert!(
         wrong.is_empty(),
         "take the certificates from talia_tls::client_config(): {wrong:#?}"
     );
+}
+
+#[test]
+fn only_a_test_module_is_left_out() {
+    let text = "a\n#[cfg(test)]\nmod tests {\n    RootCertStore\n}\nb\n#[cfg(test)]\nuse x;\nc\n";
+    assert_eq!(without_tests(text), "a\nb\n#[cfg(test)]\nuse x;\nc\n");
+    let chains = "HttpsConnectorBuilder::new().with_tls_config(a).build() HttpsConnectorBuilder::new().x().build()";
+    assert_eq!(clients(chains).collect::<Vec<_>>(), [true, false]);
 }

@@ -10,15 +10,17 @@ license.workspace = true
 [dependencies]
 rustls.workspace = true
 rustls-native-certs.workspace = true
-# rustls's own, for the one failure that a certificate from the person's file may
-# have (`Listed`).
+# The one rustls uses, asked for what rustls's verifier does not say
+# (`verify.rs`).
 rustls-webpki.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+x509-parser.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt"] }
 tokio-rustls.workspace = true
 

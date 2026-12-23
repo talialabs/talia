@@ -5,37 +5,84 @@
 //! it reads once. talia does the same for every client of its own.
 //!
 //! The system's certificates are `rustls-native-certs`'s (`SSL_CERT_FILE` and
-//! `SSL_CERT_DIR` name others in their place). Nothing here turns a check off: a
-//! certificate is trusted through one of those roots, or is itself in the
-//! person's file, and in both cases it has to be in date and to name the host.
+//! `SSL_CERT_DIR` name others in their place), and they decide as before. What
+//! they refuse is then held against the person's file, each of whose
+//! certificates may only do what it says it is for (`sort.rs`): an authority
+//! that signed itself vouches for others, within its dates and limits; a
+//! server's certificate that signed itself stands for that server alone. Either
+//! way a certificate has to be in date and to name the host.
 
-mod listed;
+mod sort;
+mod verify;
 
+use std::io::Read as _;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use rustls::client::WebPkiServerVerifier;
 use rustls::crypto::ring;
 use rustls::pki_types::CertificateDer;
-use rustls::pki_types::pem::PemObject as _;
+use rustls::pki_types::pem::{self, PemObject as _};
 use rustls::{ClientConfig, RootCertStore};
 
-use listed::Listed;
+use sort::{Between, Issuer, Own, sort};
+use verify::Verifier;
 
 /// The variable Node reads.
 pub const VARIABLE: &str = "NODE_EXTRA_CA_CERTS";
 
-/// What a file of extra certificates holds, as Node reads it.
+/// What a file of extra certificates holds that talia trusts.
 #[derive(Debug, Default)]
 pub struct Extra {
-    certificates: Vec<CertificateDer<'static>>,
+    issuers: Vec<Issuer>,
+    own: Vec<Own>,
+    between: Vec<CertificateDer<'static>>,
     /// Why not all of the file could be read.
     pub failure: Option<String>,
+    /// The certificates that are trusted for nothing, and why.
+    pub refused: Vec<String>,
+    /// How many certificates of the file are used.
+    pub loaded: usize,
 }
 
 impl Extra {
     pub fn is_empty(&self) -> bool {
-        self.certificates.is_empty()
+        self.loaded == 0
+    }
+
+    fn refuse(&mut self, shown: &str, why: &str) {
+        let said = format!("the certificate of `{shown}` is not trusted: {why}");
+        self.refused.push(said);
+    }
+}
+
+/// A file of certificates is far smaller, and reading must not hang the start.
+const MOST_BYTES: u64 = 8 * 1024 * 1024;
+
+fn contents(path: &Path) -> Result<Vec<u8>, String> {
+    let about = std::fs::metadata(path).map_err(|error| error.to_string())?;
+    // A pipe would be waited for.
+    if !about.is_file() {
+        return Err("it is not a regular file".to_owned());
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| file.take(MOST_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > MOST_BYTES {
+        return Err("it is larger than 8 MiB".to_owned());
+    }
+    Ok(bytes)
+}
+
+/// Fixed words: the parser's own can hold a line of the file, which may be a
+/// private key.
+fn pem_failure(error: &pem::Error) -> &'static str {
+    match error {
+        pem::Error::MissingSectionEnd { .. } => "a PEM block has no end",
+        pem::Error::IllegalSectionStart { .. } => "a line starts a PEM block and is not one",
+        pem::Error::Base64Decode(_) => "a PEM block is not base64",
+        _ => "it cannot be read as PEM",
     }
 }
 
@@ -43,28 +90,61 @@ impl Extra {
 /// between them, keys and other blocks are passed over.
 pub fn read(path: &Path) -> Extra {
     let mut extra = Extra::default();
-    let bytes = match std::fs::read(path) {
+    let bytes = match contents(path) {
         Ok(bytes) => bytes,
-        Err(error) => {
-            extra.failure = Some(error.to_string());
+        Err(why) => {
+            extra.failure = Some(why);
             return extra;
         }
     };
+    let mut between: Vec<Between> = Vec::new();
+    // The names of the authorities that lead to a root of the file.
+    let mut rooted: Vec<Vec<u8>> = Vec::new();
     for certificate in CertificateDer::pem_slice_iter(&bytes) {
-        let failure = match certificate {
-            // A certificate is a DER sequence.
-            Ok(certificate) if certificate.first() == Some(&0x30) => {
-                match RootCertStore::empty().add(certificate.clone()) {
-                    Ok(()) => extra.certificates.push(certificate),
-                    Err(error) => extra.failure = Some(error.to_string()),
-                }
-                continue;
-            }
-            Ok(_) => "a block that is not a certificate".to_owned(),
-            Err(error) => error.to_string(),
+        let sorted = match &certificate {
+            Ok(certificate) => sort(certificate).ok_or("a block that is not a certificate"),
+            Err(error) => Err(pem_failure(error)),
         };
-        extra.failure = Some(failure);
-        break;
+        let sorted = match sorted {
+            Ok(sorted) => sorted,
+            Err(why) => {
+                extra.failure = Some(why.to_owned());
+                break;
+            }
+        };
+        if let Some(why) = sorted.refused {
+            extra.refuse(&sorted.shown, why);
+            continue;
+        }
+        if sorted.issuer.is_some() || sorted.own.is_some() {
+            extra.loaded += 1;
+        }
+        if sorted.issuer.is_some() {
+            rooted.push(sorted.subject.clone());
+        }
+        extra.issuers.extend(sorted.issuer);
+        extra.own.extend(sorted.own);
+        between.extend(sorted.between);
+    }
+    loop {
+        let (leading, rest): (Vec<_>, Vec<_>) = between
+            .into_iter()
+            .partition(|one| rooted.contains(&one.signed_by));
+        between = rest;
+        if leading.is_empty() {
+            break;
+        }
+        for one in leading {
+            rooted.push(one.name);
+            extra.between.push(one.certificate);
+            extra.loaded += 1;
+        }
+    }
+    for one in between {
+        extra.refuse(
+            &one.shown,
+            "the authority that signed it is not in the file",
+        );
     }
     extra
 }
@@ -78,31 +158,46 @@ pub fn trusting(system: Vec<CertificateDer<'static>>, extra: Extra) -> ClientCon
     let provider = Arc::new(ring::default_provider());
     let mut roots = RootCertStore::empty();
     roots.add_parsable_certificates(system);
-    roots.add_parsable_certificates(extra.certificates.iter().cloned());
     let roots = Arc::new(roots);
     #[expect(clippy::expect_used, reason = "ring has the default versions")]
     let builder = ClientConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()
         .expect("ring has the default versions");
-    if !extra.is_empty() {
-        let verifier =
-            WebPkiServerVerifier::builder_with_provider(Arc::clone(&roots), provider).build();
-        // It only fails without a single root.
-        if let Ok(verifier) = verifier {
-            let verifier = Arc::new(Listed::new(verifier, extra.certificates));
-            let builder = builder.dangerous();
-            return builder
-                .with_custom_certificate_verifier(verifier)
-                .with_no_client_auth();
-        }
+    if extra.is_empty() {
+        return builder.with_root_certificates(roots).with_no_client_auth();
     }
-    builder.with_root_certificates(roots).with_no_client_auth()
+    let algorithms = provider.signature_verification_algorithms;
+    // It only fails without a single root.
+    let system = WebPkiServerVerifier::builder_with_provider(roots, provider)
+        .build()
+        .ok();
+    let verifier = Arc::new(Verifier::new(system, extra, algorithms));
+    let builder = builder.dangerous();
+    builder
+        .with_custom_certificate_verifier(verifier)
+        .with_no_client_auth()
 }
 
 /// Neither the system nor the person's file names a certificate to trust.
 #[derive(Clone, Copy, Debug, thiserror::Error)]
 #[error("no certificates to trust were found")]
 pub struct NoRoots;
+
+/// What was made of the file `path`.
+fn say(path: &Path, extra: &Extra) {
+    let path = path.display();
+    if let Some(failure) = &extra.failure {
+        tracing::warn!("Ignoring extra certs from `{path}`, load failed: {failure}");
+    }
+    for refused in &extra.refused {
+        tracing::warn!("`{path}`: {refused}");
+    }
+    if extra.loaded > 0 {
+        tracing::info!("loaded {} certificates from `{path}`", extra.loaded);
+    } else if extra.failure.is_none() && extra.refused.is_empty() {
+        tracing::warn!("`{path}` holds no certificate");
+    }
+}
 
 struct Trusted {
     config: ClientConfig,
@@ -118,11 +213,9 @@ fn trusted() -> &'static Trusted {
         }
         let path = std::env::var_os(VARIABLE).filter(|path| !path.is_empty());
         let extra = path.map_or_else(Extra::default, |path| {
-            let extra = read(Path::new(&path));
-            if let Some(failure) = &extra.failure {
-                let path = Path::new(&path).display();
-                tracing::warn!("Ignoring extra certs from `{path}`, load failed: {failure}");
-            }
+            let path = Path::new(&path);
+            let extra = read(path);
+            say(path, &extra);
             extra
         });
         let any = !system.certs.is_empty() || !extra.is_empty();

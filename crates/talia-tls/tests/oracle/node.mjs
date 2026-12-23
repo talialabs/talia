@@ -27,34 +27,48 @@ const files = {
 };
 for (const [name, text] of Object.entries(files)) fs.writeFileSync(`${fixtures}/${name}`, text);
 
+const names = [
+  "host", "elsewhere", "no-serving", "self", "self-elsewhere", "expired",
+  "under-nas", "under-mute", "box", "under-old", "under-sub", "under-dull",
+  "client-ca", "under-client", "signer", "under-signer", "under-bound",
+  "mid", "under-mid", "under-mid-whole",
+];
 const servers = {};
-for (const name of ["host", "elsewhere", "self", "self-elsewhere", "expired"]) {
+for (const name of names) {
   const key = { key: fs.readFileSync(`${fixtures}/${name}.key.der`), format: "der", type: "pkcs8" };
   const pem = createPrivateKey(key).export({ format: "pem", type: "pkcs8" });
   const server = https.createServer({ cert: read(`${name}.pem`), key: pem }, (_, response) => response.end("ok"));
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   servers[name] = server;
 }
+const urls = Object.fromEntries(
+  Object.entries(servers).map(([name, server]) => [name, `https://127.0.0.1:${server.address().port}/`]),
+);
 
-const child = "fetch(process.argv[1]).then((r) => r.text()).then(console.log, (e) => console.log(e.cause?.code ?? e.message))";
-const ask = (server, file) =>
+// One Node per file, as the variable is read once.
+const child = `
+const ask = (url) => fetch(url).then((r) => r.text()).catch((e) => e.cause?.code ?? e.message);
+(async () => {
+  const answers = {};
+  for (const [name, url] of Object.entries(JSON.parse(process.argv[1]))) answers[name] = await ask(url);
+  console.log(JSON.stringify(answers));
+})();
+`;
+const ask = (file) =>
   new Promise((done, fail) => {
     const env = { PATH: process.env.PATH, ...(file === null ? {} : { NODE_EXTRA_CA_CERTS: `${fixtures}/${file}` }) };
-    const url = `https://127.0.0.1:${servers[server].address().port}/`;
-    execFile(process.execPath, ["-e", child, url], { env }, (error, out, err) =>
-      error ? fail(error) : done({ answer: out.trim(), ignored: err.includes("Ignoring extra certs") }),
+    execFile(process.execPath, ["-e", child, JSON.stringify(urls)], { env }, (error, out, err) =>
+      error ? fail(error) : done({ servers: JSON.parse(out), ignored: err.includes("Ignoring extra certs") }),
     );
   });
 
 const cases = [];
-for (const file of [null, "ca.pem", "missing.pem", "self.pem", "self-elsewhere.pem", "expired.pem", ...Object.keys(files)]) {
-  const found = { file, servers: {}, ignored: false };
-  for (const server of Object.keys(servers)) {
-    const { answer, ignored } = await ask(server, file);
-    found.servers[server] = answer;
-    found.ignored ||= ignored;
-  }
-  cases.push(found);
+const authorities = [
+  "ca", "self", "self-elsewhere", "expired", "nas", "mute", "box", "old-ca", "flat-ca", "dull-ca",
+  "client-ca", "signer", "bound-ca", "mid", "root", "root-and-mid",
+].map((name) => `${name}.pem`);
+for (const file of [null, "missing.pem", ...authorities, ...Object.keys(files)]) {
+  cases.push({ file, ...(await ask(file)) });
 }
 for (const server of Object.values(servers)) server.close();
 fs.writeFileSync(`${fixtures}/node.json`, `${JSON.stringify({ node: process.version, cases }, null, 2)}\n`);

@@ -47,6 +47,7 @@ const OF_THE_SHELL: &[&str] = &[
     "CODEX_HOME",
     "OPENAI_API_KEY",
     "GH_TOKEN",
+    "NODE_EXTRA_CA_CERTS",
     "GITHUB_TOKEN",
     "HTTP_PROXY",
     "HTTPS_PROXY",

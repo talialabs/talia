@@ -121,7 +121,6 @@ fn connect() -> Result<Pool, String> {
 #[async_trait]
 impl Archives for Online {
     async fn get(&self, url: &str) -> Result<Download, String> {
-        // A certificate store that is not there yet may be by the next try.
         let pool = match self.0.get() {
             Some(pool) => pool,
             None => {
