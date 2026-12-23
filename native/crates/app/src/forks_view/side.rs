@@ -186,7 +186,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .grow(1.0)
         .min_h(0.0);
     let row = main.view.shell.thread(thread);
-    if main.view.shell.loaded && row.is_none() {
+    if main.view.shell.loaded && row.is_none() && !main.may_be_left_out(thread) {
         return frame.child(hint(look, words.gone));
     }
     let Some(chat) = main.side_chat(thread) else {
