@@ -56,6 +56,7 @@ mod diff_tree;
 pub mod environments;
 pub mod failed;
 pub mod field;
+mod file_icons;
 mod file_tools_scenes;
 mod file_tools_view;
 mod file_view;
@@ -92,6 +93,8 @@ mod outside_scenes;
 mod outside_view;
 pub mod pages_view;
 pub mod pairing;
+mod palette_scenes;
+pub mod palette_view;
 pub mod panel;
 pub mod plan;
 mod preferences_scenes;
@@ -136,6 +139,8 @@ pub mod terminal_view;
 pub mod thread;
 mod thread_menu_scenes;
 mod thread_menu_view;
+mod thread_pulls_scenes;
+pub mod thread_pulls_view;
 mod threads_scenes;
 mod tidy_scenes;
 mod tidy_view;
@@ -285,7 +290,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
-    code_blocks_view::menu(app, main, dark, &mut menus);
+    thread_pulls_view::menus(app, main, dark, &mut menus);
+    code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
@@ -336,12 +342,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             look, main,
         ))
         .children(issue_links_view::picker(app, main, dark))
+        .children(thread_pulls_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
+        .children(palette_view::overlay(app, main, dark))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
         .children(notices_view::view(app, main, dark, width))
+        // Last, so that it renames nothing when it comes and goes.
+        .children(code_blocks_view::picture(look, main))
 }

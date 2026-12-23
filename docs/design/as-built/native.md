@@ -16,9 +16,12 @@ What `native/` does with a thread. The layout of the workspace is in
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
 | Project actions | the settings' list (`resolveProjectScripts`), saved with `server.updateSettings`; `t3.json` offers; run with `terminal.open`, `write`, `attach` | `client/src/places/actions.rs`, `client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
-| A code block | its file or language, a wrap switch (on at first), copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
-| A table's button | a menu: Markdown, CSV, HTML, text for chat apps, written as the web writes them (`tests/upstream/tables.mjs`) | `client/src/code_blocks/table.rs` |
-| A Mermaid block | the diagram, a button for its code, copy; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
+| A code block | its file or language, with the icon of either, a wrap switch, "Run in terminal" for one line of a shell (typed only if connection, thread and server stay as at the press; else the terminal says it was not run), copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
+| A ```` ```diff ```` block | the same head, its lines in the colours of added and removed | `app/src/code_blocks_view.rs` |
+| File icons | Pierre's and the web app's own, written from upstream's sources (`tests/upstream/file_icons.mjs`, licences in `app/src/file_icons/NOTICE.md`) | `client/src/file_icons.rs`, `app/src/file_icons.rs` |
+| "Word wrap" | on the Appearance page, kept on this device; code blocks and the diff panel start by it | `client/src/settings.rs` |
+| A table's button | a menu: Markdown, CSV, HTML, text for chat apps, written as the web writes them (`tests/upstream/tables.mjs`), and PNG (a second drawing of the table, off the window) | `client/src/code_blocks/table.rs`, `app/src/code_blocks_view.rs` |
+| A Mermaid block | the diagram, a button for its code, copy, a press shows it large; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
@@ -39,8 +42,9 @@ What `native/` does with a thread. The layout of the workspace is in
   threads together. This app shows one server at a time; one that was opened
   stays connected, with what was written there, until the app is closed.
 - Rune's own drawing of a diagram it cannot draw is the bare source, with no
-  head, so the app gives it a renderer of its own. A renderer keeps Rune from
-  caching a text, so only a text with a diagram has one.
+  head, so the app gives it a renderer of its own. A renderer, as a `diff`
+  frame, keeps Rune from caching a text, so only a text with such a block has
+  one.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
@@ -194,8 +198,13 @@ task).
   here. Live output was tried with a stand-in scene only.
 - Several ending at once reach the web app's pattern as one, and read
   `Background task finished: X" and monitor "Y`. Upstream does the same.
-- Missing: "Force stop" for an agent that does not answer Stop, opening a
-  subagent from the details, and the fetched output of an ended one.
+- "Force stop" was tried with a stand-in only: the server closes and then kills
+  a CLI that ignores Stop, so the fake one cannot be left unanswered. It is
+  offered without asking for the server's `threadForceStop`.
+- An ended command opens to its output only when the message that woke the
+  agent carries it (codex), as in the web app.
+- Missing: "Open subagent" on the row that tells of an ended one, and coloured
+  shell words in the details.
 
 ## Threads in the list
 
@@ -467,6 +476,22 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   person at it.
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
+
+## A thread's linked pull requests
+
+- `client/src/thread_pulls*`: the links as the shell says them, the web app's
+  stacks and four orders, the one spelling of a key, what is read in what is
+  typed to link one, and the two commands. Held against the web app's own code
+  (`tests/upstream/thread-pulls.mjs`): 150 lists, 220 inputs.
+- The server may name a project's repository only after the list; the shell now
+  takes that answer in (`thread_pulls/identity.rs`), which a bare number needs.
+- The panel's "Linked items" tab (`thread_pulls_view.rs`): rows with stacks,
+  copy, open, unlink or dismiss, and "Link pull request". The details card has
+  the other links below the one it names.
+- Not there yet: watch and stop watching, mark ready, "Fix" checks and
+  conflicts, publishing a repository, linked issues in this tab, the dialog's
+  preview of the pull request's title and author, live state (the rows show what
+  the server last synced), and the sort is not remembered after a restart.
 
 ## Without a server
 

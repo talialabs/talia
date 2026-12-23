@@ -111,6 +111,7 @@ talia-store = { path = "../talia-store" }
 talia-tailscale = { path = "../talia-tailscale" }
 talia-telemetry = { path = "../talia-telemetry" }
 talia-terminal = { path = "../talia-terminal" }
+talia-tls = { path = "../talia-tls" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-triage = { path = "../talia-triage" }
 talia-tunnel = { path = "../talia-tunnel" }
