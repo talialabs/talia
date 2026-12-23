@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use talia_agent_scope::names::owned_slice;
 use talia_agent_scope::scripted::{PID, Unit};
 
-use crate::support::World;
+use crate::support::{World, listen, logged};
 
 /// A record as another server with the same state directory leaves it.
 pub fn other_server(world: &World, pid: u32, started: u64, change: impl Fn(&mut Value)) {
@@ -96,6 +96,60 @@ async fn nothing_is_stopped_while_another_server_may_be_there() {
         // Its own agents get scopes all the same.
         assert!(world.agent("a").await.unit.is_some(), "{name}");
     }
+}
+
+/// The data folder of a living server was moved away, and another one was started
+/// on a new folder at that path: its record went with the old one, so there is
+/// none, and the slice has the same name.
+#[tokio::test]
+async fn nothing_is_stopped_without_the_record_of_a_dead_server() {
+    listen();
+    let (world, slice) = with_leftovers();
+    for scope in ["talia-claude-0a1b2c3d.scope", "talia-codex-4e5f6a7b.scope"] {
+        let folder = world.systemd.cgroups().join(&slice).join(scope);
+        fs::create_dir(folder).unwrap();
+    }
+    world.scopes.start().await;
+    assert_eq!(world.ends(), Vec::<Vec<String>>::new());
+    let said = logged().join("\n");
+    assert!(
+        said.contains(&format!("To end them: systemctl --user stop {slice}")),
+        "{said}"
+    );
+    assert!(said.contains("left=2"), "{said}");
+    // Its own agents get scopes all the same.
+    assert!(world.agent("a").await.unit.is_some());
+}
+
+/// The same, when the two servers have the runtime directory in common, as they
+/// do unless one of them was given another: the record there stays.
+#[tokio::test]
+async fn a_server_whose_data_folder_was_moved_is_still_known() {
+    let (world, slice) = with_leftovers();
+    let runtime = world.systemd.dir().join("run");
+    fs::create_dir(&runtime).unwrap();
+    world.in_runtime(&runtime).start().await;
+    // Its folder goes, with the record in it. The next server is another
+    // process, and finds nothing at that path.
+    fs::remove_dir_all(world.systemd.state_dir()).unwrap();
+    world.systemd.process(PID + 1, "S", 200).unwrap();
+    let second = world.in_runtime_as(&runtime, PID + 1);
+    second.start().await;
+    assert_eq!(world.ends(), Vec::<Vec<String>>::new());
+    // Nor does the one after the second: that the second is gone says nothing
+    // about the first.
+    fs::remove_dir_all(world.systemd.proc().join((PID + 1).to_string())).unwrap();
+    world.systemd.process(PID + 2, "S", 300).unwrap();
+    world.in_runtime_as(&runtime, PID + 2).start().await;
+    assert_eq!(world.ends(), Vec::<Vec<String>>::new());
+    // Once the first is gone too, what is left is nobody's.
+    fs::remove_dir_all(world.systemd.proc().join(PID.to_string())).unwrap();
+    fs::remove_dir_all(world.systemd.proc().join((PID + 2).to_string())).unwrap();
+    world.systemd.process(PID + 3, "S", 400).unwrap();
+    world.in_runtime_as(&runtime, PID + 3).start().await;
+    assert_eq!(world.ends(), stop_of(&slice));
+    let left = runtime.join("talia/agent-scopes").join(&slice);
+    assert_eq!(fs::read_dir(left).unwrap().count(), 1);
 }
 
 /// talia can start itself again in its own place, with the same process id.

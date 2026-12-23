@@ -62,7 +62,7 @@ fn detail(main: &Main) -> Option<&Detail> {
 pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
     let Some(detail) = detail(main).filter(|detail| !detail.url.is_empty()) else {
-        return crate::git_actions::pull::view(look, main);
+        return crate::git_actions::pull::view(app, look, main);
     };
     // A server that has guides switched off has no tab to show one.
     let guides = main.pull_guides();
@@ -71,7 +71,7 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         tab => tab,
     };
     let body = match tab {
-        Tab::Summary => crate::git_actions::pull::view(look, main),
+        Tab::Summary => crate::git_actions::pull::view(app, look, main),
         Tab::Guide => crate::pull_guide_view::tab(look, main, detail),
         Tab::Timeline => crate::pull_timeline_view::tab(app, main, dark, detail),
         Tab::Code => code_tab(app, main, dark, wide, detail),

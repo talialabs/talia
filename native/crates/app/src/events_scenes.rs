@@ -131,7 +131,8 @@ pub(crate) fn markdown(app: &mut App, dark: bool) {
     ]});
     let first = "Look **at** this:\n\n- one [the site](https://example.com/a)\n- two `horn`\n\n\
                  ```rust\nfn horn() -> u8 {\n    2\n}\n```\nsay: Seen.";
-    let second = "Read [horn_bell.rs](t3-context://v1/mention/a) in ~/tide/log, then (~/b.md).\n\
+    let second = "Use $tide-tables, not $nope, on [signal.rs](src/signal.rs).\n\n\
+                  Read [horn_bell.rs](t3-context://v1/mention/a) in ~/tide/log, then (~/b.md).\n\
                   A new line stays <b>as typed</b>, and $x$ too.\n  \
                   two spaces before\n\n3. three\n5. five";
     let items = vec![
