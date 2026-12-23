@@ -139,7 +139,9 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
                         .color(look.text)
                         .truncate()
                         // The name stays whole; what came of the step gives way to it.
-                        .max_w(200.0),
+                        // `truncate` lets a text shrink, so that is taken back after it.
+                        .max_w(200.0)
+                        .shrink_by(0.0),
                 )
                 .children(line.note.map(|note| {
                     text(note)
