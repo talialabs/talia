@@ -4,7 +4,9 @@
 
 use serde_json::{Value, json};
 
-use crate::github::{Context, Credential, GitHubError, GraphQlRequest, RestRequest, keeping};
+use crate::github::{
+    Context, Credential, GitHubError, GraphQlRequest, RestRequest, is_kept, keeping,
+};
 use crate::list::{Listing, lock};
 use crate::summary::ReadFailure;
 use crate::summary::Reason;
@@ -55,12 +57,14 @@ impl Route {
 
 impl Listing {
     /// The credential that `repository`'s work is kept to, or the host's.
-    async fn kept_credential(
+    pub(crate) async fn kept_credential(
         &self,
         host: &str,
         repository: Option<&str>,
     ) -> Result<Credential, GitHubError> {
         match (repository, &self.sign_in) {
+            // Work that is already kept to one stays with it.
+            _ if is_kept() => self.github.credential(host, repository).await,
             (Some(repository), Some(sign_in)) => sign_in.credential_for(host, repository).await,
             _ => self.github.credential(host, repository).await,
         }

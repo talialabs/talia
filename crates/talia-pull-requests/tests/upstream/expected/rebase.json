@@ -1,0 +1,225 @@
+[
+ {
+  "name": "each layer's own commits move onto the rebased layer below",
+  "result": {
+   "completed": 2
+  },
+  "heads": {
+   "main": "56b5840c13f9d2c3ddd886559be897624453e722",
+   "feat/answer-42": "6f19c78272860b2350cd4acdeffddca971061dd2",
+   "feat/answer-doc": "8093008e2750c855518b1dff22c7284c5a856f07"
+  }
+ },
+ {
+  "name": "a base that did not move changes nothing",
+  "result": {
+   "completed": 2
+  },
+  "heads": {
+   "main": "d0abfd14331413955584be75d8a4e9b721a1a266",
+   "feat/answer-42": "95fd0c595afd8ffb74524ffb631f076f14d9b4fc",
+   "feat/answer-doc": "39c3eef81f9de44956f09b2a93e07447c5b10b9b"
+  }
+ },
+ {
+  "name": "a squash-merged lower layer's commits are dropped",
+  "result": {
+   "completed": 1
+  },
+  "heads": {
+   "main": "0e790979bd6bb0ad18e3a6520a68c37ee79edca8",
+   "feat/on-top": "9d371336ca99327a0124b249d0407dc4276734bb"
+  }
+ },
+ {
+  "name": "a merged head outside the layer above falls back to the fork point",
+  "result": {
+   "error": "GitHubStackRebaseConflictError",
+   "number": 2,
+   "completed": 0,
+   "message": "PR #2 conflicts with the layer below it. 0 layers were rebased; resolve #2 with `gh stack rebase` and push."
+  },
+  "heads": {
+   "main": "0e790979bd6bb0ad18e3a6520a68c37ee79edca8",
+   "feat/on-top": "07c3e1fcca69c483d946d74b981ee3d15bf7b293"
+  }
+ },
+ {
+  "name": "the lowest layer conflicts",
+  "result": {
+   "error": "GitHubStackRebaseConflictError",
+   "number": 1,
+   "completed": 0,
+   "message": "PR #1 conflicts with the layer below it. 0 layers were rebased; resolve #1 with `gh stack rebase` and push."
+  },
+  "heads": {
+   "main": "a33e1b3f735b6b714267c571bac86c17353da30c",
+   "feat/answer-42": "95fd0c595afd8ffb74524ffb631f076f14d9b4fc",
+   "feat/answer-doc": "39c3eef81f9de44956f09b2a93e07447c5b10b9b"
+  }
+ },
+ {
+  "name": "the top layer conflicts after the lower one was pushed",
+  "result": {
+   "error": "GitHubStackRebaseConflictError",
+   "number": 2,
+   "completed": 1,
+   "message": "PR #2 conflicts with the layer below it. 1 layers were rebased; resolve #2 with `gh stack rebase` and push."
+  },
+  "heads": {
+   "main": "801ee7433be1e17cd14ab4f14e68ceb525e2b84d",
+   "feat/answer-42": "cbf3e8bd49d2200d2a25a23e3803b1731703eefd",
+   "feat/answer-doc": "4a8e12f488094f3be129212500aacfbeb3fdde17"
+  }
+ },
+ {
+  "name": "a layer pushed after it was read is not overwritten",
+  "result": {
+   "error": "GitHubStackRebaseGitError",
+   "number": 2,
+   "completed": 1,
+   "message": "Stack rebase stopped at PR #2 while pushing. 1 layers were rebased."
+  },
+  "heads": {
+   "main": "56b5840c13f9d2c3ddd886559be897624453e722",
+   "feat/answer-42": "6f19c78272860b2350cd4acdeffddca971061dd2",
+   "feat/answer-doc": "1850ec5fb51c2736de288386b3cb0eeb652a31fc"
+  }
+ },
+ {
+  "name": "a lower layer pushed after it was read stops before anything is written",
+  "result": {
+   "error": "GitHubStackRebaseGitError",
+   "number": 1,
+   "completed": 0,
+   "message": "Stack rebase stopped at PR #1 while pushing. 0 layers were rebased."
+  },
+  "heads": {
+   "main": "56b5840c13f9d2c3ddd886559be897624453e722",
+   "feat/answer-42": "b29f36e804143f053bceb5916f7c593eed4fe74c",
+   "feat/answer-doc": "39c3eef81f9de44956f09b2a93e07447c5b10b9b"
+  }
+ },
+ {
+  "name": "three layers move one after the other",
+  "result": {
+   "completed": 3
+  },
+  "heads": {
+   "main": "56b5840c13f9d2c3ddd886559be897624453e722",
+   "feat/a": "0171dc90b69ae51491d070fd916dc76f7f03befa",
+   "feat/b": "4d335cf8e60f789a57bb05576f845f967dd30f10",
+   "feat/c": "a5502b75839bdadc0d0b6333f59a63f16c09098c"
+  }
+ },
+ {
+  "name": "the middle layer conflicts",
+  "result": {
+   "error": "GitHubStackRebaseConflictError",
+   "number": 2,
+   "completed": 1,
+   "message": "PR #2 conflicts with the layer below it. 1 layers were rebased; resolve #2 with `gh stack rebase` and push."
+  },
+  "heads": {
+   "main": "a6f3161107dcd9415a85c520985cf08cf647d47d",
+   "feat/a": "dd67c0ef66c07333c21ea09fdc04bad0a39c082a",
+   "feat/b": "a5f2eb22362ecb2f42d9f399ca04a8c564cd18cf",
+   "feat/c": "5aa8016d1573bb4467dd9cc38f3e5b2db5f8b7b4"
+  }
+ },
+ {
+  "name": "the push of the middle layer is refused",
+  "result": {
+   "error": "GitHubStackRebaseGitError",
+   "number": 2,
+   "completed": 1,
+   "message": "Stack rebase stopped at PR #2 while pushing. 1 layers were rebased."
+  },
+  "heads": {
+   "main": "56b5840c13f9d2c3ddd886559be897624453e722",
+   "feat/a": "0171dc90b69ae51491d070fd916dc76f7f03befa",
+   "feat/b": "a5f2eb22362ecb2f42d9f399ca04a8c564cd18cf",
+   "feat/c": "5aa8016d1573bb4467dd9cc38f3e5b2db5f8b7b4"
+  }
+ },
+ {
+  "name": "a middle layer rewritten after it was read is not overwritten",
+  "result": {
+   "error": "GitHubStackRebaseGitError",
+   "number": 2,
+   "completed": 1,
+   "message": "Stack rebase stopped at PR #2 while pushing. 1 layers were rebased."
+  },
+  "heads": {
+   "main": "56b5840c13f9d2c3ddd886559be897624453e722",
+   "feat/a": "0171dc90b69ae51491d070fd916dc76f7f03befa",
+   "feat/b": "43c64f9172e81b779e8db01d8a3c2b6d930a3fce",
+   "feat/c": "5aa8016d1573bb4467dd9cc38f3e5b2db5f8b7b4"
+  }
+ },
+ {
+  "name": "a middle layer that is gone stops the rest",
+  "result": {
+   "error": "GitHubStackRebaseGitError",
+   "number": 1,
+   "completed": 0,
+   "message": "Stack rebase stopped at PR #1 while fetching. 0 layers were rebased."
+  },
+  "heads": {
+   "main": "56b5840c13f9d2c3ddd886559be897624453e722",
+   "feat/a": "211c607709c15569f4d072a4320f1c83625a30e9",
+   "feat/b": "",
+   "feat/c": "5aa8016d1573bb4467dd9cc38f3e5b2db5f8b7b4"
+  }
+ },
+ {
+  "name": "asked again after the lowest layer was moved",
+  "result": {
+   "completed": 3
+  },
+  "heads": {
+   "main": "56b5840c13f9d2c3ddd886559be897624453e722",
+   "feat/a": "4220e87a763f2958e07160cbdd96e6387700a194",
+   "feat/b": "7e05a473dc464436ca8e621b9aba678799d7aee2",
+   "feat/c": "b321e7c827bb92fda5e6c3577cd041c2f4f56ecc"
+  }
+ },
+ {
+  "name": "a lower layer that got more commits",
+  "result": {
+   "completed": 3
+  },
+  "heads": {
+   "main": "d0abfd14331413955584be75d8a4e9b721a1a266",
+   "feat/a": "2293c9e7172ae3e1ea976b63c58ef5e987fdb7ea",
+   "feat/b": "d358eeb06b156bf98159dfff660d51ad7b28e005",
+   "feat/c": "68015bb07e1f0c15b1236d5b2591f53f1afb1675"
+  }
+ },
+ {
+  "name": "a layer that merged its base keeps its own commits",
+  "result": {
+   "completed": 2
+  },
+  "heads": {
+   "main": "41bda834005d819bf6b2517708ddb0522bae9599",
+   "feat/a": "6b426122cc4fca0ea97255c0039fc58e97e1c9a2",
+   "feat/b": "b549b94b10ae729b3e653cab1cd4a15fd2feaa37"
+  }
+ },
+ {
+  "name": "a conflict above a layer that needed no push",
+  "result": {
+   "error": "GitHubStackRebaseConflictError",
+   "number": 2,
+   "completed": 1,
+   "message": "PR #2 conflicts with the layer below it. 1 layers were rebased; resolve #2 with `gh stack rebase` and push."
+  },
+  "heads": {
+   "main": "d0abfd14331413955584be75d8a4e9b721a1a266",
+   "feat/a": "cae1001f145a9b93a29aa6ecaf626ff1d4bc250a",
+   "feat/b": "a5f2eb22362ecb2f42d9f399ca04a8c564cd18cf",
+   "feat/c": "5aa8016d1573bb4467dd9cc38f3e5b2db5f8b7b4"
+  }
+ }
+]
