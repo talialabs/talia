@@ -7,12 +7,27 @@ use talia_native_client::events::Failure;
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, Tool, ToolKind};
 
 use crate::app::App;
+use crate::app::settings::Page;
+use crate::labs_view;
 use crate::scenes::{NOW, Scene, answer, item, show, thread_of, tool, user};
+use crate::settings_scenes;
 
 pub const ALL: &[(&str, Scene)] = &[
     ("turn-fold", |app| turns(app, false)),
     ("turn-fold-dark", |app| turns(app, true)),
+    ("turn-fold-labs", |app| labs(app, false)),
+    ("turn-fold-labs-dark", |app| labs(app, true)),
 ];
+
+/// Labs with the switch on, and "Skipped runs kept" under "Workflows".
+fn labs(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Labs);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&json!({"settings": {"workflowsEnabled": true}}));
+        main.keep_preference(labs_view::ACCEPTED, json!(true));
+        main.keep_preference("turnWorkFoldEnabled", json!(true));
+    }
+}
 
 /// The item, `from` and `to` seconds before now.
 fn at(mut item: Arc<Item>, from: i64, to: i64) -> Arc<Item> {

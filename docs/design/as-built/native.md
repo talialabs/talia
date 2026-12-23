@@ -3815,9 +3815,7 @@ the web app: the run's limit error, Claude's pause notice and the provider's own
 are left out of the thread (`client/src/thread/limit.rs`, compared with upstream's own
 `deriveUsageLimitNoticeRows` in `tests/upstream/limit_rows.mjs`), and there is no "Run failed"
 strip. The rows are back once another run executes, and putting the limit's strip away brings none of
-them back. Where the strip is narrow its buttons take a second line. Missing: with "Fold each turn's
-work" off, the web app's folded turn says "Limited at" (and "Failed after") where this app says
-"Worked for".
+them back. Where the strip is narrow its buttons take a second line.
 
 ## Four settings of the web app: effort, panel width, machine name, window buttons
 
@@ -3852,21 +3850,24 @@ twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_
 
 The Labs switch (`turnWorkFoldEnabled`, this device's, off by default) makes one fold of a whole turn,
 however often it was steered or woken: "Worked for", "Stopped at", "Failed after" or "Limited at",
-open from the start when it failed. A running turn's work stands under the "Working" line, showing its
-end until the line is pressed, with the tool calls shown open and ungrouped
-(`client/src/timeline/turn_fold.rs`, compared with the web app's `deriveMessagesTimelineRows` in
-`tests/upstream/turn_fold.mjs`). With the switch off no row changes. While a thread stands at a usage
-limit the limit's rows are left out, so the run is marked (`RunTimes::limited`) and its line says
-"Limited at" with no words under it; the strip says them.
+open from the start when it failed. A turn that a subagent's report woke folds with the turn that
+launched it, and counts only the time each run worked. An attempt a later one replaced is under
+"Superseded attempt". A running turn's work stands under the "Working" line, showing its end until the
+line is pressed, with the tool calls shown open, "Thinking" at its end while nothing moves, and on the
+line "Reconnecting" or how many tests failed (`client/src/timeline/turn_fold.rs`, compared with the
+web app's `deriveMessagesTimelineRows` and `applyWorkingWindow` in `tests/upstream/turn_fold.mjs`;
+when "Thinking" shows is drawn code there, so no comparison covers it). With the switch off no row
+changes, and the web app too says "Worked for" then, not "Limited at". While a thread stands at a
+usage limit the limit's rows are left out, so the run is marked (`RunTimes::limited`) and its line
+says "Limited at" with no words under it; the strip says them.
 
-Missing, against the web app: a turn woken by a subagent is not joined to the one before; the items
-carry no `phase` or `delivery`, so the rules that keep a reply ignore them; a delegated task's
-"updated" outcome is not looked at; no "Thinking" row ends the running turn's work; its closed window
-is a count of rows by estimated height, not a box that scrolls; the "Working" line has no chips for
-failed tests or retries; superseded attempts have no fold.
+Missing, against the web app: with the switch off a replaced attempt has no fold; an attempt is known
+by its own node or provider turn, not by nodes under it; the running turn's closed window is a count of
+rows by estimated height, not a box that scrolls; the "Working" line has no chips for warnings, a
+failed setup or a waiting request.
 
 ## Skipped runs kept
 
 Labs, under "Workflows" while that is on: how many skipped runs a workflow keeps
-(`workflowSkippedRunsKept`, the server's, 500 by default, at most 10,000). No number setting here says
-"Mixed".
+(`workflowSkippedRunsKept`, the server's, 500 by default, at most 10,000). The web app's "Mixed"
+is for several environments chosen at once, which this app's settings do not do.

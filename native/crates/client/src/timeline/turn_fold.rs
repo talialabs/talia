@@ -7,7 +7,9 @@ use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
-use super::times::{Stamps, stamp};
+mod attempts;
+
+use super::times::{Phase, Report, Stamps, stamp};
 use super::{Calls, Row, edited, shown_state};
 use crate::changes;
 use crate::thread::agent::State;
@@ -67,6 +69,67 @@ pub struct History {
     pub foldable: bool,
     /// The lines added and removed so far.
     pub diff: Option<(u64, u64)>,
+    /// What is wrong at the moment, told on the line.
+    pub trouble: Option<Trouble>,
+}
+
+/// The chips of the "Working" line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// The provider is trying a dropped connection again.
+    Reconnecting,
+    /// The last run of the tests failed, with how many of them where it says.
+    TestsFailed(Option<u64>),
+}
+
+impl Trouble {
+    #[must_use]
+    pub fn words(self) -> String {
+        match self {
+            Self::Reconnecting => "Reconnecting".to_owned(),
+            Self::TestsFailed(None) => "Tests failed".to_owned(),
+            Self::TestsFailed(Some(1)) => "1 test failed".to_owned(),
+            Self::TestsFailed(Some(count)) => format!("{count} tests failed"),
+        }
+    }
+}
+
+/// `commandRunsTests`.
+static TESTS: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    pattern(
+        r"(?i)(?:^|[\s;&|(/])(?:vitest|jest|pytest|mocha|ava|rspec|phpunit|ctest|playwright\s+test|(?:bun|deno|go|cargo|dotnet|mix|swift|npm|pnpm|yarn|vp)\s+(?:run\s+)?test(?::\S+)?|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?t(?:est)?)(?:$|[\s;&|)])",
+    )
+});
+
+/// A provider trying again comes before failed tests; the latest test run decides those.
+fn trouble(thread: &ThreadView, taken: &[Arc<Item>]) -> Option<Trouble> {
+    let error = { taken.iter().rev() }.find(|item| matches!(item.kind, Kind::Error(_)));
+    if error.is_some_and(|item| stamp(&thread.stamps, item).retrying) {
+        return Some(Trouble::Reconnecting);
+    }
+    let tests = taken.iter().rev().find(|item| {
+        matches!(&item.kind, Kind::Tool(tool)
+            if tool.kind == ToolKind::Command && matches(&TESTS, &tool.subject))
+    })?;
+    (tests.status != Status::Running && work::failed(tests))
+        .then(|| Trouble::TestsFailed(stamp(&thread.stamps, tests).failed_tests))
+}
+
+/// The row under the work of a running turn while nothing of it moves.
+#[must_use]
+pub(super) fn thinking(run: &str) -> Row {
+    Row::Item(Arc::new(Item {
+        id: "thinking".into(),
+        run: Some(run.to_owned()),
+        status: Status::Running,
+        started: None,
+        completed: None,
+        kind: Kind::Reasoning {
+            text: String::new(),
+            streaming: true,
+        },
+        message: None,
+    }))
 }
 
 /// What of the running turn's work is opened, by its run.
@@ -99,6 +162,8 @@ pub(super) struct Window {
     pub at: usize,
     pub rows: Vec<Row>,
     pub history: History,
+    /// Nothing at its end moves, so the agent is thinking.
+    pub thinking: bool,
 }
 
 /// What a running turn has done goes under its line, which moves below the last word that was
@@ -117,6 +182,11 @@ pub(super) fn window(
     let mut replies = HashSet::new();
     let mut last_reply = None;
     for item in thread.items.iter() {
+        // A steer not read yet is below the work, and has ended no reply (`rows_folded`).
+        if matches!(item.kind, Kind::User { steer: Some(_), .. }) && item.status == Status::Running
+        {
+            continue;
+        }
         let again = item.run.as_deref().is_some_and(|run| !seen.insert(run));
         let within = match item.kind {
             Kind::User { .. } => steers(&thread.stamps, item, again),
@@ -160,7 +230,10 @@ pub(super) fn window(
             before_prompt = taken.len();
             continue;
         }
-        if !runs.contains(&item.run) || replies.contains(item.id.as_str()) {
+        if !runs.contains(&item.run)
+            || replies.contains(item.id.as_str())
+            || stamp(&thread.stamps, &item).attempt.is_some()
+        {
             continue;
         }
         let takes = match &item.kind {
@@ -185,9 +258,23 @@ pub(super) fn window(
                 .find_map(item_of)
                 .is_some_and(|row| row.id == last.id)
     });
+    let live = taken.last().is_some_and(|last| {
+        last.status == Status::Running
+            || matches!(
+                last.kind,
+                Kind::Assistant {
+                    streaming: true,
+                    ..
+                } | Kind::Reasoning {
+                    streaming: true,
+                    ..
+                }
+            )
+    });
     if answering {
         taken.pop();
     }
+    let trouble = trouble(thread, &taken);
     let diff = taken.iter().fold((0, 0), |sum, item| match &item.kind {
         Kind::Tool(Tool {
             lines: Some((added, removed)),
@@ -203,10 +290,13 @@ pub(super) fn window(
     // Its line stands under the last word sent in, else at the head of the turn.
     let at = { rows.iter() }
         .rposition(|row| {
-            item_of(row).is_some_and(|item| {
-                let id = item.id.as_str();
-                begins.contains(id) || mid.contains(id)
-            })
+            matches!(row, Row::Fold { key, .. } if key.starts_with(attempts::KEY))
+                || item_of(row).is_some_and(|item| {
+                    let id = item.id.as_str();
+                    begins.contains(id)
+                        || mid.contains(id)
+                        || stamp(&thread.stamps, &item).attempt.is_some()
+                })
         })
         .map_or(0, |at| at + 1);
 
@@ -233,7 +323,9 @@ pub(super) fn window(
             open: is_open,
             foldable: is_open || cut > 0,
             diff: (diff != (0, 0)).then_some(diff),
+            trouble,
         },
+        thinking: !answering && !live,
     }
 }
 
@@ -257,6 +349,8 @@ struct Turn<'a> {
     anchor: usize,
     /// Before which of `entries` a word was sent into the turn.
     steers: Vec<usize>,
+    /// Where each run of a subagent's wake begins in `entries`, and its run.
+    wakes: Vec<(usize, &'a str)>,
 }
 
 struct Turns<'a> {
@@ -264,6 +358,8 @@ struct Turns<'a> {
     latest_boundary: Option<usize>,
     /// The last reply before a word sent into the turn, which stays in sight.
     steer_replies: HashSet<usize>,
+    /// Wakes whose result the turn they joined shows already.
+    completed: HashSet<usize>,
 }
 
 /// A word sent into a turn under way, which begins none (`timelineEntryIsSteer`). Where nothing
@@ -290,7 +386,40 @@ fn member(item: &Item) -> bool {
     )
 }
 
-fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
+/// Which run launched each subagent, by its id and by its thread
+/// (`createSubagentWakeMatcher`).
+#[derive(Default)]
+struct Launched<'a> {
+    tasks: HashMap<&'a str, &'a str>,
+    threads: HashMap<&'a str, &'a str>,
+}
+
+impl Launched<'_> {
+    /// Whether all that a notification reports was launched by `run`.
+    fn by(&self, report: &Report, run: &str) -> bool {
+        if matches!(report.outcome.as_str(), "updated" | "unknown") {
+            return false;
+        }
+        match report.of.as_str() {
+            "delegated_task" => {
+                !report.tasks.is_empty()
+                    && (report.tasks.iter()).all(|task| self.tasks.get(task.as_str()) == Some(&run))
+            }
+            "subagent" => {
+                let from = report.run.as_deref().or_else(|| {
+                    let child = report.child.as_deref()?;
+                    self.threads.get(child).copied()
+                });
+                from == Some(run)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// `separate` are the runs whose wakes stand on their own: the running one, and the latest
+/// unless it completed (`separateSubagentWakeRunIds`).
+fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps, separate: &HashSet<&str>) -> Turns<'a> {
     let key = |run: Option<&'a str>, boundary: usize| match run {
         Some(run) => (Some(run), 0),
         None => (None, boundary),
@@ -301,7 +430,7 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
     for (index, item) in shown.iter().enumerate() {
         match item.kind {
             Kind::User { .. } => responses += 1,
-            Kind::Assistant { .. } => {
+            Kind::Assistant { .. } if !stamp(stamps, item).aside => {
                 terminal.insert(key(item.run.as_deref(), responses), index);
             }
             _ => {}
@@ -319,6 +448,11 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
     let mut opened = None;
     let mut pending: Option<(Option<Millis>, usize)> = None;
     let mut last_reply = None;
+    let mut launched = Launched::default();
+    // The turn a woken run folds into.
+    let mut joined: HashMap<&str, &str> = HashMap::new();
+    let mut completed = HashSet::new();
+    let mut previous: Option<&str> = None;
     for (index, item) in shown.iter().enumerate() {
         let run = item.run.as_deref();
         let again = run.is_some_and(|run| !seen.insert(run));
@@ -330,20 +464,37 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
             true => steers(stamps, item, again),
             false => again,
         };
-        if (user || wake) && !within {
+        let report = (stamps.get(item.id.as_str()))
+            .and_then(|stamp| stamp.report.as_deref())
+            .filter(|_| wake);
+        let mut joins = false;
+        if let (Some(previous), Some(run), Some(report)) = (previous, run, report)
+            && run != previous
+            && !separate.contains(run)
+            && launched.by(report, previous)
+        {
+            joins = true;
+            joined.insert(run, previous);
+            if report.outcome == "completed" && report.of == "delegated_task" {
+                completed.insert(index);
+            }
+        }
+        if (user || wake) && !within && !joins {
             pending = next.map(|next| (stamp(stamps, item).created, next));
             response = Some((run, index));
             opened = Some(index);
             latest_boundary = Some(index);
             last_reply = None;
+            previous = run;
             continue;
         }
-        if user || wake {
+        if user || (wake && !(joins && !within)) {
             if user {
                 steer_replies.extend(last_reply.take());
             }
             let turn = run.or(response.and_then(|(run, _)| run));
-            let turn = turn.and_then(|run| by_key.get(&(Some(run), 0)));
+            let turn = turn
+                .and_then(|run| by_key.get(&(Some(joined.get(run).copied().unwrap_or(run)), 0)));
             if let Some(&turn) = turn
                 && user
             {
@@ -359,14 +510,18 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
             }
             continue;
         }
+        // Narration, and what was superseded, is no answer to keep for a word sent in.
         if matches!(item.kind, Kind::Assistant { .. }) {
-            last_reply = Some(index);
+            let at = stamp(stamps, item);
+            if at.phase != Phase::Commentary && at.attempt.is_none() {
+                last_reply = Some(index);
+            }
         }
-        if !member(item) {
+        if !(member(item) || joins) {
             continue;
         }
         let turn = match (run, response) {
-            (Some(run), _) => (Some(run), 0),
+            (Some(run), _) => (Some(joined.get(run).copied().unwrap_or(run)), 0),
             (None, Some((None, boundary))) => (None, boundary),
             _ => continue,
         };
@@ -384,6 +539,19 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
             turns.len() - 1
         });
         let turn = &mut turns[at];
+        if let Some(own) = run
+            && turn.run != Some(own)
+            && turn.wakes.last().is_none_or(|&(_, run)| run != own)
+        {
+            turn.wakes.push((turn.entries.len(), own));
+        }
+        previous = turn.run;
+        if let (Kind::Agent(agent), Some(run)) = (&item.kind, turn.run) {
+            launched.tasks.insert(&agent.id, run);
+            if let Some(thread) = &agent.thread {
+                launched.threads.insert(thread, run);
+            }
+        }
         turn.entries.push(index);
         if let Kind::Assistant { streaming, .. } = item.kind {
             turn.streaming |= streaming;
@@ -396,14 +564,18 @@ fn turns<'a>(shown: &'a [Arc<Item>], stamps: &Stamps) -> Turns<'a> {
         turns,
         latest_boundary,
         steer_replies,
+        completed,
     }
 }
 
 /// One entry of a turn, as far as which replies stay in sight depends on it
 /// (`TurnFoldReplyEntry`).
 enum Said<'a> {
-    Reply(usize, &'a str),
+    Reply(usize, &'a str, Phase),
+    /// A reply sent while the turn went on, which stays in sight and ends nothing.
+    Aside(usize),
     Steer,
+    Wake,
     Answer,
     Pause,
     Reasoning,
@@ -418,9 +590,15 @@ fn tool_name(item: &Item) -> Option<&str> {
     }
 }
 
-fn said(index: usize, item: &Item) -> Said<'_> {
+fn said<'a>(stamps: &Stamps, index: usize, item: &'a Item) -> Said<'a> {
     match &item.kind {
-        Kind::Assistant { text, .. } => Said::Reply(index, text),
+        Kind::Assistant { text, .. } => {
+            let at = stamp(stamps, item);
+            match at.aside {
+                true => Said::Aside(index),
+                false => Said::Reply(index, text, at.phase),
+            }
+        }
         Kind::Reasoning { .. } => Said::Reasoning,
         Kind::Question(asked) if !asked.given.is_empty() => Said::Answer,
         Kind::Question(_)
@@ -492,17 +670,34 @@ fn reply_before<'a>(
     entries: &[Said<'a>],
     end: usize,
     mut skip: impl FnMut(&Said) -> bool,
-) -> Option<(usize, &'a str)> {
+) -> Option<(usize, &'a str, Phase)> {
     for entry in entries[..end].iter().rev() {
-        if matches!(entry, Said::Reasoning) || skip(entry) {
+        if matches!(entry, Said::Reasoning | Said::Aside(_)) || skip(entry) {
             continue;
         }
         return match *entry {
-            Said::Reply(index, text) => Some((index, text)),
+            Said::Reply(index, text, phase) => Some((index, text, phase)),
             _ => None,
         };
     }
     None
+}
+
+/// A turn's entries as the rules of its replies see them, words sent in and wakes marked.
+fn told<'a>(turn: &Turn, mut of: impl FnMut(usize) -> Said<'a>) -> Vec<Said<'a>> {
+    let mut entries = Vec::with_capacity(turn.entries.len());
+    let mut steers = turn.steers.iter().peekable();
+    for (position, &at) in turn.entries.iter().enumerate() {
+        while steers.next_if(|&&steer| steer <= position).is_some() {
+            entries.push(Said::Steer);
+        }
+        if turn.wakes.iter().any(|&(start, _)| start == position) {
+            entries.push(Said::Wake);
+        }
+        entries.push(of(at));
+    }
+    entries.extend(steers.map(|_| Said::Steer));
+    entries
 }
 
 /// The replies a closed turn shows besides its last one (`selectRetainedTurnFoldAssistantIds`):
@@ -512,9 +707,16 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
     let asks = |entry: &Said, of: &LazyLock<Option<Regex>>| matches!(entry, Said::Work(Some(name)) if matches(of, name));
     for (at, entry) in entries.iter().enumerate() {
         match entry {
+            Said::Aside(index) => {
+                kept.insert(*index);
+            }
             Said::Answer => {
                 let reply = reply_before(entries, at, |skipped| asks(skipped, &QUESTION_TOOL));
-                kept.extend(reply.map(|(index, _)| index));
+                if let Some((index, _, phase)) = reply
+                    && phase != Phase::Commentary
+                {
+                    kept.insert(index);
+                }
             }
             Said::Steer => {
                 let mut paused = false;
@@ -524,9 +726,21 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
                     paused |= pause;
                     pause
                 });
-                if let Some((index, text)) = reply {
+                if let Some((index, text, phase)) = reply
+                    && phase != Phase::Commentary
+                {
                     let text = text.trim();
                     if paused || (length(text) >= 120 && !is_interim(text)) {
+                        kept.insert(index);
+                    }
+                }
+            }
+            Said::Wake => {
+                if let Some((index, text, phase)) = reply_before(entries, at, |_| false)
+                    && phase != Phase::Commentary
+                {
+                    let text = text.trim();
+                    if length(text) >= 120 && !is_interim(text) {
                         kept.insert(index);
                     }
                 }
@@ -538,7 +752,7 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
         .iter()
         .rposition(|entry| matches!(entry, Said::Reply(..)));
     let Some(last) = last else { return };
-    let Said::Reply(_, sign_off) = entries[last] else {
+    let Said::Reply(_, sign_off, _) = entries[last] else {
         return;
     };
     let sign_off = sign_off.trim();
@@ -547,7 +761,8 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
     }
     let (mut housekeeping, mut steps) = (0, 0);
     let reply = reply_before(entries, last, |skipped| match skipped {
-        Said::Reply(_, text) => length(text.trim()) < 180,
+        Said::Wake => true,
+        Said::Reply(_, text, _) => length(text.trim()) < 180,
         skipped if asks(skipped, &HOUSEKEEPING_TOOL) => {
             housekeeping += 1;
             housekeeping <= 4
@@ -558,7 +773,9 @@ fn retained(entries: &[Said], kept: &mut HashSet<usize>) {
         }
         _ => false,
     });
-    let Some((index, text)) = reply else { return };
+    let Some((index, text, Phase::Unsaid)) = reply else {
+        return;
+    };
     let text = text.trim();
     if steps > 0 && length(text) < 400 {
         return;
@@ -727,6 +944,7 @@ fn fold_of(
                 | Kind::Error(_)
                 | Kind::Notice { .. }
                 | Kind::Compaction { .. }
+                | Kind::Wake(_)
                 | Kind::Unshown
         );
         let trailing = interrupt || (step && item.status != Status::Running && !work::failed(item));
@@ -792,12 +1010,32 @@ fn fold_of(
     let reply_end = turn
         .reply
         .and_then(|at| stamp(&thread.stamps, &shown[at]).updated);
-    let ran = times
-        .filter(|_| is_latest)
-        .and_then(|times| Some(times.completed? - times.started?));
-    let took = ran.or_else(|| {
-        let end = [end_of(&shown[last_in_time]), reply_end, stopped_at];
-        Some(end.into_iter().flatten().max()? - turn.started?)
+    let turn_end = [end_of(&shown[last_in_time]), reply_end, stopped_at];
+    let turn_end = turn_end.into_iter().flatten().max();
+    // Each run that woke the agent counts for itself: the wait before it is not work.
+    let spans: Vec<(Option<&str>, usize, Option<Millis>)> = std::iter::once((run, 0, turn.started))
+        .chain(turn.wakes.iter().map(|&(from, run)| {
+            let at = turn.entries.get(from);
+            let created = at.and_then(|&at| stamp(&thread.stamps, &shown[at]).created);
+            (Some(run), from, created.or(turn.started))
+        }))
+        .collect();
+    let took = (spans.iter().enumerate()).try_fold(0, |total, (nth, &(run, from, start))| {
+        let ran = latest
+            .filter(|latest| Some(latest.id.as_str()) == run)
+            .and_then(|latest| Some(latest.completed? - latest.started?));
+        let span = ran.or_else(|| {
+            let end = match spans.get(nth + 1) {
+                None => turn_end,
+                Some(&(_, next, _)) => (from..next)
+                    .filter(|&position| !late(position, turn.entries[position]))
+                    .filter_map(|position| end_of(&shown[turn.entries[position]]))
+                    .max()
+                    .or(start),
+            };
+            Some(end? - start?)
+        });
+        Some(total + span?)
     });
 
     let diff =
@@ -809,8 +1047,17 @@ fn fold_of(
         Kind::Question(asked) => asked.waiting.pending,
         _ => false,
     });
+    // A delegated task's word of its progress stays where it is (`turnFoldWake`).
+    let progress = |at: usize| {
+        (stamp(&thread.stamps, &shown[at]).report)
+            .is_some_and(|report| report.of == "delegated_task" && report.outcome == "updated")
+    };
     let woken = turn.prompt.filter(|&at| {
-        !failed && !waits && at + 1 == turn.anchor && matches!(shown[at].kind, Kind::Wake(_))
+        !failed
+            && !waits
+            && at + 1 == turn.anchor
+            && matches!(shown[at].kind, Kind::Wake(_))
+            && !progress(at)
     });
     let foldable = hidden.iter().any(|at| !closing.contains(at)) || woken.is_some();
     let woken = woken.map(|at| {
@@ -854,11 +1101,16 @@ pub(super) fn rows(
     asking: &HashSet<String>,
     calls: Calls,
 ) {
-    let found = turns(shown, &thread.stamps);
+    let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
+    let separate: HashSet<&str> = latest
+        .filter(|times| times.status != RunStatus::Completed)
+        .map(|times| times.id.as_str())
+        .into_iter()
+        .collect();
+    let found = turns(shown, &thread.stamps, &separate);
     let mut folds: Vec<Fold> = Vec::new();
     // "Zen" has nothing to fold.
     if calls != Calls::Zen {
-        let latest = { thread.runs.iter() }.rfind(|times| times.status != RunStatus::Held);
         // The turn under way, and what has woken it, is not folded.
         let running = latest.filter(|times| times.status == RunStatus::Running);
         let mut unfolded: HashSet<&str> = HashSet::new();
@@ -873,34 +1125,21 @@ pub(super) fn rows(
             .collect();
         let mut kept = HashSet::new();
         for turn in &found.turns {
-            let mut entries = Vec::with_capacity(turn.entries.len());
-            let mut steers = turn.steers.iter().peekable();
-            for (position, &at) in turn.entries.iter().enumerate() {
-                while steers.next_if(|&&steer| steer <= position).is_some() {
-                    entries.push(Said::Steer);
-                }
-                entries.push(said(at, &shown[at]));
-            }
-            entries.extend(steers.map(|_| Said::Steer));
+            let entries = told(turn, |at| said(&thread.stamps, at, &shown[at]));
             retained(&entries, &mut kept);
         }
         if shown.len() != thread.items.len() {
-            let all = turns(&thread.items, &thread.stamps);
+            let all = turns(&thread.items, &thread.stamps, &separate);
             for turn in &all.turns {
-                let mut entries = Vec::with_capacity(turn.entries.len());
-                let mut steers = turn.steers.iter().peekable();
-                for (position, &at) in turn.entries.iter().enumerate() {
-                    while steers.next_if(|&&steer| steer <= position).is_some() {
-                        entries.push(Said::Steer);
-                    }
+                let entries = told(turn, |at| {
                     let item = &thread.items[at];
                     let known = index.get(item.id.as_str()).copied();
-                    entries.push(said(known.unwrap_or(usize::MAX), item));
-                }
-                entries.extend(steers.map(|_| Said::Steer));
+                    said(&thread.stamps, known.unwrap_or(usize::MAX), item)
+                });
                 retained(&entries, &mut kept);
             }
         }
+        kept.extend(attempts::answers(thread, shown));
         let live = live_agents(shown, asking);
         for turn in &found.turns {
             let at_work = turn.run.is_some_and(|run| unfolded.contains(run));
@@ -951,6 +1190,7 @@ pub(super) fn rows(
         order.extend(moved.remove(&at).into_iter().flatten());
         order.push(at);
     }
+    let replaced = attempts::folds(thread, shown, open, asking);
     for at in order {
         if let Some(fold) = lines.get(&at) {
             rows.push(Row::Fold {
@@ -962,6 +1202,15 @@ pub(super) fn rows(
             });
         }
         if collapsed.contains(&at) {
+            continue;
+        }
+        if let Some(line) = replaced.lines.get(&at) {
+            rows.push(line.clone());
+        }
+        if calls != Calls::Zen && found.completed.contains(&at) {
+            continue;
+        }
+        if replaced.shut.contains(&at) {
             continue;
         }
         // What a retry sends again is above already, under the failed run.
@@ -991,7 +1240,8 @@ mod tests {
             })
             .collect();
         let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
-            "runs": case["runs"], "turnItems": items, "visibleTurnItems": visible}});
+            "runs": case["runs"], "attempts": case["attempts"], "turnItems": items,
+            "visibleTurnItems": visible}});
         let mut fold = ThreadFold::new("t");
         fold.apply(serde_json::from_value(snapshot).unwrap())
             .unwrap();
@@ -1003,6 +1253,17 @@ mod tests {
         rows.iter()
             .filter_map(|row| match row {
                 Row::Item(item) | Row::Answer(item) | Row::Member(item) => Some(json!(item.id)),
+                Row::Fold {
+                    key,
+                    label,
+                    open,
+                    turn: None,
+                    ..
+                } if key.starts_with(attempts::KEY) => Some(json!({
+                    "attempt": key.trim_start_matches(attempts::KEY),
+                    "label": label,
+                    "open": open,
+                })),
                 Row::Fold {
                     key,
                     label,
@@ -1031,6 +1292,27 @@ mod tests {
                 .unwrap();
         for case in &cases {
             let view = thread(case);
+            if case["running"] == true {
+                let rows = rows_folded(
+                    &view,
+                    &HashSet::new(),
+                    false,
+                    &HashSet::new(),
+                    Calls::All,
+                    true,
+                );
+                let trouble = rows.iter().find_map(|row| match row {
+                    Row::Working { history, .. } => history.as_ref()?.trouble,
+                    _ => None,
+                });
+                assert_eq!(
+                    json!(trouble.map(Trouble::words)),
+                    case["trouble"],
+                    "{}",
+                    case["name"]
+                );
+                continue;
+            }
             // Every group of steps is open, so that each step has a row.
             let groups = { view.items.iter() }.map(|item| format!("group:{}", item.id));
             let mut open: HashSet<String> = groups.collect();
@@ -1038,6 +1320,11 @@ mod tests {
                 if pressed {
                     let runs = view.runs.iter().map(|run| key_of(&run.id));
                     open.extend(runs);
+                    let attempts = case["attempts"].as_array().into_iter().flatten();
+                    open.extend(
+                        attempts
+                            .map(|one| format!("{}{}", attempts::KEY, one["id"].as_str().unwrap())),
+                    );
                 }
                 let rows = rows_folded(&view, &open, false, &HashSet::new(), Calls::All, true);
                 assert_eq!(

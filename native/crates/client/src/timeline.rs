@@ -4,7 +4,7 @@
 mod times;
 pub mod turn_fold;
 
-pub use times::{Stamp, Stamps};
+pub use times::{Phase, Report, Stamp, Stamps, Superseded};
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -499,8 +499,13 @@ pub fn rows_folded(
         let window = (by_turn && calls != Calls::Zen)
             .then(|| turn_fold::window(&mut rows, thread, &run.id, open, asking));
         let at = window.as_ref().map(|window| window.at).or(at);
+        let paused = paused_since(thread, asks);
+        let compacting = compacting(thread, &run.id);
         let history = window.map(|window| {
             under = window.rows;
+            if window.thinking && paused.is_none() && !compacting {
+                under.push(turn_fold::thinking(&run.id));
+            }
             window.history
         });
         rows.insert(
@@ -511,8 +516,8 @@ pub fn rows_folded(
                     .then(|| preview_line(thread, &run.id))
                     .flatten(),
                 since: run.started,
-                paused: paused_since(thread, asks),
-                compacting: compacting(thread, &run.id),
+                paused,
+                compacting,
                 warnings,
             },
         );

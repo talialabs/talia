@@ -77,6 +77,15 @@ const wake = (id, run, second) =>
     detail: null,
   });
 
+const attempt = (id, runId, attemptOrdinal, rootNodeId, status, from, to) => ({
+  id,
+  runId,
+  attemptOrdinal,
+  rootNodeId,
+  status,
+  startedAt: at(from),
+  completedAt: at(to),
+});
 const run = (id, ordinal, from, to, status = "completed") => ({
   id,
   ordinal,
@@ -242,7 +251,88 @@ const CASES = [
       said("a1", "r1", 90),
     ],
   },
+  {
+    name: "a replaced attempt",
+    runs: [run("r1", 1, 0, 100)],
+    attempts: [attempt("a1", "r1", 1, "n1", "superseded", 0, 30), attempt("a2", "r1", 2, "n2", "completed", 30, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4, { nodeId: "n1" }),
+      { ...said("n1", "r1", 9, LONG), nodeId: "n1", completedAt: at(40), updatedAt: at(40) },
+      user("u2", "r1", 30, "steer"),
+      command("c2", "r1", 45, { nodeId: "n2" }),
+      { ...said("a9", "r1", 90), nodeId: "n2" },
+    ],
+  },
+  {
+    name: "a replaced attempt that had answered",
+    runs: [run("r1", 1, 0, 100)],
+    attempts: [attempt("a1", "r1", 1, "n1", "superseded", 0, 30), attempt("a2", "r1", 2, "n2", "completed", 30, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4, { nodeId: "n1" }),
+      { ...said("n1", "r1", 9, LONG), nodeId: "n1", phase: "final_answer" },
+      user("u2", "r1", 30, "steer"),
+      command("c2", "r1", 45, { nodeId: "n2" }),
+      { ...said("a9", "r1", 90), nodeId: "n2" },
+    ],
+  },
+  ...[
+    ["woken by its subagent", { kind: "subagent", childThreadId: "child-s1" }, "completed"],
+    ["woken by a delegated task", { kind: "delegated_task", taskIds: ["s1"], childThreadId: "child-s1" }, "completed"],
+    ["a delegated task's progress", { kind: "delegated_task", taskIds: ["s1"], childThreadId: "child-s1" }, "updated"],
+    ["woken by a task launched elsewhere", { kind: "delegated_task", taskIds: ["s9"], childThreadId: "child-s9" }, "completed"],
+  ].map(([name, source, outcome]) => ({
+    name,
+    runs: [run("r1", 1, 0, 40), run("r2", 2, 300, 360)],
+    items: [
+      user("u1", "r1", 0),
+      subagent("s1", "r1", 4, "completed"),
+      said("a1", "r1", 30, LONG),
+      { ...wake("z1", "r2", 300), source, outcome },
+      command("c2", "r2", 310),
+      said("a2", "r2", 350),
+    ],
+  })),
+  {
+    name: "narration before a word sent in, and a reply sent aside",
+    runs: [run("r1", 1, 0, 100)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 4),
+      { ...said("n1", "r1", 9, LONG), phase: "commentary" },
+      user("u2", "r1", 20, "steer"),
+      { ...said("n2", "r1", 30, "The south bed is done."), delivery: "async" },
+      command("c2", "r1", 45),
+      said("a1", "r1", 90),
+    ],
+  },
 ];
+
+// Running turns, of which only what the "Working" line tells as wrong is compared.
+const tests = (id, second, rest) => command(id, "r1", second, { input: "cargo test", ...rest });
+const RUNNING = [
+  ["tests that failed", [tests("c1", 4, { status: "failed", exitCode: 101, failedTestCount: 3 })]],
+  ["tests that failed and then passed", [tests("c1", 4, { status: "failed", exitCode: 101 }), tests("c2", 9)]],
+  ["one test that failed", [tests("c1", 4, { status: "failed", exitCode: 101, failedTestCount: 1 }), command("c2", "r1", 9)]],
+  [
+    "a provider that tries again",
+    [
+      tests("c1", 4, { status: "failed", exitCode: 101 }),
+      item("error", "x1", "r1", 9, {
+        status: "running",
+        failure: { class: "provider", message: "The stream dropped." },
+        retry: { attempt: 2, maxAttempts: 5 },
+        parentItemId: null,
+      }),
+    ],
+  ],
+].map(([name, items]) => ({
+  name,
+  running: true,
+  runs: [run("r1", 1, 0, null, "running")],
+  items: [user("u1", "r1", 0), ...items],
+}));
 
 // --- the web app's rows --------------------------------------------------------------------------
 
@@ -261,7 +351,7 @@ await withPackages(async (dir) => {
   writeFileSync(
     entry,
     `export { deriveTimelineEntriesFromVisibleTurnItems } from "./src/session-logic";
-export { deriveMessagesTimelineRows } from "./src/components/chat/MessagesTimeline.logic";
+export { deriveMessagesTimelineRows, applyWorkingWindow } from "./src/components/chat/MessagesTimeline.logic";
 export * as DateTime from "effect/DateTime";
 export { initializeGT } from "gt-react";
 `,
@@ -291,12 +381,12 @@ export { initializeGT } from "gt-react";
     banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
     logLevel: "error",
   });
-  const { deriveTimelineEntriesFromVisibleTurnItems, deriveMessagesTimelineRows, DateTime, initializeGT } = await import(out);
+  const { deriveTimelineEntriesFromVisibleTurnItems, deriveMessagesTimelineRows, applyWorkingWindow, DateTime, initializeGT } = await import(out);
   // The labels are the source words, as for a person who reads English.
   initializeGT({ defaultLocale: "en", locales: ["en"] });
 
   const time = (value) => (value == null ? null : DateTime.makeUnsafe(value));
-  const rowsOf = (testCase, pressed) => {
+  const rowsOf = (testCase, pressed, see) => {
     const items = testCase.items.filter((one) => !testCase.removed?.includes(one.id));
     const visibleTurnItems = items.map((one, index) => ({
       visibility: "local",
@@ -313,9 +403,14 @@ export { initializeGT } from "gt-react";
     const timelineEntries = deriveTimelineEntriesFromVisibleTurnItems({
       visibleTurnItems,
       optimisticMessages: [],
+      attempts: (testCase.attempts ?? []).map((one) => ({
+        ...one,
+        startedAt: time(one.startedAt),
+        completedAt: time(one.completedAt),
+      })),
     });
     const last = testCase.runs.at(-1);
-    const rows = deriveMessagesTimelineRows({
+    const input = {
       timelineEntries,
       latestRun: {
         runId: last.id,
@@ -323,15 +418,18 @@ export { initializeGT } from "gt-react";
         startedAt: last.startedAt,
         completedAt: last.completedAt,
       },
-      isWorking: false,
+      isWorking: testCase.running === true,
       turnDiffSummaries: [],
       supportsConversationRollback: false,
       toolCallVisibility: "showAll",
       turnWorkFold: true,
       usageLimitRunId: testCase.usageLimitRunId ?? null,
       expandedRunIds: new Set(pressed ? testCase.runs.map((one) => one.id) : []),
+      expandedAttemptIds: new Set(pressed ? (testCase.attempts ?? []).map((one) => one.id) : []),
       expandedWorkGroupIds: new Set(testCase.items.map((one) => `work-group:${one.id}`)),
-    });
+    };
+    const rows = deriveMessagesTimelineRows(input);
+    see?.(applyWorkingWindow(rows, input, null));
     return rows.flatMap((row) => {
       switch (row.kind) {
         case "turn-fold":
@@ -347,6 +445,8 @@ export { initializeGT } from "gt-react";
               diff: row.diff ? [row.diff.additions, row.diff.deletions] : null,
             },
           ];
+        case "attempt-fold":
+          return [{ attempt: row.attemptId, label: row.label, open: row.expanded }];
         case "message":
           return [row.message.id];
         case "work":
@@ -362,12 +462,22 @@ export { initializeGT } from "gt-react";
     });
   };
 
+  // `TimelineWorkGroupRows`' chips, in its order.
+  const troubleOf = (testCase) => {
+    let window;
+    rowsOf(testCase, false, (rows) => (window = rows.find((row) => row.kind === "working")?.window));
+    if (window.retryAttempt !== null) return "Reconnecting";
+    if (window.failedTests === null) return null;
+    const { count } = window.failedTests;
+    return count === null ? "Tests failed" : count === 1 ? "1 test failed" : `${count} tests failed`;
+  };
   const cases = CASES.map((testCase) => ({
     name: testCase.name,
     runs: testCase.runs,
+    attempts: testCase.attempts ?? [],
     items: testCase.items,
     rows: rowsOf(testCase, false),
     pressed: rowsOf(testCase, true),
-  }));
+  })).concat(RUNNING.map((testCase) => ({ ...testCase, attempts: [], trouble: troubleOf(testCase) })));
   writeFileSync(join(import.meta.dirname, "expected/turn_fold.json"), `${JSON.stringify(cases, null, 1)}\n`);
 });

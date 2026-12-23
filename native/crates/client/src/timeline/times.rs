@@ -11,7 +11,34 @@ use crate::time::{Millis, optional};
 use crate::wire::TurnItem;
 
 /// The times of one item as the web app's timeline has them.
-#[derive(Clone, Copy, Debug, Default)]
+/// An attempt that a later one of the same run replaced.
+#[derive(Debug)]
+pub struct Superseded {
+    pub id: String,
+    pub ended: Option<Millis>,
+}
+
+/// What a `notification` tells of, as far as joining the turn it woke goes.
+#[derive(Debug)]
+pub struct Report {
+    pub outcome: String,
+    /// The source's kind: `delegated_task`, `subagent`, and so on.
+    pub of: String,
+    pub tasks: Vec<String>,
+    pub run: Option<String>,
+    pub child: Option<String>,
+}
+
+/// What the provider says an agent's message is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Phase {
+    #[default]
+    Unsaid,
+    Commentary,
+    Final,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Stamp {
     /// `startedAt`, else `updatedAt`.
     pub(super) created: Option<Millis>,
@@ -19,6 +46,17 @@ pub struct Stamp {
     /// When it ended: a message at its last change, work that a stop cut short when it stopped,
     /// and all else when it was made.
     pub(super) end: Option<Millis>,
+    /// The superseded attempt it was made in.
+    pub attempt: Option<Arc<Superseded>>,
+    /// An error of a provider that is trying again.
+    pub retrying: bool,
+    /// How many tests a command says failed.
+    pub failed_tests: Option<u64>,
+    /// Of a notification.
+    pub report: Option<Arc<Report>>,
+    pub phase: Phase,
+    /// A message sent while the turn went on (`delivery: "async"`).
+    pub aside: bool,
 }
 
 /// By the id of the item.
@@ -38,16 +76,48 @@ impl Stamp {
             created,
             updated,
             end,
+            attempt: None,
+            retrying: item.kind == "error"
+                && item.status == "running"
+                && item.retry["attempt"].is_u64(),
+            failed_tests: item.failed_test_count,
+            report: (item.kind == "notification").then(|| {
+                let source = item.source.as_ref();
+                Arc::new(Report {
+                    outcome: item.outcome.as_str().unwrap_or_default().to_owned(),
+                    of: source.map(|source| source.work.clone()).unwrap_or_default(),
+                    tasks: source
+                        .map(|source| source.task_ids.clone())
+                        .unwrap_or_default(),
+                    run: item.source_run_id.clone(),
+                    child: source.and_then(|source| source.child_thread_id.clone()),
+                })
+            }),
+            phase: match item.phase.as_deref() {
+                Some("commentary") => Phase::Commentary,
+                Some("final_answer") => Phase::Final,
+                _ => Phase::Unsaid,
+            },
+            aside: item.kind == "assistant_message" && item.delivery.as_deref() == Some("async"),
         }
     }
 }
 
 pub(super) fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
-    stamps.get(item.id.as_str()).copied().unwrap_or(Stamp {
-        created: item.started.or(item.completed),
-        updated: item.completed.or(item.started),
-        end: item.completed.or(item.started),
-    })
+    stamps
+        .get(item.id.as_str())
+        .cloned()
+        .unwrap_or_else(|| Stamp {
+            created: item.started.or(item.completed),
+            updated: item.completed.or(item.started),
+            end: item.completed.or(item.started),
+            attempt: None,
+            retrying: false,
+            failed_tests: None,
+            report: None,
+            phase: Phase::Unsaid,
+            aside: false,
+        })
 }
 
 #[derive(Default)]

@@ -1693,12 +1693,7 @@ impl ThreadFold {
             tasks: self.tasks(),
             task_line: self.task_line(),
             resume: self.resume(),
-            stamps: Arc::new(
-                self.entries
-                    .iter()
-                    .map(|entry| entry.stamp.clone())
-                    .collect(),
-            ),
+            stamps: Arc::new(self.stamps()),
         }
     }
 
@@ -1859,6 +1854,38 @@ impl ThreadFold {
             return Arc::new(item);
         }
         Arc::clone(item)
+    }
+
+    /// Each item's times, and the superseded attempt it was made in: that of its node, or of the
+    /// provider's turn it came in.
+    fn stamps(&self) -> crate::timeline::Stamps {
+        let superseded: Vec<_> = (self.attempts.iter())
+            .filter(|attempt| attempt.status == "superseded")
+            .map(|attempt| {
+                let of = crate::timeline::Superseded {
+                    id: attempt.id.clone(),
+                    ended: attempt
+                        .completed_at
+                        .as_deref()
+                        .and_then(crate::time::millis),
+                };
+                (attempt, Arc::new(of))
+            })
+            .collect();
+        (self.entries.iter())
+            .map(|entry| {
+                let (id, mut stamp) = entry.stamp.clone();
+                let wire = &entry.wire;
+                stamp.attempt = { superseded.iter() }
+                    .find(|(attempt, _)| {
+                        wire.run.as_ref() == Some(&attempt.run_id)
+                            && (wire.node.as_ref() == Some(&attempt.root_node_id)
+                                || wire.turn.is_some() && wire.turn == attempt.provider_turn_id)
+                    })
+                    .map(|(_, of)| Arc::clone(of));
+                (id, stamp)
+            })
+            .collect()
     }
 
     fn run_stop(&self) -> Option<RunStop> {
