@@ -3230,11 +3230,12 @@ on another system there is no row. The server drops `source` when it saves the f
 - A Mac without Screen Recording is asked for it and its settings are opened.
 - Settings has a SnapShots page (`snapshot_settings_view.rs`): the switch and its set-up, the global
   shortcut with its recorder, the capture's sound and the flash over the window. Where there is no
-  way of taking a picture (anywhere but a Mac) the list of pages has no row for it.
+  way of taking a picture (anywhere but a Mac and Linux on Wayland) the list of pages has no row for
+  it.
 - Upstream's default shortcut is both Shift keys, which this app's host cannot hear: ours is
   Control+Shift+2.
 
-Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
+Missing: app text and the app's icon, "Copy snapshot", bringing a picture back with its
 `source` when a sent message is rewound.
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
@@ -3257,6 +3258,23 @@ What a person must try on a real Mac, in this order:
 8. ⌘C, F5 and ⌘K are refused in the recorder.
 9. Switch off, or quit talia: the chord reaches other apps again.
 10. On the pairing screen, and with Settings open, the press says where it went or why not.
+
+## SnapShots on Linux: which desktop, Niri, Hyprland
+
+`client/src/snapshot/linux/`, behind the same `Desktop`; Wayland only. `mod.rs` and `take.rs`
+tell the desktop and pick the way. `keys.rs`, `kdl.rs`, `edit.rs` and `setup.rs` are the web
+app's rules, checked against its own code (`tests/upstream/snapshot_linux.mjs`).
+
+- Niri: the picture is asked for on `NIRI_SOCKET` (25.11 or newer). talia owns
+  `dev.talialabs.talia.native.SnapShot` on the session bus; the line in Niri's config calls it.
+- Hyprland: `hyprctl` says where the focused window is and `grim` takes that part of the screen.
+  The web app installs a helper of its own instead; talia has none, so `grim` must be installed.
+- `config.rs` puts the line into Niri's or Hyprland's config, shown first and saved only on
+  asking, the old file kept beside it. `app/snapshot_linux.rs` does all of it on a thread.
+- D-Bus is `rune-dbus`, which Rune already brings.
+
+Not verified: no real Niri or Hyprland session, no real bus of a desktop, no real config. The
+tests stand in a socket, scripts, a temporary home and a `dbus-daemon` of their own.
 
 ## The review guide of a pull request
 

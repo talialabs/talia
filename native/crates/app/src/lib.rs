@@ -474,7 +474,7 @@ fn host_in(
                 let now = std::time::SystemTime::now();
                 talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
             }
-            app.hotkeys = Some(app::snapshot_keys::system(keys));
+            app.hotkeys = Some(app::snapshot_linux::hotkeys(app, keys));
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
