@@ -3,6 +3,7 @@
 use rune::{El, col, el, icon, row, text};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::agent::{State, elapsed};
+use talia_native_client::thread::agent_model;
 use talia_native_client::thread::panel::{self, Line, Target};
 
 use crate::app::{App, Main};
@@ -69,10 +70,27 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
 fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
     let child = { one.thread.as_deref() }.and_then(|id| main.view.shell.thread(id));
     let driver = child.map_or("", |child| child.provider.as_str());
-    let model = child.map(|child| {
-        let listed = main.catalog().model(&child.selection);
-        listed.map_or(child.model.as_str(), |model| model.short.as_str())
+    let record = one.record.as_deref().and_then(|id| {
+        let mut all = main.thread()?.subagents.iter();
+        all.find(|record| record.id == id)
     });
+    // What one the server runs in a thread of its own works with is that thread's; else the
+    // record's, and the thread's where the record says nothing.
+    let chosen = match record {
+        Some(record) if record.origin == "app_owned" => child.map(|child| &child.selection),
+        _ => record.and_then(|record| record.model_selection.as_ref()),
+    };
+    let said = record.and_then(|record| record.model.as_deref());
+    let said = said.map(str::trim).filter(|model| !model.is_empty());
+    let instance = (chosen.map(|selection| selection.instance_id.as_str()))
+        .or_else(|| record.and_then(|record| record.provider_instance_id.as_deref()))
+        .or_else(|| child.map(|child| child.provider.as_str()));
+    let chosen = chosen.or_else(|| {
+        let thread = child.filter(|_| said.is_none());
+        thread.map(|child| &child.selection)
+    });
+    let provider = instance.and_then(|instance| main.catalog().provider(instance));
+    let model = agent_model::row_model(provider, said.unwrap_or_default(), chosen);
     let attention = child.and_then(|child| match child.state {
         ThreadState::NeedsApproval => Some("Needs approval"),
         ThreadState::NeedsInput => Some("Needs input"),
@@ -128,7 +146,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
         row()
             .gap(8.0)
             .items_center()
-            .children(model.map(|model| small(model.to_owned())))
+            .children(model.map(small))
             .children(preview)
     });
     let words = col()

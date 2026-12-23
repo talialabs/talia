@@ -25,6 +25,8 @@ impl Main {
                     created: row.kin.created,
                     updated: Some(row.at),
                     since: row.since,
+                    run: row.run,
+                    said: row.said.as_deref(),
                     provider: row.runs_under.is_some(),
                 })
             })

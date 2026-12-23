@@ -160,6 +160,8 @@ pub struct Thread {
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
     pub latest_run_completed_at: Option<String>,
+    /// `{role, text, …}` of the newest message a reader sees.
+    pub latest_visible_message: Value,
     /// The issues it is linked to.
     pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,

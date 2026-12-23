@@ -20,8 +20,20 @@ pub struct Child<'a> {
     pub updated: Option<Millis>,
     /// When the running turn began.
     pub since: Option<Millis>,
+    /// Its latest run.
+    pub run: LatestRun,
+    /// What the agent last wrote in it.
+    pub said: Option<&'a str>,
     /// The agent's own program runs it, so there is no thread of the server's to stop.
     pub provider: bool,
+}
+
+/// When a thread's latest run was asked for, began and ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LatestRun {
+    pub requested: Option<Millis>,
+    pub started: Option<Millis>,
+    pub completed: Option<Millis>,
 }
 
 /// What a row's Stop stops.
@@ -39,6 +51,8 @@ pub enum Target {
 pub struct Line {
     pub key: String,
     pub depth: usize,
+    /// The server's record of it, where there is one.
+    pub record: Option<String>,
     /// Its own thread, where it has one.
     pub thread: Option<String>,
     pub title: String,
@@ -130,8 +144,9 @@ fn prompt_title(prompt: &str) -> String {
 }
 
 /// `subagentDetailPreview`, then the panel's own `formatCompactPreview`. The row cuts the line to
-/// its width, so the 280 the web cuts at is not repeated here.
-fn preview(record: &Record, state: State) -> Option<String> {
+/// its width, so the 280 the web cuts at is not repeated here. The outer `None` is a record that
+/// says nothing; one that says only what is not shown keeps the thread's words away too.
+fn preview(record: &Record, state: State) -> Option<Option<String>> {
     let (result, progress) = (record.result.as_deref(), record.progress.as_deref());
     let (first, then) = if state.is_over() {
         (result, progress)
@@ -139,12 +154,12 @@ fn preview(record: &Record, state: State) -> Option<String> {
         (progress, result)
     };
     let detail = named(first).or_else(|| named(then))?;
-    compact(
+    Some(compact(
         &agent::head(detail)
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" "),
-    )
+    ))
 }
 
 /// `formatCompactPreview`: without the note on the model, links as their words, no signs of weight.
@@ -223,11 +238,14 @@ impl<'a> Known<'a> {
             let mut all = self.workflows.iter();
             all.find(|one| one.id == record.id)
         });
-        // A thread that went to work again speaks for a record that is over.
+        // A thread that went to work again, or ran again since, speaks for a record that is over.
         let again = record.zip(child).filter(|(record, child)| {
+            let since = [&record.completed_at, &record.updated_at, &record.started_at];
+            let since = since.into_iter().find_map(|time| at(time.as_ref()));
+            let ran = child.run.requested.max(child.run.started);
             record.workflow.is_none()
                 && !status(&record.status).is_live()
-                && (status(child.status).is_live())
+                && (status(child.status).is_live() || (ran.is_some() && ran > since))
         });
         let state = if let Some((_, child)) = again {
             status(child.status)
@@ -237,14 +255,19 @@ impl<'a> Known<'a> {
             child.map_or(State::Idle, |child| status(child.status))
         };
         let active = state.is_live();
-        let started = match record {
-            Some(record) if again.is_none() => at(record.started_at.as_ref()),
-            _ if active => child.and_then(|child| child.since),
-            _ => child.and_then(|child| child.created),
+        // The record's own times, unless its thread's are the newer.
+        let kept = record.filter(|_| again.is_none());
+        let started = match kept {
+            Some(record) => at(record.started_at.as_ref()),
+            None if active => child.and_then(|child| child.since),
+            None if record.is_some() => child.and_then(|child| child.run.started),
+            None => child.and_then(|child| child.run.started.or(child.created)),
         };
-        let completed = record
-            .filter(|_| !active)
-            .and_then(|record| at(record.completed_at.as_ref()));
+        let completed = match kept {
+            _ if active => None,
+            Some(record) => at(record.completed_at.as_ref()),
+            None => child.and_then(|child| child.run.completed),
+        };
         let updated = record
             .filter(|_| again.is_none())
             .and_then(|record| at(record.updated_at.as_ref()));
@@ -293,6 +316,7 @@ impl<'a> Known<'a> {
             line: Line {
                 key: own.key.clone(),
                 depth,
+                record: record.map(|record| record.id.clone()),
                 thread: own.thread.map(str::to_owned),
                 title: agent::title(&title),
                 status: state,
@@ -304,7 +328,8 @@ impl<'a> Known<'a> {
                 completed,
                 preview: record
                     .filter(|_| again.is_none())
-                    .and_then(|record| preview(record, state)),
+                    .and_then(|record| preview(record, state))
+                    .unwrap_or_else(|| child.and_then(|child| compact(child.said?))),
             },
             under,
         }
@@ -539,6 +564,10 @@ mod tests {
         created: Option<Millis>,
         updated: Option<Millis>,
         since: Option<Millis>,
+        requested: Option<Millis>,
+        ran: Option<Millis>,
+        completed: Option<Millis>,
+        said: Option<String>,
         provider: bool,
     }
 
@@ -606,6 +635,12 @@ mod tests {
                     created: one.created,
                     updated: one.updated,
                     since: one.since,
+                    run: LatestRun {
+                        requested: one.requested,
+                        started: one.ran,
+                        completed: one.completed,
+                    },
+                    said: one.said.as_deref(),
                     provider: one.provider,
                 })
                 .collect();
