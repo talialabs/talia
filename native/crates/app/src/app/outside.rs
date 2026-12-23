@@ -874,22 +874,6 @@ impl Main {
         });
     }
 
-    /// The thread's message: in the field, or beside it while an agent's question has the field
-    /// for its answer.
-    fn message_words(&self) -> String {
-        match &self.asking {
-            Some(asking) => asking.kept.clone(),
-            None => self.draft_words(),
-        }
-    }
-
-    fn set_message_words(&mut self, words: &str) {
-        match &mut self.asking {
-            Some(asking) => words.clone_into(&mut asking.kept),
-            None => self.set_draft_words(words),
-        }
-    }
-
     /// Whether nothing of the person's is in the message field.
     fn field_is_free(&self) -> bool {
         self.message_words().trim().is_empty()
@@ -958,7 +942,7 @@ impl Main {
     }
 
     fn fill_field(&mut self, linked: &Linked) {
-        self.set_message_words(&linked.prompt.text);
+        self.set_message_words(linked.prompt.text.clone());
         let words = self.message_words();
         if let Some(thread) = self.thread_id().map(str::to_owned)
             && !words.is_empty()
