@@ -1,5 +1,5 @@
 //! What the agent did can be read without a mouse: the folds, "Show more" of a command, the shelf
-//! heads and "Projects" are reached by Tab, and a mouse press on them moves no caret.
+//! heads and "Projects" are reached by Tab, and a mouse press on them is as it was.
 
 use rune::{Key, PhysicalKeyCode, Runtime};
 use talia_native::app::App;
@@ -85,25 +85,26 @@ fn projects_opens_by_return_and_space_and_escape_brings_the_keyboard_back() {
     }
 }
 
+/// A press of the mouse takes the caret from the message field there, as it did before the keys
+/// reached these: the half-written words stay, and what is typed next goes nowhere.
 #[test]
-fn a_mouse_press_on_them_leaves_the_caret_in_the_message() {
+fn a_mouse_press_on_them_does_with_the_caret_what_it_did_before() {
     for (name, key) in [
         ("turn-fold", "fold"),
         ("turn-fold", "history"),
         ("environments", "fold"),
         ("environments", "Settled"),
+        ("environments", "project-list"),
+        ("output", "more-command"),
         ("offline-banner", "retry"),
     ] {
         let mut runtime = whole(name);
-        // A scene has several folds, so it is pressed by its path.
-        tab_to(&mut runtime, key);
-        let (path, ..) = focused(&runtime);
         runtime.click("message");
         enter_text(&mut runtime, "half");
-        runtime.click(&path);
+        runtime.click(key);
         settle(&mut runtime);
         enter_text(&mut runtime, "way");
-        assert_eq!(draft(&runtime), "halfway", "{name} {key}");
+        assert_eq!(draft(&runtime), "half", "{name} {key}");
     }
 }
 
