@@ -3,12 +3,21 @@
 use super::*;
 
 impl Main {
-    /// What the button beside the field does: the next question, or the message.
+    /// Says this of a thread where it is about that thread: over its field now if it is open, and
+    /// otherwise when it is opened, for as long as the words it is about are there.
+    pub(super) fn say_of(&mut self, thread: &str, said: String) {
+        if self.thread_id() == Some(thread) {
+            self.notice = Some(said);
+        } else {
+            self.doubts.insert(thread.to_owned(), said);
+        }
+    }
+
     /// Says why a message is in its field again, and does not call it unsent when the server may
     /// have it.
     pub(super) fn say_not_sent(&mut self, thread: &str, reason: &str, maybe_arrived: bool) {
         if !maybe_arrived {
-            self.notice = Some(format!("Not sent. {reason}"));
+            self.say_of(thread, format!("Not sent. {reason}"));
             return;
         }
         let said = format!(
@@ -16,7 +25,7 @@ impl Main {
              send it again."
         );
         self.doubts.insert(thread.to_owned(), said.clone());
-        self.notice = Some(said);
+        self.say_of(thread, said);
     }
 
     /// Puts a message that did not arrive back into its thread's field.
@@ -50,6 +59,10 @@ impl Main {
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
         if self.asking.is_some() {
             self.advance();
+            return;
+        }
+        // Nothing goes into a thread that is being rewound; the text stays.
+        if self.rewinding() {
             return;
         }
         if self.editing_queued().is_some() {
@@ -117,6 +130,7 @@ impl Main {
             model,
             access,
         };
+        self.message_sent_off(&thread);
         self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
     }
