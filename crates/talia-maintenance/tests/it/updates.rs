@@ -80,6 +80,8 @@ struct Machine {
     bin: &'static str,
     /// The version before an update.
     before: &'static str,
+    /// The folder, under `root`, that the version was read in.
+    read_in: &'static str,
     /// The release of a server that somebody runs beside the program.
     server: Option<&'static str>,
     /// The driver restarts that server after an update, so that it runs the
@@ -193,6 +195,7 @@ impl Instances for Machine {
             env: self.env(bin),
             server: self.env(bin),
             home: self.root.join("home"),
+            folder: self.root.join(self.read_in),
             version: Some(self.version().to_owned()).filter(|it| !it.is_empty()),
             downloaded: self.download,
         })
@@ -1001,6 +1004,7 @@ async fn a_program_found_by_a_relative_name_is_updated_by_its_absolute_one() {
             env: env.clone(),
             server: env,
             home: root.join("home"),
+            folder: root.join("home"),
             version: Some("1.0.0".to_owned()),
             downloaded: false,
         };
@@ -1414,4 +1418,186 @@ async fn the_sweep_leaves_an_agy_that_google_s_installer_did_not_put_there() {
         swept(machine, maintenance).await;
         assert_eq!(root.join("updated").exists(), standalone);
     }
+}
+
+/// mise as it answers in each folder: `project` pins the release in
+/// `$ROOT/pinned`, everywhere else follows `latest`, which stands at 1.0.0. It
+/// notes where it was asked what.
+const MISE: &str = r#"#!/bin/sh
+here=${PWD##*/}
+echo "$here $*" >> "$ROOT/asked"
+read -r tool < "$ROOT/tool"
+release=1.0.0
+requested=latest
+[ -e "$ROOT/updated" ] && release=2.0.0
+if [ "$here" = project ]; then
+    read -r release < "$ROOT/pinned"
+    requested=$release
+fi
+folder="$ROOT/home/.local/share/mise/installs/$tool/$release"
+install="{\"version\":\"$release\",\"install_path\":\"$folder\",\"requested_version\":\"$requested\",\"active\":true}"
+case "$*" in
+"which $tool") echo "$folder/bin/$tool" ;;
+"ls --json --installed $tool") echo "[$install]" ;;
+"ls --json --installed") echo "{\"$tool\":[$install]}" ;;
+"latest $tool") echo 2.0.0 ;;
+"upgrade $tool") : > "$ROOT/updated" ;;
+*) exit 1 ;;
+esac
+"#;
+
+/// Puts a scripted `npm` and `script` beside each other in `bin`.
+fn managed(root: &Path, bin: &str, name: &str, script: &str) {
+    folders(root);
+    for folder in ["home", "project", "work"] {
+        std::fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    executable(&root.join(bin).join("npm"), NPM);
+    executable(&root.join(bin).join(name), script);
+}
+
+/// `driver` behind a shim of mise, its version `before` read in `read_in`.
+fn kept_by_mise(
+    root: &Path,
+    driver: &'static str,
+    read_in: &'static str,
+    before: &'static str,
+    pinned: &str,
+) -> Arc<Machine> {
+    let shims = "home/.local/share/mise/shims";
+    managed(root, shims, "mise", MISE);
+    std::os::unix::fs::symlink("mise", root.join(shims).join(driver)).unwrap();
+    std::fs::write(root.join("tool"), format!("{driver}\n")).unwrap();
+    std::fs::write(root.join("pinned"), format!("{pinned}\n")).unwrap();
+    Arc::new(Machine {
+        root: root.to_owned(),
+        driver,
+        bin: shims,
+        before,
+        read_in,
+        ..Machine::default()
+    })
+}
+
+fn asked_of_it(root: &Path) -> String {
+    std::fs::read_to_string(root.join("asked")).unwrap_or_default()
+}
+
+async fn has_no_button(machine: &Arc<Machine>) {
+    let said = runner(machine, &ManualClock::at(0))
+        .update(machine.driver, None)
+        .await;
+    assert_eq!(
+        said,
+        Err("This provider does not support one-click updates."),
+        "{}",
+        asked_of_it(&machine.root)
+    );
+    assert!(!machine.root.join("updated").exists());
+}
+
+#[tokio::test]
+async fn mise_is_asked_and_run_where_the_version_was_read() {
+    let (_folder, root) = folder();
+    let machine = kept_by_mise(&root, "codex", "work", "1.0.0", "1.0.0");
+    let said = update(&machine).await;
+    assert_eq!(last(&said).0, "succeeded", "{said:?}");
+    let asked = asked_of_it(&root);
+    assert!(asked.contains("work latest codex"), "{asked}");
+    assert!(asked.contains("work upgrade codex"), "{asked}");
+    assert!(
+        asked.lines().all(|line| line.starts_with("work ")),
+        "{asked}"
+    );
+}
+
+#[tokio::test]
+async fn what_a_project_pins_is_not_upgraded() {
+    // The pinned release is the one that was read; `mise upgrade` from
+    // elsewhere would take the global one, and a 1.x of OpenCode into 2.
+    for (driver, pinned) in [
+        ("codex", "1.0.0"),
+        ("opencode", "2.0.0"),
+        ("opencode", "1.0.0"),
+    ] {
+        let (_folder, root) = folder();
+        has_no_button(&kept_by_mise(&root, driver, "project", pinned, pinned)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_release_other_than_the_one_read_is_not_upgraded() {
+    for (driver, before) in [("codex", "0.9.0"), ("opencode", "2.0.0")] {
+        let (_folder, root) = folder();
+        has_no_button(&kept_by_mise(&root, driver, "home", before, "1.0.0")).await;
+    }
+}
+
+#[tokio::test]
+async fn volta_installs_where_the_version_was_read_and_only_over_that_release() {
+    let volta = "#!/bin/sh\necho \"${PWD##*/} $*\" >> \"$ROOT/asked\"\n: > \"$ROOT/updated\"\n";
+    for (before, offered) in [("1.0.0", true), ("0.9.0", false)] {
+        let (_folder, root) = folder();
+        let bin = "home/.volta/bin";
+        managed(&root, bin, "volta", volta);
+        executable(&root.join(bin).join("volta-shim"), "#!/bin/sh\n");
+        std::os::unix::fs::symlink("volta-shim", root.join(bin).join("codex")).unwrap();
+        let held = "home/.volta/tools/image/packages/@openai/codex/lib/node_modules/@openai/codex";
+        std::fs::create_dir_all(root.join(held)).unwrap();
+        std::fs::write(
+            root.join(held).join("package.json"),
+            r#"{"version":"1.0.0"}"#,
+        )
+        .unwrap();
+        let machine = Arc::new(Machine {
+            root: root.clone(),
+            driver: "codex",
+            bin,
+            before,
+            read_in: "work",
+            ..Machine::default()
+        });
+        if !offered {
+            has_no_button(&machine).await;
+            continue;
+        }
+        let said = update(&machine).await;
+        assert_eq!(last(&said).0, "succeeded", "{said:?}");
+        assert_eq!(asked_of_it(&root), "work install @openai/codex@latest\n");
+    }
+}
+
+#[tokio::test]
+async fn vite_plus_is_asked_and_run_where_the_version_was_read() {
+    let vp = r#"#!/bin/sh
+echo "${PWD##*/} vp $*" >> "$ROOT/asked"
+case "$1" in
+env) echo "{\"node\":{\"source\":\"managed\",\"bin_path\":\"$ROOT/vp/node\",\"installed\":true}}" ;;
+i) : > "$ROOT/updated" ;;
+esac
+"#;
+    let npm =
+        "#!/bin/sh\necho \"${PWD##*/} npm $1\" >> \"$ROOT/asked\"\necho openai-codex-2.0.0.tgz\n";
+    let (_folder, root) = folder();
+    let bin = "home/.vite-plus/bin";
+    managed(&root, bin, "vp", vp);
+    executable(&root.join(bin).join("codex"), "#!/bin/sh\n");
+    executable(&root.join("vp/npm"), npm);
+    let machine = Arc::new(Machine {
+        root: root.clone(),
+        driver: "codex",
+        bin,
+        before: "1.0.0",
+        read_in: "work",
+        ..Machine::default()
+    });
+    let said = update(&machine).await;
+    assert_eq!(last(&said).0, "succeeded", "{said:?}");
+    let asked = asked_of_it(&root);
+    assert!(asked.contains("work vp i -g @openai/codex\n"), "{asked}");
+    assert!(asked.contains("work npm pack\n"), "{asked}");
+    assert!(
+        asked.lines().all(|line| line.starts_with("work ")),
+        "{asked}"
+    );
 }
