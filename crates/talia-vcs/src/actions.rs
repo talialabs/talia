@@ -32,6 +32,13 @@ pub trait GitActionHost: Send + Sync {
     /// `assertCheckoutIdle`: refuses while a run works in the checkout of `cwd`.
     async fn assert_checkout_idle(&self, operation: &str, cwd: &str) -> Result<(), RpcError>;
 
+    /// Why nothing may be staged, committed or pushed from `cwd`: git did not
+    /// finish the worktree that it is in, so most of its files would count as
+    /// deleted.
+    async fn unfinished(&self, _cwd: &str) -> Option<String> {
+        None
+    }
+
     /// `refreshStatus`: reads the folder's status again and tells its followers.
     async fn refresh_status(&self, cwd: &str);
 
@@ -67,6 +74,10 @@ impl GitActionHost for Shared {
         guard::assert_checkout_idle(&services.store, &services.workflow, operation, cwd)
             .await
             .map_err(RpcError::from)
+    }
+
+    async fn unfinished(&self, cwd: &str) -> Option<String> {
+        self.get().unfinished_in(Path::new(cwd)).await
     }
 
     async fn refresh_status(&self, cwd: &str) {
