@@ -1,5 +1,5 @@
 //! The keys of the runs page (`WorkflowInbox.tsx`): J and K move through the list, a number picks
-//! a choice and Return sends it, R writes the reason, O shows the run, / narrows the list.
+//! a choice and Return sends it, R writes the reason, O shows the run, L what it links to, / narrows the list.
 
 use std::sync::Arc;
 
@@ -73,7 +73,9 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
                     Deciding::Armed(_) | Deciding::NeedsReason(_)
                 )
             });
-            if armed {
+            if main.workflow_beside().is_some() {
+                main.close_workflow_beside();
+            } else if armed {
                 main.disarm();
             } else if main.workflow_run_open() {
                 main.show_workflow_run(false);
@@ -86,6 +88,12 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Text(typed) => match typed.as_str() {
             "j" | "k" => main.step_workflow_row(typed == "j"),
             "/" => tx.focus_when_shown("workflows-filter", false),
+            "l" => {
+                if hidden {
+                    return false;
+                }
+                main.toggle_first_workflow_link();
+            }
             "r" => {
                 let Some(question) = question(main) else {
                     return false;
@@ -103,6 +111,8 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
                 let open = main.workflow_run_open();
                 main.show_workflow_run(!open);
             }
+            // In what is linked, a number is not meant for the question below it.
+            _ if !free && main.workflow_beside().is_some() => return false,
             digit => return arm(main, digit, tx),
         },
         _ => return false,

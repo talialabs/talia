@@ -101,27 +101,64 @@ fn entry(look: &Look, line: SideLine) -> El {
         )
 }
 
+/// What a pane that reads another thread calls itself.
+struct Words {
+    group: &'static str,
+    log: &'static str,
+    gone: &'static str,
+    /// Said until there is something to read; a side chat is empty until then.
+    loading: Option<&'static str>,
+}
+
+const SIDE: Words = Words {
+    group: "Side chat",
+    log: "Side chat conversation",
+    gone: "This side chat was deleted.",
+    loading: None,
+};
+
+const AGENT: Words = Words {
+    group: "Thread",
+    log: "Conversation of the thread",
+    gone: "This thread is no longer there.",
+    loading: Some("Loading the thread…"),
+};
+
 /// The panel's tab of the side chat `thread`.
 pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
+    read(app, main, dark, thread, &SIDE)
+}
+
+/// Any thread beside something else, read and written to as a side chat is
+/// (`WorkflowThreadPane`). One its provider runs takes no messages.
+pub fn beside(app: &App, main: &Main, dark: bool, thread: &str) -> El {
+    read(app, main, dark, thread, &AGENT)
+}
+
+fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     let look = app.look(dark);
     let frame = col()
         .key(format!("side-pane-{thread}"))
         .role("group")
-        .label("Side chat")
+        .label(words.group)
         .grow(1.0)
         .min_h(0.0);
-    if main.view.shell.loaded && main.view.shell.thread(thread).is_none() {
-        return frame.child(hint(look, "This side chat was deleted."));
+    let row = main.view.shell.thread(thread);
+    if main.view.shell.loaded && row.is_none() {
+        return frame.child(hint(look, words.gone));
     }
     let Some(chat) = main.side_chat(thread) else {
-        return frame;
+        return frame.children(words.loading.map(|loading| hint(look, loading)));
     };
     let read = if let Some(problem) = chat.problem() {
         hint(look, problem)
     } else {
-        conversation(main, dark, chat, thread)
+        conversation(main, dark, chat, thread, words.log)
     };
-    frame.child(read).child(field(look, main, chat, thread))
+    let takes = row.is_none_or(|row| row.runs_under.is_none());
+    frame
+        .child(read)
+        .children(takes.then(|| field(look, main, chat, thread)))
 }
 
 fn hint(look: &Look, words: &str) -> El {
@@ -133,13 +170,13 @@ fn hint(look: &Look, words: &str) -> El {
         .child(text(words).font(SMALL).color(look.muted).wrap())
 }
 
-fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
+fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str) -> El {
     let (of_key, of_row, of_height) = (thread.to_owned(), thread.to_owned(), thread.to_owned());
     let revision = main.side_revision();
     let rows = col()
         .key("rows")
         .role("log")
-        .label("Side chat conversation")
+        .label(label.to_owned())
         .w_full()
         .px(16.0)
         .pb(16.0)

@@ -1,0 +1,105 @@
+//! What a run links to, in the place of the run or the question (`LinkedViewer`): the way back,
+//! and the issue, pull request or thread in the app's own view of it.
+
+use rune::{El, Tx, col, el, row};
+use rune_kit::{Button, ButtonVariant, ControlSize};
+use talia_native_client::workflows::Reference;
+
+use crate::app::{App, Main};
+use crate::icons;
+use crate::issues_view;
+use crate::look::Look;
+
+/// `question`: it lies over a question, not over a run.
+pub(super) fn view(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    reference: &Reference,
+    question: bool,
+) -> El {
+    let look = app.look(dark);
+    let back = if question {
+        "Back to question"
+    } else {
+        "Back to run"
+    };
+    // A thread has no web address, and an address the browser would not take is not offered.
+    let url = (reference.url.clone())
+        .filter(|url| url.starts_with("http://") || url.starts_with("https://"));
+    let web = url.map(|url| {
+        issues_view::tool(look, "workflow-linked-web", &icons::EXTERNAL, "Open on the web")
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let opened = tx.open_url(&url).is_ok();
+                if let (false, Some(main)) = (opened, app.main_mut()) {
+                    main.notice = Some(format!("This link cannot be opened here: {url}"));
+                }
+            })
+    });
+    let bar = row()
+        .key("workflow-linked-bar")
+        .h(36.0)
+        .px(8.0)
+        .gap(4.0)
+        .items_center()
+        .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+        .child(back_button(look, back))
+        .child(el().grow(1.0))
+        .child(
+            issues_view::tool(
+                look,
+                "workflow-linked-page",
+                &icons::MAXIMIZE,
+                "Open on its own page",
+            )
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_workflow_beside_page();
+                }
+            }),
+        )
+        .children(web);
+    col()
+        // Another item is another page: nothing of the last one stays.
+        .key(format!(
+            "workflow-linked-{}-{}",
+            reference.kind, reference.key
+        ))
+        .role("group")
+        .label("Linked item")
+        .grow(1.0)
+        .min_h(0.0)
+        .child(bar)
+        .child(item(app, main, dark, look, reference))
+}
+
+fn back_button(look: &Look, words: &str) -> El {
+    Button::new(words.to_owned())
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Small)
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.close_workflow_beside();
+                // The button goes from the screen; what has the keyboard would go with it.
+                tx.blur();
+            }
+        })
+        .build(&look.kit)
+        .key("workflow-linked-back")
+}
+
+fn item(app: &App, main: &Main, dark: bool, look: &Look, reference: &Reference) -> El {
+    let held = col().key("workflow-linked-item").grow(1.0).min_h(0.0);
+    if let Some(issue) = reference.issue() {
+        let id = crate::app::issues::id(&issue);
+        return held.child(issues_view::issue(app, main, dark, &id, true));
+    }
+    if reference.pull().is_some() {
+        return held.child(crate::git_actions::pull::view(look, main));
+    }
+    match reference.thread() {
+        Some(thread) => held.child(crate::forks_view::beside_pane(app, main, dark, thread)),
+        // Only what the app can show is opened here.
+        None => held,
+    }
+}

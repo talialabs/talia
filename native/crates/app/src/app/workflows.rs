@@ -1,6 +1,7 @@
 //! The workflows page: the list of runs as the server publishes it while the page is shown, the
 //! run a person has picked, read again whenever it may have changed, and what they do with it.
 
+mod beside;
 mod doing;
 mod files;
 mod in_thread;
@@ -54,6 +55,7 @@ pub struct State {
     files: files::State,
     in_thread: in_thread::State,
     view: view::State,
+    beside: beside::State,
 }
 
 impl Default for State {
@@ -75,6 +77,7 @@ impl Default for State {
             files: files::State::default(),
             in_thread: in_thread::State::default(),
             view: view::State::default(),
+            beside: beside::State::default(),
         }
     }
 }
@@ -116,6 +119,7 @@ impl Main {
         if !shown {
             self.workflows.doing.leave();
             self.workflows.files.leave();
+            self.close_workflow_beside();
             return;
         }
         let follow = Follow::always(workflows::SUBSCRIBE, workflows::subscribe());
@@ -257,6 +261,7 @@ impl Main {
             self.workflows.run_open = false;
         }
         self.workflows.picked = next;
+        self.follow_beside();
         self.hold_question();
     }
 
@@ -276,6 +281,7 @@ impl Main {
         self.workflows.step = None;
         self.workflows.run_open = false;
         self.disarm();
+        self.follow_beside();
         self.hold_question();
         self.offer_questions(false);
         self.read_run();
@@ -316,6 +322,8 @@ impl Main {
 
     /// Shows the run of the picked question, or goes back to the question.
     pub fn show_workflow_run(&mut self, open: bool) {
+        // What is asked for is the run or the question, not what lies over it.
+        self.close_workflow_beside();
         self.workflows.run_open = open;
         self.offer_questions(false);
     }

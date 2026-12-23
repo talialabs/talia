@@ -296,10 +296,12 @@ impl Main {
     /// Follows the side chat that is shown, and makes its rows.
     pub(crate) fn refold_side(&mut self) {
         self.open_made();
-        let shown = match self.surface() {
+        // A thread beside a workflow's run is read as a side chat is, and no panel is in sight.
+        let beside = self.workflow_beside_thread().map(str::to_owned);
+        let shown = beside.or_else(|| match self.surface() {
             Some(Surface::Side(thread)) => Some(thread.clone()),
             _ => None,
-        };
+        });
         let followed = { self.forks.side.following.as_ref() }.map(|(_, thread)| thread.clone());
         if followed != shown {
             if let Some((number, _)) = self.forks.side.following.take() {

@@ -411,6 +411,44 @@ pub fn touched<'a>(
     all
 }
 
+/// What stands beside a run (`workflowInboxLinks`).
+#[derive(Debug, Default)]
+pub struct Links<'a> {
+    /// Issues, pull requests and threads, which the app shows itself; the subject first.
+    pub in_app: Vec<&'a super::Reference>,
+    /// What only opens on the web: what it is called, and its address.
+    pub external: Vec<(String, String)>,
+}
+
+/// The links of a run: what it is about, what it and the run that asks have touched, and the
+/// links its question carries. Each once.
+#[must_use]
+pub fn links<'a>(
+    subject: Option<&'a super::Reference>,
+    references: impl IntoIterator<Item = &'a super::Reference>,
+    asked: &[(String, String)],
+) -> Links<'a> {
+    let mut all: Vec<&super::Reference> = Vec::new();
+    for reference in subject.into_iter().chain(references) {
+        if !all.iter().any(|one| one.same(reference)) {
+            all.push(reference);
+        }
+    }
+    let (in_app, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(|one| one.opens_in_app());
+    let mut covered: Vec<&str> = in_app.iter().filter_map(|one| one.url.as_deref()).collect();
+    let mut external = Vec::new();
+    let others = (rest.iter())
+        .filter_map(|one| Some((one.label(), one.url.as_deref()?)))
+        .chain((asked.iter()).map(|(label, url)| (label.clone(), url.as_str())));
+    for (label, url) in others {
+        if !covered.contains(&url) {
+            covered.push(url);
+            external.push((label, url.to_owned()));
+        }
+    }
+    Links { in_app, external }
+}
+
 /// The runs `node` invoked: the detail reaches past the list's window, and the list's copies are
 /// newer.
 #[must_use]
@@ -505,5 +543,31 @@ mod tests {
         assert_eq!(chip("release-notes").0, "RN");
         assert_eq!(chip("ship").0, "SH");
         assert_eq!(chip("ship"), chip("ship"));
+    }
+
+    #[test]
+    fn what_the_app_shows_stands_apart_from_what_the_web_does_and_each_once() {
+        let read = |value: serde_json::Value| super::super::Reference::read(&value).unwrap();
+        let pull = read(json!({"kind": "pullRequest", "key": "p", "url": "https://h/p/4",
+            "address": {"projectId": "p1", "host": "h", "repository": "a/b", "number": 4}}));
+        let issue = read(json!({"kind": "issue", "key": "i", "url": null, "address":
+            {"projectId": "p1", "tracker": "linear", "host": "", "scope": "ENG", "key": "E-1"}}));
+        let thread = read(json!({"kind": "thread", "key": "t", "address": {"threadId": "t1"}}));
+        let page = read(json!({"kind": "url", "key": "u", "title": "Notes",
+            "url": "https://h/notes", "address": {}}));
+        let more = [pull.clone(), issue, thread, page];
+        let asked = [
+            ("The pull request".to_owned(), "https://h/p/4".to_owned()),
+            ("Logs".to_owned(), "https://h/logs".to_owned()),
+        ];
+        let links = links(Some(&pull), &more, &asked);
+        let kinds: Vec<&str> = links.in_app.iter().map(|one| one.kind.as_str()).collect();
+        assert_eq!(kinds, ["pullRequest", "issue", "thread"]);
+        let labels: Vec<&str> = (links.external.iter())
+            .map(|(label, _)| label.as_str())
+            .collect();
+        assert_eq!(labels, ["Notes", "Logs"]);
+        assert_eq!(pull.pull().map(|one| one.number), Some(4));
+        assert!(links.in_app[1].issue().is_some());
     }
 }
