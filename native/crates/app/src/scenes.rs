@@ -553,6 +553,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
+    ("subagent-panel", |app| subagent_scenes::panel(app, false)),
+    ("subagent-panel-dark", |app| {
+        subagent_scenes::panel(app, true)
+    }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {
         subagent_scenes::approvals(app, false)
