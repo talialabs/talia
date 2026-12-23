@@ -1,41 +1,73 @@
 //! Opening from outside: what a start of the app was given, by itself or by a second start that
 //! handed over, and what becomes of it once the server has said what there is. Only one app runs.
 //!
-//! What may be opened at all is decided in [`talia_native_client::outside`].
+//! What may be opened at all is decided in [`talia_native_client::outside`]. What the person
+//! named comes in through [`App::open_from_outside`]; what anyone may have written through
+//! [`App::open_link`], which asks before it does more than show what is here already. `talia app`
+//! asks over a socket of its own ([`App::open_workspace`]) and waits to hear what became of it.
 
-use std::collections::VecDeque;
+use std::cmp::Reverse;
+use std::collections::{HashMap, VecDeque};
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{Tx, WakeKey};
+use rune::{TextEdit, Tx, WakeKey};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::outside::control::{self, Answer, Code};
+use talia_native_client::outside::link::{NewThread, Prompt, choice, host_of};
 #[cfg(unix)]
 use talia_native_client::outside::socket::{self, Claim, Primary};
-use talia_native_client::outside::{self, Arguments, Request, Target, ThreadLink};
+use talia_native_client::outside::{self, Arguments, Link, Request, Target, ThreadLink};
 use talia_native_client::starts;
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, Store};
+use talia_native_client::{Call, Machine, Refusal, Store};
 
 use super::notices::Notice;
 use super::right::Surface;
-use super::{App, Main};
+use super::{App, Main, Phase, Screen};
 
 const WAKE: WakeKey = WakeKey::new(69);
+/// The wake-up that ends the half second after a link moved the window.
+const MOVED: WakeKey = WakeKey::new(171);
+/// The wake-up that ends the half second after a question came.
+const ASKED: WakeKey = WakeKey::new(172);
 /// How long a target waits for a server that is there, and a page for its folder to be listed.
 const PATIENCE: Millis = 30_000;
+/// How long `talia app` waits for a server: less than it is given to be answered at all.
+const COMMAND_PATIENCE: Millis = 12_000;
 /// How many targets wait at once.
 const MOST: usize = 8;
+/// How long after a link put something under the person's hands a press is not taken: one that was
+/// under way is not a press on what the link brought.
+const READING: Millis = 500;
+/// What a question says after another link arrived.
+const LEFT_OUT: &str = " Another link arrived: answer this, then open that one again.";
+/// How much of an address a question shows.
+const SHOWN: usize = 300;
 const NOT_HERE: &str = "The app does not find the data of the server shown on this computer, \
                         so it cannot give it this computer's files.";
+const TOO_MUCH: &str = "The app has too much waiting to be opened already.";
+const NOT_CONNECTED: &str = "The desktop app's primary local environment is not connected.";
+const NOT_ADDED: &str = "Failed to add project";
+const NO_THREAD: &str = "T3 Code could not open a new thread for the project.";
 
 /// What was asked for and is not opened yet, the oldest first. It outlives a change of the server
 /// shown.
 #[derive(Default)]
 pub struct Waiting {
     queue: VecDeque<Pending>,
+    /// The screen of this start is there, after the session of the last time was read.
+    resumed: bool,
+    /// A pairing link that came before that: the screen it would fill may be replaced.
+    pairing: Option<String>,
     /// Set when the app begins to quit, for the thread that takes requests.
     quitting: Option<Arc<AtomicBool>>,
+    /// Where `talia app` asks, while this app listens there.
+    #[cfg(unix)]
+    control: Option<Arc<control::Socket>>,
 }
 
 impl Waiting {
@@ -43,11 +75,46 @@ impl Waiting {
         if let Some(quitting) = &self.quitting {
             quitting.store(true, Ordering::SeqCst);
         }
+        #[cfg(unix)]
+        if let Some(control) = &self.control {
+            control.close();
+        }
+    }
+}
+
+enum What {
+    /// The person named it: a path, or a link to a thread.
+    Named(String),
+    /// A folder dropped on the list: it is named where it fails.
+    Dropped(String),
+    /// A link anyone may have written. `agreed`: the person said yes to the server it needs.
+    Link { url: String, agreed: bool },
+    /// The `talia app` command named a folder.
+    Command {
+        root: String,
+        platform: &'static str,
+        answer: Answer,
+    },
+}
+
+impl What {
+    fn could_not(&self) -> String {
+        let noun = match self {
+            Self::Named(target) => Target::noun(target),
+            Self::Dropped(path) => {
+                let name = Path::new(path).file_name();
+                let name = name.map_or(path.as_str().into(), OsStr::to_string_lossy);
+                return format!("Could not add \"{name}\"");
+            }
+            Self::Link { .. } => "link",
+            Self::Command { .. } => "folder",
+        };
+        format!("Could not open the {noun}")
     }
 }
 
 struct Pending {
-    target: String,
+    what: What,
     /// None while there is no server: no time counts then.
     until: Option<Millis>,
     /// The server that was switched to for it, and every server it was tried with.
@@ -57,36 +124,159 @@ struct Pending {
 
 #[derive(Default)]
 pub struct State {
-    /// A page to open once the list has the project for threads without one.
-    page: Option<Page>,
+    /// What is opened once the list has its project.
+    awaited: Option<Awaited>,
     /// A call whose answer opens something is under way.
     calling: bool,
+    /// The message that asks about a link, while it stands.
+    question: Option<u64>,
+    /// A link whose other server the person agreed to.
+    agreed: Option<String>,
+    /// What links wrote into message fields that the person has not touched since, by thread.
+    unread: HashMap<String, String>,
+    /// A link has just moved the window.
+    moved: Moment,
+    /// A question has just come to the front.
+    asked: Moment,
 }
 
-struct Page {
-    project: String,
-    path: String,
+/// The half second after something came under the person's hands.
+#[derive(Default)]
+struct Moment {
+    new: bool,
     until: Option<Millis>,
 }
 
+impl Moment {
+    fn start(&mut self) {
+        self.new = true;
+    }
+
+    fn running(&self) -> bool {
+        self.new || self.until.is_some()
+    }
+
+    /// Counts it down. True when it has only now begun.
+    fn tick(&mut self, now: Millis, tx: &mut Tx, wake: WakeKey) -> bool {
+        let begun = std::mem::take(&mut self.new);
+        if begun {
+            self.until = Some(now.saturating_add(READING));
+        }
+        match self.until {
+            Some(until) if now < until => tx.wake_at_unix_key(wake, until),
+            _ => self.until = None,
+        }
+        begun
+    }
+}
+
+struct Awaited {
+    project: String,
+    then: Then,
+    until: Option<Millis>,
+}
+
+enum Then {
+    /// A new thread, and its ids for whoever asked with `talia app`.
+    Thread(Option<Answer>),
+    Show(Page),
+    Prompt(Linked),
+}
+
+/// What the thread's browser is to show.
+enum Page {
+    File(String),
+    Address(String),
+}
+
+/// A prompt of a link, with the model the link asks for.
+struct Linked {
+    prompt: Prompt,
+    provider: Option<String>,
+    model: Option<String>,
+}
+
 impl App {
-    /// Opens what a start of the program was given, after what was asked for before.
+    /// Opens what the person named, on the command line or with "Open with", after what was asked
+    /// for before.
     ///
     /// # Errors
     /// When too much waits already.
     pub fn open_from_outside(&mut self, target: String, tx: &mut Tx) -> Result<(), String> {
-        if self.outside.queue.len() >= MOST {
-            return Err("The app has too much waiting to be opened already.".to_owned());
+        // Only a link to a thread is followed as it is; every other link is asked about.
+        if outside::is_link(&target) && outside::thread_link(&target, &self.origins()).is_none() {
+            return self.open_link(target, tx);
         }
+        self.await_outside(What::Named(target), tx)
+    }
+
+    /// Opens a link the system passed, which anyone may have written. It never names a file, and
+    /// by itself it only shows: a thread, a new thread, a filled field.
+    ///
+    /// # Errors
+    /// When it cannot be taken.
+    pub fn open_link(&mut self, url: String, tx: &mut Tx) -> Result<(), String> {
+        // Needs no server, so it does not wait for one.
+        if let Ok(Link::Pairing { text, .. }) = outside::link(&url, &[]) {
+            if !self.outside.resumed {
+                self.outside.pairing = Some(text);
+                return Ok(());
+            }
+            return self.fill_pairing(&text);
+        }
+        self.await_outside(What::Link { url, agreed: false }, tx)
+    }
+
+    /// Opens the folder `talia app` asked for, as one the person named, and tells the command what
+    /// became of it.
+    pub fn open_workspace(&mut self, request: control::Request, answer: Answer, tx: &mut Tx) {
+        let what = What::Command {
+            root: request.workspace_root,
+            platform: request.platform,
+            answer,
+        };
+        if self.outside.queue.len() >= MOST {
+            if let What::Command { answer, .. } = what {
+                answer.refuse(Code::InternalError, TOO_MUCH);
+            }
+            return;
+        }
+        // Never refused: there is room.
+        drop(self.await_outside(what, tx));
+    }
+
+    fn open_request(&mut self, request: Request, tx: &mut Tx) -> Result<(), String> {
+        for target in request.targets {
+            self.open_from_outside(target, tx)?;
+        }
+        match request.link {
+            Some(link) => self.open_link(link, tx),
+            None => Ok(()),
+        }
+    }
+
+    fn await_outside(&mut self, what: What, tx: &mut Tx) -> Result<(), String> {
+        if self.outside.queue.len() >= MOST {
+            return Err(TOO_MUCH.to_owned());
+        }
+        self.queue_outside(what, tx);
+        Ok(())
+    }
+
+    /// A folder dropped on the list. However many were dropped together, each is taken.
+    pub(crate) fn open_dropped_folder(&mut self, path: String, tx: &mut Tx) {
+        self.queue_outside(What::Dropped(path), tx);
+    }
+
+    fn queue_outside(&mut self, what: What, tx: &mut Tx) {
         self.outside.queue.push_back(Pending {
-            target,
+            what,
             until: None,
             switching: None,
             tried: Vec::new(),
         });
         let now = self.time();
         tick(self, now, tx);
-        Ok(())
     }
 
     /// How many targets are not opened yet.
@@ -95,45 +285,123 @@ impl App {
         self.outside.queue.len()
     }
 
+    /// The screen of the start is there: a pairing link that came before it can fill it.
+    pub(super) fn outside_resumed(&mut self) {
+        self.outside.resumed = true;
+        if let Some(link) = self.outside.pairing.take() {
+            // Why it could not is on the screen then.
+            drop(self.fill_pairing(&link));
+        }
+    }
+
+    /// Whether a link wrote the pairing screen's field just now.
+    pub(super) fn just_filled(&self) -> bool {
+        let Screen::Pairing(form) = &self.screen else {
+            return false;
+        };
+        let now = self.time();
+        form.filled
+            .as_ref()
+            .is_some_and(|(_, at)| (0..READING).contains(&(now - at)))
+    }
+
+    /// The pairing screen with the link in its field. The person presses Connect.
+    fn fill_pairing(&mut self, link: &str) -> Result<(), String> {
+        if matches!(self.screen, Screen::Main(_)) {
+            self.add_machine();
+        }
+        let now = self.time();
+        let Screen::Pairing(form) = &mut self.screen else {
+            return Ok(());
+        };
+        let busy = matches!(
+            form.phase,
+            Phase::Asking | Phase::Opening | Phase::Replace { .. }
+        );
+        // Nothing is written over what the person typed.
+        if busy || !form.link.text.trim().is_empty() {
+            let why = "A link to pair with a server arrived while the screen was in use.";
+            self.machines.said = Some(why.to_owned());
+            return Err(why.to_owned());
+        }
+        if matches!(form.phase, Phase::Refused(_)) {
+            form.phase = Phase::Editing;
+        }
+        form.link = TextEdit::new(link);
+        form.filled = Some((link.to_owned(), now));
+        Ok(())
+    }
+
+    /// The addresses of the paired servers and of the one shown.
+    fn origins(&self) -> Vec<String> {
+        let machines = self.store.machines().into_iter();
+        let mut origins: Vec<String> = machines.map(|machine| machine.origin).collect();
+        let shown = self.main().map(|main| main.origin.clone());
+        origins.extend(shown.filter(|origin| !origin.is_empty()));
+        origins
+    }
+
     fn open_target(&mut self, mut pending: Pending, tx: &mut Tx) {
         let machines = self.store.machines();
         let current = self.machines.current.clone();
+        let origins = self.origins();
         let Some(main) = self.main_mut() else { return };
-        let mut origins: Vec<String> = { machines.iter() }
-            .map(|machine| machine.origin.clone())
-            .collect();
-        origins.extend((!main.origin.is_empty()).then(|| main.origin.clone()));
-        let title = could_not(&pending.target);
-        let target = match outside::target(&pending.target, &origins) {
-            Ok(target) => target,
-            Err(why) => {
-                main.notify(Notice::error(title).text(why));
-                return;
-            }
-        };
+        let title = pending.what.could_not();
         // The server to show first, if the one shown cannot open it.
-        let other = match &target {
-            Target::Thread(link) => {
-                let named = link.environment.as_ref();
-                named.filter(|named| current.as_ref() != Some(*named))
-            }
-            Target::Folder(_) | Target::Page(_) if !main.has_these_files() => {
-                // A paired server of this machine takes it.
-                let mut all = machines.iter();
-                let next = all.find(|machine| {
-                    current.as_ref() != Some(&machine.environment_id)
-                        && !pending.tried.contains(&machine.environment_id)
-                        && outside::on_this_machine(&machine.origin)
-                });
-                if next.is_none() {
-                    main.notify(Notice::error(title).text(NOT_HERE));
+        let (opening, other) = match &pending.what {
+            What::Named(named) | What::Dropped(named) => match outside::target(named, &origins) {
+                Ok(Target::Thread(link)) => {
+                    let other = other_server(&link, current.as_deref());
+                    (Opening::Thread(link, None), other)
+                }
+                Ok(target) if !main.has_these_files() => {
+                    let next = next_here(&machines, current.as_deref(), &pending.tried);
+                    let Some(next) = next else {
+                        main.notify(Notice::error(title).text(NOT_HERE));
+                        return;
+                    };
+                    (Opening::of(target), Some(next))
+                }
+                Ok(target) => (Opening::of(target), None),
+                Err(why) => {
+                    main.notify(Notice::error(title).text(why));
                     return;
                 }
-                next.map(|machine| &machine.environment_id)
+            },
+            What::Link { url, agreed } => match outside::link(url, &origins) {
+                Ok(Link::Thread { thread, prompt }) => {
+                    let other = other_server(&thread, current.as_deref());
+                    // Another server is shown only on the person's word.
+                    let unasked = other.as_ref().filter(|_| !agreed);
+                    let paired = unasked.and_then(|other| {
+                        { machines.iter() }.find(|one| one.environment_id == *other)
+                    });
+                    if let Some(machine) = paired {
+                        main.ask_switch(url.clone(), &machine.label, &machine.origin);
+                        return;
+                    }
+                    (Opening::Thread(thread, prompt), other)
+                }
+                Ok(Link::New(new)) => (Opening::New(new), None),
+                Ok(Link::Web(address)) => (Opening::Web(address), None),
+                Ok(Link::Pairing { .. }) => return,
+                Err(why) => {
+                    main.notify(Notice::error(title).text(why));
+                    return;
+                }
+            },
+            What::Command { .. } if main.has_these_files() => (Opening::Command, None),
+            What::Command { .. } => {
+                let next = next_here(&machines, current.as_deref(), &pending.tried);
+                let Some(next) = next else {
+                    main.notify(Notice::error(title).text(NOT_HERE));
+                    pending.refuse(Code::EnvironmentUnavailable, NOT_CONNECTED);
+                    return;
+                };
+                (Opening::Command, Some(next))
             }
-            _ => None,
         };
-        if let Some(other) = other.cloned() {
+        if let Some(other) = other {
             if !{ machines.iter() }.any(|machine| machine.environment_id == other) {
                 let why = "This thread is on a server this app is not paired with.";
                 main.notify(Notice::error(title).text(why));
@@ -148,25 +416,113 @@ impl App {
             tx.wake_at_unix_key(WAKE, self.time());
             return;
         }
-        match target {
-            Target::Folder(path) => main.open_folder_from_outside(&path),
-            Target::Page(path) => main.open_page_file(&path),
-            Target::Thread(link) => main.open_linked(&link),
+        match opening {
+            Opening::Folder(path) => {
+                let dropped = matches!(pending.what, What::Dropped(_));
+                let failed = if dropped { title } else { NOT_ADDED.to_owned() };
+                main.open_folder_from_outside(&path, failed, None);
+            }
+            Opening::Command => {
+                if let What::Command {
+                    root,
+                    platform,
+                    answer,
+                } = pending.what
+                {
+                    main.open_for_command(&root, platform, answer);
+                }
+            }
+            Opening::File(path) => main.open_in_browser(Page::File(path)),
+            Opening::Thread(link, prompt) => main.open_linked(&link, prompt),
+            Opening::New(new) => main.open_new(new),
+            Opening::Web(address) => main.ask_web_page(address),
         }
     }
 }
 
-fn could_not(target: &str) -> String {
-    format!("Could not open the {}", Target::noun(target))
+/// What one of them comes to on the server that is shown.
+enum Opening {
+    Folder(String),
+    /// The folder of [`What::Command`].
+    Command,
+    File(String),
+    Thread(ThreadLink, Option<Prompt>),
+    New(NewThread),
+    Web(String),
+}
+
+impl Opening {
+    fn of(target: Target) -> Self {
+        match target {
+            Target::Folder(path) => Self::Folder(path),
+            Target::Page(path) => Self::File(path),
+            Target::Thread(link) => Self::Thread(link, None),
+        }
+    }
+}
+
+impl Pending {
+    /// Whether nobody waits for it any more: the command was answered or went away.
+    fn gone(&self) -> bool {
+        matches!(&self.what, What::Command { answer, .. } if answer.gone())
+    }
+
+    /// Tells the command, if one asked, why nothing came of it.
+    fn refuse(self, code: Code, why: &str) {
+        if let What::Command { answer, .. } = self.what {
+            answer.refuse(code, why);
+        }
+    }
+}
+
+/// A paired server of this machine that was not tried: it takes what the one shown cannot.
+fn next_here(machines: &[Machine], current: Option<&str>, tried: &[String]) -> Option<String> {
+    let mut all = machines.iter();
+    let next = all.find(|machine| {
+        current != Some(machine.environment_id.as_str())
+            && !tried.contains(&machine.environment_id)
+            && outside::on_this_machine(&machine.origin)
+    });
+    next.map(|machine| machine.environment_id.clone())
+}
+
+/// The server a thread link needs, if it is not the one shown.
+fn other_server(link: &ThreadLink, current: Option<&str>) -> Option<String> {
+    let named = link.environment.clone();
+    named.filter(|named| current != Some(named.as_str()))
 }
 
 /// Opens what waits, once it can be. True when something changed.
 pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
-    let (mut changed, page_due) = app
+    let changed = open_waiting(app, now, tx);
+    // The keyboard does not stay where a link brought something else: what was being typed is
+    // not typed into it, and a Return on its way does not send it.
+    if let Some(main) = app.main_mut() {
+        if main.outside.moved.tick(now, tx, MOVED) {
+            tx.blur();
+        }
+        main.outside.asked.tick(now, tx, ASKED);
+    }
+    changed
+}
+
+fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
+    let agreed = app.main_mut().and_then(|main| main.outside.agreed.take());
+    if let Some(url) = agreed {
+        app.outside.queue.push_front(Pending {
+            what: What::Link { url, agreed: true },
+            until: None,
+            switching: None,
+            tried: Vec::new(),
+        });
+    }
+    // What the command no longer waits for is not opened later.
+    app.outside.queue.retain(|pending| !pending.gone());
+    let (mut changed, awaited_due) = app
         .main_mut()
-        .map_or((false, None), |main| main.page_tick(now));
+        .map_or((false, None), |main| main.awaited_tick(now));
     let wake = |tx: &mut Tx, due: Option<Millis>| {
-        if let Some(due) = due.into_iter().chain(page_due).min() {
+        if let Some(due) = due.into_iter().chain(awaited_due).min() {
             tx.wake_at_unix_key(WAKE, due);
         }
     };
@@ -178,14 +534,19 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         wake(tx, None);
         return changed;
     };
-    // No time counts while there is no server.
-    let Some((ready, busy, current)) = shown else {
+    // No time counts while there is no server, but for the command, which waits to hear.
+    if shown.is_none() && !matches!(pending.what, What::Command { .. }) {
         pending.until = None;
         return changed;
+    }
+    let (ready, busy, current) = shown.unwrap_or_default();
+    let patience = match pending.what {
+        What::Command { .. } => COMMAND_PATIENCE,
+        _ => PATIENCE,
     };
     let until = *pending
         .until
-        .get_or_insert_with(|| now.saturating_add(PATIENCE));
+        .get_or_insert_with(|| now.saturating_add(patience));
     let arrived = pending.switching.is_none() || pending.switching == current;
     let late = now >= until;
     // One at a time, so that what was asked for last is what shows.
@@ -210,10 +571,11 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
             "The server did not answer."
         };
         if let Some(main) = app.main_mut() {
-            let title = could_not(&pending.target);
+            let title = pending.what.could_not();
             main.notify(Notice::error(title).text(why));
             changed = true;
         }
+        pending.refuse(Code::EnvironmentUnavailable, NOT_CONNECTED);
     }
     wake(tx, (!app.outside.queue.is_empty()).then_some(now));
     changed
@@ -226,27 +588,174 @@ impl Main {
             && !self.server_config().value().is_null()
     }
 
-    /// A new thread has the panel beside it where a page was opened in it from outside.
+    /// Whether a link has just moved the window: what the person does now was meant for what
+    /// was there before.
+    pub(crate) fn just_moved(&self) -> bool {
+        self.outside.moved.running()
+    }
+
+    /// Whether this message asks about a link and has only just come: a press that was under way
+    /// is not one on its button.
+    pub(super) fn just_asked(&self, id: u64) -> bool {
+        self.outside.question == Some(id) && self.outside.asked.running()
+    }
+
+    /// Whether the message field holds what a link wrote and the person has not touched since.
+    /// Return does not send that.
     #[must_use]
-    pub(crate) fn page_beside_draft(&self) -> bool {
-        self.new_draft().is_some() && matches!(self.surface(), Some(Surface::Browser(_)))
+    pub(crate) fn holds_linked(&self) -> bool {
+        if self.asking.is_some() || self.editing_queued().is_some() {
+            return false;
+        }
+        let words = self.thread_id().and_then(|id| self.outside.unread.get(id));
+        words.is_some_and(|words| self.draft_words().contains(words.as_str()))
+    }
+
+    /// The person pressed in the message field or wrote in it: what stands there is theirs.
+    pub(crate) fn touched_field(&mut self) {
+        if self.asking.is_some() || self.editing_queued().is_some() {
+            return;
+        }
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.outside.unread.remove(&thread);
+        }
+    }
+
+    /// The thread's message went on a press of its button.
+    pub(super) fn linked_sent(&mut self, thread: &str) {
+        self.outside.unread.remove(thread);
+    }
+
+    /// Whether these words of the thread are a link's that the person never touched. They are not
+    /// kept for the next start, which would not know where they came from.
+    pub(super) fn is_unread_link(&self, thread: &str, words: &str) -> bool {
+        self.outside
+            .unread
+            .get(thread)
+            .is_some_and(|one| one == words)
     }
 
     fn busy_from_outside(&self) -> bool {
-        self.outside.calling || self.outside.page.is_some() || self.places.added.is_some()
+        self.outside.calling || self.outside.awaited.is_some() || self.places.added.is_some()
     }
 
     /// Whether the server shown has this machine's files, so that a path here is a path there.
-    fn has_these_files(&self) -> bool {
+    pub(super) fn has_these_files(&self) -> bool {
         outside::data_is_here(self.server_config().value())
     }
 
-    /// The new thread of the folder's project, which is added if it is not there.
-    fn open_folder_from_outside(&mut self, path: &str) {
+    /// Asks before a link does something. One question stands at a time, so that no other takes
+    /// the place of its button.
+    fn ask_first(
+        &mut self,
+        title: impl Into<String>,
+        words: String,
+        yes: &str,
+        then: impl FnOnce(&mut Main, &mut Tx) + 'static,
+    ) {
+        self.outside.asked.start();
+        // The one that stands comes to the front again and says that the other was not taken.
+        let standing = self.outside.question.take();
+        if let Some(mut asked) = standing.and_then(|id| self.notices.stack.remove(id)) {
+            let said = asked.text.get_or_insert_default();
+            if !said.ends_with(LEFT_OUT) {
+                said.push_str(LEFT_OUT);
+            }
+            self.outside.question = Some(self.notify(asked));
+            return;
+        }
+        let notice = Notice::warning(title).text(words).action_tx(yes, then);
+        self.outside.question = Some(self.notify(notice.stays()));
+    }
+
+    /// Whether Settings has something that was written there and is not saved.
+    fn writing_in_settings(&self) -> bool {
+        self.settings_page().is_some()
+            && (self.task_editor().is_some()
+                || self.adding_provider().is_some()
+                || self.mcp_editor().is_some()
+                || self.sign_in_dialog().is_some())
+    }
+
+    /// Goes from Settings and the other pages to where a link leads: at once, or on the person's
+    /// word if something is being written in Settings.
+    fn leave_for_link(&mut self, then: impl FnOnce(&mut Main) + 'static) {
+        let go = move |main: &mut Main| {
+            main.close_settings();
+            main.close_page();
+            then(main);
+        };
+        if !self.writing_in_settings() {
+            go(self);
+            return;
+        }
+        let words = "What you are writing there is not saved and would be lost.".to_owned();
+        let title = "Leave Settings for a link?";
+        self.ask_first(title, words, "Leave", move |main, tx| {
+            go(main);
+            tx.wake_at_unix_key(WAKE, 0);
+        });
+    }
+
+    fn ask_switch(&mut self, url: String, label: &str, origin: &str) {
+        let mut words = format!("The thread of a link is on {label} ({origin}).");
+        if self.writing_in_settings() {
+            words.push_str(" What you are writing in Settings is not saved.");
+        }
+        self.ask_first("Switch servers?", words, "Switch", move |main, tx| {
+            main.outside.agreed = Some(url);
+            tx.wake_at_unix_key(WAKE, 0);
+        });
+    }
+
+    fn ask_web_page(&mut self, address: String) {
+        if !self.browser_supported() {
+            let why = "The integrated browser is unavailable in this runtime.";
+            self.notify(Notice::error("Could not open the link").text(why));
+            return;
+        }
+        let title = format!("Open a page of {}?", host_of(&address));
+        let mut words: String = address.chars().take(SHOWN).collect();
+        if words.len() < address.len() {
+            words.push('…');
+        }
+        words
+            .push_str("\nIt opens in the thread's browser, for which a new thread may be started.");
+        self.ask_first(title, words, "Open", move |main, _| {
+            main.open_in_browser(Page::Address(address));
+        });
+    }
+
+    /// What `talia app` asked for, if its path is one of the shown server's system.
+    fn open_for_command(&mut self, root: &str, platform: &str, answer: Answer) {
+        let config = self.server_config().value();
+        let os = config["environment"]["platform"]["os"]
+            .as_str()
+            .unwrap_or("unknown");
+        if platform != os {
+            let why = format!(
+                "The command path is for {platform}, but the desktop app's primary environment \
+                 uses {os}. Cross-platform path mapping is not supported."
+            );
+            answer.refuse(Code::PlatformMismatch, &why);
+            return;
+        }
+        // The server would look for another from where it runs.
+        if !Path::new(root).is_absolute() {
+            let why = "T3 Code could not add the project.";
+            answer.refuse(Code::ProjectCreateFailed, why);
+            return;
+        }
+        self.open_folder_from_outside(root, NOT_ADDED.to_owned(), Some(answer));
+    }
+
+    /// The new thread of the folder's project, which is added if it is not there. Whoever asked
+    /// with `talia app` is told its ids.
+    fn open_folder_from_outside(&mut self, path: &str, failed: String, asker: Option<Answer>) {
         self.close_settings();
         self.close_page();
         if let Some(project) = self.project_at(path) {
-            self.new_thread_in(&project);
+            self.new_thread_for(&project, asker);
             return;
         }
         let project = self.new_id("project");
@@ -257,49 +766,241 @@ impl Main {
             main.outside.calling = false;
             match answer {
                 Ok(_) => {
-                    main.places.added = Some(project);
-                    main.open_added_project();
+                    main.outside.awaited = Some(Awaited {
+                        project,
+                        then: Then::Thread(asker),
+                        until: None,
+                    });
+                    main.open_awaited();
                 }
                 Err(refusal) => {
-                    main.notify(Notice::error("Failed to add project").text(refusal.text));
+                    if let Some(asker) = asker {
+                        asker.refuse(Code::ProjectCreateFailed, &refusal.text);
+                    }
+                    main.notify(Notice::error(failed).text(refusal.text));
                 }
             }
         });
     }
 
-    fn open_linked(&mut self, link: &ThreadLink) {
+    /// A new thread in the project, and its ids for whoever asked.
+    fn new_thread_for(&mut self, project: &str, asker: Option<Answer>) {
+        self.new_thread_in(project);
+        let Some(asker) = asker else { return };
+        let new = self.new_draft();
+        match new.filter(|draft| draft.row.project_id == project) {
+            Some(draft) => asker.done(project, &draft.row.id),
+            None => asker.refuse(Code::ThreadOpenFailed, NO_THREAD),
+        }
+    }
+
+    fn open_linked(&mut self, link: &ThreadLink, prompt: Option<Prompt>) {
         let mut named = link.threads.iter();
-        if let Some(thread) = named.find(|id| self.view.shell.thread(id).is_some()) {
-            self.close_settings();
-            self.open_thread(thread);
-        } else {
+        let Some(thread) = named.find(|id| self.view.shell.thread(id).is_some()) else {
             let why = "This thread is not in the list of threads.";
+            self.notify(Notice::error("Could not open the link").text(why));
+            return;
+        };
+        let thread = thread.clone();
+        self.leave_for_link(move |main| {
+            main.open_thread(&thread);
+            main.outside.moved.start();
+            if let Some(prompt) = prompt {
+                main.place_prompt(Linked {
+                    prompt,
+                    provider: None,
+                    model: None,
+                });
+            }
+        });
+    }
+
+    /// A new thread with a link's prompt: in the repository's project that was used last, else in
+    /// the folder of threads without a project.
+    fn open_new(&mut self, new: NewThread) {
+        let linked = Linked {
+            prompt: new.prompt,
+            provider: new.provider,
+            model: new.model,
+        };
+        let projects = self.view.shell.projects.iter();
+        if let Some(repository) = new.repository {
+            let used = |project: &str| {
+                let threads = self.view.shell.threads.iter();
+                let of = threads.filter(|thread| thread.project_id == project);
+                of.map(|thread| thread.at).max()
+            };
+            let of = projects.filter(|project| repository.is_of(project));
+            match of.min_by_key(|project| Reverse(used(&project.id))) {
+                Some(project) => {
+                    let project = project.id.clone();
+                    self.start_linked(&project, linked);
+                }
+                None => {
+                    let why = format!(
+                        "There is no project of {} here. Add or clone it, then open the link \
+                         again.",
+                        repository.name()
+                    );
+                    self.notify(Notice::error("Could not open the link").text(why));
+                }
+            }
+            return;
+        }
+        let mut projects = projects;
+        if let Some(project) = projects.find(|project| self.is_scratch(project)) {
+            let project = project.id.clone();
+            self.start_linked(&project, linked);
+        } else if self.scratch_root().is_some() {
+            let words = "The server makes a folder for threads without a project.".to_owned();
+            let title = "Start a thread for a linked prompt?";
+            self.ask_first(title, words, "Start", move |main, _| {
+                main.await_scratch(Then::Prompt(linked));
+            });
+        } else {
+            let why = "Off on this server: its data folder is inside a git repo";
             self.notify(Notice::error("Could not open the link").text(why));
         }
     }
 
-    /// A web page from a file, in the thread's browser: the open thread's if that shows the
-    /// browser already, else a new thread's without a project.
-    fn open_page_file(&mut self, path: &str) {
+    fn start_linked(&mut self, project: &str, linked: Linked) {
+        let project = project.to_owned();
+        self.leave_for_link(move |main| {
+            main.new_thread_in(&project);
+            main.outside.moved.start();
+            if { main.new_draft() }.is_some_and(|draft| draft.row.project_id == project) {
+                main.place_prompt(linked);
+            }
+        });
+    }
+
+    /// Whether nothing of the person's is in the message field.
+    fn field_is_free(&self) -> bool {
+        self.message_words().trim().is_empty()
+            && self.pictures().is_empty()
+            && self.files().is_empty()
+    }
+
+    /// Puts a link's prompt into the message field of the open thread, over nothing without the
+    /// person's word. It is never sent from here.
+    fn place_prompt(&mut self, linked: Linked) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if linked.prompt.hidden > 0 {
+            let many = linked.prompt.hidden;
+            let plural = if many == 1 { "" } else { "s" };
+            let words = format!(
+                "{many} hidden character{plural} removed. Read the prompt before you send it."
+            );
+            let title = "This prompt had hidden characters, it may be malicious";
+            self.notify(Notice::warning(title).text(words).stays());
+        }
+        if self.editing_queued().is_some() {
+            let why = "A queued message is being edited. Open the link again after that.";
+            self.notify(Notice::error("Could not add the linked prompt").text(why));
+        } else if self.field_is_free() {
+            self.fill_field(&linked);
+            let title = "Prompt added from a link";
+            let words = if self.asking.is_some() {
+                "It comes into the message field after the agent's question. Read it before \
+                 you send."
+            } else {
+                "Read it before you send."
+            };
+            self.notify(Notice::info(title).text(words));
+        } else if self.message_words() != linked.prompt.text {
+            // The question stays when another thread is opened, so it says which one it means.
+            let title = (self.view.shell.thread(&thread).map(|one| &one.title))
+                .or_else(|| self.new_draft().map(|draft| &draft.row.title));
+            let whose = title
+                .filter(|title| !title.is_empty())
+                .map_or_else(|| "A new thread".to_owned(), |title| format!("“{title}”"));
+            let words = format!("{whose} already has a draft. Replace it with the linked prompt?");
+            self.ask_first(
+                "Linked prompt ready",
+                words,
+                "Replace draft",
+                move |main, tx| {
+                    main.leave_for_link(move |main| {
+                        main.open_thread(&thread);
+                        if main.thread_id() == Some(&thread) && main.editing_queued().is_none() {
+                            // The whole draft goes, as upstream discards it: no picture or
+                            // file of it is sent with a link's words.
+                            main.cancel_held(&thread);
+                            main.field.take(&thread);
+                            main.take_files(&thread);
+                            main.fill_field(&linked);
+                            main.outside.moved.start();
+                        }
+                    });
+                    tx.blur();
+                    tx.wake_at_unix_key(WAKE, 0);
+                },
+            );
+        }
+    }
+
+    fn fill_field(&mut self, linked: &Linked) {
+        self.set_message_words(linked.prompt.text.clone());
+        let words = self.message_words();
+        if let Some(thread) = self.thread_id().map(str::to_owned)
+            && !words.is_empty()
+        {
+            self.outside.unread.insert(thread, words);
+        }
+        let Some(provider) = &linked.provider else {
+            return;
+        };
+        let config = self.server_config().value();
+        let why = match choice(config, provider, linked.model.as_deref()) {
+            Some(found) => {
+                self.choose_model(&found.instance, &found.model);
+                let model = linked.model.as_deref().unwrap_or_default();
+                (!found.exact).then(|| {
+                    format!(
+                        "The link asked for {model}, which {provider} does not offer here, so \
+                         its default model is used."
+                    )
+                })
+            }
+            None => Some(format!(
+                "The link asked for {provider}, which is not set up here, so your default model \
+                 is used."
+            )),
+        };
+        if let Some(why) = why {
+            self.notify(Notice::info("Another model").text(why));
+        }
+    }
+
+    /// A page in the thread's browser: the open thread's if that shows the browser already, else a
+    /// new thread's without a project.
+    fn open_in_browser(&mut self, page: Page) {
         if !self.browser_supported() {
             let why = "The integrated browser is unavailable in this runtime.";
-            self.notify(Notice::error("Could not open the file").text(why));
+            self.notify(Notice::error("Could not open the page").text(why));
             return;
         }
-        self.close_settings();
-        self.close_page();
-        if matches!(self.surface(), Some(Surface::Browser(_)))
-            && let Some(thread) = self.thread_id().map(str::to_owned)
-        {
-            self.show_page_file(thread, path);
-            return;
-        }
-        if self.scratch_root().is_none() {
-            let why = "Off on this server: its data folder is inside a git repo";
-            self.notify(Notice::error("Could not open the file").text(why));
-            return;
-        }
-        let path = path.to_owned();
+        self.leave_for_link(move |main| {
+            main.outside.moved.start();
+            if main.shows_beside(|surface| matches!(surface, Surface::Browser(_)))
+                && let Some(thread) = main.thread_id().map(str::to_owned)
+            {
+                main.show_page(thread, page);
+                return;
+            }
+            if main.scratch_root().is_none() {
+                let why = "Off on this server: its data folder is inside a git repo";
+                main.notify(Notice::error("Could not open the page").text(why));
+                return;
+            }
+            main.await_scratch(Then::Show(page));
+        });
+    }
+
+    /// Has the folder of threads without a project there, and then does `then` in its project.
+    fn await_scratch(&mut self, then: Then) {
         let call = Call::change("projects.ensureScratch", starts::ensure_scratch());
         self.outside.calling = true;
         self.call(call, move |main, answer| {
@@ -307,65 +1008,88 @@ impl Main {
             match answer {
                 Ok(answer) => {
                     if let Some(project) = answer["projectId"].as_str() {
-                        main.outside.page = Some(Page {
+                        main.outside.awaited = Some(Awaited {
                             project: project.to_owned(),
-                            path,
+                            then,
                             until: None,
                         });
-                        // The next tick opens it, in the pane the person is in then: this answer
+                        // The next tick goes on, in the pane the person is in then: this answer
                         // runs in the pane that asked, which may show something else by now.
                     }
                 }
                 Err(refusal) => {
-                    main.notify(Notice::error("Could not open the file").text(refusal.text));
+                    main.notify(Notice::error("Could not open it").text(refusal.text));
                 }
             }
         });
     }
 
-    /// The page that waits for its folder: opened, or given up. With when to look again.
-    fn page_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
-        if self.open_waiting_page() {
+    /// What waits for its project: done, or given up. With when to look again.
+    fn awaited_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        if self.open_awaited() {
             return (true, None);
         }
-        let Some(page) = &mut self.outside.page else {
+        let Some(awaited) = &mut self.outside.awaited else {
             return (false, None);
         };
-        let until = *page
+        let until = *awaited
             .until
             .get_or_insert_with(|| now.saturating_add(PATIENCE));
         if now < until {
             return (false, Some(until));
         }
-        self.outside.page = None;
         let why = "The server did not list the folder for it.";
-        self.notify(Notice::error("Could not open the file").text(why));
+        if let Some(Awaited {
+            then: Then::Thread(Some(asker)),
+            ..
+        }) = self.outside.awaited.take()
+        {
+            asker.refuse(Code::ProjectCreateFailed, why);
+        }
+        self.notify(Notice::error("Could not open it").text(why));
         (true, None)
     }
 
-    fn open_waiting_page(&mut self) -> bool {
-        let Some(page) = &self.outside.page else {
+    fn open_awaited(&mut self) -> bool {
+        let Some(awaited) = &self.outside.awaited else {
             return false;
         };
-        if !{ self.view.shell.projects.iter() }.any(|one| one.id == page.project) {
+        if !{ self.view.shell.projects.iter() }.any(|one| one.id == awaited.project) {
             return false;
         }
-        let Some(Page { project, path, .. }) = self.outside.page.take() else {
+        let Some(Awaited { project, then, .. }) = self.outside.awaited.take() else {
             return false;
         };
-        self.new_thread_in(&project);
-        let new = self.new_draft();
-        if let Some(thread) = new
-            .filter(|draft| draft.row.project_id == project)
-            .map(|draft| draft.row.id.clone())
-        {
-            self.show_page_file(thread, &path);
+        match then {
+            Then::Thread(asker) => {
+                self.close_settings();
+                self.close_page();
+                self.new_thread_for(&project, asker);
+            }
+            Then::Prompt(linked) => self.start_linked(&project, linked),
+            Then::Show(page) => {
+                self.new_thread_in(&project);
+                let new = self.new_draft();
+                if let Some(thread) = new
+                    .filter(|draft| draft.row.project_id == project)
+                    .map(|draft| draft.row.id.clone())
+                {
+                    self.show_page(thread, page);
+                }
+            }
         }
         true
     }
 
-    fn show_page_file(&mut self, thread: String, path: &str) {
-        let call = outside::page(&thread, path);
+    fn show_page(&mut self, thread: String, page: Page) {
+        let path = match page {
+            Page::Address(address) => {
+                self.new_browser_tab_in(thread, Some(address), no_tab);
+                return;
+            }
+            Page::File(path) => path,
+        };
+        let call = outside::page(&thread, &path);
         self.outside.calling = true;
         self.call(call, move |main, answer| {
             main.outside.calling = false;
@@ -374,20 +1098,62 @@ impl Main {
                     .ok_or_else(|| "The server gave no address for it.".to_owned())
             });
             match address {
-                Ok(address) => main.new_browser_tab_in(thread, Some(address), |refusal| {
-                    Notice::error("Could not open the file").text(refusal.text.clone())
-                }),
+                Ok(address) => main.new_browser_tab_in(thread, Some(address), no_tab),
                 Err(why) => {
-                    main.notify(Notice::error("Could not open the file").text(why));
+                    main.notify(no_page(why));
                 }
             }
         });
     }
 }
 
+fn no_page(why: impl Into<String>) -> Notice {
+    Notice::error("Could not open the page").text(why)
+}
+
+fn no_tab(refusal: &Refusal) -> Notice {
+    no_page(refusal.text.clone())
+}
+
+/// A link the system opened the running app with (macOS).
+pub fn opened_link(app: &mut App, url: &str, tx: &mut Tx) {
+    let request = Request {
+        link: Some(url.to_owned()),
+        ..Request::default()
+    };
+    opened(app, request, tx);
+}
+
+/// Files the person opened with the app (macOS).
+pub fn opened_files(app: &mut App, paths: &[PathBuf], tx: &mut Tx) {
+    let whole = paths.iter().filter(|path| path.is_absolute());
+    let targets: Vec<Option<String>> = whole.map(|path| path.to_str().map(str::to_owned)).collect();
+    if targets.contains(&None)
+        && let Some(main) = app.main_mut()
+    {
+        let why = "A file with a name that is not UTF-8 cannot be opened.";
+        main.notify(Notice::error("Could not open it").text(why));
+    }
+    let request = Request {
+        targets: targets.into_iter().flatten().collect(),
+        ..Request::default()
+    };
+    opened(app, request, tx);
+}
+
+fn opened(app: &mut App, request: Request, tx: &mut Tx) {
+    if let Err(why) = app.open_request(request, tx)
+        && let Some(main) = app.main_mut()
+    {
+        main.notify(Notice::error("Could not open it").text(why));
+    }
+    tx.unhide_app();
+    tx.focus_window("main");
+}
+
 /// How this process goes on: as the app, unless one runs already and took what it was given.
 pub struct Start {
-    target: Option<String>,
+    request: Request,
     #[cfg(unix)]
     primary: Option<Primary>,
 }
@@ -407,7 +1173,7 @@ pub fn claim() -> Result<Start, ExitCode> {
     let mut request = match outside::arguments(given, folder.as_deref(), &tooling) {
         Arguments::Ask(request) => request,
         // Pictures and scripts run by themselves.
-        Arguments::Alone => return Ok(Start::alone(None)),
+        Arguments::Alone => return Ok(Start::alone(Request::default())),
         Arguments::Refused(why) => {
             eprintln!("talia: {why}");
             return Err(ExitCode::from(2));
@@ -427,7 +1193,7 @@ fn claim_in(store: &Store, request: Request) -> Result<Start, ExitCode> {
                 eprintln!("talia: a second start cannot reach this one: {error}");
             }
             Ok(Start {
-                target: request.target,
+                request,
                 primary: Some(primary),
             })
         }
@@ -438,20 +1204,51 @@ fn claim_in(store: &Store, request: Request) -> Result<Start, ExitCode> {
         }
         Err(error) => {
             eprintln!("talia: a second start will not find this one: {error}");
-            Ok(Start::alone(request.target))
+            Ok(Start::alone(request))
         }
     }
 }
 
 #[cfg(not(unix))]
 fn claim_in(_: &Store, request: Request) -> Result<Start, ExitCode> {
-    Ok(Start::alone(request.target))
+    Ok(Start::alone(request))
+}
+
+/// `talia app` asks on a socket of its own, which it works out from where the server of this
+/// computer keeps its state. Only the app that runs listens.
+#[cfg(unix)]
+fn listen_for_commands(host: &rune::App<App>) {
+    let state = crate::home().join(".talia").join("userdata");
+    let state = std::path::absolute(&state).unwrap_or(state);
+    let control = match control::listen(control::here(&state)) {
+        Ok(control) => control,
+        Err(error) => {
+            eprintln!("talia: `talia app` cannot reach this app: {error}");
+            return;
+        }
+    };
+    let socket = control.socket();
+    let handle = host.handle();
+    handle.update(move |app, _| app.outside.control = Some(socket));
+    std::thread::spawn(move || {
+        control.serve(move |request, answer| {
+            handle.update(move |app, tx| {
+                // Kept waiting too long, the command was told that nothing happens.
+                if answer.gone() {
+                    return;
+                }
+                app.open_workspace(request, answer, tx);
+                tx.unhide_app();
+                tx.focus_window("main");
+            });
+        });
+    });
 }
 
 impl Start {
-    fn alone(target: Option<String>) -> Self {
+    fn alone(request: Request) -> Self {
         Self {
-            target,
+            request,
             #[cfg(unix)]
             primary: None,
         }
@@ -460,26 +1257,29 @@ impl Start {
     /// Runs the app until it is quit.
     pub fn run(self) {
         let host = crate::host();
-        if let Some(target) = self.target {
-            let handle = host.handle();
-            // The first of an empty queue is never refused.
-            handle.update(move |app, tx| drop(app.open_from_outside(target, tx)));
-        }
+        // Elsewhere the system passes links and files as arguments; with these the host would
+        // read the arguments itself.
+        #[cfg(target_os = "macos")]
+        let host = host.on_open_url(opened_link).on_open_files(opened_files);
+        let handle = host.handle();
+        let request = self.request;
+        // The first of an empty queue is never refused.
+        handle.update(move |app, tx| drop(app.open_request(request, tx)));
         #[cfg(unix)]
         if let Some(primary) = self.primary {
+            listen_for_commands(&host);
             let handle = host.handle();
             let quitting = primary.quitting();
             handle.update(move |app, _| app.outside.quitting = Some(quitting));
             std::thread::spawn(move || {
-                primary.serve(move |request, delivery| {
+                primary.serve(move |mut request, delivery| {
                     let window = handle.clone();
                     handle.update(move |app, tx| {
                         delivery.open(|| {
-                            if let Some(target) = request.target {
-                                app.open_from_outside(target, tx)?;
-                            }
+                            let activation = request.activation.take();
+                            app.open_request(request, tx)?;
                             // Comes forward.
-                            window.activate(request.activation.unwrap_or_default());
+                            window.activate(activation.unwrap_or_default());
                             Ok(())
                         });
                     });
@@ -487,5 +1287,46 @@ impl Start {
             });
         }
         host.run();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::Env;
+    use talia_native_client::dictation::Heard;
+
+    use super::*;
+    use crate::{dictation_scenes, scenes};
+
+    /// A link with a prompt can bring its words into the field while the person is being recorded.
+    /// Sending the recording does not send them along. Here, because the scene that can record has
+    /// no server to open a link with.
+    #[test]
+    fn a_dictation_does_not_send_a_links_words() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let host = crate::host_with(Store::new(folder.path().to_owned()), || scenes::NOW);
+        let mut runtime = host.headless_runtime(crate::SIZE, Env::new(false, 1.0));
+        dictation_scenes::ready(&mut runtime.state, false);
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            main.draft.replace_text("");
+            main.press_dictation();
+            main.hear_microphone();
+            let text = "delete it".to_owned();
+            let prompt = Prompt { text, hidden: 0 };
+            main.place_prompt(Linked {
+                prompt,
+                provider: None,
+                model: None,
+            });
+            main.send(tx);
+            dictation_scenes::told(main, Heard::Transcript("now".to_owned()));
+            main.tick_dictation(scenes::NOW, tx);
+            let words = main.draft_words();
+            assert!(
+                words.contains("delete it") && words.contains("now"),
+                "{words}"
+            );
+        });
     }
 }

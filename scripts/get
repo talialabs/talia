@@ -1,0 +1,314 @@
+#!/bin/sh
+# Installs talia on a new computer, from a release on GitHub:
+#
+#   curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh
+#
+#   scripts/get [--version <v>] [--channel stable|nightly]
+#
+# It fetches the release for this computer over https, checks it against the release's
+# SHA256SUMS, unpacks it into a folder of its own, runs the package's scripts/install,
+# which installs to ~/.local/share/talia-app, and removes that folder. It uses no sudo,
+# changes nothing outside your home and no file of your shell. A talia that is here
+# already gets newer by `talia update`.
+#
+# SECURITY: this downloads a program that then runs as the user. Everything is in one
+# function that the last line calls, so a download of this file that broke off runs nothing.
+
+get_talia() {
+  set -eu
+  # It would change what `tar` does with the archive.
+  unset TAR_OPTIONS
+
+  say() { printf '%s\n' "$@" >&2; }
+  fail() {
+    say "talia was not installed: $1"
+    exit 1
+  }
+
+  version='' channel=''
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --version | --channel)
+        [ $# -ge 2 ] || fail "$1 needs a value"
+        name=$1 value=$2
+        shift 2
+        ;;
+      --version=* | --channel=*)
+        name=${1%%=*} value=${1#*=}
+        shift
+        ;;
+      -h | --help)
+        say "usage: get [--version <v>] [--channel stable|nightly]"
+        exit 0
+        ;;
+      *) fail "it does not take $1; usage: get [--version <v>] [--channel stable|nightly]" ;;
+    esac
+    case $name in
+      --version)
+        version=${value#v}
+        # It becomes a part of an address.
+        case $version in '' | *[!0-9A-Za-z.-]*) fail "$value is not a version" ;; esac
+        ;;
+      --channel)
+        case $value in stable | nightly) channel=$value ;; *) fail "--channel is stable or nightly" ;; esac
+        ;;
+    esac
+  done
+  [ -z "$version" ] || [ -z "$channel" ] || fail "--version names one release: leave out --channel"
+
+  # What it needs, before anything is made.
+  for program in uname id curl tar gzip python3 mktemp df awk grep; do
+    command -v "$program" >/dev/null 2>&1 ||
+      fail "$program is missing on this computer; install it and run this again"
+  done
+  python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1 ||
+    fail "python3 does not run here, or is older than 3.9 (on a Mac, \`xcode-select --install\` brings one)"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256=sha256sum
+  elif command -v shasum >/dev/null 2>&1; then
+    sha256='shasum -a 256'
+  else
+    fail "sha256sum (or shasum) is missing on this computer"
+  fi
+
+  system="$(uname -s) $(uname -m)"
+  case $system in
+    'Linux x86_64') platform=linux-x64 ;;
+    'Linux aarch64' | 'Linux arm64') platform=linux-arm64 ;;
+    'Darwin arm64') platform=macos-arm64 ;;
+    *)
+      # A shell that runs translated on Apple silicon says x86_64.
+      [ "$system" = 'Darwin x86_64' ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ] ||
+        fail "there is no download of talia for this computer ($system): releases are for Linux on x64 and arm64 and for Macs with Apple silicon"
+      platform=macos-arm64
+      ;;
+  esac
+
+  case ${HOME:-} in /?*) ;; *) fail "HOME does not name your home folder" ;; esac
+  [ -d "$HOME" ] || fail "your home folder, $HOME, is not there"
+  if [ "$(id -u)" = 0 ] && [ "${SUDO_USER:-root}" != root ]; then
+    fail "run it without sudo: talia is installed into your home and runs as you"
+  fi
+  app=$HOME/.local/share/talia-app
+  if [ -e "$app/talia" ]; then
+    say "talia is installed here already, in ~/.local/share/talia-app. Nothing was changed." \
+      "A newer one: ~/.local/share/talia-app/talia update${channel:+ --channel $channel}"
+    exit 1
+  fi
+  channel=${channel:-stable}
+
+  # Ours alone, and gone when this ends, unless it is killed outright.
+  folder=''
+  stopped() {
+    # There may be nobody left to tell.
+    trap '' PIPE
+    if [ -e "$app/talia" ]; then
+      say '' 'Stopped. talia is installed, in ~/.local/share/talia-app.' || :
+    else
+      say '' 'Stopped: talia is not installed.' || :
+    fi
+    exit "$1"
+  }
+  trap 'if [ -n "$folder" ]; then rm -rf "$folder"; fi' EXIT
+  trap 'stopped 129' HUP
+  trap 'stopped 130' INT
+  trap 'stopped 131' QUIT
+  trap 'stopped 141' PIPE
+  trap 'stopped 143' TERM
+  folder=$(mktemp -d "$HOME/.talia-get.XXXXXX") || fail "no folder could be made in $HOME: is the disk full?"
+  chmod 700 "$folder"
+
+  # room <bytes>: refuses when the disk of your home has less free.
+  room() {
+    free=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 { print $4 }')
+    case $free in '' | *[!0-9]*) return 0 ;; esac
+    [ $((free / 1024)) -ge $(($1 / 1048576 + 1)) ] ||
+      fail "the disk is full: $HOME has $((free / 1024)) MB free, and installing talia needs about $(($1 / 1048576 + 1)) MB"
+  }
+
+  # fetch <url> <file> <accept> <most bytes> <what it means when it is not there>
+  # Over https only, and where it is sent on to as well.
+  fetch() {
+    got=0
+    status=$(curl -q -sS -L --proto '=https' --proto-redir '=https' --tlsv1.2 --max-redirs 5 \
+      --connect-timeout 30 --speed-limit 1 --speed-time 60 --max-filesize "$4" \
+      -A talia -H "Accept: $3" -o "$2" -w '%{http_code}' "$1") || got=$?
+    case $got in
+      0) ;;
+      # A cut https connection is 18, 56 (newer OpenSSL) or 92 (HTTP/2).
+      18 | 56 | 92) fail "the download broke off; run this again" ;;
+      23) fail "the download could not be written: is the disk full?" ;;
+      63) fail "the download is larger than it can be" ;;
+      *) fail "the download failed (curl ended with $got); run this again" ;;
+    esac
+    case $status in
+      200) ;;
+      404) fail "$5" ;;
+      403 | 429) fail "GitHub takes no more requests from this address for now; try again later" ;;
+      *) fail "GitHub answered $status; try again later" ;;
+    esac
+  }
+
+  # Picks the release, by the rule of `talia update`: the first of the channel in GitHub's
+  # list, which the version's name says. A draft is none; the pre-release mark says nothing.
+  # Ends with 3 when this page of the list has none, and with 4 when the list is empty.
+  pick='
+import json, re, sys
+path, platform, channel, wanted = sys.argv[1:]
+def no(why):
+    sys.exit("talia was not installed: " + why)
+try:
+    with open(path, "rb") as file:
+        releases = json.load(file)
+    if wanted:
+        releases = [releases]
+    elif releases == []:
+        sys.exit(4)
+    for release in releases:
+        named = re.fullmatch(r"v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)", release["tag_name"])
+        if release.get("draft") or not named:
+            continue
+        version, rest = named.groups()
+        kind = re.fullmatch(r"-(nightly|preview)\.[0-9]{8}\.[0-9]+", rest or "")
+        if version != wanted if wanted else channel != (kind.group(1) if kind else "stable"):
+            continue
+        line = [version]
+        for name, most in (("talia-%s.tar.gz" % platform, 1 << 30), ("SHA256SUMS", 1 << 16)):
+            assets = [asset for asset in release["assets"] if asset["name"] == name]
+            if len(assets) != 1:
+                no("release %s does not have one %s" % (version, name))
+            asset = assets[0]
+            digest = re.fullmatch("sha256:([0-9a-f]{64})", asset.get("digest") or "")
+            if asset.get("state") not in (None, "uploaded") or not 0 < asset["size"] <= most or not digest:
+                no("%s of release %s is not all there" % (name, version))
+            line += [int(asset["id"]), int(asset["size"]), digest.group(1)]
+        print(*line)
+        sys.exit(0)
+    if wanted:
+        no("there is no release %s of talia" % wanted)
+    sys.exit(3)
+except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    no("what GitHub said of its releases could not be read")
+'
+  releases=https://api.github.com/repos/talialabs/talia/releases
+  hidden='GitHub shows no talia there: it is not public (yet)'
+  none="there is no published $channel release of talia"
+  [ "$channel" = nightly ] || none="$none (\`--channel nightly\` looks for a nightly one)"
+  page=0
+  while :; do
+    if [ -n "$version" ]; then
+      url=$releases/tags/v$version
+      hidden="there is no release $version of talia, or talia is not public (yet)"
+    elif [ "$page" != 0 ]; then
+      url="$releases?per_page=100&page=$page"
+    elif [ "$channel" = nightly ]; then
+      url="$releases?per_page=5&page=1"
+    else
+      url="$releases?per_page=20&page=1"
+    fi
+    fetch "$url" "$folder/list" application/vnd.github+json 16777216 "$hidden"
+    got=0
+    found=$(python3 -I -c "$pick" "$folder/list" "$platform" "$channel" "$version") || got=$?
+    case $got in
+      0) break ;;
+      3) ;;
+      4)
+        [ "$page" != 0 ] || fail "there is no release of talia yet"
+        fail "$none"
+        ;;
+      *) exit 1 ;;
+    esac
+    [ "$page" -lt 10 ] || fail "$none"
+    page=$((page + 1))
+  done
+  # The words of one line: the version, then number, size and digest of both files.
+  # shellcheck disable=SC2086
+  set -- $found
+  version=$1 archive=$2 size=$3 digest=$4 sums=$5 sums_size=$6 sums_digest=$7
+
+  # digest_of <file>
+  digest_of() {
+    out=$($sha256 <"$1") || fail "$sha256 failed"
+    printf '%s' "${out%% *}"
+  }
+  case $version in
+    *-preview.*) say "talia $version is a preview, which neither channel gets by itself." ;;
+  esac
+  say "Fetching talia $version for $platform..."
+  room $((size * 8))
+  fetch "$releases/assets/$sums" "$folder/sums" application/octet-stream "$sums_size" "SHA256SUMS is gone"
+  [ "$(digest_of "$folder/sums")" = "$sums_digest" ] || fail "SHA256SUMS is not the file that GitHub lists"
+  # The one digest that SHA256SUMS has for the archive.
+  named=$(python3 -I -c '
+import re, sys
+found = []
+with open(sys.argv[1], encoding="utf-8", errors="replace") as file:
+    for line in file:
+        part = re.fullmatch(r"([0-9a-fA-F]{64})\s+\*?(\S.*)", line.strip())
+        if part and part.group(2) == sys.argv[2]:
+            found.append(part.group(1).lower())
+if len(found) != 1:
+    sys.exit("talia was not installed: SHA256SUMS of the release does not name %s once" % sys.argv[2])
+print(found[0])
+' "$folder/sums" "talia-$platform.tar.gz") || exit 1
+  fetch "$releases/assets/$archive" "$folder/archive" application/octet-stream "$size" "the download is gone"
+  got=$(digest_of "$folder/archive")
+  [ "$got" = "$named" ] ||
+    fail "the download is not the file of the release: its SHA-256 is $got, and SHA256SUMS says $named"
+  [ "$got" = "$digest" ] || fail "the download is not the file that GitHub lists"
+
+  # Nothing in it may leave its folder: files and folders below talia-<platform>/ only.
+  unpacked=$(python3 -I -c '
+import sys, tarfile
+top = sys.argv[2]
+def no(why):
+    sys.exit("talia was not installed: the archive " + why)
+count = total = 0
+try:
+    with tarfile.open(sys.argv[1], "r:gz") as archive:
+        for entry in archive:
+            parts = entry.name.split("/")
+            if parts[0] != top or any(part in ("", ".", "..") for part in parts[1:]):
+                no("holds something outside of %s/: %r" % (top, entry.name))
+            if not (entry.isfile() or entry.isdir()) or entry.issparse():
+                no("holds something that is no file or folder: %r" % entry.name)
+            count += 1
+            total += entry.size
+            if count > 50000 or total > 2 << 30:
+                no("holds more than a version of talia can")
+except Exception as error:
+    no("could not be read: %s" % error)
+print(total)
+' "$folder/archive" "talia-$platform") || exit 1
+  # Unpacked here, and the installer copies that.
+  room $((unpacked * 2))
+  mkdir "$folder/package"
+  tar -xzf "$folder/archive" -C "$folder/package" ||
+    fail "the archive could not be unpacked: is the disk full?"
+  package=$folder/package/talia-$platform
+  [ "$(grep -c '^release ' "$package/VERSION")" = 1 ] && grep -qxF "release $version" "$package/VERSION" ||
+    fail "the download does not say that it is of release $version"
+  [ -f "$package/scripts/install" ] ||
+    fail "talia $version has no installer in its download; unpack it and follow its README"
+
+  got=0
+  python3 -I "$package/scripts/install" "$package" </dev/null >"$folder/said" 2>&1 || got=$?
+  if [ "$got" != 0 ]; then
+    cat "$folder/said" >&2
+    exit 1
+  fi
+  # Also what it did with versions that were left here; the rest is for who updates.
+  grep -E '^(Installed|Note:|Kept|Removed)' "$folder/said" || true
+  [ -e "$app/talia" ] || fail "its installer did not put it in ~/.local/share/talia-app"
+  cat <<'END'
+
+talia is installed. It needs git and an agent that is signed in, such as `claude` or `codex`.
+  Start it:      ~/.local/share/talia-app/talia serve
+                 then open the link after `Pairing URL:` (works once, for five minutes)
+  As a service:  ~/.local/share/talia-app/talia service install
+  Your data:     ~/.talia   (the log: ~/.talia/userdata/logs/talia.log)
+  Newer ones:    ~/.local/share/talia-app/talia update
+END
+}
+
+{ get_talia "$@"; }

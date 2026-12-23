@@ -164,22 +164,22 @@ impl Main {
             ),
             Task::Resolve => (pullwork::resolve_prompt(&pull), None),
         };
-        if !self.takes_quote() {
-            let notice = Notice::warning("The composer is not ready");
-            self.notify(notice.text(
-                "Try again after the connection or pending input is resolved. Nothing was added.",
-            ));
-            return;
-        }
-        let words = pullwork::handed(&self.draft_words(), &prompt, record.as_ref());
+        // The page may be a tab beside the conversation: the words are the conversation's.
+        self.in_message_of(&thread, |main| {
+            let words = pullwork::handed(&main.own_draft_words(), &prompt, record.as_ref());
+            main.in_own_draft(|draft| crate::app::quotes::put(draft, &words));
+            if main.words_aside().is_some() {
+                main.say_kept_aside();
+            } else {
+                main.notify(
+                    Notice::success("Added to the composer")
+                        .text("The task is in the composer. Read it over, then send."),
+                );
+            }
+        });
         if let Some(record) = record {
             self.keep_line_comment(&thread, record);
         }
-        self.set_draft_words(&words);
-        self.notify(
-            Notice::success("Added to the composer")
-                .text("The task is in the composer. Read it over, then send."),
-        );
     }
 
     /// Whether "Ready" was pressed and not yet answered.

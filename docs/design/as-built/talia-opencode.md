@@ -68,6 +68,17 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
 - `v2/catalog.rs`: the loader waits out a location that activates its plugins
   (503) and reads until two answers agree, as upstream's.
 
+- The lists OpenCode changes by itself (`v2/watch.rs`): until its discovery
+  ends it answers with a startup snapshot. `model.updated` reads the server's
+  models and those of each folder asked about again (a burst once, after
+  250ms) and publishes them without a check (`restate`, `rescan_instance_workspace`);
+  a later `skill.updated` of a listed folder reads it again, and the
+  `command.updated` with `skill.updated` that ends a folder's first scan is
+  covered by the read that waits for it. The watch holds no server, so one
+  talia started still idles out; its stream then ends it, as 45s of silence
+  does, and the next read starts another. It ends too when the instance's
+  settings change or nobody shows the instance. A session reads a folder's
+  list again (`v2/session/models.rs`), and once more if it changed while read.
 - A thread (`v2/session/`): streamed text and reasoning, tool calls, the list of
   steps, retries, failures, token usage, `/compact` and slash commands, Stop,
   permission requests and questions, the same session after a restart of talia,
@@ -90,9 +101,55 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
 - What T3's tools showed from inside a Code Mode script (`html_render`,
   `send_to_user`) is recovered from the call's `toolCalls`
   (`session/turn/recovered.rs`).
-- What an execution OpenCode began by itself ends before the prompt has gone
-  does not end the turn, so the prompt is still sent. Upstream holds such an
-  execution and replays it into the turn (wakes), which talia does not.
+- Undo and fork (`session/history.rs`): OpenCode cuts its own session
+  (`revert`, staged and committed, the files left to T3's checkpoints) and
+  copies it (`fork`), both before the first prompt after the kept turn. A
+  command gets no id of ours, so its turn records where the history was. A
+  session that runs, or has work beneath it, is refused. A revert that failed
+  is cleared, at the latest before the next prompt. A thread can also be read.
+- Steering (`session/steer.rs`): a message goes into OpenCode's inbox of the
+  running turn. An execution that ends before it was read does not end the turn.
+  What a turn did not read is taken back before the next prompt. When a tool
+  runs that can go on beside the turn, OpenCode is asked to let it, so that the
+  model reads the message at once.
+- A goal (`session/goals.rs`, from 2.2.5): `/goal` runs in several executions,
+  and an active goal holds the turn open between them. OpenCode can pause a goal
+  without a word, so it is asked again when an execution ends; no answer lets
+  the turn go.
+- The user's MCP servers and skills (`session/user_tools.rs`): each thread
+  registers the servers of the settings under its own name, again for every
+  turn, and its rules allow only those; one that cannot be removed stays
+  denied and is tried again. A skill a message or a steer names goes with it.
+  As upstream, an edit of the settings reaches a thread only when its session
+  is opened again.
+- What runs beside the turns (`session/background.rs`): shells, scripts, images
+  and subagents that outlast the call that began them, and their reports in the
+  inbox, are counted and, when a session is loaded, asked for. Nothing is cut or
+  closed under them, and a person's Stop ends them (not an image, as upstream).
+  The thread lists them (`pendingBackgroundTasks`), with those the agent waits
+  for and those only a person can end. If the scripts cannot be listed when a
+  thread is loaded, it counts as at work until a later read succeeds.
+- A shell (`session/shells.rs`) and an image (`session/images.rs`) keep their row
+  after the turn that began them: its output is read every two seconds while one
+  runs, and it says how they ended. What a row needs of its turn is a
+  `session/place.rs`, which outlives the turn. Shells found after a restart get
+  their row back, or one of their own if no turn of theirs is known.
+- An idle thread can be forgotten (`unload`), with its subagents and the MCP
+  servers it registered, unless something runs beside it. A server that OpenCode
+  does not remove is tried again when the session closes.
+- After a lost connection the next session finds what the last one left at
+  OpenCode: a revert that failed, and a steer nobody read. Both are taken back
+  before the next prompt; upstream reconnects inside its session and knows.
+- The wakes (`session/wakes.rs`): work that ends beside the turns reports, and
+  the report makes OpenCode run by itself. That run is held as a wake, the
+  server is asked for a run of its own ("continuation"), and what was held is
+  read into it. Another client's prompt is held and shown in the same way. If a
+  person's message comes first, what runs becomes the start of their turn. A
+  report the running turn read is an item of that turn. Stop drops the wakes
+  and interrupts what they run.
+- The end of an execution that OpenCode began itself, heard before the prompt
+  of a turn has gone, does not end that turn. Upstream ends it there and the
+  prompt is never sent (read in the code).
 - `v2/text.rs`: titles, branch names, commit and pull request texts and the
   other short texts. A session of its own that must ask for every tool and is
   refused each; 45s of a silent stream or 3 minutes end it; it is removed
@@ -103,27 +160,65 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   its usage page), composed with the local Go key as `checkUsageLimits` does. A
   server without the route is remembered by its version and not asked again, a
   stopped server of talia's is not started just to reread. The holding back of
-  delegated tasks on these readings is `talia-launch-slots`.
+  delegated tasks on these readings is `talia-launch-slots`. With a Go key on a
+  workspace without a Go plan or budgets the page shows the Go windows, and the
+  workspace's reading is kept beside them (`workspaceUsage`), by the time of the
+  check, for that crate to judge every other pool by.
 
-Missing: steering, subagents in the background and everything else that runs
-beside a turn (their reports wake the session, which talia does not follow),
-undo and fork, a goal holding its turn open, the
-event stream's reconnect (a lost stream fails the session), user MCP servers,
-skill mentions; upstream's `workspaceUsage` side channel (with a local Go key
-on a workspace without a Go plan or budgets, the page shows the Go windows and a
-task held for another provider is not released early by the workspace's answer);
-the watch on `model.updated` and `skill.updated` that republishes a list by itself;
-after an update, upstream stops and restarts the user's registered background
-service (`OpenCode2Service.ts`), which talia does not do.
+A session of an OpenCode 2 is not recorded in the provider log: upstream logs
+nothing of one.
 
-Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
-`parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs` and
-`72-opencode2-subagents.mjs` (the last two compare every request OpenCode gets)
-against the scripted server `parity/fake-opencode2`; `tests/it/second.rs` and
-`orphan.rs`; for texts `tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`,
-upstream's client and generator on a scripted server) and
-`parity/scenarios/65-opencode2-texts.mjs`; for budgets
-`tests/fixtures/usage2.json` (`tests/oracle/usage2.mjs`) and
+Missing: the event stream's reconnect inside a session (a lost stream fails the
+session, and with it the images that are still made are looked for again:
+`reconcile` and `recoverImages`, `adapter.ts` 4052-4361).
+
+After an update, a configured server that is the registered background service
+(`opencode serve --service`) and another release than the program is replaced
+(`v2/service/`: `OpenCode2Service.ts` and the client it uses). It is the user's
+process. Nothing happens unless the program is an OpenCode 2, the registration
+answers with its own process id, the server URL is its listener, and the
+program is found. Then the old one hands its persistent terminals over (or is
+told to end them), gets SIGTERM, after 5s SIGKILL, and `serve --service` is
+started with the instance's environment and what `service.json` of the
+configuration adds. If it does not stop, nothing is started; if the new one
+does not come up within 2 minutes, that is given up; what was started is left
+to itself. The person is told nothing
+either way (it is logged); the check that follows reports what runs. What
+differs: the new service has a process group but not a session of its own, and
+gets no variable of talia's own run that the instance's programs do not get.
+Where agents have no scopes (they are switched on by hand) the service still
+asks for one, or it would end with talia's unit; if systemd gives none and
+talia is a unit, nothing is replaced. Once talia ends, nothing is replaced
+any more, and a replacement that runs is waited for.
+As upstream, and worth knowing: whatever is registered at the moment of the
+stop is stopped, also one that somebody replaced a moment before; versions are
+only compared for being the same, so a service newer than the program is
+replaced too; the registration's password goes to the address it names before
+anything proves who listens there.
+There is no Windows, so no refusal of a shell shim.
+
+Differences in the watch: a list published by it is not written to the status
+cache until the next check; a session does not wait for a list another of its
+threads is reading, and does not read a list again when a turn ends without
+knowing its model's window (upstream does both). `talia-providers`' `restate`
+now expires the folders when the models change, as `mergeProviderSnapshot` does.
+
+Proof: `tests/it/service.rs` against what upstream does to real processes
+(`tests/oracle/service2.mjs`, `tests/fixtures/service2.json`) and
+`80-opencode2-update.mjs`; `tests/it/watch.rs` (the watch cases of upstream's `status.test.ts`),
+`tests/it/second/lists.rs` and the last step of
+`63-opencode2-providers.mjs`; `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
+`parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs`,
+`72-opencode2-subagents.mjs`, `73-opencode2-undo.mjs`,
+`78-opencode2-steer.mjs`, `79-opencode2-user-tools.mjs`,
+`79-opencode2-wakes.mjs`, `80-opencode2-left.mjs`, `81-opencode2-goals.mjs` and
+`82-opencode2-stop.mjs`
+(all but the first compare every request OpenCode
+gets) against the scripted server
+`parity/fake-opencode2`; `tests/it/second.rs` and `orphan.rs`; for texts
+`tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`, upstream's client and
+generator on a scripted server) and `parity/scenarios/65-opencode2-texts.mjs`;
+for budgets `tests/fixtures/usage2.json` (`tests/oracle/usage2.mjs`) and
 `parity/scenarios/77-opencode2-budget.mjs`. Never run against a real OpenCode.
 
 Found by scenario 63, in `talia-providers` and not in this crate: an instance

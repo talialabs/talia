@@ -40,7 +40,7 @@ pub fn card(look: &Look, main: &Main) -> Vec<El> {
     rows
 }
 
-/// The rows of the panel's "Linked items" tab: every issue of the open thread.
+/// The rows of the "Linked items" tab: every issue of the open thread.
 pub fn panel(look: &Look, main: &Main) -> Vec<El> {
     let links = main.linked_issues().iter();
     links

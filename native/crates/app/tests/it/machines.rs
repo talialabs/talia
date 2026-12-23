@@ -4,6 +4,7 @@ use std::cell::Cell;
 
 use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::notices::Notice;
+use talia_native::app::right::Surface;
 use talia_native::app::threads::Stage;
 use talia_native::app::{App, Screen, Server as Shown};
 use talia_native::{SIZE, host_with};
@@ -214,6 +215,14 @@ pub(crate) fn show(runtime: &mut Runtime<App>, thread: &str) {
     });
 }
 
+/// "Files…" of the attach button, which offers a secret too on this server.
+fn choose_files(runtime: &mut Runtime<App>) {
+    let pane = runtime.state.main().expect("the main screen").pane();
+    runtime.click(&format!("attach-{pane:?}-trigger"));
+    runtime.frame(FRAME);
+    runtime.click("attach-files");
+}
+
 fn attached(runtime: &Runtime<App>) -> (usize, usize) {
     let main = runtime.state.main().expect("a server is shown");
     (main.pictures().len(), main.files().len())
@@ -239,7 +248,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     show(&mut runtime, "one");
 
     // Files chosen for a thread that is not open any more go nowhere.
-    runtime.click("attach");
+    choose_files(&mut runtime);
     show(&mut runtime, "two");
     runtime
         .resolve_file_dialog_files(Some(vec![chosen.clone()]))
@@ -248,7 +257,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     assert_eq!(attached(&runtime), (0, 0));
     show(&mut runtime, "one");
     assert_eq!(attached(&runtime), (0, 0));
-    runtime.click("attach");
+    choose_files(&mut runtime);
     runtime
         .resolve_file_dialog_files(Some(vec![chosen]))
         .expect("the chooser is open");
@@ -257,6 +266,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
         main.is_some_and(|main| main.files().len() == 1 && main.files_ready())
     });
     write(&mut runtime, "half written");
+    crate::pasted::paste(&mut runtime, &crate::pasted::invented());
 
     // The same server again: what was written for it is still there.
     runtime.click("environments");
@@ -269,6 +279,8 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     show(&mut runtime, "one");
     assert_eq!(draft(&runtime), "half written");
     assert_eq!(attached(&runtime), (0, 1));
+    // The key that waited still does.
+    assert!(runtime.find("pasted-keys").is_some());
 
     // Under another address it is given its place only after the question.
     let was = store.load().expect("a session").origin;
@@ -306,6 +318,104 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     });
     show(&mut runtime, "one");
     assert_eq!(draft(&runtime), "half written");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// Opens a file beside the shown thread, with the keyboard at its start.
+fn edit_file(runtime: &mut Runtime<App>, path: &'static str) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("a server is shown");
+        main.open_surface(Surface::File(path.to_owned()));
+    });
+    until(runtime, "the file", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.editing(path).is_some()) && runtime.find("editor").is_some()
+    });
+    runtime.click("editor");
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("a server is shown");
+        let edit = main.file_editor_mut(path).expect("the editor");
+        (edit.anchor, edit.focus) = (0, 0);
+    });
+}
+
+fn type_letter(runtime: &mut Runtime<App>, letter: &str) {
+    runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    settle(runtime);
+}
+
+/// The text of a file as it stands in its editor.
+fn in_editor(runtime: &Runtime<App>, path: &str) -> Option<String> {
+    let editing = runtime.state.main()?.editing(path)?;
+    Some(editing.edit.text.to_string())
+}
+
+fn pair_again(runtime: &mut Runtime<App>, link: &str) {
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(runtime, link);
+}
+
+#[test]
+fn unsaved_text_of_a_file_is_there_after_pairing_again() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    let (asked, plain) = (folder.join("asked.txt"), folder.join("plain.txt"));
+    std::fs::write(&asked, "one").expect("a file");
+    std::fs::write(&plain, "two").expect("a file");
+    let disk = |file: &std::path::Path| std::fs::read_to_string(file).expect("the file");
+
+    let store = Store::in_home(&own.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the server", |runtime| {
+        open(runtime).is_some()
+    });
+    show(&mut runtime, "one");
+
+    // Somebody else changed the file: what was typed waits for an answer and is only here.
+    edit_file(&mut runtime, "asked.txt");
+    std::fs::write(&asked, "an agent").expect("a change");
+    type_letter(&mut runtime, "X");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("conflict").is_some()
+    });
+    pair_again(&mut runtime, &links[1]);
+    // The file is shown again by itself, with the text and the question.
+    until(&mut runtime, "the question again", |runtime| {
+        runtime.find("conflict").is_some()
+    });
+    assert_eq!(in_editor(&runtime, "asked.txt").as_deref(), Some("Xone"));
+    assert_eq!(disk(&asked), "an agent");
+    runtime.click("keep-mine");
+    until(&mut runtime, "mine on the disk", |_| disk(&asked) == "Xone");
+
+    // The server hangs while more is typed, so nothing of it is on the disk.
+    edit_file(&mut runtime, "plain.txt");
+    server.freeze();
+    type_letter(&mut runtime, "Y");
+    for _ in 0..100 {
+        runtime.frame(FRAME);
+    }
+    assert_eq!(disk(&plain), "two");
+    server.go_on();
+    pair_again(&mut runtime, &links[2]);
+    until(&mut runtime, "the text on the disk", |_| {
+        disk(&plain) == "Ytwo"
+    });
+    until(&mut runtime, "the file again", |runtime| {
+        runtime.find("editor").is_some()
+            && in_editor(runtime, "plain.txt").as_deref() == Some("Ytwo")
+    });
+    assert_eq!(disk(&asked), "Xone");
     drop(runtime);
     tokio.block_on(server.kill());
 }

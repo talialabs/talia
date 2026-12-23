@@ -32,6 +32,14 @@ pub struct Pane {
     pub(super) selected: Option<String>,
     /// What it shows instead of a conversation; nothing is `selected` then.
     pub(super) held: Option<Held>,
+    /// What it showed so when that was last asked for ([`Main::follow_turned`]).
+    asked_for: Option<Held>,
+    /// The file it shows, by the thread's folder and its path.
+    pub(super) file: Option<(String, String)>,
+    /// The file whose folders were opened in the tree beside it.
+    pub(super) revealed: Option<String>,
+    /// Too narrow for both: the file the tree is shown in place of.
+    pub(crate) browsing: Option<String>,
     pub rows: Vec<Entry>,
     /// Another one whenever `rows` is.
     pub revision: u64,
@@ -43,9 +51,16 @@ pub struct Pane {
     pub notice: Option<String>,
     /// The list that is open under the message field, and where the list of models is.
     pub(crate) menu: Option<crate::field::Menu>,
+    /// The side chat from whose field the list was opened; none for the thread's own.
+    pub(crate) menu_of: Option<String>,
     pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
+    /// What is typed into the secret cards.
+    pub secrets: secrets::Secrets,
+    pub mcp: mcp_sign_in::McpSignIns,
+    pub handoff_cards: handoff_request::Handoffs,
+    pub link_cards: link::Links,
     /// The request whose question the message field answers now.
     pub(super) asking: Option<Asking>,
     /// When a chosen answer goes on to the next question.
@@ -69,7 +84,11 @@ pub struct Pane {
     pub writing: writing::State,
     /// Where one is in the thread, and the find in it.
     pub navigate: navigate::State,
-    /// The browser tab its panel shows, and the device.
+    /// Where the table of the file it shows is scrolled to.
+    pub(super) table: file_tools::table::State,
+    /// The PDF it shows.
+    pub(super) doc: Option<pdf::Doc>,
+    /// The browser tab it shows, or the device.
     pub page: browser::Shown,
     /// What that tab asks of the person, and the menus of its panel.
     pub extras: browser_extras::State,
@@ -103,6 +122,10 @@ impl Pane {
             closed: false,
             selected: None,
             held: None,
+            asked_for: None,
+            file: None,
+            revealed: None,
+            browsing: None,
             rows: Vec::new(),
             // Rows are keyed by this count: two panes, or two servers, must not share one.
             revision: id << 32,
@@ -111,8 +134,13 @@ impl Pane {
             draft: TextEdit::new(""),
             notice: None,
             menu: None,
+            menu_of: None,
             models: model_picker::State::default(),
             cards: HashMap::new(),
+            secrets: secrets::Secrets::default(),
+            mcp: mcp_sign_in::McpSignIns::default(),
+            handoff_cards: handoff_request::Handoffs::default(),
+            link_cards: link::Links::default(),
             asking: None,
             advance_at: None,
             checkout: None,
@@ -127,6 +155,8 @@ impl Pane {
             turns: turns::State::default(),
             writing: writing::State::default(),
             navigate: navigate::State::default(),
+            table: file_tools::table::State::default(),
+            doc: None,
             page: browser::Shown::default(),
             extras: browser_extras::State::default(),
             device: devices::Shown::default(),
@@ -149,6 +179,8 @@ pub(super) struct Panes {
     late: Option<Asker>,
     /// The threads the client was told are on the screen.
     told: Vec<String>,
+    /// One was closed: what it followed may be followed no longer.
+    ended: bool,
     /// The one under the pointer.
     hovered: Option<PaneId>,
 }
@@ -212,6 +244,7 @@ impl Default for Panes {
             behind: false,
             late: None,
             told: Vec::new(),
+            ended: false,
             hovered: None,
         }
     }
@@ -298,7 +331,24 @@ impl Main {
         format!("pane:{}", self.panes.all[self.panes.front].place)
     }
 
-    /// The terminal that pane shows.
+    #[must_use]
+    pub fn keyboard_pane(&self) -> PaneId {
+        self.panes.all[self.panes.front].id
+    }
+
+    /// What that pane shows instead of a conversation.
+    #[must_use]
+    pub fn keyboard_surface(&self) -> Option<&Surface> {
+        Some(&self.panes.all[self.panes.front].held.as_ref()?.surface)
+    }
+
+    /// The thread it is of.
+    pub(super) fn keyboard_thread(&self) -> Option<&str> {
+        let front = &self.panes.all[self.panes.front];
+        { front.selected.as_deref() }.or_else(|| Some(&front.held.as_ref()?.thread))
+    }
+
+    /// The terminal in use there.
     #[must_use]
     pub fn keyboard_terminal(&self) -> Option<&str> {
         let held = self.panes.all[self.panes.front].held.as_ref()?;
@@ -389,18 +439,37 @@ impl Main {
         Some(look(self))
     }
 
-    /// The pane whose state the panel at the right is drawn from: beside a terminal that of its
-    /// thread's conversation.
+    /// The pane with the conversation of the pane's thread: for what stands beside one it is
+    /// another. Without one it is the pane itself.
     #[must_use]
-    pub fn panel_pane(&self) -> PaneId {
+    pub fn talk_pane(&self) -> PaneId {
         let of = self.held().and_then(|held| self.pane_of(&held.thread));
         of.unwrap_or(self.id)
     }
 
-    /// The panel at the right is this pane's.
-    pub(super) fn has_panel(&self) -> bool {
-        let front = self.panes.all[self.panes.front].id;
-        self.with_pane(front, Self::panel_pane) == Some(self.id) && self.held.is_none()
+    /// Changes the message that is written for a thread, wherever that is: in the field of its
+    /// pane, or as it is kept while its conversation is not on the screen.
+    pub(super) fn in_message_of(&mut self, thread: &str, change: impl FnOnce(&mut Self)) {
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, change);
+            return;
+        }
+        let words = self.drafts.remove(thread).unwrap_or_default();
+        let mut field = Pane::new();
+        field.closed = true;
+        let server = &self.quotes.environment;
+        field.quotes.environment.clone_from(server);
+        self.panes.all.push(field);
+        let words = self.at_pane(self.panes.all.len() - 1, |main| {
+            main.set_draft_words(&words);
+            change(main);
+            let words = main.draft_words();
+            main.set_draft_words("");
+            words
+        });
+        if !words.is_empty() {
+            self.drafts.insert(thread.to_owned(), words);
+        }
     }
 
     /// The open panes but the one that is worked for.
@@ -417,6 +486,13 @@ impl Main {
                     run(main);
                 }
             });
+        }
+    }
+
+    /// And also in those that show something else.
+    pub(super) fn every_pane(&mut self, mut run: impl FnMut(&mut Self)) {
+        for id in self.panes() {
+            self.in_pane(id, &mut run);
         }
     }
 
@@ -518,6 +594,19 @@ impl Main {
         });
     }
 
+    /// What was said in a pane without a message field is said at the field of its thread, or over
+    /// the window.
+    pub(super) fn pass_notices_on(&mut self) {
+        self.every_pane(|main| {
+            let Some(thread) = main.held().map(|held| held.thread.clone()) else {
+                return;
+            };
+            if let Some(words) = main.notice.take() {
+                main.say_in(Some(&thread), words);
+            }
+        });
+    }
+
     /// Runs what heard something of a stream: in the pane that asked for it, or in the one with
     /// the keyboard, as most streams are of the server and outlive the pane.
     pub(super) fn hear_in(&mut self, pane: PaneId, run: impl FnOnce(&mut Self)) {
@@ -576,11 +665,46 @@ impl Main {
             }
         }
         self.follow_tabs_behind();
-        if front != left {
-            self.in_pane(self.panel_pane(), Self::load_shown_file);
-        }
         self.forget_unseen_runs();
         self.tell_followed();
+        self.follow_turned();
+    }
+
+    /// The panes that show something else than before ask for what that needs, and let go of what
+    /// they had. One whose conversation is still being left waits for that.
+    pub(super) fn follow_turned(&mut self) {
+        let turned = |main: &Self| {
+            let settled = main.held.is_none() || main.selected.is_none();
+            (settled && main.asked_for != main.held).then(|| main.id)
+        };
+        let turned: Vec<_> = self.of_all_panes(turned).into_iter().flatten().collect();
+        // Before any of them asks: that may open something itself.
+        for pane in &turned {
+            self.in_pane(*pane, |main| {
+                let now = main.held.clone();
+                let before = std::mem::replace(&mut main.asked_for, now);
+                if let Some(before) = before.filter(|one| one.surface == Surface::Diff) {
+                    main.close_diff_menu(&before.thread);
+                }
+            });
+        }
+        if !turned.is_empty() {
+            self.disarm_pulls();
+        }
+        let ended = std::mem::take(&mut self.panes.ended);
+        for pane in &turned {
+            self.in_pane(*pane, |main| {
+                if main.held.is_some() {
+                    main.follow_checkout();
+                }
+                main.follow_surface();
+            });
+        }
+        if ended && turned.is_empty() {
+            self.sync_browser();
+            self.sync_devices();
+            self.refold_side();
+        }
     }
 
     /// Shows in the other panes the thread of their tab.
@@ -641,12 +765,20 @@ impl Main {
         self.commits.editors_open = false;
         self.disarm_pulls();
         self.threads.menu = None;
+        // Nor are a card's dialog and lists, and what is typed into a dialog is not kept unseen.
+        self.mcp.close();
+        self.link_cards.leave();
+        self.handoff_cards.close_lists();
     }
 
     /// The pane is gone: what is written in it is kept, and what it follows ends.
     fn end_pane(&mut self) {
         self.put_away();
+        self.held = None;
+        // Before it is closed: what is typed in its file is written.
+        self.follow_file_tools();
         self.closed = true;
+        self.panes.ended = true;
         self.follow_checkout();
         self.watch_setup();
         self.watch_shown_tab();

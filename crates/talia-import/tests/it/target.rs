@@ -304,8 +304,7 @@ async fn an_import_that_does_not_fit_copies_nothing() {
     };
     assert!(short[0].needed >= 1 << 43, "{short:?}");
     assert!(error.to_string().contains("nothing was copied"), "{error}");
-    let made: Vec<_> = std::fs::read_dir(home.to()).unwrap().collect();
-    assert!(made.is_empty(), "{made:?}");
+    assert!(!home.to().exists(), "the folder it made is still there");
 }
 
 #[tokio::test(flavor = "multi_thread")]

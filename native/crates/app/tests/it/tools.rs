@@ -1057,3 +1057,90 @@ fn signing_in_at_a_server_that_asks_for_it() {
     });
     live.stop();
 }
+
+// ---- what Codex was told to always allow ----
+
+/// Scrolls down to it, then presses it.
+fn reach(runtime: &mut Runtime<App>, key: &str) {
+    let shown = key.to_owned();
+    runtime.update(|_, tx| tx.scroll_into_view(shown));
+    settle(runtime);
+    click(runtime, key);
+}
+
+#[test]
+fn a_remembered_approval_is_taken_back_alone_or_all_at_once() {
+    const LAUNCH: &str = "approval-p1-codex-t3-code-thread_launch";
+    const PREVIEW: &str = "approval-p2-codex_work-t3-code-direct-preview_open";
+    let mut runtime = scene("settings-tools-approvals");
+    let words = said(&runtime);
+    assert!(words.contains("2 always allowed"), "{words}");
+    assert!(
+        words.contains("Revoke approval for preview_open, "),
+        "{words}"
+    );
+    assert!(words.contains(", Work"), "{words}");
+    reach(&mut runtime, "approvals-head");
+    assert!(!there(&runtime, LAUNCH) && !there(&runtime, "approvals-reset"));
+    reach(&mut runtime, "approvals-head");
+    let held = settings_now(&runtime)["codexMcpToolApprovals"].clone();
+
+    reach(&mut runtime, &format!("{PREVIEW}/approval-revoke"));
+    let call = sent(&runtime).pop().expect("a call").1;
+    assert_eq!(call.method, "server.updateSettings");
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"revokeCodexMcpToolApprovals": [held[1]]}})
+    );
+    let mut settings = settings_now(&runtime);
+    settings["codexMcpToolApprovals"] = json!([held[0]]);
+    answer(&mut runtime, Ok(settings.clone()));
+    assert!(there(&runtime, LAUNCH) && !there(&runtime, PREVIEW));
+
+    reach(&mut runtime, "approvals-reset");
+    let call = sent(&runtime).pop().expect("a call").1;
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"revokeCodexMcpToolApprovals": [held[0]]}})
+    );
+    settings["codexMcpToolApprovals"] = json!([]);
+    answer(&mut runtime, Ok(settings));
+    assert!(!there(&runtime, "approvals-head"));
+}
+
+fn manage(runtime: &mut Runtime<App>, locked: &[&str]) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["managedPolicy"] = json!({"organization": "Example Corp", "lockedSettings": locked});
+    main.set_config(&config);
+    settle(runtime);
+}
+
+#[test]
+fn what_a_policy_locks_is_shown_with_its_reason_and_changes_nothing() {
+    let mut runtime = scene("settings-tools");
+    manage(&mut runtime, &["mcpServers.files"]);
+    let why = "Managed by Example Corp.";
+    assert!(said(&runtime).contains(why));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.switch_mcp_server("files", false);
+    main.edit_mcp_server("files");
+    main.ask_remove_mcp_server("files");
+    assert!(main.mcp_editor().is_none() && main.mcp_removal().is_none());
+    assert!(sent(&runtime).is_empty());
+    // Only that one: another is edited as before, and a new one is added.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.edit_mcp_server("tracker");
+    assert!(main.mcp_editor().is_some());
+    main.close_mcp_editor();
+    assert!(main.mcp_add_managed().is_none());
+
+    manage(&mut runtime, &["mcpServers", "disabledAgentMcpServers"]);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.add_mcp_server();
+    main.take_agent_server(0);
+    main.switch_agent_server_on("plugin-search");
+    main.ask_remove_mcp_server("tracker");
+    assert!(main.mcp_editor().is_none() && main.mcp_removal().is_none());
+    assert!(sent(&runtime).is_empty());
+}

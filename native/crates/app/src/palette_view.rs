@@ -12,9 +12,10 @@ use crate::app::palette::{Command, Entry, Page, Shape};
 use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{browse_view, composer, find_view, icons, right_panel, sidebar, tabs_view};
+use crate::project_setup_view::icon;
+use crate::{browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view};
 
-const FIELD: &str = "palette-input";
+pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
 
 /// `commandPalette.toggle`: opens the palette, and closes it.
@@ -25,6 +26,13 @@ pub fn toggle(main: &mut Main, now: Millis, tx: &mut Tx) {
         main.open_palette(now);
         tx.focus_when_shown(FIELD, false);
     }
+}
+
+/// `theme.select`: the palette on its list of themes.
+pub fn open_themes(main: &mut Main, now: Millis, tx: &mut Tx) {
+    main.open_palette(now);
+    main.palette_enter(Page::Theme);
+    tx.focus_when_shown(FIELD, false);
 }
 
 fn close(main: &mut Main, tx: &mut Tx) {
@@ -47,7 +55,12 @@ fn changed(app: &mut App, tx: &mut Tx) {
     if let Some(due) = app.main_mut().and_then(|main| main.palette_changed(now)) {
         tx.wake_at_unix_key(crate::app::palette::WAKE, due);
     }
-    tx.scroll_into_view(row_key(0));
+    if let Some(first) = commands(app).first()
+        && let Some(main) = app.main_mut()
+    {
+        main.palette_hold(first);
+        tx.scroll_into_view(row_key(0, first));
+    }
 }
 
 /// The rows' commands, in the order shown.
@@ -75,11 +88,20 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::Appearance(appearance) = command {
         app.set_appearance(appearance);
     }
+    match &command {
+        Command::Theme(id) => app.choose_theme(id),
+        Command::ThemeEditor => app.toggle_theme_editor(),
+        _ => {}
+    }
+    if let Command::Ports(act) = command {
+        return crate::app::forwards::run(app, tx, act);
+    }
     let now = app.now;
     let Some(main) = app.main_mut() else { return };
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
         Command::ChooseAppearance => return main.palette_enter(Page::Appearance),
+        Command::ChooseTheme => return main.palette_enter(Page::Theme),
         Command::ChooseBeside => return main.palette_enter(Page::OpenBeside),
         Command::ChooseLayout => return main.palette_enter(Page::Layout),
         Command::ChooseSnooze => return main.palette_enter(Page::Snooze),
@@ -87,14 +109,18 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         _ => close(main, tx),
     }
     // The usage page lies over the whole window: what is chosen would be under it.
-    if !matches!(command, Command::Appearance(_)) && main.page() == Some(Shown::Usage) {
+    // How the app looks can be changed wherever one is.
+    let looks = matches!(
+        command,
+        Command::Appearance(_) | Command::Theme(_) | Command::ThemeEditor
+    );
+    if !looks && main.page() == Some(Shown::Usage) {
         main.close_page();
     }
     // What leads somewhere else leaves the settings behind; a dialog would be under them.
-    if !matches!(
-        command,
-        Command::Settings(_) | Command::Setting(_) | Command::Appearance(_)
-    ) && main.settings_page().is_some()
+    if !looks
+        && !matches!(command, Command::Settings(_) | Command::Setting(_))
+        && main.settings_page().is_some()
     {
         main.close_settings();
     }
@@ -106,12 +132,15 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         }
         Command::GoToFile => browse_view::toggle_picker(main, tx),
         Command::SearchFiles => browse_view::toggle_search(main, tx),
+        Command::Find => {
+            navigate_view::find_in_thread(main, tx);
+        }
         Command::Pulls => main.open_page(Shown::Pulls),
         Command::Workflows => main.open_page(Shown::Workflows),
         Command::Issues => main.open_page(Shown::Issues),
         Command::Usage => main.open_usage(now),
         Command::Settings(page) => main.open_settings(page),
-        Command::ProjectSettings(project) => main.edit_project(&project),
+        Command::ProjectSettings(project) => main.set_up_project(&project),
         Command::Copy { value, done } => {
             tx.copy(value.clone());
             main.copied_reference(done, &value);
@@ -134,7 +163,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::Project(project) => main.open_project(&project),
         Command::ChooseWorkspace => main.open_draft_menu(Menu::Mode),
         Command::Beside(letter) => {
-            right_panel::open_beside(main, letter, tx);
+            surfaces::open_beside(main, letter, tx);
         }
         Command::Layout("layout.splitRight") => {
             tabs_view::split(main, tx, Direction::Right);
@@ -147,6 +176,9 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         }
         Command::FocusArea(back) => {
             main.focus_area(back, tx);
+        }
+        Command::ShortcutSheet => {
+            main.run_command("layout.shortcutSheet", now, tx);
         }
         Command::Snooze(thread, preset) => main.snooze(&thread, &preset, now),
         Command::SnoozeForm(thread) => main.open_snooze_form(&thread, now),
@@ -161,12 +193,21 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::ChooseLayout
         | Command::ChooseSnooze
         | Command::ChooseCopy
-        | Command::Appearance(_) => {}
+        | Command::Appearance(_)
+        | Command::Ports(_)
+        | Command::ChooseTheme
+        | Command::Theme(_)
+        | Command::ThemeEditor => {}
     }
 }
 
-fn row_key(index: usize) -> String {
-    format!("palette-{index}")
+/// A row of the list of ports is keyed by what it does, not by where it stands: a press must not
+/// reach another port because the list changed under it.
+fn row_key(index: usize, command: &Command) -> String {
+    match command {
+        Command::Ports(act) => format!("palette-port-{act:?}"),
+        _ => format!("palette-{index}"),
+    }
 }
 
 /// The keys of the field.
@@ -176,10 +217,15 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match event.key {
         Key::Up | Key::Down => {
-            let count = commands(app).len();
+            let commands = commands(app);
             if let Some(main) = app.main_mut() {
-                let next = main.palette_move(event.key == Key::Down, count);
-                tx.scroll_into_view(row_key(next));
+                let from = main.palette_lit(commands.iter());
+                main.palette_point(from);
+                let next = main.palette_move(event.key == Key::Down, commands.len());
+                if let Some(command) = commands.get(next) {
+                    main.palette_hold(command);
+                    tx.scroll_into_view(row_key(next, command));
+                }
             }
             true
         }
@@ -187,7 +233,7 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             let mut commands = commands(app);
             let at = app
                 .main()
-                .map_or(0, |main| main.palette_highlighted(commands.len()));
+                .map_or(0, |main| main.palette_lit(commands.iter()));
             if at < commands.len() && !tx.key_repeat() {
                 run(app, tx, commands.swap_remove(at));
             }
@@ -258,19 +304,21 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::NewThread(_) | Command::ChooseProject => &icons::SQUARE_PEN,
         Command::WithoutProject => &icons::MESSAGE_SQUARE,
         Command::GoToFile => &icons::FILE,
-        Command::SearchFiles => &icons::SEARCH,
+        Command::SearchFiles | Command::Find => &icons::SEARCH,
         Command::Pulls => &icons::PULL_REQUEST,
         Command::Workflows => &icons::WORKFLOW,
         Command::AddProject => &icons::FOLDER_PLUS,
         Command::Issues => &icons::CIRCLE_DOT,
         Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
+        Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,
         Command::Appearance(appearance) => match appearance.dark() {
             None => &icons::MONITOR,
             Some(false) => &icons::SUN,
             Some(true) => &icons::MOON,
         },
         Command::Settings(_) => &icons::SETTINGS,
+        Command::Ports(_) => &icons::PLUG,
         Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
         Command::Copy { .. } => &icons::LINK,
         Command::LinkPull | Command::LinkedItems => &icons::PULL_REQUEST,
@@ -295,7 +343,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::ChooseWorkspace => &icons::FOLDER,
         Command::ChooseBeside | Command::Beside(_) => &icons::COLUMNS,
         Command::ChooseLayout | Command::Layout(_) => &icons::COLUMNS,
-        Command::FocusArea(_) => &icons::MONITOR,
+        Command::FocusArea(_) | Command::ShortcutSheet => &icons::MONITOR,
         Command::ChooseSnooze | Command::Snooze(..) | Command::SnoozeForm(_) => &icons::ALARM,
         Command::ContinueElsewhere(_) => &icons::MONITOR,
         Command::ChooseCopy | Command::CopyOf(..) => &icons::COPY,
@@ -312,7 +360,7 @@ fn drawn(look: &Look, sign: &'static Icon) -> El {
 }
 
 /// The provider's mark, as on the sidebar's rows.
-fn mark(look: &Look, provider: &str) -> El {
+pub(crate) fn mark(look: &Look, provider: &str) -> El {
     let (sign, ink) = if provider == "claudeAgent" {
         (&icons::CLAUDE, look.claude)
     } else {
@@ -369,7 +417,7 @@ pub(crate) fn keycap(look: &Look, words: &str) -> El {
 fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit: bool) -> El {
     let name = entry.name();
     let mut line = row()
-        .key(row_key(index))
+        .key(row_key(index, &entry.command))
         .role("option")
         .checked(lit)
         .label(name)
@@ -401,7 +449,10 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                 .children(more.then(|| drawn(look, &icons::CHEVRON)))
         }
         Shape::Project { root } => line
-            .child(sidebar::badge(look, &entry.title))
+            .child(match &entry.command {
+                Command::Project(id) | Command::NewThread(id) => icon::of(look, main, id, 16.0),
+                _ => el(),
+            })
             .child(grow().child(title(look, entry)).child(dim(look, root))),
         Shape::Recent {
             provider,
@@ -426,7 +477,10 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                     row()
                         .gap(4.0)
                         .items_center()
-                        .child(sidebar::badge(look, project))
+                        .child(match &entry.command {
+                            Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
+                            _ => el(),
+                        })
                         .child(dim(look, project)),
                 ),
             )
@@ -451,12 +505,13 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             )
             .child(time(look, when)),
     };
-    let command = entry.command.clone();
+    let (command, hovered) = (entry.command.clone(), entry.command.clone());
     let line = line
         .on_press(move |app: &mut App, tx: &mut Tx| run(app, tx, command.clone()))
         .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
             if inside && let Some(main) = app.main_mut() {
                 main.palette_point(index);
+                main.palette_hold(&hovered);
             }
         });
     if lit { line.fill(look.hover) } else { line }
@@ -475,7 +530,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
     let look = app.look(dark);
     let listed = app.palette_rows(main, app.now);
     let rows: usize = listed.groups.iter().map(|group| group.entries.len()).sum();
-    let highlighted = main.palette_highlighted(rows);
+    let commands: Vec<&Command> = (listed.groups.iter())
+        .flat_map(|group| group.entries.iter().map(|entry| &entry.command))
+        .collect();
+    let highlighted = main.palette_lit(commands.into_iter());
     let deeper = palette.page != Page::Root;
     let placeholder = if deeper {
         "Search..."

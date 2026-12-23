@@ -24,5 +24,6 @@ mod support;
 mod threads;
 mod tools;
 mod watch;
+mod webhooks;
 mod widgets;
 mod wire;

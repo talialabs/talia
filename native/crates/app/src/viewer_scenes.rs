@@ -102,7 +102,7 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     let bytes: Arc<[u8]> = match source {
                         Source::File(bytes) => bytes,
                         Source::Path(path) => named(&path).into(),
-                        Source::Own(_) => continue,
+                        Source::Own(_) | Source::Reach => continue,
                         Source::Web(_) => named("/harbour.png").into(),
                     };
                     let decoded = decode(&bytes);
@@ -234,7 +234,8 @@ fn drawn(app: &mut App, dark: bool) {
     };
     let picture = Picture::new("harbour.png", picture(640, 360, 1));
     main.attach(picture.unwrap_or_else(|| unreachable!("a PNG")));
-    main.open_draft_picture(0);
+    let thread = main.thread_id().map(str::to_owned).unwrap_or_default();
+    main.open_draft_picture(&thread, 0);
     serve(main);
     main.start_drawing();
     main.drawing_area(1200.0, 640.0);

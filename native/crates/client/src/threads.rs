@@ -316,6 +316,8 @@ pub struct Launch {
     pub files: Vec<File>,
     /// The records that the words point at with their links.
     pub context: Option<Value>,
+    /// The group it starts in.
+    pub group: Option<crate::thread_groups::Group>,
 }
 
 impl Launch {
@@ -342,6 +344,9 @@ impl Launch {
         });
         if let Some(context) = &self.context {
             payload["initialMessage"]["context"] = context.clone();
+        }
+        if let Some(group) = &self.group {
+            payload["group"] = json!(group);
         }
         payload
     }
@@ -524,6 +529,7 @@ mod tests {
             },
             files: Vec::new(),
             context: None,
+            group: None,
         };
         let payload = launch.payload("command:1", "Fix the lamp", json!([]));
         assert_eq!(

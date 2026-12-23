@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::Store;
 use crate::commits::pulls::Detail;
+use crate::pull_review;
 use crate::reactions::Reaction;
 use crate::time::millis;
 use crate::unsent::write_private;
@@ -29,6 +30,7 @@ struct Comment {
     created_at: String,
     path: Option<String>,
     review_state: Option<String>,
+    can_edit: Option<bool>,
     reactions: Vec<Reaction>,
 }
 
@@ -67,6 +69,8 @@ pub struct Remark {
     pub path: Option<String>,
     /// What a review concluded, as the host names it.
     pub review: Option<String>,
+    /// The host's word on whether this person may rewrite it, where it has one.
+    pub can_edit: Option<bool>,
     pub reactions: Vec<Reaction>,
 }
 
@@ -111,6 +115,7 @@ fn remark(comment: Comment) -> Remark {
         at: comment.created_at,
         path: comment.path,
         review: comment.review_state,
+        can_edit: comment.can_edit,
         reactions: comment.reactions,
     }
 }
@@ -181,12 +186,26 @@ pub fn read(activity: &Value) -> Talk {
     }
 }
 
+/// The words of this comment, wherever it stands.
+#[must_use]
+pub fn body_of(talk: &Talk, id: &str) -> Option<String> {
+    let mut all = talk.items.iter().flat_map(|item| match item {
+        Item::Comment(one) => std::slice::from_ref(one),
+        Item::Thread(thread) => &thread.comments,
+    });
+    all.find(|one| one.id == id).map(|one| one.body.clone())
+}
+
 const DRAFTS: &str = "pull-drafts.json";
 
-/// A comment or a review written and not sent.
+/// A comment and a review written and not sent; the two are kept apart.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Draft {
+    /// The comment's words.
     pub text: String,
+    /// The review's summary; none in a file written before the two were kept apart.
+    #[serde(default)]
+    pub summary: Option<String>,
     /// The verdict chosen for it, so that it does not come back as another one.
     #[serde(default)]
     pub mode: Option<String>,
@@ -211,9 +230,20 @@ impl Store {
     /// The drafts of this server's pull requests.
     #[must_use]
     pub fn pull_drafts(&self, environment: &str) -> Drafts {
-        self.all_pull_drafts()
+        let mut drafts = self
+            .all_pull_drafts()
             .remove(environment)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        for draft in drafts.values_mut() {
+            // There the one text was the summary wherever a verdict had been chosen: as a
+            // comment it would leave the verdict to go without its words.
+            let verdict = matches!(draft.mode.as_deref(), Some("approve" | "request-changes"));
+            if draft.summary.is_none() {
+                let summary = verdict.then(|| std::mem::take(&mut draft.text));
+                draft.summary = Some(summary.unwrap_or_default());
+            }
+        }
+        drafts
     }
 
     /// # Errors
@@ -263,6 +293,24 @@ fn verdicts(detail: &Detail) -> Vec<&str> {
         .collect()
 }
 
+/// Whether the composer's words are a review's summary and go as a review: under a verdict,
+/// where no plain comment can be made, and once a summary has been started
+/// (`PullRequestComposer`'s `sendsReview`).
+#[must_use]
+pub fn sends_review(detail: &Detail, mode: Option<&str>, summary_started: bool) -> bool {
+    mode != Some("comment")
+        || !can_comment(detail)
+        || (summary_started && verdicts(detail).contains(&"comment"))
+}
+
+/// What "with comment" also does to the pull request: close it, or open it again.
+#[must_use]
+pub fn follow_up(detail: &Detail) -> Option<&'static str> {
+    ["close", "reopen"]
+        .into_iter()
+        .find(|action| pull_review::can_perform(detail, action))
+}
+
 /// An approval takes no words; the others do. (Line comments that would do instead are not
 /// written from this page.)
 #[must_use]
@@ -280,6 +328,32 @@ pub fn can_resolve(detail: &Detail, thread: &Thread) -> bool {
     detail.capabilities.review.resolve
         && detail.viewer_permissions.resolve
         && thread.can_resolve != Some(false)
+}
+
+/// `canEditPullRequestComment`.
+#[must_use]
+pub fn can_edit(detail: &Detail, one: &Remark) -> bool {
+    let host_edits = detail
+        .capabilities
+        .edit
+        .as_ref()
+        .is_some_and(|edit| edit.comment);
+    let words = matches!(comment_kind(one), "issue-comment" | "review-comment");
+    let own = || {
+        let same = |viewer: &str| viewer.trim().to_lowercase() == one.author.trim().to_lowercase();
+        detail.viewer.as_deref().is_some_and(same)
+    };
+    host_edits && words && one.can_edit.unwrap_or_else(own)
+}
+
+/// What kind a comment is; inside a thread it is a review's.
+#[must_use]
+pub fn comment_kind(one: &Remark) -> &str {
+    if one.kind.is_empty() {
+        "review-comment"
+    } else {
+        &one.kind
+    }
 }
 
 /// Whether reactions can be put on a comment of this kind.

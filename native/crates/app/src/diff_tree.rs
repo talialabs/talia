@@ -9,9 +9,12 @@ use talia_native_client::changes::tree::Line;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::pane_view;
 
 const NARROWEST: f32 = 160.0;
 const WIDEST: f32 = 560.0;
+/// The web app's key of the width that was dragged, one for a thread's changes and a pull request's.
+pub(crate) const TREE_WIDTH: &str = "t3code:diff-file-tree-width";
 /// What it takes of the tab before it is dragged.
 const USUAL: f32 = 256.0;
 /// What is left of the tab for the diff, where there is room for both.
@@ -40,7 +43,7 @@ const CHANGES: Of = Of {
             .collect()
     },
     lines: Main::diff_tree,
-    picked: |main| main.changes.picked.as_deref(),
+    picked: |main| main.diff().picked.as_deref(),
     some_closed: Main::some_folder_closed,
     toggle_all: Main::toggle_all_folders,
     toggle_folder: Main::toggle_folder,
@@ -78,7 +81,11 @@ fn handle(look: &Look, of: &'static Of, at: f32) -> El {
                 return;
             }
             if let Some(main) = app.main_mut() {
-                (of.set_width)(main, (drag.data - drag.dx).clamp(NARROWEST, WIDEST));
+                let width = (drag.data - drag.dx).clamp(NARROWEST, WIDEST);
+                (of.set_width)(main, width);
+                if drag.phase == Phase::Up {
+                    main.keep_preference(TREE_WIDTH, f64::from(width).into());
+                }
             }
         })
 }
@@ -204,6 +211,7 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
     let head = head(look, main, of, changes.len(), &lines);
     let keys = Rc::clone(&lines);
     let wanted = wide_of(main, of, wide);
+    let pane = main.pane();
     let list = col()
         .role("tree")
         .label("Changed files")
@@ -218,10 +226,10 @@ pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [
                 path.unwrap_or_default().into()
             },
             move |app: &App, index| {
-                let (Some(main), Some(one)) = (app.main(), lines.get(index)) else {
-                    return el();
-                };
-                line(app.look(dark), main, of, &changes, one)
+                pane_view::later(app, pane, |main| {
+                    let one = lines.get(index);
+                    one.map_or_else(el, |one| line(app.look(dark), main, of, &changes, one))
+                })
             },
         );
     let column = col()

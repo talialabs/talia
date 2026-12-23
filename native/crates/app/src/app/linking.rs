@@ -4,9 +4,9 @@
 use std::collections::HashSet;
 
 use rune::TextEdit;
+use talia_native_client::NOT_REACHED;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::linking;
-use talia_native_client::{NOT_REACHED, Refusal};
 
 use super::Main;
 use super::notices::Notice;
@@ -20,14 +20,14 @@ const DOUBLE_CLICK: f64 = 500.0;
 /// a string of the wire).
 const LISTED_AS: &str = "T3 Code · ";
 
-const NO_ANSWER: &str = "No answer came; it may have been done.";
-
 #[derive(Default)]
 pub struct State {
     pub form: Option<Form>,
     pub question: Option<Question>,
     /// Machines being forgotten.
     pub forgetting: HashSet<String>,
+    /// Links sent and not answered: where to.
+    sent: Vec<(u64, String)>,
     number: u64,
 }
 
@@ -61,12 +61,10 @@ pub struct Question {
     shown: Option<f64>,
 }
 
-fn words(refusal: &Refusal) -> String {
-    if refusal.tag == NOT_REACHED && !refusal.never_sent() {
-        NO_ANSWER.to_owned()
-    } else {
-        refusal_words(refusal)
-    }
+fn forget_unanswered(label: &str, alive: &str) -> Notice {
+    Notice::warning(format!("No answer about forgetting {label}"))
+        .text(format!("It may have been done. {alive}"))
+        .stays()
 }
 
 impl Main {
@@ -130,7 +128,10 @@ impl Main {
         form.code = secret();
         form.busy = true;
         let number = form.number;
+        let to = linking::destination(&form.address.text);
+        self.handoff.link.sent.push((number, to.clone()));
         self.call(call, move |main, answer| {
+            main.handoff.link.sent.retain(|one| one.0 != number);
             let open = { main.handoff.link.form.as_mut() }.filter(|form| form.number == number);
             match answer {
                 Ok(link) => {
@@ -144,9 +145,14 @@ impl Main {
                     if let Some(form) = open {
                         form.busy = false;
                     }
-                    main.notify(
-                        Notice::error("Could not link the environment").text(words(&refusal)),
-                    );
+                    if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+                        main.notify(main.link_unanswered(&to));
+                    } else {
+                        main.notify(
+                            Notice::error("Could not link the environment")
+                                .text(refusal_words(&refusal)),
+                        );
+                    }
                 }
             }
             main.links_opened();
@@ -198,16 +204,7 @@ impl Main {
             return;
         };
         self.handoff.link.forgetting.insert(environment_id.clone());
-        // How the other machine lists this one, for when its session could not be ended.
-        let here = self.settings.config().value()["environment"]["label"].as_str();
-        let listed = here.map_or_else(
-            || "this machine".to_owned(),
-            |here| format!("“{LISTED_AS}{here}”"),
-        );
-        let alive = format!(
-            "Access there may still be alive: it is listed as {listed} in {label}'s Sharing & \
-             access. Revoke it there."
-        );
+        let alive = self.access_may_be_alive(&label);
         let call = linking::unlink(&environment_id);
         self.call(call, move |main, answer| {
             main.handoff.link.forgetting.remove(&environment_id);
@@ -221,18 +218,58 @@ impl Main {
                 }
                 Ok(_) => {}
                 Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
-                    main.notify(
-                        Notice::warning(format!("No answer about forgetting {label}"))
-                            .text(format!("It may have been done. {alive}"))
-                            .stays(),
-                    );
+                    main.notify(forget_unanswered(&label, &alive));
                 }
                 Err(refusal) => {
-                    main.notify(Notice::error("Could not forget the link").text(words(&refusal)));
+                    main.notify(
+                        Notice::error("Could not forget the link").text(refusal_words(&refusal)),
+                    );
                 }
             }
             main.links_opened();
         });
+    }
+
+    /// How `there` lists this machine, for when its session could not be ended.
+    fn access_may_be_alive(&self, there: &str) -> String {
+        let here = self.settings.config().value()["environment"]["label"].as_str();
+        let listed = here.map_or_else(
+            || "this machine".to_owned(),
+            |here| format!("“{LISTED_AS}{here}”"),
+        );
+        format!(
+            "Access there may still be alive: it is listed as {listed} in {there}'s Sharing & \
+             access. Revoke it there."
+        )
+    }
+
+    fn link_unanswered(&self, to: &str) -> Notice {
+        let alive = self.access_may_be_alive(to);
+        Notice::warning(format!("No answer about linking {to}"))
+            .text(format!(
+                "It may have been done. Look at the linked machines; if it is not among them: \
+                 {alive}"
+            ))
+            .stays()
+    }
+
+    /// What to say of links sent and links being forgotten, which will not be answered.
+    pub(super) fn links_unanswered(&self) -> Vec<Notice> {
+        let sent = self.handoff.link.sent.iter();
+        let mut said: Vec<_> = sent.map(|(_, to)| self.link_unanswered(to)).collect();
+        for environment in &self.handoff.link.forgetting {
+            let listed = self
+                .handoff
+                .links
+                .as_ref()
+                .and_then(|list| list.as_ref().ok());
+            let label = listed
+                .and_then(|list| list.iter().find(|one| one.environment_id == *environment))
+                .map_or("the machine", |one| one.label.as_str());
+            let alive = self.access_may_be_alive(label);
+            said.push(forget_unanswered(label, &alive));
+        }
+        said
     }
 
     /// The dialogs go, and the code with them.

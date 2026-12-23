@@ -1,4 +1,4 @@
-//! Cleaning up and finding faults: the pages Worktrees and Maintenance.
+//! Cleaning up and finding faults: the pages Worktrees, Maintenance and Diagnostics.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with};
+use talia_native_client::attached::{File, Source};
 use talia_native_client::threads::actions::archive;
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server as Talia, call};
@@ -18,6 +19,7 @@ use crate::{FRAME, scene, settle};
 
 const RUN: &str = "server.runStorageCleanup";
 const UPDATE: &str = "server.updateSettings";
+const SIGNAL: &str = "server.signalProcess";
 
 /// The calls that were made, oldest first: number, method, payload.
 fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
@@ -27,7 +29,7 @@ fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
     actions
         .iter()
         .filter_map(|action| match action {
-            Action::Call { number, call } if [RUN, UPDATE].contains(&call.method) => {
+            Action::Call { number, call } if [RUN, UPDATE, SIGNAL].contains(&call.method) => {
                 Some((*number, call.method, call.payload.clone()))
             }
             _ => None,
@@ -47,8 +49,16 @@ fn refuse(runtime: &mut Runtime<App>, number: u64, why: &str) {
     settle(runtime);
 }
 
-fn click(runtime: &mut Runtime<App>, key: &str) {
+/// Scrolls what is named into view, as a person does before pressing it.
+fn show(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
+    let named = key.to_owned();
+    runtime.update(move |_, tx| tx.scroll_into_view(named));
+    settle(runtime);
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    show(runtime, key);
     runtime.click(key);
     settle(runtime);
 }
@@ -360,6 +370,164 @@ fn a_real_server_deletes_a_merged_worktree_and_keeps_one_with_local_changes() {
     tokio.block_on(server.kill());
 }
 
+#[test]
+fn a_process_is_stopped_only_after_a_question_that_names_it() {
+    let mut runtime = scene("settings-diagnostics");
+    click(&mut runtime, "SIGKILL-700");
+    let words = said(&runtime);
+    assert!(
+        words.contains("Send SIGKILL to lamp-agent (PID 700)?"),
+        "{words}"
+    );
+    assert!(asked(&runtime).is_empty());
+    click(&mut runtime, "signal-cancel");
+    assert!(runtime.find("signal-question").is_none());
+
+    // The second press of a double click does not answer it.
+    runtime.click("SIGINT-700");
+    runtime.frame(FRAME);
+    runtime.click("signal-confirm");
+    settle(&mut runtime);
+    assert!(asked(&runtime).is_empty());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("signal-question").is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Diagnostics));
+
+    click(&mut runtime, "SIGINT-700");
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "signal-confirm");
+    let [(number, SIGNAL, payload)] = &asked(&runtime)[..] else {
+        panic!("one signal: {:?}", asked(&runtime));
+    };
+    assert_eq!(
+        *payload,
+        json!({"pid": 700, "startTimeMs": 1000, "signal": "SIGINT"})
+    );
+    // Nothing more is sent to it while the answer is awaited.
+    click(&mut runtime, "SIGKILL-700");
+    assert!(runtime.find("signal-question").is_none());
+
+    refuse(&mut runtime, *number, "Not yours to stop.");
+    let words = said(&runtime);
+    assert!(words.contains("Could not send SIGINT"), "{words}");
+    assert!(words.contains("Not yours to stop."), "{words}");
+}
+
+#[test]
+fn background_activity_is_saved_as_the_web_app_writes_it() {
+    let mut runtime = scene("settings-maintenance-background");
+    let words = said(&runtime);
+    assert!(words.contains("Background Activity"), "{words}");
+    click(&mut runtime, "pauseWhenOnBattery");
+    let calls = asked(&runtime);
+    let patch = &calls[0].2["patch"]["backgroundActivity"];
+    assert_eq!(patch["schemaVersion"], 1, "{calls:?}");
+    assert!(patch["overrides"].is_object(), "{calls:?}");
+
+    click(&mut runtime, "background-done");
+    assert!(runtime.find("background-dialog").is_none());
+    click(&mut runtime, "keep-awake");
+    let calls = asked(&runtime);
+    assert_eq!(
+        calls.last().map(|one| one.2.clone()),
+        Some(json!({"patch": {"keepAwakeWhileAgentsWork": false}})),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn new_worktrees_start_from_the_remote_and_populate_submodules_as_chosen() {
+    let mut runtime = scene("settings-worktrees");
+    click(&mut runtime, "start-from-remote");
+    assert_eq!(
+        asked(&runtime)[0].2,
+        json!({"patch": {"newWorktreesStartFromOrigin": false}})
+    );
+    assert!(runtime.find("worktree-submodules-trigger").is_none());
+    click(&mut runtime, "creation-advanced");
+    click(&mut runtime, "worktree-submodules-trigger");
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(
+        asked(&runtime)[1].2,
+        json!({"patch": {"worktreeSubmodules": "none"}})
+    );
+}
+
+#[test]
+fn the_updates_switches_are_saved_and_put_back() {
+    let mut runtime = scene("settings-maintenance");
+    // Both are on unless switched off, so there is nothing to put back.
+    assert!(runtime.find("reset-provider-checks").is_none());
+    click(&mut runtime, "provider-checks");
+    click(&mut runtime, "continue-threads");
+    let calls = asked(&runtime);
+    assert_eq!(
+        calls.iter().map(|one| one.2.clone()).collect::<Vec<_>>(),
+        [
+            json!({"patch": {"enableProviderUpdateChecks": false}}),
+            json!({"patch": {"continueThreadsAfterServerUpdate": false}}),
+        ]
+    );
+    click(&mut runtime, "reset-continue-threads");
+    assert_eq!(
+        asked(&runtime)[2].2,
+        json!({"patch": {"continueThreadsAfterServerUpdate": true}})
+    );
+}
+
+#[test]
+fn a_real_server_fills_the_page_diagnostics() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "the window", |runtime| {
+        runtime.find("open-settings").is_some()
+    });
+    runtime.click("open-settings");
+    until(&mut runtime, "the settings", |runtime| {
+        runtime.find("nav-maintenance").is_some()
+    });
+    runtime.click("nav-maintenance");
+    until(&mut runtime, "the way there", |runtime| {
+        runtime.find("view-diagnostics").is_some()
+    });
+    show(&mut runtime, "view-diagnostics");
+    runtime.click("view-diagnostics");
+    until(&mut runtime, "every answer", |runtime| {
+        runtime.state.main().is_some_and(|main| {
+            let page = main.diagnostics();
+            page.processes.data.is_some()
+                && page.traces.data.is_some()
+                && page.history.data.is_some()
+        })
+    });
+    let page = main_of(&runtime).diagnostics();
+    for error in [
+        &page.processes.error,
+        &page.traces.error,
+        &page.history.error,
+    ] {
+        assert_eq!(*error, None);
+    }
+    let traces = page.traces.data.as_ref().expect("the traces");
+    assert!(traces.record_count > 0, "{traces:?}");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
 /// What the server says of its settings, with `storage` as the rules.
 fn told(runtime: &mut Runtime<App>, storage: Value) {
     runtime.update(|app, _| {
@@ -638,4 +806,95 @@ fn delete_now_waits_for_a_rule_that_is_on_its_way() {
     click(&mut runtime, "delete-now-confirm");
     let calls = asked(&runtime);
     assert_eq!(calls.last().map(|one| one.1), Some(RUN), "{calls:?}");
+}
+
+/// With the question `question` up, ⌘K and "back" do nothing, Tab stays in it and Escape ends it.
+fn holds_the_keys(runtime: &mut Runtime<App>, question: &str) {
+    runtime.update(|app, _| {
+        let rule = |command: &str, key: &str| {
+            json!({"command": command, "shortcut": {"key": key, "metaKey": false,
+                "ctrlKey": false, "shiftKey": false, "altKey": false, "modKey": true}})
+        };
+        let rules = json!([
+            rule("navigation.back", "["),
+            rule("commandPalette.toggle", "k")
+        ]);
+        // Not a whole configuration: that is a new connection, which takes a question away.
+        let event = json!({"version": 1, "type": "keybindingsUpdated",
+            "payload": {"keybindings": rules, "issues": []}});
+        app.main_mut().expect("the main screen").configured(&event);
+    });
+    settle(runtime);
+    assert!(runtime.find(question).is_some(), "no {question}");
+    let page = main_of(runtime).settings_page();
+
+    crate::keyboard::letter(runtime, 'k');
+    crate::keyboard::letter(runtime, '[');
+    assert!(main_of(runtime).palette().is_none(), "{question}");
+    assert_eq!(main_of(runtime).settings_page(), page, "{question}");
+    assert!(runtime.find(question).is_some(), "{question}");
+
+    let mut stops = std::collections::BTreeSet::new();
+    for _ in 0..3 {
+        runtime.key(KeyEvent::from(Key::Tab));
+        settle(runtime);
+        let focused = { runtime.elements().into_iter() }.find(|element| element.focused);
+        let path = focused.map(|element| element.path).unwrap_or_default();
+        assert!(path.contains(question), "{question}: {path}");
+        stops.insert(path);
+    }
+    assert!(stops.len() > 1, "{question}: {stops:?}");
+
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(runtime);
+    assert!(runtime.find(question).is_none(), "{question}");
+    // The keys are the app's again.
+    crate::keyboard::letter(runtime, 'k');
+    assert!(main_of(runtime).palette().is_some(), "{question}");
+}
+
+#[test]
+fn no_key_reaches_beneath_the_question_of_delete_now() {
+    let mut runtime = scene("settings-maintenance");
+    click(&mut runtime, "delete-now");
+    holds_the_keys(&mut runtime, "delete-now-question");
+}
+
+#[test]
+fn no_key_reaches_beneath_the_question_of_a_signal() {
+    let mut runtime = scene("settings-diagnostics");
+    click(&mut runtime, "SIGINT-700");
+    holds_the_keys(&mut runtime, "signal-question");
+}
+
+#[test]
+fn no_key_reaches_beneath_the_question_of_an_update() {
+    let mut runtime = scene("update-desktop");
+    // The scene answers only the newest question about the session, which need not be the
+    // updates': answer them all, then press "Update".
+    let asked: Vec<u64> = { crate::window::actions(&runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Fetch {
+                number,
+                source: Source::Own(_),
+                ..
+            } => Some(*number),
+            _ => None,
+        })
+        .collect();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        for number in asked {
+            let session = json!({"authenticated": true,
+                "permissions": ["environment:maintain", "providers:manage"]});
+            let file = Ok(File {
+                bytes: session.to_string().into_bytes().into(),
+                decoded: None,
+            });
+            main.heard(Event::Fetched { number, file });
+        }
+        main.update_server();
+    });
+    settle(&mut runtime);
+    holds_the_keys(&mut runtime, "update-question");
 }

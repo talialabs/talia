@@ -35,13 +35,25 @@ use crate::store::Store;
 pub const BUILT: &[&str] = &[
     // Appearance
     "color-scheme",
+    "theme",
+    "setting-appearance-contrast",
+    "chat-width",
+    "interface-font",
+    "prompt-font",
+    "code-font",
+    "terminal-font",
+    "separate-fonts",
     "math-rendering",
     "word-wrap",
     // General
     "thread-notifications",
     "notifications-only-when-needed",
     "working-shelf",
+    "unpin-confirmation",
     "delete-confirmation",
+    "terminal-close-confirmation",
+    "quit-confirmation",
+    "in-app-notifications",
     // Chat
     "send-shortcut",
     "skills-in-slash-menu",
@@ -49,6 +61,9 @@ pub const BUILT: &[&str] = &[
     "side-thread-open-target",
     // Threads
     "add-project-starts-in",
+    "ghq-clone-layout",
+    "snooze-options",
+    "prompt-suggestions",
     "new-threads",
     "default-model",
     "fallback-model",
@@ -86,9 +101,34 @@ pub const BUILT: &[&str] = &[
     "review-guide-instructions",
     "remove-agent-credits-on-merge",
     "pull-request-merge-method",
+    "worktree-submodules",
+    "provider-update-checks",
+    "continue-threads-after-server-update",
+    "background-activity",
+    "keep-awake-while-agents-work",
+    "diagnostics",
     // Secrets
     "secret-providers",
     "secret-providers-add",
+    "storage-artifacts",
+    // Switches of the server, on pages of their own.
+    "agent-browser-access",
+    "thread-groups",
+    "thread-group-tint",
+    "workflows-beta",
+    "background-compaction-beta",
+    "mcp-gateway-beta",
+    "guest-links",
+    // Pages others built, found by their name: the page opens, no row is marked.
+    "keybindings",
+    "providers",
+    "mcp-servers",
+    "scheduled-tasks",
+    "source-control",
+    "issue-trackers",
+    "voice-transcription-destination",
+    "app-version",
+    "archive",
 ];
 
 /// A setting as the search knows it.
@@ -383,6 +423,19 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "unpin-confirmation",
+        page: "general",
+        section: "Confirmations",
+        key: "confirmThreadUnpin",
+        held: Held::Device,
+        about: "Ask before unpinning a thread from the pinned section.",
+        label: "Confirm thread unpinning",
+        reset: "Reset unpin confirmation to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
         id: "delete-confirmation",
         page: "general",
         section: "Confirmations",
@@ -391,6 +444,19 @@ pub const TABLE: &[Setting] = &[
         about: "Ask before deleting a thread and its chat history.",
         label: "Confirm thread deletion",
         reset: "Reset delete confirmation to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "terminal-close-confirmation",
+        page: "general",
+        section: "Confirmations",
+        key: "confirmTerminalClose",
+        held: Held::Device,
+        about: "Ask before closing terminals and stopping their running processes.",
+        label: "Confirm terminal close",
+        reset: "Reset terminal close confirmation to default",
         control: Control::Switch,
         default: Val::Bool(true),
         with: None,
@@ -409,6 +475,19 @@ pub const TABLE: &[Setting] = &[
             long: false,
         },
         default: Val::Text(""),
+        with: None,
+    },
+    Setting {
+        id: "ghq-clone-layout",
+        page: "threads",
+        section: "New projects",
+        key: "ghqCloneLayout",
+        held: Held::Server,
+        about: "Clones go to github.com/owner/repo under the folder above, like ghq.",
+        label: "Clone into host folders",
+        reset: "Reset clone into host folders to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
         with: None,
     },
     Setting {
@@ -495,6 +574,22 @@ pub const TABLE: &[Setting] = &[
         control: Control::Switch,
         default: Val::Bool(false),
         with: Some("sidebarAutoSettleAfterDays"),
+    },
+    Setting {
+        id: "prompt-suggestions",
+        page: "threads",
+        section: "Text generation",
+        key: "promptSuggestionsEnabled",
+        held: Held::Server,
+        about: "Show a predicted next message in the empty composer after a turn, for providers \
+                that support it. Tab uses it on web and desktop, Space on mobile. Each is an \
+                extra cached request on your plan. Open threads may need a restart to pick up a \
+                change.",
+        label: "Suggest next prompt",
+        reset: "Reset suggest next prompt to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
     },
     Setting {
         id: "thread-title-instructions",
@@ -605,6 +700,97 @@ pub const TABLE: &[Setting] = &[
             Val::Text("blue-orange") => "Blue & orange",
         ]),
         default: Val::Text("red-green"),
+        with: None,
+    },
+    Setting {
+        id: "agent-browser-access",
+        page: "browser",
+        section: "Agents",
+        key: "enableAgentBrowserAccess",
+        held: Held::Server,
+        about: "Allow agents to use the shared browser. Projects can override it.",
+        label: "Agent browser access",
+        reset: "Reset default browser access to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "thread-groups",
+        page: "labs",
+        section: "Beta",
+        key: "threadGroupsEnabled",
+        held: Held::Server,
+        about: "In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Subagents stay separate.",
+        label: "Thread groups",
+        reset: "Reset thread groups to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "thread-group-tint",
+        page: "labs",
+        section: "Beta",
+        key: "sidebarThreadGroupTint",
+        held: Held::Device,
+        about: "Tint a thread group and its threads with the group's icon color.",
+        label: "Group color background",
+        reset: "Reset group color background to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "workflows-beta",
+        page: "labs",
+        section: "Beta",
+        key: "workflowsEnabled",
+        held: Held::Server,
+        about: "Run multi-step workflows from files in the workflows folder inside this server's data folder. While off, nothing in that folder runs; runs wait until it is on again.",
+        label: "Workflows",
+        reset: "Reset workflows to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "background-compaction-beta",
+        page: "labs",
+        section: "Beta",
+        key: "backgroundCompactionEnabled",
+        held: Held::Server,
+        about: "Prepare context while the agent works with Codex, Claude, OpenCode 1.x. For OpenCode 2.3.1+, changes apply the next time talia starts the server. In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn.",
+        label: "Background compaction",
+        reset: "Reset background compaction to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "mcp-gateway-beta",
+        page: "labs",
+        section: "Beta",
+        key: "mcpGatewayEnabled",
+        held: Held::Server,
+        about: "Agents reach HTTP MCP servers through talia, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
+        label: "MCP gateway",
+        reset: "Reset MCP gateway to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "guest-links",
+        page: "labs",
+        section: "Beta",
+        key: "guestSharingEnabled",
+        held: Held::Server,
+        about: "Share a thread with a guest who watches it live in a browser and sends messages you approve. The server needs its public tunnel for this (`talia tunnel setup`).",
+        label: "Guest links",
+        reset: "Reset guest links to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
         with: None,
     },
     Setting {
@@ -833,13 +1019,21 @@ impl Store {
         Device(kept.unwrap_or_default())
     }
 
+    /// Changes one key of what was chosen, as the file has it now, and gives back all of it.
+    ///
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_device(&self, device: &Device) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        let new = self.folder().join("preferences.json.new");
-        std::fs::write(&new, Value::Object(device.0.clone()).to_string())?;
-        std::fs::rename(new, self.folder().join(DEVICE))
+    pub fn change_device(
+        &self,
+        key: &str,
+        change: impl FnOnce(Value) -> Value,
+    ) -> io::Result<Device> {
+        let _lock = self.hold_choices()?;
+        let mut device = self.device();
+        device.set(key, change(device.value(key)));
+        let text = Value::Object(device.0.clone()).to_string();
+        self.put_choice(DEVICE, text.as_bytes())?;
+        Ok(device)
     }
 }
 
@@ -1198,16 +1392,21 @@ mod tests {
     }
 
     #[test]
-    fn a_device_keeps_only_what_was_changed() {
+    fn a_device_keeps_only_what_was_changed_and_no_write_drops_another() {
         let home = tempfile::tempdir().unwrap();
-        let store = Store::in_home(home.path());
-        let mut device = store.device();
-        assert!(device.on("diffIgnoreWhitespace"));
-        device.set("diffIgnoreWhitespace", json!(false));
-        store.keep_device(&device).unwrap();
-        assert!(!store.device().on("diffIgnoreWhitespace"));
-        device.set("diffIgnoreWhitespace", json!(true));
-        assert_eq!(device, Device::default());
+        let (one, two) = (Store::in_home(home.path()), Store::in_home(home.path()));
+        assert!(one.device().on("diffIgnoreWhitespace"));
+        one.change_device("diffIgnoreWhitespace", |_| json!(false))
+            .unwrap();
+        two.change_device("diffLayout", |_| json!("split")).unwrap();
+        assert!(!two.device().on("diffIgnoreWhitespace"));
+        assert_eq!(one.device().value("diffLayout"), "split");
+        one.change_device("diffIgnoreWhitespace", |_| json!(true))
+            .unwrap();
+        let left = one
+            .change_device("diffLayout", |_| json!("stacked"))
+            .unwrap();
+        assert_eq!(left, Device::default());
     }
 
     fn device(pairs: &[(&str, &str)]) -> Device {

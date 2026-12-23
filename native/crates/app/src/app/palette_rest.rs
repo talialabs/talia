@@ -16,7 +16,7 @@ use super::pages::Page;
 use super::right::Surface;
 use super::threads::menu::Copied;
 use super::*;
-use crate::composer;
+use crate::tabs_view;
 
 /// The layout's commands the palette lists (`LAYOUT_ENTRIES`), with the words only each has. The
 /// app has no filled pane and no rows of workspaces.
@@ -81,8 +81,10 @@ fn change(command: &str, layout: &mut Layout, context: Option<Held>, ids: Ids) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Area {
     Sidebar,
-    Conversation,
-    Panel,
+    /// A conversation, or what stands beside one.
+    Pane(PaneId),
+    /// The messages over the window.
+    Messages,
 }
 
 impl Main {
@@ -251,29 +253,39 @@ impl Main {
             return false;
         }
         let sidebar = (!self.sidebar_hidden).then_some(Area::Sidebar);
-        let panel = self.panel_tabs().map(|_| Area::Panel);
+        let columns = self.pane_columns().into_iter();
+        let panes = columns.flat_map(|column| column.panes);
+        // The messages are the last, while one is shown.
+        let messages = self.any_notice_shown().then_some(Area::Messages);
         let areas: Vec<Area> = { sidebar.into_iter() }
-            .chain([Area::Conversation])
-            .chain(panel)
+            .chain(panes.map(|(pane, _)| Area::Pane(pane)))
+            .chain(messages)
             .collect();
         if areas.len() < 2 {
             return false;
         }
         let path = tx.focused_path().unwrap_or_default();
-        let within = |key: &str| path.split('/').any(|step| step == key);
-        let now = if within("sidebar") {
+        let now = if path
+            .split('/')
+            .any(|step| step == crate::notices_view::NOTICES)
+        {
+            Area::Messages
+        } else if path.split('/').any(|step| step == "sidebar") {
             Area::Sidebar
-        } else if within("right-panel") {
-            Area::Panel
         } else {
-            Area::Conversation
+            Area::Pane(self.keyboard_pane())
         };
         let at = areas.iter().position(|one| *one == now).unwrap_or(0);
         let step = if back { areas.len() - 1 } else { 1 };
         match areas[(at + step) % areas.len()] {
             Area::Sidebar => tx.focus_next_in("sidebar", true),
-            Area::Conversation => composer::focus(self, tx),
-            Area::Panel => tx.focus_next_in("right-panel", true),
+            Area::Messages => {
+                self.focus_notices(tx);
+            }
+            Area::Pane(pane) => {
+                self.focus_pane(pane);
+                tabs_view::focus(self, tx);
+            }
         }
         true
     }

@@ -4,15 +4,15 @@
 use std::collections::{HashMap, HashSet};
 
 use rune::Tx;
-use talia_native_client::attached::Source;
+use serde_json::Value;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::handoff::{self, Handoff, Link, Target};
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::{NOT_REACHED, Refusal, usage};
+use talia_native_client::{NOT_REACHED, Refusal};
 
 use super::notices::Notice;
 use super::settings::Page;
-use super::{App, Main, linking};
+use super::{App, Main, handoff_request, linking, second_machine};
 
 /// Of a move under way here whose request was not answered: the server goes on finding out.
 pub(crate) const UNSURE: &str = "Not known yet whether it arrived; this machine keeps checking.";
@@ -54,6 +54,21 @@ pub struct State {
     dismissed: HashSet<String>,
     /// Waiting moves being called off, by their id.
     cancelling: HashSet<String>,
+    /// Moved threads being made normal ones.
+    adopting: HashSet<String>,
+    /// What goes on for the cards of agents' asks, by item, with their thread.
+    pub(super) cards: HashMap<String, (String, handoff_request::Held)>,
+    /// "Add to another machine", the question.
+    pub add: Option<second_machine::Form>,
+    /// The jobs of it that this screen is part of, and the answers that have come for them.
+    pub(super) jobs: HashSet<u64>,
+    /// Counts the connections made anew, and which of them the list of clones is from.
+    pub(super) connections: u64,
+    pub(super) clones_heard: u64,
+    pub(super) answers: Vec<second_machine::Answer>,
+    /// Threads moved from here that have arrived, by machine, until [`App::relay_adoptions`]
+    /// takes them over there.
+    arrived: Vec<(String, String)>,
 }
 
 /// The question of where a thread goes on.
@@ -82,7 +97,10 @@ impl Dialog {
 
     #[must_use]
     pub fn chosen(&self) -> Option<&Target> {
-        handoff::chosen(self.listed(), self.picked.as_deref())
+        // A machine without the project can be picked to add it there.
+        let mut listed = self.listed().iter();
+        let picked = listed.find(|one| Some(one.environment_id.as_str()) == self.picked.as_deref());
+        picked.or_else(|| handoff::chosen(self.listed(), None))
     }
 
     /// What a press of "Move" would send: the machine, and the project where one must be named.
@@ -157,6 +175,58 @@ impl Main {
         }
     }
 
+    /// The thread's title, for a notice about it.
+    pub(super) fn named_thread(&self, thread: &str) -> String {
+        let title = self.view.shell.thread(thread).map(|row| row.title.clone());
+        title.map_or_else(|| "a thread".to_owned(), |title| format!("“{title}”"))
+    }
+
+    /// The machine the open thread was moved from, while it is not yet a normal thread here.
+    #[must_use]
+    pub fn adoptable(&self) -> Option<&str> {
+        let row = self.thread_row()?;
+        row.adopt_from
+            .as_deref()
+            .filter(|_| row.handoff.is_none() && self.handoff.may_move != Some(false))
+    }
+
+    #[must_use]
+    pub fn adopting(&self, thread: &str) -> bool {
+        self.handoff.adopting.contains(thread)
+    }
+
+    pub fn adopt(&mut self, thread: &str) {
+        if !self.handoff.adopting.insert(thread.to_owned()) {
+            return;
+        }
+        let thread = thread.to_owned();
+        self.call(handoff::adopt(&thread), move |main, answer| {
+            main.handoff.adopting.remove(&thread);
+            let Err(refusal) = answer else { return };
+            let notice = if unanswered(&refusal) {
+                Notice::warning("No answer about making it a normal thread").text(LOOK)
+            } else {
+                Notice::error("Could not make it a normal thread").text(refusal_words(&refusal))
+            };
+            main.notify(notice.stays());
+        });
+    }
+
+    /// An answer to `threadHandoff.start`.
+    pub(super) fn note_arrival(&mut self, answer: &Result<Value, Refusal>) {
+        let Ok(moved) = answer else { return };
+        if moved["state"] != "departed" {
+            return;
+        }
+        let there = moved["environmentId"]
+            .as_str()
+            .zip(moved["threadId"].as_str());
+        if let Some((environment, thread)) = there {
+            let arrived = (environment.to_owned(), thread.to_owned());
+            self.handoff.arrived.push(arrived);
+        }
+    }
+
     fn move_question(&mut self, number: u64) -> Option<&mut Dialog> {
         let dialog = self.handoff.dialog.as_mut()?;
         (dialog.number == number).then_some(dialog)
@@ -192,8 +262,21 @@ impl Main {
             return;
         }
         let label = dialog.chosen().map(|target| target.label.clone());
-        let (title, label) = (dialog.title.clone(), label.unwrap_or_default());
+        let label = label.unwrap_or_default();
         self.handoff.dialog = None;
+        self.move_to(thread, environment, &label, project);
+    }
+
+    /// Sends the move of a thread.
+    pub(super) fn move_to(
+        &mut self,
+        thread: &str,
+        environment: &str,
+        label: &str,
+        project: Option<&str>,
+    ) {
+        let title = self.view.shell.thread(thread).map(|row| row.title.clone());
+        let (title, label) = (title.unwrap_or_default(), label.to_owned());
         self.handoff.moving.insert(thread.to_owned(), label.clone());
         self.handoff.unsure.remove(thread);
         // A failed move that is tried again is still on the row until the new one is there.
@@ -235,6 +318,29 @@ impl Main {
             };
             main.notify(notice.stays());
         });
+    }
+
+    /// The server is being paired again: what to say of everything sent to it whose answer
+    /// will not come.
+    pub(super) fn handoffs_unanswered(&self) -> Vec<Notice> {
+        let warning = |about: String| Notice::warning(about).text(LOOK).stays();
+        let moves = self.handoff.moving.iter().map(|(thread, label)| {
+            let title = self.named_thread(thread);
+            warning(format!("No answer about moving {title} to {label}"))
+        });
+        let adoptions = self.handoff.adopting.iter().map(|thread| {
+            let title = self.named_thread(thread);
+            warning(format!("No answer about making {title} a normal thread"))
+        });
+        let asked = self.handoff.cards.values().filter(|(_, held)| held.busy());
+        let cards = asked.map(|(thread, _)| {
+            let title = self.named_thread(thread);
+            warning(format!(
+                "No answer to the card about moving {title} will come"
+            ))
+        });
+        let moves = moves.chain(adoptions).chain(cards);
+        moves.chain(self.links_unanswered()).collect()
     }
 
     /// Ties an unanswered move to the one the row shows, and forgets it once that one is no
@@ -281,23 +387,33 @@ impl Main {
         self.handoff.may_link == Some(true)
     }
 
-    /// Asks what this session may do, on every configuration that offers links.
+    /// Asks what this session may do, on every configuration that offers links. One that
+    /// does not turns the cards off and takes linking away.
     pub(super) fn check_move_session(&mut self) {
-        if !self.links_offered() {
+        let offered = self.links_offered();
+        if !offered {
+            self.handoff.may_link = None;
+        }
+        self.each_pane(|main| main.offer_handoff_cards(offered));
+        if !offered {
             return;
         }
-        self.get_file(
-            Source::Own(usage::SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                // A check that failed says nothing, and the server refuses what may not be done.
-                let session = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice::<serde_json::Value>(&file.bytes).ok());
-                main.handoff.may_move = session.as_ref().map(handoff::may_move);
-                main.handoff.may_link = session.as_ref().map(handoff::may_link);
-            },
-        );
+        self.with_session(|main, session| {
+            // A check that failed says nothing, and the server refuses what may not be done.
+            main.handoff.may_move = session.as_ref().map(handoff::may_move);
+            main.handoff.may_link = session.as_ref().map(handoff::may_link);
+            // A card that was asked about before this may link now.
+            if main.may_link() && main.shows_handoff_card() {
+                main.ask_card_links();
+                main.each_pane(Self::relink_handoffs);
+            }
+        });
+    }
+
+    /// Links are offered and this session is not known to lack the right (`canMoveThreadsAtom`).
+    #[must_use]
+    pub fn may_move_threads(&self) -> bool {
+        self.links_offered() && self.handoff.may_move != Some(false)
     }
 
     /// The move of the open thread that has something to say.
@@ -382,6 +498,26 @@ impl App {
         { self.machines.known.iter() }.any(|one| one.environment_id == environment_id)
     }
 
+    /// The user who moved a thread makes it theirs where it landed, when this app has its own
+    /// connection there (`peerLinks.ts`, `start`); else the thread offers that itself. A failure
+    /// says nothing, as there. True when something was sent.
+    pub(super) fn relay_adoptions(&mut self) -> bool {
+        let mut arrived = Vec::new();
+        for server in self.all_servers() {
+            if let Some(main) = self.server_mut(&server) {
+                arrived.append(&mut main.handoff.arrived);
+            }
+        }
+        let mut sent = false;
+        for (environment, thread) in arrived {
+            if let Some(there) = self.server_mut(&environment) {
+                there.call(handoff::adopt(&thread), |_, _| {});
+                sent = true;
+            }
+        }
+        sent
+    }
+
     /// Shows the moved thread where it went on.
     pub fn open_moved(&mut self, environment_id: &str, thread: &str, tx: &mut Tx) {
         self.switch_machine(environment_id, tx);
@@ -389,6 +525,42 @@ impl App {
             && let Some(main) = self.main_mut()
         {
             main.open_thread(thread);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Server;
+
+    #[test]
+    fn pairing_again_says_of_each_thing_sent_that_no_answer_will_come() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.handoff.moving.insert("t".into(), "Tower".into());
+        old.handoff.adopting.insert("t".into());
+        old.notify(Notice::warning("Said before, and staying").stays());
+        old.ask_link();
+        if let Some(form) = &mut old.handoff.link.form {
+            form.address.replace_text("https://anchor.example.test/x");
+        }
+        old.link_address_changed();
+        if let Some(form) = &mut old.handoff.link.form {
+            form.code.replace_text("CODE");
+        }
+        old.send_link();
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        let said: Vec<_> = { new.notices_said().into_iter() }
+            .map(|(_, title, _)| title)
+            .collect();
+        for title in [
+            "No answer about moving a thread to Tower",
+            "No answer about linking https://anchor.example.test",
+            "No answer about making a thread a normal thread",
+            "Said before, and staying",
+        ] {
+            assert!(said.iter().any(|one| one == title), "{said:?}");
         }
     }
 }

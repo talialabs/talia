@@ -25,6 +25,19 @@ pub trait Reads: Send + Sync {
         filter: RecordFilter,
     ) -> Result<ThreadRecords, ReadError>;
 
+    /// [`thread_records`](Self::thread_records) for deciding a command, which
+    /// converts no transcript of the old format first: upstream's orchestrator
+    /// reads its store as it is. What a command needs of one is converted
+    /// before it is decided (`ensureCommandTranscripts`, `talia-engine`).
+    async fn records_as_stored(
+        &self,
+        thread_id: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
+        self.thread_records(thread_id, fields, filter).await
+    }
+
     /// The runs of the source thread whose history a fork shows, as recorded
     /// when it was made (`getForkSourceRunIds`). Empty for a thread that is no
     /// fork.

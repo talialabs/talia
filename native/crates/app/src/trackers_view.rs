@@ -2,12 +2,15 @@
 
 use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
+use talia_native_client::providers;
 use talia_native_client::trackers::{self, Account, State, Tool};
 
 use crate::app::notices::Notice;
+use crate::app::providers::SourceAt;
 use crate::app::trackers::{Form, Removal, Target};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
 use crate::trackers_writing_view;
@@ -16,7 +19,7 @@ pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .key("source-control")
         .gap(12.0)
-        .child(tools(look, main))
+        .child(tools(look, main, layer))
         .child(accounts(look, main))
         .children(trackers_writing_view::settings(look, main, layer))
 }
@@ -47,7 +50,7 @@ fn failed(look: &Look, key: &str, what: &str, why: &str, again: fn(&mut Main)) -
         )))
 }
 
-fn tools(look: &Look, main: &Main) -> El {
+fn tools(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let rescan = button(
         look,
         "rescan",
@@ -75,7 +78,7 @@ fn tools(look: &Look, main: &Main) -> El {
             .children(waiting);
     };
     let (providers, systems): (Vec<&Tool>, Vec<&Tool>) = all.iter().partition(|tool| tool.provider);
-    let rows = |of: &[&Tool]| of.iter().map(|one| tool(look, main, one)).collect();
+    let mut rows = |of: &[&Tool]| of.iter().map(|one| tool(look, main, layer, one)).collect();
     section
         .child(title(look, "Version control", vec![rescan]))
         .child(card(look, rows(&systems)).key("version-control"))
@@ -132,7 +135,7 @@ fn toggle(look: &Look, main: &Main, key: &str, name: &str, target: Target) -> El
     .label(format!("{label} {name}"))
 }
 
-fn tool(look: &Look, main: &Main, one: &Tool) -> El {
+fn tool(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Tool) -> El {
     let keyed = trackers::keyed(&one.kind).filter(|_| one.provider);
     let fielded = trackers::fielded(&one.kind).filter(|_| one.provider);
     let mut end = vec![chip(look, one.chip.0, one.chip.1)];
@@ -156,12 +159,15 @@ fn tool(look: &Look, main: &Main, one: &Tool) -> El {
         main.tracker_form()
             .filter(|form| form.of == Target::Host(kind))
     };
-    let open = keyed
-        .and_then(|keyed| Some(host_form(look, main, keyed, form_of(keyed.kind)?)))
-        .or_else(|| {
-            let fielded = fielded?;
-            Some(fields_form(look, main, fielded, form_of(fielded.kind)?))
-        });
+    let open = match (keyed, fielded) {
+        (Some(keyed), _) => {
+            form_of(keyed.kind).map(|form| host_form(look, main, layer, keyed, form))
+        }
+        (None, Some(fielded)) => {
+            form_of(fielded.kind).map(|form| fields_form(look, main, fielded, form))
+        }
+        (None, None) => None,
+    };
     let offered = main.host_offered(&one.kind).filter(|_| one.provider);
     let offered = offered.map(|on| offer(look, main, one, on));
     col()
@@ -275,7 +281,7 @@ fn token(look: &Look, label: &str, form: &Form) -> El {
 fn save(look: &Look, main: &Main, label: &str, form: &Form) -> El {
     let label = if form.saving { "Saving…" } else { label };
     let account = !matches!(form.of, Target::Host(_));
-    let off = form.saving || main.locked(account).is_some() || form.token.text.trim().is_empty();
+    let off = form.saving || main.locked(account).is_some() || !main.has_token_to_save();
     button(
         look,
         "save-token",
@@ -307,7 +313,70 @@ fn why_locked(look: &Look, main: &Main, account: bool) -> Option<El> {
     Some(line.key("locked"))
 }
 
-fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> El {
+/// A host's token: typed here, or read from a secret provider.
+fn host_token(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    keyed: &trackers::Keyed,
+    form: &Form,
+) -> El {
+    let sources = providers::sources(main.server_config().value());
+    let committed = main.forge_reference();
+    let provider = form.source.provider(committed.as_ref());
+    let label = format!("{} token", keyed.label);
+    let source = source_select(
+        look,
+        main,
+        layer,
+        &sources,
+        SourceAt::Forge,
+        ("token-source".to_owned(), &label),
+        provider,
+    );
+    let value = match provider {
+        Some(provider) => {
+            let one = Referenced {
+                key: "token".to_owned(),
+                label: label.clone(),
+                known: sources.iter().any(|one| one.id == provider),
+                committed: committed.as_ref(),
+                draft: &form.source,
+            };
+            let path = TextInput::new(&form.source.reference)
+                .placeholder(providers::placeholder(one.known))
+                .on_blur(|app: &mut App, _: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.commit_reference(SourceAt::Forge);
+                    }
+                });
+            let path = input(
+                look,
+                "token-reference",
+                &format!("{label} reference"),
+                path,
+                form.saving,
+                |main| main.tracker_path_mut(),
+            );
+            labelled(look, "Token", reference_field(look, main, one, Some(path)))
+        }
+        None => token(look, "Token", form),
+    };
+    let source = source.map(|source| col().justify_end().child(source));
+    row()
+        .gap(6.0)
+        .items_end()
+        .children(source)
+        .child(col().grow(1.0).min_w(0.0).child(value))
+}
+
+fn host_form(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    keyed: &trackers::Keyed,
+    form: &Form,
+) -> El {
     let about = format!(
         "A token saved here is used before {} and the {} login, so {} works without the {}. Give it \
          {}.",
@@ -344,11 +413,16 @@ fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> 
                 remove(look, main, "Remove", removal).label(format!("Remove the token of {host}")),
             )
     });
+    let typed = TextInput::new(&form.host).on_change(|app: &mut App, _: &mut Tx| {
+        if let Some(main) = app.main_mut() {
+            main.tracker_host_typed();
+        }
+    });
     let host = input(
         look,
         "token-host",
         "Host",
-        TextInput::new(&form.host),
+        typed,
         form.saving,
         Main::tracker_host_mut,
     );
@@ -373,7 +447,12 @@ fn host_form(look: &Look, main: &Main, keyed: &trackers::Keyed, form: &Form) -> 
                 .key("token-fields")
                 .gap(8.0)
                 .child(col().w(180.0).child(labelled(look, "Host", host)))
-                .child(col().grow(1.0).min_w(0.0).child(token(look, "Token", form))),
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(host_token(look, main, layer, keyed, form)),
+                ),
         )
         .children(problem)
         .child(

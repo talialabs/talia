@@ -247,6 +247,11 @@ before stays. Older ones are removed by the next install, but never one that som
 service, a link or script of yours on the `PATH` or your shell's profile names, that has something of yours
 in it, or that was installed or in use less than an hour ago.
 
+One case needs another command. A talia that was built from source before the downloads held
+`scripts/`, and that `talia update` brings to a download that does not start, cannot put itself back and
+stays stopped. Run `~/.local/share/talia-apps/<new>/scripts/install ~/.local/share/talia-apps/<old>` and
+then `~/.local/share/talia-app/talia service restart`.
+
 If the newer version changed the database, the older one does not start: "This talia build does
 not support database migration …". Before talia changes the database, it copies it to
 `~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps those from before the last two
@@ -320,6 +325,22 @@ is enough to report a problem**; the times in the log are UTC.
 A release on GitHub holds talia for those who do not build it. A Linux file is unpacked with
 `tar -xzf <file>`; its folder's README says how to start it. With `SHA256SUMS` beside the file,
 `sha256sum -c SHA256SUMS --ignore-missing` checks it (on a Mac: `shasum -a 256 -c` in its place).
+`scripts/install .` in the unpacked folder puts that version into `~/.local/share/talia-app`, as
+[Updating](#updating) describes; it needs `python3`.
+
+**One line for a new computer** (Linux on x64 or arm64, a Mac with Apple silicon). It does not work
+yet: nothing of talia is published.
+
+    curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh
+
+It runs [`scripts/get`](../scripts/get), which you can read first: save it in place of `| sh` (`-o get`),
+look, then `sh get`. It fetches the newest release over https, checks it against the release's
+`SHA256SUMS`, unpacks it into a folder of its own, runs that package's `scripts/install`, removes the
+folder and says how to start talia. It needs `curl`, `tar`, `python3` (3.9 or newer) and `sha256sum` or
+`shasum`; talia itself needs `git` and a signed-in agent. It uses no `sudo`, changes nothing outside your
+home and no file of your shell. `| sh -s -- --channel nightly` takes the newest nightly,
+`| sh -s -- --version 0.1.0` one release. Where talia is installed already it changes nothing: there
+`talia update` is the way.
 
 ## The Mac app
 
@@ -465,8 +486,9 @@ them:
       ~/.local/share/talia-app/talia serve ~/some/project
 
 Nothing starts by itself unless you ran `talia service install`. To remove talia, run
-`~/.local/share/talia-app/talia service uninstall` if you did, and delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
-installs of the development tools.)
+`~/.local/share/talia-app/talia uninstall` ([below](#as-a-service)), which keeps your data. `~/.talia` holds the
+worktrees that talia made: before you delete it, save what is not committed and pushed in them. (`~/.local/share/talia`
+holds the Node installs of the development tools.)
 
 ## Where talia does it differently
 
@@ -537,9 +559,10 @@ installs of the development tools.)
 - **Workflows** (Settings → Labs, Node 22.18 or newer) start only by a webhook or `t3_workflow`,
   and one that waits, asks or runs an agent fails with "not built". `t3_workflow` is for MCP
   clients from outside talia; agents in threads do not get it.
-- **Pull requests** are GitHub's. On GitLab the git menu opens a merge request and its pages can
-  only be read; Forgejo, Bitbucket and Azure DevOps have nothing. Issues also come from GitLab,
-  Jira and Linear.
+- **Pull requests** can do the most on GitHub. On GitLab the git menu opens a merge request, and its
+  pages read and act on it; on Bitbucket the pages read and write; on Azure DevOps they read, open one
+  and act on it; on Forgejo and Gitea they read and change labels. Issues also come from GitLab, Jira
+  and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
 - **Going back to an earlier turn** puts back the repositories of a task folder too, all of

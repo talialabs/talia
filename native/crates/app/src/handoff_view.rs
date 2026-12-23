@@ -8,6 +8,7 @@ use talia_native_client::handoff::{Handoff, Target};
 use talia_native_client::shell::ThreadRow;
 
 use crate::app::handoff::Dialog;
+use crate::app::second_machine::Then;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::composer;
@@ -82,19 +83,23 @@ fn choice(
     }
 }
 
-fn machine(look: &Look, dialog: &Dialog, target: &Target) -> El {
+fn machine(look: &Look, dialog: &Dialog, target: &Target, adds: bool) -> El {
     let on = dialog
         .chosen()
         .is_some_and(|one| one.environment_id == target.environment_id);
     let id = target.environment_id.clone();
+    let about = if adds {
+        Some(NOT_THERE.into())
+    } else {
+        target.about()
+    };
     choice(
         look,
         format!("handoff-machine:{id}"),
         &target.label,
-        target.about().as_deref(),
+        about.as_deref(),
         on,
-        target
-            .open()
+        { target.open() || adds }
             .then(|| Box::new(move |main: &mut Main| main.pick_machine(&id)) as Press),
     )
 }
@@ -165,7 +170,7 @@ fn move_button(look: &Look, dialog: &Dialog) -> El {
     let button = Button::new(&words).variant(ButtonVariant::Submit);
     // The key names what the press sends, so that a list that changes under it loses the press.
     let Some((target, project)) = dialog.ready() else {
-        return button.build(&look.kit).key("handoff-move").disabled(true);
+        return button.disabled(true).build(&look.kit).key("handoff-move");
     };
     let thread = dialog.thread.clone();
     let environment = target.environment_id.clone();
@@ -184,10 +189,42 @@ fn move_button(look: &Look, dialog: &Dialog) -> El {
         .key(key)
 }
 
+pub(crate) const NOT_THERE: &str = "The project is not there yet. It can be cloned there.";
+
+/// The machine has no project for the thread, and one can be cloned there.
+pub(crate) fn can_add(clonable: &[(String, String)], target: &Target) -> bool {
+    target.project_selection_required
+        && target.choices().is_empty()
+        && clonable.iter().any(|(id, _)| *id == target.environment_id)
+}
+
+fn add_button(look: &Look, dialog: &Dialog, project: &str, target: &str) -> El {
+    let key = format!("handoff-add:{}:{target}", dialog.thread);
+    let then = Then::Move {
+        thread: dialog.thread.clone(),
+    };
+    let (project, target) = (project.to_owned(), target.to_owned());
+    Button::new("Add project and move")
+        .variant(ButtonVariant::Submit)
+        .on_press(move |app: &mut App| {
+            app.ask_add_project(&project, Some(&target), Some(then.clone()));
+        })
+        .build(&look.kit)
+        .key(key)
+}
+
 /// The question of where the thread goes on.
 pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
+    if let Some(form) = &main.handoff.add {
+        return Some(crate::second_machine_view::dialog(app, form, dark));
+    }
     let dialog = main.handoff.dialog.as_ref()?;
     let look = app.look(dark);
+    let project = main.view.shell.thread(&dialog.thread);
+    let project = project
+        .map(|row| row.project_id.clone())
+        .unwrap_or_default();
+    let clonable = crate::app::second_machine::targets(app, main, &project);
     let targets = match &dialog.targets {
         None => col()
             .key("handoff-asking")
@@ -221,7 +258,11 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .role("radiogroup")
             .label("Machine to continue on")
             .gap(6.0)
-            .children(targets.iter().map(|target| machine(look, dialog, target))),
+            .children(
+                targets
+                    .iter()
+                    .map(|target| machine(look, dialog, target, can_add(&clonable, target))),
+            ),
     };
     // Its place is kept, so that nothing below moves when the answer comes.
     let along =
@@ -281,7 +322,12 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .gap(8.0)
                 .child(el().grow(1.0))
                 .child(cancel)
-                .child(move_button(look, dialog)),
+                .child(match dialog.chosen() {
+                    Some(target) if can_add(&clonable, target) => {
+                        add_button(look, dialog, &project, &target.environment_id)
+                    }
+                    _ => move_button(look, dialog),
+                }),
         );
     Some(
         col()
@@ -312,6 +358,9 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
                 .child(text(words).font(SMALL_MEDIUM).color(look.title).wrap()),
         );
     }
+    if let Some(banner) = adopt_banner(look, main) {
+        return Some(banner);
+    }
     let handoff = main.open_handoff()?;
     let thread = main.thread_id()?.to_owned();
     let machine = handoff.label.clone();
@@ -321,9 +370,10 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
     }
     let failed = handoff.state == "failed";
     let mut buttons = Vec::new();
-    let button = |words: &str, key: String, press: Pressed| {
+    let button = |words: &str, key: String, off: bool, press: Pressed| {
         Button::new(words)
             .variant(ButtonVariant::Ghost)
+            .disabled(off)
             .on_press(move |app: &mut App, tx: &mut Tx| press(app, tx))
             .build(&look.kit)
             .key(key)
@@ -332,15 +382,13 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
     match handoff.state.as_str() {
         "pending" => {
             let (thread, id) = (thread.clone(), id.clone());
-            let busy = main.cancelling_move(&id);
-            buttons.push(
-                button(
-                    "Keep it here",
-                    format!("handoff-keep:{id}"),
-                    Box::new(move |app, _| act(app, |main| main.keep_here(&thread, &id))),
-                )
-                .disabled(busy),
-            );
+            let busy = main.cancelling_move(&id) || !main.may_move_threads();
+            buttons.push(button(
+                "Keep it here",
+                format!("handoff-keep:{id}"),
+                busy,
+                Box::new(move |app, _| act(app, |main| main.keep_here(&thread, &id))),
+            ));
         }
         "departed" => {
             let there = handoff.thread_id.clone();
@@ -349,6 +397,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
                 buttons.push(button(
                     &format!("Open on {machine}"),
                     format!("handoff-open:{id}"),
+                    false,
                     Box::new(move |app, tx| app.open_moved(&environment, &there, tx)),
                 ));
             }
@@ -362,6 +411,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
                 buttons.push(button(
                     "Try again",
                     format!("handoff-retry:{id}"),
+                    false,
                     Box::new(move |app, _| act(app, |main| main.ask_move(&thread))),
                 ));
             }
@@ -369,6 +419,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
             buttons.push(button(
                 "Dismiss",
                 format!("handoff-dismiss:{id}"),
+                false,
                 Box::new(move |app, tx| {
                     act(app, |main| main.dismiss_failed_move(&thread, &gone));
                     if let Some(main) = app.main() {
@@ -402,6 +453,44 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
             .items_center()
             .child(written)
             .children(buttons),
+    )
+}
+
+/// A thread that came over a limited link, with the way to take it over.
+fn adopt_banner(look: &Look, main: &Main) -> Option<El> {
+    let origin = main.adoptable()?;
+    let thread = main.thread_id()?.to_owned();
+    let title = "This thread was moved here over a limited link";
+    let about = format!(
+        "Its agent can change only what {origin} started here and cannot use this machine's \
+         links, until you make it a normal thread."
+    );
+    let button = Button::new("Make it a normal thread")
+        .variant(ButtonVariant::Ghost)
+        .disabled(main.adopting(&thread))
+        .on_press({
+            let thread = thread.clone();
+            move |app: &mut App| act(app, |main| main.adopt(&thread))
+        })
+        .build(&look.kit)
+        .key(format!("handoff-adopt:{thread}"));
+    let written = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text(title).font(SMALL_MEDIUM).color(look.title).wrap())
+        .child(said(about, look.muted));
+    Some(
+        row()
+            .key("handoff-banner")
+            .role("group")
+            .label(title)
+            .px(14.0)
+            .py(8.0)
+            .gap(10.0)
+            .items_center()
+            .child(written)
+            .child(button),
     )
 }
 
