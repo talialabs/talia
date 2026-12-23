@@ -10,7 +10,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::{chart, color, written};
-use crate::usage_limits_view;
+use crate::{settings_page, usage_limits_view};
 
 const FIGURE: TextStyle = TextStyle::new(36.0, 600.0);
 const BIG: TextStyle = TextStyle::new(16.0, 500.0);
@@ -490,6 +490,53 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
                         )),
                 ),
         )
+}
+
+/// "Usage access" on a login's card in the settings (`ProviderInstanceCard`): the way to change
+/// what was answered to the question. None for an agent whose usage is not read.
+pub(crate) fn access_setting(
+    look: &Look,
+    main: &Main,
+    instance: &str,
+    driver: &str,
+    name: &str,
+) -> Option<El> {
+    let reads = usage::access_reads(driver)?;
+    let on = usage::access_allowed(main.server_config().value(), instance);
+    let switch = settings_page::switch(look, on)
+        .key("provider-usage-access")
+        .label(format!("Usage access for {name}"));
+    let switch = if main.usage.saving() || !main.server_config().loaded() {
+        switch.aria_disabled(true).opacity(0.5)
+    } else {
+        let (instance, driver) = (instance.to_owned(), driver.to_owned());
+        switch.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_usage_access(&instance, &driver, !on);
+            }
+        })
+    };
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .child(text("Usage access").font(TITLE).color(look.text))
+        .child(text(reads).font(SMALL.lh(18.0)).color(look.muted).wrap());
+    let problem = main.usage.card_problem(instance).map(|words| {
+        row()
+            .key("provider-usage-access-problem")
+            .role("alert")
+            .label(words)
+            .child(text(words).font(SMALL).color(look.failed).wrap())
+    });
+    Some(
+        col()
+            .px(16.0)
+            .py(14.0)
+            .gap(6.0)
+            .child(row().gap(14.0).items_center().child(words).child(switch))
+            .children(problem),
+    )
 }
 
 /// The providers with something to show, in their fixed order.

@@ -820,6 +820,34 @@ impl Ask {
     }
 }
 
+/// What turning on usage access lets the server read of a driver's agent, in the words of its card
+/// (`UsageAccessReads`); none for an agent whose usage is not read.
+#[must_use]
+pub fn access_reads(driver: &str) -> Option<&'static str> {
+    if !Provider::ALL.iter().any(|one| one.driver() == driver) {
+        return None;
+    }
+    Some(match driver {
+        "claudeAgent" => {
+            "Reads its session history, and its sign-in to match limits to your account and ask Anthropic for your reset credits."
+        }
+        "opencode" => {
+            "Reads its usage database, and its Go key to ask OpenCode for your Go limits."
+        }
+        "antigravity" => {
+            "Reads its conversation history, and its sign-in to ask Google for your limits."
+        }
+        "cursor" => "Asks Grok Build for your account's usage, using the API key you gave talia.",
+        _ => "Reads its session history.",
+    })
+}
+
+/// The server may read this login's usage.
+#[must_use]
+pub fn access_allowed(config: &Value, instance: &str) -> bool {
+    config["settings"]["providerInstances"][instance]["usageAccess"] == "allowed"
+}
+
 /// The requests of a summary that the server's configuration says are still open
 /// (`unansweredUsageAccessRequests`): none until the settings are there.
 #[must_use]
@@ -847,6 +875,15 @@ pub fn asks(summary: &Value, config: &Value) -> Vec<Ask> {
             })
         })
         .collect()
+}
+
+/// The question about this login still stands: it is there, on, and nothing is said of it.
+#[must_use]
+pub fn still_asked(config: &Value, instance: &str) -> bool {
+    config["settings"]["providerInstances"][instance]["usageAccess"].is_null()
+        && list(&config["providers"])
+            .iter()
+            .any(|one| one["instanceId"] == instance && one["enabled"] == true)
 }
 
 /// What a login is called (`resolveProviderInstanceDisplayName`): its own name or else, when it is

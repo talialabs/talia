@@ -35,6 +35,15 @@ pub enum Breakdown {
     Time,
 }
 
+/// Where an answer about usage access was given.
+#[derive(Debug)]
+enum Saving {
+    /// The page's question: the figures are read again once all is saved.
+    Question(Millis),
+    /// The switch on a login's card in the settings.
+    Card(String),
+}
+
 /// An answer and the window it is about.
 #[derive(Debug)]
 pub struct Shown {
@@ -61,6 +70,8 @@ pub struct State {
     saving: usize,
     /// Why the last answer was not all saved.
     save_problem: Option<String>,
+    /// And of the last switch on a card: of which login, and why.
+    card_problem: Option<(String, String)>,
     /// This session may say what the agents may read; unknown until the server has said.
     may_answer: Option<bool>,
     /// The server is asked about this session.
@@ -86,6 +97,7 @@ impl Default for State {
             declined: HashSet::new(),
             saving: 0,
             save_problem: None,
+            card_problem: None,
             may_answer: None,
             checking: false,
             limits_now: 0,
@@ -143,6 +155,13 @@ impl State {
     pub fn save_problem(&self) -> Option<&str> {
         self.save_problem.as_deref()
     }
+
+    /// Why the switch on this login's card did not take.
+    #[must_use]
+    pub fn card_problem(&self, instance: &str) -> Option<&str> {
+        let (of, words) = self.card_problem.as_ref()?;
+        (of == instance).then_some(words.as_str())
+    }
 }
 
 impl Main {
@@ -194,6 +213,9 @@ impl Main {
 
     /// Has the server read the limits again: `fresh` when the user asked.
     pub fn refresh_limits(&mut self, now: Millis, automatic: bool) {
+        // The look at the session that failed: the Limits tab reads nothing else that would
+        // make it again.
+        self.check_session();
         if self.usage.limits_refreshing {
             return;
         }
@@ -283,38 +305,75 @@ impl Main {
         if self.usage.saving > 0 {
             return;
         }
-        let config = self.server_config().value();
-        let asks = self.usage_asks();
-        let payloads: VecDeque<Value> = { asks.iter() }
+        let answers: VecDeque<(Ask, bool)> = { self.usage_asks().into_iter() }
             .filter(|ask| drawn.contains(&ask.instance))
             .map(|ask| {
                 let allowed = allow && !self.usage.declined.contains(&ask.instance);
-                usage::answer(config, ask, allowed)
+                (ask, allowed)
             })
             .collect();
-        if payloads.is_empty() {
+        if answers.is_empty() {
             return;
         }
         self.usage.save_problem = None;
-        self.usage.saving = payloads.len();
-        self.save_usage_access(payloads, now);
+        self.usage.saving = answers.len();
+        self.save_usage_access(answers, Saving::Question(now));
     }
 
-    /// One after another, as the web app's writes of the settings go. The answers are not taken
-    /// for the settings: the configuration's stream says those, in their order.
-    fn save_usage_access(&mut self, mut waiting: VecDeque<Value>, now: Millis) {
-        let Some(payload) = waiting.pop_front() else {
-            self.load_usage(now);
+    /// The switch "Usage access" on a login's card in the settings.
+    pub fn set_usage_access(&mut self, instance: &str, driver: &str, allowed: bool) {
+        if self.usage.saving > 0 {
             return;
+        }
+        let ask = Ask {
+            instance: instance.to_owned(),
+            driver: driver.to_owned(),
+            name: String::new(),
+        };
+        self.usage.card_problem = None;
+        self.usage.saving = 1;
+        let of = Saving::Card(instance.to_owned());
+        self.save_usage_access(VecDeque::from([(ask, allowed)]), of);
+    }
+
+    /// One after another, as the web app's writes of the settings go. Each entry is made from the
+    /// settings as they are when it is sent, so that it does not undo what another window wrote
+    /// meanwhile, and a question answered there is left alone. The replies are not taken for the
+    /// settings: the configuration's stream says those, in their order.
+    fn save_usage_access(&mut self, mut waiting: VecDeque<(Ask, bool)>, of: Saving) {
+        let payload = loop {
+            let Some((ask, allowed)) = waiting.pop_front() else {
+                // After a failure the question stays, with the words: a read that fails too
+                // would take both away.
+                if let Saving::Question(now) = of
+                    && self.usage.save_problem.is_none()
+                {
+                    self.load_usage(now);
+                }
+                return;
+            };
+            let config = self.server_config().value();
+            if matches!(of, Saving::Question(_)) && !usage::still_asked(config, &ask.instance) {
+                self.usage.saving = self.usage.saving.saturating_sub(1);
+                continue;
+            }
+            break usage::answer(config, &ask, allowed);
         };
         let call = Call::change(settings::UPDATE, payload);
         self.call(call, move |main, answer| {
             main.usage.saving = main.usage.saving.saturating_sub(1);
             if let Err(refusal) = answer {
                 let words = format!("Could not save usage access: {}", refusal.text);
-                main.usage.save_problem.get_or_insert(words);
+                match &of {
+                    Saving::Question(_) => {
+                        main.usage.save_problem.get_or_insert(words);
+                    }
+                    Saving::Card(instance) => {
+                        main.usage.card_problem = Some((instance.clone(), words));
+                    }
+                }
             }
-            main.save_usage_access(waiting, now);
+            main.save_usage_access(waiting, of);
         });
     }
 }

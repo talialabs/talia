@@ -378,3 +378,161 @@ fn an_allowed_agents_sessions_are_counted_by_a_real_server() {
     assert!(runtime.find("usage-provider-claude").is_some());
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_cards_switch_changes_what_was_answered() {
+    let mut runtime = scene("settings-providers");
+    let press = |runtime: &mut rune::Runtime<talia_native::app::App>| {
+        runtime.click("provider-usage-access");
+        settle(runtime);
+    };
+    press(&mut runtime);
+    let first = asked_to_write(&runtime);
+    assert_eq!(first.len(), 1);
+    let (number, (instance, said)) = first[0].clone();
+    assert_eq!(said, "allowed");
+    // A second press while the first is being saved asks for nothing.
+    press(&mut runtime);
+    assert_eq!(asked_to_write(&runtime).len(), 1);
+    let refused = Refusal {
+        tag: "EnvironmentAuthorizationError".to_owned(),
+        text: "Not allowed here.".to_owned(),
+    };
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number,
+            answer: Err(refused),
+        },
+    );
+    assert!(runtime.find("provider-usage-access-problem").is_some());
+    // Once the server says it is allowed, a press takes that back.
+    let mut settings = main_of(&runtime).server_config().settings().clone();
+    let driver = instance.clone();
+    settings["providerInstances"][&instance] = json!({"driver": driver, "usageAccess": "allowed"});
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.configured(&json!({"type": "settingsUpdated",
+        "payload": {"settings": settings}}));
+    settle(&mut runtime);
+    press(&mut runtime);
+    let all = asked_to_write(&runtime);
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[1].1, (instance, "denied".to_owned()));
+    assert!(runtime.find("provider-usage-access-problem").is_none());
+}
+
+/// The settings the server has, changed as another window changed them.
+fn elsewhere(runtime: &mut rune::Runtime<talia_native::app::App>, instance: &str, entry: Value) {
+    let mut settings = main_of(runtime).server_config().settings().clone();
+    settings["providerInstances"][instance] = entry;
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.configured(&json!({"type": "settingsUpdated",
+        "payload": {"settings": settings}}));
+    settle(runtime);
+}
+
+#[test]
+fn a_save_lost_with_the_connection_stays_said() {
+    let mut runtime = scene("usage-access");
+    let reads = asked(&runtime, SUMMARY);
+    runtime.click("usage-deny");
+    settle(&mut runtime);
+    let lost = Refusal {
+        tag: "NotReached".to_owned(),
+        text: "The connection broke.".to_owned(),
+    };
+    writes(&mut runtime, Err(lost));
+    // No read after it: refused as well, it would take the question and the words away.
+    assert_eq!(asked(&runtime, SUMMARY), reads);
+    assert!(runtime.find("usage-access-problem").is_some());
+}
+
+#[test]
+fn each_answer_is_made_from_the_settings_as_they_then_are() {
+    let mut runtime = scene("usage-access");
+    runtime.click("usage-grant");
+    settle(&mut runtime);
+    elsewhere(
+        &mut runtime,
+        "codex",
+        json!({"driver": "codex", "displayName": "Named elsewhere"}),
+    );
+    writes(&mut runtime, Ok(json!({})));
+    let second = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.method == "server.updateSettings" => {
+                Some(call.payload["providerInstanceMutation"].clone())
+            }
+            _ => None,
+        })
+        .expect("a write");
+    assert_eq!(second["instanceId"], "codex");
+    assert_eq!(second["instance"]["displayName"], "Named elsewhere");
+}
+
+#[test]
+fn an_answer_given_in_another_window_meanwhile_is_left_alone() {
+    let mut runtime = scene("usage-access");
+    runtime.click("usage-grant");
+    settle(&mut runtime);
+    elsewhere(
+        &mut runtime,
+        "codex",
+        json!({"driver": "codex", "usageAccess": "denied"}),
+    );
+    let written = writes(&mut runtime, Ok(json!({})));
+    assert_eq!(written, [("claudeAgent".to_owned(), "allowed".to_owned())]);
+    // Nothing is left counted as being saved: the question can be answered again.
+    runtime.click("usage-grant");
+    settle(&mut runtime);
+    assert_eq!(asked_to_write(&runtime).len(), 2);
+}
+
+#[test]
+fn the_limits_refresh_looks_at_the_session_again() {
+    let mut runtime = scene("tools");
+    runtime.click("open-usage");
+    settle(&mut runtime);
+    let looks = |runtime: &rune::Runtime<talia_native::app::App>| -> Vec<u64> {
+        actions(runtime)
+            .iter()
+            .filter_map(|action| match action {
+                Action::Fetch {
+                    number,
+                    source: Source::Own(_),
+                    ..
+                } => Some(*number),
+                _ => None,
+            })
+            .collect()
+    };
+    let first = looks(&runtime);
+    assert_eq!(first.len(), 1);
+    heard(
+        &mut runtime,
+        Event::Fetched {
+            number: first[0],
+            file: Err(Refusal {
+                tag: "NotReached".to_owned(),
+                text: "Not connected.".to_owned(),
+            }),
+        },
+    );
+    let read = actions(&runtime).iter().find_map(|action| match action {
+        Action::Call { number, call } if call.method == REFRESH => Some(*number),
+        _ => None,
+    });
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number: read.expect("the read of the limits"),
+            answer: Ok(json!({"providers": []})),
+        },
+    );
+    assert_eq!(looks(&runtime).len(), 1);
+    runtime.click("usage-refresh");
+    settle(&mut runtime);
+    assert_eq!(looks(&runtime).len(), 2);
+}
