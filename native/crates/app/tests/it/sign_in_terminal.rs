@@ -126,15 +126,6 @@ fn what_is_typed_goes_to_the_login_in_order_and_is_printed_nowhere() {
         "invented-token-4711"
     );
 
-    // Escape is the program's; Tab leaves the terminal and is not.
-    let before = sent(&runtime).len();
-    press(&mut runtime, Key::Escape);
-    assert_eq!(typed(&take_all(&mut runtime, before)), "\x1b");
-    assert!(runtime.find("sign-in-screen").is_some(), "the dialog stays");
-    let before = sent(&runtime).len();
-    press(&mut runtime, Key::Tab);
-    assert_eq!(sent(&runtime).len(), before);
-
     // A key that is the app's elsewhere is the program's here.
     let before = sent(&runtime).len();
     let ctrl = Mods {
@@ -145,6 +136,15 @@ fn what_is_typed_goes_to_the_login_in_order_and_is_printed_nowhere() {
     key(&mut runtime, Key::Command('k'), ctrl);
     assert_eq!(typed(&take_all(&mut runtime, before)), "\x0b");
     assert!(main_of(&runtime).palette().is_none());
+
+    // Escape is the program's; Tab leaves the terminal and is not.
+    let before = sent(&runtime).len();
+    press(&mut runtime, Key::Escape);
+    assert_eq!(typed(&take_all(&mut runtime, before)), "\x1b");
+    assert!(runtime.find("sign-in-screen").is_some(), "the dialog stays");
+    let before = sent(&runtime).len();
+    press(&mut runtime, Key::Tab);
+    assert_eq!(sent(&runtime).len(), before);
 
     // Only what is new is written, also when the server has dropped the start.
     told(&mut runtime, stream, asking("Paste your token: ****", None));
