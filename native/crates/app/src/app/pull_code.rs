@@ -145,10 +145,10 @@ impl Code {
 #[derive(Default)]
 pub struct State {
     /// The tab chosen on each page, by the page's key.
-    tabs: HashMap<String, Tab>,
+    pub(super) tabs: HashMap<String, Tab>,
     code: HashMap<String, Code>,
     /// What `pullRequests.activity` answered last, by page.
-    activity: HashMap<String, Value>,
+    pub(super) activity: HashMap<String, Value>,
     /// What the view draws the files from.
     pub diff: DiffState,
     /// What it holds: whose, and which version.

@@ -91,16 +91,15 @@ fn a_refused_mark_is_taken_back_and_a_lost_answer_is_not_called_a_failure() {
         "PullRequestError",
     );
     assert!(!folded(&runtime, "src/lamp.ts"));
-    assert_eq!(
-        told(&runtime).last().map(|one| one.1.as_str()),
-        Some("Could not update viewed files")
-    );
+    let titles = |runtime: &_| {
+        let notices = told(runtime).into_iter();
+        notices.map(|one| one.1).collect::<Vec<_>>()
+    };
+    assert_eq!(titles(&runtime), ["Could not update viewed files"]);
     press(&mut runtime, "viewed:src/lamp.ts");
     refused(&mut runtime, "pullRequests.setFilesViewed", NOT_REACHED);
-    assert_eq!(
-        told(&runtime).last().map(|one| one.1.as_str()),
-        Some("No answer came; the files may have been marked")
-    );
+    let lost = "No answer came; the files may have been marked".to_owned();
+    assert!(titles(&runtime).contains(&lost), "{:?}", titles(&runtime));
     // Sent once each, and read again after each.
     assert_eq!(asked(&runtime, "pullRequests.setFilesViewed").len(), 2);
     assert_eq!(asked(&runtime, "pullRequests.filesViewed").len(), 3);

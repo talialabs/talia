@@ -138,12 +138,7 @@ fn ago(then: Millis, now: Millis) -> String {
 }
 
 fn new_since(look: &Look, when: &str) -> El {
-    let rule = |key: &'static str| {
-        el().key(key)
-            .grow(1.0)
-            .h(1.0)
-            .fill(look.link.with_alpha(0.4))
-    };
+    let rule = |key: &'static str| el().key(key).grow(1.0).h(1.0).fill(look.link.alpha(0.4));
     row()
         .key("pull-timeline-new")
         .w_full()
@@ -214,11 +209,11 @@ fn body(look: &Look, row_key: &str, body: &str, open: bool, what: &str) -> El {
         timeline::preview(body)
     };
     let row_key = row_key.to_owned();
-    let toggle = row()
+    row()
         .key(format!("pull-timeline-toggle:{row_key}"))
         .role("button")
         .focusable(true)
-        .a11y_expanded(open)
+        .expanded(open)
         .label(label)
         .w_full()
         .min_h(22.0)
@@ -248,8 +243,7 @@ fn body(look: &Look, row_key: &str, body: &str, open: bool, what: &str) -> El {
                 12.0,
             )
             .color(look.muted),
-        );
-    toggle
+        )
 }
 
 fn under(row: El, children: Vec<El>) -> El {

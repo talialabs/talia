@@ -1,6 +1,6 @@
 //! The Timeline tab of a pull request's page.
 
-use talia_native_app::app::pull_code::Tab;
+use talia_native::app::pull_code::Tab;
 
 use crate::pulls::{press, says};
 use crate::window::main_of;
