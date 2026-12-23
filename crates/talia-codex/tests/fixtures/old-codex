@@ -1,0 +1,5 @@
+#!/bin/sh
+# A Codex that upstream's manifest rates broken. Like one of its age, it says
+# which it is and cannot serve as an app-server of today.
+[ "$1" = --version ] && { echo "codex-cli 0.148.0"; exit 0; }
+exit 2

@@ -42,15 +42,31 @@ in every state, and what upstream reads from it: all rows, the HTTP snapshot in
 four forms, the listings, and the items a subscriber gets for eleven batches of
 events with and without deltas and compact form.
 
+## A client that is slow or was away
+
+- A subscriber keeps of an event only its number and thread, after the events that a
+  subagent's row does not show are dropped, and a newer one takes the place of an
+  older one (`Queue` in `stream.rs`). The rows are read when they are sent. So a
+  client that takes long gets the newest row of each thread, 512 at a time, and its
+  stream never fails for that. Upstream reads the rows first and gives up at 1,000 or
+  8 MiB of them.
+- A client that comes back gets the row of each thread and project that changed
+  since: any number up to 1,000 events behind, further behind at most 50, else a
+  snapshot. `GET /api/orchestration/shell?resumeFrom=` answers `{resumable: true}` by
+  the same rule (`missed.rs`). Which ones changed is asked of the log, whose newest
+  event of a thread is never deleted; no event is loaded, so there is no limit of
+  bytes. Upstream loads the events up to 8 MiB, or asks a list in memory that a
+  restart empties, so it sends a snapshot more often.
+- When events were deleted, or more than 1,000 behind, a subagent's row is sent also
+  when only its transcript changed.
+
 ## What is missing
 
-- Resume by change log (`resumeFrom`). The route always sends a snapshot; the
-  stream replays events for a gap of up to 1,000 of which none is deleted, and
-  otherwise sends a snapshot.
 - Awareness and pull request snapshots.
+- Project changes come from their own feed, which reads the log after a commit.
+  One that is read only after a newer thread change went out is skipped by the
+  client, which ignores older sequences. Upstream has one feed.
 - `getWorktreeThreadIds` is in `talia-vcs`, beside the removal of worktrees.
-- Upstream's live stream replaces queued items by newer ones for a slow client.
-  Here changes are only batched for 50 ms.
 - The keys of the snapshot's objects are not in upstream's order (`projects`
   comes before `threads`, and a compact row's keys are moved about). Nothing reads
   the order, and the comparisons ignore it.
