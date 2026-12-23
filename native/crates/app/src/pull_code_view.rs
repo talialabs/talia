@@ -15,6 +15,7 @@ use crate::diff_tree::{self, Of};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
+use crate::small_menu_view::pull_number;
 
 const ROW: f32 = 32.0;
 const NAMES_ONLY: f32 = 512.0;
@@ -174,8 +175,17 @@ fn title(look: &Look, detail: &Detail, number: u64) -> El {
         .py(6.0)
         .gap(8.0)
         .items_center()
+        .child(pull_number(
+            text(format!("#{number}"))
+                .key("pull-code-number")
+                .font(TITLE)
+                .color(look.muted),
+            number,
+            &detail.url,
+            &detail.provider,
+        ))
         .child(
-            text(format!("#{number} {}", detail.title))
+            text(detail.title.clone())
                 .font(TITLE)
                 .color(look.title)
                 .truncate()
@@ -807,6 +817,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     .key("pull-diff")
     .focusable(true)
     .header_height(ROW)
+    .syntax_theme(look.syntax_theme())
     .on_fetch_text(move |app: &mut App, file, _| {
         pane_view::act_in(app, pane, |app| {
             act(app, |main| main.read_pull_context(file));

@@ -1,0 +1,68 @@
+[
+  {
+    "path": "/home/keeper/lighthouse/shots/lamp.png",
+    "root": "/home/keeper/lighthouse",
+    "relative": "shots/lamp.png",
+    "copied": "/home/keeper/lighthouse/shots/lamp.png"
+  },
+  {
+    "path": "/home/keeper/lighthouse/./shots/../lamp.png",
+    "root": "/home/keeper/lighthouse/",
+    "relative": "lamp.png",
+    "copied": "/home/keeper/lighthouse/./shots/../lamp.png"
+  },
+  {
+    "path": "/home/keeper/lighthouse/../harbour.png",
+    "root": "/home/keeper/lighthouse",
+    "relative": null,
+    "copied": "/home/keeper/lighthouse/../harbour.png"
+  },
+  {
+    "path": "/home/keeper/lighthouse",
+    "root": "/home/keeper/lighthouse",
+    "relative": null,
+    "copied": "/home/keeper/lighthouse"
+  },
+  {
+    "path": "/home/keeper/lighthouse-old/lamp.png",
+    "root": "/home/keeper/lighthouse",
+    "relative": null,
+    "copied": "/home/keeper/lighthouse-old/lamp.png"
+  },
+  {
+    "path": "/srv/lamp.png",
+    "root": "/home/keeper/lighthouse",
+    "relative": null,
+    "copied": "/srv/lamp.png"
+  },
+  {
+    "path": "/srv/lamp.png",
+    "root": null,
+    "relative": null,
+    "copied": "/srv/lamp.png"
+  },
+  {
+    "path": "~/lamp.png",
+    "root": "/home/keeper/lighthouse",
+    "relative": null,
+    "copied": "~/lamp.png"
+  },
+  {
+    "path": "C:/Keeper/Lighthouse/shots/lamp.png",
+    "root": "c:\\keeper\\lighthouse",
+    "relative": "shots/lamp.png",
+    "copied": "C:\\Keeper\\Lighthouse\\shots\\lamp.png"
+  },
+  {
+    "path": "C:/Keeper/lamp.png",
+    "root": "/home/keeper/lighthouse",
+    "relative": null,
+    "copied": "C:\\Keeper\\lamp.png"
+  },
+  {
+    "path": "//tower/share/log/lamp.png",
+    "root": "//Tower/share/log",
+    "relative": "lamp.png",
+    "copied": "//tower/share/log/lamp.png"
+  }
+]

@@ -435,7 +435,7 @@ fn a_title_and_a_text_are_rewritten_and_stay_when_refused() {
 
 #[test]
 fn a_narrow_window_shows_the_issue_alone_with_a_way_back() {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((900.0, 800.0), Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
