@@ -465,8 +465,6 @@ fn black_chrome_is_the_light_appearance_with_a_dark_window() {
     assert!(chrome.window.luminance() < light.luminance() / 4.0);
     assert_eq!(runtime.state.look(false).panel, panel);
     assert!(black_chrome(main_of(&runtime).device()));
-    // The card "Dark" still shows the chosen theme's dark, not the window's.
-    assert!(runtime.state.dark_look().panel.luminance() < 0.05);
 
     // It is one of the lines that "Restore device defaults" names and takes back.
     click(&mut runtime, "restore-defaults");
@@ -500,7 +498,7 @@ fn black_chrome_is_in_the_cycle_between_light_and_dark() {
         );
     });
     settle(&mut runtime);
-    let mut next = |runtime: &mut Runtime<App>| {
+    let next = |runtime: &mut Runtime<App>| {
         runtime.key(KeyEvent::from(Key::Function(9)));
         settle(runtime);
         (runtime.state.appearance(), runtime.state.black_chrome())
@@ -524,4 +522,55 @@ fn font_smoothing_is_a_switch_on_a_mac_only() {
     assert_eq!(runtime.font_smoothing(), FontSmoothing::On);
     click(&mut runtime, "reset-font-smoothing");
     assert_eq!(runtime.font_smoothing(), FontSmoothing::Off);
+}
+
+#[test]
+fn a_circle_of_a_theme_chooses_it_for_one_appearance() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-half-grove-dark");
+    assert_eq!(worn(&runtime, Mode::Dark), "grove");
+    assert_eq!(worn(&runtime, Mode::Light), "");
+    click(&mut runtime, "theme-half-ocean-light");
+    assert_eq!(worn(&runtime, Mode::Dark), "grove");
+    assert_eq!(worn(&runtime, Mode::Light), "ocean");
+    click(&mut runtime, "theme-half-t3-code-dark");
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+    assert_eq!(worn(&runtime, Mode::Light), "ocean");
+}
+
+#[test]
+fn the_own_looks_card_turns_to_the_classic_colours_and_back() {
+    let mut runtime = scene("appearance");
+    // Not a card of its own.
+    assert!(runtime.find("theme-card-t3-code-classic").is_none());
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "t3-code-classic");
+    assert_eq!(worn(&runtime, Mode::Dark), "t3-code-classic");
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "");
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+
+    // Another theme's appearance stays as it is.
+    click(&mut runtime, "theme-half-grove-light");
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "grove");
+    assert_eq!(worn(&runtime, Mode::Dark), "t3-code-classic");
+
+    // With neither worn, it only shows the other colours.
+    click(&mut runtime, "theme-card-ocean");
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "ocean");
+    assert_eq!(worn(&runtime, Mode::Dark), "ocean");
+}
+
+#[test]
+fn a_pasted_theme_shows_its_colours_before_it_is_added() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-bring");
+    write(&mut runtime, "theme-pasted", "not a theme");
+    assert!(runtime.find("theme-staged").is_none());
+    let file = r##"{"version":1,"name":"Sea","appearance":"dark","colors":{"canvas":"#001020"}}"##;
+    write(&mut runtime, "theme-pasted", file);
+    assert!(runtime.find("theme-staged").is_some());
+    assert!(themes::installed(main_of(&runtime).device()).is_empty());
 }

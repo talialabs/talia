@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::notices::undo::Claim;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::delete;
@@ -404,7 +405,8 @@ impl Main {
                     let said = format!("It is not known whether the worktree {name} was removed");
                     Notice::error(said).text(refusal.text)
                 } else {
-                    let why = format!("Could not remove {name}. {}", refusal.text);
+                    let why = refusal_words(&refusal);
+                    let why = format!("Could not remove {name}. {why}");
                     Notice::error("Failed to delete worktree").text(why)
                 };
                 main.notify(notice);

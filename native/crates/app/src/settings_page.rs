@@ -29,6 +29,7 @@ use crate::secrets_page_view;
 use crate::shortcuts_view;
 use crate::sign_in_view;
 use crate::text_generators_view;
+use crate::theme_previews::{self, Frame};
 use crate::threads_page;
 use crate::tools_view;
 use crate::trackers_view;
@@ -539,78 +540,20 @@ pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main
         })
 }
 
-/// The mock of the window on a card of the appearance's choice; `chrome` paints what is around the
-/// conversation.
-fn sketch(look: &Look, chrome: &Look, width: f32) -> El {
-    let bar = |width: f32| el().w(width).h(4.0).radius(2.0).fill(look.line);
-    let rail = |width: f32| el().w(width).h(4.0).radius(2.0).fill(chrome.line);
-    row()
-        .w(width)
-        .h(104.0)
-        .fill(chrome.window)
-        .child(
-            col()
-                .w(width * 0.3)
-                .padding(7.0)
-                .gap(6.0)
-                .child(rail(width * 0.18))
-                .child(rail(width * 0.14))
-                .child(rail(width * 0.16)),
-        )
-        .child(
-            col()
-                .grow(1.0)
-                .mt(10.0)
-                .padding(9.0)
-                .gap(7.0)
-                .corners([8.0, 0.0, 0.0, 0.0])
-                .fill(look.panel)
-                .child(bar(width * 0.42))
-                .child(bar(width * 0.34))
-                .child(bar(width * 0.38))
-                .child(el().grow(1.0))
-                .child(
-                    el().h(16.0)
-                        .radius(5.0)
-                        .fill(look.raised)
-                        .border(1.0, look.line),
-                ),
-        )
-}
-
 fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
     let black = app.black_chrome();
-    let (light, night) = (app.look(false), app.dark_look());
-    // What is around the conversation on the card "Light".
-    let around = app.look(black);
     let width = (CONTENT - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
         let on = current == one;
         let inner = width - 16.0;
-        let preview = match one {
-            Appearance::Light => sketch(light, around, inner),
-            Appearance::Dark => sketch(night, night, inner),
-            // Half of each, as the system may be either.
-            Appearance::System => row()
-                .w(inner)
-                .h(104.0)
-                .child(
-                    col()
-                        .w(inner / 2.0)
-                        .h(104.0)
-                        .clip_x()
-                        .child(sketch(light, around, inner)),
-                )
-                .child(
-                    col()
-                        .w(inner / 2.0)
-                        .h(104.0)
-                        .clip_x()
-                        .items_end()
-                        .child(sketch(night, night, inner)),
-                ),
+        let frame = match one {
+            Appearance::Light if black => Frame::BlackChrome,
+            Appearance::Light => Frame::Light,
+            Appearance::Dark => Frame::Dark,
+            Appearance::System => Frame::System,
         };
+        let preview = theme_previews::wireframe(frame, inner);
         col()
             .key(format!("theme-{}", name.to_lowercase()))
             .role("radio")
@@ -624,12 +567,7 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
             .radius(12.0)
             .border(1.0, if on { look.muted } else { look.line })
             .fill(look.raised)
-            .child(
-                col()
-                    .clip_rounded(6.0)
-                    .border(1.0, look.line)
-                    .child(preview),
-            )
+            .child(preview)
             .child(text(name).font(SMALL_MEDIUM).color(look.text))
             .on_press(move |app: &mut App| app.set_appearance(one))
     };
@@ -654,7 +592,10 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
                         .key("theme-light-slot")
                         .w(width)
                         .child(choice(Appearance::Light, "Light"))
-                        .child(light_options(look, main, layer).absolute(width - 30.0, 120.0)),
+                        .child(
+                            light_options(look, main, layer)
+                                .absolute(width - 30.0, (width - 16.0) * 120.0 / 188.0 + 14.0),
+                        ),
                 )
                 .child(choice(Appearance::Dark, "Dark")),
         );

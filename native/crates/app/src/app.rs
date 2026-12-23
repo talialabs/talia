@@ -140,6 +140,7 @@ pub mod strip;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+pub(crate) mod theme_previews;
 mod thread_drop;
 pub(crate) mod thread_group_actions;
 pub mod thread_groups;
@@ -222,7 +223,7 @@ pub struct App {
     pub screen: Screen,
     pub looks: [Look; 2],
     /// The dark look while "Black chrome" has its place in [`Self::looks`].
-    kept_dark: Option<Look>,
+    black: bool,
     /// How glyphs are to be drawn, until the next poll tells the window: only a Mac has the choice.
     smoothing: Option<FontSmoothing>,
     /// The theme that is being made or changed; the app wears it meanwhile.
@@ -644,7 +645,7 @@ impl App {
             microphones: None,
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
-            kept_dark: None,
+            black: false,
             smoothing: None,
             icons,
             theme_editor: None,
@@ -704,11 +705,10 @@ impl App {
         };
         let mut looks = looks.map(|look| look.with_icons(&self.icons));
         // Black chrome is part of the light appearance, where the dark look has no other use.
-        let black = self.dark == Some(false) && look_settings::black_chrome(device);
-        self.kept_dark = black.then(|| {
-            let chrome = Look::chrome(device).with_icons(&self.icons);
-            std::mem::replace(&mut looks[1], chrome)
-        });
+        self.black = self.dark == Some(false) && look_settings::black_chrome(device);
+        if self.black {
+            looks[1] = Look::chrome(device).with_icons(&self.icons);
+        }
         self.looks = looks;
         self.smoothing = smoothing(device);
     }
@@ -716,19 +716,13 @@ impl App {
     /// The window and the sidebar are black under the light appearance.
     #[must_use]
     pub fn black_chrome(&self) -> bool {
-        self.kept_dark.is_some()
+        self.black
     }
 
     /// Which of the looks the window and the sidebar take, of a screen that is `dark` or not.
     #[must_use]
     pub fn chrome_dark(&self, dark: bool) -> bool {
         dark || self.black_chrome()
-    }
-
-    /// The dark look of the chosen theme, whatever the window takes.
-    #[must_use]
-    pub fn dark_look(&self) -> &Look {
-        self.kept_dark.as_ref().unwrap_or(&self.looks[1])
     }
 
     #[must_use]
@@ -1687,10 +1681,16 @@ impl Main {
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
+            // What was asked before there was a connection failed, and is asked again.
+            self.each_pane(|main| {
+                main.forget_linked_issues();
+                main.forget_unread_names();
+            });
         }
         self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
+        self.follow_drafts();
         self.each_pane(|main| {
             main.watch_setup();
             main.watch_queued_edit();

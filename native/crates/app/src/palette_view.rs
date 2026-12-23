@@ -13,6 +13,7 @@ use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
+use crate::theme_previews;
 use crate::{
     agent_sign, browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view,
 };
@@ -464,6 +465,7 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             line.child(drawn(look, sign_of(&entry.command)))
                 .child(words)
                 .children(current.then(|| dim(look, "Current")))
+                .children(theme_previews::dots(main, &entry.command))
                 .children(
                     keys.and_then(|command| keys_of(main, command))
                         .map(|keys| dim(look, &keys)),
