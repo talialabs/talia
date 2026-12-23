@@ -822,9 +822,12 @@ fn a_scene_drawn_beside_a_capture_gives_no_leave() {
     });
     for (name, _) in talia_native::scenes::ALL {
         if name.starts_with("snapshot-") {
+            // Each is a screen of its own.
+            crate::still::forget();
             scene(name);
         }
     }
+    crate::still::forget();
     choose(&mut runtime);
     answered(&mut runtime);
     assert_eq!(source_of(&runtime).get("accessibleText"), None);
