@@ -33,7 +33,11 @@ export default {
   ),
   agent: "opencode2",
   model: { instanceId: "opencode", model: "anthropic/claude-parity" },
-  settings: { providerInstances: { opencode: { driver: "opencode", enabled: true, config: { binaryPath: "opencode2" } } } },
+  settings: {
+    // talia offers no feedback tool, so upstream's agents are offered none here.
+    agentFeedback: { mode: "off" },
+    providerInstances: { opencode: { driver: "opencode", enabled: true, config: { binaryPath: "opencode2" } } },
+  },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);

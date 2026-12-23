@@ -2016,9 +2016,6 @@ impl SessionRuntime for Session {
 
     async fn compact_thread(&self, mut input: StartTurn) -> Result<(), AdapterError> {
         input.message.text = "/compact".to_owned();
-        // Upstream hands the choice to a turn's start only, so a compaction is
-        // told nothing of feedback.
-        input.agent_feedback = None;
         self.shared.start(&input).await
     }
 
