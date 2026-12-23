@@ -390,6 +390,22 @@ async fn the_newest_release_is_fetched_checked_and_run() {
     assert!(!apps(&machine).exists(), "{said}");
 }
 
+/// The room is asked for before a few hundred megabytes are fetched.
+#[tokio::test]
+async fn an_update_without_room_fetches_nothing() {
+    let mut machine = machine().await;
+    // No disk here has room for two of these. Nothing of it is written.
+    let large = std::fs::File::create(app(&machine).join("web/large")).unwrap();
+    large.set_len(1 << 42).unwrap();
+    let hub = hub("0.2.0");
+    let asked = Arc::clone(&hub.asked);
+    hub.serve(&mut machine);
+    let refused = update(&machine, asked_for()).await.unwrap_err();
+    assert!(refused.contains("and the update needs about "), "{refused}");
+    assert!(refused.ends_with("Nothing was changed."), "{refused}");
+    assert_eq!(asked.lock().unwrap().len(), 1);
+}
+
 /// The file server is another company's, and its address is signed.
 #[tokio::test]
 async fn the_token_goes_to_the_api_alone_and_is_shown_nowhere() {

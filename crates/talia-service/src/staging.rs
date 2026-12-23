@@ -73,6 +73,27 @@ impl Staging {
         })
     }
 
+    /// Refuses when the disk of the folder has less than `needs` bytes free.
+    pub(crate) fn check_room(&self, needs: u64) -> Result<(), String> {
+        // A disk that does not say is not refused for.
+        let Ok(space) = rustix::fs::statvfs(&self.folder) else {
+            return Ok(());
+        };
+        // Their types differ between Linux and macOS.
+        #[allow(clippy::useless_conversion)]
+        let (blocks, size) = (u64::from(space.f_bavail), u64::from(space.f_frsize));
+        let free = blocks.saturating_mul(size);
+        if free >= needs {
+            return Ok(());
+        }
+        Err(format!(
+            "{} has {} free, and the update needs about {}",
+            self.folder.display(),
+            talia_store::format_bytes(free),
+            talia_store::format_bytes(needs)
+        ))
+    }
+
     /// The file for the download, empty.
     pub(crate) fn archive(&self) -> io::Result<File> {
         OpenOptions::new()

@@ -586,6 +586,16 @@ async fn fetched(
     let archive = asset(release, &name, DOWNLOAD_LIMIT).map_err(wrong)?;
     let sums = asset(release, CHECKSUMS, CHECKSUMS_LIMIT).map_err(wrong)?;
 
+    // The download, what is in it, and the copy that the installer makes of that:
+    // the installed version says how large the next one is.
+    let installed = around.installed_folder();
+    let installed = installed.map_or(0, |folder| crate::update::bytes_in(&folder));
+    let needs = installed
+        .max(archive.size)
+        .saturating_mul(2)
+        .saturating_add(archive.size);
+    staging.check_room(needs).map_err(wrong)?;
+
     progress.download(0, archive.size);
     let mut file = tempfile::tempfile().map_err(broken)?;
     github

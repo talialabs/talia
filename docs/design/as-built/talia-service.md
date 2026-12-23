@@ -80,6 +80,7 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
    Then whether talia is a service, and what would refuse the update later. The restart is asked about.
 3. **The files.** `SHA256SUMS`, then `talia-<platform>.tar.gz`, by their numbers in the list; the addresses
    in it are not used. At most the size in the list, and 1 GiB. A break is gone on from, three times.
+   Before them, the disk is asked for room for the archive and two packages as large as the installed one.
 4. **The digest** of what is on the disk: against `SHA256SUMS`, which has to name the file once, and against
    `digest` in the list, for both files. GitHub gives one for every file uploaded since June 2025, so a list
    without one refuses, before the download, and so does one of another kind than SHA-256.
