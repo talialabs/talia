@@ -4,9 +4,11 @@
 //! A picture the portal hands over is read from the address it gave and from nowhere else, with a
 //! limit; it is the portal's file and is never deleted, as upstream's.
 
+use std::fs::Permissions;
 use std::io::Read as _;
 use std::os::fd::BorrowedFd;
 use std::os::unix::fs::OpenOptionsExt as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -58,9 +60,77 @@ fn failed(error: Error) -> Failure {
     Failure::Failed(format!("the portal: {error}"))
 }
 
+/// The desktop entry that names this app to the portal. Its marker says that this app wrote it.
+fn own_entry(program: &str) -> String {
+    [
+        "[Desktop Entry]".to_owned(),
+        "Type=Application".to_owned(),
+        "Name=talia".to_owned(),
+        format!("Exec={}", super::kde::exec_argument(program)),
+        "NoDisplay=true".to_owned(),
+        "Terminal=false".to_owned(),
+        "StartupNotify=false".to_owned(),
+        "X-Talia-Portal-Entry=true".to_owned(),
+        String::new(),
+    ]
+    .join("\n")
+}
+
+/// Whether `text` is what this app writes, but for the program, which moves with an update.
+fn ours(text: &str, entry: &str) -> bool {
+    fn plain(text: &str) -> impl Iterator<Item = &str> {
+        text.split('\n')
+            .map(|line| if line.starts_with("Exec=") { "" } else { line })
+    }
+    plain(text).eq(plain(entry))
+}
+
+/// The portal takes an id only with a desktop entry of that name (the web app writes its own at
+/// start). One of the person's own, or a link, is left as it is; nothing here removes it.
+fn keep_entry(env: &Env) -> std::io::Result<()> {
+    let program = match &env.tools {
+        Some(tools) => tools.join("talia-native"),
+        None => std::env::current_exe()?,
+    };
+    let entry = own_entry(&program.to_string_lossy());
+    let folder = env.data_home().join("applications");
+    let path = folder.join(format!("{APP_ID}.desktop"));
+    let there = match std::fs::symlink_metadata(&path) {
+        Ok(data) if !data.is_file() || data.len() > 64 * 1024 => return Ok(()),
+        Ok(_) => Some(std::fs::read(&path)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    if let Some(there) = &there {
+        let there = String::from_utf8_lossy(there);
+        if there == entry || !ours(&there, &entry) {
+            return Ok(());
+        }
+    }
+    std::fs::create_dir_all(&folder)?;
+    let staging = super::act::fresh(&folder, ".talia-entry-")?;
+    // Not named `.desktop`: nothing reads it before it is whole.
+    let staged = staging.join("entry");
+    let done = std::fs::write(&staged, &entry)
+        .and_then(|()| std::fs::set_permissions(&staged, Permissions::from_mode(0o644)))
+        .and_then(|()| {
+            if there.is_some() {
+                std::fs::rename(&staged, &path)
+            } else {
+                // Unlike a rename, this never takes the place of a file that came meanwhile.
+                std::fs::hard_link(&staged, &path)
+            }
+        });
+    std::fs::remove_dir_all(&staging).ok();
+    done
+}
+
 /// Tells the portal who calls (`org.freedesktop.host.portal.Registry`); one that has no registry
 /// is not an error.
-pub fn register(bus: &Connection) -> Result<(), Failure> {
+pub fn register(env: &Env, bus: &Connection) -> Result<(), Failure> {
+    if let Err(error) = keep_entry(env) {
+        eprintln!("talia: the desktop entry for the portal was not written: {error}");
+    }
     let said = bus.call::<_, ()>(
         Some(PORTAL),
         PATH,
@@ -111,7 +181,7 @@ pub fn take(env: &Env, ask: &Ask) -> Result<Taken, Failure> {
     })
 }
 
-/// The desktop asks the person what to capture.
+/// The desktop asks the person what to capture. The file it hands over is the desktop's and stays.
 pub fn pick(env: &Env, ask: &Ask) -> Result<Taken, Failure> {
     let png = screenshot(env, ask, true)?;
     Ok(Taken {
@@ -154,8 +224,10 @@ fn close(bus: &Connection, to: &str, path: &str, interface: &str) {
 
 fn screenshot(env: &Env, ask: &Ask, interactive: bool) -> Result<Vec<u8>, Failure> {
     let bus = connect(env)?;
-    if !env.sandboxed {
-        register(&bus)?;
+    if !env.sandboxed
+        && let Err(refused) = register(env, &bus)
+    {
+        eprintln!("talia: registering with {refused}");
     }
     let owner = owner(&bus).map_err(failed)?;
     let namespace = namespace(&bus, "request")?;
@@ -412,6 +484,8 @@ struct Session<'a> {
     bus: &'a Connection,
     owner: String,
     signals: SubscriptionId,
+    /// `NameOwnerChanged` of the portal's name.
+    names: SubscriptionId,
 }
 
 impl Session<'_> {
@@ -427,33 +501,56 @@ impl Session<'_> {
         let namespace =
             namespace(self.bus, "request").map_err(|error| End::Failed(error.to_string()))?;
         let expected = format!("{namespace}{token}");
-        let done = (|| {
+        let done = (|| -> Result<(u32, VarDict), End> {
             let handle: ObjectPath =
                 self.bus
                     .call(Some(&self.owner), PATH, Some(SHORTCUTS), member, args, CALL)?;
             let handle = handle.as_str().to_owned();
             if !handle.starts_with(&namespace) {
-                return Err(Error::Protocol("strange request handle".to_owned()));
+                return Err(Error::Protocol("strange request handle".to_owned()).into());
             }
             let started = std::time::Instant::now();
             loop {
+                // Read first: what is read after the queues are emptied would lie there unheard.
+                self.bus.pump_incoming()?;
+                self.restarted()?;
+                while let Some(signal) = self.bus.try_next_signal(self.signals) {
+                    if signal.header.member.as_deref() == Some("Response")
+                        && signal.header.path.as_ref().map(ObjectPath::as_str) == Some(&handle)
+                    {
+                        return Ok(signal.decode_body::<(u32, VarDict)>()?);
+                    }
+                }
+                if self.bus.is_closed() {
+                    return Err(End::Failed(
+                        "The connection to your desktop closed.".to_owned(),
+                    ));
+                }
                 let left = within
                     .checked_sub(started.elapsed())
                     .ok_or(Error::TimedOut)?;
-                let signal =
-                    self.bus
-                        .wait_signal(self.signals, Some(left), Some(listening.stop.as_fd()))?;
-                if signal.header.member.as_deref() == Some("Response")
-                    && signal.header.path.as_ref().map(ObjectPath::as_str) == Some(&handle)
-                {
-                    return signal.decode_body::<(u32, VarDict)>();
+                let mut waiting = [
+                    PollSource::read(self.bus.as_fd()),
+                    PollSource::read(listening.stop.as_fd()),
+                ];
+                rune_dbus::poll_until(&mut waiting, std::time::Instant::now().checked_add(left))?;
+                if waiting[1].is_readable() {
+                    return Err(End::Stopped);
                 }
             }
         })();
-        done.map_err(|error| {
-            close(self.bus, &self.owner, &expected, REQUEST);
-            End::from(error)
-        })
+        done.inspect_err(|_| close(self.bus, &self.owner, &expected, REQUEST))
+    }
+
+    /// Ends the session when the portal that has it is gone.
+    fn restarted(&self) -> Result<(), End> {
+        while let Some(signal) = self.bus.try_next_signal(self.names) {
+            let (name, old, _new): (String, String, String) = signal.decode_body()?;
+            if name == PORTAL && old == self.owner {
+                return Err(End::Restarted);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -475,7 +572,7 @@ impl Listening {
     fn session(&self) -> Result<(), End> {
         let bus = connect(&self.env).map_err(|error| End::Failed(error.to_string()))?;
         if !self.env.sandboxed {
-            register(&bus).map_err(|error| End::Failed(error.to_string()))?;
+            register(&self.env, &bus).map_err(|error| End::Failed(error.to_string()))?;
         }
         let owner = owner(&bus)?;
         let version: Value = bus.call(
@@ -505,6 +602,7 @@ impl Listening {
             bus: &bus,
             owner,
             signals,
+            names,
         };
         let mine = namespace(&bus, "session").map_err(|error| End::Failed(error.to_string()))?;
         let request = token(&format!("s{}", self.id));
@@ -527,7 +625,7 @@ impl Listening {
                 ));
             }
         };
-        let done = self.bind_and_listen(&portal, names, &session, version);
+        let done = self.bind_and_listen(&portal, &session, version);
         close(&bus, &portal.owner, &session, SESSION);
         done
     }
@@ -535,7 +633,6 @@ impl Listening {
     fn bind_and_listen(
         &self,
         portal: &Session<'_>,
-        names: SubscriptionId,
         session: &str,
         version: u32,
     ) -> Result<(), End> {
@@ -602,12 +699,7 @@ impl Listening {
         loop {
             // Read first: what is read after the queues are emptied would lie there unheard.
             portal.bus.pump_incoming()?;
-            while let Some(signal) = portal.bus.try_next_signal(names) {
-                let (name, old, _new): (String, String, String) = signal.decode_body()?;
-                if name == PORTAL && old == portal.owner {
-                    return Err(End::Restarted);
-                }
-            }
+            portal.restarted()?;
             while let Some(signal) = portal.bus.try_next_signal(portal.signals) {
                 self.heard(&signal, session, version, &mut bound, &tell)?;
             }

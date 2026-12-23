@@ -3,6 +3,7 @@
 
 use rune::Runtime;
 use talia_native::app::App;
+use talia_native_client::snapshot::linux::Backend;
 
 use crate::{scene, settle};
 
@@ -34,8 +35,9 @@ fn kde_is_told_to_install_its_helper_from_the_page_and_the_set_up() {
     );
     let button = said(&runtime, "snap-shot-set-up");
     assert!(button.contains("Set up KDE Plasma capture"), "{button}");
-    // KDE draws nothing over another app's window.
+    // KDE draws nothing over another app's window, and hands over no file that could stay.
     assert!(!there(&runtime, "snap-shot-flash"));
+    assert!(!there(&runtime, "snap-shot-copies"));
     press(&mut runtime, "snap-shot-set-up");
     let dialog = said(&runtime, "snap-shot-setup");
     for words in [
@@ -83,4 +85,17 @@ fn niri_s_change_is_shown_line_by_line_before_it_is_saved() {
     press(&mut runtime, "snap-shot-advanced");
     assert!(there(&runtime, "snap-shot-binding"));
     assert!(there(&runtime, "snap-shot-copy"));
+}
+
+#[test]
+fn a_desktop_that_hands_over_files_is_told_that_a_copy_may_stay() {
+    let mut runtime = scene("snapshot-settings-linux");
+    runtime.update(|app, _| {
+        let desktop = app.snap.linux.desktop.as_mut().expect("a desktop");
+        desktop.backend = Some(Backend::Picker);
+        desktop.kde = None;
+    });
+    settle(&mut runtime);
+    let note = said(&runtime, "snap-shot-copies");
+    assert!(note.contains("may keep a copy"), "{note}");
 }

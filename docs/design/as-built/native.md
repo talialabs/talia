@@ -3284,7 +3284,8 @@ tests stand in a socket, scripts, a temporary home and a `dbus-daemon` of their 
   (version 3 with that target); where nothing can, it is asked for its chooser, in place of the
   web app's own picker. The shortcut is the `GlobalShortcuts` portal's; a refused one can be asked
   again. The file the portal hands over is read from the address it gave, at most 32 MiB, and is
-  left where it is, as the web app does.
+  never removed: a copy of each picture may stay where the desktop put it (with the chooser,
+  which the web app does not use, too), and the page says so.
 - `kde.rs`: KWin gives a picture only to a program a desktop entry names, so "Install helper"
   copies the talia program into the data folder with such an entry; run with `--kde-snapshot` it
   is the helper.
