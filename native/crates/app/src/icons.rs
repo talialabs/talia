@@ -17,6 +17,10 @@ macro_rules! icons {
 }
 
 icons! {
+    ALARM_OFF r#"<circle cx="8" cy="9" r="4.75"/><path d="M2.25 4.5l2.25-2.25M13.75 4.5L11.5 2.25M2.5 2.5l11 11"/>"#
+    CLOCK r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>"#
+    UNDO r#"<path d="M5.75 3.25L2.75 6.25l3 3M2.75 6.25h6.5a4 4 0 0 1 0 8H7"/>"#
+    ALARM r#"<circle cx="8" cy="9" r="4.75"/><path d="M8 6.5V9l1.75 1.25M2.25 4.5l2.25-2.25M13.75 4.5L11.5 2.25"/>"#
     DOWNLOAD r#"<path d="M8 2.5v7.5M4.75 6.75L8 10l3.25-3.25M3 13.5h10"/>"#
     CHART r#"<path d="M3 13.5V8.75M8 13.5V2.5M13 13.5V6"/>"#
     TRENDING_UP r#"<path d="M1.75 11.5l4-4 2.75 2.75 5.75-5.75M10.5 4.5h3.75v3.75"/>"#
@@ -46,6 +50,7 @@ icons! {
     CHEVRON_LEFT r#"<path d="M9.75 4.25L6 8l3.75 3.75"/>"#
     CHEVRON_DOWN r#"<path d="M4.25 6.25L8 10l3.75-3.75"/>"#
     CHEVRON_UP r#"<path d="M4.25 9.75L8 6l3.75 3.75"/>"#
+    SERVER r#"<rect x="2.25" y="2.75" width="11.5" height="4.5" rx="1.25"/><rect x="2.25" y="8.75" width="11.5" height="4.5" rx="1.25"/><path d="M4.75 5h.01M4.75 11h.01"/>"#
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
     PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
     SEARCH r#"<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/>"#

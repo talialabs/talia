@@ -9,13 +9,16 @@ impl Main {
         if self.put_back_side(thread, &text) {
             return;
         }
+        // What was typed since stays.
+        let before = |since: &str| match since {
+            "" => text.clone(),
+            since => format!("{text}\n\n{since}"),
+        };
         if self.thread_id() != Some(thread) {
-            self.drafts.insert(thread.to_owned(), text);
-        } else if self.draft.text.is_empty() {
-            self.set_draft_words(&text);
+            let kept = self.drafts.entry(thread.to_owned()).or_default();
+            *kept = before(kept);
         } else {
-            // What was typed since stays.
-            let both = format!("{text}\n\n{}", self.draft_words());
+            let both = before(&self.draft_words());
             self.set_draft_words(&both);
         }
     }
