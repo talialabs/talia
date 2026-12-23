@@ -253,6 +253,7 @@ impl Listing {
             detail: error.message,
             retry_at: None,
             unclear: false,
+            status: None,
         })?;
         let mark = URL_SAFE_NO_PAD.encode(Sha256::digest(login.token.expose()));
         let key = format!("tanstack viewer {host} {mark}");

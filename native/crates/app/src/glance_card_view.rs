@@ -10,6 +10,7 @@ use talia_native_client::glance::card::{Group, PREVIEW, pressure_note, preview, 
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_pulls::{Line, Link};
 
+use crate::agent_sign;
 use crate::app::glance::card::{Part, WAKE};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
@@ -214,11 +215,14 @@ fn provider(look: &Look, screen: &Main, it: &ThreadRow) -> Option<El> {
     let entry = screen.catalog().provider(&it.provider)?;
     let model = screen.catalog().model(&it.selection);
     let model = model.map_or_else(|| it.model.clone(), |model| model.short.clone());
-    let sign = if entry.driver == "claudeAgent" {
-        icon(&icons::CLAUDE, 12.0).color(look.claude)
-    } else {
-        icon(&icons::AGENT, 12.0).color(look.muted)
-    };
+    let own = agent_sign::of(look, screen, &it.provider, 12.0, look.muted);
+    let sign = own.unwrap_or_else(|| {
+        if entry.driver == "claudeAgent" {
+            icon(&icons::CLAUDE, 12.0).color(look.claude)
+        } else {
+            icon(&icons::AGENT, 12.0).color(look.muted)
+        }
+    });
     let account = entry
         .badge
         .is_some()

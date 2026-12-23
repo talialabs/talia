@@ -83,6 +83,16 @@ fn shown() -> Runtime<App> {
     runtime
 }
 
+/// Nine in the morning as the app writes it: it follows the computer's clock, which counts to 24 on
+/// many.
+fn nine() -> &'static str {
+    if talia_native_client::time::hour12() {
+        "9:00 AM"
+    } else {
+        "09:00"
+    }
+}
+
 #[test]
 fn the_list_is_followed_only_while_its_page_is_shown() {
     let mut runtime = settings();
@@ -503,7 +513,7 @@ fn a_real_server_takes_a_new_task_and_its_edit() {
         runtime.find("task-form").is_none()
     });
     assert!(
-        said(&runtime).contains("Weekdays at 9:00 AM"),
+        said(&runtime).contains(&format!("Weekdays at {}", nine())),
         "{}",
         said(&runtime)
     );
@@ -575,7 +585,7 @@ fn a_real_server_runs_pauses_and_deletes_a_task() {
     let id = task(&runtime).expect("just seen").id;
     let words = said(&runtime);
     assert!(words.contains("Count the lamps"), "{words}");
-    assert!(words.contains("Daily at 9:00 AM"), "{words}");
+    assert!(words.contains(&format!("Daily at {}", nine())), "{words}");
 
     press(&mut runtime, &format!("task-menu-{id}-trigger"));
     press(&mut runtime, "task-run");
