@@ -242,6 +242,8 @@ fn the_copy_is_only_its_owners_and_leaves_nothing_beside() {
             }
         }
     }
+    // The store's lock stays; it has nothing in it.
+    seen.retain(|name| name != "lock");
     seen.sort();
     assert_eq!(seen.len(), 3, "{seen:?}");
     assert!(seen.iter().all(|name| name.ends_with(".json")), "{seen:?}");
