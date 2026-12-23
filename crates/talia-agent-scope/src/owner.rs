@@ -1,0 +1,138 @@
+//! Whether another server may still be alive that has the same state directory,
+//! and so the same slice (the owner records of `providerProcesses.ts`).
+//!
+//! The lock of the database already keeps a second server out. This is for the
+//! case that the lock was deleted, and for a server that is slow to end: every
+//! server leaves a record of itself, which only a later server removes, once it
+//! has seen that the process is gone. A record that cannot be judged counts as
+//! a server that is alive.
+
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Record {
+    version: u32,
+    pid: u32,
+    /// The boot and the time in it: a process id is used again.
+    start_time: String,
+    boot: String,
+    /// In another namespace the id means another process.
+    pid_namespace: String,
+}
+
+pub(crate) struct Owners {
+    pub proc: PathBuf,
+    pub pid: u32,
+    pub folder: PathBuf,
+}
+
+/// The records of servers that are gone.
+#[derive(Debug, Default)]
+pub(crate) struct Gone(Vec<PathBuf>);
+
+impl Gone {
+    /// Once what they left has been dealt with.
+    pub fn forget(self) {
+        for record in self.0 {
+            if let Err(error) = std::fs::remove_file(&record) {
+                tracing::debug!(%error, record = %record.display(), "could not remove a record");
+            }
+        }
+    }
+}
+
+/// When a process started, in ticks since the boot. None if there is none, or
+/// only what is left of one until its parent asks.
+fn started(proc: &Path, pid: u32) -> io::Result<Option<String>> {
+    let stat = match std::fs::read_to_string(proc.join(pid.to_string()).join("stat")) {
+        Ok(stat) => stat,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        // ESRCH: it ended while the file was open.
+        Err(error) if error.raw_os_error() == Some(3) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let unreadable = || io::Error::other("the state of the process cannot be read");
+    // The name before the bracket can hold anything.
+    let (_, rest) = stat.rsplit_once(')').ok_or_else(unreadable)?;
+    let mut fields = rest.split_whitespace();
+    if matches!(fields.next().ok_or_else(unreadable)?, "Z" | "X" | "x") {
+        return Ok(None);
+    }
+    Ok(Some(fields.nth(18).ok_or_else(unreadable)?.to_owned()))
+}
+
+impl Owners {
+    fn me(&self) -> io::Result<Record> {
+        let boot = std::fs::read_to_string(self.proc.join("sys/kernel/random/boot_id"))?;
+        let own = started(&self.proc, self.pid)?;
+        Ok(Record {
+            version: 1,
+            pid: self.pid,
+            start_time: own.ok_or_else(|| io::Error::other("this process has no start time"))?,
+            boot: boot.trim().to_owned(),
+            pid_namespace: std::fs::read_link(self.proc.join("self/ns/pid"))?
+                .display()
+                .to_string(),
+        })
+    }
+
+    /// Says that this server has the state directory. `id` names the record.
+    pub fn claim(&self, id: &str) -> io::Result<()> {
+        let record = talia_json::to_string(&self.me()?).map_err(io::Error::other)?;
+        std::fs::create_dir_all(&self.folder)?;
+        let path = self.folder.join(format!("{id}.json"));
+        let pending = path.with_extension("pending");
+        // On the disk before it has its name: an empty record after a crash of
+        // the machine would count as a living server for ever.
+        let mut file = std::fs::File::create(&pending)?;
+        file.write_all(record.as_bytes())?;
+        file.sync_all()?;
+        std::fs::rename(pending, path)
+    }
+
+    /// The servers that had the state directory before and are gone, or why one
+    /// may still be there.
+    pub fn earlier(&self) -> Result<Gone, String> {
+        let me = self.me().map_err(|error| error.to_string())?;
+        let mut gone = Gone::default();
+        let files = std::fs::read_dir(&self.folder).map_err(|error| error.to_string())?;
+        for file in files {
+            let path = file.map_err(|error| error.to_string())?.path();
+            if path.extension().is_none_or(|it| it != "json") {
+                continue;
+            }
+            let doubt = |why: String| format!("{}: {why}", path.display());
+            let text = std::fs::read_to_string(&path).map_err(|it| doubt(it.to_string()))?;
+            let record: Record = serde_json::from_str(&text).map_err(|it| doubt(it.to_string()))?;
+            if record == me {
+                continue;
+            }
+            if record.boot == me.boot {
+                if record.pid_namespace != me.pid_namespace {
+                    return Err(doubt("a server in another container".to_owned()));
+                }
+                let now = started(&self.proc, record.pid).map_err(|it| doubt(it.to_string()))?;
+                if now.as_ref() == Some(&record.start_time) {
+                    return Err(doubt(format!("process {} is still there", record.pid)));
+                }
+            }
+            gone.0.push(path);
+        }
+        Ok(gone)
+    }
+
+    /// Whether this server itself runs in the slice, for example started by an
+    /// agent of the server before it. True when it cannot be told.
+    pub fn is_inside(&self, slice: &str) -> bool {
+        let groups = std::fs::read_to_string(self.proc.join("self/cgroup"));
+        groups.map_or(true, |groups| {
+            groups
+                .lines()
+                .any(|line| line.split('/').any(|it| it == slice))
+        })
+    }
+}

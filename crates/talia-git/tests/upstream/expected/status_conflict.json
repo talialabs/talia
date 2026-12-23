@@ -15,7 +15,8 @@
      {
       "path": "a.txt",
       "insertions": 4,
-      "deletions": 0
+      "deletions": 0,
+      "status": "modified"
      }
     ],
     "insertions": 4,

@@ -22,6 +22,7 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, RunView, View, wire};
 
+use crate::alerts_scenes;
 use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
@@ -37,6 +38,7 @@ use crate::issues_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
+use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
@@ -154,6 +156,9 @@ const FIRST: &[(&str, Scene)] = &[
         scheduled_scenes::new_task(app, false)
     }),
     ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
+    ("settings-general", |app| {
+        alerts_scenes::settings(app, false)
+    }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -184,6 +189,13 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue", |app| issues_scenes::open(app, false)),
     ("issue-dark", |app| issues_scenes::open(app, true)),
     ("issues-no-tool", |app| issues_scenes::no_tool(app, false)),
+    ("issues-filter-labels", |app| {
+        issues_scenes::filter_labels(app, false)
+    }),
+    ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
+    ("issue-labels-dark", |app| {
+        issues_scenes::pick_labels(app, true)
+    }),
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
@@ -204,12 +216,35 @@ const FIRST: &[(&str, Scene)] = &[
     ("code-unwrapped", |app| {
         code_blocks_scenes::unwrapped(app, true)
     }),
+    ("links", |app| code_blocks_scenes::links(app, false)),
+    ("diagram", |app| {
+        code_blocks_scenes::diagram(app, false, false)
+    }),
+    ("diagram-dark", |app| {
+        code_blocks_scenes::diagram(app, true, false)
+    }),
+    ("diagram-source", |app| {
+        code_blocks_scenes::diagram(app, false, true)
+    }),
+    ("diagram-wrong", code_blocks_scenes::wrong_diagram),
+    ("table", |app| code_blocks_scenes::table(app, false, false)),
+    ("table-menu", |app| {
+        code_blocks_scenes::table(app, false, true)
+    }),
+    ("table-menu-dark", |app| {
+        code_blocks_scenes::table(app, true, true)
+    }),
     ("plan", |app| turns_scenes::plan(app, false)),
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("lineage", |app| forks_scenes::lineage(app, false)),
+    ("lineage-dark", |app| forks_scenes::lineage(app, true)),
+    ("lineage-unlisted", |app| {
+        forks_scenes::lineage_unlisted(app, false)
+    }),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
@@ -231,6 +266,10 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
+    ("subagents", |app| subagent_scenes::rows(app, false)),
+    ("subagents-dark", |app| subagent_scenes::rows(app, true)),
+    ("subagent-asks", |app| subagent_scenes::asking(app, false)),
+    ("subagent-thread", |app| subagent_scenes::child(app, false)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(

@@ -14,12 +14,14 @@
      {
       "path": "a.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "b.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 1,
@@ -61,12 +63,14 @@
      {
       "path": "a.txt",
       "insertions": 1,
-      "deletions": 0
+      "deletions": 0,
+      "status": "added"
      },
      {
       "path": "b.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 1,

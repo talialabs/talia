@@ -264,7 +264,8 @@ Proof: `parity/scenarios/15-mcp-servers.mjs`.
 - Every turn publishes the thread once more after its prompt, even if the prompt
   used nothing (`reserveClaudePdfBudget`).
 - While a CLI is replaced, upstream shows `launch` before `resume` only if the old
-  one is gone early enough. The comparison leaves that event out.
+  one is gone early enough. The comparison leaves that event out. A resumed turn
+  shows `resume` at once, as there: upstream does not wait for the old one then.
 - Upstream writes a steer with `priority: "next"`, not `now`: `now` could cut off
   an answer. Claude reads it between two calls, so after three seconds a running
   command is moved to the background; Claude may refuse that at first (the call

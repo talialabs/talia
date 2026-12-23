@@ -15,6 +15,7 @@ use super::{App, Main};
 /// A section of the settings page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    General,
     Appearance,
     Providers,
     Threads,
@@ -56,6 +57,7 @@ impl Page {
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
+            Self::General => "general",
             Self::Appearance => "appearance",
             Self::Providers => "providers",
             Self::Threads => "threads",
@@ -79,6 +81,7 @@ impl Page {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Self::General => "General",
             Self::Appearance => "Appearance",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
@@ -109,6 +112,7 @@ impl Page {
 /// A list of the settings page that can be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
+    Notifications,
     Model,
     Effort,
     Fallback,

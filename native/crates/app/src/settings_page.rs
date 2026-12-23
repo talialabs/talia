@@ -9,6 +9,7 @@ use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
 use crate::access_view;
+use crate::alerts_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::archive_view;
@@ -36,6 +37,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
     (
         "",
         &[
+            (Page::General, &icons::SETTINGS),
             (Page::Appearance, &icons::PALETTE),
             (Page::Chat, &icons::THREADS),
             (Page::Diffs, &icons::FILE_CHANGED),
@@ -107,6 +109,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     // The lists of the selects, which lie over the sheet.
     let mut layer = Vec::new();
     let body = match page {
+        Page::General => alerts_view::settings(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app),
         Page::Providers => providers(look, main),
         Page::Threads => threads(look, main, &mut layer),
@@ -310,7 +313,7 @@ pub(crate) fn heading(look: &Look, words: &str) -> El {
 }
 
 /// A framed list of rows, with a line between two.
-fn card(look: &Look, rows: Vec<El>) -> El {
+pub(crate) fn card(look: &Look, rows: Vec<El>) -> El {
     let rows = rows.into_iter().enumerate().map(|(index, one)| {
         if index == 0 {
             one
@@ -326,7 +329,13 @@ fn card(look: &Look, rows: Vec<El>) -> El {
 }
 
 /// A setting: its name and what it means, and its control at the right.
-fn setting(look: &Look, title: &str, about: &str, reset: Option<El>, control: Vec<El>) -> El {
+pub(crate) fn setting(
+    look: &Look,
+    title: &str,
+    about: &str,
+    reset: Option<El>,
+    control: Vec<El>,
+) -> El {
     row()
         .px(16.0)
         .py(14.0)
@@ -669,19 +678,19 @@ pub(crate) fn models(main: &Main, catalog: &Catalog) -> Vec<SelectOption> {
 }
 
 /// A select that is one of the page's choices.
-struct Pick {
-    choice: Choice,
-    key: &'static str,
-    name: &'static str,
-    options: Vec<SelectOption>,
-    current: Option<String>,
+pub(crate) struct Pick {
+    pub(crate) choice: Choice,
+    pub(crate) key: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) options: Vec<SelectOption>,
+    pub(crate) current: Option<String>,
     /// Said instead of the chosen option's label.
-    words: Option<String>,
+    pub(crate) words: Option<String>,
     /// Before the label.
-    sign: Option<El>,
+    pub(crate) sign: Option<El>,
 }
 
-fn pick(
+pub(crate) fn pick(
     look: &Look,
     main: &Main,
     layer: &mut Vec<El>,

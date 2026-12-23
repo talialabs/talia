@@ -6,6 +6,7 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
 mod access;
+mod activity;
 mod alerts;
 mod appearance;
 mod archive;
@@ -50,6 +51,7 @@ mod settings;
 mod shortcuts;
 mod sign_in;
 mod starts;
+mod subagent;
 mod tabs;
 mod terminal;
 mod text;
