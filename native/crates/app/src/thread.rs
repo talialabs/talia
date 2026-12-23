@@ -7,7 +7,7 @@ use talia_native_client::timeline::Row;
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM};
 use crate::rows::{self, Shown};
-use crate::{composer, find_view, setup_card, sidebar};
+use crate::{composer, find_view, setup_card, sidebar, subagent};
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -60,8 +60,27 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 .fill(look.panel)
                 .clip_rounded(12.0)
                 .child(conversation(app, main, dark))
-                .child(composer::view(app, main, dark, details)),
+                .children(
+                    { main.thread_row() }
+                        .and_then(|row| row.asking.as_ref())
+                        .map(|asking| subagent::asks(app.look(dark), asking)),
+                )
+                .child(under(app, main, dark, details)),
         )
+}
+
+/// What stands under the conversation: the message field, or for a subagent that takes no messages
+/// the line that says so.
+fn under(app: &App, main: &Main, dark: bool, details: bool) -> El {
+    let alone = main
+        .thread_row()
+        .and_then(|row| Some((row, row.runs_under.as_deref()?)));
+    let Some((row, parent)) = alone else {
+        return composer::view(app, main, dark, details);
+    };
+    let listed = main.catalog().model(&row.selection);
+    let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
+    subagent::bar(app.look(dark), model, &row.provider, parent)
 }
 
 fn conversation(app: &App, main: &Main, dark: bool) -> El {
@@ -94,6 +113,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .pb(16.0)
         // One selection across messages, as on a page.
         .selection_group(true)
+        .on_selection_change(crate::quotes_view::selected)
         .growth(GrowthSpec::default())
         .virtual_rows(
             main.rows.len(),
@@ -127,15 +147,18 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     code: &main.code_blocks,
                 };
                 // The row of a running turn counts seconds.
-                let now = matches!(entry.row, Row::Working { paused: None, .. })
-                    .then_some(app.now / 1_000);
+                let now = (matches!(entry.row, Row::Working { paused: None, .. })
+                    || entry.counts_seconds())
+                .then_some(app.now / 1_000);
                 let drawn = (main.pictures_arrived(), main.code_blocks.version());
                 let deps = (entry.version, dark, now, tight, drawn);
                 let card = (first_sent == Some(index))
                     .then(|| main.setup_card())
                     .flatten();
+                // Versions count by themselves in each server's thread.
                 let found = main.found_row() == Some(entry.row.key());
                 let deps = (
+                    app.place(),
                     deps,
                     card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
                     found,

@@ -43,6 +43,7 @@ pub struct Context {
     pub editable_focus: bool,
     pub composer_focus: bool,
     pub model_picker_open: bool,
+    pub assistant_selection: bool,
 }
 
 impl Context {
@@ -54,6 +55,7 @@ impl Context {
             "editableFocus" => self.editable_focus,
             "composerFocus" => self.composer_focus,
             "modelPickerOpen" => self.model_picker_open,
+            "assistantSelection" => self.assistant_selection,
             _ => false,
         }
     }
@@ -209,6 +211,11 @@ fn defaults() -> Vec<Rule> {
         rule("ctrl+shift+tab", "thread.previous", Some(is("isDesktop"))),
         rule("mod+shift+s", "thread.settle", Some(not("terminalFocus"))),
         rule("mod+shift+p", "thread.pin", Some(not("terminalFocus"))),
+        rule(
+            "mod+shift+l",
+            "chat.citeSelection",
+            Some(is("assistantSelection")),
+        ),
     ];
     let jumps = both(not("modelPickerOpen"), is("isDesktop"));
     rules.extend((1..=9).map(|number| {
@@ -256,6 +263,7 @@ mod tests {
         editable_focus: false,
         composer_focus: false,
         model_picker_open: false,
+        assistant_selection: false,
     };
 
     fn cmd(key: &str) -> Pressed<'_> {
