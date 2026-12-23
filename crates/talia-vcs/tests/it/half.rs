@@ -282,12 +282,14 @@ async fn a_worktree_that_is_being_made_is_waited_for() -> Result<()> {
         server.restores.unfinished(server.root.as_ref()).await;
     }
     assert!(!asked.is_finished(), "it did not wait");
-    // Not for good: after half a minute it is refused as it stands.
+    // Not for good: after half a minute it is refused, with no command that
+    // would take the worktree from under its making.
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(31)).await;
     tokio::time::resume();
     let said = tokio::time::timeout(Duration::from_secs(10), asked).await??;
-    assert!(said.is_some_and(|it| it.starts_with(UNFINISHED)));
+    let still = "This worktree is still being made. Try again when it is done.";
+    assert_eq!(said.as_deref(), Some(still));
 
     let restores = server.restores.clone();
     let asked = tokio::spawn(async move { restores.unfinished(&at).await });
