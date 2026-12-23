@@ -3420,6 +3420,7 @@ dependencies = [
  "regex",
  "rustix",
  "serde_json",
+ "talia-agent-scope",
  "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",

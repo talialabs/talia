@@ -147,9 +147,11 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
 - Only agents, terminals and the preview's browser have scopes. What else the server starts is in its group: `git`
   with the hooks of a repository, the steps of a workflow and the check of a schedule, the browser that draws one
   picture, the device hub with its emulators, dictation, editors, updates of agents, and the short starts of an
-  agent's program that ask for its models or write a title. All of it would have the server's -900, and upstream's
-  does. talia's protected server looks every two seconds and gives everything beside it in the group of
-  `talia.service` the agents' 300 (`give_others_their_score`). **It still shares the memory that is kept for the
+  agent's program that ask for its models or write a title. All of it would have the server's -900, as upstream's
+  has but for the repack after a fetch. talia's protected server looks every two seconds and gives everything in the
+  group of `talia.service` that is younger than itself the agents' 300 (`give_others_their_score`). An editor and
+  Chrome get it at their start (`not_spared`), because Chrome, and an editor from a snap, move to a scope of their
+  own. Another program that leaves the group within two seconds would keep -900; none is known. **It still shares the memory that is kept for the
   server** (`MemoryLow`, 1.5 GB), so a build in a hook of `git` can use that up.
 - `service protect` gives ssh memory but no score. sshd sets -1000 for itself and starts every session with the
   score that it was given: upstream's -900 would spare whatever somebody builds over SSH. The root script has a

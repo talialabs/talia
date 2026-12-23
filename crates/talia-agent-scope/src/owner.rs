@@ -61,8 +61,9 @@ const SERVICE: &str = "talia.service";
 pub(crate) const OTHERS_INTERVAL: Duration = Duration::from_secs(2);
 
 /// What a protected server starts without a scope has its score: `git` and its
-/// hooks, a workflow, an emulator. All that is in the group of the service, but
-/// for the server, gets the score of an agent, and so has what it starts then.
+/// hooks, a workflow, an emulator. All that is in the group of the service and
+/// younger than the server gets the score of an agent, and so has what it starts
+/// then. Older is the server itself, for a second talia that a workflow starts.
 pub(crate) fn give_others_their_score(proc: &Path, groups: &ControlGroups, pid: u32) {
     let own = std::fs::read_to_string(proc.join("self/cgroup")).unwrap_or_default();
     let own = own.lines().find_map(|line| line.strip_prefix("0::"));
@@ -72,16 +73,42 @@ pub(crate) fn give_others_their_score(proc: &Path, groups: &ControlGroups, pid: 
     if !folder.ends_with(SERVICE) {
         return;
     }
+    let Some(since) = ticks(proc, pid) else {
+        return;
+    };
     let all = std::fs::read_to_string(folder.join("cgroup.procs")).unwrap_or_default();
     for other in all.lines().filter_map(|line| line.parse().ok()) {
-        if other != pid && score(proc, other).is_some_and(|score| score < 0) {
-            let file = proc.join(other.to_string()).join("oom_score_adj");
-            // Most likely it has ended.
-            if let Err(error) = std::fs::write(file, command::OOM_SCORE.to_string()) {
-                tracing::debug!(%error, pid = other, "could not raise an OOM score");
-            }
+        let younger = other != pid && ticks(proc, other).is_some_and(|ticks| ticks >= since);
+        if younger && score(proc, other).is_some_and(|score| score < 0) {
+            raise(proc, other);
         }
     }
+}
+
+/// For a program that was just started without a scope and may leave the group of
+/// the server before [`give_others_their_score`] sees it: Chrome and what comes
+/// from a snap ask systemd for a scope of their own. It has the score of an agent
+/// from here on if the server is one that `talia service protect` spares.
+pub fn not_spared(child: u32) {
+    not_spared_by(Path::new("/proc"), std::process::id(), child);
+}
+
+fn not_spared_by(proc: &Path, server: u32, child: u32) {
+    if score(proc, server).is_some_and(|score| score < 0) {
+        raise(proc, child);
+    }
+}
+
+fn raise(proc: &Path, pid: u32) {
+    let file = proc.join(pid.to_string()).join("oom_score_adj");
+    // Most likely it has ended.
+    if let Err(error) = std::fs::write(file, command::OOM_SCORE.to_string()) {
+        tracing::debug!(%error, pid, "could not raise an OOM score");
+    }
+}
+
+fn ticks(proc: &Path, pid: u32) -> Option<u64> {
+    started(proc, pid).ok()??.parse().ok()
 }
 
 pub(crate) struct Owners {
@@ -202,5 +229,27 @@ impl Owners {
                 .lines()
                 .any(|line| line.split('/').any(|it| it == slice))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_gets_the_score_of_an_agent_only_from_a_spared_server() {
+        for (server, child) in [("-900\n", "300"), ("100\n", "100\n")] {
+            let proc = tempfile::tempdir().expect("a folder");
+            for pid in ["1", "2"] {
+                std::fs::create_dir(proc.path().join(pid)).expect("a folder");
+                let file = proc.path().join(pid).join("oom_score_adj");
+                std::fs::write(file, server).expect("a score");
+            }
+            not_spared_by(proc.path(), 1, 2);
+            let read =
+                |pid: &str| std::fs::read_to_string(proc.path().join(pid).join("oom_score_adj"));
+            assert_eq!(read("1").expect("a score"), server);
+            assert_eq!(read("2").expect("a score"), child);
+        }
     }
 }

@@ -119,12 +119,20 @@ async fn what_runs_beside_a_protected_server_is_not_spared() {
         std::fs::create_dir_all(&folder).unwrap();
         let own = format!("0::/user.slice/{group}\n");
         std::fs::write(world.systemd.proc().join("self/cgroup"), own).unwrap();
-        for (pid, value) in [(4242, "-900\n"), (77, "-900\n"), (78, "200\n")] {
-            world.systemd.process(pid, "S", 100).unwrap();
+        // 80 is the real server where a workflow of it started this one.
+        let all = [
+            (4242, "-900\n"),
+            (77, "-900\n"),
+            (78, "200\n"),
+            (80, "-900\n"),
+        ];
+        for (pid, value) in all {
+            let since = if pid == 80 { 99 } else { 100 };
+            world.systemd.process(pid, "S", since).unwrap();
             std::fs::write(score(pid), value).unwrap();
         }
         // 79 has ended.
-        std::fs::write(folder.join("cgroup.procs"), "77\n4242\n79\n78\n").unwrap();
+        std::fs::write(folder.join("cgroup.procs"), "80\n77\n4242\n79\n78\n").unwrap();
         world.scopes.start().await;
         let read = |pid| std::fs::read_to_string(score(pid)).unwrap();
         // One more each time.
@@ -133,7 +141,7 @@ async fn what_runs_beside_a_protected_server_is_not_spared() {
             world.clock.manual.advance(Duration::from_secs(2)).await;
             assert_eq!(read(77), raised);
         }
-        assert_eq!([read(4242), read(78)], ["-900\n", "200\n"]);
+        assert_eq!([4242, 78, 80].map(read), ["-900\n", "200\n", "-900\n"]);
         world.scopes.close().await;
     }
 }

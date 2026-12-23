@@ -81,8 +81,8 @@ for name in ["t3code.service", UNIT]:
     if show("LoadState", name) != "not-found":
         sys.exit(f"This machine is somebody's: it has {name}.")
 # A talia that somebody started by hand has agents and terminals there, and this stops its slice.
-if units := systemctl("list-units", "--type=service,scope", "--plain", "--no-legend", "talia*"):
-    sys.exit(f"A talia with agents runs here: {units}")
+if units := systemctl("list-units", "--type=service,scope,slice", "--plain", "--no-legend", "talia*", "app-talia*"):
+    sys.exit(f"A talia runs here, or has left its slices: {units}")
 if run(["sudo", "-n", "true"]).returncode:
     sys.exit("This needs sudo without a question.")
 
@@ -444,7 +444,8 @@ finally:
     if ours():
         # Only the program can take them away again.
         print(f"NOT CLEAN: {ours()}\nLeft for it: HOME={home} {app} service protect --undo --yes\n"
-              f"Then HOME={home} {app} service uninstall, and {top} can go.", flush=True)
+              f"Then HOME={home} {app} service uninstall. {top} can go then,"
+              f" and `loginctl disable-linger` is for you to say; it was {'on' if lingered else 'off'}.", flush=True)
         raise SystemExit(1)
     systemctl("disable", "--now", UNIT)
     if os.path.lexists(f"{real_home}/.config/systemd/user/{UNIT}"):

@@ -82,6 +82,15 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 /// How much of what the browser says on stderr is kept, to say why it died.
 const STDERR_KEPT: usize = 16 * 1024;
 
+/// Starts what follows without the address of the user's D-Bus. Not `env`, which
+/// takes a program with `=` in its path for a variable.
+const WITHOUT_BUS: [&str; 4] = [
+    "/bin/sh",
+    "-c",
+    "export DBUS_SESSION_BUS_ADDRESS=disabled:; exec \"$@\"",
+    "sh",
+];
+
 #[derive(Debug, Clone)]
 pub struct Launch {
     pub executable: PathBuf,
@@ -114,15 +123,13 @@ impl Launch {
             shared: false,
         });
         let mut wrapped = wrapped.await;
-        if wrapped.command != executable {
+        if wrapped.unit.is_some() {
             // Chrome asks the user's systemd over D-Bus for a scope of its own,
             // `app-org.chromium.Chromium-….scope`, and would leave this one and
             // its limit a moment after the start. Upstream's does.
             let last = wrapped.args.len().saturating_sub(1);
-            let without_bus = ["/usr/bin/env", "DBUS_SESSION_BUS_ADDRESS=disabled:"];
-            wrapped
-                .args
-                .splice(last..last, without_bus.map(str::to_owned));
+            let without_bus = WITHOUT_BUS.map(str::to_owned);
+            wrapped.args.splice(last..last, without_bus);
         }
         let mut command = Command::new(wrapped.command);
         command.args(wrapped.args);
@@ -251,6 +258,10 @@ pub(crate) async fn launch_with(
         ])
         .map_err(io::Error::other)?;
     let mut child = command.spawn()?;
+    // The one that draws a picture has no scope, and one that got none leaves.
+    if let Some(id) = child.id() {
+        talia_agent_scope::not_spared(id);
+    }
     // The command keeps the child's ends; without them gone there is no end of file.
     drop(command);
     let group = child
@@ -353,13 +364,9 @@ while read -r _ <&3; do :; done
         });
         assert_eq!(browsers.count(), 1);
         let program = asked.executable.display().to_string();
-        let without_bus = [
-            "/usr/bin/env",
-            "DBUS_SESSION_BUS_ADDRESS=disabled:",
-            &program,
-        ];
-        let started = |call: &Vec<String>| call.windows(3).any(|words| words == without_bus);
-        assert!(calls.iter().any(started), "{calls:?}");
+        let started = [&WITHOUT_BUS[..], &[&program]].concat();
+        let starts = |call: &Vec<String>| call.windows(5).any(|words| words == started);
+        assert!(calls.iter().any(starts), "{calls:?}");
         running.close_within(Duration::ZERO).await;
         // It is ended by its group as always. systemd is asked for nothing.
         let calls = systemd.calls().expect("the calls");
