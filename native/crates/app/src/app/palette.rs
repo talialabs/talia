@@ -553,7 +553,7 @@ impl Main {
     }
 
     /// The lists that open from the first page: the name of each and what it holds.
-    fn lists(
+    fn page_lists(
         &self,
         over: Option<&Over>,
         now: Millis,
@@ -1037,7 +1037,7 @@ impl Main {
     ) -> Listed {
         let actions = self.action_offers(over, palette.opened);
         let mut nested = Vec::new();
-        for (page, name, offers) in self.lists(over, palette.opened, appearance) {
+        for (page, name, offers) in self.page_lists(over, palette.opened, appearance) {
             let stem = name.trim_end_matches("...").trim_end_matches('\u{2026}');
             // "New thread in X", "Layout X"; a list that has no dots names itself: "Snooze: X".
             let prefix = match page {
