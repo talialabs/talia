@@ -513,7 +513,10 @@ installs of the development tools.)
 - **MCP servers that want a sign-in** can be signed in to from the settings or from a thread;
   turn on Settings → Labs → MCP gateway so that agents get them.
 - **Dictation and reading aloud** work with your own key (dictation: OpenAI, xAI, OpenRouter or
-  ElevenLabs; reading: the last three). OpenRouter can be signed in to instead. No local models.
+  ElevenLabs; reading: the last three). OpenRouter can be signed in to instead.
+- **Dictation on talia's machine** needs no key: install Node.js 22 or newer there (or set
+  `TALIA_NODE` to it) and download a model in the voice settings. Nothing is read aloud on the
+  machine yet.
 - **Webhooks** of scheduled tasks and workflows have the address you opened talia on, so a
   sender elsewhere has to be able to reach it.
 - **Devices:** the panel lists, starts and shows phones and simulators, and agents have tools to
