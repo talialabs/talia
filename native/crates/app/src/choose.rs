@@ -8,7 +8,7 @@ use talia_native_client::many;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::{icons, model_picker_view};
+use crate::{agent_sign, icons, model_picker_view};
 
 /// The words of an access mode.
 fn access_words(mode: &str) -> &'static str {
@@ -26,12 +26,14 @@ pub(crate) fn access_sign(mode: &str) -> &'static Icon {
     }
 }
 
-fn part(look: &Look, signs: &[&'static Icon], words: &str) -> El {
-    let drawn = |sign: &&'static Icon| {
-        let claude = std::ptr::eq(*sign, &icons::CLAUDE);
-        let tint = if claude { look.claude } else { look.muted };
-        icon(sign, 13.0).color(tint)
-    };
+/// The sign of a part of the line, in its colour.
+fn drawn(look: &Look, sign: &'static Icon) -> El {
+    let claude = std::ptr::eq(sign, &icons::CLAUDE);
+    let tint = if claude { look.claude } else { look.muted };
+    icon(sign, 13.0).color(tint)
+}
+
+fn part(look: &Look, signs: Vec<El>, words: &str) -> El {
     let words = (!words.is_empty()).then(|| {
         let words = text(words).font(TINY_MEDIUM).color(look.muted);
         // Cut off where the line has no room for them.
@@ -43,7 +45,7 @@ fn part(look: &Look, signs: &[&'static Icon], words: &str) -> El {
         .gap(5.0)
         .radius(6.0)
         .items_center()
-        .children(signs.iter().map(drawn))
+        .children(signs)
         .children(words)
 }
 
@@ -53,7 +55,7 @@ fn opens(
     main: &Main,
     (of, menu): (Option<&str>, Menu),
     name: &str,
-    signs: &[&'static Icon],
+    signs: Vec<El>,
     (words, shown): (&str, &str),
 ) -> El {
     let hint = shown.is_empty().then(|| words.to_owned());
@@ -84,7 +86,7 @@ const SIGN: f32 = 23.0;
 /// `narrow`: the names of the choices are left to the screen reader and the hint.
 /// `of`: the side chat under whose field the line stands, else the thread's own.
 pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: bool) -> El {
-    let opens = |menu, name: &str, signs: &[&'static Icon], words: &str| {
+    let opens = |menu, name: &str, signs: Vec<El>, words: &str| {
         let shown = if narrow && menu != Menu::Model {
             ""
         } else {
@@ -120,14 +122,16 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         Some(chosen(selection, one)?.label.as_str())
     });
     let agent = |instance: &str| {
-        if instance == "claudeAgent" {
+        let sign = if instance == "claudeAgent" {
             &icons::CLAUDE
         } else {
             &icons::AGENT
-        }
+        };
+        agent_sign::of(look, main, instance, 13.0, look.muted)
+            .unwrap_or_else(|| drawn(look, sign))
     };
     // Several models: the signs of the first three, as the web app's.
-    let agents: Vec<&'static Icon> = match several {
+    let agents: Vec<El> = match several {
         Some(several) => several
             .iter()
             .take(3)
@@ -138,12 +142,12 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     // The details card has the pane's branch, but a side chat's stands under its field.
     let here = (of.is_some() || !details) && !thread.cwd.is_empty();
     let branch = main.branch_of(thread).filter(|_| here).map(|words| {
-        let part = opens(Menu::Branch, "Branch", &[&icons::BRANCH], words);
+        let part = opens(Menu::Branch, "Branch", vec![drawn(look, &icons::BRANCH)], words);
         part.shrink().min_w(SIGN)
     });
     line.children(branch)
         .child({
-            let part = opens(Menu::Model, "Model", &agents, &model_words);
+            let part = opens(Menu::Model, "Model", agents, &model_words);
             let part = part.shrink().min_w(SIGN);
             match &names {
                 // All of them, where the words say "2 more".
@@ -151,11 +155,18 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
                 None => part,
             }
         })
-        .children(option.map(|words| opens(Menu::Options, "Effort", &[&icons::GAUGE], words)))
+        .children(option.map(|words| {
+            opens(
+                Menu::Options,
+                "Effort",
+                vec![drawn(look, &icons::GAUGE)],
+                words,
+            )
+        }))
         .child(opens(
             Menu::Access,
             "Access",
-            &[access_sign(access)],
+            vec![drawn(look, access_sign(access))],
             access_words(access),
         ))
 }

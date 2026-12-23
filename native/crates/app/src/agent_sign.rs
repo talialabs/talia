@@ -18,3 +18,10 @@ pub(crate) fn of(look: &Look, main: &Main, instance: &str, size: f32, ink: Color
     let address = instance_icon(main.server_config().value(), instance);
     at(look, address.as_deref(), size, ink)
 }
+
+/// What changes when the sign of `instance` does: for a row that is kept.
+pub(crate) fn version(look: &Look, main: &Main, instance: &str) -> Option<(u64, u64)> {
+    let address = instance_icon(main.server_config().value(), instance)?;
+    let pixels = look.icons.agent(&address, look.muted)?;
+    Some(pixels.signature())
+}
