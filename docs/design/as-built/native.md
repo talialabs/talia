@@ -1019,9 +1019,11 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
 - A GitHub review's chip takes its link and the line comments it posted, and
-  says when more may exist. A remark goes without its HTML comments; those in
-  indented code blocks are taken for comments too, and a long review is cut
-  between letters, not graphemes.
+  says when more may exist, and a long review is cut between letters, not
+  graphemes. A remark goes without its HTML comments: which those are is what the
+  Markdown reader says is raw HTML, as on the web, so one in code, after `\`, or
+  left open inside a line is seen. A record's words are cut to 16,000 UTF-16
+  units.
 - "Add to agent" beside "Add to review" in the Code tab: what was written and
   the chosen lines into the thread beside, else a new one. Not built: the same
   where the person may not comment on lines, which has no "+" here.
@@ -3683,6 +3685,9 @@ such a sign-in when this was written: tried with the scripted server only.
 Every field a press opens in place takes the keyboard through `app/src/opened.rs`
 (Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
 and into `tests/it/opened_fields.rs`.
+Rune's `autofocus` says nothing in a dialog that is already open (the settings
+are one), and did not reach the voice key's field in its own. The pairing link's
+field takes the keyboard unless a link filled it: Return would connect.
 
 ## What is asked before the server is reached
 
@@ -3729,6 +3734,7 @@ the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whos
 so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
 row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
 
+The pull request list's tools (218) are laid out as the web app's list column does it: the search on a line of its own under 512 points of list, else at least 224 beside the buttons; the buttons (Sort, Filters, Views, provider, refresh, the web's order) go under it and break among themselves. The issues list still has its own, older rule (150 points).
 ## A usage limit is said once
 
 While a thread stands at a usage limit the strip over the field is the one place that says so, as in
