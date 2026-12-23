@@ -23,6 +23,14 @@ pub const FIRST_DELAY: Duration = Duration::from_millis(500);
 const LONGEST_DELAY: Duration = Duration::from_secs(10);
 /// After so many starts that did not come up, it waits to be asked again.
 pub const TRIES: u32 = 5;
+
+/// Whether an address is one of this computer to itself.
+#[must_use]
+pub fn loopback(origin: &str) -> bool {
+    ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"]
+        .iter()
+        .any(|start| origin.starts_with(start))
+}
 /// The programs that talia's service is, to the two systems' service managers.
 const SERVICE_FILES: [&str; 2] = [
     "systemd/user/talia.service",

@@ -9,7 +9,7 @@ use talia_native_client::time::Millis;
 use crate::app::first_run::{Pick, Scanned, Welcome};
 use crate::app::{App, Main};
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{notices_view, rows, sign_in_view};
+use crate::{notices_view, offline_view, rows, sign_in_view};
 
 /// The width of the welcome's column, as the web app's (`max-w-3xl`).
 const WIDTH: f32 = 768.0;
@@ -125,6 +125,8 @@ pub(crate) fn welcome(
         .fill(look.window)
         // The window is moved by it.
         .child(el().h(44.0).w_full().window_drag())
+        // A server that is away is said here too.
+        .children(offline_view::banner(look, main))
         .child(
             col()
                 .key("welcome-scroll")

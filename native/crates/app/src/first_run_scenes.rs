@@ -24,9 +24,17 @@ fn config() -> Value {
     let mut config = settings_scenes::config(46);
     config["providers"] = json!([
         provider("claudeAgent", "Claude", json!({})),
-        provider("codex", "Codex", json!({"status": "error", "auth": {"status": "unauthenticated"},
-            "setup": {"canAuthenticate": true}})),
-        provider("antigravity", "Antigravity", json!({"installed": false, "status": "error"})),
+        provider(
+            "codex",
+            "Codex",
+            json!({"status": "error", "auth": {"status": "unauthenticated"},
+            "setup": {"canAuthenticate": true}})
+        ),
+        provider(
+            "antigravity",
+            "Antigravity",
+            json!({"installed": false, "status": "error"})
+        ),
         provider("pi", "Pi", json!({"enabled": false, "status": "disabled"})),
     ]);
     config

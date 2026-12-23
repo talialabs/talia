@@ -17,7 +17,8 @@ use crate::server::{now, until};
 
 fn local(home: &Home, program: PathBuf) -> Local {
     let user = home.path().join("home");
-    let path = std::env::var_os("PATH").unwrap_or_default();
+    // Not the machine's: the server would start the agents installed on it.
+    let path = std::ffi::OsString::from("/usr/bin:/bin");
     Local {
         program: Some(program),
         base_dir: home.path().join("base"),
@@ -59,6 +60,15 @@ fn connected(runtime: &Runtime<App>) -> bool {
     })
 }
 
+/// A server with nothing in it: the welcome comes first, and "Start" leaves it.
+fn past_the_welcome(runtime: &mut Runtime<App>) {
+    until(runtime, "the welcome", |runtime| {
+        says(runtime, "1 agent ready") || says(runtime, "agents ready")
+    });
+    runtime.click("start");
+    runtime.frame(FRAME);
+}
+
 fn answers(origin: &str) -> bool {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -73,13 +83,7 @@ fn the_app_starts_a_server_and_brings_it_back() {
     let base = home.path().join("base");
     let mut runtime = start(&home, server_program());
     assert!(says(&runtime, "Starting talia on this computer"));
-    until(&mut runtime, "the server", connected);
-    // A server with nothing in it: the welcome comes first.
-    until(&mut runtime, "the welcome", |runtime| {
-        says(runtime, "1 agent ready") || says(runtime, "agents ready")
-    });
-    runtime.click("start");
-    runtime.frame(FRAME);
+    past_the_welcome(&mut runtime);
     assert!(welcome::welcomed(&store(&home)));
 
     let first = record(&base).expect("its record");
@@ -203,7 +207,10 @@ fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
     });
     assert!(says(&runtime, "Imported 1 thread"));
     let main = runtime.state.main().expect("the main screen");
-    assert_eq!(main.view.shell.projects[0].workspace_root, folder.display().to_string());
+    assert_eq!(
+        main.view.shell.projects[0].workspace_root,
+        folder.display().to_string()
+    );
 
     // Gone through once: not again, and not for a server that has projects.
     drop(runtime);
@@ -215,4 +222,58 @@ fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
     });
     let main = runtime.state.main().expect("the main screen");
     assert!(main.first_run.welcome.is_none());
+}
+
+// ---- Review of 2c3041902 ----
+
+/// Somebody whose server is elsewhere pastes its link while the app starts one here.
+#[test]
+fn review_a_link_that_is_being_typed_is_not_taken_away() {
+    let home = Home::new();
+    let mut runtime = start(&home, server_program());
+    runtime.click("link");
+    let link = "http://elsewhere.example:4773/pair#tok";
+    for letter in link.chars() {
+        let key = rune::Key::Text(letter.to_string());
+        runtime.key(rune::KeyEvent::from(key));
+    }
+    runtime.frame(FRAME);
+    let typed = |runtime: &Runtime<App>| match &runtime.state.screen {
+        talia_native::app::Screen::Pairing(pairing) => Some(pairing.link.text.to_string()),
+        talia_native::app::Screen::Main(_) => None,
+    };
+    assert_eq!(typed(&runtime).as_deref(), Some(link));
+    until(&mut runtime, "the sign-in", |runtime| {
+        runtime.state.here.status.as_ref().is_some_and(|status| {
+            matches!(status, talia_native_client::first_run::Status::Ready { .. })
+        })
+    });
+    assert_eq!(
+        typed(&runtime).as_deref(),
+        Some(link),
+        "the typed link is gone"
+    );
+}
+
+/// The app was signed in at an earlier start, and the person removes this computer.
+#[test]
+fn review_this_computer_does_not_come_back_after_it_was_removed() {
+    let home = Home::new();
+    let mut runtime = start(&home, server_program());
+    past_the_welcome(&mut runtime);
+    drop(runtime);
+    let mut runtime = start(&home, server_program());
+    until(&mut runtime, "the server at the second start", connected);
+    let id = runtime.state.machines.current.clone().expect("a server");
+    runtime.click("environments");
+    runtime.click(&format!("remove-environment:{id}"));
+    runtime.click("remove-confirm");
+    for _ in 0..1_000 {
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        runtime.state.main().is_none(),
+        "it signed in again by itself"
+    );
 }
