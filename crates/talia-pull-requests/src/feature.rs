@@ -454,7 +454,8 @@ impl Shared {
         self.0.branches.forget(&root);
         if method == "runAction" {
             if input["action"] == "merge" {
-                self.0.settlement.confirm_merge(&input).await;
+                let settlement = &self.0.settlement;
+                settlement.confirm_merge_on(&self.0.listing, &input).await;
             }
             self.sync(&input).await;
         }

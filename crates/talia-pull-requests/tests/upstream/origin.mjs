@@ -33,7 +33,7 @@ const pull = (number, over = {}) => ({
   changedFiles: "2",
   labels: [{ name: "bug", color: "#d73a4a", description: "It is broken" }, { name: "plain" }],
   webUrl: `https://cursor.com/codebase/acme/web/pull/${number}`,
-  version: { headSha: sha("b"), baseSha: sha("a"), potentialMergeCommit: { state: "prepared", baseSha: sha("a") } },
+  version: { number: "2", headSha: sha("b"), baseSha: sha("a"), potentialMergeCommit: { state: "prepared", baseSha: sha("a") } },
   ...over,
 });
 const PULLS = {
@@ -385,12 +385,17 @@ const WRITES = [
   acting("merging one on top of a merged one", { number: 1, action: "merge" }),
   acting("merging one whose parent cannot be read", { number: 8, action: "merge" }, { change: on("/pulls/4", 500) }),
   acting("merging one that cannot be read", { action: "merge" }, { change: on("/pulls/4", 500) }),
-  acting("merging is refused", { action: "merge" }, { change: failingWrite(409, { error: { message: "Checks are missing" } }) }),
+  acting("merging is refused", { action: "merge" }, { change: failingWrite(400, { error: { message: "Checks are missing" } }) }),
+  acting("merging while somebody pushes", { action: "merge" }, { change: failingWrite(409, { message: "Head moved" }) }),
   acting("merging and no clear answer", { action: "merge" }, { change: failingWrite(502, "bad gateway") }),
   acting("closing", { action: "close" }),
   acting("closing a head that has moved", { action: "close", expectedHeadSha: sha("c") }),
-  acting("opening it again", { action: "reopen" }),
-  acting("ready", { action: "ready" }),
+  acting("opening it again", { number: 6, action: "reopen" }),
+  acting("opening a draft again", { number: 6, action: "reopen" }, { change: on("/pulls/6", 200, pull(6, { state: "closed", draft: true })) }),
+  acting("opening one that is open", { action: "reopen" }),
+  acting("opening one that is merged", { number: 5, action: "reopen" }),
+  acting("ready", { number: 3, action: "ready" }),
+  acting("a closed one is ready", { number: 6, action: "ready" }),
   acting("a draft", { action: "draft" }),
   acting("updating the branch", { action: "update-branch" }),
   acting("merging later", { action: "enable-auto-merge" }),
@@ -410,6 +415,15 @@ const WRITES = [
       { path: "src/a.ts", position: { kind: "context", oldLine: 5, newLine: 6, side: "right" }, body: "After." },
     ],
   }),
+  review("a review of several lines", "comment", "", {
+    comments: [
+      { path: "src/a.ts", startPosition: { kind: "context", oldLine: 1, newLine: 2, side: "right" }, position: { kind: "added", newLine: 5 }, body: "These." },
+    ],
+  }),
+  review("a review of lines on both sides", "comment", "", {
+    comments: [{ path: "src/a.ts", startPosition: { kind: "deleted", oldLine: 2 }, position: { kind: "added", newLine: 5 }, body: "These." }],
+  }),
+  review("a review while somebody pushes", "approve", "", { expectedHeadSha: sha("b") }, { change: on("/pulls/4", 200, pull(4, { version: { number: "1", headSha: sha("9") } })) }),
   review("a review of the head that was read", "approve", "", { expectedHeadSha: sha("b") }),
   review("a review of a head that has moved", "approve", "", { expectedHeadSha: sha("c") }),
   review("a review and no clear answer", "approve", "", {}, { change: failingWrite(500) }),
@@ -455,12 +469,19 @@ for (const { change: over, programs, ...test } of FAILING) {
   recorded.push({ ...test, ...(programs === SIGNED_OUT ? { signedOut: true } : {}), answer: answered, asked: taken(), programs: failing.ran() });
   told(test.name, answered);
 }
+/** The pull request a write is about, which talia reads where upstream does not. */
+const served = (number, over) => {
+  const url = new URL(`${REPO}/pulls/${number}`, "https://api.cursor.com");
+  const { status = 200, body } = over?.(url, "GET") ?? answer(url, "GET");
+  return { method: "GET", path: url.pathname, reply: { status, body: JSON.stringify(body) } };
+};
 const writes = [];
 for (const { change: over, ...test } of WRITES) {
   const writer = pages({ change: over });
   const answered = said(await writer.call(test.method, test.input));
   await writer.dispose();
-  writes.push({ ...test, answer: answered, asked: taken() });
+  const pinned = ["runAction", "submitReview"].includes(test.method);
+  writes.push({ ...test, answer: answered, asked: taken(), ...(pinned ? { pull: served(test.input.number, over) } : {}) });
   told(test.name, answered);
 }
 const limited = [];

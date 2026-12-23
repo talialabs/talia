@@ -34,7 +34,7 @@
        "url": null
       }
      ],
-     "observedAt": 1798033350002
+     "observedAt": 1798034184115
     }
    },
    "asked": [
@@ -44,7 +44,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -133,7 +133,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:04Z",
-       "observedAt": 1798033350323,
+       "observedAt": 1798034184337,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -168,7 +168,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-01T00:00:00Z",
-       "observedAt": 1798033350323,
+       "observedAt": 1798034184337,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -187,7 +187,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"pullRequests\":[{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},{\"number\":\"3\",\"state\":\"open\",\"draft\":true,\"merged\":false,\"title\":\"Change 3\",\"body\":null,\"head\":{\"ref\":\"feature/3\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":null,\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":null,\"additions\":null,\"deletions\":1,\"changedFiles\":\"2\",\"labels\":null,\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/3\",\"version\":null}],\"nextPageToken\":\"a-token-that-is-longer-than-the-cursor-of-a-list-may-carry-a-token-that-is-longer-than-the-cursor-of-a-list-may-carry-a-token-that-is-longer-than-the-cursor-of-a-list-may-carry-a-token-that-is-longer-than-the-cursor-of-a-list-may-carry-\"}"
+      "body": "{\"pullRequests\":[{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},{\"number\":\"3\",\"state\":\"open\",\"draft\":true,\"merged\":false,\"title\":\"Change 3\",\"body\":null,\"head\":{\"ref\":\"feature/3\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":null,\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":null,\"additions\":null,\"deletions\":1,\"changedFiles\":\"2\",\"labels\":null,\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/3\",\"version\":null}],\"nextPageToken\":\"a-token-that-is-longer-than-the-cursor-of-a-list-may-carry-a-token-that-is-longer-than-the-cursor-of-a-list-may-carry-a-token-that-is-longer-than-the-cursor-of-a-list-may-carry-a-token-that-is-longer-than-the-cursor-of-a-list-may-carry-\"}"
      }
     }
    ],
@@ -267,7 +267,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:07Z",
-       "observedAt": 1798033350352,
+       "observedAt": 1798034184360,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -307,7 +307,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:02Z",
-       "observedAt": 1798033350352,
+       "observedAt": 1798034184360,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -344,7 +344,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"pullRequests\":[{\"number\":\"2\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 2\",\"body\":\"What change 2 does.\",\"head\":{\"ref\":\"feature/2\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"release\",\"sha\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"},\"author\":{\"app\":{\"id\":\"id-robot\",\"displayName\":\"Robot\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:02Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/2\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},{\"number\":\"7\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 7\",\"body\":\"What change 7 does.\",\"head\":{\"ref\":\"feature/7\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:07Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/7\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"merge_conflict\"}}}],\"nextPageToken\":\"\"}"
+      "body": "{\"pullRequests\":[{\"number\":\"2\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 2\",\"body\":\"What change 2 does.\",\"head\":{\"ref\":\"feature/2\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"release\",\"sha\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"},\"author\":{\"app\":{\"id\":\"id-robot\",\"displayName\":\"Robot\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:02Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/2\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},{\"number\":\"7\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 7\",\"body\":\"What change 7 does.\",\"head\":{\"ref\":\"feature/7\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:07Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/7\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"merge_conflict\"}}}],\"nextPageToken\":\"\"}"
      }
     }
    ],
@@ -403,7 +403,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798033350367,
+       "observedAt": 1798034184383,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -431,7 +431,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"pullRequests\":[{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}]}"
+      "body": "{\"pullRequests\":[{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}]}"
      }
     }
    ],
@@ -491,7 +491,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:06Z",
-       "observedAt": 1798033350373,
+       "observedAt": 1798034184389,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -519,7 +519,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"pullRequests\":[{\"number\":\"6\",\"state\":\"closed\",\"draft\":false,\"merged\":false,\"title\":\"Change 6\",\"body\":\"What change 6 does.\",\"head\":{\"ref\":\"feature/6\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"serviceAccount\":{\"id\":\"id-service\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:06Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/6\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"closedAt\":\"2026-01-03T00:00:00Z\"}]}"
+      "body": "{\"pullRequests\":[{\"number\":\"6\",\"state\":\"closed\",\"draft\":false,\"merged\":false,\"title\":\"Change 6\",\"body\":\"What change 6 does.\",\"head\":{\"ref\":\"feature/6\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"serviceAccount\":{\"id\":\"id-service\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:06Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/6\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"closedAt\":\"2026-01-03T00:00:00Z\"}]}"
      }
     }
    ],
@@ -591,7 +591,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:07Z",
-       "observedAt": 1798033350383,
+       "observedAt": 1798034184399,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -631,7 +631,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:06Z",
-       "observedAt": 1798033350383,
+       "observedAt": 1798034184399,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -670,7 +670,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798033350383,
+       "observedAt": 1798034184399,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -709,7 +709,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:04Z",
-       "observedAt": 1798033350383,
+       "observedAt": 1798034184399,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -749,7 +749,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:02Z",
-       "observedAt": 1798033350383,
+       "observedAt": 1798034184399,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -784,7 +784,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-01T00:00:00Z",
-       "observedAt": 1798033350383,
+       "observedAt": 1798034184399,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -801,7 +801,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"pullRequests\":[{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},{\"number\":\"3\",\"state\":\"open\",\"draft\":true,\"merged\":false,\"title\":\"Change 3\",\"body\":null,\"head\":{\"ref\":\"feature/3\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":null,\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":null,\"additions\":null,\"deletions\":1,\"changedFiles\":\"2\",\"labels\":null,\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/3\",\"version\":null},{\"number\":\"2\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 2\",\"body\":\"What change 2 does.\",\"head\":{\"ref\":\"feature/2\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"release\",\"sha\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"},\"author\":{\"app\":{\"id\":\"id-robot\",\"displayName\":\"Robot\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:02Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/2\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},{\"number\":\"7\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 7\",\"body\":\"What change 7 does.\",\"head\":{\"ref\":\"feature/7\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:07Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/7\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"merge_conflict\"}}},{\"number\":\"6\",\"state\":\"closed\",\"draft\":false,\"merged\":false,\"title\":\"Change 6\",\"body\":\"What change 6 does.\",\"head\":{\"ref\":\"feature/6\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"serviceAccount\":{\"id\":\"id-service\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:06Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/6\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"closedAt\":\"2026-01-03T00:00:00Z\"},{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}]}"
+      "body": "{\"pullRequests\":[{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},{\"number\":\"3\",\"state\":\"open\",\"draft\":true,\"merged\":false,\"title\":\"Change 3\",\"body\":null,\"head\":{\"ref\":\"feature/3\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":null,\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":null,\"additions\":null,\"deletions\":1,\"changedFiles\":\"2\",\"labels\":null,\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/3\",\"version\":null},{\"number\":\"2\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 2\",\"body\":\"What change 2 does.\",\"head\":{\"ref\":\"feature/2\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"release\",\"sha\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"},\"author\":{\"app\":{\"id\":\"id-robot\",\"displayName\":\"Robot\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:02Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/2\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},{\"number\":\"7\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 7\",\"body\":\"What change 7 does.\",\"head\":{\"ref\":\"feature/7\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:07Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/7\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"merge_conflict\"}}},{\"number\":\"6\",\"state\":\"closed\",\"draft\":false,\"merged\":false,\"title\":\"Change 6\",\"body\":\"What change 6 does.\",\"head\":{\"ref\":\"feature/6\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"serviceAccount\":{\"id\":\"id-service\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:06Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/6\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"closedAt\":\"2026-01-03T00:00:00Z\"},{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}]}"
      }
     }
    ],
@@ -861,7 +861,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:07Z",
-       "observedAt": 1798033350394,
+       "observedAt": 1798034184414,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -900,7 +900,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798033350394,
+       "observedAt": 1798034184414,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -939,7 +939,7 @@
        "deletions": 1,
        "createdAt": "2026-01-01T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:04Z",
-       "observedAt": 1798033350394,
+       "observedAt": 1798034184414,
        "viewerReviewRequested": false,
        "labels": [
         {
@@ -967,7 +967,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"pullRequests\":[{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},{\"number\":\"7\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 7\",\"body\":\"What change 7 does.\",\"head\":{\"ref\":\"feature/7\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:07Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/7\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"merge_conflict\"}}},{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}]}"
+      "body": "{\"pullRequests\":[{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},{\"number\":\"7\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 7\",\"body\":\"What change 7 does.\",\"head\":{\"ref\":\"feature/7\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:07Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/7\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"merge_conflict\"}}},{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}]}"
      }
     }
    ],
@@ -1085,7 +1085,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798033350408,
+     "observedAt": 1798034184438,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1240,7 +1240,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:05Z",
-     "observedAt": 1798033350420,
+     "observedAt": 1798034184495,
      "mergedAt": "2026-01-03T00:00:00Z",
      "closedAt": "2026-01-03T00:00:00Z",
      "reviewers": [],
@@ -1308,7 +1308,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}"
+      "body": "{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}"
      }
     }
    ],
@@ -1382,7 +1382,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-01T00:00:00Z",
-     "observedAt": 1798033350432,
+     "observedAt": 1798034184515,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1527,7 +1527,7 @@
      "baseBranch": "release",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:02Z",
-     "observedAt": 1798033350442,
+     "observedAt": 1798034184535,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1595,7 +1595,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"2\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 2\",\"body\":\"What change 2 does.\",\"head\":{\"ref\":\"feature/2\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"release\",\"sha\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"},\"author\":{\"app\":{\"id\":\"id-robot\",\"displayName\":\"Robot\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:02Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/2\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"2\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 2\",\"body\":\"What change 2 does.\",\"head\":{\"ref\":\"feature/2\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"release\",\"sha\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"},\"author\":{\"app\":{\"id\":\"id-robot\",\"displayName\":\"Robot\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:02Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/2\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -1691,7 +1691,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:07Z",
-     "observedAt": 1798033350458,
+     "observedAt": 1798034184560,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1838,7 +1838,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:06Z",
-     "observedAt": 1798033350466,
+     "observedAt": 1798034184571,
      "mergedAt": null,
      "closedAt": "2026-01-03T00:00:00Z",
      "reviewers": [],
@@ -1906,7 +1906,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"6\",\"state\":\"closed\",\"draft\":false,\"merged\":false,\"title\":\"Change 6\",\"body\":\"What change 6 does.\",\"head\":{\"ref\":\"feature/6\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"serviceAccount\":{\"id\":\"id-service\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:06Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/6\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"closedAt\":\"2026-01-03T00:00:00Z\"}"
+      "body": "{\"number\":\"6\",\"state\":\"closed\",\"draft\":false,\"merged\":false,\"title\":\"Change 6\",\"body\":\"What change 6 does.\",\"head\":{\"ref\":\"feature/6\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"serviceAccount\":{\"id\":\"id-service\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:06Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/6\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"closedAt\":\"2026-01-03T00:00:00Z\"}"
      }
     }
    ],
@@ -2258,7 +2258,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798033350408
+     "observedAt": 1798034184438
     }
    },
    "asked": [],
@@ -2298,7 +2298,7 @@
      "closedAt": "2026-01-03T00:00:00Z",
      "mergedAt": "2026-01-03T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:05Z",
-     "observedAt": 1798033350420
+     "observedAt": 1798034184495
     }
    },
    "asked": [],
@@ -2337,7 +2337,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     }
    ],
@@ -3202,7 +3202,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798033350882,
+     "observedAt": 1798034185064,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -3260,7 +3260,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -3402,7 +3402,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798033350931,
+     "observedAt": 1798034185097,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -3470,7 +3470,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -3603,7 +3603,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798033350959,
+     "observedAt": 1798034185126,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -3671,7 +3671,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -3756,7 +3756,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -3890,7 +3890,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798033351000,
+     "observedAt": 1798034185193,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -3957,7 +3957,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -4089,7 +4089,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00Z",
      "updatedAt": "2026-01-02T00:00:04Z",
-     "observedAt": 1798033351020,
+     "observedAt": 1798034185228,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -4205,7 +4205,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -4387,7 +4387,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -4503,7 +4503,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -4547,7 +4547,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -4565,7 +4565,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     }
    ],
@@ -4973,7 +4973,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -4993,10 +4993,18 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging by squash",
@@ -5020,7 +5028,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -5040,10 +5048,18 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging by a merge commit",
@@ -5067,7 +5083,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -5087,10 +5103,18 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging by a rebase",
@@ -5111,7 +5135,15 @@
      "detail": "This host cannot merge with the rebase strategy."
     }
    },
-   "asked": []
+   "asked": [],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging the head that was read",
@@ -5135,7 +5167,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -5182,10 +5214,18 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging a head that is named short",
@@ -5209,7 +5249,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -5256,10 +5296,18 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging a head that has moved",
@@ -5287,7 +5335,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -5317,7 +5365,15 @@
       "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging a head that nobody names",
@@ -5345,7 +5401,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -5357,7 +5413,15 @@
       "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging one on top of an open one",
@@ -5384,7 +5448,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"8\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 8\",\"body\":\"What change 8 does.\",\"head\":{\"ref\":\"feature/8\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:08Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/8\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":\"4\"}}}"
+      "body": "{\"number\":\"8\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 8\",\"body\":\"What change 8 does.\",\"head\":{\"ref\":\"feature/8\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:08Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/8\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":\"4\"}}}"
      }
     },
     {
@@ -5393,10 +5457,18 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/8",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"8\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 8\",\"body\":\"What change 8 does.\",\"head\":{\"ref\":\"feature/8\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:08Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/8\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":\"4\"}}}"
+    }
+   }
   },
   {
    "name": "merging one on top of a merged one",
@@ -5419,7 +5491,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"1\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 1\",\"body\":\"What change 1 does.\",\"head\":{\"ref\":\"feature/1\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:01Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/1\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":5}}}"
+      "body": "{\"number\":\"1\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 1\",\"body\":\"What change 1 does.\",\"head\":{\"ref\":\"feature/1\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:01Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/1\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":5}}}"
      }
     },
     {
@@ -5428,7 +5500,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}"
+      "body": "{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}"
      }
     },
     {
@@ -5448,10 +5520,18 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"1\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 1\",\"body\":\"What change 1 does.\",\"head\":{\"ref\":\"feature/1\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:01Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/1\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":5}}}"
+      "body": "{\"number\":\"1\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 1\",\"body\":\"What change 1 does.\",\"head\":{\"ref\":\"feature/1\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:01Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/1\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":5}}}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/1",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"1\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 1\",\"body\":\"What change 1 does.\",\"head\":{\"ref\":\"feature/1\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:01Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/1\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":5}}}"
+    }
+   }
   },
   {
    "name": "merging one whose parent cannot be read",
@@ -5478,7 +5558,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"8\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 8\",\"body\":\"What change 8 does.\",\"head\":{\"ref\":\"feature/8\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:08Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/8\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":\"4\"}}}"
+      "body": "{\"number\":\"8\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 8\",\"body\":\"What change 8 does.\",\"head\":{\"ref\":\"feature/8\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:08Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/8\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":\"4\"}}}"
      }
     },
     {
@@ -5490,7 +5570,15 @@
       "body": "{\"message\":\"No\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/8",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"8\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 8\",\"body\":\"What change 8 does.\",\"head\":{\"ref\":\"feature/8\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:08Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/8\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"stack\":{\"parentPullRequest\":{\"number\":\"4\"}}}"
+    }
+   }
   },
   {
    "name": "merging one that cannot be read",
@@ -5520,7 +5608,15 @@
       "body": "{\"message\":\"No\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 500,
+     "body": "{\"message\":\"No\"}"
+    }
+   }
   },
   {
    "name": "merging is refused",
@@ -5547,7 +5643,56 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/merge",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"mergeMethod\":\"merge\"}",
+     "reply": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"Checks are missing\"}}"
+     }
+    }
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
+  },
+  {
+   "name": "merging while somebody pushes",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "Head moved"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -5558,10 +5703,18 @@
      "sent": "{\"mergeMethod\":\"merge\"}",
      "reply": {
       "status": 409,
-      "body": "{\"error\":{\"message\":\"Checks are missing\"}}"
+      "body": "{\"message\":\"Head moved\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging and no clear answer",
@@ -5588,7 +5741,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -5602,7 +5755,15 @@
       "body": "bad gateway"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "closing",
@@ -5630,7 +5791,15 @@
       "body": "{\"id\":\"made\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "closing a head that has moved",
@@ -5658,7 +5827,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -5688,10 +5857,90 @@
       "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "opening it again",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 6,
+    "action": "reopen"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/6",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"state\":\"open\"}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/6",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"6\",\"state\":\"closed\",\"draft\":false,\"merged\":false,\"title\":\"Change 6\",\"body\":\"What change 6 does.\",\"head\":{\"ref\":\"feature/6\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"serviceAccount\":{\"id\":\"id-service\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:06Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/6\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"closedAt\":\"2026-01-03T00:00:00Z\"}"
+    }
+   }
+  },
+  {
+   "name": "opening a draft again",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 6,
+    "action": "reopen"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/6",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"state\":\"open\"}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/6",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"6\",\"state\":\"closed\",\"draft\":true,\"merged\":false,\"title\":\"Change 6\",\"body\":\"What change 6 does.\",\"head\":{\"ref\":\"feature/6\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:06Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/6\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
+  },
+  {
+   "name": "opening one that is open",
    "method": "runAction",
    "input": {
     "provider": "cursor-origin",
@@ -5716,7 +5965,51 @@
       "body": "{\"id\":\"made\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
+  },
+  {
+   "name": "opening one that is merged",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 5,
+    "action": "reopen"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/5",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"state\":\"open\"}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/5",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}"
+    }
+   }
   },
   {
    "name": "ready",
@@ -5726,7 +6019,7 @@
     "host": "origin.cursor.com",
     "projectId": "app",
     "repository": "acme/web",
-    "number": 4,
+    "number": 3,
     "action": "ready"
    },
    "answer": {
@@ -5735,7 +6028,7 @@
    "asked": [
     {
      "method": "PATCH",
-     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "path": "/v1/origin/repos/acme/web/pulls/3",
      "authorization": "Bearer test-token",
      "contentType": "application/json",
      "sent": "{\"draft\":false}",
@@ -5744,7 +6037,51 @@
       "body": "{\"id\":\"made\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/3",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"3\",\"state\":\"open\",\"draft\":true,\"merged\":false,\"title\":\"Change 3\",\"body\":null,\"head\":{\"ref\":\"feature/3\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":null,\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":null,\"additions\":null,\"deletions\":1,\"changedFiles\":\"2\",\"labels\":null,\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/3\",\"version\":null}"
+    }
+   }
+  },
+  {
+   "name": "a closed one is ready",
+   "method": "runAction",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 6,
+    "action": "ready"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "/v1/origin/repos/acme/web/pulls/6",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"draft\":false}",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/6",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"6\",\"state\":\"closed\",\"draft\":false,\"merged\":false,\"title\":\"Change 6\",\"body\":\"What change 6 does.\",\"head\":{\"ref\":\"feature/6\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"serviceAccount\":{\"id\":\"id-service\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:06Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/6\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"closedAt\":\"2026-01-03T00:00:00Z\"}"
+    }
+   }
   },
   {
    "name": "a draft",
@@ -5772,7 +6109,15 @@
       "body": "{\"id\":\"made\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "updating the branch",
@@ -5792,7 +6137,15 @@
      "detail": "This host cannot update-branch a change request."
     }
    },
-   "asked": []
+   "asked": [],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging later",
@@ -5812,7 +6165,15 @@
      "detail": "This host cannot enable-auto-merge a change request."
     }
    },
-   "asked": []
+   "asked": [],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "deleting the branch",
@@ -5832,7 +6193,15 @@
      "detail": "This host cannot delete a change request's source branch."
     }
    },
-   "asked": []
+   "asked": [],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "closing by an update",
@@ -5853,7 +6222,15 @@
      "detail": "This host cannot update a branch by merge."
     }
    },
-   "asked": []
+   "asked": [],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "merging a stack",
@@ -5874,7 +6251,15 @@
      "detail": "This stack action is not supported or has no expected head revision."
     }
    },
-   "asked": []
+   "asked": [],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "approving",
@@ -5904,7 +6289,15 @@
       "body": "{\"id\":\"made\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "approving with a word",
@@ -5934,7 +6327,15 @@
       "body": "{\"id\":\"made\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "asking for changes",
@@ -5964,7 +6365,15 @@
       "body": "{\"id\":\"made\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "asking for changes without a word",
@@ -5986,7 +6395,15 @@
      "detail": "A review needs a summary or at least one comment."
     }
    },
-   "asked": []
+   "asked": [],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "an empty review",
@@ -6008,7 +6425,15 @@
      "detail": "A review needs a summary or at least one comment."
     }
    },
-   "asked": []
+   "asked": [],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "a review of lines",
@@ -6076,7 +6501,203 @@
       "body": "{\"id\":\"made\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
+  },
+  {
+   "name": "a review of several lines",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "comment",
+    "body": "",
+    "comments": [
+     {
+      "path": "src/a.ts",
+      "startPosition": {
+       "kind": "context",
+       "oldLine": 1,
+       "newLine": 2,
+       "side": "right"
+      },
+      "position": {
+       "kind": "added",
+       "newLine": 5
+      },
+      "body": "These."
+     }
+    ]
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/reviews",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"verdict\":\"comment\",\"body\":\"\",\"comments\":[{\"body\":\"These.\",\"inline\":{\"path\":\"src/a.ts\",\"side\":\"right\",\"startLine\":5,\"endLine\":5}}]}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
+  },
+  {
+   "name": "a review of lines on both sides",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "comment",
+    "body": "",
+    "comments": [
+     {
+      "path": "src/a.ts",
+      "startPosition": {
+       "kind": "deleted",
+       "oldLine": 2
+      },
+      "position": {
+       "kind": "added",
+       "newLine": 5
+      },
+      "body": "These."
+     }
+    ]
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/reviews",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"verdict\":\"comment\",\"body\":\"\",\"comments\":[{\"body\":\"These.\",\"inline\":{\"path\":\"src/a.ts\",\"side\":\"right\",\"startLine\":5,\"endLine\":5}}]}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
+  },
+  {
+   "name": "a review while somebody pushes",
+   "method": "submitReview",
+   "input": {
+    "provider": "cursor-origin",
+    "host": "origin.cursor.com",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "",
+    "comments": [],
+    "expectedHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"1\",\"headSha\":\"9999999999999999999999999999999999999999\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"name\":\"web\",\"fullName\":\"acme/web\",\"owner\":{\"slug\":\"acme\"},\"defaultBranch\":\"main\",\"allowMergeCommit\":false,\"allowSquashMerge\":true}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/check-runs?pageSize=100",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"checkRuns\":[{\"name\":\"build\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://ci.example.test/1\",\"output\":{\"title\":\"Built\"}},{\"name\":\"lint\",\"status\":\"in_progress\",\"detailsUrl\":null},{\"name\":\"deploy\",\"status\":\"completed\",\"conclusion\":\"skipped\"}]}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/git/ref/heads%2Fmain",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/acme/web/pulls/4/mergeability?expectedHeadSha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"verdict\":\"mergeable\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"blockers\":[]}"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/origin/repos/acme/web/pulls/4/reviews",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"verdict\":\"approve\",\"body\":\"\",\"comments\":[]}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"made\"}"
+     }
+    }
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"1\",\"headSha\":\"9999999999999999999999999999999999999999\"}}"
+    }
+   }
   },
   {
    "name": "a review of the head that was read",
@@ -6102,7 +6723,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -6143,7 +6764,15 @@
       "body": "{\"id\":\"made\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "a review of a head that has moved",
@@ -6173,7 +6802,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     },
     {
@@ -6203,7 +6832,15 @@
       "body": "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "a review and no clear answer",
@@ -6237,7 +6874,15 @@
       "body": "{\"message\":\"No\"}"
      }
     }
-   ]
+   ],
+   "pull": {
+    "method": "GET",
+    "path": "/v1/origin/repos/acme/web/pulls/4",
+    "reply": {
+     "status": 200,
+     "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+    }
+   }
   },
   {
    "name": "a title",
@@ -6601,7 +7246,7 @@
       "error": {
        "_tag": "PullRequestOperationError",
        "operation": "summary",
-       "detail": "cursor-origin requests to origin.cursor.com are paused due to a rate limit. Retry at 2026-12-23T13:43:31.562Z."
+       "detail": "cursor-origin requests to origin.cursor.com are paused due to a rate limit. Retry at 2026-12-23T13:57:26.268Z."
       }
      },
      "asked": []
@@ -6631,7 +7276,7 @@
        "closedAt": "2026-01-03T00:00:00Z",
        "mergedAt": "2026-01-03T00:00:00Z",
        "updatedAt": "2026-01-02T00:00:05Z",
-       "observedAt": 1798033351566,
+       "observedAt": 1798034186277,
        "author": {
         "login": "author-one",
         "name": "author-one Person",
@@ -6649,7 +7294,7 @@
        "authorization": "Bearer test-token",
        "reply": {
         "status": 200,
-        "body": "{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}"
+        "body": "{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}"
        }
       }
      ]
@@ -6721,7 +7366,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"pullRequests\":[{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}]}"
+      "body": "{\"pullRequests\":[{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}]}"
      }
     }
    ],
@@ -6768,7 +7413,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"pullRequests\":[{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}]}"
+      "body": "{\"pullRequests\":[{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}]}"
      }
     }
    ],
@@ -6876,7 +7521,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "body": "{\"number\":\"4\",\"state\":\"open\",\"draft\":false,\"merged\":false,\"title\":\"Change 4\",\"body\":\"What change 4 does.\",\"head\":{\"ref\":\"feature/4\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:04Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/4\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
      }
     }
    ],
@@ -6919,7 +7564,7 @@
      "authorization": "Bearer test-token",
      "reply": {
       "status": 200,
-      "body": "{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}"
+      "body": "{\"number\":\"5\",\"state\":\"merged\",\"draft\":false,\"merged\":true,\"title\":\"Change 5\",\"body\":\"What change 5 does.\",\"head\":{\"ref\":\"feature/5\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"base\":{\"ref\":\"main\",\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"author\":{\"user\":{\"id\":\"id-author-one\",\"email\":\"author-one@example.test\",\"displayName\":\"author-one Person\",\"handle\":\"author-one\"}},\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:05Z\",\"additions\":\"3\",\"deletions\":1,\"changedFiles\":\"2\",\"labels\":[{\"name\":\"bug\",\"color\":\"#d73a4a\",\"description\":\"It is broken\"},{\"name\":\"plain\"}],\"webUrl\":\"https://cursor.com/codebase/acme/web/pull/5\",\"version\":{\"number\":\"2\",\"headSha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"potentialMergeCommit\":{\"state\":\"prepared\",\"baseSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"mergedAt\":\"2026-01-03T00:00:00Z\",\"closedAt\":\"2026-01-03T00:00:00Z\"}"
      }
     }
    ],

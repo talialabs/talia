@@ -56,9 +56,11 @@ type Change = (Method, String, Value);
 fn action(pull: String, input: &Value) -> Option<Change> {
     let changed = match input["action"].as_str()? {
         "merge" => {
-            let squash = input["mergeMethod"] == "squash";
-            let method = if squash { "squash" } else { "merge" };
-            let body = json!({ "mergeMethod": method });
+            // Without one Origin takes a method that the repository allows.
+            let mut body = json!({});
+            if input["mergeMethod"].is_string() {
+                body["mergeMethod"] = input["mergeMethod"].clone();
+            }
             return Some((Method::POST, format!("{pull}/merge"), body));
         }
         "close" => json!({ "state": "closed" }),
@@ -70,22 +72,37 @@ fn action(pull: String, input: &Value) -> Option<Change> {
     Some((Method::PATCH, pull, changed))
 }
 
-/// A review's comment on a line, of the old file or the new.
-fn line_comment(draft: &Value) -> Value {
-    let position = &draft["position"];
+/// The side and the line of a review's position, of the old file or the new.
+fn line_of(position: &Value) -> (&'static str, &Value) {
     let old = match position["kind"].as_str() {
         Some("deleted") => true,
         Some("added") => false,
         _ => position["side"] == "left",
     };
-    let (side, line) = match old {
+    match old {
         true => ("left", &position["oldLine"]),
         false => ("right", &position["newLine"]),
-    };
-    json!({
+    }
+}
+
+/// Where a review's comment is: its side, its first line and its last. `None`
+/// when these are not on one side, or not in this order.
+fn lines_of(draft: &Value) -> Option<(&'static str, &Value, &Value)> {
+    let (side, end) = line_of(&draft["position"]);
+    let first = &draft["startPosition"];
+    if first.is_null() {
+        return Some((side, end, end));
+    }
+    let (other, start) = line_of(first);
+    (other == side && start.as_u64()? <= end.as_u64()?).then_some((side, start, end))
+}
+
+fn line_comment(draft: &Value) -> Option<Value> {
+    let (side, start, end) = lines_of(draft)?;
+    Some(json!({
         "body": draft["body"],
-        "inline": { "path": draft["path"], "side": side, "startLine": line, "endLine": line },
-    })
+        "inline": { "path": draft["path"], "side": side, "startLine": start, "endLine": end },
+    }))
 }
 
 fn change(
@@ -104,7 +121,7 @@ fn change(
                 verdict => verdict.unwrap_or_default(),
             };
             let drafts = input["comments"].as_array().into_iter().flatten();
-            let comments: Vec<Value> = drafts.map(line_comment).collect();
+            let comments: Vec<Value> = drafts.filter_map(line_comment).collect();
             let body = json!({ "verdict": verdict, "body": input["body"], "comments": comments });
             Some((Method::POST, format!("{pull}/reviews"), body))
         }
@@ -185,12 +202,17 @@ fn refusal(method: &str, input: &Value) -> Option<String> {
                 return Some(format!("This host cannot {verdict} a change request."));
             }
             let body = input["body"].as_str().unwrap_or_default();
-            let silent = talia_prims::js::trim(body).is_empty()
-                && input["comments"].as_array().is_none_or(Vec::is_empty);
-            if verdict == "approve" || !silent {
+            let drafts = input["comments"].as_array().map_or(&[][..], Vec::as_slice);
+            if drafts.iter().any(|draft| lines_of(draft).is_none()) {
+                "A comment on several lines has to begin and end on the same side of the change."
+            } else if verdict == "approve"
+                || !drafts.is_empty()
+                || !talia_prims::js::trim(body).is_empty()
+            {
                 return None;
+            } else {
+                "A review needs a summary or at least one comment."
             }
-            "A review needs a summary or at least one comment."
         }
         "update" if !input["maintainerCanModify"].is_null() => {
             "This host does not support maintainer edits."
@@ -216,17 +238,36 @@ fn refusal(method: &str, input: &Value) -> Option<String> {
     Some(said.to_owned())
 }
 
-/// Why the pull request as it is now is not to be changed: its head is not the
-/// one the person read (Origin takes no commit with a change), or it would be
-/// merged with an open one below it, which the pages do not show.
-async fn stands_against(
+/// Why the pull request in this state is not opened again or made ready:
+/// Origin does both with either request, so that one that is closed would be
+/// opened and a draft published unasked.
+fn misplaced(action: &str, state: &str) -> Option<&'static str> {
+    match (action, state) {
+        ("reopen" | "ready", "merged") => Some("This pull request is merged already."),
+        ("reopen", "open") => Some("This pull request is open already."),
+        ("ready", "closed") => Some("This pull request is closed. Reopen it first."),
+        _ => None,
+    }
+}
+
+/// Reads the pull request where the change depends on how it is now, and puts
+/// into `body` what holds Origin to it. Or says why it is not to be changed:
+/// its head is not the one the person read, or it would be merged with an open
+/// one below it, which the pages do not show.
+async fn prepare(
     pages: &OriginPages,
+    method: &str,
     repository: &Repository,
     input: &Value,
-    merges: bool,
+    body: &mut Value,
 ) -> Result<Option<String>, OriginError> {
+    let action = match method {
+        "runAction" => input["action"].as_str().unwrap_or_default(),
+        _ => "",
+    };
+    let merges = action == "merge";
     let expected = input["expectedHeadSha"].as_str();
-    if expected.is_none() && !merges {
+    if expected.is_none() && !matches!(action, "merge" | "reopen" | "ready") {
         return Ok(None);
     }
     // Read afresh, not what a page was given a moment ago.
@@ -236,13 +277,40 @@ async fn stands_against(
         Ok(pull)
     };
     let pull = read(input["number"].as_u64().unwrap_or_default()).await?;
-    if let Some(expected) = expected {
-        let head = pull.head_sha();
-        if !head.is_some_and(|head| is_head_sha(head, expected)) {
-            return Ok(Some(moved(head, expected)));
-        }
+    let head = pull.head_sha();
+    if let Some(expected) = expected
+        && !head.is_some_and(|head| is_head_sha(head, expected))
+    {
+        return Ok(Some(moved(head, expected)));
     }
-    let Some(parent) = pull.stacked_on().filter(|_| merges) else {
+    if let Some(misplaced) = misplaced(action, pull.state()) {
+        return Ok(Some(misplaced.to_owned()));
+    }
+    if action == "reopen" && pull.is_draft() {
+        // Otherwise it is published too.
+        body["draft"] = json!(true);
+    }
+    if method == "submitReview"
+        && let Some(version) = pull.version_number()
+    {
+        // The verdict and the lines are of the head that was read.
+        if pull.version_head() != head {
+            let detail = "Cursor Origin is still taking in a push. Read the changes again and \
+                          send the review then.";
+            return Ok(Some(detail.to_owned()));
+        }
+        body["versionNumber"] = json!(version);
+    }
+    if !merges {
+        return Ok(None);
+    }
+    let Some(head) = head else {
+        let detail = "Cursor Origin does not say which commit it would merge.";
+        return Ok(Some(detail.to_owned()));
+    };
+    // Origin merges nothing if there was a push since.
+    body["expectedHeadSha"] = json!(head);
+    let Some(parent) = pull.stacked_on() else {
         return Ok(None);
     };
     if read(parent).await?.state() != "open" {
@@ -280,17 +348,25 @@ impl Listing {
         if let Some(refused) = refusal(method, input) {
             return Err(say(refused));
         }
-        let Some((verb, path, body)) = change(method, repository, input).map_err(failed)? else {
+        let Some((verb, path, mut body)) = change(method, repository, input).map_err(failed)?
+        else {
             return Err(say("This action is not supported.".to_owned()));
         };
         let merges = method == "runAction" && input["action"] == "merge";
         let work = async {
-            let against = stands_against(pages, repository, input, merges).await?;
-            if against.is_none() {
-                let sent = pages.origin.write(&repository.root, verb, &path, &body);
-                sent.await?;
+            let against = prepare(pages, method, repository, input, &mut body).await?;
+            if against.is_some() {
+                return Ok(against);
             }
-            Ok(against)
+            let sent = pages.origin.write(&repository.root, verb, &path, &body);
+            match sent.await {
+                Err(error) if merges && error.status == Some(409) => Ok(Some(format!(
+                    "The head has moved, so nothing was merged. Review the new commits first. \
+                     Cursor Origin says: {}",
+                    error.detail
+                ))),
+                sent => sent.map(|()| None),
+            }
         };
         let done = pages.origin.guarded(true, work).await;
         if merges {

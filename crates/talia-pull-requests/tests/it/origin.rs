@@ -7,20 +7,22 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Once};
 
+use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BranchHead, BranchPullRequests as _, ForgeFailure, PublishedHead, PullRequestCheckout as _,
-    PullRequestCreation as _,
+    PullRequestCreation as _, SettlementPullRequests as _,
 };
 use talia_prims::{SystemClock, SystemRandom, Uuids};
-use talia_pull_requests::{BranchLookup, Listing, OriginHost};
+use talia_pull_requests::{BranchLookup, Listing, OriginHost, Settlement, Summaries};
 use talia_shell::ProjectShells;
 
 use crate::fake::{Answer, Fake, Seen};
 use crate::forgejo::program;
 use crate::list::Projects;
+use crate::summary::Folders;
 
 const TOKEN: &str = "test-token";
 
@@ -365,34 +367,96 @@ const WHO: [&str; 3] = ["auth", "status", "--json"];
 const UNCLEAR: &str =
     " It may have been done all the same; look at the pull request before trying again.";
 
+/// What talia sends otherwise than upstream, on purpose: a change cannot be
+/// taken back, and Origin can be held to what the person saw. Upstream's
+/// answer and requests of `case` become ours.
+fn on_purpose(case: &mut Value) {
+    let name = text(&case["name"]);
+    let input = case["input"].clone();
+    let refused = |detail: &str| {
+        let operation = &case["method"];
+        json!({ "error": {
+            "_tag": "PullRequestOperationError", "operation": operation, "detail": detail,
+        }})
+    };
+    // Upstream asks for these.
+    let instead = match name.as_str() {
+        "opening one that is open" => Some("This pull request is open already."),
+        "opening one that is merged" => Some("This pull request is merged already."),
+        "a closed one is ready" => Some("This pull request is closed. Reopen it first."),
+        "a review of lines on both sides" => {
+            Some("A comment on several lines has to begin and end on the same side of the change.")
+        }
+        "a review while somebody pushes" => Some(
+            "Cursor Origin is still taking in a push. Read the changes again and send the review \
+             then.",
+        ),
+        _ => None,
+    };
+    if let Some(detail) = instead {
+        case["answer"] = refused(detail);
+        case["asked"] = json!([]);
+        return;
+    }
+    match name.as_str() {
+        // Upstream calls a change that was made a failure when it cannot
+        // read what is answered to it.
+        "a comment that is not read" => case["answer"] = json!({ "ok": null }),
+        // Upstream does not say that it may be there.
+        "a comment that fails" | "a review and no clear answer" | "merging and no clear answer" => {
+            let detail = text(&case["answer"]["error"]["detail"]);
+            case["answer"]["error"]["detail"] = json!(format!("{detail}{UNCLEAR}"));
+        }
+        "merging while somebody pushes" => {
+            case["answer"]["error"]["detail"] = json!(
+                "The head has moved, so nothing was merged. Review the new commits first. \
+                 Cursor Origin says: Head moved"
+            );
+        }
+        _ => {}
+    }
+    for asked in case["asked"].as_array_mut().unwrap() {
+        let Some(sent) = asked["sent"].as_str() else {
+            continue;
+        };
+        let mut sent: Value = serde_json::from_str(sent).unwrap();
+        if input["action"] == "merge" {
+            sent["expectedHeadSha"] = json!("b".repeat(40));
+            if input["mergeMethod"].is_null() {
+                sent.as_object_mut().unwrap().shift_remove("mergeMethod");
+            }
+        }
+        if name == "opening a draft again" {
+            sent["draft"] = json!(true);
+        }
+        if sent["verdict"].is_string() && input["expectedHeadSha"].is_string() {
+            sent["versionNumber"] = json!("2");
+        }
+        if name == "a review of several lines" {
+            assert_eq!(sent["comments"][0]["inline"]["startLine"], 5);
+            sent["comments"][0]["inline"]["startLine"] = json!(2);
+        }
+        asked["sent"] = json!(sent.to_string());
+    }
+}
+
 #[tokio::test]
 async fn the_pages_write_to_origin_what_upstream_writes() -> anyhow::Result<()> {
     let recorded = recorded()?;
-    for case in cases(&recorded, "writes") {
-        let name = case["name"].as_str().unwrap();
+    for mut case in cases(&recorded, "writes") {
         let origin = Origin::new().await?;
-        origin.replay(std::slice::from_ref(&case));
+        let pull = json!({ "asked": [case["pull"]] });
+        let pull = Some(pull).filter(|_| case["pull"].is_object());
+        let served: Vec<_> = pull.into_iter().chain([case.clone()]).collect();
+        origin.replay(&served);
+        on_purpose(&mut case);
+        let name = case["name"].as_str().unwrap();
         let listing = origin.listing()?;
         let method = case["method"].as_str().unwrap();
 
         let said = ask(&listing, method, &case["input"]).await;
 
-        let mut theirs = case["answer"].clone();
-        match name {
-            // Upstream calls a change that was made a failure when it cannot
-            // read what is answered to it.
-            "a comment that is not read" => theirs = json!({ "ok": null }),
-            // Upstream does not say that it may be there.
-            "a comment that fails" | "a review and no clear answer" => {
-                theirs["error"]["detail"] = json!(format!("No{UNCLEAR}"));
-            }
-            "merging and no clear answer" => {
-                let detail = text(&theirs["error"]["detail"]);
-                theirs["error"]["detail"] = json!(format!("{detail}{UNCLEAR}"));
-            }
-            _ => {}
-        }
-        assert_eq!(comparable(method, said), theirs, "{name}");
+        assert_eq!(comparable(method, said), case["answer"], "{name}");
         let seen = origin.fake.server.seen();
         carried(&seen, name);
         same_writes(&seen, &case["asked"], name);
@@ -745,9 +809,13 @@ async fn a_push_right_after_a_page_was_read_stops_the_merge() -> anyhow::Result<
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].method, "GET");
 
-    merge["expectedHeadSha"] = json!(pushed);
+    // Named short, or not at all: Origin is held to the whole of it.
+    merge["expectedHeadSha"] = json!(&pushed[..7]);
     let said = ask(&listing, "runAction", &merge).await;
     assert!(said["error"].is_null(), "{said}");
+    let sent = origin.fake.server.take_seen().pop().unwrap();
+    assert_eq!(sent.method, "POST");
+    assert_eq!(sent.body, json!({ "expectedHeadSha": pushed }));
     origin.replay(cases);
     origin.fake.server.take_seen();
     let mut other = input;
@@ -756,5 +824,39 @@ async fn a_push_right_after_a_page_was_read_stops_the_merge() -> anyhow::Result<
     let seen = origin.fake.server.seen();
     let base = seen.iter().any(|one| one.path.ends_with("heads%2Fmain"));
     assert!(base, "{seen:#?}");
+    Ok(())
+}
+
+/// The threads that a merge settles are told of one on Origin as well, once
+/// Origin says that it is merged.
+#[tokio::test]
+async fn a_merge_on_origin_is_published() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let cases = cases(&recorded, "pages");
+    let cases = &cases[..shared(&cases)];
+    let origin = Origin::new().await?;
+    origin.replay(cases);
+    let listing = origin.listing()?;
+    let clock = Arc::new(SystemClock::new());
+    let summaries = Summaries::new(
+        origin.driver(),
+        origin.fake.github(),
+        Want::ready(Arc::new(Folders(origin.cwd().to_owned()))),
+        clock.clone(),
+    );
+    let lookup = Arc::new(origin.lookup());
+    let settlement = Settlement::new(Arc::new(summaries), lookup, origin.driver(), clock);
+    let mut merges = settlement.merges();
+    let page = cases.iter().find(|case| case["name"] == "one pull request");
+    let mut input = page.unwrap()["input"].clone();
+
+    settlement.confirm_merge_on(&listing, &input).await;
+    assert!(merges.next().now_or_never().is_none());
+
+    input["number"] = json!(5);
+    settlement.confirm_merge_on(&listing, &input).await;
+    let merge = merges.next().now_or_never().flatten().unwrap();
+    assert_eq!((merge.repository.as_str(), merge.number), ("acme/web", 5));
+    assert_eq!(merge.merged_at, "2026-01-03T00:00:00Z");
     Ok(())
 }
