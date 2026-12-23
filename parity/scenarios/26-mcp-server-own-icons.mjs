@@ -4,6 +4,8 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 
+import { inTurns } from "./shared/turns.mjs";
+
 const DATA = "data:image/png;base64,aWNvbg==";
 /** What each server's `initialize` says of its icons. */
 const SITES = {
@@ -81,7 +83,7 @@ const startSites = () =>
 export default {
   title: "the icons signed-in MCP servers advertise",
   priority: 3,
-  async run(t) {
+  run: inTurns(async (t) => {
     const origins = await startSites();
     await t.connect();
     const http = (origin) => ({ enabled: true, transport: { type: "http", url: `${origin}/mcp`, headers: [{ name: "X-Plain", value: "a" }] } });
@@ -99,5 +101,5 @@ export default {
     await t.call("the icons", "mcpGateway.serverIcons", {});
     t.record("what the servers were asked", [...asked], { unordered: true });
     await t.call("the servers with their icons", "mcpGateway.servers", {});
-  },
+  }),
 };
