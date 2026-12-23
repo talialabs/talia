@@ -83,6 +83,9 @@ fn keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// `chat.find`: the find field over the file that is shown, with what stands in it selected. False
 /// when no file's lines are shown.
 pub(crate) fn open(main: &mut Main, tx: &mut Tx) -> bool {
+    if crate::pdf_view::open_find(main, tx) {
+        return true;
+    }
     if !main.open_file_find() {
         return false;
     }
@@ -380,7 +383,8 @@ fn number(index: usize) -> u32 {
 pub(crate) fn buttons(app: &App, main: &Main, path: &str, dark: bool) -> Vec<El> {
     let look = app.look(dark);
     let mut buttons = Vec::new();
-    if main.opened_file(path).is_none() {
+    // A PDF is never read as text; it can still be saved.
+    if main.opened_file(path).is_none() && !talia_native_client::pdf::is_pdf(path) {
         return buttons;
     }
     let wrapped = !main.browse.file.unwrapped;

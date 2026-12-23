@@ -17,7 +17,7 @@ use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
 use crate::find_view::choice;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{composer, icons, row_menu};
+use crate::{composer, icons, row_menu, sidebar};
 
 /// The list's right edge, which is dragged; twice pressed, it is as wide as it was.
 #[must_use]
@@ -198,6 +198,8 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
 }
 
 fn show(app: &mut App, hidden: Vec<String>, tx: &mut Tx) {
+    // Another list is read from its start.
+    tx.scroll_into_view(sidebar::LIST_TOP);
     if let Some(due) = tidy_state::show_servers(app, hidden) {
         tx.wake_at_unix_key(crate::app::find::WAKE, due);
     }
