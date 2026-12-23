@@ -101,6 +101,7 @@ mod pull_code;
 mod pull_diff;
 mod pull_guide;
 mod pull_lines;
+mod pull_media;
 mod pull_real;
 mod pull_review;
 mod pull_sharing;
