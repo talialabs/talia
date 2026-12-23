@@ -15,7 +15,6 @@ use crate::app::{App, Main};
 use crate::archive_view;
 use crate::choose::access_sign;
 use crate::dictation_view;
-use crate::forges_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view;
@@ -26,6 +25,7 @@ use crate::scheduled_view;
 use crate::shortcuts_view;
 use crate::sign_in_view;
 use crate::tools_view;
+use crate::trackers_view;
 use crate::updates_view;
 use crate::upkeep_view;
 
@@ -127,7 +127,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
-        Page::SourceControl => forges_view::page(look, app, main, &mut layer),
+        Page::SourceControl => trackers_view::page(look, main),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => tools_view::secrets(look, app, main, &mut layer),
@@ -205,6 +205,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(layer)
             .children(providers_view::dialogs(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
+            .children(trackers_view::question(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now)),
     )

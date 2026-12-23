@@ -148,9 +148,26 @@ with a real page in `app/tests/it/browser.rs`.
   the panel, and opens the panel if it is put away.
 - The page takes its size from whoever moves it, so the size is said again when
   control comes to you.
-- Missing: choosing files for the page, sound, input methods, the web app's
-  floating small player, its zoom and device sizes, screenshots and picking an
-  element for the agent, and the empty tab's list of pages used before.
+- Files for the page, downloads, a server's sign-in, the agent's pointer, the
+  "more" menu (hard reload, appearance, zoom, clearing cookies and cache) and
+  the device toolbar are in `browser_extras*.rs`. Files are read and written
+  only by `client/src/browser_files.rs`, which sends the session's token.
+- An upload is under 50 MB together (the server's browser engine). A download
+  is `<name>.part` until all of it has come. A change or a file whose answer is
+  lost is said to be "not known", not failed.
+- On macOS a download gets `com.apple.quarantine` through `/usr/bin/xattr`;
+  not tried on a Mac.
+- With a locked shape the other side follows when the size is applied, not as
+  it is typed. The toolbar applies when the focus leaves it.
+- A profile other than "Default" and "Incognito" has no name here: the web app
+  names them from its own settings.
+- The web app has no find bar, screenshots or element picking for a page the
+  server draws, so there is none; ⌘F on the page says so.
+- The preview's keys (⌘R, ⌘L, ⌘F, ⌘= ⌘- ⌘0) stand in the table of
+  `app/shortcuts.rs` and, as in the web app, go before the page that has the
+  keyboard.
+- Missing: sound, input methods, the web app's floating small player.
+- Missing too: the empty tab's list of pages used before.
 
 ## Devices
 
@@ -161,11 +178,20 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
 `app/src/devices_view.rs`; `testing/src/devices.py` is a stand-in device hub.
 
 - Pictures: an iOS simulator's `stream.mjpeg` through `/api/device-hub`. An
-  Android emulator's only stream is H.264, which the app does not decode, so it
-  takes screenshots while the tab is shown (up to four a second after a press,
-  one a second at rest, none while the window is behind others). A Simlock pool
-  is taken the same way. A picture
-  equal to the last one draws nothing.
+  Android emulator's H.264 video, which comes on its input socket, decoded on a
+  thread of its own with `rusty_h264` (BSD-2-Clause, pinned: it is young). A
+  stream it cannot read, a panic in it or a cut-off stream leaves screenshots,
+  one a second, and a line that says why. A Simlock pool has screenshots only.
+  None are taken while the window is behind others. A picture equal to the last
+  one draws nothing.
+- The video, on a loaded 16-core x86 box, one thread: decoding takes 5 ms a
+  picture at 720x1600 and 11 ms at 1080x2400, the colour conversion 5 to 11 ms
+  more, so about 40 to 90 pictures a second and most of a core at a full 60.
+  Pictures that are not drawn in time are left out. Baseline, main and high
+  profile decode to the same pictures as ffmpeg's; 10 bits are refused (and the
+  app says so and takes screenshots). Pictures are shown in the order they
+  arrive, so a stream with B-frames would jitter; a live encoder has none.
+- Panes that show the same device share one stream and one picture.
 - Only the tab that is shown watches. A device that an agent opens gets a tab; a
   tab you closed stays closed.
 - Tried only against made-up pictures: the iOS stream and turning it, Simlock
@@ -667,9 +693,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   pull request. A row's menu watches and stops watching. Held against the web
   app's code (`tests/upstream/pullwork.mjs`). The page has no "Fix": the web's
   there also carries the review threads.
-- Not there yet: publishing a repository, linked issues in this tab, the dialog's
-  preview of the pull request's title and author, live state (the rows show what
-  the server last synced), and the sort is not remembered after a restart.
+- The dialog says title, author, base and state of what its link names once the
+  typing has settled (only for the host of the thread's project). Rows say what
+  a pull request's page has read since the row's last sync. The thread's linked
+  issues stand above the pull requests (no hover card there).
+- Not there yet: publishing a repository; the sort is not remembered after a
+  restart, and it orders by what the rows say.
 ## Messages
 
 `Main::notify` (`app/notices.rs`) puts a message over everything, settings
@@ -833,6 +862,18 @@ it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
 - The message is only in memory until the thread shows the rewind: quitting in
   between loses it.
 
+## The palette's other entries
+
+After the web app's list, read from its sources (`client/tests/upstream/palette-entries.mjs`), with
+their words, order and keys: new thread without a project, go to file, search project contents,
+pull requests, workflows, copy (what is in front, and the thread's link), link a pull request,
+linked items, restart agent session. `app/tests/it/palette_rest.rs` holds every entry of the web app
+as present or named as absent. Absent because the app has no such function: find in the thread,
+prompt links, subagents panel, split terminal and panes, new project, choose workspace, triage,
+share with a guest, project pin, use in another app, custom frontend, the sidebar and focus
+entries. "Show linked items" asks for a linked pull request: the panel does not list issues.
+"Copy thread" gives the server's address, not the hosted app's, and no clipboard chip.
+
 ## Links of answers
 
 What a link names is decided in `client/src/links.rs`, held against the web
@@ -846,6 +887,8 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
   of the answer are rewritten for that before they are drawn. A thread the list
   does not hold (archived) is asked for once with
   `orchestration.getThreadLinkMetadata`; the last answer of a turn counts too.
+  A new title redraws only the rows that link to that thread.
+- A quote over a chip quotes what the answer was written with there.
 - A card opens after 350 ms under the pointer and closes 120 ms after it left.
   A pull request or an issue is read when its card opens, once, and kept.
 - As in the web app a pull request or issue link carries no state of its own:
@@ -858,5 +901,3 @@ Missing:
 - A card for a link to one comment or commit shows the pull request only.
 - Issues of a tracker that is not the repository's forge (Linear).
 - The settings that send these links to the browser or open pages inside the app.
-- Quoting a passage of an answer with a thread link may mark the wrong words:
-  positions are counted in the rewritten words.
