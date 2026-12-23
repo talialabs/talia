@@ -231,6 +231,7 @@ pub mod secret_scenes;
 mod secret_source_view;
 mod secrets_page_scenes;
 mod secrets_page_view;
+mod server_themes_scenes;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;

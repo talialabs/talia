@@ -72,7 +72,8 @@ impl App {
 
     /// After the servers were heard: keeps what this computer's one publishes, and applies its
     /// default theme and mode where they are new. True when the app looks different.
-    pub(crate) fn tend_server_themes(&mut self) -> bool {
+    #[doc(hidden)]
+    pub fn tend_server_themes(&mut self) -> bool {
         let Some(server) = self.theme_server().map(str::to_owned) else {
             return false;
         };
