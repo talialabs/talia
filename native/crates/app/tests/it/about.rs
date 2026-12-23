@@ -50,7 +50,10 @@ fn the_command_is_installed_is_still_there_after_a_restart_and_is_removed() {
     let home = tempfile::tempdir().expect("a home");
     let link = home.path().join(".local/bin/talia");
     let mut runtime = about(home.path());
-    assert!(says(&runtime, "Run talia's CLI as `talia` from any terminal."));
+    assert!(says(
+        &runtime,
+        "Run talia's CLI as `talia` from any terminal."
+    ));
     press(&mut runtime, "command-press");
     let program = home.path().join(".local/share/talia-app/talia");
     assert_eq!(std::fs::read_link(&link).expect("a link"), program);
