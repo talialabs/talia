@@ -435,7 +435,7 @@ impl Repositories {
         let name = self.git.primary_remote_name(cwd).await.ok()?;
         let key = format!("remote.{name}.url");
         let args = ["config", "--get", &key];
-        let invoke = Invoke::new("GitCafeSourceControlProvider.resolveTarget", cwd, &args)
+        let invoke = Invoke::new("GitCafeSourceControlProvider.resolveTarget", cwd, args)
             .allow_failure()
             .timeout(Duration::from_secs(5));
         let url = self.git.run(invoke).await.ok()?.stdout;
