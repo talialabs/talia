@@ -4,7 +4,7 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::keyboard::{Context, Pressed, command, rules};
 
 use crate::app::{App, Main};
-use crate::{composer, field, find_view, palette_view, terminal_view};
+use crate::{composer, field, find_view, keys, palette_view, terminal_view};
 
 /// Before whatever has the keyboard: the next thread and the one before, which the web app takes
 /// before a field can (`Sidebar`, the capturing listener).
@@ -36,8 +36,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     match command.as_str() {
         "chat.new" => {
             if !repeat {
-                main.new_thread();
-                composer::focus(tx);
+                keys::new_thread(app, tx);
             }
         }
         "commandPalette.toggle" => {

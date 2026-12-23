@@ -339,5 +339,22 @@
     },
     "links": { "brew/bin/pi": "brew/Cellar/pi/1.0.0/bin/pi" },
     "path": ["brew/bin"]
+  },
+  {
+    "name": "pi behind a script that runs mise",
+    "driver": "pi",
+    "files": {
+      "home/.local/bin/pi": "#!/bin/sh\nexec mise x node@22 -- pi \"$@\"\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "codex from npm in a home with a capital sharp s",
+    "driver": "codex",
+    "files": {
+      "home/ẞa/.nvm/versions/node/v22.0.0/lib/node_modules/@openai/codex/bin/codex.js": "a program\n"
+    },
+    "links": { "home/ẞa/.nvm/versions/node/v22.0.0/bin/codex": "home/ẞa/.nvm/versions/node/v22.0.0/lib/node_modules/@openai/codex/bin/codex.js" },
+    "path": ["home/ẞa/.nvm/versions/node/v22.0.0/bin"]
   }
 ]

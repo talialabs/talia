@@ -126,8 +126,10 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "Pin thread",
             "Settle thread",
             "Archive thread",
+            "Delete",
             "Add project",
             "Change appearance",
+            "Open issues",
             "Open settings",
             "Project settings",
         ]
@@ -266,4 +268,14 @@ fn it_opens_over_the_settings_and_keeps_other_keys_to_itself() {
     press(&mut runtime, Key::Escape);
     assert!(runtime.find(PALETTE).is_none());
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+}
+
+#[test]
+fn the_issues_page_is_opened_from_it_and_has_no_thread_in_front() {
+    let mut runtime = opened();
+    typed(&mut runtime, "issues");
+    press(&mut runtime, Key::Enter);
+    assert!(main_of(&runtime).page().is_some());
+    chord(&mut runtime);
+    assert!(!group(&runtime, "Actions").contains(&"Pin thread".to_owned()));
 }

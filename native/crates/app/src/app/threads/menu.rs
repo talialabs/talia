@@ -49,6 +49,10 @@ impl Main {
             self.start_rename(&row);
             return;
         }
+        if action == RowAction::Delete {
+            self.ask_delete(&row);
+            return;
+        }
         let command = self.new_id("command");
         let Some(payload) = action.command(&command, thread) else {
             return;

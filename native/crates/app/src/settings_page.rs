@@ -13,6 +13,7 @@ use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::sign_in_view;
 
@@ -121,7 +122,8 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .child(sheet)
             .children(layer)
             .children(sign_in_view::dialogs(look, main, window))
-            .children(scheduled_view::dialogs(look, main, window)),
+            .children(scheduled_view::dialogs(look, main, window))
+            .children(schedule_form_view::dialog(look, main, window, app.now)),
     )
 }
 
@@ -558,12 +560,12 @@ fn detail(look: &Look, one: &Provider) -> El {
 }
 
 /// What a model is called in a list's id.
-fn model_id(instance: &str, model: &str) -> String {
+pub(crate) fn model_id(instance: &str, model: &str) -> String {
     format!("{instance}\n{model}")
 }
 
 /// The models of every provider that is on, under its name.
-fn models(main: &Main, catalog: &Catalog) -> Vec<SelectOption> {
+pub(crate) fn models(main: &Main, catalog: &Catalog) -> Vec<SelectOption> {
     let names = settings::providers(main.server_config());
     catalog
         .providers
@@ -683,7 +685,7 @@ fn effort(
 }
 
 /// The chosen option of a model's select, `current` kept with its options when it is chosen again.
-fn picked(id: &str, current: Option<&ModelSelection>) -> Option<ModelSelection> {
+pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<ModelSelection> {
     let (instance, model) = id.split_once('\n')?;
     let same = current.filter(|one| one.instance_id == instance && one.model == model);
     Some(same.cloned().unwrap_or_else(|| ModelSelection {
@@ -703,7 +705,7 @@ fn mode_about(mode: &str) -> &'static str {
 }
 
 /// The sign of the provider a model is of.
-fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
+pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
     let all = settings::providers(main.server_config());
     let driver = all
         .iter()

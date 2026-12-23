@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rune::{TextEdit, WakeKey};
 use serde_json::Value;
 use talia_native_client::find::{self, Match};
-use talia_native_client::shell::ThreadRow;
+use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::thread::{Kind, Older};
 use talia_native_client::time::Millis;
 use talia_native_client::wire::Project;
@@ -265,6 +265,7 @@ impl Main {
     pub fn search_results(&self) -> Results {
         let query = self.thread_query();
         let threads: Vec<Arc<ThreadRow>> = { self.view.shell.threads.iter() }
+            .filter(|thread| thread.section != Section::Unlisted)
             .filter(|thread| self.in_scope(&thread.project_id))
             .cloned()
             .collect();

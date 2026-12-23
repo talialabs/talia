@@ -5,6 +5,7 @@ use rune_kit::TextInput;
 use talia_native_client::keyboard::{Shortcut, rules};
 use talia_native_client::threads::actions::RowAction;
 
+use crate::app::pages::Page as Shown;
 use crate::app::palette::{Command, Entry, Page, Shape};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -70,17 +71,16 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::ChooseAppearance => return main.palette_enter(Page::Appearance),
         _ => close(main, tx),
     }
-    // What leads to a thread leaves the settings behind.
-    if matches!(
-        command,
-        Command::NewThread(_) | Command::Thread(..) | Command::Project(_)
-    ) && main.settings_page().is_some()
+    // What leads somewhere else leaves the settings behind; a dialog would be under them.
+    if !matches!(command, Command::Settings(_) | Command::Appearance(_))
+        && main.settings_page().is_some()
     {
         main.close_settings();
     }
     match command {
         Command::NewThread(project) => main.new_thread_in(&project),
         Command::AddProject => main.open_add_project(),
+        Command::Issues => main.open_page(Shown::Issues),
         Command::Settings(page) => main.open_settings(page),
         Command::ProjectSettings(project) => main.edit_project(&project),
         Command::Act(thread, action) => main.row_action(&thread, action),
@@ -180,6 +180,7 @@ fn sign_of(command: &Command) -> &'static Icon {
     match command {
         Command::NewThread(_) | Command::ChooseProject => &icons::SQUARE_PEN,
         Command::AddProject => &icons::FOLDER_PLUS,
+        Command::Issues => &icons::CIRCLE_DOT,
         Command::ChooseAppearance => &icons::MONITOR,
         Command::Appearance(appearance) => match appearance.dark() {
             None => &icons::MONITOR,
@@ -195,6 +196,7 @@ fn sign_of(command: &Command) -> &'static Icon {
             RowAction::MarkUnread => &icons::MAIL_OPEN,
             RowAction::Rename => &icons::PENCIL,
             RowAction::Archive => &icons::ARCHIVE,
+            RowAction::Delete => &icons::TRASH,
         },
         Command::Thread(..) => &icons::MESSAGE_SQUARE,
     }

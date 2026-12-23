@@ -2,20 +2,22 @@
 //! (`SidebarUtilityMenu`): after the settings' gear, one for each page that works, and on a page
 //! only the way back.
 
-use rune::{El, icon, row, text};
+use rune::{El, el, icon, row, text};
 
 use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::settings_page;
+use crate::{issues_view, settings_page};
 
 /// The pages that have an entry, in the web app's order.
-const ENTRIES: &[Page] = &[];
+const ENTRIES: &[Page] = &[Page::Issues];
 
 /// The page in the thread's place, if one is open.
-pub fn view(_app: &App, main: &Main, _dark: bool) -> Option<El> {
-    match main.page()? {}
+pub fn view(app: &App, main: &Main, dark: bool) -> Option<El> {
+    match main.page()? {
+        Page::Issues => Some(issues_view::view(app, main, dark)),
+    }
 }
 
 /// The bottom row of the sidebar.
@@ -26,8 +28,25 @@ pub fn footer(look: &Look, main: &Main) -> El {
     settings_page::footer(look).children(ENTRIES.iter().map(|&page| entry(look, page)))
 }
 
-fn entry(_look: &Look, page: Page) -> El {
-    match page {}
+fn entry(look: &Look, page: Page) -> El {
+    let (key, sign, words) = match page {
+        Page::Issues => ("open-issues", &icons::CIRCLE_DOT, "Issues"),
+    };
+    el().key(key)
+        .size(32.0, 32.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .help(words)
+        .hover_fill(look.hover)
+        .child(icon(sign, 16.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_page(page);
+            }
+        })
 }
 
 fn back(look: &Look) -> El {

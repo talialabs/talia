@@ -50,6 +50,7 @@ pub enum Command {
     AddProject,
     ChooseAppearance,
     Appearance(Appearance),
+    Issues,
     Settings(Settings),
     ProjectSettings(String),
     /// Of the open thread.
@@ -330,12 +331,15 @@ impl Main {
         Some((project.id.clone(), project.title.clone()))
     }
 
-    /// What can be done with the open thread.
+    /// The thread the user sees; none while the settings or a page are in front.
+    fn thread_in_front(&self) -> Option<&str> {
+        let covered = self.settings_page().is_some() || self.page().is_some();
+        self.thread_id().filter(|_| !covered)
+    }
+
+    /// What can be done with the thread in front.
     fn thread_offers(&self) -> Vec<Offer> {
-        if self.settings_page().is_some() {
-            return Vec::new();
-        }
-        let Some(row) = self.thread_id().and_then(|id| self.listed(id)) else {
+        let Some(row) = self.thread_in_front().and_then(|id| self.listed(id)) else {
             return Vec::new();
         };
         let act =
@@ -360,6 +364,8 @@ impl Main {
         if row.can_archive {
             offers.push(act(RowAction::Archive, "Archive thread"));
         }
+        // The app asks before anything is deleted.
+        offers.push(act(RowAction::Delete, "Delete"));
         offers
     }
 
@@ -402,6 +408,11 @@ impl Main {
             )
             .more(),
         );
+        offers.push(action(
+            Command::Issues,
+            "Open issues",
+            &["issues", "issue", "bugs", "tracker", "github", "triage"],
+        ));
         offers.push(action(
             Command::Settings(Settings::Appearance),
             "Open settings",
@@ -462,9 +473,9 @@ impl Main {
         }
     }
 
-    /// The last used threads but the open one.
+    /// The last used threads but the one in front.
     fn recent_entries(&self, now: Millis) -> Vec<Entry> {
-        let open = self.thread_id();
+        let open = self.thread_in_front();
         let mut threads: Vec<&Arc<ThreadRow>> = { self.view.shell.threads.iter() }
             .filter(|thread| thread.listed && Some(thread.id.as_str()) != open)
             .collect();
@@ -531,7 +542,7 @@ impl Main {
         let threads: Vec<&Arc<ThreadRow>> = { self.view.shell.threads.iter() }
             .filter(|thread| thread.listed)
             .collect();
-        let open = self.thread_id();
+        let open = self.thread_in_front();
         let (hit_query, hits) = palette.search.hits(typed);
         let hits: Vec<(&Arc<ThreadRow>, &Match)> = hits
             .iter()
