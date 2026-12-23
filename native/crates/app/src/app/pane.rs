@@ -648,6 +648,7 @@ impl Main {
         self.watch_shown_tab();
         self.watch_device(None);
         self.follow_suggestion();
+        self.sync_device_tools();
     }
 
     /// What the server has sent of the pane's thread.

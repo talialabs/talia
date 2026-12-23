@@ -35,6 +35,8 @@ pub mod background_view;
 mod banners_view;
 mod browse_scenes;
 mod browse_view;
+pub mod browser_draw_scenes;
+mod browser_draw_view;
 mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
@@ -85,6 +87,8 @@ mod glance_scenes;
 mod glance_view;
 mod handoff_scenes;
 mod handoff_view;
+pub mod html_scenes;
+pub mod html_view;
 pub mod icons;
 mod issue_links_scenes;
 pub mod issue_links_view;
@@ -530,6 +534,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
+        .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
