@@ -82,6 +82,60 @@ fn size(png: &[u8]) -> (u32, u32) {
     (number(16), number(20))
 }
 
+/// The colour of one pixel of an 8-bit RGB or RGBA picture, as the browser writes them.
+fn colour_at(png: &[u8], x: u32, y: u32) -> anyhow::Result<[u8; 3]> {
+    let channels = match (png[24], png[25]) {
+        (8, 2) => 3,
+        (8, 6) => 4,
+        other => anyhow::bail!("a PNG of depth and colour {other:?}"),
+    };
+    let mut data = Vec::new();
+    let mut at = 8;
+    while at + 8 <= png.len() {
+        let length = u32::from_be_bytes(png[at..at + 4].try_into()?) as usize;
+        if &png[at + 4..at + 8] == b"IDAT" {
+            data.extend_from_slice(&png[at + 8..at + 8 + length]);
+        }
+        at += length + 12;
+    }
+    let mut raw = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(&data[..]), &mut raw)?;
+    let stride = size(png).0 as usize * channels;
+    let mut before = vec![0_u8; stride];
+    for (row, line) in raw.chunks_exact(stride + 1).enumerate() {
+        let mut here = line[1..].to_vec();
+        for index in 0..stride {
+            let left = index.checked_sub(channels).map_or(0, |i| here[i]);
+            let up = before[index];
+            let corner = index.checked_sub(channels).map_or(0, |i| before[i]);
+            let add = match line[0] {
+                0 => 0,
+                1 => left,
+                2 => up,
+                3 => u8::try_from((u16::from(left) + u16::from(up)) / 2)?,
+                _ => {
+                    let guess = i16::from(left) + i16::from(up) - i16::from(corner);
+                    let far = |one: u8| (guess - i16::from(one)).abs();
+                    if far(left) <= far(up) && far(left) <= far(corner) {
+                        left
+                    } else if far(up) <= far(corner) {
+                        up
+                    } else {
+                        corner
+                    }
+                }
+            };
+            here[index] = here[index].wrapping_add(add);
+        }
+        if row == y as usize {
+            let first = x as usize * channels;
+            return Ok([here[first], here[first + 1], here[first + 2]]);
+        }
+        before = here;
+    }
+    anyhow::bail!("no row {y}")
+}
+
 /// What the chunk after the header says of the whole page.
 fn page_height(png: &[u8]) -> u32 {
     assert_eq!(&png[37..41], b"taHt");
@@ -94,15 +148,27 @@ async fn a_long_page_comes_in_strips_to_its_end() -> anyhow::Result<()> {
         return Ok(());
     };
     let server = Server::start(Some(&browser)).await?;
+    // A band of its own colour in each strip, and a picture put off until it is scrolled to.
     keep(
         &server,
-        "<!doctype html><style>html,body{margin:0}</style><div style='height:5000px'></div>",
+        "<!doctype html><style>html,body{margin:0}div{height:1600px}</style>\
+         <div style='background:#f00'></div><div style='background:#0f0'></div>\
+         <div style='background:#00f'></div>\
+         <img loading='lazy' width='400' height='200' style='display:block' \
+         src=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' \
+         height='200'><rect width='400' height='200' fill='%23ff0'/></svg>\">",
     )?;
-    for (from, tall) in [(0, 1600), (3200, 1600), (4800, 200)] {
+    for (from, tall, colour) in [
+        (0, 1600, [255, 0, 0]),
+        (1600, 1600, [0, 255, 0]),
+        (3200, 1600, [0, 0, 255]),
+        (4800, 200, [255, 255, 0]),
+    ] {
         let one = format!("{}&from={from}", query("t", 400, 1));
         let (status, _, png) = ask(server.address, Some("reader"), &one).await?;
         assert_eq!(status, 200, "from {from}");
         assert_eq!((size(&png), page_height(&png)), ((400, tall), 5000));
+        assert_eq!(colour_at(&png, 200, tall / 2)?, colour, "from {from}");
     }
     let past = format!("{}&from=6400", query("t", 400, 1));
     assert_eq!(ask(server.address, Some("reader"), &past).await?.0, 416);

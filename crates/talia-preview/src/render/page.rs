@@ -32,6 +32,9 @@ const SETTLE: &str = "document.fonts.ready.then(() => new Promise((resolve) => r
 /// measured by its root box.
 const MEASURE: &str = "(() => { const root = document.documentElement; return root.scrollHeight > root.clientHeight ? root.scrollHeight : root.getBoundingClientRect().height; })()";
 /// WebRTC can make the browser resolve names past the proxy.
+/// Images and frames marked lazy far down a tall page are never scrolled to in a picture, so they
+/// are fetched at once. One that does not come holds the picture back no longer than this.
+const WAKE_LAZY: &str = "(() => { const lazy = [...document.querySelectorAll('img[loading=lazy],iframe[loading=lazy]')]; for (const one of lazy) one.loading = 'eager'; const images = lazy.filter((one) => one.tagName === 'IMG'); return Promise.race([Promise.all(images.map((one) => one.decode().catch(() => {}))), new Promise((done) => setTimeout(done, 5000))]).then(() => true); })()";
 const NO_WEBRTC: &str = "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;";
 
 /// Why the browser did not do its part.
@@ -223,6 +226,8 @@ pub(super) struct Page {
     answered: usize,
     loaded: bool,
     console: Console,
+    /// Somebody looks at this page as it runs: what it says to them is kept here.
+    live: Option<Vec<Event>>,
 }
 
 impl Page {
@@ -251,6 +256,7 @@ impl Page {
             answered: 0,
             loaded: false,
             console: Console::default(),
+            live: None,
         };
         page.call("Page.enable", json!({})).await?;
         page.call("Runtime.enable", json!({})).await?;
@@ -297,9 +303,16 @@ impl Page {
         let url = url.split('#').next().unwrap_or_default();
         if url == URL && self.answered < ANSWERS {
             self.answered += 1;
-            let header = json!({ "name": "Content-Type", "value": "text/html; charset=utf-8" });
+            let mut headers =
+                vec![json!({ "name": "Content-Type", "value": "text/html; charset=utf-8" })];
+            if self.live.is_some() {
+                // What the web app's frame allows, and no more (`HtmlRenderDocument`).
+                headers.push(json!({
+                    "name": "Content-Security-Policy", "value": "sandbox allow-scripts allow-forms",
+                }));
+            }
             let asked = json!({
-                "requestId": request, "responseCode": 200, "responseHeaders": [header],
+                "requestId": request, "responseCode": 200, "responseHeaders": headers,
             });
             let (session, method) = (&self.session, "Fetch.fulfillRequest");
             // Sent at once; nothing to learn from the answer.
@@ -320,9 +333,16 @@ impl Page {
             if other_site_in_a_frame {
                 ("Fetch.continueRequest", json!({ "requestId": request }))
             } else {
+                // A page somebody looks at stays where it is; `AccessDenied` would put the
+                // browser's own error page in its place.
+                let reason = if self.live.is_some() {
+                    "Aborted"
+                } else {
+                    "AccessDenied"
+                };
                 (
                     "Fetch.failRequest",
-                    json!({ "requestId": request, "errorReason": "AccessDenied" }),
+                    json!({ "requestId": request, "errorReason": reason }),
                 )
             }
         };
@@ -334,12 +354,68 @@ impl Page {
         match event.method.as_str() {
             "Page.loadEventFired" => self.loaded = true,
             "Fetch.requestPaused" => self.paused(&event.params),
-            method => self.console.hear(method, &event.params),
+            // The web app's frame may show no dialog, so each is turned down at once.
+            "Page.javascriptDialogOpening" if self.live.is_some() => {
+                let no = json!({ "accept": false });
+                drop(
+                    self.connection
+                        .send(&self.session, "Page.handleJavaScriptDialog", no),
+                );
+            }
+            "Page.screencastFrame" | "Runtime.bindingCalled" => {
+                if let Some(live) = &mut self.live {
+                    live.push(Event {
+                        method: event.method.clone(),
+                        params: event.params.clone(),
+                    });
+                }
+            }
+            method if self.live.is_none() => self.console.hear(method, &event.params),
+            _ => {}
         }
     }
 
+    /// Before the page is loaded: somebody is going to look at it as it runs. `script` runs
+    /// before the page's own, in a world of its own that alone has the function `tell`.
+    pub async fn watched(&mut self, script: &str, tell: &str) -> Result<(), PageError> {
+        const WORLD: &str = "talia-live";
+        self.live = Some(Vec::new());
+        self.call(
+            "Runtime.addBinding",
+            json!({ "name": tell, "executionContextName": WORLD }),
+        )
+        .await?;
+        self.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({ "source": script, "worldName": WORLD, "runImmediately": true }),
+        )
+        .await?;
+        // A file asked for is never given.
+        self.call(
+            "Page.setInterceptFileChooserDialog",
+            json!({ "enabled": true }),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Waits for the page to say something and attends to it. False when the browser is gone.
+    /// Safe to drop while it waits.
+    pub async fn attend(&mut self) -> bool {
+        let Some(event) = self.events.recv().await else {
+            return false;
+        };
+        self.heard(&event);
+        true
+    }
+
+    /// The pictures and the words for the viewer that came since this was last asked.
+    pub fn said_to_viewer(&mut self) -> Vec<Event> {
+        self.live.as_mut().map_or_else(Vec::new, std::mem::take)
+    }
+
     /// One call to the page, attending to what it says meanwhile.
-    async fn call(&mut self, method: &'static str, params: Value) -> Result<Value, PageError> {
+    pub async fn call(&mut self, method: &'static str, params: Value) -> Result<Value, PageError> {
         let reply = answer(self.connection.send(&self.session, method, params), method);
         tokio::pin!(reply);
         loop {
@@ -366,8 +442,25 @@ impl Page {
             let event = self.events.recv().await.ok_or(PageError::Gone)?;
             self.heard(&event);
         }
+        self.settle().await?;
+        self.measure().await
+    }
+
+    /// Fetches what a picture of the whole page would otherwise miss, and gives the height then.
+    pub async fn wake_lazy(&mut self) -> Result<u32, PageError> {
+        let wake = json!({ "expression": WAKE_LAZY, "awaitPromise": true });
+        self.call("Runtime.evaluate", wake).await?;
+        self.settle().await?;
+        self.measure().await
+    }
+
+    async fn settle(&mut self) -> Result<(), PageError> {
         let settle = json!({ "expression": SETTLE, "awaitPromise": true });
         self.call("Runtime.evaluate", settle).await?;
+        Ok(())
+    }
+
+    async fn measure(&mut self) -> Result<u32, PageError> {
         let measure = json!({ "expression": MEASURE, "returnByValue": true });
         let measured = self.call("Runtime.evaluate", measure).await?;
         let height = measured["result"]["value"].as_f64();
@@ -378,6 +471,14 @@ impl Page {
             reason = "a height, which saturates"
         )]
         Ok(height.max(0.0).ceil() as u32)
+    }
+
+    /// A third of a second of the page's own time.
+    pub async fn later(&mut self) -> Result<(), PageError> {
+        let wait = "new Promise((done) => setTimeout(() => done(true), 300))";
+        let wait = json!({ "expression": wait, "awaitPromise": true });
+        self.call("Runtime.evaluate", wait).await?;
+        Ok(())
     }
 
     /// `height` pixels of the page from `y` down, as PNG in base64.

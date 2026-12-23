@@ -228,5 +228,22 @@ a frame or a web view. The native app has neither and shows this PNG.
 - Reading downloads no browser: with none installed it is 503 at once.
 - 410: no such page. 413: too large. 416: `from` is past the end. 503: not drawn, or too many
   wait, with the reason in words.
+- Images and frames marked `loading="lazy"` are fetched before a strip is taken. A page whose
+  first strip is not the same 300 ms later has an empty `taMv` chunk: it moves.
+
+`GET /api/talia/page-live?thread=&page=&width=&height=&scale=&appearance=&background=`
+(`render/live.rs`, a WebSocket) runs such a page for somebody who looks at it, in the same kind of
+throwaway browser and proxy. Needs `orchestration:read`. The protocol is the preview stream's
+(JPEG frames answered by `ack`; `mouse`, `wheel`, `key`, `text`, `selectMenu`), with `link`,
+`chain` (a scroll nothing in the page took) and `cursor` of its own.
+
+- The page is served with `Content-Security-Policy: sandbox allow-scripts allow-forms`, the web
+  frame's sandbox. Its frame goes nowhere else, dialogs are turned down, no file is given, no
+  download and no window.
+- `data/live_page.js` runs in an isolated world with the only binding: trusted presses on links to
+  the web, unused scrolls and the cursor. The page's scripts cannot call it.
+- Copy and cut send what is selected to the viewer.
+- 3 pages at once for everybody, a viewport of 4000 pixels at most, 5 minutes without input, 30
+  minutes in all, 5 s for the page to take one input. The browser ends with the socket.
 - Nothing is kept on the server; the client keeps what it shows, within a budget.
 - A fork's inherited page is named by the thread its item is of.

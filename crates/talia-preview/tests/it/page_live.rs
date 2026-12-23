@@ -1,0 +1,206 @@
+//! `GET /api/talia/page-live`: a shown page run for somebody who looks at it, what they are told
+//! of it, and what it is kept from.
+
+use futures_util::{SinkExt as _, StreamExt as _};
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::Message;
+
+use crate::render::{drawing, until};
+use crate::support::{PATIENCE, Server, installed_browser};
+
+const ID: &str = "t-0f8fad5b-d9cb-469f-a165-70867728950e-html";
+
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+async fn connect(server: &Server, ticket: &str) -> anyhow::Result<Socket> {
+    let address = format!(
+        "ws://{}/api/talia/page-live?thread=t&page={ID}&width=400&height=300&scale=1&appearance=dark&wsTicket={ticket}",
+        server.address
+    );
+    Ok(tokio_tungstenite::connect_async(address).await?.0)
+}
+
+fn keep(server: &Server, html: &str) -> anyhow::Result<()> {
+    let folder = server.home.path().join("userdata/attachments");
+    std::fs::create_dir_all(&folder)?;
+    std::fs::write(folder.join(format!("{ID}.html")), html)?;
+    Ok(())
+}
+
+/// What the socket says next, with every picture answered.
+async fn next(socket: &mut Socket) -> anyhow::Result<Message> {
+    let message = tokio::time::timeout(PATIENCE, socket.next())
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("the socket ended"))??;
+    if message.is_binary() {
+        socket.send(Message::text(r#"{"type":"ack"}"#)).await?;
+    }
+    Ok(message)
+}
+
+/// The next message of a `type`.
+async fn said(socket: &mut Socket, kind: &str) -> anyhow::Result<Value> {
+    loop {
+        if let Message::Text(text) = next(socket).await? {
+            let value: Value = serde_json::from_str(&text)?;
+            if value["type"] == kind {
+                return Ok(value);
+            }
+        }
+    }
+}
+
+async fn click(socket: &mut Socket, x: u32, y: u32) -> anyhow::Result<()> {
+    for (action, buttons) in [("move", 0), ("down", 1), ("up", 0)] {
+        let button = if action == "move" { "none" } else { "left" };
+        let message = json!({"type": "mouse", "action": action, "button": button,
+            "buttons": buttons, "clickCount": 1, "x": x, "y": y, "modifiers": 0});
+        socket.send(Message::text(message.to_string())).await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_who_may_read_runs_only_a_page_the_thread_has() -> anyhow::Result<()> {
+    let server = Server::start(None).await?;
+    assert!(connect(&server, "nobody").await.is_err());
+    assert!(connect(&server, "stranger").await.is_err());
+    // Nothing is stored: told that it is gone.
+    let mut socket = connect(&server, "reader").await?;
+    let closed = next(&mut socket).await?;
+    let code = match closed {
+        Message::Close(frame) => frame.map(|frame| u16::from(frame.code)),
+        other => anyhow::bail!("{other:?}"),
+    };
+    assert_eq!(code, Some(4404));
+    keep(&server, "<!doctype html>x")?;
+    let mut socket = connect(&server, "reader").await?;
+    let why = said(&mut socket, "unavailable").await?;
+    assert!(
+        why["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("no browser")
+    );
+    assert!(!server.home.path().join("userdata/tools").exists());
+    server.stop().await
+}
+
+/// A page that says by the address of its links what became of what it tried. Every link is 40
+/// pixels tall, one under another.
+fn trying(local: &str) -> String {
+    format!(
+        r#"<!doctype html><style>html,body{{margin:0}}a,div,button{{display:block;height:40px;width:400px}}</style>
+<a id="out" href="https://example.org/outside">out</a>
+<a id="script" href="javascript:void 0">tries</a>
+<button id="go">go</button>
+<a id="told" href="https://example.org/">told</a>
+<a id="menu" href="file:///etc/passwd">file</a>
+<script>
+const tell = (words) => document.getElementById('told').href = 'https://example.org/?' + words;
+document.getElementById('go').onclick = async () => {{
+  const results = [];
+  results.push('alert=' + String(alert('x')));
+  results.push('confirm=' + confirm('x'));
+  results.push('opened=' + String(window.open('https://example.org/')));
+  results.push('tell=' + typeof window.taliaLive);
+  try {{ localStorage.setItem('a', 'b'); results.push('storage=yes'); }} catch {{ results.push('storage=no'); }}
+  try {{ await fetch('{local}', {{mode: 'no-cors'}}); results.push('local=reached'); }} catch {{ results.push('local=refused'); }}
+  try {{ await fetch('file:///etc/passwd'); results.push('file=read'); }} catch {{ results.push('file=refused'); }}
+  document.getElementById('out').click();
+  location.href = 'https://example.org/away';
+  setTimeout(() => tell(results.join('&') + '&still=here'), 500);
+}};
+</script>"#
+    )
+}
+
+#[tokio::test]
+async fn a_page_runs_and_reaches_nothing_it_may_not() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let local = format!("http://{}/", listener.local_addr()?);
+    keep(&server, &trying(&local))?;
+    let mut socket = connect(&server, "reader").await?;
+    let shown = said(&mut socket, "viewport").await?;
+    assert_eq!(
+        (&shown["width"], &shown["height"]),
+        (&json!(400), &json!(300))
+    );
+    // A picture comes, a JPEG.
+    loop {
+        if let Message::Binary(data) = next(&mut socket).await? {
+            assert!(data.starts_with(&[0xff, 0xd8]));
+            break;
+        }
+    }
+    // A person's press on a link to the web is told, and nothing else of the page is.
+    click(&mut socket, 100, 20).await?;
+    let link = said(&mut socket, "link").await?;
+    assert_eq!(link["url"], "https://example.org/outside");
+    // A press on a link that is not to the web says nothing; the button's script tries it all,
+    // its own click on the first link too, and then the last link says what it found.
+    click(&mut socket, 100, 60).await?;
+    click(&mut socket, 100, 100).await?;
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    click(&mut socket, 100, 140).await?;
+    let told = said(&mut socket, "link").await?;
+    let url = told["url"].as_str().unwrap_or_default();
+    for wanted in [
+        "alert=undefined",
+        "confirm=false",
+        "opened=null",
+        "tell=undefined",
+        "storage=no",
+        "local=refused",
+        "file=refused",
+        "still=here",
+    ] {
+        assert!(url.contains(wanted), "{wanted}: {url}");
+    }
+    let reached = tokio::time::timeout(std::time::Duration::ZERO, listener.accept()).await;
+    assert!(reached.is_err(), "the page reached this machine");
+    // It ends with its viewer.
+    drop(socket);
+    until("the browser to go", || drawing().is_empty()).await?;
+    server.stop().await
+}
+
+#[tokio::test]
+async fn only_so_many_pages_run_at_once_and_a_stuck_one_is_closed() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    keep(
+        &server,
+        "<!doctype html><button style='width:400px;height:300px' onclick='for(;;){}'>x</button>",
+    )?;
+    let mut held = Vec::new();
+    for _ in 0..3 {
+        let mut socket = connect(&server, "reader").await?;
+        said(&mut socket, "viewport").await?;
+        held.push(socket);
+    }
+    let mut fourth = connect(&server, "reader").await?;
+    let why = said(&mut fourth, "unavailable").await?;
+    assert!(why["message"].as_str().unwrap_or_default().contains("busy"));
+    let mut stuck = held.remove(0);
+    click(&mut stuck, 100, 100).await?;
+    let why = said(&mut stuck, "unavailable").await?;
+    assert!(
+        why["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("stopped answering"),
+        "{why}"
+    );
+    drop(held);
+    until("the browsers to go", || drawing().is_empty()).await?;
+    server.stop().await
+}

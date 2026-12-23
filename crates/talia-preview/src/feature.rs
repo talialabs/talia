@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use crate::browser::{Config, ServerBrowser};
 use crate::chrome::install::{Archives, Online};
 use crate::open_route;
-use crate::render::{PICTURE_PATH, Pictures, Renderer};
+use crate::render::{LIVE_PATH, LivePages, PICTURE_PATH, Pictures, Renderer};
 use crate::sessions::Sessions;
 use crate::tools::broker::Broker;
 use crate::{chrome, rpc, stream, tools, tunnel};
@@ -189,6 +189,15 @@ impl Feature for PreviewFeature {
             get(move |request: Request| {
                 let pictures = pictures.clone();
                 async move { pictures.serve(request).await }
+            }),
+        );
+        let live = LivePages::new(services.clone(), renderer.clone());
+        app.http(
+            Method::GET,
+            LIVE_PATH,
+            get(move |request: Request| {
+                let live = live.clone();
+                async move { live.serve(request).await }
             }),
         );
         let watched = services.clone();
