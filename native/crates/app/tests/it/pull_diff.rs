@@ -99,6 +99,11 @@ fn the_code_tab_shows_the_diff_a_commit_and_a_withheld_file_of_a_real_server() {
     until(&mut runtime, "the commit's files", lists("src/moved.rs"));
     assert!(!lists("src/long.txt")(&runtime));
 
+    // Files start folded.
+    let files = code(&runtime).map(Code::files).unwrap_or_default();
+    let huge = files.iter().position(|file| file.path == HUGE);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.toggle_pull_file(huge.expect("the withheld file"));
     // The server goes away with the question and is started again: it is asked once more.
     until(
         &mut runtime,
