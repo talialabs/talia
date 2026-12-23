@@ -69,9 +69,15 @@ What `native/` does with a thread. The layout of the workspace is in
   only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
-says are in `app/src/app/shortcuts/commands.rs`. `WAITING` gives the reason for each of the others: moving and sizing
-columns, the other workspaces, dictation, another machine's composer, themes, undoing a thread action, a rail of providers in
-the model list, search and zoom in the browser, a maximized right panel, a split terminal.
+says are in `app/src/app/shortcuts/commands.rs`. `WAITING` gives the reason for each of the others: centring a column,
+the other workspaces, the sheet of layout keys, dictation, another machine's composer, themes, a maximized right panel, a
+split terminal, a thread's own window. The unit test takes the web app's whole table, so a command without a default key
+is in one of the lists too.
+
+The switcher of recent threads (`thread.recent.next`/`previous`, which have no default key): `client/src/recent_threads.rs`
+(which threads, what a key does; recorded by `tests/upstream/recent_threads.mjs`), `app/src/app/recent.rs` and
+`app/src/recent_view.rs`. A visit is noted when the window is woken, so a thread that was left again before that is
+not among them.
 
 The settings page "Keybindings": `client/src/shortcuts/page.rs` has what its lines say (recorded by
 `tests/upstream/keys_page.mjs`), `app/src/app/shortcuts/settings.rs` the edit and the two calls
@@ -84,7 +90,6 @@ What is left of row 57:
 
 - `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
   (`main.focus_notices(tx)`).
-- Switching between recent threads (hold, list, release), as `components/recentThreads/RecentThreadSwitcher.tsx`.
 - The menu bar's entries (`app/src/menu.rs`) still show and take the default keys, not the user's.
 
 ## Quoting an answer
