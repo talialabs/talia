@@ -91,7 +91,7 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
                     })
                     .gap(8.0)
                     .child(
-                        Markdown::new(&question.question)
+                        look.typeset(Markdown::new(&question.question), &question.question)
                             .key("question-text")
                             .style(look.markdown.clone())
                             .selectable(true)
@@ -106,7 +106,15 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
                         off,
                     )),
             )
-            .child(footer(look, asked, ask, question, &answer, dismissible))
+            .child(footer(
+                look,
+                main,
+                asked,
+                ask,
+                question,
+                &answer,
+                dismissible,
+            ))
     });
     let error = ask.error.as_ref().map(|error| {
         row()
@@ -234,6 +242,7 @@ pub(crate) fn option(
 
 fn footer(
     look: &Look,
+    main: &Main,
     asked: &Asked,
     ask: &Ask,
     question: &Question,
@@ -268,7 +277,7 @@ fn footer(
     let previous = (ask.index > 0).then(|| {
         Button::new("Previous")
             .control_size(ControlSize::Small)
-            .disabled(ask.responding)
+            .disabled(ask.responding || main.is_saving_keys())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.previous();
@@ -277,6 +286,23 @@ fn footer(
             .build(&look.kit)
             .key("previous")
     });
+    // A pasted key that waits in the field holds the answer, and the button says why.
+    let blocked = main.keys_block();
+    let send = Button::new(primary)
+        .variant(ButtonVariant::Contrast)
+        .control_size(ControlSize::Small)
+        .disabled(!ready || blocked.is_some())
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.advance();
+            }
+        })
+        .build(&look.kit)
+        .key("answer");
+    let send = match blocked {
+        Some(why) => send.help(why),
+        None => send,
+    };
     row()
         .gap(8.0)
         .items_center()
@@ -289,19 +315,7 @@ fn footer(
         )
         .children(skip)
         .children(previous)
-        .child(
-            Button::new(primary)
-                .variant(ButtonVariant::Contrast)
-                .control_size(ControlSize::Small)
-                .disabled(!ready)
-                .on_press(|app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.advance();
-                    }
-                })
-                .build(&look.kit)
-                .key("answer"),
-        )
+        .child(send)
 }
 
 /// The question in the thread: that it waits, or what was answered.

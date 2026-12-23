@@ -1,6 +1,7 @@
 //! Approvals and questions: what the user does with them.
 
 use super::*;
+use crate::app::notices::Notice;
 
 impl Main {
     /// The approvals of the open thread that wait.
@@ -169,6 +170,11 @@ impl Main {
         if ask.responding || requests::answer_of(question, &answer).is_none() {
             return;
         }
+        // Nor an answer without a key that waits in it.
+        if let Some(why) = self.keys_block() {
+            self.notify(Notice::error(why));
+            return;
+        }
         let (request, last) = (
             asked.request.clone(),
             ask.index + 1 >= asked.questions.len(),
@@ -202,6 +208,10 @@ impl Main {
     }
 
     pub fn previous(&mut self) {
+        // The field stays while a key in it is saved.
+        if self.is_saving_keys() {
+            return;
+        }
         self.advance_at = None;
         self.store_field();
         if let Some(ask) = self.ask_mut() {

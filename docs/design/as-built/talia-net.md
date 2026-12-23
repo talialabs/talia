@@ -25,6 +25,9 @@ past those that `NO_PROXY` names, as upstream's server (Node) sends them.
   (`HttpConnector`, `TcpStream::connect`, `connect_async`,
   `hyper::client::conn`), but for the files it names, which reach this machine,
   the tailnet or a local socket, or are direct in upstream too.
+- `direct_client()` takes no proxy and resolves names with the caller's lookup,
+  so that the caller judges the addresses it is connected to (MCP webhooks,
+  whose upstream agent takes no proxy either).
 
 ## Differences
 

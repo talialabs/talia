@@ -114,12 +114,16 @@ draft is kept as the words (`Main::draft_words`).
 - A press on a chip is the input's (`on_pill_press` on the builder, not on the
   built element, where it never arrived).
 - Missing: the pencil on a quote's chip (a press on the chip opens the comment;
-  "✎" is not in the font, and a pill has no second icon), and dictating a
-  comment.
+  "✎" is not in the font, and a pill has no second icon).
+- The comment is dictated from its popover (`app/src/app/dictation/comment.rs`).
+  The field holds still while it is recorded; "Save", "Send" and a press beside
+  the popover wait for the words; Escape drops the recording first. A thread
+  left meanwhile gets the words in the chip's comment; a chip that is gone, in
+  the message field. The live words stand under the field, not in it.
 
 ## The terminal
 
-A tab below its thread: Ctrl/⌘ J, or "+" → Terminal in the panel. `alacritty_terminal`
+A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_terminal`
 (Apache-2.0) is only the grid and the parser; the server owns the shell.
 `client/src/terminal.rs` and `terminal/vt.rs`, `app/src/app/terminal.rs`,
 `app/src/terminal_view.rs`, tests with a real shell in `app/tests/it/terminal.rs`.
@@ -136,7 +140,7 @@ A tab below its thread: Ctrl/⌘ J, or "+" → Terminal in the panel. `alacritty
 
 ## The preview browser
 
-A tab of the panel: "+" → Browser, where the server has one. Rune has no web
+A tab beside its thread: a new tab → Browser, where the server has one. Rune has no web
 view, so the app does what the web app does in an ordinary browser: the server's
 headless Chrome draws the page and `/api/preview-stream/ws` sends pictures of it,
 with the pointer and the keys going back. `client/src/browser.rs` and
@@ -145,8 +149,10 @@ with a real page in `app/tests/it/browser.rs`.
 
 - A picture is read on the socket's task and put into the image (`rune::Pixels`),
   which draws that image again and nothing else: a page that rests draws nothing.
-- Only the tab that is shown has a socket. A tab the agent opens gets a tab of
-  the panel, and opens the panel if it is put away.
+- Only the tabs that are shown have a socket, one for each pane. A page the agent
+  opens stands behind what is shown beside the conversation, and waits there where
+  nothing is; only one it asks to be looked at is shown, never with the keyboard.
+- A closed page comes back with "reopen" at its address, as a new tab of the server's.
 - The page takes its size from whoever moves it, so the size is said again when
   control comes to you.
 - Files for the page, downloads, a server's sign-in, the agent's pointer, the
@@ -183,7 +189,7 @@ words leaves the picture among the attachments.
 
 ## Devices
 
-A tab of the panel: "+" → Device, as the web app's `components/device`: the
+A tab beside its thread: a new tab → Device, as the web app's `components/device`: the
 setup, the list, and one device's screen with its buttons, in a flat frame.
 `client/src/devices.rs` and `devices/` (what the server says, the words, the
 input messages, the screen's sockets), `app/src/app/devices.rs`,
@@ -213,7 +219,7 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   press goes down and up at once), and input methods, which the web app's screen
   has none of either. No sound: the hub's proxy has no path for it.
 - Panes that show the same device share one stream and one picture.
-- Only the tab that is shown watches. A device that an agent opens gets a tab; a
+- Only the tabs that are shown watch. A device that an agent opens gets a tab; a
   tab you closed stays closed.
 - Tried only against made-up pictures: the iOS stream and turning it, Simlock
   and EAS hosts.
@@ -278,8 +284,10 @@ task).
   offered without asking for the server's `threadForceStop`.
 - An ended command opens to its output only when the message that woke the
   agent carries it (codex), as in the web app.
-- Missing: "Open subagent" on the row that tells of an ended one, and coloured
-  shell words in the details.
+- A command's words are coloured (`printed::shell_words`), in its open row and
+  here. A script inside one, such as a heredoc's, keeps the shell's colours, and
+  PowerShell is told only by how a command starts. The row that tells of an
+  ended subagent has "Open subagent" (`events_view::woken`).
 
 - A subagent's row says its model and effort, and more under the pointer
   (`client/src/thread/agent_model.rs`, compared with the web app's code,
@@ -301,9 +309,19 @@ task).
   (`forks_view/side/agent.rs`) has its state, elapsed time, message field or,
   for one of the agent's own program, the read-only bar, and a stop: "Stop
   entire workflow" for a running workflow of Claude's, else "Stop subagent"
-  where one can be stopped by itself (`resolveSubagentStopTarget`). Missing:
-  "Back to subagents" (there is no subagents panel). The stop of a provider's
-  own subagent or workflow was not tried against a real agent.
+  where one can be stopped by itself (`resolveSubagentStopTarget`). The stop of
+  a provider's own subagent or workflow was not tried against a real agent.
+- The panel's "Subagents" (its "+" list, letter A) has every subagent the
+  thread started, the working ones first, those a subagent started under it:
+  state and time, one line of what came of it, stop, "Open in main view", and a
+  footer of counts. A row opens the subagent's tab, which leads back ("Back to
+  subagents"). Its rows are `thread/panel.rs` in the client, held against the
+  web app's own functions on 400 made-up threads
+  (`tests/upstream/subagents_panel.mjs`). Missing: a workflow's phases and
+  agents under its row, subagents on a linked machine, the model of one without
+  a thread, its branch and hover card, the thread's last message where a record
+  says nothing, the time of a later run of its thread that is already over, and
+  the way back on the side chat's tab.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -342,8 +360,10 @@ task).
   (`app/src/app/drag.rs`, `shell::order::drop_at`): among the active or the
   pinned threads of every server, and from one block to the other, which pins or
   unpins it. A line shows where it goes; the list reads so at once (`Held`) and
-  goes back with a message if a server refuses. As in the web app nothing else is
-  dragged until the servers have it. Not built: dragging to or from the shelves
+  goes back with a message if a server refuses. As in the web app no other move
+  is made until the servers have it. It is the same drag that adds the thread to
+  a message field (row 50), so a ghost of the row follows the pointer and the
+  list takes the drop only over one of its cards (not above or below the list). Not built: dragging to or from the shelves
   (the web app settles, un-settles and wakes by a drop), and a row that scrolls
   out of the list while dragged keeps the place it had. Missing:
   thread groups (a Labs switch).
@@ -484,6 +504,11 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   on the card lists the parts, and a part moves by the grip in its left margin (drag, or Space, the arrows, Space).
   The redesigned web app starts with "Git actions" hidden, so the push and options buttons show once chosen.
 - The agent's latest task list (`client/details_card/tasks.rs`), where "Agent tasks" is chosen.
+- The repositories the thread changed (`client/details_card/repositories.rs`, `app/commits/repositories.rs`,
+  `git_actions/repositories.rs`): branch, changed lines, the change request's number; four and "Show more". With
+  "Git actions" on the card, a row opens its own list of them: each runs in that repository's folder and nowhere
+  else, the question about a default branch and the commit dialog name the repository, a branch made there is not
+  the thread's. The status of each drawn row is followed, local only until its list is opened.
 - "Automations" (`client/details_card/automations.rs`): the scheduled tasks whose runs go to the open thread,
   running first, then by next time; four and "Show more". A row opens the task's dialog on the settings page; run
   now and pause take `orchestration:operate`, one change at a time. The list is followed while the card has the
@@ -494,7 +519,7 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   ("18.0 / 64.0 GB") where both have one unit; the web app picks by the room there is.
 - Not verified: a forward between two real machines (tests forward to the test's own server without the question
   whose machine it is); the owner check of macOS; Windows has no owner check, as upstream.
-- Not built yet: several repositories; the menu does not offer them. The settings page has
+- Not built yet: adding and removing a repository by hand, and the worktrees of a task folder. The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
 ## The archive
@@ -564,19 +589,32 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   a plain folder the branch to start from. The choice and that branch are kept per
   project on this device. `client/src/starts/repositories.rs` (checked against the
   web app's code by `tests/upstream/repositories.mjs`),
-  `app/src/app/starts/repositories.rs`, `starts_view/repositories.rs`. Unlike the
-  web app, its tooltip of that control is not there.
+  `app/src/app/starts/repositories.rs`, `starts_view/repositories.rs`. The
+  control's tooltip says where they start.
 - `chat.newWithoutProject` opens a new thread without a project, or says why the
   server has none.
 - A publish of a new project's repository that failed offers "Try again" on its
-  notice; nothing else in this app publishes a repository.
-- Not built and needing a reviewer of its own, because it decides which commands
-  run on the machine: approving a project's worktree commands
-  (`WorktreeLayoutApprovalDialogHost.tsx`, `worktreeLayoutApproval.ts`,
-  `workspace.layoutCommands`, `workspace.approveLayoutCommands`). Read from the
-  server's code and not tried: a start into a new worktree of a project whose
-  command is not approved is refused, and the refusal says to approve it in the
-  web or desktop app.
+  notice. A folder with no `origin` is published from the git control (below,
+  `app/src/app/publish.rs`).
+- Before a send that makes a new worktree, the project's worktree commands that
+  are not approved are shown and asked about, as `worktreeLayoutApproval.ts`
+  does: `workspace.layoutCommands`, then "Approve and continue" sends exactly the
+  commands shown to `workspace.approveLayoutCommands`, and only then the message
+  goes. "Cancel" and Escape send nothing and keep the words. A session without
+  `terminal:operate` is told it cannot approve, and nothing starts; words or
+  thread changed while the question was open stop the send too. A list that
+  cannot be read does not hold the send back (the web does the same): the server
+  refuses unapproved commands itself. `client/src/starts/approval.rs`,
+  `app/src/app/starts/approval.rs`, `starts_view/approval.rs`. Beyond the web:
+  control and direction characters and look-alike blanks in a command are shown
+  as `<U+XXXX>`. Only this send asks: the project settings, where the web also
+  approves, are row 73.
+- Missing with it: an approval cannot be seen or withdrawn. The web's project
+  settings list the commands as Approved or Needs approval and withdraw with
+  `command: null` (`ProjectWorktreeLayoutSettings.tsx`); here a `remove` that
+  needs approval can be approved only by starting another worktree thread.
+- Also left from the review: no cancel while the commands are read; a start that
+  became ready while another server was shown goes when that one is shown again.
 - The settings page "Projects" (row 73, area `project_setup`) is not begun: its
   files are empty and `NOT_BUILT` hides it.
 - For tests: the folder of `Home::new()` is not a git repository until the test
@@ -591,7 +629,7 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
 progress, recorded from the web's own code by `tests/upstream/commits.mjs`),
 `app/src/app/commits.rs` and `app/src/git_actions.rs` (the card's buttons, menu,
 commit dialog, default-branch question, list of editors), `…/pulls.rs` and
-`git_actions/pull.rs` (the card's pull request row and its page in the panel:
+`git_actions/pull.rs` (the card's pull request row and its page beside the thread:
 reading and merging). The method that was chosen last is kept only while the
 app runs.
 
@@ -643,8 +681,8 @@ Of the rest, in the web app's order:
 - labels: shown on rows, not changed; reviewers: not there;
 - title and text: shown, not edited; close and reopen in the page: not there;
 - update the branch: not there; auto-merge: its state is said, not switched;
-- code with "viewed": not there (the diff panel is a thread's);
-- timeline: comments only; a thread from a pull request: not there.
+- code with "viewed", and the timeline: built (below);
+- a thread from a pull request: not there.
 
 `client/src/pull_review.rs` (what a row offers, what a forge is called, what
 is said of a refusal; held against the web's code by
@@ -665,8 +703,28 @@ is said of a refusal; held against the web's code by
   forge is offered. A lost answer, a 5xx, a 408 or a time-out is said as "it may
   have been done". Which modes are offered is
   inline in the web's components, so it is not held against its code.
+- Saving a title or description reads the host first and sends only over the text
+  the rewriting began with; else it shows the new text and waits for a second
+  press. "Close with comment" takes a second press, not sooner than 400 ms and
+  within 3 s.
 - Not built: comments on lines of the code from this page, editing a comment,
   the web's two drafts (comment and review summary), "Close with comment".
+
+The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
+`client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
+timeline and body previews are held against the web's code by
+`tests/upstream/pull_code.mjs` and `pull_timeline.mjs`), `app/src/app/pull_*`,
+`app/src/pull_*_view.rs`, scenes `pull-code*`, `pull-timeline*`.
+
+- A "viewed" mark is written to the host under the person's name, one write at
+  a time, with the version of the file that was on the screen.
+- As in the web app, files start folded while "Default diff file state" is
+  collapsed, which it is by default.
+- When a timeline was last looked at is kept in `pull-timeline-seen.json`.
+- Not built in Code: previews of changed images, showing the unchanged lines
+  around a hunk, links to a line, conversations and comments on lines, "Add to
+  agent"; the tree and "hide tests" are not kept across starts.
+- Not built in Timeline: "Add to chat", avatars, where it was scrolled to.
 
 ## Project actions
 
@@ -695,6 +753,12 @@ last is a device preference.
 
 Missing against the web app: an action's keyboard shortcut (deleting an action
 leaves a shortcut the web app gave it) and the Servers section of the card.
+
+## Choices of this device on several servers
+
+The disk is the one copy of the device's choices: a write reads, changes and writes under
+`choices.lock`, and every server's screen reads again after a write (`client/src/device.rs`,
+`app/src/app/device.rs`). The details card put away is still per screen and in memory only.
 
 ## What is not sent
 
@@ -771,6 +835,33 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   seen. Tab does not indent an item. Return on a line that opens a block only
   starts a new line. No bigger field: the web's desktop app has no such control.
 
+## A pasted key
+
+`client/src/pasted.rs` recognises a key as the web app does
+(`tests/upstream/pasted.mjs`). `app/src/app/pasted.rs` holds the ones that wait,
+`app/src/pasted_view.rs` shows them and "Add a secret" (the attach menu and
+`/secret`).
+
+- A recognised key is taken out at the paste (`Main::paste_text`), before it can
+  be in the field, so no draft, undo step or file of the message holds it. It is
+  in memory only, in `Key::value`, which nothing prints. What the server says of
+  a refusal to save it is not shown.
+- "Paste as plain text" and "Paste as is" put the key into the words, as in the
+  web app. A dropped or dragged text is not looked at.
+- A key belongs to the field it was pasted into (`Place`): a thread's message,
+  or the field of its side chat or subagent, where it is offered in the same way.
+  While one waits, neither a message nor an answer goes, and the prompt is not
+  stashed. "Add a secret" and `/secret` are the thread's field only.
+- While keys are being saved, the field they go into is not swapped by editing a
+  queued message or going back a question. A question that arrives or is
+  withdrawn meanwhile still swaps it, and the reference lands in what is shown.
+- The reference goes in as an edit: the caret and undo stay. In a sent message it
+  shows as a chip with the key's name (without the web app's key icon).
+- Different: while the server's settings are not loaded, a pasted key is held
+  aside; the web app pastes it.
+- Missing: one pasted key does not fill an agent's open secret request, and the
+  secret providers and their references are not offered.
+
 ## Places: the message field's menus, attachments and projects
 
 `client/src/places/` (the rules, checked against upstream's answers from
@@ -798,10 +889,12 @@ Each becomes a link in the words and a record with the message; the record is
 compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
 `aside.mjs`, `pull-mentions.mjs`).
 
-- Selected terminal output ("Add to chat", with the terminal), picked lines of a
-  file (a review comment), a file or folder from the tree.
+- Selected terminal output ("Add to chat", with the terminal), comments on lines
+  of a file (with Shift and a line number the comment being written reaches to
+  that line), a file or folder from the tree.
 - Another thread: offered by `@` and `#`, "Add to message" on its row, or
-  dragged from the list into the message.
+  dragged from the list into the message (also a settled one). A row of another
+  server says that it cannot be added.
 - `@` also offers machines: paired ones and those this server links.
 - `#` offers the project's pull requests (`places/pulls.rs`), then threads.
 - Missing: threads of other machines; copying in the transcript of a thread
@@ -810,12 +903,77 @@ compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
 
 ## An agent that waits for something else
 
-An item with no screen here (a card for a secret, a link, a hand-off or feedback, or a kind that is
+An item with no screen here (a card for feedback, or a kind that is
 newer than the app) is a line that says so (`Kind::Unshown`), and one that waits is never folded. The
 rowless kinds are named in `thread.rs`; none of them asks the user anything. The list says "Input"
 for a waiting secret or link because the server lists those as questions; it lists a hand-off no
 more than the web app does. A card's `failure` is words where an error's is an object: reading it as
 an object made the whole thread unreadable.
+
+The four cards below keep their state in the `Pane` (forms, dialogs, lists), because it belongs to
+the thread on the screen: it is made when the pane's rows are (`keep_cards`), and goes when the pane
+leaves the thread. Another server clears it, and showing this one again makes it anew. A side chat
+beside the thread has the same forms. A card in the pane without the keyboard answers for its own
+thread; its dialog or list is drawn for the keyboard's pane only, so opening one takes the keyboard,
+and it closes when the keyboard leaves (the link's dialog stays while a link is under way). Each call
+that carries something typed is marked `Call::private()`, which keeps the payload out of `Debug`.
+
+A refused answer is told in the web app's sentence for the server's reason (`secret::failure`,
+`link_request::failure`); a reason the app does not know is "Could not answer the request."
+
+### The secret card
+
+`client/src/secret.rs`, `app/src/app/secrets.rs`, `app/src/secret_card.rs`. What is typed goes one
+way: a secure `TextInput` → a `TextEdit` in `Secrets` (no history, nothing copied out, wiped when
+dropped) → `Request::save` → `Call::change("secrets.answerRequest").private()` → the socket. It is in
+no draft, notice or log; the call does not print its payload; of a refusal only the server's
+reason is read, never its text. A form goes when its card is answered, and all of them when another
+thread or server is shown. Missing: a value taken from a password manager's reference (the web
+app's `SecretSourceSelect`; it offers it only when the server's config says
+`secretRequestReferences`, which talia's server does not say yet), and pasting into the card from
+the message field.
+
+Rune gives a secure field no name in the element list, so a test finds it by its path; and it asks
+for a field's `TextEdit` when nothing was typed, so typing does not clear the card's error.
+
+### The card of an MCP sign-in
+
+`client/src/mcp_sign_in.rs`, `app/src/app/mcp_sign_in.rs`, `app/src/mcp_sign_in_card.rs`. A notice
+that asks (`mcpSignIn.requested`) is the card and its dialog, as in the web app. The page opens only
+as http(s), its host stands over the button, and Rune keeps the link out of its logs. The address
+pasted back holds a code: it is in a secure field (shown, as in the web app, but with no history)
+and goes only into `provider.mcpSignIn.complete`, which is not printed. The dialog, and it with it,
+goes when another thread or server is shown. A session without `providers:manage` gets a line.
+
+Not built: the server's own icon, the toast "Signed in to …" (the card says it), and the buttons
+on the notices that do not ask (they are plain lines).
+
+### The card of a move to another machine
+
+`client/src/handoff_request.rs`, `app/src/app/handoff_request.rs`, `app/src/handoff_card.rs`. This is
+the card the agent raises; "Continue on another machine" of the thread's menu is `handoff`, whose
+machines, projects and permission check the card reuses. The card asks
+the server which linked machines can take the thread, names the one it is on, and sends nothing
+until "Move" or "Not now". A machine that is not linked is said on the card, and opening the list
+asks the server for the machines again. A lost answer says the server did not answer and leaves the
+card as it was. A session without `orchestration:operate` gets the reason instead of the buttons.
+
+Not built, so hidden: "Link and move" (link from the card), "Add project and move", synced
+projects, and the machines' own icons.
+
+### The card of a link to a machine
+
+`client/src/link_request.rs`, `app/src/app/link.rs`, `app/src/link_card.rs`. It gives another
+machine to the agents, so: the dialog shows the address the pairing code will go to (scheme and
+host) and says this app cannot tell whose it is; the code stands in a masked field with no history
+and no copy, goes only into `peerLinks.answerRequest`, is not printed and is never sent again by
+itself. A code is bound to the address it was typed for: a changed address empties it and says so.
+The machine the agent named is shown and goes back with the answer. The dialog, and the code with
+it, goes on "Cancel", on a link made, when its card goes and when another thread or server is shown.
+A session without `access:write` gets a line.
+
+Not built: picking a machine that is already known, a code minted on a connected machine, and "use
+the existing link". The address and the code are typed by hand.
 
 ## Pages, and usage
 
@@ -885,9 +1043,6 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   with what is still on its way; an own model is part of the instance's entry.
   Not built: an own model's name and options (the web app's pencil), moving a
   legacy browser's favourites into the settings.
-- Not built here: models for titles, install and update, the ACP Registry,
-  choosing a secret provider (a reference is shown and kept), per-project
-  overrides.
 - A Codex the server installs (`config.setupMode` `managed`, `client/src/codex_setup.rs`, compared with the web
   app's code; `app/codex_setup.rs`, `codex_setup_view.rs`). Its "ChatGPT account" card installs before it signs in,
   shows the download, cancels it, offers "Update Codex" and "Use existing CLI"; "Runtime" shows the three paths the
@@ -895,12 +1050,33 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   As in the web app, an instance on the existing CLI has no switch back: an account is added instead.
   Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers),
   and hiding the buttons from a session without `providers:manage` (the server refuses it).
+- "Text generators" under the providers: add and edit in two steps (check the
+  service's model list, then pick it for titles, commit messages or voice
+  cleanup and test it), switch, remove after a question, list and refresh the
+  models (`client/src/text_generators.rs`, compared with the web app's code;
+  `app/text_generators.rs`, `text_generators_view.rs`). Unlike the web app, the
+  second step opens only once the server has saved the generator, a form that is
+  cancelled during the check saves nothing, and a sent key leaves its field.
+  The model pickers there are plain lists by provider, without the model
+  picker's favourites and search. A key read from a secret provider is kept but
+  cannot be chosen.
+- "Or choose from ACP Registry" in "Add provider": search, have the server
+  prepare the picked agent, add it under its name and open its sign-in on its
+  card (`client/src/acp_registry.rs`, compared with the web app's code;
+  `app/acp_registry.rs`, `acp_registry_view.rs`). The web app's sign-in is a
+  step of the dialog instead. Not built: "Enter manually", "Local ACP command",
+  the agents' icons and their sessions on the card.
+- Not built here: install and update, per-project overrides.
 
 ## Keys, notifications, "looked at"
 
 - The thread keys (`client/src/keyboard.rs`) read the server's `keybindings`, so
   the user's own apply. ⌘K goes to the sidebar's search: there is no command
-  palette. The web's number badges on held ⌘ are not built.
+  palette.
+- While the modifiers of the `thread.jump.N` keys are held for 200 ms, each row
+  shows the keys that open it, numbered in the order the jump goes by (with
+  several servers, the one list), draft rows first as there. Over a focused
+  terminal none show. Not tried with a held key on a Mac.
 - When to tell of a thread (`client/src/alerts.rs`) is checked against the web
   coordinator's own code (`client/tests/upstream/alerts.mjs`). Off until chosen
   under Settings, General, as there, the in-app toasts ("Open thread", while the
@@ -979,8 +1155,14 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   after a question. The list is asked again every second while one is coming. A
   press with no model leads there. A change with no answer may have been done.
   Tried against a scripted server only.
+- Language and microphone are this device's (`dictation/device.rs`,
+  `app/src/voice_device_view.rs`). A chosen input that is gone gives way to the
+  system's. The list of inputs is Rune's; only the app itself asks for it, and
+  no real one was listed or opened by a test. Languages the table has no name
+  for are shown by their code. The web app keeps an order of microphones; this
+  keeps the one chosen.
 - Not built: entering a provider's key, the rest of the web's voice settings
-  (language, dictionary, cleanup), linking a model file, searching and sorting
+  (dictionary, cleanup, translation to English), linking a model file, searching and sorting
   the models, their benchmarks, the web's setup window, the level line over the
   field, the shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
@@ -1068,16 +1250,14 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
 - A thread that is gone from the list loses its tab, also one that went along with a
   deleted one or was deleted elsewhere. A new thread in its project takes the place
   of the last tab; the web app shows an empty new tab there.
-- A side chat is never a tab: it opens its thread, with itself in the panel.
-- `mod+w` closes the shown tab of the panel first, then the thread's tab. The web
-  closes whichever has the keyboard; that comes with surfaces as tabs.
+- A side chat has no tab as a thread: it opens its thread, with itself beside it.
+- `mod+w` closes the shown tab of the pane with the keyboard.
 - The client follows several threads: `Action::OnScreen(threads)` (sent only while
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
 - Not built: dragging a tab, sizes changed by hand (J6), several selected tabs, "Copy
-  link" and the like in the menu, the other surfaces (diff, file, pull request, browser,
-  device) and pages as tabs, the launcher's rows for them, "No project" in the launcher, the parent's
-  back link.
+  link" and the like in the menu, pages as tabs and their rows in the launcher, subagents as
+  a surface, "No project" in the launcher, the parent's back link.
 
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
 shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
@@ -1099,28 +1279,61 @@ is drawn for each pane, `top` says which of them has the window's corner.
   pane fills or not by itself; "Show every pane" ends it. The keys between panes do
   nothing while a page covers them.
 
-Terminals as tabs (`app/src/app/companions.rs`). A pane whose shown tab is a terminal is
-a pane on that thread that draws the terminal instead of the conversation: `Main::held()`
-says which, `thread_id()` is its thread, `pane_of(thread)` stays the pane with the
-conversation.
+Surfaces as tabs (`app/src/app/companions.rs`, `app/src/app/right.rs`, `app/src/surfaces.rs`).
+There is no right panel. A pane whose shown tab is a terminal, diff, file, tree, pull
+request, issue, page, device, side chat or the linked items is a pane on that thread that
+draws this instead of the conversation: `Main::held()` and `surface()` say which,
+`thread_id()` is its thread, `pane_of(thread)` stays the pane with the conversation.
 
-- The tab is the layout's, the shell is `app/terminal.rs`'s. A tab can go and its shell go
-  on. Only closing the tab asks, and ends the shell.
-- A terminal opens below its conversation, the next ones beside it. ⌘J puts them behind
-  the conversation as tabs, and back below it. The height the user left is kept.
-- When another thread takes the conversation's place, the terminals go away with it and
-  come back with it (`State::follow`, the web's `followLayoutCompanions`), also after a
-  restart (`PutAway` in `client/src/tabs/kept.rs`).
-- Closing the thread's tab leaves its terminal where it is, as in the web app. Settling,
-  archiving and deleting take it along.
-- What is opened from a terminal's pane (a click in the list, a page's link) goes to the
-  pane with a conversation (`other_talk`). Thread commands and the panel are those of its
-  thread there (`panel_pane`); `terminal.*` are the terminal's own.
+- The tab is the layout's; what it shows is kept by its thread, file or own id, not by the
+  pane: the diff by thread (`changes.open`), what is read, typed and looked for in a file by
+  folder and path (`file_tools`), a comment being written by thread (`review.writing`), a
+  side chat by its id. So nothing is lost when a tab moves, is put away or its pane goes. In
+  the `Pane` is only what is about the room: the page and the device it watches, the file
+  it shows, whether the tree covers that. The filter of a tree is one for its folder.
+- `Pane::held` changing is what starts and ends things: `follow_turned` calls
+  `follow_surface` in each pane that shows something else than before. What asks the server
+  for a tab belongs there.
+- Where one opens (the web's `openThreadSurfaceTab`): a tab that is there is gone to; else
+  after the shown tab of those of its thread; else right of the conversation (terminals:
+  below), 45% or what the user left; all that was put away comes back with it. Chosen in a
+  new tab it takes that tab's place (`from_launcher`, `right.launcher`; whoever answers
+  later hands it to `surface_made`).
+- `open_surface` is the user's. What an agent or the server opens goes through
+  `add_surface`, `put_surface(.., user: false)` or `reveal_tab_of`, which never take the
+  keyboard and never open what the user put away.
+- A file opened from the tree is a preview: the next one takes its tab, and a double click
+  keeps it. The Files tab gives a file its place.
+- ⌥⌘B hides and shows all that stands beside the conversation, or opens the diff, the files
+  or a new tab where nothing ever was; ⌘D and ⌘L do so for the diff and the linked items.
+  What the user has hidden stays so when the thread is come back to (`PutAway::folded`).
+- When another thread takes the conversation's place, all of it goes away with it and comes
+  back with it (`State::follow`, the web's `followLayoutCompanions`), also after a restart
+  (`PutAway` in `client/src/tabs/kept.rs`; `names` keeps what an id does not say).
+- A terminal opens below its conversation, the next ones beside it. ⌘J puts them behind the
+  conversation as tabs, and back below it. Only closing its tab asks, and ends the shell.
+- Closing the thread's tab leaves the others where they are, as in the web app. Settling,
+  archiving and deleting take them along.
+- What is opened from such a pane (a click in the list, a page's link) goes to the pane with
+  a conversation (`other_talk`). Thread commands are those of its thread there (`talk_pane`);
+  `terminal.*` and `chat.find` are the pane's own.
+- Words that go into the message from beside it (a comment, "Add to chat") use
+  `in_message_of(thread, ..)`: the conversation may be nowhere on the screen.
+- `each_pane` and `of_panes` are the panes with a conversation; `every_pane` and
+  `of_all_panes` are all of them. Whoever looks for a surface needs the second.
+- What is said in a pane without a message field goes on to its thread's field, or over
+  the window (`pass_notices_on`). A comment that is being written is kept by thread and
+  file (`review::Place`).
+- A new tab opened from a surface has that one's thread behind it (`bring_behind`), or the
+  pane that shows it: without either it would have nothing to open things for.
+- A list hangs on one exact key, never on a path: a button that two panes can both have
+  needs a key with its pane (`diff_panel::place`). The face of a tab in the background has
+  the key `other`, that of the shown one `tab` (tests: `beside::cross`).
 
 Panes (`app/src/app/pane.rs`, `app/src/pane_view.rs`). `Main` holds the panes of the
 shown workspace and derefs to the one that is worked for, so `main.draft` is that
 pane's. `Pane` has what there is once for each thread on the screen; everything else
-is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`,
+is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `terminal`,
 `drafts`), because no thread is ever in two panes.
 
 - Which panes there are follows from the layout (`sync_panes`); nothing else makes or
@@ -1139,18 +1352,21 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   id, so a press acts there wherever the keyboard is, the screen reader's too. It does
   not reach three things, which say their pane themselves: a field's `on_edit`
   (`App::text_in`), rows built later (`virtual_rows`, `memo`: call `own` in the row
-  function, as `thread.rs`) and callbacks of `Tx` such as `open_files`
-  (`enter_pane`/`leave_pane`). A new kind of handler of Rune needs a line in it.
+  function, as `thread.rs`, or `pane_view::later`) and callbacks of `Tx` such as
+  `open_files` (`pane_view::act_in`). A new kind of handler of Rune needs a line in it.
 - `Main::view` stays the server's. A pane reads its thread with `thread()`,
   `own_changes()` and `own_detail()`, never `view.thread`.
 - Rows are keyed by `revision`, which counts from another number in each pane and server.
-- Menus, dialogs, pages, the panel and the details are drawn for the pane with the
-  keyboard only. A question that waits for a second press ends when the keyboard leaves
-  (`lose_keyboard`). In a second pane's panel the virtual rows of `diff_tree`,
-  `file_view` and `browse_view` and the menu of `diff_panel` will need their pane.
-- An edit of a queued message that is not saved is lost when its pane closes or
-  the app quits (the web app keeps it on disk); the message itself stays in the
-  queue. Each thread keeps its own edit.
+- Menus, dialogs, pages and the details are drawn for the pane with the keyboard only,
+  but for the lists of a Diff tab, which hang on their pane's own buttons. A question that
+  waits for a second press ends when the keyboard leaves (`lose_keyboard`).
+- What `tx` focuses or scrolls in a surface is named with its pane (`pane_view::focus`,
+  `scroll_center_in`): two panes may have a find field each.
+- An edit of a queued message is kept with the drafts (`Unsent::editing`) through a
+  quit and a new pairing, and comes back once the thread's queue is here: into the
+  message while it waits, else into the field. It is still lost when its pane
+  closes (the web app keeps it); the message itself stays in the queue. Each
+  thread keeps its own edit.
 - Words that come back while a question or an edit has the field wait beside it,
   never in it (`put_back`, `append_to_draft`). A side chat's field does not do
   that yet.
@@ -1163,7 +1379,7 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   (`tests/upstream/thread-pulls.mjs`): 150 lists, 220 inputs.
 - The server may name a project's repository only after the list; the shell now
   takes that answer in (`thread_pulls/identity.rs`), which a bare number needs.
-- The panel's "Linked items" tab (`thread_pulls_view.rs`): rows with stacks,
+- The "Linked items" tab (`thread_pulls_view.rs`): rows with stacks,
   copy, open, unlink or dismiss, and "Link pull request". The details card has
   the other links below the one it names.
 - `client/src/pullwork.rs`, `app/src/app/pullwork.rs`: beside the card's row
@@ -1183,7 +1399,8 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   button, one request per folder is on its way at a time (closing the dialog
   does not forget it, worktrees and a new project's own publishing share it).
   A lost answer, and any refusal not known to come before creation, says the
-  repository may have been made. Nothing is created once the folder has a
+  repository may have been made. While it runs the form's choices and fields are
+  disabled. Nothing is created once the folder has a
   remote, from a detached head, or for an owner or name the server would read
   as another place (GitHub is sent with its host in front).
   Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).
@@ -1277,7 +1494,8 @@ app does not update itself).
 - The tabs of the last time are shown with the copied list as they are. Those of
   threads that are gone are closed by the server's list only.
 
-## Files in the panel
+
+## Open files
 
 `client/src/file_tools.rs` (and `file_tools/markdown.rs`), `app/src/app/file_tools.rs`,
 `app/src/file_tools_view.rs`. The web app's `components/files/`.
@@ -1334,8 +1552,50 @@ app does not update itself).
 - Tab types a tab in a file that has lines indented with one, else four spaces.
 - An open file is read again when its tab is shown, not while it stays open.
 - Not built yet: PDF (the decoder's name, licence and size go to the lead
-  before it is added), HTML as a page (the browser surface,
-  `Surface::Browser`).
+  before it is added).
+- An HTML file has Preview and Source (kept on the device, Preview first). The
+  app has no web engine, so Preview is a tab of the server's browser that the
+  panel does not list (`app/file_tools/page.rs`, `file_tools_view/page.rs`):
+  asked with `reveal: false` in the `incognito` profile, at the asset URL the web
+  app puts in its `<iframe>` (`workspace-file`; a draft's and a file outside the
+  project as the web app has them). What is typed is written first. The page is
+  drawn again when the file is read with another text; when, after a change in
+  the workspace, the server gives the page another `fileRevision` (the page and
+  the files it loaded, as in the web app); a minute before its address ends (it
+  is served for an hour); and on the refresh key. It is closed as soon as it is
+  not on the screen, also when another server is shown or removed and on quit.
+  Ids are kept in `file-pages.json` so that the next run closes what a lost
+  connection left, and the server closes such a tab after 5 minutes with nobody
+  watching. A server without a browser shows the source and says so.
+- Not carried over from the web viewer: "Open in preview browser", keeping the
+  scroll position when the page is drawn again, and following the app's light or
+  dark.
+
+### What a page of the project can reach
+
+It runs scripts, on the SERVER's machine (the web app's frame runs them on the
+viewer's). `tests/it/file_page.rs` proves the "cannot" list on the real server
+and browser.
+
+- Cannot: the app's session or token (it is in no browser); cookies or storage of
+  its own (the server's `sandbox` policy gives it the origin `null`); the cookies
+  of the person's browser tabs (another profile), also after it navigates away;
+  the server's API and `/ws` (401, refused; `/api/auth/session` says nobody);
+  files above its folder, hidden ones, what a link in the folder leads to
+  outside, and `file:` addresses.
+- Can: read every page, script, style, picture, sound, video, font and PDF under
+  its own folder (the whole project for a page at the root), and send what it
+  reads anywhere; use the network from the server's machine, its `localhost` and
+  local network included (requests without CORS go out, answers to them cannot
+  be read); navigate its tab; submit forms; start downloads as the server's
+  browser allows.
+- Popups: the server closes a window the page opens. A page the person opens in
+  the browser themself keeps its popups.
+- Agents are not told of the hidden tab and cannot act on it.
+- The server asks itself for the page, so it is drawn also where this app
+  reaches the server through a forwarded port or a proxy (`talia-preview.md`,
+  "a person's tab out of sight").
+
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
@@ -1349,7 +1609,7 @@ app does not update itself).
   fails with words and the request is dropped. Beside an app that quits, it starts.
 - `talia-native <folder | file.html | link>`: the folder's project (added if new, never
   made on disk), the page in the thread's browser (else a new thread without a project,
-  with the panel beside it), or the thread. Links: the web app's forms only
+  with the page beside it), or the thread. Links: the web app's forms only
   (`client/tests/upstream/thread-links.mjs`); a paired server's link switches to it.
   Anything that begins with `scheme:` is a link; a file so named is written `./a:b`.
 - Options: only those for pictures and scripts, which run alone; any other is refused.
@@ -1471,7 +1731,10 @@ runs their logic.
   every project that has servers is listed, with its folder. They are signed in,
   signed out and removed, not added or edited, as in the web app.
 - "Added", "Saved", "Removed", "Signed in" and "Signed out" are toasts.
-- Missing: remembered Codex approvals, what a managed policy locks.
+- What Codex was told to always allow is folded away at the end: the tool, the
+  project and the provider of each, "Revoke" and "Reset all".
+- Missing: what a managed policy locks, and the page does not ask whether this
+  connection may write the settings (a refused change says so).
 
 ## The list of models
 
@@ -1558,8 +1821,15 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - No secret passes through the page: a provider is a name and an account, and the server reads
   values itself. The app now asks for `settingsSecretReferences` when it connects, so the server says
   which field reads from which provider instead of "••••••".
-- Not built: picking a provider as the source of a provider variable (Settings → Providers), so a
-  provider added here is used by what the web app or the settings file points at it.
+- Settings → Providers picks a provider as the source of a variable: a sensitive row of
+  "Variables" and a key the driver asks for by name have "Value" or a provider beside them
+  (`app/providers/sources.rs`, `client/providers/reference.rs`; the web app's `SecretSourceInput`).
+  A picked provider applies once a 1Password path is committed; "Value" takes the reference away
+  at once. The check beside a saved path asks `server.checkSecretSource`. The server reads the
+  secret; the app holds only the provider's id and the path.
+- Not built: the source select beside the other fields that can read from a provider (forge
+  tokens, voice keys). The check has no "You cannot check secrets on this environment": a refusal
+  is said as "Could not reach the server".
 
 ## Looking closely at pictures
 
@@ -1854,13 +2124,24 @@ Differences from the web app in these two:
 - "Preview media" is offered for pictures only and opens the file panel.
 - "Open diff" does not look at other repositories under the thread's folder.
 
+A link to a forge's page has that forge's mark before it (`forge_signs.rs`; the pictures are made from the
+web app's artwork by `app/assets/forges/make.mjs`). The card of a link to a comment or a commit of a pull
+request shows that comment or commit (`client/src/link_subject.rs`, from `pullRequests.activity`). A Linear
+link opens its issue when a tracker account reaches its workspace and a project reads Linear;
+`issueTrackers.list` is asked once, and only after an answer holds a `linear.app` address.
+
+The two link settings are there: "Open links in" (Settings, Browser) sends a web page to the thread's browser
+where the server has one, and "Open pull requests in talia" (Diff) off leaves a pull request to the same rule.
+A key held with the press still means the computer's browser.
+
+A thread chip with a known project has the sidebar's two letters on the project's colour as its picture
+(`project_mark.rs`; the letters are drawn from `assets/letters`, made by its `make.mjs`), else the chat sign.
+
 Missing:
 
-- A forge's sign other than GitHub's (the rest get the globe), and a project's
-  picture on a thread chip.
-- A card for a link to one comment or commit shows the pull request only.
-- Issues of a tracker that is not the repository's forge (Linear).
-- The settings that send these links to the browser or open pages inside the app.
+- Other sites' own icons (the globe stands for them), and `:emoji:` names in a comment's excerpt.
+- A project's favicon file: the app loads none anywhere, so the chip, like the sidebar, has the letters.
+  A name whose letters are not A to Z or digits keeps the chat sign on a chip.
 
 ## Workflows page: what stands beside a run
 
@@ -1887,3 +2168,55 @@ are picked in the page's header. Details are in
 - Find's words are marked in answers and plans where their Markdown is made, and
   in the other rows' plain text. Not marked: a question card's Markdown, and a
   part that is folded inside its row, such as a long message's hidden rest.
+
+## Settings: source control and issues
+
+`trackers_view.rs` over `app/trackers.rs`, calls and reading in `client/src/trackers.rs`.
+Built: what the server finds, tracker accounts (connect, add, replace, disconnect), GitHub
+and TanStack Source tokens by host, Bitbucket's and GitCafe's credentials, links that make
+a token, and the "offer when adding a project" switch. A token goes only into a private
+call; a removal names what it was asked for. GitLab, Forgejo and Azure have CLI sign-ins
+only, in the web too, so there is nothing to store for them.
+
+What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
+
+- GitHub's account selection rules: `SourceControlAccountSettings.tsx` and its `.logic.ts`.
+- Signing in with the GitHub app: `SourceControlAppSignInSettings.tsx`.
+- Writing style for commits and pull requests (`sourceControlWritingStyle`: mode, custom
+  instructions, follow templates) and the writer model: `SourceControlWritingSettings.tsx`.
+- Review guides (`reviewGuidesEnabled`, instructions, model): the same file.
+- Merge method (`pullRequestMergeMethod`, null is "last used"; the app already obeys it):
+  `ProjectDefaultsSettings.tsx`.
+- Projects bound to a tracker's scopes (`issueTrackers.bindProject`; the list's `bindings`
+  and `accountBindings`): `ProjectBindings` in `IssueTrackerSettings.tsx`, logic in
+  `packages/client-runtime/src/state/issueTrackers.ts`. The app only counts them.
+Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
+math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
+Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
+What counts as math is Rune's parser, held against the web app's in `tests/it/math.rs`; it differs on a `$`
+right after a letter or digit, `$$…$$` inside a line, and `\(…\)` starting a paragraph. With the setting off
+an equation alone on its lines shows as a code block (the web app leaves the words). Rune runs RaTeX (wasm in
+`wasmi`), not KaTeX. Cost: release binary +2.4 MB (91.9 to 94.4), eight crates more, build time about the same.
+
+## The connection after a wake, a lost stream, a large write
+
+- A wake (window seen, another network, a machine that slept: `client/wake.rs`,
+  `app/waking.rs`) tries every server's connection at once and pings a live one. A plain
+  focus wakes too, at most once in five seconds; upstream's never reaches its connection.
+- A thread's stream that the server ends is asked for again after 250 ms, doubled to 30 s,
+  never after "not authorised". The conversation stays, with "Could not sync messages".
+- Messages are written by a task of their own (`client/outbox.rs`), large ones in frames,
+  so reading goes on. A command's 60 s start again when a long message has gone out. On one
+  socket, Stop still follows the large message on the wire, as in the web app.
+- Not tried on a real Mac: Rune's visibility, power, clock and network hooks.
+
+## Thread groups
+
+`client/src/thread_groups.rs` (order as the web app's, expectations recorded by
+`tests/upstream/thread_groups.mjs`), `app/src/app/thread_groups.rs`,
+`thread_groups_view.rs`, scenes `thread-group*`. Shown only where a server has
+`threadGroupsEnabled`: the row menu's entries, the window, and a heading in the
+list with "Edit group" and "Ungroup threads". Which headings are turned is kept
+on the device. Missing: the switch itself (no Labs page here yet), the group's
+icon, colour and tint, the heading's other menu entries, dragging in a block
+with headings, and the numbers beside rows while groups are on.

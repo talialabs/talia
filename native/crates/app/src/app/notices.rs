@@ -336,11 +336,15 @@ impl Main {
         }
     }
 
-    /// The errors of the screen this one takes the place of, which nobody may have read. Their
+    /// The errors and staying warnings of the screen this one takes the place of, which nobody
+    /// may have read. Their
     /// buttons stay with it: what they would act on is not here.
     pub(super) fn take_over_errors(&mut self, old: &mut State) {
         let errors = old.stack.entries().iter().rev();
-        let errors = errors.filter(|entry| entry.item.kind == Kind::Error);
+        let errors = errors.filter(|entry| {
+            let stays = entry.item.kind == Kind::Warning && entry.item.lasting.is_none();
+            entry.item.kind == Kind::Error || stays
+        });
         let errors: Vec<u64> = errors.map(|entry| entry.id).collect();
         for id in errors {
             if let Some(mut notice) = old.stack.remove(id) {
@@ -460,6 +464,7 @@ pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
+    main.pass_notices_on();
     main.notices.undos.speak(tx);
     let mut changed = main.tick_notices(now);
     changed |= main.expire_undos(now);

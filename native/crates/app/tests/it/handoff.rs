@@ -8,6 +8,7 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::usage_scenes::sessions_asked;
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
 use talia_native_client::client::Event;
@@ -274,27 +275,49 @@ fn a_move_waits_for_what_goes_along_and_its_line_keeps_its_place() {
 fn a_session_that_may_not_move_threads_is_not_offered_it() {
     let mut runtime = scene("handoff");
     press(&mut runtime, "handoff-cancel");
-    let asked = actions(&runtime)
-        .iter()
-        .rev()
-        .find_map(|action| match action {
-            Action::Fetch { number, .. } => Some(*number),
-            _ => None,
-        });
-    let number = asked.expect("the session was asked for");
     let session = json!({"authenticated": true, "scopes": ["orchestration:read"]});
     runtime.update(move |app, _| {
-        let file = Ok(File {
-            bytes: session.to_string().into_bytes().into(),
-            decoded: None,
-        });
         let main = app.main_mut().expect("the screen");
-        main.heard(Event::Fetched { number, file });
+        for number in sessions_asked(main) {
+            let file = Ok(File {
+                bytes: session.to_string().into_bytes().into(),
+                decoded: None,
+            });
+            main.heard(Event::Fetched { number, file });
+        }
     });
     settle(&mut runtime);
     let thread = open_thread(&runtime);
     right_click(&mut runtime, &thread);
     assert!(!says(&runtime, "Continue on another machine…"));
+}
+
+#[test]
+fn a_thread_from_a_limited_link_is_taken_over_once() {
+    let mut runtime = scene("handoff-adopt");
+    assert!(says(
+        &runtime,
+        "This thread was moved here over a limited link"
+    ));
+    let thread = open_thread(&runtime);
+    let key = format!("handoff-adopt:{thread}");
+    press(&mut runtime, &key);
+    // Busy: a second press sends nothing.
+    runtime.click(&key);
+    settle(&mut runtime);
+    let sent = calls(&runtime, "threadHandoff.adopt");
+    let [(number, payload, again)] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(*payload, json!({ "threadId": thread }));
+    assert!(!again);
+    answer(&mut runtime, *number, refused(NOT_REACHED, "Broke."));
+    let said = notices(&runtime);
+    assert!(
+        said.iter()
+            .any(|one| one.contains("No answer about making it a normal thread")),
+        "{said:?}"
+    );
 }
 
 #[test]
@@ -379,7 +402,11 @@ fn a_code_is_for_one_address_and_leaves_the_field_when_sent() {
     answer(&mut runtime, *number, refused(NOT_REACHED, "Broke."));
     let said = notices(&runtime);
     assert!(
-        said.iter().any(|one| one.contains("it may have been done")),
+        said.iter().any(
+            |one| one.contains("No answer about linking https://anchor.example.testx")
+                && one.contains("It may have been done.")
+                && one.contains("may still be alive")
+        ),
         "{said:?}"
     );
     // The dialog stays for another try, without the used code.

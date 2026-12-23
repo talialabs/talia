@@ -12,7 +12,7 @@ use crate::app::palette::{Command, Entry, Page, Shape};
 use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{browse_view, composer, find_view, icons, right_panel, sidebar, tabs_view};
+use crate::{browse_view, composer, find_view, icons, sidebar, surfaces, tabs_view};
 
 pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -126,6 +126,11 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         }
         Command::LinkPull => main.open_link_dialog(),
         Command::LinkedItems => main.open_pulls(),
+        Command::SplitTerminal(vertical) => {
+            if main.split_terminal(vertical).is_some() {
+                crate::composer::focus(main, tx);
+            }
+        }
         Command::RestartSession(thread) => main.restart_agent_session(&thread),
         Command::Act(thread, action) => main.row_action(&thread, action),
         Command::Thread(thread, message) => {
@@ -137,7 +142,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::Project(project) => main.open_project(&project),
         Command::ChooseWorkspace => main.open_draft_menu(Menu::Mode),
         Command::Beside(letter) => {
-            right_panel::open_beside(main, letter, tx);
+            surfaces::open_beside(main, letter, tx);
         }
         Command::Layout("layout.splitRight") => {
             tabs_view::split(main, tx, Direction::Right);
@@ -289,6 +294,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
         Command::Copy { .. } => &icons::LINK,
         Command::LinkPull | Command::LinkedItems => &icons::PULL_REQUEST,
+        Command::SplitTerminal(_) => &icons::TERMINAL,
         Command::RestartSession(_) => &icons::RESET,
         Command::Act(_, action) => match action {
             RowAction::Pin => &icons::PIN,

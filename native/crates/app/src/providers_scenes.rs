@@ -1,11 +1,16 @@
 //! Providers: several accounts, keys and variables, models, installing and updating: made-up data
 //! for its pictures.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Value, json};
+use talia_native_client::acp_registry::Agent;
+use talia_native_client::text_generators::Model;
 
 use crate::app::App;
-use crate::app::providers::{Scope, Text};
+use crate::app::providers::{Scope, SourceAt, Text};
 use crate::app::settings::Page;
+use crate::app::text_generators::List;
 use crate::scenes::Scene;
 use crate::settings_scenes;
 
@@ -20,10 +25,30 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("providers-add-config-dark", |app| add(app, true, 2)),
     ("providers-remove", |app| remove(app, false)),
     ("providers-remove-dark", |app| remove(app, true)),
+    ("providers-sources", |app| sources(app, false)),
+    ("providers-sources-dark", |app| sources(app, true)),
+    ("providers-field-source", |app| field_source(app, false)),
+    ("providers-field-source-dark", |app| field_source(app, true)),
+    ("providers-add-registry", |app| registry(app, false, false)),
+    ("providers-add-registry-dark", |app| {
+        registry(app, true, false)
+    }),
+    ("providers-add-agent", |app| registry(app, false, true)),
+    ("providers-add-agent-dark", |app| registry(app, true, true)),
     ("providers-models", |app| models(app, false)),
     ("providers-models-dark", |app| models(app, true)),
     ("providers-models-add", |app| adding(app, false)),
     ("providers-models-add-dark", |app| adding(app, true)),
+    ("generators", |app| generators(app, false)),
+    ("generators-dark", |app| generators(app, true)),
+    ("generators-add", |app| new_generator(app, false)),
+    ("generators-add-dark", |app| new_generator(app, true)),
+    ("generators-use", |app| using(app, false)),
+    ("generators-use-dark", |app| using(app, true)),
+    ("generators-models", |app| listed(app, false)),
+    ("generators-models-dark", |app| listed(app, true)),
+    ("generators-remove", |app| removal(app, false)),
+    ("generators-remove-dark", |app| removal(app, true)),
 ];
 
 /// A server with a second Claude account that has its own folder and variables.
@@ -66,6 +91,67 @@ pub(crate) fn second(app: &mut App, dark: bool) {
     }
 }
 
+/// [`config`] where variables can be read from a secret provider: one of the second account is,
+/// and so is the key of a Grok account.
+fn with_sources() -> Value {
+    let mut config = config();
+    config["featureFlags"] = json!({"secretProviders": true});
+    config["secretReferences"] = json!(true);
+    config["environment"]["capabilities"] = json!({"secretSourceCheck": true});
+    config["settings"]["secretProviders"] = json!({"team": {"kind": "one_password",
+        "label": "Team vault", "config": {"account": "lighthouse"}}});
+    let from = |name: &str, path: &str| {
+        json!({"name": name, "value": "", "sensitive": true,
+            "secret": {"provider": "team", "reference": path}})
+    };
+    let work = &mut config["settings"]["providerInstances"]["claude_work"];
+    if let Some(variables) = work["environment"].as_array_mut() {
+        variables.push(from("GITHUB_TOKEN", "op://Lighthouse/GitHub/token"));
+    }
+    config["settings"]["providerInstances"]["cursor_work"] = json!({"driver": "cursor",
+        "displayName": "Night watch", "enabled": true,
+        "environment": [from("CURSOR_API_KEY", "op://Lighthouse/Grok/key")]});
+    let grok = json!({"instanceId": "cursor_work", "driver": "cursor",
+        "displayName": "Night watch", "enabled": true, "installed": true, "status": "ready",
+        "version": "1.4.0", "auth": {"status": "authenticated"}, "models": []});
+    if let Some(providers) = config["providers"].as_array_mut() {
+        providers.push(grok);
+    }
+    config
+}
+
+/// The second account with a variable from a provider, and one whose path is not yet right.
+pub(crate) fn sources(app: &mut App, dark: bool) {
+    open(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.set_config(&with_sources());
+    main.show_provider("claude_work");
+    main.add_variable();
+    let added = main.provider_editor().and_then(|one| one.rows.last());
+    let Some(id) = added.map(|row| row.id) else {
+        return;
+    };
+    if let Some(name) = main.provider_text_mut(Scope::Detail, Text::RowName(id)) {
+        name.replace_text("NPM_TOKEN");
+    }
+    main.choose_variable_source(SourceAt::Row(id), Some("team".to_owned()));
+    if let Some(path) = main.provider_text_mut(Scope::Detail, Text::RowRef(id)) {
+        path.replace_text("op://Lighthouse");
+    }
+    main.commit_reference(SourceAt::Row(id));
+}
+
+/// A key a driver asks for by name, read from a provider.
+pub(crate) fn field_source(app: &mut App, dark: bool) {
+    open(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&with_sources());
+        main.show_provider("cursor_work");
+    }
+}
+
 /// The wizard at one of its three steps, adding a third Claude account.
 pub(crate) fn add(app: &mut App, dark: bool, step: usize) {
     open(app, dark);
@@ -84,6 +170,49 @@ pub(crate) fn add(app: &mut App, dark: bool, step: usize) {
         main.follow_label();
     }
     main.go_to_step(step);
+}
+
+/// The wizard with the ACP Registry's list under "Show more", or with an agent picked from it.
+fn registry(app: &mut App, dark: bool, picked: bool) {
+    open(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_add_provider();
+    main.show_more_drivers();
+    let agent = |id: &str, name: &str, about: &str, distribution: &str| Agent {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        version: "1.4.0".to_owned(),
+        description: about.to_owned(),
+        distribution: distribution.to_owned(),
+        website: Some("https://example.com/about".to_owned()),
+        repository: Some("https://example.com/source".to_owned()),
+        icon: None,
+    };
+    let agents = vec![
+        agent(
+            "goose",
+            "Goose",
+            "An extensible agent on your own machine",
+            "binary",
+        ),
+        agent(
+            "auggie",
+            "Auggie CLI",
+            "Augment's agent with a context engine",
+            "npx",
+        ),
+        agent("kimi", "Kimi CLI", "Moonshot's command line agent", "uvx"),
+    ];
+    let Some(adding) = main.adding_mut() else {
+        return;
+    };
+    adding.registry.searching = false;
+    if picked {
+        adding.take_agent(agents[0].clone(), &BTreeSet::new());
+    }
+    adding.registry.agents = Some(agents);
 }
 
 /// [`config`] with a longer list for the second account: a favourite, a hidden one and one of the
@@ -148,5 +277,81 @@ pub(crate) fn remove(app: &mut App, dark: bool) {
     second(app, dark);
     if let Some(main) = app.main_mut() {
         main.ask_remove_provider("claude_work", "claudeAgent", false);
+    }
+}
+
+/// A server with two text generators, one of them switched off.
+fn generators(app: &mut App, dark: bool) {
+    let mut config = config();
+    config["environment"] =
+        json!({"label": "Lighthouse", "capabilities": {"textGeneratorUpdates": true}});
+    config["settings"]["textGenerators"] = json!({
+        "openai": {"kind": "openaiCompatible", "baseUrl": "https://api.openai.com/v1",
+            "apiKey": "••••••", "enabled": true},
+        "custom": {"kind": "openaiCompatible", "label": "Local model",
+            "baseUrl": "http://localhost:11434/v1", "apiKey": "", "enabled": false},
+    });
+    open(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config);
+    }
+}
+
+fn some_models() -> Vec<Model> {
+    let model = |id: &str, name: &str| Model {
+        id: id.to_owned(),
+        name: name.to_owned(),
+    };
+    let mut all = vec![
+        model("gpt-6-luna", "GPT 6 Luna"),
+        model("gpt-6-sol", "GPT 6 Sol"),
+    ];
+    all.extend((1..=8).map(|at| {
+        let id = format!("tide-{at}");
+        model(&id, &id)
+    }));
+    all
+}
+
+/// The form for a new generator of a custom service.
+fn new_generator(app: &mut App, dark: bool) {
+    generators(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_generator_form(None);
+        main.choose_service("custom");
+    }
+}
+
+/// The form's second step, for a saved generator.
+fn using(app: &mut App, dark: bool) {
+    generators(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_generator_form(Some("openai"));
+    let models = some_models();
+    if let Some(wizard) = &mut main.generators.wizard {
+        wizard.step = 1;
+        wizard.count = models.len();
+    }
+    main.generators
+        .lists
+        .insert("openai".to_owned(), List::Ready(models));
+}
+
+fn listed(app: &mut App, dark: bool) {
+    generators(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.show_generator_models("openai");
+        main.generators
+            .lists
+            .insert("openai".to_owned(), List::Ready(some_models()));
+    }
+}
+
+fn removal(app: &mut App, dark: bool) {
+    generators(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.ask_remove_generator("openai");
     }
 }

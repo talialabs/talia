@@ -1,0 +1,302 @@
+[
+ {
+  "name": "no scopes",
+  "scopes": [],
+  "marks": [],
+  "threadCwd": "/work/app",
+  "visible": [],
+  "hidden": []
+ },
+ {
+  "name": "the folder's own scope is no repository",
+  "scopes": [
+   {
+    "id": "root",
+    "cwd": "/work/app"
+   }
+  ],
+  "marks": [],
+  "threadCwd": "/work/app",
+  "visible": [],
+  "hidden": []
+ },
+ {
+  "name": "by name, then by path",
+  "scopes": [
+   {
+    "id": "b",
+    "cwd": "/x/beta",
+    "repositoryPath": "/x/beta",
+    "parentScopeId": null
+   },
+   {
+    "id": "B",
+    "cwd": "/x/Beta",
+    "repositoryPath": "/x/Beta",
+    "parentScopeId": null
+   },
+   {
+    "id": "a2",
+    "cwd": "/z/alpha",
+    "repositoryPath": "/z/alpha",
+    "parentScopeId": null
+   },
+   {
+    "id": "a1",
+    "cwd": "/y/alpha",
+    "repositoryPath": "/y/alpha",
+    "parentScopeId": null
+   },
+   {
+    "id": "u",
+    "cwd": "/x/_tools",
+    "repositoryPath": "/x/_tools",
+    "parentScopeId": null
+   },
+   {
+    "id": "d",
+    "cwd": "/x/a-b",
+    "repositoryPath": "/x/a-b",
+    "parentScopeId": null
+   },
+   {
+    "id": "n",
+    "cwd": "/x/ab",
+    "repositoryPath": "/x/ab",
+    "parentScopeId": null
+   },
+   {
+    "id": "l",
+    "cwd": "/x/zulu",
+    "repositoryPath": "/x/zulu",
+    "parentScopeId": null,
+    "label": "Alpha two"
+   }
+  ],
+  "marks": [],
+  "threadCwd": "/work/app",
+  "visible": [
+   {
+    "path": "/x/_tools",
+    "name": "_tools",
+    "cwd": "/x/_tools"
+   },
+   {
+    "path": "/x/a-b",
+    "name": "a-b",
+    "cwd": "/x/a-b"
+   },
+   {
+    "path": "/x/ab",
+    "name": "ab",
+    "cwd": "/x/ab"
+   },
+   {
+    "path": "/y/alpha",
+    "name": "alpha",
+    "cwd": "/y/alpha"
+   }
+  ],
+  "hidden": [
+   {
+    "path": "/z/alpha",
+    "name": "alpha",
+    "cwd": "/z/alpha"
+   },
+   {
+    "path": "/x/zulu",
+    "name": "Alpha two",
+    "cwd": "/x/zulu"
+   },
+   {
+    "path": "/x/beta",
+    "name": "beta",
+    "cwd": "/x/beta"
+   },
+   {
+    "path": "/x/Beta",
+    "name": "Beta",
+    "cwd": "/x/Beta"
+   }
+  ]
+ },
+ {
+  "name": "the one changed last first",
+  "scopes": [
+   {
+    "id": "a",
+    "cwd": "/r/a",
+    "repositoryPath": "/r/a",
+    "parentScopeId": null
+   },
+   {
+    "id": "b",
+    "cwd": "/r/b",
+    "repositoryPath": "/r/b",
+    "parentScopeId": null
+   },
+   {
+    "id": "c",
+    "cwd": "/r/c",
+    "repositoryPath": "/r/c",
+    "parentScopeId": null
+   },
+   {
+    "id": "d",
+    "cwd": "/r/d",
+    "repositoryPath": "/r/d",
+    "parentScopeId": null
+   }
+  ],
+  "marks": [
+   {
+    "scopeId": "b",
+    "ordinalWithinScope": 2,
+    "runId": "run"
+   },
+   {
+    "scopeId": "c",
+    "ordinalWithinScope": 5,
+    "runId": "run"
+   },
+   {
+    "scopeId": "b",
+    "ordinalWithinScope": 1,
+    "runId": "run"
+   },
+   {
+    "scopeId": "a",
+    "ordinalWithinScope": 9,
+    "runId": null
+   },
+   {
+    "scopeId": "d",
+    "ordinalWithinScope": 0,
+    "runId": "run"
+   }
+  ],
+  "threadCwd": "/r/d",
+  "visible": [
+   {
+    "path": "/r/c",
+    "name": "c",
+    "cwd": "/r/c"
+   },
+   {
+    "path": "/r/b",
+    "name": "b",
+    "cwd": "/r/b"
+   },
+   {
+    "path": "/r/a",
+    "name": "a",
+    "cwd": "/r/a"
+   }
+  ],
+  "hidden": []
+ },
+ {
+  "name": "more than are shown",
+  "scopes": [
+   {
+    "id": "a",
+    "cwd": "/r/a",
+    "repositoryPath": "/r/a",
+    "parentScopeId": null
+   },
+   {
+    "id": "b",
+    "cwd": "/r/b",
+    "repositoryPath": "/r/b",
+    "parentScopeId": null
+   },
+   {
+    "id": "c",
+    "cwd": "/r/c",
+    "repositoryPath": "/r/c",
+    "parentScopeId": null
+   },
+   {
+    "id": "d",
+    "cwd": "/r/d",
+    "repositoryPath": "/r/d",
+    "parentScopeId": null
+   },
+   {
+    "id": "e",
+    "cwd": "/r/e",
+    "repositoryPath": "/r/e",
+    "parentScopeId": null
+   },
+   {
+    "id": "f",
+    "cwd": "/r/f",
+    "repositoryPath": "/r/f",
+    "parentScopeId": null
+   }
+  ],
+  "marks": [
+   {
+    "scopeId": "f",
+    "ordinalWithinScope": 3,
+    "runId": "run"
+   }
+  ],
+  "threadCwd": null,
+  "visible": [
+   {
+    "path": "/r/f",
+    "name": "f",
+    "cwd": "/r/f"
+   },
+   {
+    "path": "/r/a",
+    "name": "a",
+    "cwd": "/r/a"
+   },
+   {
+    "path": "/r/b",
+    "name": "b",
+    "cwd": "/r/b"
+   },
+   {
+    "path": "/r/c",
+    "name": "c",
+    "cwd": "/r/c"
+   }
+  ],
+  "hidden": [
+   {
+    "path": "/r/d",
+    "name": "d",
+    "cwd": "/r/d"
+   },
+   {
+    "path": "/r/e",
+    "name": "e",
+    "cwd": "/r/e"
+   }
+  ]
+ },
+ {
+  "name": "one repository is not sorted by change",
+  "scopes": [
+   {
+    "id": "a",
+    "cwd": "/r/a/",
+    "repositoryPath": "/r/a/",
+    "parentScopeId": null
+   }
+  ],
+  "marks": [],
+  "threadCwd": null,
+  "visible": [
+   {
+    "path": "/r/a/",
+    "name": "a",
+    "cwd": "/r/a/"
+   }
+  ],
+  "hidden": []
+ }
+]

@@ -127,7 +127,7 @@ fn a_messages_files_fold_and_each_is_previewed_in_the_panel() {
     assert!(runtime.find("file-card:f4").is_none());
     press(&mut runtime, "more-files");
     assert!(runtime.find("file-card:f5").is_some());
-    press(&mut runtime, "file-card:f1/preview");
+    press(&mut runtime, "file-card:f1/open-file");
     let asked = actions(&runtime).iter().any(|action| {
         matches!(action, Action::Call { call, .. }
             if call.payload["resource"]["attachmentId"] == "f1")

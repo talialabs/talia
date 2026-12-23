@@ -7,6 +7,7 @@ use talia_native_client::attached::{File, Source};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::details_card::load;
 use talia_native_client::details_card::tasks::{Progress, Step};
+use talia_native_client::rewind::Scope;
 use talia_native_client::thread::RunStatus;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, News};
@@ -24,6 +25,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("details-automations-dark", |app| automations(app, true)),
     ("details-load", |app| load(app, false)),
     ("details-load-dark", |app| load(app, true)),
+    ("details-repositories", |app| repositories(app, false)),
+    ("details-repositories-dark", |app| repositories(app, true)),
     ("details-tasks", |app| tasks(app, false)),
     ("details-tasks-dark", |app| tasks(app, true)),
     ("details-menu", |app| menu(app, false)),
@@ -119,6 +122,60 @@ pub fn context(app: &mut App, dark: bool) {
     }
     if !main.breakdown_shown() {
         main.toggle_breakdown();
+    }
+}
+
+/// Five repositories that the open thread changed, of which the card lists four: one on a branch
+/// with a change request, one on the default branch, one detached, one that is none.
+pub fn repositories(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let names = ["api", "docs", "tools", "web", "zebra"];
+    if let Some(thread) = main.view.thread.as_mut() {
+        let facts = Arc::make_mut(&mut Arc::make_mut(thread).rewind);
+        facts.scopes = { names.iter() }
+            .map(|name| Scope {
+                id: (*name).to_owned(),
+                repository_path: Some(format!("/work/{name}")),
+                cwd: format!("/work/{name}"),
+                label: None,
+            })
+            .collect();
+    }
+    main.show_on_card("repositories", true);
+    let status = |branch: Value, default: bool, lines: (u64, u64, u64), pr: Value| {
+        json!({"_tag": "snapshot",
+            "local": {"isRepo": true, "refName": branch, "isDefaultRef": default,
+                "hasPrimaryRemote": true, "hasWorkingTreeChanges": lines.0 > 0,
+                "sourceControlProvider": {"kind": "github"},
+                "workingTree": {"files": [], "fileCount": lines.0, "insertions": lines.1,
+                    "deletions": lines.2}},
+            "remote": {"hasUpstream": true, "aheadCount": 1, "behindCount": 0, "pr": pr}})
+    };
+    let request = json!({"state": "open", "number": 41, "title": "Fog",
+        "url": "https://github.com/keeper/api/pull/41"});
+    let mut none = status(Value::Null, false, (0, 0, 0), Value::Null);
+    none["local"]["isRepo"] = false.into();
+    let heard = [
+        ("api", status("feat/fog".into(), false, (2, 12, 3), request)),
+        ("docs", status(Value::Null, false, (0, 0, 0), Value::Null)),
+        ("tools", none),
+        ("web", status("main".into(), true, (1, 4, 0), Value::Null)),
+    ];
+    for (name, status) in heard {
+        let cwd = format!("/work/{name}");
+        let followed = last(main, |action| match action {
+            Action::Follow { number, follow }
+                if follow.method == "subscribeVcsStatus" && follow.payload["cwd"] == cwd =>
+            {
+                Some(*number)
+            }
+            _ => None,
+        });
+        if let Some(number) = followed {
+            let news = News::Values(vec![status]);
+            main.heard(Event::Streamed { number, news });
+        }
     }
 }
 

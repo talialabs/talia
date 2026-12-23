@@ -87,6 +87,19 @@ pub(crate) fn moved(app: &mut App, dark: bool, state: &str) {
     }
 }
 
+/// The open thread came here from Desk over a limited link.
+pub(crate) fn adoptable(app: &mut App, dark: bool) {
+    offered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let open = main.thread_id().map(str::to_owned);
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for row in &mut shell.threads {
+        if Some(&row.id) == open.as_ref() {
+            Arc::make_mut(row).adopt_from = Some("Desk".to_owned());
+        }
+    }
+}
+
 /// The settings page with two linked machines.
 pub(crate) fn linked(app: &mut App, dark: bool) {
     offered(app, dark);

@@ -328,7 +328,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, window: (f32, f32), layer: &mut 
             }
         })
         .group_label("Show in thread details");
-    for (id, label, shown) in main.card_items() {
+    for (id, label, shown) in main.details_items() {
         let item = MenuItem::new(label)
             .key(format!("card-item-{id}"))
             .checked(shown)
@@ -376,7 +376,7 @@ fn check_again(look: &Look) -> El {
 }
 
 /// "Show more" under a list that is cut short, and "Show less" under all of it.
-fn more(
+pub(crate) fn more(
     look: &Look,
     key: &'static str,
     remaining: usize,

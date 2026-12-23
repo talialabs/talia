@@ -9,11 +9,11 @@ use std::sync::Arc;
 use rune::{TextEdit, Tx};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::keyboard;
-use talia_native_client::shell::across::merged;
 use talia_native_client::shell::groups::{Group, groups};
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::time::Millis;
 
+use super::thread_groups::Entry;
 use super::{App, Main, Screen};
 use crate::composer;
 
@@ -34,6 +34,10 @@ pub(crate) struct Listed {
     pub row: Arc<ThreadRow>,
     /// The thread's id; with its server where two servers have one of that id.
     pub key: String,
+    /// Its group, where its server has thread groups on.
+    pub group: Option<Arc<str>>,
+    /// Listed among the pinned: pinned itself, or in the group of one that is.
+    pub pinned: bool,
 }
 
 impl AsRef<ThreadRow> for Listed {
@@ -249,29 +253,27 @@ impl App {
     pub(crate) fn one_list(&self, main: &Main) -> Vec<Listed> {
         let current = self.shown_server();
         let narrowed = self.narrowed(main);
-        let lists = self
-            .every_screen(main)
-            .filter(|(server, _)| !main.hides(server))
-            .map(|(server, main)| (server, &main.view.shell.threads[..]));
-        let placed = merged(lists, |server, row| {
+        let shown = |server: &str, row: &ThreadRow| {
             let screen = if server == current {
                 Some(main)
             } else {
                 self.machines.parked(server)
             };
             screen.is_some_and(|screen| screen.lists(&row.project_id, narrowed))
-        });
+        };
+        let listed = self.grouped_list(main, shown, |listed| self.dragging.arrange(listed));
         let names = self.project_names(main);
         let mut ids: HashMap<&str, usize> = HashMap::new();
-        for it in &placed {
-            *ids.entry(&it.row.id).or_default() += 1;
+        for (_, row, ..) in &listed {
+            *ids.entry(&row.id).or_default() += 1;
         }
-        let mut listed: Vec<(Arc<str>, Arc<ThreadRow>)> = { placed.iter() }
-            .map(|it| (Arc::from(it.server), Arc::clone(it.row)))
+        let ids: HashMap<String, usize> = { ids.into_iter() }
+            .map(|(id, count)| (id.to_owned(), count))
             .collect();
-        self.dragging.arrange(&mut listed);
         { listed.into_iter() }
-            .map(|(server, row)| Listed {
+            .map(|(server, row, group, pinned)| Listed {
+                group,
+                pinned,
                 there: *server != *current,
                 key: if ids[row.id.as_str()] > 1 {
                     format!("{server}:{}", row.id)
@@ -284,13 +286,10 @@ impl App {
             .collect()
     }
 
-    /// With more than one server, `thread.next`, `thread.previous` and `thread.jump` go by the
-    /// list as the sidebar has it, a folded shelf left out (`orderedThreadKeys`).
-    pub(super) fn go_in_list(&mut self, to: Go, tx: &mut Tx) -> bool {
-        let Screen::Main(main) = &self.screen else {
-            return false;
-        };
-        let all = self.one_list(main);
+    /// Where `thread.next`, `thread.previous` and `thread.jump` stop with more than one server,
+    /// each by its row's key, its server and its thread: `all` as the sidebar has it, a folded
+    /// shelf left out (`orderedThreadKeys`).
+    fn stops(&self, main: &Main, all: &[Listed]) -> Vec<(String, Arc<str>, String)> {
         let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
         let unfolded = |section, asked: Option<bool>| {
             asked.unwrap_or_else(|| all.iter().any(|it| it.row.section == section && open(it)))
@@ -298,12 +297,37 @@ impl App {
         let working = unfolded(Section::Working, main.working_open);
         let snoozed = unfolded(Section::Snoozed, main.snoozed_open);
         let settled = unfolded(Section::Settled, main.settled_open);
+        // Nor those a closed group hides.
+        let mut hidden: HashSet<String> = HashSet::new();
+        for section in [Section::Active, Section::Snoozed, Section::Settled] {
+            let of: Vec<Listed> = { all.iter() }
+                .filter(|it| it.row.section == section)
+                .cloned()
+                .collect();
+            let Some(lines) = self.group_lines(main, &of, section) else {
+                continue;
+            };
+            let drawn: HashSet<usize> = { lines.iter() }
+                .filter_map(|line| match line {
+                    Entry::Row(at) => Some(*at),
+                    Entry::Head(_) => None,
+                })
+                .collect();
+            let folded = of.into_iter().enumerate();
+            let folded = folded.filter(|(at, _)| !drawn.contains(at));
+            hidden.extend(folded.map(|(_, it)| it.key));
+        }
         // Without its Working section the list holds what runs, in an order of its own.
         let shelved = main.device().on("sidebarWorkingShelfEnabled");
-        let (mixed, rest): (Vec<Listed>, Vec<Listed>) = { all.iter().cloned() }.partition(|it| {
+        let drawn = all.iter().filter(|it| !hidden.contains(&it.key)).cloned();
+        let (mixed, rest): (Vec<Listed>, Vec<Listed>) = drawn.partition(|it| {
             !shelved && matches!(it.row.section, Section::Active | Section::Working)
         });
-        let mixed = shell::without_shelf(mixed);
+        let mixed = if mixed.iter().any(|it| it.group.is_some()) {
+            mixed
+        } else {
+            shell::without_shelf(mixed)
+        };
         let listed = { mixed.iter() }.chain(rest.iter().filter(|it| match it.row.section {
             Section::Active => true,
             Section::Working => working,
@@ -315,10 +339,36 @@ impl App {
         let listed_here = main.thread_query().is_empty() && !main.hides(self.shown_server());
         let drafts = listed_here.then(|| main.listed_drafts());
         let shown = Arc::<str>::from(self.shown_server());
-        let stops: Vec<(String, Arc<str>, String)> = { drafts.into_iter().flatten() }
+        { drafts.into_iter().flatten() }
             .map(|draft| (draft.id.clone(), Arc::clone(&shown), draft.id))
             .chain(listed.map(|it| (it.key.clone(), Arc::clone(&it.server), it.row.id.clone())))
-            .collect();
+            .collect()
+    }
+
+    /// The keys that open a row, while their modifiers are held: it is counted as the jump
+    /// counts.
+    #[must_use]
+    pub fn row_hint(&self, server: &str, thread: &str) -> Option<String> {
+        let keys = self.shown_jump_keys()?;
+        let main = self.main()?;
+        let at = if self.several_servers() {
+            (self.stops(main, &self.one_list(main)).iter())
+                .position(|(_, on, id)| **on == *server && id == thread)?
+        } else if server == self.shown_server() {
+            main.listed_order().iter().position(|id| id == thread)?
+        } else {
+            return None;
+        };
+        keys.get(at)?.clone()
+    }
+
+    pub(super) fn go_in_list(&mut self, to: Go, tx: &mut Tx) -> bool {
+        let Screen::Main(main) = &self.screen else {
+            return false;
+        };
+        let all = self.one_list(main);
+        let stops = self.stops(main, &all);
+        let open = |it: &Listed| !it.there && main.thread_id() == Some(it.row.id.as_str());
         let found = match to {
             Go::Number(number) => number.checked_sub(1).and_then(|at| stops.get(at)),
             Go::Next { back } => {

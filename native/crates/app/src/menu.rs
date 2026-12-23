@@ -9,7 +9,7 @@ use talia_native_client::shortcuts::page::menu_keys;
 
 use crate::app::settings::Page;
 use crate::app::{App, Main};
-use crate::{keys, right_panel, terminal_view};
+use crate::{keys, surfaces, terminal_view};
 
 /// The entries, for [`rune::App::menu_item`], with the keys that `rules` give their commands.
 /// Without a server there is nothing for them to do, and they are off. `released`: this build has a
@@ -109,16 +109,16 @@ fn sidebar(app: &mut App, _: &mut Tx) {
     }
 }
 
-/// The panel is behind the settings page: these three leave it alone, as their keys do.
+/// The tabs are behind the settings page: these three leave them alone, as their keys do.
 fn panel(app: &mut App, tx: &mut Tx) {
     if let Some(main) = behind(app).filter(|main| main.settings_page().is_none()) {
-        right_panel::toggle(main, tx);
+        surfaces::toggle(main, tx);
     }
 }
 
-fn diff(app: &mut App, _: &mut Tx) {
+fn diff(app: &mut App, tx: &mut Tx) {
     if let Some(main) = behind(app).filter(|main| main.settings_page().is_none()) {
-        right_panel::toggle_diff(main);
+        surfaces::toggle_diff(main, tx);
     }
 }
 

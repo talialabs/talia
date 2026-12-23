@@ -19,6 +19,7 @@ use talia_native_client::time::Millis;
 
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
+use crate::app::thread_groups::Entry as Line;
 use crate::app::{App, Main};
 
 /// What the window knows of the selection.
@@ -133,7 +134,10 @@ pub(crate) fn top_rows(all: &[Listed], shelved: bool) -> Vec<Listed> {
     if !shelved {
         // Without its shelf the working ones are listed with the active ones.
         rows.extend(of(Section::Working).cloned());
-        rows = shell::without_shelf(rows);
+        // With groups the order is made before they gather their threads.
+        if rows.iter().all(|it| it.group.is_none()) {
+            rows = shell::without_shelf(rows);
+        }
     }
     rows
 }
@@ -207,10 +211,20 @@ pub fn drawn(app: &App) -> Vec<Pick> {
         return Vec::new();
     }
     let all = app.one_list(main);
-    let mut rows = top_rows(&all, working_shelf(main));
-    for (_, open, shelf) in shelves(main, &all) {
+    let of = |rows: Vec<Listed>, section| match app.group_lines(main, &rows, section) {
+        // What is under a heading that is closed is not drawn.
+        Some(lines) => { lines.iter() }
+            .filter_map(|line| match line {
+                Line::Row(at) => rows.get(*at).cloned(),
+                Line::Head(_) => None,
+            })
+            .collect(),
+        None => rows,
+    };
+    let mut rows = of(top_rows(&all, working_shelf(main)), Section::Active);
+    for (section, open, shelf) in shelves(main, &all) {
         if open {
-            rows.extend(shelf);
+            rows.extend(of(shelf, section));
         }
     }
     { rows.into_iter() }

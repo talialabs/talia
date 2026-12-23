@@ -7,11 +7,9 @@ use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::{Value, json};
-use talia_native_client::attached::Source;
 use talia_native_client::settings;
 use talia_native_client::upkeep::background::Interval;
 use talia_native_client::upkeep::{self, Age, Flag, Keep, Naming, Report, Rules};
-use talia_native_client::usage::SESSION;
 use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 
 use super::Main;
@@ -645,19 +643,12 @@ impl Main {
 
     /// Whether this session may run the cleanup and save the export.
     fn read_upkeep_session(&mut self) {
-        self.get_file(
-            Source::Own(SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                let session: Option<Value> = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                main.upkeep.session = match session {
-                    Some(_) => Session::Read,
-                    None => Session::Lost,
-                };
-                main.upkeep.may_run = session.is_some_and(|one| upkeep::may_run(&one));
-            },
-        );
+        self.with_session(|main, session| {
+            main.upkeep.session = match session {
+                Some(_) => Session::Read,
+                None => Session::Lost,
+            };
+            main.upkeep.may_run = session.is_some_and(|one| upkeep::may_run(&one));
+        });
     }
 }

@@ -31,8 +31,6 @@ pub const SERVERS: &str = "Servers";
 /// Whether the context's parts are listed. The web app's key, kept as it keeps it: absent is closed.
 const BREAKDOWN: &str = "thread-details:collapsed:Context breakdown";
 
-/// The items the web app has and this card does not have yet: the menu does not offer them.
-const UNBUILT: [&str; 1] = ["repositories"];
 /// How long the server has for the load of its machine.
 const LOAD_WITHIN: Duration = Duration::from_secs(5);
 /// Longer than this after it was due, the load was not being watched.
@@ -113,9 +111,8 @@ impl Main {
 
     /// What the menu offers: each item's id, its name, and whether it is on the card.
     #[must_use]
-    pub fn card_items(&self) -> Vec<(&'static str, &'static str, bool)> {
-        let offered = items::ITEMS.iter().filter(|(id, ..)| !UNBUILT.contains(id));
-        offered
+    pub fn details_items(&self) -> Vec<(&'static str, &'static str, bool)> {
+        { items::ITEMS.iter() }
             .map(|(id, label, _)| (*id, *label, self.card_shows(id)))
             .collect()
     }
@@ -133,6 +130,7 @@ impl Main {
         self.sync_browser();
         self.sync_scheduled();
         self.sync_details_card();
+        self.follow_repositories();
     }
 
     /// The card's blocks, in the order they stand in.
@@ -234,6 +232,20 @@ impl Main {
 
     pub fn close_card_menu(&mut self) {
         self.details_card.menu = None;
+    }
+
+    /// The card says why it lists no repository: the thread's folder is none, and its project
+    /// tracks folders that the thread changes in place.
+    #[must_use]
+    pub fn repositories_explained(&self) -> bool {
+        let Some(row) = self.thread_row().filter(|row| !row.worktree) else {
+            return false;
+        };
+        let mut projects = self.view.shell.projects.iter();
+        self.card_shows("repositories")
+            && self.repositories().is_empty()
+            && self.git().is_some_and(|status| !status.is_repo)
+            && projects.any(|one| one.id == row.project_id && one.tracks_folders)
     }
 
     /// The card has the thread's automations, so the tasks are followed.

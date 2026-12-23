@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, poll};
 use talia_native::updates_scenes::{config, installation};
+use talia_native::usage_scenes::sessions_asked;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::connection::State;
@@ -311,21 +312,14 @@ fn a_session_without_the_right_cannot_press() {
         let main = app.main_mut().expect("main");
         main.set_config(&config("respawn"));
     });
-    let asked = actions(&runtime).iter().rev().find_map(|one| match one {
-        Action::Fetch {
-            number,
-            source: Source::Own(_),
-            ..
-        } => Some(*number),
-        _ => None,
-    });
     let session = json!({"authenticated": true, "permissions": []});
-    let file = Ok(File {
-        bytes: session.to_string().into_bytes().into(),
-        decoded: None,
-    });
-    let number = asked.expect("the session is asked about");
-    hear(&mut runtime, Event::Fetched { number, file });
+    for number in sessions_asked(main_of(&runtime)) {
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        hear(&mut runtime, Event::Fetched { number, file });
+    }
     runtime.update(|app, _| app.main_mut().expect("main").update_server());
     assert!(nothing_was_started(&runtime));
     assert!(main_of(&runtime).updates.run().is_none());
@@ -471,25 +465,16 @@ fn a_session_that_could_not_be_read_is_read_again() {
         let main = app.main_mut().expect("main");
         main.set_config(&config("respawn"));
     });
-    let asked = |runtime: &Runtime<App>| -> Vec<u64> {
-        let actions = actions(runtime).iter();
-        let sessions = actions.filter_map(|one| match one {
-            Action::Fetch {
-                number,
-                source: Source::Own(_),
-                ..
-            } => Some(*number),
-            _ => None,
-        });
-        sessions.collect()
-    };
+    let asked = |runtime: &Runtime<App>| sessions_asked(main_of(runtime));
     let before = asked(&runtime);
-    let number = *before.last().expect("the session is asked about");
-    let file = Err(Refusal {
-        tag: talia_native_client::NOT_REACHED.to_owned(),
-        text: "Not connected.".to_owned(),
-    });
-    hear(&mut runtime, Event::Fetched { number, file });
+    assert!(!before.is_empty(), "the session is asked about");
+    for &number in &before {
+        let file = Err(Refusal {
+            tag: talia_native_client::NOT_REACHED.to_owned(),
+            text: "Not connected.".to_owned(),
+        });
+        hear(&mut runtime, Event::Fetched { number, file });
+    }
     assert!(says(&runtime, "Could not read what this session may do."));
     pass(&mut runtime, 0);
     pass(&mut runtime, 11_000);

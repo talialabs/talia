@@ -1,7 +1,7 @@
 //! Updating a server and the agents' programs: made-up data for its pictures.
 
 use serde_json::{Value, json};
-use talia_native_client::attached::{File, Source};
+use talia_native_client::attached::File;
 use talia_native_client::updates::install;
 use talia_native_client::{Action, Event, News, Refusal};
 
@@ -9,6 +9,7 @@ use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
+use crate::usage_scenes;
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("update-server", |app| offered(app, false, "respawn")),
@@ -90,18 +91,7 @@ pub fn config(method: &str) -> Value {
 
 /// Answers the question about the session: it may do both.
 fn session(main: &mut Main) {
-    let Server::Scripted(actions) = &main.server else {
-        return;
-    };
-    let asked = actions.iter().rev().find_map(|action| match action {
-        Action::Fetch {
-            number,
-            source: Source::Own(_),
-            ..
-        } => Some(*number),
-        _ => None,
-    });
-    if let Some(number) = asked {
+    for number in usage_scenes::sessions_asked(main) {
         let session = json!({"authenticated": true,
             "permissions": ["environment:maintain", "providers:manage"]});
         let file = Ok(File {

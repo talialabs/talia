@@ -1,4 +1,4 @@
-//! A file of a sent message, opened in the right panel or saved (`AttachmentFilePreview.tsx`).
+//! A file of a sent message, opened in a tab or saved (`AttachmentFilePreview.tsx`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use crate::app::right::Surface;
 /// How much of a text is shown (`FILE_TEXT_PREVIEW_MAX_BYTES`).
 const SHOWN: usize = 1024 * 1024;
 
-/// What the panel holds of an attachment.
+/// What the tab holds of an attachment.
 pub enum Opened {
     Loading,
     Failed(String),
@@ -73,11 +73,11 @@ fn shape(name: &str, bytes: &Arc<[u8]>, picture: Option<Picture>) -> Shape {
 }
 
 impl Main {
-    /// Shows a file of a message in the panel.
+    /// Shows a file of a message in a tab.
     pub fn open_attachment(&mut self, id: &str, name: &str) {
         // A failure is not for good: opened again, it is asked again.
-        if let Some(Opened::Failed(_)) = self.conversation.opened.get(id) {
-            self.conversation.opened.remove(id);
+        if let Some(Opened::Failed(_)) = self.file_tools.attachments.get(id) {
+            self.file_tools.attachments.remove(id);
         }
         self.open_surface(Surface::Attachment {
             id: id.to_owned(),
@@ -87,7 +87,7 @@ impl Main {
 
     #[must_use]
     pub fn opened_attachment(&self, id: &str) -> Option<&Opened> {
-        self.conversation.opened.get(id)
+        self.file_tools.attachments.get(id)
     }
 
     /// Between the drawn markdown and its source.
@@ -95,14 +95,14 @@ impl Main {
         if let Some(Opened::Ready {
             shown: Shape::Text { source, .. },
             ..
-        }) = self.conversation.opened.get_mut(id)
+        }) = self.file_tools.attachments.get_mut(id)
         {
             *source = !*source;
         }
     }
 
     pub(super) fn forget_attachment(&mut self, id: &str) {
-        self.conversation.opened.remove(id);
+        self.file_tools.attachments.remove(id);
     }
 
     pub fn retry_attachment(&mut self, id: &str) {
@@ -112,10 +112,12 @@ impl Main {
 
     /// Gets the file of the tab that is shown, if it is not here.
     pub(super) fn load_attachment(&mut self, id: String, name: String) {
-        if self.conversation.opened.contains_key(&id) {
+        if self.file_tools.attachments.contains_key(&id) {
             return;
         }
-        self.conversation.opened.insert(id.clone(), Opened::Loading);
+        self.file_tools
+            .attachments
+            .insert(id.clone(), Opened::Loading);
         self.call(attached::ask(&id), move |main, answer| {
             let Some(path) = main.attachment_address(&id, answer) else {
                 return;
@@ -162,7 +164,7 @@ impl Main {
 
     /// Only while its tab is there: a closed one keeps nothing.
     fn keep_attachment(&mut self, id: &str, opened: Opened) {
-        if let Some(kept) = self.conversation.opened.get_mut(id) {
+        if let Some(kept) = self.file_tools.attachments.get_mut(id) {
             *kept = opened;
         }
     }

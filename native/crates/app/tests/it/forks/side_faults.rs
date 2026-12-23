@@ -11,12 +11,12 @@ use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle};
 
-const ASIDE: &str = "thread-aside";
+pub(crate) const ASIDE: &str = "thread-aside";
 
 /// A scene with a side chat of its thread in the panel, which the test then says what is in.
-fn side_scene(name: &str) -> Runtime<App> {
+pub(crate) fn side_scene(name: &str) -> Runtime<App> {
     let mut runtime = scene(name);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
@@ -37,7 +37,7 @@ fn side_scene(name: &str) -> Runtime<App> {
 }
 
 /// The server says what is in the side chat.
-fn hear(runtime: &mut Runtime<App>, items: &[Value], requests: &Value) {
+pub(crate) fn hear(runtime: &mut Runtime<App>, items: &[Value], requests: &Value) {
     let number = actions(runtime)
         .iter()
         .rev()
@@ -81,7 +81,7 @@ fn said_again(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
-fn item(id: &str, kind: &str, more: Value) -> Value {
+pub(crate) fn item(id: &str, kind: &str, more: Value) -> Value {
     let mut item = json!({"id": id, "type": kind, "runId": "run", "nodeId": "node",
         "ordinal": 1, "status": "running"});
     for (key, value) in more.as_object().expect("an object") {
@@ -96,7 +96,7 @@ fn request(id: &str, kind: &str, status: &str) -> Value {
 }
 
 /// A question of the side chat, with one part for each pair of choices.
-fn asked(parts: &[(&str, [&str; 2])]) -> Value {
+pub(crate) fn asked(parts: &[(&str, [&str; 2])]) -> Value {
     let questions: Vec<Value> = (parts.iter())
         .map(|(id, choices)| {
             let options = choices.map(|label| json!({"label": label, "description": ""}));
@@ -111,7 +111,7 @@ fn asked(parts: &[(&str, [&str; 2])]) -> Value {
     )
 }
 
-fn waits() -> Value {
+pub(crate) fn waits() -> Value {
     json!([request("ask", "user_input", "pending")])
 }
 
@@ -203,7 +203,9 @@ fn a_digit_belongs_to_the_question_with_the_keyboard() {
     assert!(!badged(&runtime, "choice:0", "1"));
     alt(&mut runtime, "2");
     assert_eq!(side_choice(&runtime), ["Blue"]);
-    let main = |runtime: &Runtime<App>| main_of(runtime).answer().expect("an answer").selected;
+    let main = |runtime: &Runtime<App>| {
+        beside::talk(runtime, |main| main.answer().expect("an answer").selected)
+    };
     assert!(main(&runtime).is_empty());
 
     press(&mut runtime, "message");
@@ -323,13 +325,16 @@ fn deletes(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
 
 #[test]
 fn a_tab_closed_on_unsent_words_keeps_its_side_chat() {
-    let close = format!("tab:side:{ASIDE}/close");
+    let close = |runtime: &mut Runtime<App>| {
+        let cross = beside::cross(runtime, &format!("side:{ASIDE}"));
+        press(runtime, &cross);
+    };
     let typed_in = format!("side-field-{ASIDE}");
 
     let mut runtime = side_scene("tools");
     press(&mut runtime, &typed_in);
     enter_words(&mut runtime, "not sent yet");
-    press(&mut runtime, &close);
+    close(&mut runtime);
     assert!(deletes(&runtime).is_empty());
     assert_eq!(field(&runtime), "not sent yet");
 
@@ -338,12 +343,12 @@ fn a_tab_closed_on_unsent_words_keeps_its_side_chat() {
     press(&mut runtime, &typed_in);
     enter(&mut runtime, "on its way");
     settle(&mut runtime);
-    press(&mut runtime, &close);
+    close(&mut runtime);
     assert!(deletes(&runtime).is_empty());
 
     // Never touched: the server is left to say whether it was written to.
     let mut runtime = side_scene("tools");
-    press(&mut runtime, &close);
+    close(&mut runtime);
     let asked = deletes(&runtime);
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].1["onlyIfUnused"], true);
@@ -379,7 +384,7 @@ fn a_side_message_that_was_not_sent_says_so_where_it_is_seen() {
             },
         );
         assert_eq!(field(&runtime), "on its way");
-        assert_eq!(main_of(&runtime).notice.as_deref(), Some(said));
+        assert_eq!(beside::notice(&runtime).as_deref(), Some(said));
     }
 }
 
@@ -422,7 +427,7 @@ fn a_delete_is_shown_and_a_lost_one_is_not_called_failed() {
         },
     );
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
+        beside::notice(&runtime).as_deref(),
         Some("It is not known whether the side chat was deleted. The connection broke.")
     );
     assert!(!says(&runtime, "Deleting side chat"));
@@ -494,7 +499,8 @@ fn a_written_side_chat_survives_its_closed_tab_on_the_real_server() {
     };
     let elsewhere = write("message-elsewhere");
     tokio.block_on(call(&session, "orchestration.dispatchCommand", &elsewhere));
-    runtime.click(&format!("tab:side:{first}/close"));
+    let cross = beside::cross(&runtime, &format!("side:{first}"));
+    runtime.click(&cross);
     // What is asked after the delete on the same socket is answered after it.
     make(&mut runtime, 3);
     // The server refuses a message to a thread that is gone.
