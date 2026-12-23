@@ -131,6 +131,16 @@ draft is kept as the words (`Main::draft_words`).
   left meanwhile gets the words in the chip's comment; a chip that is gone, in
   the message field. The live words stand under the field, not in it.
 
+## A path in code
+
+Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
+app's rules, its answers recorded by `tests/upstream/code_path.mjs`). Unlike the web app: it is
+the code in the colour of a link, not a chip with an icon and the file's name alone; a press does
+not search the folder for a bare name that is not there; a folder stays plain code, since the file
+pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
+where there is one. What surprised: a bare `notes.md` is no link in the web app either, only
+`notes.md:12` or a name with its folder.
+
 ## The terminal
 
 A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_terminal`
