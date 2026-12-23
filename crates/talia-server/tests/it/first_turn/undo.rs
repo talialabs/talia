@@ -120,7 +120,7 @@ fn undo_to(checkpoint: &Value, name: &str) -> Value {
 
 /// Three turns of a thread in a new worktree, each of which writes a file, and
 /// the checkpoint after each.
-async fn three_turns(path: &mut Steps<'_>) -> (Watch, Vec<Value>) {
+async fn three_turns<'a>(path: &mut Steps<'a>) -> (Watch<'a>, Vec<Value>) {
     let new = json!({"type": "worktree", "baseRef": "main"});
     let mut run = path.launch_in("first", "write first.txt", new).await;
     let mut watch = Watch::open(path.home, &mut path.client).await;
