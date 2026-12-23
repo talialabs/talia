@@ -532,7 +532,10 @@ the network. No real host was asked.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
 - Missing: publishing (`createRepository`) and discovery's account name, a branch's own pull
   request, one opened as a thread ("Check out" says so), acting (merge, review, close and the rest),
-  `ci_logs` and `ci_rerun`, and the label and author menus, though the filters work.
+  and the label and author menus, though the filters work.
+- Check logs and re-runs (`gitcafe_logs.rs`; `tests/upstream/gitcafe_logs.mjs`): a log is one the
+  GitHub mirror ran, only a GitCafe Actions run can run again. Unlike upstream, a re-run that fails
+  after another run started is said per check, and one without a clear answer says so.
 - A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
 
 ## TanStack Source: pull request pages, acting and publishing
