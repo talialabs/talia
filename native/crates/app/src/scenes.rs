@@ -580,6 +580,8 @@ fn live(app: &mut App) {
         return;
     };
     app.stop_time(now);
+    // A picture starts no server.
+    app.here.config = None;
     app.resume();
     if let (Some(main), Some(thread)) = (app.main_mut(), set("TALIA_LOOKS_THREAD")) {
         main.open_thread(&thread);

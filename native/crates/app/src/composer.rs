@@ -20,11 +20,11 @@ pub const FIELD: &str = "message";
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`).
-pub fn focus(tx: &mut Tx) {
-    tx.focus_when_shown(FIELD, false);
+pub fn focus(main: &Main, tx: &mut Tx) {
+    tx.focus_when_shown_in(main.keyboard_key(), FIELD, false);
 }
 
-pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
     let pane = main.pane();
@@ -131,7 +131,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 })
                 .child(written)
                 .child(
-                    choose::line(look, main, details).children(crate::ways_view::badge(look, main)),
+                    choose::line(look, main, details, narrow)
+                        .children(crate::ways_view::badge(look, main)),
                 )
                 .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
