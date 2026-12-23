@@ -772,6 +772,7 @@ impl Main {
                 live.select = None;
                 live.held = 0;
                 self.browser_extras_lost();
+                self.marking_lost("The connection to the page was lost.");
             }
             Seen::Size(width, height) => live.size = Some((*width, *height)),
             Seen::Over { code, reason } => {
@@ -779,6 +780,7 @@ impl Main {
                 live.control = None;
                 live.over = Some((*code, reason.clone()));
                 self.browser_extras_lost();
+                self.marking_lost("The page is gone.");
             }
             Seen::Said(value) => {
                 self.browser_extras_said(value);

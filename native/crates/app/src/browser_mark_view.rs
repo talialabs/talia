@@ -1,15 +1,56 @@
 //! What is shown over the live page while it is marked: the tools, the boxes and lines, and what
 //! is said of it all with the buttons that add it to the message.
 
-use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, Shape, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, Shape, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, TextArea};
-use talia_native_client::browser_draw::INK;
+use talia_native_client::browser_draw::{INK, place};
 
 use crate::app::browser_mark::{EDGE, MarkTool, STROKE};
 use crate::app::{App, Main, Screen};
-use crate::look::{Look, SMALL, TINY_MEDIUM};
+use crate::icons;
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 
 const FIELD: &str = "browser-mark-comment";
+/// How wide the panel is where the page has the room, and how tall it is taken to be before it
+/// was laid out.
+const PANEL_WIDTH: f32 = 360.0;
+const PANEL_HEIGHT: f32 = 104.0;
+
+/// The button beside the address. None where an annotation has nowhere to go or no page to be on.
+pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
+    let live = main.page.live.as_ref().filter(|live| live.tab == tab)?;
+    live.size?;
+    if !main.takes_drawing() || main.browser_tab(tab)?.url.is_empty() {
+        return None;
+    }
+    let on = main.picking_element();
+    let button = el()
+        .key("browser-pick")
+        .role("button")
+        .label(if on {
+            "Cancel annotation"
+        } else {
+            "Annotate preview"
+        })
+        .checked(on)
+        .focusable(true)
+        .size(28.0, 28.0)
+        .radius(7.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::POINTER, 14.0).color(if on { look.text } else { look.muted }))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.toggle_element_pick(now);
+                // The page has the keyboard, so that Escape ends it.
+                if main.asked_to_pick() || main.picking_element() {
+                    tx.focus_in(main.pane_key(), crate::app::browser::PAGE, false);
+                }
+            }
+        });
+    Some(if on { button.fill(look.hover) } else { button })
+}
 
 /// What stands over the page while it is marked: the boxes and lines, the tools at the top and
 /// the panel at the bottom.
@@ -23,7 +64,7 @@ pub fn over(room: El, look: &Look, main: &Main, tab: &str) -> El {
         room.cursor(Cursor::Crosshair)
     };
     room.children(shapes(main))
-        .child(tools(look, tool))
+        .child(tools(look, main, tool))
         .children(panel(look, main, tab))
 }
 
@@ -87,7 +128,7 @@ fn shapes(main: &Main) -> Vec<El> {
     over
 }
 
-fn tools(look: &Look, on: MarkTool) -> El {
+fn tools(look: &Look, main: &Main, on: MarkTool) -> El {
     let tool = |words: &'static str, this: MarkTool| {
         let chosen = on == this;
         el().key(format!("browser-mark-tool:{words}"))
@@ -133,23 +174,66 @@ fn tools(look: &Look, on: MarkTool) -> El {
                 .radius(9.0)
                 .fill(look.raised)
                 .border(1.0, look.line)
-                .child(tool("Select", MarkTool::Select))
+                .children(
+                    main.mark_selects()
+                        .then(|| tool("Select", MarkTool::Select)),
+                )
                 .child(tool("Region", MarkTool::Region))
                 .child(tool("Draw", MarkTool::Draw))
-                .child(tool("Erase", MarkTool::Erase)),
+                .child(tool("Erase", MarkTool::Erase))
+                .children(main.mark_why_not().map(|why| {
+                    el().key("browser-mark-why")
+                        .h(26.0)
+                        .px(6.0)
+                        .center()
+                        .child(text(why).font(TINY).color(look.muted))
+                })),
         )
 }
 
-/// The panel at the bottom of the page: what is said of the marked parts.
+/// Where the panel stands in the room, beside what is marked; none while there is nothing to
+/// place it by, and it stands at the bottom.
+fn beside(main: &Main, (wide, high): (f32, f32)) -> Option<(f32, f32)> {
+    let (x, y, width, height) = main.mark_bounds()?;
+    let room = main.page.area.map(|area| (area.width, area.height))?;
+    let (left, top) = main.browser_place(x, y)?;
+    let (right, bottom) = main.browser_place(x + width, y + height)?;
+    let marked = [left, top, right - left, bottom - top];
+    Some(place::beside(marked, (wide, high), room))
+}
+
+/// The panel: what is said of the marked parts.
 fn panel(look: &Look, main: &Main, tab: &str) -> Option<El> {
     let thread = main.thread_id()?.to_owned();
     if main.marked() == 0 {
         return None;
     }
     let body = said(look, main, &thread, tab)?;
-    Some(
-        col()
-            .key("browser-mark")
+    let area = main.page.area;
+    let wide = area.map_or(PANEL_WIDTH, |area| PANEL_WIDTH.min(area.width - 16.0));
+    let laid = main.mark_panel_height();
+    let high = if laid > 0.0 { laid } else { PANEL_HEIGHT };
+    let panel = col()
+        .key("browser-mark-panel")
+        .role("group")
+        .label("Annotation")
+        .hit()
+        .px(8.0)
+        .py(8.0)
+        .gap(6.0)
+        .radius(10.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .on_layout_tx(|app: &mut App, rect: [f32; 4], _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.mark_panel_laid(rect[3]);
+            }
+        })
+        .child(body);
+    let room = col().key("browser-mark");
+    Some(match beside(main, (wide, high)) {
+        Some((left, top)) => room.absolute(left, top).child(panel.w(wide)),
+        None => room
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
@@ -157,23 +241,8 @@ fn panel(look: &Look, main: &Main, tab: &str) -> Option<El> {
             .items_center()
             .px(8.0)
             .py(10.0)
-            .child(
-                col()
-                    .key("browser-mark-panel")
-                    .role("group")
-                    .label("Annotation")
-                    .hit()
-                    .max_w(420.0)
-                    .w_full()
-                    .px(8.0)
-                    .py(8.0)
-                    .gap(6.0)
-                    .radius(10.0)
-                    .fill(look.raised)
-                    .border(1.0, look.line)
-                    .child(body),
-            ),
-    )
+            .child(panel.max_w(PANEL_WIDTH).w_full()),
+    })
 }
 
 fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
@@ -184,14 +253,16 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         .placeholder("Describe the change…")
         .width(None)
         .auto_grow(1, 4)
+        // It has the keyboard as soon as the first thing is chosen.
+        .autofocus()
         // Return adds; Shift+Return begins a line; with ⌘ or Ctrl it sends.
-        .on_submit(|app: &mut App, _: &mut Tx| submit(app, false))
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+        .on_submit(|app: &mut App, tx: &mut Tx| submit(app, false, tx))
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let sends =
                 event.key == Key::Enter && (event.mods.cmd || event.mods.ctrl || event.mods.logo);
             let ends = event.key == Key::Escape;
             if sends {
-                submit(app, true);
+                submit(app, true, tx);
             } else if ends && let Some(main) = app.main_mut() {
                 main.end_element_pick();
             }
@@ -217,7 +288,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         Button::new(words)
             .variant(variant)
             .disabled(off)
-            .on_press(move |app: &mut App, _: &mut Tx| submit(app, send))
+            .on_press(move |app: &mut App, tx: &mut Tx| submit(app, send, tx))
             .build(&look.kit)
             .key(key)
     };
@@ -263,9 +334,11 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
     )
 }
 
-fn submit(app: &mut App, send: bool) {
+fn submit(app: &mut App, send: bool, tx: &mut Tx) {
     let now = app.time();
     if let Screen::Main(main) = &mut app.screen {
         main.submit_marking(send, now);
+        // Without picking the chip is in the field already.
+        main.send_marked_now(tx);
     }
 }

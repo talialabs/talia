@@ -1,7 +1,9 @@
-//! Marking the elements of a live page, as the web app's annotation does in its desktop window: a
-//! press selects one, Shift adds more, a second press takes one away; with a comment they go into
-//! the message as one chip and one picture. The page is the server's, so the selecting and the
-//! outlines are its script's and everything else is here. What the page says is cut text.
+//! Marking a live page, as the web app's annotation does in its desktop window: a press selects an
+//! element, Shift adds more, a second press takes one away, and boxes and lines stand with them;
+//! with a comment they go into the message as one chip and one picture. The page is the server's,
+//! so the selecting and the outlines are its script's and everything else is here. Where the page
+//! is not the person's to press, or the server cannot pick, only boxes and lines are marked. What
+//! the page says is cut text.
 
 use std::collections::HashMap;
 
@@ -22,6 +24,10 @@ const SMALLEST: f64 = 3.0;
 /// How wide a drawn line is, and the edge of a marked box, in pixels of the page (upstream's).
 pub const STROKE: f64 = 4.0;
 pub const EDGE: f64 = 2.0;
+
+/// Why only boxes and lines can be marked.
+const NOT_YOURS: &str = "Take control of the page to select elements";
+const TOO_OLD: &str = "This machine's server cannot pick elements. Update talia there.";
 
 /// What the pointer does on the page, upstream's four.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -75,8 +81,14 @@ struct Submit {
     by: Millis,
 }
 
-/// The picking that the server has begun.
+/// The marking of a page that goes on.
 struct Marking {
+    /// Whether the server has begun picking elements for it.
+    picks: bool,
+    /// Why it has not, where it has not.
+    why: Option<&'static str>,
+    /// Where the selected elements are, in pixels of the page's view.
+    places: Vec<picked::Place>,
     /// The socket, by its number, over which it goes.
     socket: u64,
     thread: String,
@@ -93,14 +105,24 @@ struct Marking {
 
 #[derive(Default)]
 pub struct State {
-    /// The socket that was asked to pick and has not answered, and when that is given up.
-    asked: Option<(u64, Millis)>,
+    /// The socket that was asked to pick and has not answered, and when that is given up, where
+    /// anything waits for it.
+    asked: Option<(u64, Option<Millis>)>,
     on: Option<Marking>,
     /// What was typed about the marked parts, by thread and tab: it outlives the picking.
     comments: HashMap<(String, String), TextEdit>,
     attempts: u64,
     /// The thread whose message is to go now that the chip is in it, and until when that holds.
     send: Option<(String, Millis)>,
+    /// How tall the panel was last laid out.
+    panel: f32,
+}
+
+impl State {
+    /// What was typed goes with the machine that is paired again.
+    pub(super) fn take_over(&mut self, old: &mut State) {
+        self.comments = std::mem::take(&mut old.comments);
+    }
 }
 
 impl Main {
@@ -109,10 +131,47 @@ impl Main {
         (self.browser_mark.on.as_ref()).filter(|on| on.socket == live.number())
     }
 
-    /// Whether elements are being picked on the page that is shown.
+    /// Whether the page that is shown is being marked.
     #[must_use]
     pub fn picking_element(&self) -> bool {
         self.marking().is_some()
+    }
+
+    /// Whether elements can be selected in this marking.
+    #[must_use]
+    pub fn mark_selects(&self) -> bool {
+        self.marking().is_some_and(|on| on.picks)
+    }
+
+    /// Why only boxes and lines can be marked.
+    #[must_use]
+    pub fn mark_why_not(&self) -> Option<&'static str> {
+        self.marking().and_then(|on| on.why)
+    }
+
+    /// The box round all that is marked, in pixels of the page's view.
+    #[must_use]
+    pub fn mark_bounds(&self) -> Option<picked::Place> {
+        let on = self.marking()?;
+        let places = (on.places.iter().copied())
+            .filter(|one| one.2 > 0.0 && one.3 > 0.0)
+            .chain(on.marks.regions.iter().copied())
+            .chain(on.marks.strokes.iter().map(|one| bounds(one)));
+        places.reduce(|a, b| {
+            let (left, top) = (a.0.min(b.0), a.1.min(b.1));
+            let right = (a.0 + a.2).max(b.0 + b.2);
+            let bottom = (a.1 + a.3).max(b.1 + b.3);
+            (left, top, right - left, bottom - top)
+        })
+    }
+
+    #[must_use]
+    pub fn mark_panel_height(&self) -> f32 {
+        self.browser_mark.panel
+    }
+
+    pub fn mark_panel_laid(&mut self, height: f32) {
+        self.browser_mark.panel = height;
     }
 
     /// How many elements are selected.
@@ -161,14 +220,14 @@ impl Main {
         let Some(on) = self.marking_mut() else {
             return;
         };
-        if on.tool == tool {
+        if on.tool == tool || tool == MarkTool::Select && !on.picks {
             return;
         }
         on.tool = tool;
         on.drag.clear();
         on.pressing = false;
         // The page no longer hears the pointer move: what it outlined under it goes.
-        if tool != MarkTool::Select {
+        if tool != MarkTool::Select && on.picks {
             self.send_browser(&json!({"type": "pick", "op": "calm"}));
         }
     }
@@ -185,8 +244,12 @@ impl Main {
         match act {
             Act::Down if button == Button::Left => {
                 if on.tool == MarkTool::Erase {
-                    self.send_browser(&json!({"type": "pick", "op": "erase",
-                        "x": at.0, "y": at.1}));
+                    if on.picks {
+                        self.send_browser(&json!({"type": "pick", "op": "erase",
+                            "x": at.0, "y": at.1}));
+                    } else {
+                        erase_mark(&mut on.marks, at);
+                    }
                 } else {
                     on.drag = vec![at];
                     on.pressing = true;
@@ -210,6 +273,10 @@ impl Main {
                 }
                 let (x, y, width, height) = between(drag[0], at);
                 if width >= SMALLEST && height >= SMALLEST {
+                    if !on.picks {
+                        on.marks.regions.push((x, y, width, height));
+                        return true;
+                    }
                     // The elements inside are selected; a box round none stays as a box.
                     self.send_browser(&json!({"type": "pick", "op": "rect",
                         "x": x, "y": y, "width": width, "height": height}));
@@ -240,14 +307,8 @@ impl Main {
         let (Some(at), Some(false)) = (at, message["element"].as_bool()) else {
             return;
         };
-        let Some(on) = self.marking_mut() else {
-            return;
-        };
-        let marks = &mut on.marks;
-        if let Some(found) = marks.regions.iter().position(|one| holds(*one, at)) {
-            marks.regions.remove(found);
-        } else if let Some(found) = (marks.strokes.iter()).position(|one| holds(bounds(one), at)) {
-            marks.strokes.remove(found);
+        if let Some(on) = self.marking_mut() {
+            erase_mark(&mut on.marks, at);
         }
     }
 
@@ -277,7 +338,7 @@ impl Main {
             .is_some_and(|(live, (number, _))| live.number() == number)
     }
 
-    /// The button: picking starts, or ends.
+    /// The button: marking starts, or ends.
     pub fn toggle_element_pick(&mut self, now: Millis) {
         if self.picking_element() || self.asked_to_pick() {
             self.end_element_pick();
@@ -286,22 +347,81 @@ impl Main {
         let Some(live) = self.page.live.as_ref().filter(|live| live.connected) else {
             return;
         };
-        if !live.control.as_ref().is_some_and(Control::yours) {
-            self.notify(Notice::error("Take control of the page to pick an element"));
-            return;
-        }
+        let yours = live.control.as_ref().is_some_and(Control::yours);
         let number = live.number();
         self.end_marking_elsewhere();
-        // On only once the server says so: an older one says nothing.
-        self.browser_mark.asked = Some((number, now + ANSWER));
+        if !yours {
+            self.mark_without_picking(NOT_YOURS);
+            return;
+        }
+        // Elements are selected only once the server says so: an older one says nothing.
+        self.browser_mark.asked = Some((number, Some(now + ANSWER)));
         self.tell_browser(&Input::Pick(true));
+    }
+
+    /// Starts marking the page that is shown, with nothing in it yet.
+    fn begin_marking(&mut self, picks: bool, why: Option<&'static str>) {
+        let (Some(socket), Some(thread), Some(tab)) = (
+            self.page.live.as_ref().map(|live| live.number()),
+            self.thread_id().map(str::to_owned),
+            self.page.live.as_ref().map(|live| live.tab.clone()),
+        ) else {
+            return;
+        };
+        let url = self.browser_tab(&tab).map(|tab| tab.url.clone());
+        let key = (thread.clone(), tab.clone());
+        let comments = &mut self.browser_mark.comments;
+        comments.entry(key).or_insert_with(|| TextEdit::new(""));
+        self.browser_mark.on = Some(Marking {
+            picks,
+            why,
+            places: Vec::new(),
+            socket,
+            thread,
+            tab,
+            url: url.unwrap_or_default(),
+            selected: 0,
+            submit: None,
+            tool: if picks {
+                MarkTool::Select
+            } else {
+                MarkTool::Draw
+            },
+            marks: Marks::default(),
+            drag: Vec::new(),
+            pressing: false,
+        });
+    }
+
+    /// Boxes and lines only; a marking that goes on stays as it is.
+    fn mark_without_picking(&mut self, why: &'static str) {
+        if self.marking().is_none() {
+            self.begin_marking(false, Some(why));
+        } else if let Some(on) = &mut self.browser_mark.on {
+            on.why = Some(why);
+        }
+    }
+
+    /// The page, the control of it or the connection went: the marking goes, and what was typed
+    /// stays for the next one.
+    pub(super) fn marking_lost(&mut self, why: &str) {
+        if !self.picking_element() && !self.asked_to_pick() {
+            return;
+        }
+        let had = self.marked() > 0;
+        self.end_element_pick();
+        if had {
+            self.notify(Notice::error(format!(
+                "{why} What you marked is gone; your comment is kept."
+            )));
+        }
     }
 
     /// Ends it on the page that is shown; the page goes back to how it was. Another pane's is
     /// not this one's to end.
     pub fn end_element_pick(&mut self) {
         let (marking, asked) = (self.picking_element(), self.asked_to_pick());
-        if marking || asked {
+        if asked || self.mark_selects() {
             self.tell_browser(&Input::Pick(false));
         }
         if marking {
@@ -340,74 +460,100 @@ impl Main {
             return;
         }
         if !many {
-            self.end_element_pick();
+            self.end_asking();
             self.too_old_to_pick();
             return;
         }
-        let Some((socket, _)) = self.browser_mark.asked.take() else {
-            return;
-        };
-        let (Some(thread), Some(tab)) = (
-            self.thread_id().map(str::to_owned),
-            self.page.live.as_ref().map(|live| live.tab.clone()),
-        ) else {
-            return;
-        };
-        let url = self.browser_tab(&tab).map(|tab| tab.url.clone());
-        let key = (thread.clone(), tab.clone());
-        let comments = &mut self.browser_mark.comments;
-        comments.entry(key).or_insert_with(|| TextEdit::new(""));
-        self.browser_mark.on = Some(Marking {
-            socket,
-            thread,
-            tab,
-            url: url.unwrap_or_default(),
-            selected: 0,
-            submit: None,
-            tool: MarkTool::default(),
-            marks: Marks::default(),
-            drag: Vec::new(),
-            pressing: false,
-        });
+        self.browser_mark.asked = None;
+        // The page was taken over while it was marked without picking: the marks stay.
+        if self.marking().is_none() {
+            self.begin_marking(true, None);
+        } else if let Some(on) = &mut self.browser_mark.on {
+            (on.picks, on.why, on.tool) = (true, None, MarkTool::Select);
+        }
+    }
+
+    /// Takes back the asking: the server is not to go on with it.
+    fn end_asking(&mut self) {
+        self.tell_browser(&Input::Pick(false));
+        self.browser_mark.asked = None;
     }
 
     fn too_old_to_pick(&mut self) {
-        self.notify(Notice::error(
-            "This machine's server cannot pick elements. Update talia there.",
-        ));
+        self.mark_without_picking(TOO_OLD);
+        self.notify(Notice::error(TOO_OLD));
     }
 
     /// The server says what is selected now.
     pub(super) fn element_selection(&mut self, message: &Value) {
-        let count = message["elements"].as_array().map_or(0, Vec::len);
-        if self.marking().is_some()
+        let elements = message["elements"].as_array();
+        let count = elements.map_or(0, Vec::len);
+        let places = (elements.into_iter().flatten())
+            .filter_map(|one| {
+                let number = |name: &str| one["rect"][name].as_f64();
+                Some((
+                    number("x")?,
+                    number("y")?,
+                    number("width")?,
+                    number("height")?,
+                ))
+            })
+            .collect();
+        if self.mark_selects()
             && let Some(on) = &mut self.browser_mark.on
         {
             on.selected = count;
+            on.places = places;
         }
     }
 
     /// A page that went to another address may have lost what was selected: the server is asked.
+    /// Without picking there is nothing to ask, and another page ends it.
     pub(super) fn marked_page_moved(&mut self) {
         let Some(on) = self.marking() else {
             return;
         };
-        let url = self.browser_tab(&on.tab).map(|tab| tab.url.clone());
-        if url.as_ref().is_some_and(|url| *url != on.url) {
-            if let Some(on) = &mut self.browser_mark.on {
-                on.url = url.unwrap_or_default();
-            }
+        let picks = on.picks;
+        let Some(url) = self.browser_tab(&on.tab).map(|tab| tab.url.clone()) else {
+            return;
+        };
+        if url == on.url {
+            return;
+        }
+        let elsewhere = url.split('#').next() != on.url.split('#').next();
+        if !picks && elsewhere {
+            self.marking_lost("The page went somewhere else.");
+            return;
+        }
+        if let Some(on) = &mut self.browser_mark.on {
+            on.url = url;
+        }
+        if picks {
             self.send_browser(&json!({"type": "pick", "op": "look"}));
         }
     }
 
-    /// The page lost its place to another: only the one who holds it picks on it.
+    /// Who holds the page changed: only that one picks on it.
     pub(super) fn marking_needs_control(&mut self) {
         let yours = (self.page.live.as_ref())
             .and_then(|live| live.control.as_ref())
             .is_some_and(Control::yours);
+        let selects = self.mark_selects();
         if !yours {
-            self.end_element_pick();
+            if selects || self.asked_to_pick() {
+                self.marking_lost("You no longer have control of the page.");
+            }
+        } else if self.marking().is_some_and(|on| on.why == Some(NOT_YOURS))
+            && !self.asked_to_pick()
+        {
+            // Taken over while it is marked: elements can be selected now.
+            let number = self.page.live.as_ref().map(|live| live.number());
+            if let Some(on) = &mut self.browser_mark.on {
+                on.why = None;
+            }
+            // Nothing on the screen waits for this: where no answer comes, nothing changes.
+            self.browser_mark.asked = number.map(|number| (number, None));
+            self.tell_browser(&Input::Pick(true));
         }
     }
 
@@ -430,7 +576,12 @@ impl Main {
                 by: now + ANSWER,
             });
         }
-        self.send_browser(&json!({"type": "pick", "op": "submit", "try": attempt}));
+        if self.mark_selects() {
+            self.send_browser(&json!({"type": "pick", "op": "submit", "try": attempt}));
+        } else {
+            // Boxes and lines are all here: there is nothing to ask the page.
+            self.element_picked(Some(&json!({"try": attempt})));
+        }
     }
 
     /// The server's answer to that, or none where picking cannot go on.
@@ -439,9 +590,14 @@ impl Main {
             return;
         }
         let Some(message) = message else {
-            self.browser_mark.on = None;
-            self.browser_mark.asked = None;
-            self.notify(Notice::error("Could not pick an element on this page"));
+            if self.asked_to_pick() {
+                // It could not begin: boxes and lines can still be marked.
+                self.browser_mark.asked = None;
+                self.mark_without_picking("Elements cannot be selected on this page");
+                self.notify(Notice::error("Could not pick an element on this page"));
+            } else if self.mark_selects() {
+                self.marking_lost("The page went on.");
+            }
             return;
         };
         let asked = self.marking().and_then(|on| on.submit.as_ref());
@@ -545,15 +701,16 @@ impl Main {
         let submit = self.marking().and_then(|on| on.submit.as_ref());
         let asked = self.browser_mark.asked.filter(|_| self.asked_to_pick());
         let submit = submit.map(|one| one.by);
-        asked.map(|(_, at)| at).into_iter().chain(submit).min()
+        asked.and_then(|(_, at)| at).into_iter().chain(submit).min()
     }
 
     pub(super) fn give_up_pick(&mut self, now: Millis) {
         if self.pick_due().is_none_or(|at| at > now) {
             return;
         }
-        if self.asked_to_pick() {
-            self.end_element_pick();
+        let asked = self.browser_mark.asked.and_then(|(_, at)| at);
+        if self.asked_to_pick() && asked.is_some_and(|at| at <= now) {
+            self.end_asking();
             self.too_old_to_pick();
         } else if let Some(on) = self.marking_mut() {
             on.submit = None;
@@ -624,4 +781,13 @@ fn cropped(rgba: &[u8], width: u32, [x, y, wide, high]: [u32; 4]) -> Vec<u8> {
         .flatten()
         .copied()
         .collect()
+}
+
+/// Takes the box that holds a point, or else the line.
+fn erase_mark(marks: &mut Marks, at: (f64, f64)) {
+    if let Some(found) = marks.regions.iter().position(|one| holds(*one, at)) {
+        marks.regions.remove(found);
+    } else if let Some(found) = (marks.strokes.iter()).position(|one| holds(bounds(one), at)) {
+        marks.strokes.remove(found);
+    }
 }

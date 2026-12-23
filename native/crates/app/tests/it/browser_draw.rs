@@ -1,11 +1,15 @@
-//! Drawing on a page of the preview browser and sending it with the message.
+//! Drawing on a page of the preview browser and sending it with the message: boxes and lines of
+//! an annotation, which need neither the page to be the person's nor a server that picks.
 
 use rune::{Env, Runtime};
+use serde_json::json;
+use talia_native::app::browser_mark::MarkTool;
 use talia_native::app::{App, Main, Server};
 use talia_native::{SIZE, host_with};
 use talia_native_client::{Action, Store};
 use talia_native_testing::{Home, Server as Talia};
 
+use crate::browser_pick::{drag, press, say, start};
 use crate::server::{now, until};
 use crate::{FRAME, beside, enter, scene, settle};
 
@@ -20,34 +24,46 @@ fn sent(runtime: &Runtime<App>) -> Option<talia_native_client::send::Outgoing> {
     })
 }
 
-#[test]
-fn a_drawing_goes_into_the_message_with_its_picture() {
-    let mut runtime = scene("browser-draw");
-    settle(&mut runtime);
-    assert!(runtime.find("browser-draw-room").is_some());
-    let marks = |runtime: &Runtime<App>| {
-        let main = runtime.state.main().expect("the main screen");
-        main.page_drawing("tab-1").map(|sheet| sheet.marks.len())
-    };
-    assert_eq!(marks(&runtime), Some(2));
-    runtime.click("draw-undo");
-    settle(&mut runtime);
-    assert_eq!(marks(&runtime), Some(1));
+fn main(runtime: &Runtime<App>) -> &Main {
+    runtime.state.main().expect("the main screen")
+}
 
-    runtime.click("draw-add");
+/// The agent holds the page.
+fn agent_takes(runtime: &mut Runtime<App>) {
+    say(
+        runtime,
+        json!({"type": "control", "controller": "agent", "canOperate": true}),
+    );
+}
+
+#[test]
+fn a_page_the_agent_moves_is_drawn_on_and_goes_with_the_message() {
+    let mut runtime = scene("browser");
     settle(&mut runtime);
-    // The page is back, and the field holds the chip and the picture.
-    assert!(runtime.find("browser-draw-room").is_none());
-    assert!(runtime.find("browser-page").is_some());
-    let main = runtime.state.main().expect("the main screen");
+    agent_takes(&mut runtime);
+    press(&mut runtime, "browser-pick");
+    // Nothing is asked of the server: the elements are not the person's to select.
+    assert_eq!(main(&runtime).mark_tool(), Some(MarkTool::Draw));
+    assert!(runtime.find("browser-mark-tool:Select").is_none());
+    assert!(runtime.find("browser-mark-why").is_some());
+    drag(&mut runtime, (0.2, 0.3), (0.4, 0.35));
+    press(&mut runtime, "browser-mark-tool:Region");
+    drag(&mut runtime, (0.3, 0.5), (0.6, 0.6));
+    assert_eq!(main(&runtime).marked(), 2);
+    // The eraser takes the box without asking the page.
+    press(&mut runtime, "browser-mark-tool:Erase");
+    drag(&mut runtime, (0.45, 0.55), (0.45, 0.55));
+    assert_eq!(main(&runtime).marked(), 1);
+
+    press(&mut runtime, "browser-mark-add");
+    assert!(!main(&runtime).picking_element());
     let words = beside::talk(&runtime, Main::draft_words);
     assert!(
-        words
-            .contains("[Make this button the blue of the bar](t3-context://v1/preview-annotation/"),
+        words.contains("(t3-context://v1/preview-annotation/"),
         "{words}"
     );
-    assert_eq!(main.pictures().len(), 1);
-    let name = main.pictures()[0].name.clone();
+    assert_eq!(main(&runtime).pictures().len(), 1);
+    let name = main(&runtime).pictures()[0].name.clone();
     assert!(name.starts_with("preview-annotation-annotation-"), "{name}");
 
     runtime.click("message");
@@ -57,34 +73,41 @@ fn a_drawing_goes_into_the_message_with_its_picture() {
     let message = sent(&runtime).expect("a message");
     let records = message.context.expect("a context")["records"].clone();
     assert_eq!(records[0]["kind"], "preview-annotation");
-    assert_eq!(records[0]["targetSummary"], "1 marked region");
+    assert_eq!(records[0]["targetSummary"], "1 drawing");
+    assert_eq!(records[0]["strokeCount"], 1);
     assert_eq!(records[0]["pageUrl"], "http://localhost:5173/");
     assert_eq!(message.pictures.len(), 1);
 }
 
 #[test]
-fn a_drawing_stays_with_its_tab_until_it_is_thrown_away() {
-    let mut runtime = scene("browser-draw");
+fn the_comment_stays_where_the_marking_is_lost() {
+    let mut runtime = scene("browser");
     settle(&mut runtime);
-    runtime.key(rune::Key::Escape.into());
-    runtime.click("browser-draw-room");
-    runtime.key(rune::Key::Escape.into());
+    start(&mut runtime);
+    press(&mut runtime, "browser-mark-tool:Draw");
+    drag(&mut runtime, (0.2, 0.3), (0.4, 0.35));
+    // The comment has the keyboard as soon as something is marked.
+    for letter in "Higher".chars() {
+        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
+    }
     settle(&mut runtime);
-    // Escape does not throw away what has marks on it.
-    assert!(runtime.find("browser-draw-room").is_some());
-    runtime.click("draw-cancel");
-    settle(&mut runtime);
-    assert!(runtime.find("browser-draw-room").is_none());
-    runtime.click("browser-draw");
-    settle(&mut runtime);
-    let main = runtime.state.main().expect("the main screen");
+    let comment = |runtime: &Runtime<App>| {
+        let main = main(runtime);
+        let thread = main.thread_id()?.to_owned();
+        let comment = main.mark_comment(&thread, "tab-1")?;
+        Some(comment.text.to_string())
+    };
+    assert_eq!(comment(&runtime).as_deref(), Some("Higher"));
+
+    agent_takes(&mut runtime);
+    assert!(!main(&runtime).picking_element());
+    let said = main(&runtime).notice.as_ref().map(|one| format!("{one:?}"));
     assert!(
-        main.page_drawing("tab-1")
-            .is_some_and(|sheet| !sheet.filled())
+        said.as_ref()
+            .is_some_and(|said| said.contains("your comment is kept")),
+        "{said:?}"
     );
-    runtime.key(rune::Key::Escape.into());
-    settle(&mut runtime);
-    assert!(runtime.find("browser-draw-room").is_none());
+    assert_eq!(comment(&runtime).as_deref(), Some("Higher"));
 }
 
 /// A real page of the server's browser is drawn on and the server takes the message.
@@ -123,23 +146,16 @@ fn a_drawing_on_a_real_page_is_taken_by_the_server() {
     });
     runtime.click("browser-address");
     enter(&mut runtime, &format!("localhost:{port}"));
-    until(&mut runtime, "the page's picture", |runtime| {
-        runtime.find("browser-draw").is_some()
+    until(&mut runtime, "the page and its button", |runtime| {
+        runtime.find("browser-pick").is_some()
     });
-    runtime.click("browser-draw");
-    until(&mut runtime, "the page to draw on", |runtime| {
-        runtime.find("browser-draw-room").is_some()
+    runtime.click("browser-pick");
+    until(&mut runtime, "the tools", |runtime| {
+        runtime.find("browser-mark-tool:Draw").is_some()
     });
-    let tab = |runtime: &Runtime<App>| {
-        let main = runtime.state.main().expect("the main screen");
-        main.page.live.as_ref().expect("a socket").tab.clone()
-    };
-    let tab = tab(&runtime);
-    runtime.click("browser-draw-room");
-    runtime.update(|app, tx| {
-        let main = app.main_mut().expect("the main screen");
-        main.send_drawing(&tab, tx);
-    });
+    runtime.click("browser-mark-tool:Draw");
+    drag(&mut runtime, (0.2, 0.3), (0.5, 0.4));
+    runtime.click("browser-mark-send");
     until(&mut runtime, "the message in the thread", |runtime| {
         let main = runtime.state.main().expect("the main screen");
         assert_eq!(main.notice, None);

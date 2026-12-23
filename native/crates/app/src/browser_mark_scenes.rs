@@ -16,7 +16,8 @@ pub fn marking(app: &mut App, dark: bool) {
     browser_scenes::seen(main, Seen::Said(json!({"type": "picking", "many": true})));
     browser_scenes::seen(
         main,
-        Seen::Said(json!({"type": "selection", "elements": [{"id": "element_1"}]})),
+        Seen::Said(json!({"type": "selection", "elements": [{"id": "element_1",
+            "rect": {"x": 40, "y": 420, "width": 170, "height": 44}}]})),
     );
     let drawn = |main: &mut crate::app::Main, tool, points: &[(f64, f64)]| {
         main.take_mark_tool(tool);
