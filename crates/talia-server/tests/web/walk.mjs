@@ -321,11 +321,12 @@ try {
       const file = join(its.base, "userdata", "settings.json");
       const before = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
       writeFileSync(file, JSON.stringify({ ...before, ...settings, environmentName: name }));
-      prepare(its);
+      const itsPort = await freePort();
+      prepare(its, itsPort);
       // `start` is what a person types: unlike `serve` it takes up the folder it is started in.
       const typed = start ? command.replace(" serve ", " start --no-browser ") : command;
       const line = typed.replace("--host 127.0.0.1", `--host ${host}`);
-      const at = { command: line, upstream, sandbox: its, port: await freePort() };
+      const at = { command: line, upstream, sandbox: its, port: itsPort };
       let other = await startServer(at);
       others.push(other);
       const restart = async () => {

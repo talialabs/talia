@@ -579,9 +579,39 @@ impl Shared {
         }
     }
 
+    /// Stops a turn of an earlier run that is still open here. The runs of a
+    /// thread follow each other, so nobody waits for that turn any more: a Stop
+    /// can end a run before the server has read that its turn began. Upstream
+    /// refuses the new turn then; here the thread goes on.
+    async fn end_orphan(self: &Arc<Self>, input: &StartTurn) {
+        let message = &input.message;
+        if message.created_by == "agent" && message.creation_source == "provider" {
+            return;
+        }
+        let orphan = self.lock().turn.as_ref().and_then(|turn| {
+            let earlier =
+                turn.input.thread_id == input.thread_id && turn.input.run_id != input.run_id;
+            earlier.then(|| InterruptTurn {
+                provider_thread: turn.input.provider_thread.clone(),
+                provider_turn_id: turn.id.clone(),
+                request_runtime_restart: false,
+            })
+        });
+        let Some(orphan) = orphan else {
+            return;
+        };
+        let turn = &orphan.provider_turn_id;
+        tracing::warn!(%turn, "an ACP agent still had the turn of an earlier run; it is stopped");
+        if let Err(error) = self.end_turn(orphan).await {
+            // The agent is started anew for the next prompt.
+            tracing::warn!(%error, "the turn of an earlier run did not stop");
+        }
+    }
+
     /// `startTurn`
     async fn start(self: &Arc<Self>, input: StartTurn) -> Result<(), AdapterError> {
         let _transition = self.transitions.lock().await;
+        self.end_orphan(&input).await;
         if let Some(running) = self.lock().turn.as_ref().map(|turn| turn.id.clone()) {
             return Err(AdapterError::Protocol {
                 driver: self.adapter.driver.clone(),
@@ -744,11 +774,23 @@ impl Shared {
         }
         match started {
             Started::Prompted(posted) => {
-                if works && self.lock().has_idle(&native) {
-                    self.reconcile(false).await;
-                }
-                if let (Some(prompt), Some(posted)) = (prompt, posted) {
-                    self.follow(&runtime, id, prompt, posted);
+                let looks = works && self.lock().has_idle(&native);
+                let shared = Arc::clone(self);
+                let after = async move {
+                    if looks {
+                        shared.reconcile(false).await;
+                    }
+                    if let (Some(prompt), Some(posted)) = (prompt, posted) {
+                        shared.follow(&runtime, id, prompt, posted);
+                    }
+                };
+                // A task of its own when it waits: a Stop can give up this
+                // start, and the prompt's answer must still be followed, or
+                // the turn never ends.
+                if looks {
+                    let _ = tokio::spawn(after).await;
+                } else {
+                    after.await;
                 }
             }
             Started::Woken {
@@ -1208,6 +1250,11 @@ impl Shared {
     /// a message that takes the turn's place.
     async fn interrupt(self: &Arc<Self>, input: InterruptTurn) -> Result<(), AdapterError> {
         let _transition = self.transitions.lock().await;
+        self.end_turn(input).await
+    }
+
+    /// The caller holds `transitions`.
+    async fn end_turn(self: &Arc<Self>, input: InterruptTurn) -> Result<(), AdapterError> {
         let id = &input.provider_turn_id;
         let stops = input.request_runtime_restart;
         let found = self.update(|state, out, now| {

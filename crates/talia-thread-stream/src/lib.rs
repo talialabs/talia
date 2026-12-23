@@ -2,6 +2,7 @@
 //! events, so that the web app can open a thread and watch it live, and the
 //! HTTP routes the app reads the same thread from.
 
+mod backlog;
 mod coalesce;
 pub mod command_output;
 mod delta;
@@ -10,6 +11,7 @@ mod http;
 mod input;
 mod projection;
 mod replay;
+pub mod shared;
 mod subscribe;
 mod turn_item;
 mod viewers;
@@ -41,6 +43,8 @@ pub enum StreamError {
     Decode(#[from] serde_json::Error),
     #[error(transparent)]
     Json(#[from] talia_json::Error),
+    #[error(transparent)]
+    Events(#[from] talia_kernel::SinkError),
     /// The thread's record says it is deleted, which `getThreadProjection`
     /// finds itself where it reads no window.
     #[error("Thread {0} was deleted.")]
@@ -119,6 +123,12 @@ impl Feature for ThreadStreamFeature {
             let item = Arc::clone(&item);
             async move { item.call(request).await }
         });
+        let (store, sink) = (app.needs::<Store>(), app.needs::<dyn EventSink>());
+        app.provides(Arc::new(shared::SharedThreads {
+            store,
+            sink,
+            output: Arc::clone(&hub),
+        }));
         http::register(app, hub);
         let config = FixedConfig::flags(&[
             "threadResumeCompletionMarker",

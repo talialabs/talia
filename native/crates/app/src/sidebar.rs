@@ -43,6 +43,12 @@ const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Arc<ThreadRow>]>;
 
+/// What it takes of the window's width now.
+#[must_use]
+pub fn width(main: &Main) -> f32 {
+    if main.sidebar_hidden { RAIL } else { WIDTH }
+}
+
 pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
@@ -139,7 +145,7 @@ fn header(look: &Look, main: &Main) -> El {
         .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.go(true);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         }))
         .child(tool(
@@ -151,7 +157,7 @@ fn header(look: &Look, main: &Main) -> El {
             |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.go(false);
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             },
         ))
@@ -237,7 +243,7 @@ fn search(look: &Look, main: &Main) -> El {
         |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.new_thread();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         },
     );
@@ -469,14 +475,14 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool)
             move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.open_in_tab(&id);
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             }
         })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_row(&id);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         });
     if chosen {
@@ -506,14 +512,14 @@ fn title_field(look: &Look, title: &TextEdit) -> El {
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.commit_rename();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let escape = event.key == Key::Escape;
             if escape && let Some(main) = app.main_mut() {
                 main.cancel_rename();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
             escape
         })
