@@ -217,8 +217,13 @@ own; what it cannot keep up with is left out. Ten seconds of 1280x800 at 30 are
 about 1.1 MB standing and 1.5 MB scrolling text. A `<video>` of
 chrome-headless-shell reads its size and length; no Mac has played one. Missing:
 key and mouse presses drawn into the movie; a movie that is open when the
-program ends is left unfinished; a movie above the attachment limit is not
+program is killed is left unfinished; a movie above the attachment limit is not
 offered as a path; no floating-page button to start one.
+
+A device's screen is recorded the same way, from the button of its rail, out of
+the pictures that are drawn (turned as shown); it is saved when no pane watches
+the screen any more. Quitting, pairing and showing another server end every
+recording first, waiting two seconds at most.
 
 ## Devices
 
