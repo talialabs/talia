@@ -382,7 +382,8 @@ installs of the development tools.)
 - **Publishing** a project makes a repository on GitHub or GitLab and pushes to it.
 - **Task folders:** in a project with several repositories, a worktree holds a checkout of each.
 - **The browser preview** is a tab beside the thread with a browser that runs on talia's machine
-  and is downloaded at first use; you and the agent share it. **Claude in Chrome** is on in a
+  and is downloaded at first use; you and the agent share it. On a Linux that blocks Chrome's
+  sandbox or lacks its libraries, `talia browser setup` says what to run as root. **Claude in Chrome** is on in a
   thread with browser tools when a browser of yours on that machine has the extension.
 - **MCP servers that want a sign-in** can be signed in to from the settings or from a thread;
   turn on Settings → Labs → MCP gateway so that agents get them.

@@ -451,16 +451,24 @@ const WORKFLOW_COMMANDS: &[Spec] = &[
     ),
 ];
 
-const BROWSER_COMMANDS: &[Spec] = &[leaf(
-    "open",
-    "Open a URL in the browser of the thread whose terminal runs this, or else in this host's browser.",
-    &[Positional {
-        name: "url",
-        description: "The page to open.",
-        optional: false,
-    }],
-    &[BASE_DIR],
-)];
+const BROWSER_COMMANDS: &[Spec] = &[
+    leaf(
+        "open",
+        "Open a URL in the browser of the thread whose terminal runs this, or else in this host's browser.",
+        &[Positional {
+            name: "url",
+            description: "The page to open.",
+            optional: false,
+        }],
+        &[BASE_DIR],
+    ),
+    leaf(
+        "setup",
+        "Set up this Linux host for talia's browser: allow Chrome's sandbox and install its libraries and fonts.",
+        &[],
+        &[BASE_DIR],
+    ),
+];
 
 const TRACE_COMMANDS: &[Spec] = &[leaf(
     "summary",
@@ -785,7 +793,7 @@ pub(crate) static ROOT: Spec = group(
         ),
         group(
             "browser",
-            "Open pages in talia's browser.",
+            "Open pages in talia's browser and set it up on this host.",
             BROWSER_COMMANDS,
         ),
         group(

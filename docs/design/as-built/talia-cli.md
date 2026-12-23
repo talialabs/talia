@@ -74,12 +74,44 @@ process lives. It then writes itself a session into that database with the serve
 
 - Ctrl+C while `environment link` or `unlink` waits for the other machine ends the command without
   a word, and may leave a session there; it can be revoked in that machine's settings.
-- `project`'s other subcommands, `browser setup`, and the other
+- `project`'s other subcommands, and the other
   command groups. `--completions` and `--wizard`. WSL's browser.
 - `auth connect-device` needs T3 Connect, which talia has not.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection
   and changes nothing, where upstream takes the lock and makes the change itself.
+
+## `browser setup`
+
+Upstream's, on upstream's own made-up machines (`tests/oracle/browser-setup.mjs`), with these
+differences:
+
+- As root it lists what it is about to run (and the profile it would write) and asks; upstream
+  just does it. No answer is a no, so a script says `yes | sudo talia browser setup`; what is
+  typed or piped then does not reach apt or dpkg.
+- Root takes programs from `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin` only, by whole path (not
+  `/usr/local`, which some machines let a user write), and hands them little of its environment.
+- The downloaded browser and `ldd` run as the owner of the browser's file, with no further groups
+  and in a session of their own (`setsid`); one of root's runs only where root alone can write.
+  `fc-match` runs the same way, as whoever the server's data is of.
+- A check that could not be made is said, and the host is then not called ready.
+- A half-written profile of talia's is written anew, and one that would not load is removed.
+- A `t3-chrome-headless-shell` profile T3 Code wrote covers the same files, so it is loaded
+  instead of adding talia's.
+
+Never run for real here: tests make up the machine, without root, so that root's further groups
+are dropped is by the standard library's word only. Not handled: when T3 Code's setup runs after
+talia's, both profiles exist for one program and setup does not say so (remove one of them); and
+where programs live elsewhere (NixOS), root finds none, takes fonts for missing and cannot load
+the profile.
+
+## Hidden commands of upstream that are not built
+
+- `__claude-history`: upstream's server runs itself with it to call the Claude SDK (fork, read
+  messages). talia reads transcripts itself (`talia-claude-cli`); nothing a person sees needs it.
+- `__ssh-helper`: upstream's desktop, over SSH, runs a script that downloads its own `t3`, or
+  takes a `t3` on `PATH` only if `--version` says exactly its version. It never calls talia, and
+  talia's app under `native/` starts no server over SSH.
 
 ## What surprised
 
