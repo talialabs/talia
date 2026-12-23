@@ -86,6 +86,7 @@ mod pulls;
 mod pullwork;
 mod quotes;
 mod read_aloud;
+mod reader;
 mod releases;
 mod requests;
 mod rewind;
