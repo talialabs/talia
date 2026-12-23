@@ -310,7 +310,8 @@ fn only_the_pictures_on_the_screen_are_got() {
 }
 
 /// Comments that all begin with one badge: a block is told apart by where it is, not by what it
-/// shows, so those further down do not take the pictures of the ones on the screen.
+/// shows, so those further down do not take the pictures of the ones on the screen. All on one
+/// line, so that none of them is past where a long comment is cut.
 #[test]
 fn comments_that_begin_alike_each_get_their_pictures() {
     let comments: Vec<String> = (0..100)
@@ -319,7 +320,7 @@ fn comments_that_begin_alike_each_get_their_pictures() {
                 .map(|shot| format!("![](https://pictures.invalid/{number}-{shot}.png)"))
                 .collect();
             format!(
-                "![](https://pictures.invalid/badge.png)\n\n{}",
+                "![](https://pictures.invalid/badge.png) {}",
                 shots.join(" ")
             )
         })
