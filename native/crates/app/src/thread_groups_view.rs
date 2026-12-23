@@ -532,6 +532,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .child(col().key("thread-group-offered").children(groups))
         .child(
             row()
+                .key("thread-group-buttons")
                 .gap(8.0)
                 .pt(6.0)
                 .child(el().grow(1.0))
