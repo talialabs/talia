@@ -710,6 +710,8 @@ impl Main {
     }
 
     fn follow_side(&mut self, thread: String) {
+        // Closing its tab goes by what the session may do, so that has to be known by then.
+        self.ask_what_is_allowed();
         if !self.forks.side.chats.contains_key(&thread) {
             let chat = Chat::new(&thread);
             self.forks.side.chats.insert(thread.clone(), chat);
