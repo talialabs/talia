@@ -9,7 +9,6 @@ use talia_native_client::Refusal;
 use talia_native_client::attached::Source;
 use talia_native_client::forks::aside;
 use talia_native_client::handoff;
-use talia_native_client::send::MOST_PICTURES;
 use talia_native_client::thread_file;
 
 use super::notices::Notice;
@@ -85,9 +84,7 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        let held = self.pictures().len() + self.files().len() + self.files_coming(&thread);
-        if held >= MOST_PICTURES {
-            self.notice = Some(super::places::TOO_MANY.to_owned());
+        if !self.room_for(&thread) {
             return;
         }
         *self.thread_drop.coming.entry(thread.clone()).or_default() += 1;
@@ -127,7 +124,11 @@ impl Main {
         match file {
             Ok(file) => {
                 let mime = Some(thread_file::MIME);
-                self.attach_typed(&target.thread, &file.name, file.bytes, mime);
+                match self.attach_typed(&target.thread, &file.name, file.bytes, mime) {
+                    // A message that waits for it goes with it, and does not go without it.
+                    Some(tag) => self.held_gets_file(&target.thread, tag),
+                    None => self.cancel_held(&target.thread),
+                }
             }
             Err(refusal) => {
                 self.cancel_held(&target.thread);

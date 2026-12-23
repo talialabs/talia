@@ -735,6 +735,7 @@ impl App {
             // A merge that was confirmed there is not sent late either.
             main.note_time(now);
             changed |= main.hear_while_away();
+            changed |= main.hear_pictures();
         }
         changed
     }
@@ -747,6 +748,8 @@ impl Main {
         old.hear_while_away();
         old.hear_closing();
         old.hear_behind();
+        old.hear_pictures();
+        self.field.coming = std::mem::take(&mut old.field.coming);
         let untold = old.tidy_let_go("The connection was replaced.");
         // The tabs of the last time bring back what was shown. Without them a file's thread is
         // where its text can be found again.

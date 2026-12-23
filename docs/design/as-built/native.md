@@ -320,8 +320,9 @@ task).
   thread too (`app/src/app/children.rs`, `client/src/shell/asking.rs`): under
   the subagent's row, else at the end. A question is answered where it was
   asked, as in the web app, so only a question stands in the line over the
-  message field. Missing: tasks delegated to a linked machine, and
-  the web app's "Subagent approval waiting" pill (there is no scroll pill).
+  message field. Missing: approvals of tasks delegated to a linked machine
+  here, and the web app's "Subagent approval waiting" pill (there is no scroll
+  pill).
 - A subagent or side chat opened from the conversation (its row, card or wake
   line, the lineage card, the background tray) comes up beside the thread, as
   a tab of its panel (`Main::open_related`); with Cmd or Ctrl down, by a middle
@@ -352,9 +353,15 @@ task).
   and under an agent the subagents it started. It starts open if the workflow is
   at work when first seen, and stays as it is. The card's "Workflows of this
   thread" has the same phases and agents, and its agents open beside.
-  Missing: subagents on a linked machine (their rows are those of one without a
-  thread). talia's server sends no `latestVisibleMessage`, so that preview
-  shows only with other servers.
+  talia's server sends no `latestVisibleMessage`, so that preview shows only
+  with other servers.
+- A task sent to a linked machine has its row, here and in the conversation,
+  with "on <machine>". Where this app is paired with that machine, its title and
+  whether it is at work (again, after it came back) are what that machine says,
+  and a press shows the thread there. Not built: the read-only view of a thread
+  on a machine only the thread's server is linked to (the web app reads it
+  through `peerLinks.subscribeThread`), so such a row does not open. Neither app
+  has a stop on such a row.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -1915,6 +1922,25 @@ runs its code), `app/src/pdf/` (the process that reads it), `app/src/app/pdf.rs`
   read is left out of a search, where the web app says it could not search.
 - Surprise: `hayro` draws only a whole page, so a large zoom is a large picture.
 
+## Settings of Chat and General on this device
+
+Image resizing, opening at the last message, tool calls in the chat, time format, usage shown as
+consumed and the question before archiving are rows of `preferences::TABLE`.
+`app/preferences.rs::apply_preferences` hands them out and folds every pane again;
+`tests/it/settings_chat.rs`.
+
+- The clock format and "used or left" are per UI thread (`client/time.rs::use_format`,
+  `client/limits.rs::use_consumed`), so whatever formats a time or a share follows.
+- "System default" reads, on macOS, the two `defaults` switches and then `AppleLocale` (an app
+  started from the Finder has no `LANG`); elsewhere `LC_ALL`/`LC_TIME`/`LANG`.
+- A picture that has to be written smaller is made on a thread of its own
+  (`app/settings_chat.rs::take_picture`): a send waits for it as for a file that is being
+  uploaded, and it lands in the thread it was given to. A window without a waker (scenes,
+  tests) does the work at once.
+- "Zen" tool calls show one line under "Working" taken from the answer; it approximates the web
+  app's live thought line.
+- The notice of a low limit stays in "left", as in the web app.
+
 ## Letting other devices in
 
 Settings → Sharing & access: `client/src/access.rs` (the plain `/api/auth/…`
@@ -2173,14 +2199,38 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Diffs: opening panels by itself, pull requests opened here.
 - Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
-- Providers, also compact idle threads and usage providers: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.
+- Providers, also compact idle threads and usage providers: 72. Source control, all rows: 74.
+  Secrets: 76.
   Worktree submodules, background activity, diagnostics, telemetry export: 77.
-- Maintenance: agent feedback, git fetch interval: no row, not built.
+- Maintenance: agent feedback is not drawn, the server offers agents none (it could send it
+  nowhere). The git fetch interval is in the dialog of background activity.
 - Browser but the agents' access: profiles, defaults, recording, link target (the browser's own
   settings); Devices, the whole page; Layout; SnapShots: no row, not built.
 - Labs: only workflows, MCP gateway and guest links have something here to switch.
-- About: update track, `t3` command, mobile app, welcome page, privacy policy, licenses.
+- About: welcome page. Not drawn: update track (talia's releases have one track), mobile app,
+  privacy policy (talia has no text of one).
 - Connections: local and remote environments, load balancing, pull request sharing (78).
+
+## Settings: About
+
+- `app/about.rs`, `about_view.rs`, `client/{command_link,about_licenses}.rs`. The command is a link
+  `~/.local/bin/talia` to the program the app uses. A link or file of something else is never
+  touched; a link of an older installation is replaced. Only the running app has a computer to
+  install on (`About::computer`): a test says its own. No "Add to PATH" (it would write a shell's
+  files); the row says which folder to add. Not on Windows.
+- The licences are `client/data/licenses.json.gz`, made by `native/scripts/licenses` from both lock
+  files, Rune's notices and the server's compiled-in files. Run it after a dependency changes; a
+  test fails on an entry whose version is in no lock file. The JavaScript libraries of the web app
+  that a server serves are not in it (the web app's own page lists them).
+
+## Settings: this machine (Sharing & access)
+
+- `app/access_extras.rs`, `access_extras_view.rs`: the icon (`environmentIcon`, null for the one the
+  server found) and the preview tunnel (`enablePreviewTunnel`, open by default as upstream has it;
+  only for a server that says `previewTunnelSetting`). A change of the tunnel that failed or whose
+  answer was lost, and a connection that is away, show it as open until the server says how it is.
+- Not drawn, they are the hosted account service's: approval of new devices, webhooks while the
+  server is offline, agent activity.
 
 ## Settings: Worktrees, Maintenance and Diagnostics (`upkeep`)
 
@@ -2200,6 +2250,9 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   an open list of that row counts as inside. Other fields save when the input is left; the handler
   has to be on the input itself (`on_blur` before `build`), the box around it never has the focus.
   Unlike the web app, leaving the window does not save a field of days.
+- A setting that a managed policy decides (`lockedSettings`, by the setting's path, or `worktreeCleanup`
+  for the two age rules of a thread) is shown as locked, takes nothing and offers no way back. The
+  server refuses the change either way; this is what the person sees.
 - Diagnostics (`upkeep_view/diagnostics.rs`, `app/upkeep/diagnostics.rs`, `client/upkeep/{diagnostics,
   telemetry,export}.rs`): every section of the web page. Both INT and KILL ask first and name the
   process (the web asks only for KILL). While the page is open the app asks again every five seconds
@@ -2207,7 +2260,7 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - `client/tests/upstream/diagnostics.mjs` records the web app's figures, names, folded trees and
   background-activity patches; the Rust is compared with them.
 - Missing: the choice of machines or a project (belongs above the first section; `client/upkeep.rs`
-  reads only the machine's rules), the database notice, locks by a managed policy, the web's
+  reads only the machine's rules), the database notice, the web's
   feedback row (it goes to another team). "Start from remote" is also still on the Threads page,
   which has the project picker; take it from there when Worktrees has one.
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with

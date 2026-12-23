@@ -375,7 +375,8 @@ fn takes_text(main: &Main) -> bool {
 fn action(look: &Look, main: &Main, now: Millis) -> El {
     // While a question is asked, its own buttons answer; the round one still stops the turn.
     let editing = main.editing_queued().is_some();
-    let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty());
+    let coming = main.thread_id().is_some_and(|id| main.is_awaited(id));
+    let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty() || coming);
     let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     if main.is_running() && connected && !has_text && !editing {

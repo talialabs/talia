@@ -715,6 +715,15 @@ impl Main {
         if self.thread_id() != Some(id) {
             return None;
         }
+        // A picture still being made would stay behind.
+        if self.pictures_coming(id) > 0 {
+            self.notify(Notice::info("Wait for the picture to be ready."));
+            return None;
+        }
+        if self.files_coming(id) > 0 {
+            self.notify(Notice::info("Wait for the dropped thread to be read."));
+            return None;
+        }
         let words = std::mem::take(&mut self.draft);
         let pictures = self.field.take(id);
         let files = self.take_files(id);

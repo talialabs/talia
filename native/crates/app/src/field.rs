@@ -32,6 +32,7 @@ pub(crate) struct Chosen {
 
 #[derive(Default)]
 pub struct Field {
+    pub(crate) coming: crate::app::settings_chat::Coming,
     pub(crate) pictures: HashMap<String, Vec<Picture>>,
     pub(crate) chosen: HashMap<String, Chosen>,
 }
@@ -141,9 +142,11 @@ impl Main {
     }
 
     pub fn attach_to(&mut self, thread: &str, picture: Picture) {
-        if !self.room_for(thread) {
-            return;
-        }
+        self.take_picture(thread, &picture.name, picture.bytes.to_vec());
+    }
+
+    /// The picture is ready: it is shown with the message and goes with it.
+    pub(super) fn put_picture(&mut self, thread: &str, picture: Picture) {
         self.make_thumbnail(&picture);
         self.field
             .pictures

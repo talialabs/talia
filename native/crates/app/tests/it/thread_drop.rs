@@ -174,3 +174,69 @@ fn a_dropped_thread_of_a_machine_without_a_link_is_fetched_and_goes_as_a_file() 
     assert!(name.starts_with("Tide tables_-"), "{name}");
     assert!(name.ends_with(".jsonl"), "{name}");
 }
+
+/// The number of the newest request that `which` picks.
+fn asked_last(runtime: &Runtime<App>, which: impl Fn(&Action) -> Option<u64>) -> u64 {
+    let main = runtime.state.main().expect("the screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    actions.iter().rev().find_map(which).expect("a request")
+}
+
+fn answered(runtime: &mut Runtime<App>, number: u64, answer: Value) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(answer),
+        });
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_message_sent_while_a_dropped_thread_is_read_goes_with_it() {
+    let messages = |runtime: &Runtime<App>| -> Vec<usize> {
+        let main = runtime.state.main().expect("the screen");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        let sent = actions.iter().filter_map(|action| match action {
+            Action::Send { message, .. } => Some(message.files.len()),
+            _ => None,
+        });
+        sent.collect()
+    };
+    let mut runtime = two_machines(false);
+    drop_far(&mut runtime, "t5");
+    runtime.click("message");
+    for letter in "here".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("held-send").is_some());
+    assert!(messages(&runtime).is_empty());
+
+    let number = asked_of_far(&mut runtime)[0].0;
+    far_gives(&mut runtime, number, "t5");
+    // The file has to go up to the message's server first.
+    assert!(runtime.find("held-send").is_some());
+    assert!(messages(&runtime).is_empty());
+    let ask = asked_last(&runtime, |action| match action {
+        Action::Call { number, call } if call.method == "attachments.createUploadUrl" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    let address = json!({"attachmentId": "a1", "relativeUrl": "/api/attachments/upload/t.s"});
+    answered(&mut runtime, ask, address);
+    let upload = asked_last(&runtime, |action| match action {
+        Action::Upload { number, .. } => Some(*number),
+        _ => None,
+    });
+    answered(&mut runtime, upload, Value::Null);
+    assert_eq!(messages(&runtime), [1]);
+    assert!(runtime.find("held-send").is_none());
+}
