@@ -3,6 +3,7 @@
 //! and what OpenCode goes on with when no turn runs.
 
 mod background;
+mod goals;
 mod history;
 mod images;
 mod place;
@@ -35,6 +36,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use self::background::Reported;
+use self::goals::Goal;
 use self::history::HistoryError;
 use self::images::Image;
 use self::place::Place;
@@ -142,6 +144,7 @@ struct Thread {
     unsettled_started: bool,
     /// How many executions began, to tell whether one did during a check.
     starts: u64,
+    goal: Goal,
     /// Steers of an ended turn that OpenCode may still hold.
     stranded: IndexSet<String>,
     /// The scripts that run beside its turns.
@@ -187,6 +190,7 @@ impl Thread {
             unsettled: false,
             unsettled_started: false,
             starts: 0,
+            goal: Goal::default(),
             stranded: IndexSet::new(),
             scripts: IndexSet::new(),
             unread_scripts: None,
@@ -725,7 +729,7 @@ impl Shared {
                 self.update(|state, out| state.answered(out, kind, data));
             }
             "rpc.opencode.goal.changed" => {
-                self.update(|state, out| put_goal(state, out, native, &data["goal"]));
+                self.goal_changed(native, &data["goal"]);
             }
             STARTED if self.lock().is_idle(native) => self.started(native),
             "session.inbox.enqueued" if data["item"]["type"] == "synthetic" => {
@@ -775,6 +779,7 @@ impl Shared {
     /// An event of a session's running turn.
     fn hear(self: &Arc<Self>, native: &str, kind: &str, data: &Value, created: i64) {
         let ended = execution_ended(kind);
+        let mut doubted = false;
         let unruled = self.update(|state, out| {
             if kind == "session.model.selected"
                 && data["model"].is_object()
@@ -810,7 +815,7 @@ impl Shared {
             }
             let turn = state.threads.get_mut(native)?.turn.as_mut()?;
             if let Some(end) = turn.event(out, kind, data, created) {
-                state.end_execution(out, native, end);
+                doubted = state.end_execution(out, native, end);
             } else if kind == "session.compaction.ended" {
                 let used = state.threads.get(native).is_some_and(|it| {
                     serde_json::to_value(&it.record)
@@ -825,6 +830,9 @@ impl Shared {
             }
             None
         });
+        if doubted {
+            self.refresh_goal(native);
+        }
         // A session that was not announced keeps what rules it has.
         if let Some(child) = unruled {
             let shared = Arc::clone(self);
@@ -1380,30 +1388,6 @@ impl Shared {
                 }
                 thread.unread_scripts = Some(HashSet::new());
             }
-        }
-    }
-
-    /// `readGoal`
-    async fn read_goal(&self, native: &str) {
-        let directory = {
-            let state = self.lock();
-            state.threads.get(native).map(|it| it.directory.clone())
-        };
-        let Some(directory) = directory else {
-            return;
-        };
-        let path = format!(
-            "/api/rpc/opencode.goal/get?location%5Bdirectory%5D={}",
-            encoded(&directory)
-        );
-        let body = json!({ "input": { "sessionID": native } });
-        let read = self.call(Method::POST, &path, Some(body));
-        match timeout(&*self.instance.host.env.clock, INVENTORY, read).await {
-            Some(Ok(answer)) => {
-                let goal = answer.get("output").cloned().unwrap_or_default();
-                self.update(|state, out| put_goal(state, out, native, &goal));
-            }
-            _ => tracing::warn!("could not read an OpenCode goal"),
         }
     }
 
@@ -2188,28 +2172,6 @@ fn thread_stranded(threads: &mut IndexMap<String, Thread>, native: &str, turn: &
     if let Some(thread) = threads.get_mut(native) {
         thread.stranded.extend(turn.steers.keys().cloned());
     }
-}
-
-/// `updateGoal`: what OpenCode says the thread's goal is, on the thread. What
-/// it cannot mean is left out.
-fn put_goal(state: &mut State, out: &mut Out, native: &str, goal: &Value) {
-    let goal = if goal.is_null() {
-        Value::Null
-    } else {
-        let (Some(objective), Some(status), Some(rounds)) = (
-            goal["objective"].as_str(),
-            goal["status"].as_str(),
-            goal["rounds"].as_u64(),
-        ) else {
-            return;
-        };
-        let mut shown = json!({ "objective": objective, "status": status, "checks": rounds });
-        if let Some(reason) = goal["reason"].as_str() {
-            shown["lastCheck"] = reason.into();
-        }
-        shown
-    };
-    state.thread(out, native, json!({ "goal": goal, "updatedAt": out.now }));
 }
 
 const STARTED: &str = "session.execution.started";

@@ -5,7 +5,7 @@
 // scripts can at first not be listed.
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { openThread, sendMessage, turnIsKept, watchThread } from "./shared/flows.mjs";
+import { openThread, runIs, sendMessage, turnIsKept, watchThread } from "./shared/flows.mjs";
 import { recordOpencode2 } from "./shared/opencode2.mjs";
 
 const itemIs = (type, status) => (item) =>
@@ -51,12 +51,12 @@ export default {
     wake("shell");
     await ended();
 
-    await sendMessage(t, threadId, "awaited", "PARITY SHELL BACKGROUND AWAIT PERSON");
+    await sendMessage(t, threadId, "awaited", "PARITY SHELL BACKGROUND MARK PERSON");
     await ended();
     wake("shell");
     await ended();
 
-    await sendMessage(t, threadId, "asks", "PARITY DELEGATE BACKGROUND ASKS");
+    await sendMessage(t, threadId, "asks", "PARITY DELEGATE BACKGROUND PERMIT");
     await ended();
     wake("subagent");
     const asked = await watched.waitFor(itemIs("approval_request", "waiting"), "the subagent's question");
@@ -81,12 +81,12 @@ export default {
     const holds = (item) => JSON.stringify(item).includes("Holding until interrupted.");
     await watched.waitFor(holds, "the reply so far");
     await t.settle();
-    const projection = await t.call("thread before stop", "orchestration.getThreadProjection", { threadId });
+    const run = await watched.waitFor(runIs("running", runs + 1), "the run to stop");
     await t.dispatch("interrupt", {
       type: "run.interrupt",
       commandId: t.id("interrupt"),
       threadId,
-      runId: projection.runs.at(-1).id,
+      runId: run.event.payload.id,
     });
     await ended("interrupted");
 

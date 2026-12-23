@@ -10,11 +10,13 @@
 // SCRIPT, a SHELL or a DELEGATE goes on after its turn, until `opencode2.wake`
 // in the sandbox names it: then its report wakes the model, or is read by the
 // turn that runs, if that waits for it (READ). `output` there has the shell
-// write more, and `other` is a prompt of another client. With AWAIT the model
-// says that it waits for the shell, and a DELEGATE with ASKS has its subagent
+// write more, and `other` is a prompt of another client. With MARK the model
+// says that it waits for the shell, and a DELEGATE with PERMIT has its subagent
 // ask for a permission when it is told to end. Shells and scripts outlast a
 // restart, as on a server that somebody else runs; `opencode2.deaf` makes the
-// next reads of the running scripts fail, as often as it says.
+// next reads of the running scripts fail, as often as it says. `/goal` has the
+// model work at a goal until it is reached, in two executions; with QUIETLY it is
+// paused after the first, and nobody is told.
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -112,6 +114,7 @@ const skills = () => [
 const commands = () => [
   { name: "parity", description: "A command of the scripted OpenCode 2" },
   { name: "init" },
+  { name: "goal", description: "Work until a goal is reached" },
 ];
 
 /** A Console workspace with a Go plan, and a budget for one model that is used up. */
@@ -268,7 +271,8 @@ function follow(id) {
     Object.assign(job, { output: `${job.output}the end\n`, status: "exited", exit: 0 });
     keepJobs();
     emit("shell.exited", { id, exit: 0, status: "exited" });
-    await delay(150);
+    // Apart: whether anyone still listens for the turn that left it is chance.
+    await delay(600);
     delete jobs[id];
     keepJobs();
     const metadata = { source: "shell", shellID: id, state: "completed" };
@@ -320,7 +324,7 @@ async function prompted() {
   await turn(sessionID, id, "REPLY", "Answered elsewhere.");
 }
 
-async function turn(sessionID, inboxID, words, reply) {
+async function turn(sessionID, inboxID, words, reply, reached) {
   const session = sessions[sessionID];
   messages += 1;
   writeFileSync(COUNTED, String(messages));
@@ -436,7 +440,10 @@ async function turn(sessionID, inboxID, words, reply) {
     return;
   }
   if (words === "REPLY") {
+    // A model takes its time: the run that is asked for begins before it speaks.
+    if (inboxID.includes("synthetic")) await delay(1000);
     await text([reply]);
+    if (reached) goal(sessionID, reached);
     await end();
     return;
   }
@@ -461,7 +468,7 @@ async function turn(sessionID, inboxID, words, reply) {
       await delay(50);
       launched({ shellID: id }, "The command runs in the background.");
       follow(id);
-      if (words.includes("AWAIT")) {
+      if (words.includes("MARK")) {
         // Apart, so that a server's own writes keep one order.
         await delay(300);
         const needsUserAction = words.includes("PERSON");
@@ -478,7 +485,7 @@ async function turn(sessionID, inboxID, words, reply) {
       const description = "Look around";
       const launched = await called("subagent", { description, prompt: "Look around the project.", agent: "general", background: true });
       const childID = `ses_parity_child${messages}`;
-      const over = work(sessionID, childID, words.includes("ASKS"));
+      const over = work(sessionID, childID, words.includes("PERMIT"));
       await delay(150);
       launched({ sessionID: childID, status: "running" }, "The subagent works in the background.");
       over.then((state) => {
@@ -534,6 +541,32 @@ async function turn(sessionID, inboxID, words, reply) {
   step("session.reasoning.ended", { ordinal: 0, text: "Thinking about it." });
   await text(["Hello ", "from OpenCode 2."]);
   await end();
+}
+
+/** The goal of a session changes, and OpenCode says so. */
+function goal(sessionID, value) {
+  sessions[sessionID].goal = value;
+  save();
+  emit("rpc.opencode.goal.changed", { sessionID, goal: value }, sessions[sessionID].location);
+}
+
+/** Works at a goal in two executions. The first ends before it is reached. */
+async function pursue(sessionID, id, objective) {
+  const session = sessions[sessionID];
+  goal(sessionID, { objective, status: "active", rounds: 0 });
+  // Apart, so that a server's own writes keep one order.
+  await delay(150);
+  if (objective.includes("QUIETLY")) {
+    // It is asked for when the execution has ended.
+    setTimeout(() => {
+      session.goal = { ...session.goal, status: "paused" };
+      save();
+    }, 60);
+    return turn(sessionID, id, "REPLY", "Worked at it.");
+  }
+  await turn(sessionID, id, "REPLY", "Worked at it.");
+  await delay(400);
+  await turn(sessionID, id, "REPLY", "Finished it.", { objective, status: "complete", rounds: 1, reason: "It is written." });
 }
 
 /** A subagent of `parent`: a session of its own, which asks before it lists. */
@@ -707,7 +740,9 @@ function sessionRoute(method, path, body, query) {
   if (method === "GET" && path === "/api/session/active") {
     return { data: Object.fromEntries([...held.keys(), ...working.keys()].map((id) => [id, { type: "running" }])) };
   }
-  if (method === "POST" && path === "/api/rpc/opencode.goal/get") return { location: {}, output: null };
+  if (method === "POST" && path === "/api/rpc/opencode.goal/get") {
+    return { location: {}, output: sessions[body.input?.sessionID]?.goal ?? null };
+  }
   const added = /^\/api\/experimental\/mcp\/([^/]+)$/.exec(path);
   if (added) {
     // A body without its `config` is refused, as OpenCode refuses it.
@@ -772,7 +807,13 @@ function sessionRoute(method, path, body, query) {
     const words = `/${body.name} ${body.text ?? ""}`;
     const id = `msg_parity_command${messages}`;
     commit(session);
+    if (body.name === "goal" && /^(pause|clear)$/.test(body.text)) {
+      goal(sessionID, body.text === "clear" ? null : { ...session.goal, status: "paused" });
+      // The turn ends with the answer: the event must not come after it.
+      return delay(150).then(() => null);
+    }
     keep(session, { id, type: "user", text: words });
+    if (body.name === "goal") return pursue(sessionID, id, body.text).then(() => null);
     return turn(sessionID, id, words).then(() => null);
   }
   if (method === "POST" && rest === "/move") {

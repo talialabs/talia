@@ -39,33 +39,37 @@ impl Steer {
 }
 
 impl State {
-    /// Whether the turn of `native` waits for the model to read a steer. One
+    /// Whether the turn of `native` goes on without an execution: OpenCode works
+    /// towards a goal, or the model has yet to read a steer. One
     /// whose submission's outcome is unknown does not hold it: it may never
     /// have arrived (`shouldHoldTurn`).
-    fn holds_turn(&self, native: &str) -> bool {
+    pub(super) fn holds_turn(&self, native: &str) -> bool {
         let Some(thread) = self.threads.get(native) else {
             return false;
         };
         let steers = thread.turn.iter().flat_map(|turn| turn.steers.keys());
-        steers.into_iter().any(|id| !thread.stranded.contains(id))
+        steers.into_iter().any(|id| !thread.stranded.contains(id)) || self.goal_holds(native)
     }
 
     /// An execution of the turn ended. A steer that was not read starts another
-    /// one, which the turn owns too (`endExecution`).
-    pub(super) fn end_execution(&mut self, out: &mut Out, native: &str, end: End) {
+    /// one, which the turn owns too, and so does an active goal
+    /// (`endExecution`). True when OpenCode has to be asked whether it still
+    /// is: it can pause a goal without a word.
+    pub(super) fn end_execution(&mut self, out: &mut Out, native: &str, end: End) -> bool {
         if matches!(end, End::Completed)
             && self.holds_turn(native)
             && let Some(turn) = self.threads.get_mut(native).and_then(|it| it.turn.as_mut())
         {
             turn.held_end = Some(end);
-            return;
+            return self.goal_holds(native) && self.doubt_goal(native);
         }
         self.finish(out, native, end);
+        false
     }
 
     /// `endIfSettled`. A Stop asked for since the execution ended is how the
     /// turn ended.
-    fn end_if_settled(&mut self, out: &mut Out, native: &str) {
+    pub(super) fn end_if_settled(&mut self, out: &mut Out, native: &str) {
         if self.holds_turn(native) {
             return;
         }
