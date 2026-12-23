@@ -24,6 +24,7 @@ pub mod browser_mark;
 pub mod browser_record;
 pub mod browser_settings;
 pub mod browser_settings_profiles;
+pub mod browser_style;
 mod calls;
 pub mod carry;
 pub mod changes;
@@ -485,6 +486,7 @@ pub struct Main {
     pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
     pub browser_mark: browser_mark::State,
+    pub browser_style: browser_style::State,
     pub browser_extras: browser_extras::Kept,
     /// Each thread's floating browser.
     pub floats: HashMap<String, browser_float::Float>,
@@ -1573,6 +1575,7 @@ impl Main {
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
             browser_mark: browser_mark::State::default(),
+            browser_style: browser_style::State::default(),
             browser_extras: browser_extras::Kept::default(),
             floats: HashMap::new(),
             devices: devices::State::default(),
