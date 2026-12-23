@@ -5,12 +5,13 @@ use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::{App, Main};
 use talia_native::issues_scenes;
+use talia_native::pull_checks_scenes;
 use talia_native::pull_head_scenes::detail;
-use talia_native::pull_review_scenes::talk_activity;
+use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native::scenes::NOW;
 use talia_native_client::{NOT_REACHED, Refusal};
 
-use crate::pulls::{asked, press, says};
+use crate::pulls::{asked, press, row, says};
 use crate::window::main_of;
 use crate::{beside, scene, scene_timed, settle};
 
@@ -283,4 +284,100 @@ fn a_checkout_here_switches_the_repository_and_a_lost_answer_may_have_done_it() 
     reply(&mut runtime, PREPARE, Err(refusal(NOT_REACHED, "")));
     assert!(says(&runtime, "No answer came; it may have been done"));
     assert!(main_of(&runtime).new_draft().is_some());
+}
+
+/// Goes back to the pull requests and opens the page of `number`, which the host says is `of`.
+fn turn_to(runtime: &mut Runtime<App>, number: u64, mut of: Value) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_page(Page::Pulls);
+    settle(runtime);
+    press(runtime, &row(number));
+    of["url"] = format!("https://github.com/Harbour/Lighthouse/pull/{number}").into();
+    reply(runtime, "pullRequests.detail", Ok(of));
+    reply(runtime, "pullRequests.activity", Ok(talk_activity()));
+}
+
+fn open_thread(runtime: &Runtime<App>) -> String {
+    main_of(runtime).thread_id().expect("a thread").to_owned()
+}
+
+#[test]
+fn what_is_asked_of_another_pull_request_does_not_land_in_a_checkout() {
+    let mut runtime = scene("pull-head");
+    // One that is checked out.
+    pick(&mut runtime, "pull-checkout-worktree");
+    let url = detail()["url"].clone();
+    reply(&mut runtime, PREPARE, Ok(prepared(&url)));
+    let checked_out = open_thread(&runtime);
+    turn_to(&mut runtime, 42, detail());
+    pick(&mut runtime, "pull-explain");
+    assert_ne!(open_thread(&runtime), checked_out);
+    // One that is still being checked out, the other way round: a failing check of the other is
+    // handed on while the answer is out.
+    turn_to(&mut runtime, 42, detail());
+    pick(&mut runtime, "pull-checkout-worktree");
+    assert_eq!(asked(&runtime, PREPARE).len(), 2);
+    let preparing = open_thread(&runtime);
+    turn_to(&mut runtime, 44, pull_checks_scenes::detail());
+    press(&mut runtime, "pull-checks");
+    press(&mut runtime, "pull-fix:1");
+    assert_ne!(open_thread(&runtime), preparing);
+    assert_ne!(open_thread(&runtime), checked_out);
+    let words = main_of(&runtime).draft_words();
+    assert!(words.contains("Fix the failing check"), "{words}");
+}
+
+#[test]
+fn a_viewer_checks_nothing_out_and_is_given_no_thread() {
+    let mut runtime = scene("pull-head");
+    press(&mut runtime, "pull-refresh");
+    reply(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    reply(&mut runtime, "pullRequests.detail", Ok(detail()));
+    reply(&mut runtime, "pullRequests.activity", Ok(talk_activity()));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.note_pull_session(&json!({"authenticated": true, "permissions": []}));
+    settle(&mut runtime);
+    press(&mut runtime, "pull-more-actions");
+    // Each is off: the press does nothing and the list stays open for the next.
+    for key in [
+        "pull-fix-findings",
+        "pull-checkout-worktree",
+        "pull-checkout-local",
+    ] {
+        press(&mut runtime, key);
+    }
+    assert!(asked(&runtime, PREPARE).is_empty());
+    assert!(main_of(&runtime).new_draft().is_none());
+}
+
+#[test]
+fn a_viewer_still_has_the_findings_written_into_the_thread_beside() {
+    let mut runtime = scene("pull-fix");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_pull();
+    main.refresh_pull();
+    main.note_pull_session(&json!({"authenticated": true, "permissions": []}));
+    for (method, answer) in [
+        ("pullRequests.invalidate", Value::Null),
+        ("pullRequests.detail", talk_detail()),
+        ("pullRequests.activity", talk_activity()),
+    ] {
+        issues_scenes::answer(main, method, Ok(answer));
+    }
+    settle(&mut runtime);
+    pick(&mut runtime, "pull-fix-findings");
+    let words = beside::talk(&runtime, Main::draft_words);
+    assert!(words.contains("Fix the actionable findings on"), "{words}");
+}
+
+#[test]
+fn off_the_latest_commit_only_the_warning_is_said() {
+    let mut runtime = scene("pull-head");
+    pick(&mut runtime, "pull-checkout-local");
+    let mut answer = prepared(&detail()["url"]);
+    answer["isOnPullRequestHead"] = false.into();
+    reply(&mut runtime, PREPARE, Ok(answer));
+    let warning = "Checked out, but not confirmed on the latest commit";
+    assert!(says(&runtime, warning));
+    assert!(!says(&runtime, "Checked out here"));
 }
