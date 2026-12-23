@@ -190,7 +190,7 @@ impl Main {
         let (model, access) = self.take_changes(Some(&row));
         let text = writing::as_sent(&text).trim().to_owned();
         let message = Outgoing {
-            context: self.message_context(thread, &text),
+            context: self.with_thread_context(self.message_context(thread, &text), &text),
             leave_plan: row.plan_mode,
             text,
             queue,

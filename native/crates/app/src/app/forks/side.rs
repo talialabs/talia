@@ -376,6 +376,16 @@ impl Main {
         self.set_draft_words(&format!("{words}{space}{link} "));
     }
 
+    /// A thread dropped on the message field of `into`, which may be another pane's.
+    pub(crate) fn drop_thread(&mut self, into: Option<&str>, thread: &str) {
+        match into.and_then(|into| self.pane_of(into)) {
+            Some(pane) => {
+                self.in_pane(pane, |main| main.add_to_chat(thread));
+            }
+            None => self.add_to_chat(thread),
+        }
+    }
+
     /// `context` with the records of the thread chips in `words` after those it has.
     pub(crate) fn with_thread_context(&self, context: Option<Value>, words: &str) -> Option<Value> {
         let known = self.view.shell.threads.iter().map(|row| row.id.as_str());

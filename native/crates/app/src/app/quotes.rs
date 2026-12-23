@@ -263,7 +263,7 @@ impl Main {
     }
 
     /// Whether the field takes words now.
-    pub(super) fn takes_quote(&self) -> bool {
+    pub(crate) fn takes_quote(&self) -> bool {
         let asked = self.question().zip(self.ask());
         let Some((asked, ask)) = asked else {
             return true;

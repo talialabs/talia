@@ -493,6 +493,9 @@ fn surface(look: &Look, row: El, it: Row) -> El {
     }
 }
 
+/// What a row that is dragged carries: the thread it stands for.
+pub(crate) struct ThreadDrag(pub(crate) String);
+
 /// What a press does on a row, on the screen of its server.
 fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
@@ -505,6 +508,7 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         app.open_there(&of, tx, |main| main.open_in_tab(&id));
         composer::focus_shown(app, tx);
     });
+    let row = row.drag_payload(ThreadDrag(thread.to_owned()));
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.open_there(&of, tx, |main| main.open_row(&id));

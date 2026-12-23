@@ -16,6 +16,7 @@ use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
+use crate::sidebar::ThreadDrag;
 use crate::{ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view};
 
 pub const FIELD: &str = "message";
@@ -90,6 +91,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     });
     // The card has the branches' list while it is there.
     let elsewhere = details && main.menu() == Some(Menu::Branch);
+    // Whose field a dropped thread goes into.
+    let into = main.thread_id().map(str::to_owned);
     let written = col()
         .radius(18.0)
         .fill(look.raised)
@@ -154,6 +157,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.attach_files(paths);
+                    }
+                })
+                .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.drop_thread(into.as_deref(), &row.0);
                     }
                 })
                 .child(written)

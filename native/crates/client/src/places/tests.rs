@@ -122,6 +122,7 @@ fn offer<'a>(abilities: &'a Abilities, found: &'a [Found], at_start: bool) -> Of
         fork: false,
         projects: &[],
         found,
+        threads: &[],
     }
 }
 

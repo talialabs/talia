@@ -472,7 +472,7 @@ impl Main {
             return;
         };
         let text = self.message_to_send();
-        let context = self.message_context(&id, &text);
+        let context = self.with_thread_context(self.message_context(&id, &text), &text);
         let launch = Launch {
             context,
             thread: id.clone(),

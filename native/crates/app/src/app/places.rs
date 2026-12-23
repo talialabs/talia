@@ -8,12 +8,15 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
+use talia_native_client::changes::commits;
+use talia_native_client::palette;
 use talia_native_client::places::actions::Offered;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::places::projects::{self, Folder};
 use talia_native_client::places::{
-    self, Abilities, Found, Kind, Offer, Pick, Project, Provided, Row, Trigger, detect, trigger,
+    self, Abilities, Found, Kind, Mention, Offer, Pick, Project, Provided, Row, Trigger, detect,
+    trigger,
 };
 use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
 use talia_native_client::thread::Kind as ItemKind;
@@ -102,6 +105,8 @@ pub(crate) struct Mentions {
     /// What the last search found: of which folder, for which words.
     found: (String, String, Vec<Found>),
     searching: bool,
+    /// When the field was last typed in, which a thread's age is counted to.
+    now: Millis,
     /// By provider and folder.
     scans: HashMap<(String, String), Scan>,
 }
@@ -155,6 +160,7 @@ impl Main {
         }
         mentions.open = next;
         self.places.mentions.thread = self.thread_id().map(str::to_owned);
+        self.places.mentions.now = now;
         self.fetch(now);
         self.list();
     }
@@ -275,6 +281,32 @@ impl Main {
             .trim()
             .is_empty()
             && self.pictures().is_empty();
+        let others = match open.kind {
+            Kind::Path => palette::mentioned(
+                open.query.trim(),
+                mentions.now,
+                &self.view.shell.threads,
+                &thread.id,
+                false,
+            ),
+            Kind::Slash | Kind::Skill => Vec::new(),
+        };
+        let threads: Vec<Mention<'_>> = others
+            .into_iter()
+            .map(|other| Mention {
+                id: &other.id,
+                title: &other.title,
+                description: if other.kin.side_chat && other.kin.parent.as_ref() == Some(&thread.id)
+                {
+                    "Side chat".to_owned()
+                } else if other.project.is_empty() {
+                    "Thread".to_owned()
+                } else {
+                    other.project.clone()
+                },
+                age: commits::ago(other.at, mentions.now),
+            })
+            .collect();
         let offer = Offer {
             abilities,
             driver: provided.map_or("", |one| one.driver.as_str()),
@@ -287,6 +319,7 @@ impl Main {
             projects: &projects,
             // What another folder's search found is not offered.
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
+            threads: &threads,
         };
         Some(places::rows(open, &offer))
     }

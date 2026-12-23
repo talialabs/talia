@@ -16,6 +16,7 @@ fn sign(sign: Sign) -> &'static Icon {
     match sign {
         Sign::File => &icons::FILE,
         Sign::Folder => &icons::FOLDER,
+        Sign::Thread => &icons::THREADS,
         Sign::Model => &icons::AGENT,
         Sign::Command => &icons::TERMINAL,
         Sign::Skill => &icons::TOOL,
@@ -94,6 +95,10 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
             .hover_fill(look.hover)
             .child(icon(sign(one.sign), 15.0).color(if active { look.text } else { look.muted }))
             .child(words)
+            .children(
+                (!one.metadata.is_empty())
+                    .then(|| text(one.metadata.clone()).font(TINY).color(look.muted)),
+            )
             .children(active.then(|| kbd(look, "↵")))
             // A press keeps the keyboard in the field.
             .on_press(move |app: &mut App, tx: &mut Tx| {
