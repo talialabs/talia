@@ -105,6 +105,8 @@ impl Zoom {
 pub struct Kept {
     pub frame: Option<Frame>,
     pub zoom: Zoom,
+    /// How ⌘Q is confirmed.
+    pub confirm: Confirm,
 }
 
 impl Store {
@@ -119,6 +121,7 @@ impl Store {
         Kept {
             frame: Frame::read(&kept["frame"]),
             zoom: Zoom::new(zoom.unwrap_or_default()),
+            confirm: Confirm::read(kept["confirmQuit"].as_str()),
         }
     }
 
@@ -130,6 +133,7 @@ impl Store {
         let value = json!({
             "frame": kept.frame.map(|frame| frame.written()),
             "zoom": kept.zoom.0,
+            "confirmQuit": kept.confirm.word(),
         });
         std::fs::write(self.folder().join(FILE), talia_json::stringify(&value))
     }
@@ -142,13 +146,42 @@ pub const AGAIN: Millis = 500;
 /// A release that is never heard of is taken to have happened this long after [`HOLD`].
 const UNHEARD: Millis = 2_000;
 
-/// How a quit is confirmed (`quitConfirmation`).
+/// How a quit is confirmed (`confirmQuit`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Confirm {
     Direct,
     #[default]
     Hold,
     Twice,
+}
+
+impl Confirm {
+    pub const ALL: [Self; 3] = [Self::Direct, Self::Hold, Self::Twice];
+
+    /// As the web app writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Hold => "hold",
+            Self::Twice => "double-click",
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Direct => "Direct",
+            Self::Hold => "Hold",
+            Self::Twice => "Double press",
+        }
+    }
+
+    fn read(word: Option<&str>) -> Self {
+        (Self::ALL.into_iter())
+            .find(|one| word == Some(one.word()))
+            .unwrap_or_default()
+    }
 }
 
 /// What a key or the clock comes to.
@@ -336,6 +369,7 @@ mod tests {
                 full_screen: true,
             }),
             zoom: Zoom::new(3),
+            confirm: Confirm::Twice,
         };
         store.keep_window(kept).expect("kept");
         assert_eq!(store.window(), kept);

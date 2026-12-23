@@ -284,15 +284,16 @@ fn the_devices_choice_is_kept_and_off_until_made() {
     let folder = tempfile::tempdir().expect("a folder");
     let store = Store::new(folder.path().join("app"));
     assert_eq!(store.alerts(), Preferences::default());
-    assert!(!store.alerts().tells(Kind::Input));
+    assert!(!store.alerts().posts(Kind::Input));
     let chosen = Preferences {
         mode: Mode::WithSound,
         only_when_needed: true,
+        in_app: true,
     };
     store.keep_alerts(chosen).expect("kept");
     assert_eq!(store.alerts(), chosen);
-    assert!(chosen.tells(Kind::Input));
-    assert!(!chosen.tells(Kind::Completion));
+    assert!(chosen.posts(Kind::Input));
+    assert!(!chosen.posts(Kind::Completion));
 }
 
 /// Lists of threads as they change, and what the web app's own coordinator tells of them
