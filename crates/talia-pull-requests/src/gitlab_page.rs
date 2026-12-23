@@ -11,6 +11,7 @@ use crate::answers::About;
 use crate::detail::ref_key;
 use crate::diff::quoted;
 use crate::gitlab::{Glab, GlabError, encoded};
+use crate::gitlab_checks::{check_rows, checks_state, shown};
 use crate::list::{Listing, Repository, author_filter};
 use crate::summary::{ReadFailure, Reason};
 
@@ -91,7 +92,7 @@ fn labels(raw: &Value) -> Vec<(&str, Option<&str>, Option<&str>)> {
         .collect()
 }
 
-fn state(raw: &Value) -> &'static str {
+pub(crate) fn state(raw: &Value) -> &'static str {
     if trimmed(&raw["merged_at"]).is_some() {
         return "merged";
     }
@@ -145,15 +146,7 @@ fn standing(
     node: &Value,
     enterprise: Option<bool>,
 ) -> (Option<&'static str>, Option<Option<&'static str>>) {
-    let status = trimmed(&node["headPipeline"]["status"]).map(str::to_lowercase);
-    let checks = match status.as_deref() {
-        Some("success") => Some("passing"),
-        Some("failure" | "failed" | "cancelled" | "canceled") => Some("failing"),
-        Some("pending" | "created" | "waiting_for_resource" | "preparing" | "scheduled") => {
-            Some("pending")
-        }
-        _ => None,
-    };
+    let checks = checks_state(node["headPipeline"]["status"].as_str());
     let reviewers = node["reviewers"]["nodes"].as_array();
     let asked_for_changes = reviewers
         .into_iter()
@@ -725,7 +718,9 @@ impl Listing {
         put("closedAt", json!(trimmed(&raw["closed_at"])));
         put("reviewers", json!(reviewers));
         put("labels", json!(colored));
-        put("checks", json!([]));
+        let checks = check_rows(glab, repository, number, &raw).await;
+        let checks = shown(checks.map_err(|error| unavailable(error, "detail"))?);
+        put("checks", json!(checks));
         put(
             "mergeCapabilities",
             json!({ "merge": false, "squash": false, "rebase": false }),
@@ -753,6 +748,7 @@ impl Listing {
         }
         let detail = Value::Object(fields);
         self.hold_about(key, About::of(repository, number), detail.clone());
+        self.seed_checks(repository, number, &detail);
         Ok(detail)
     }
 

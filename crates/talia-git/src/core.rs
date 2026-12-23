@@ -9,6 +9,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use regex::Regex;
+use talia_prims::meter;
 use tokio::sync::OwnedMutexGuard;
 
 use crate::driver::{GitDriver, real_path, resolve_path, strip_newline};
@@ -241,7 +242,10 @@ impl GitDriver {
         } else {
             None
         };
-        self.run_core(exec).await
+        // `GitVcsDriverCore.execute` labels a command by its own operation.
+        let labels = vec![("operation", exec.operation.to_owned())];
+        let timer = Some(&meter::GIT_DURATION);
+        meter::measured(&meter::GIT_COMMANDS, timer, labels, self.run_core(exec)).await
     }
 
     async fn run_core(&self, mut exec: Exec<'_>) -> Result<Ran> {
