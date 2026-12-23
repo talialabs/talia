@@ -8,6 +8,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, Involvement, ListState, Sort};
 use talia_native_client::pull_query::Filters;
+use talia_native_client::pull_stack_list::{self, Item};
 
 use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
@@ -104,6 +105,10 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     match main.pulls.menu() {
         Some(Dropdown::Host) => page = page.children(crate::pull_review_view::hosts(look, main)),
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
+        Some(Dropdown::Stack) => {
+            let list = crate::pull_stack_list_view::popover(look, main);
+            page = page.children(list.into_iter().flatten());
+        }
         Some(Dropdown::Filters) => page = page.children(filters(look, main)),
         Some(Dropdown::Views) => {
             let menu = saved_views_view::menu::<PullViews>(look, main);
@@ -208,7 +213,7 @@ pub(crate) fn dropper(element: El, menu: Dropdown, key: &str, main: &Main) -> El
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_menu(menu)))
 }
 
-fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
+pub(crate) fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .role("menu")
@@ -678,20 +683,15 @@ fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
     }
     for group in &groups {
         rows.extend(head(look, group));
-        let chosen = main.pulls.chosen();
-        rows.extend(group.entries.iter().map(|one| {
-            let entry = one.clone();
-            let line = line(look, one, now, wide)
-                .children(crate::pull_review_view::quick(look, main, one, across))
-                .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-                    act(app, |main| main.open_pull_row_menu(&entry, at));
-                });
-            if chosen.is_some_and(|chosen| chosen.is(one)) {
-                line.a11y_selected(true).fill(look.hover)
-            } else {
-                line
-            }
-        }));
+        for item in pull_stack_list::cluster(&group.entries) {
+            rows.push(match item {
+                Item::Row(one) => entry_row(look, main, one, now, wide, across, None),
+                Item::Stack { key, layers } => {
+                    let view = crate::pull_stack_list_view::group;
+                    view(look, main, &key, &layers, now, wide, across)
+                }
+            });
+        }
     }
     if state.has_more() {
         rows.push(
@@ -713,6 +713,30 @@ fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
         rows.push(crate::pull_list_rest_view::stale(look, main, error));
     }
     rows
+}
+
+/// One pull request's row, with what may be done from it. In an open stack a `rail` stands where
+/// the sign of its state would, and the row has no "2/3".
+pub(crate) fn entry_row(
+    look: &Look,
+    main: &Main,
+    one: &Entry,
+    now: i64,
+    wide: f32,
+    across: f32,
+    rail: Option<El>,
+) -> El {
+    let entry = one.clone();
+    let line = line(look, main, one, now, wide, rail)
+        .children(crate::pull_review_view::quick(look, main, one, across))
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            act(app, |main| main.open_pull_row_menu(&entry, at));
+        });
+    if main.pulls.chosen().is_some_and(|chosen| chosen.is(one)) {
+        line.a11y_selected(true).fill(look.hover)
+    } else {
+        line
+    }
 }
 
 fn head(look: &Look, group: &Group) -> Option<El> {
@@ -745,7 +769,7 @@ fn sign(look: &Look, one: &Entry) -> (&'static Icon, Color, &'static str) {
 }
 
 /// What its checks and reviews say, at the row's end.
-fn status(look: &Look, one: &Entry) -> Vec<El> {
+pub(crate) fn status(look: &Look, one: &Entry) -> Vec<El> {
     let mut parts = Vec::new();
     let marked = |words: &'static str, sign: &'static Icon, color: Color| {
         el().role("img")
@@ -790,7 +814,7 @@ fn status(look: &Look, one: &Entry) -> Vec<El> {
     parts
 }
 
-fn line(look: &Look, one: &Entry, now: i64, wide: f32) -> El {
+fn line(look: &Look, main: &Main, one: &Entry, now: i64, wide: f32, rail: Option<El>) -> El {
     let (glyph, color, words) = sign(look, one);
     let author = one.author.as_ref().map_or("ghost", |author| &author.login);
     let small = |words: String| text(words).font(TINY).color(look.muted).truncate();
@@ -808,6 +832,10 @@ fn line(look: &Look, one: &Entry, now: i64, wide: f32) -> El {
         )
         .child(small(format!("#{}", one.number)))
         .child(col().grow(1.0))
+        .children(match rail {
+            None => crate::pull_stack_list_view::badge(look, main, one),
+            Some(_) => None,
+        })
         .children(status(look, one));
     let second = row()
         .gap(8.0)
@@ -833,7 +861,10 @@ fn line(look: &Look, one: &Entry, now: i64, wide: f32) -> El {
         .radius(8.0)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| act(app, |main| main.select_pull(&pressed)))
-        .child(el().pt(2.0).child(icon(glyph, 16.0).color(color)))
+        .child(match rail {
+            Some(rail) => rail,
+            None => el().pt(2.0).child(icon(glyph, 16.0).color(color)),
+        })
         .child(
             col()
                 .grow(1.0)

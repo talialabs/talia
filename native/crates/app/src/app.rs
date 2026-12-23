@@ -117,6 +117,7 @@ pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
 pub mod pull_stack;
+pub mod pull_stack_list;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;

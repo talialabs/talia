@@ -127,8 +127,9 @@ fn state_sign(look: &Look, layer: &Layer) -> El {
         .child(el().w(1.0).h(10.0).fill(look.line))
 }
 
-fn row_of(look: &Look, main: &Main, layer: &Layer, current: u64, provider: &str) -> El {
-    let here = layer.number == current;
+/// One layer as a row: its state's sign, its name, its number and branch. `here` marks the one
+/// the list was opened for.
+pub(crate) fn layer_item(look: &Look, layer: &Layer, here: bool, provider: &str) -> El {
     let number = layer.number;
     let badge = if here {
         match pull_review::term(provider) {
@@ -153,7 +154,7 @@ fn row_of(look: &Look, main: &Main, layer: &Layer, current: u64, provider: &str)
                 .truncate(),
         )
         .child(text(under).font(TINY).color(look.muted).truncate());
-    let item = row()
+    row()
         .key(format!("pull-stack-layer:{number}"))
         .label(format!(
             "#{number} {}, {}{}",
@@ -168,7 +169,13 @@ fn row_of(look: &Look, main: &Main, layer: &Layer, current: u64, provider: &str)
         .items_center()
         .child(state_sign(look, layer))
         .child(words)
-        .children((!badge.is_empty()).then(|| text(badge).font(TINY_MEDIUM).color(look.muted)));
+        .children((!badge.is_empty()).then(|| text(badge).font(TINY_MEDIUM).color(look.muted)))
+}
+
+fn row_of(look: &Look, main: &Main, layer: &Layer, current: u64, provider: &str) -> El {
+    let here = layer.number == current;
+    let number = layer.number;
+    let item = layer_item(look, layer, here, provider);
     // Told apart from what was there when the person last looked.
     let newer = !here
         && main
