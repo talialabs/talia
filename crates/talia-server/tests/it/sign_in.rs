@@ -6,6 +6,7 @@ use std::process::Stdio;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
+use tokio::process::Command;
 
 use crate::client::Client;
 use crate::server::{Home, PATIENCE, Server, command_on};
@@ -64,7 +65,11 @@ pub async fn http_with(server: &Server, line: &str, headers: &str, body: Option<
 
 /// Starts a server with real sign-in; also gives the code it prints.
 pub async fn start(home: &Home, port: &str) -> (Server, String) {
-    let mut command = command_on(home, port);
+    signed_in_by(command_on(home, port)).await
+}
+
+/// [`start`] with a command of the caller's.
+pub async fn signed_in_by(mut command: Command) -> (Server, String) {
     command
         .env_remove("TALIA_TEST_SESSION")
         .stdout(Stdio::piped());
@@ -105,7 +110,7 @@ pub async fn pair(server: &Server, token: &str) -> String {
         .expect("a cookie")
 }
 
-async fn ticket(server: &Server, cookie: &str) -> String {
+pub async fn ticket(server: &Server, cookie: &str) -> String {
     let ticket = http(
         server,
         "POST /api/auth/websocket-ticket",

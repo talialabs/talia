@@ -218,6 +218,7 @@ impl ClaudeEvents {
                     exit_code: code.map(Some),
                     monitor: None,
                     completion_wake: None,
+                    failed_test_count: None,
                 })
             }
             ToolKind::FileChange => {

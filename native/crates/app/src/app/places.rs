@@ -1,5 +1,6 @@
 //! What the message field suggests: which list is open, what is in it, and what choosing does.
 
+use crate::app::notices::Notice;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -7,6 +8,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
+use talia_native_client::places::actions::Offered;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::places::projects::{self, Folder};
@@ -35,6 +37,15 @@ pub struct State {
     /// The sidebar's menu of projects is open.
     pub menu: bool,
     pub editing: Option<super::project::Editing>,
+    /// The folder whose `t3.json` was read, and what it offers.
+    pub(crate) offered: (String, Vec<Offered>),
+    /// The action each project ran last.
+    pub(crate) last_run: HashMap<String, String>,
+    /// A changed list of actions is on its way to the server: a second change would be made from
+    /// the list it replaces.
+    pub(crate) saving_actions: bool,
+    /// How many forms for an action were opened.
+    pub(crate) action_forms: u64,
     /// The clones the server knows of.
     pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
@@ -265,6 +276,7 @@ impl Main {
             at_start: trigger::at_prompt_start(&self.draft.text, open),
             compact: said && alone,
             hide_clear: said,
+            skills_in_slash: self.device().on("showSkillsInSlashMenu"),
             projects: &projects,
             // What another folder's search found is not offered.
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
@@ -484,7 +496,7 @@ impl Main {
         self.upload_file(thread, tag);
     }
 
-    fn upload_file(&mut self, thread: String, tag: u64) {
+    pub(super) fn upload_file(&mut self, thread: String, tag: u64) {
         let Some(file) = self.places.attached.file(&thread, tag) else {
             return;
         };
@@ -534,6 +546,30 @@ impl Main {
     pub fn files_ready(&self) -> bool {
         let mut files = self.files().iter();
         files.all(|file| matches!(file.upload, Upload::Done(_)))
+    }
+
+    pub(super) fn attached_files(&self) -> &HashMap<String, Vec<File>> {
+        &self.places.attached.files
+    }
+
+    /// Gives files read from disk their numbers in this app.
+    pub(super) fn tag_files(&mut self, files: &mut [File]) {
+        let attached = &mut self.places.attached;
+        for file in files {
+            attached.tags += 1;
+            file.tag = attached.tags;
+        }
+    }
+
+    /// Attaches files read from disk again. Returns those the server does not have yet.
+    pub(super) fn restore_files(&mut self, thread: &str, mut files: Vec<File>) -> Vec<u64> {
+        self.tag_files(&mut files);
+        let missing = { files.iter() }
+            .filter(|file| !matches!(file.upload, Upload::Done(_)))
+            .map(|file| file.tag)
+            .collect();
+        self.give_files_back(thread, files);
+        missing
     }
 
     /// The files that go with a message that is sent now.
@@ -954,7 +990,9 @@ impl Main {
                 adding.busy = false;
                 adding.error = Some(format!("{title}: {why}"));
             }
-            None => self.notice = Some(format!("{title}: {why}")),
+            None => {
+                self.notify(Notice::error(title).text(why));
+            }
         }
     }
 

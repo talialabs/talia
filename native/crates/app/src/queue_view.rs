@@ -1,0 +1,248 @@
+//! The messages that wait for their turn, over the message field, as the web app's
+//! `QueuedRunsControl`.
+
+use rune::{Cursor, Drag, El, Icon, Phase, ScrollSpec, Tx, col, el, icon, row, text};
+use talia_native_client::quotes;
+use talia_native_client::thread::Queued;
+use talia_native_client::turns::queue::{self, VISIBLE_ROWS};
+
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, TINY, TINY_MEDIUM};
+
+/// From one row to the next.
+const ROW: f32 = 26.0 + GAP;
+const GAP: f32 = 2.0;
+
+pub fn view(look: &Look, main: &Main) -> Option<El> {
+    let thread = main.thread().filter(|thread| !thread.queued.is_empty())?;
+    let count = thread.queued.len();
+    let long = count > VISIBLE_ROWS;
+    let all = main.turns.queue_all;
+    let shown = if long && !all {
+        VISIBLE_ROWS - 1
+    } else {
+        count
+    };
+    // While one is dragged they stand as they would after the drop.
+    let mut order: Vec<&Queued> = thread.queued.iter().collect();
+    if let Some((run, to)) = main.dragged_queued()
+        && let Some(from) = order.iter().position(|one| one.run == run)
+    {
+        let dragged = order.remove(from);
+        order.insert(to.min(order.len()), dragged);
+    }
+    let runs: Vec<&str> = order.iter().map(|one| one.run.as_str()).collect();
+    let rows = order.iter().take(shown).enumerate();
+    let rows = rows.map(|(index, one)| queued(look, main, &runs, index, shown, one));
+    let more = long.then(|| {
+        let words = if all {
+            "Show fewer".to_owned()
+        } else {
+            format!("Show all {count} queued")
+        };
+        row().key("queue-more-row").justify_end().child(
+            text(words)
+                .key("queue-more")
+                .role("button")
+                .focusable(true)
+                .expanded(all)
+                .font(TINY_MEDIUM)
+                .color(look.muted)
+                .on_press(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.turns.queue_all = !main.turns.queue_all;
+                    }
+                }),
+        )
+    });
+    let plural = if count == 1 { "message" } else { "messages" };
+    Some(
+        col()
+            .key("queue")
+            .role("list")
+            .label(format!("{count} queued {plural}"))
+            .px(14.0)
+            .pt(8.0)
+            .gap(GAP)
+            // A long queue scrolls; the conversation above keeps its room.
+            .child(
+                col()
+                    .key("queue-rows")
+                    .max_h(192.0)
+                    .scroll(ScrollSpec::default())
+                    .children(rows),
+            )
+            .children(more),
+    )
+}
+
+/// Takes a queued message to another of the `shown` places. Escape puts it back.
+fn grip(look: &Look, run: &str, index: usize, shown: usize) -> El {
+    let run = run.to_owned();
+    el().key("grip")
+        .size(13.0, 26.0)
+        .center()
+        .role("button")
+        .label("Reorder queued message")
+        .help("Drag to reorder")
+        .cursor(Cursor::Grab)
+        .child(icon(&icons::GRIP, 13.0).color(look.muted))
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            match drag.phase {
+                Phase::Down => drag.data = index as f32,
+                Phase::Move => {
+                    let last = shown.saturating_sub(1) as f32;
+                    let to = (drag.data + (drag.dy / ROW).round()).clamp(0.0, last);
+                    main.drag_queued(&run, to as usize);
+                }
+                Phase::Up => main.drop_queued(!drag.cancelled()),
+            }
+        })
+}
+
+fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, shown: usize, one: &Queued) -> El {
+    let words = quotes::labelled(&one.text);
+    let words = words.lines().next().unwrap_or_default();
+    let words = match (words, one.attachments) {
+        ("", 1) => "1 attachment".to_owned(),
+        ("", files) => format!("{files} attachments"),
+        (words, _) => words.to_owned(),
+    };
+    let editing = main.editing_queued() == Some(one.run.as_str());
+    let mark = if runs.len() > 1 && !editing {
+        grip(look, &one.run, index, shown)
+    } else {
+        icon(&icons::QUEUE, 13.0).color(look.muted)
+    };
+    let line = row()
+        .key(one.run.clone())
+        .role("listitem")
+        .label(format!(
+            "Queued message {} of {}, not sent",
+            index + 1,
+            runs.len()
+        ))
+        .h(26.0)
+        .gap(8.0)
+        .items_center()
+        .child(mark);
+    let line = line.child(text(words).font(TINY).color(look.text).truncate().grow(1.0));
+    if editing {
+        let cancel = word(look, "cancel-edit", "Cancel")
+            .label("Cancel editing queued message")
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.cancel_queued_edit();
+                }
+            });
+        return line
+            .child(text("Editing in the composer").font(TINY).color(look.muted))
+            .child(cancel);
+    }
+    let moves = (runs.len() > 1).then(|| {
+        row()
+            .key("moves")
+            .child(mover(look, one, "move-up", "Move up", runs, index, false))
+            .child(mover(
+                look,
+                one,
+                "move-down",
+                "Move down",
+                runs,
+                index,
+                true,
+            ))
+    });
+    let run = one.run.clone();
+    let send = word(look, "send-queued", "Send now").on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.send_queued(&run);
+        }
+    });
+    let blocked = main.edit_blocked().filter(|_| one.editable);
+    let can_edit = one.editable && blocked.is_none();
+    let run = one.run.clone();
+    let edit = sign(look, &icons::PENCIL, can_edit)
+        .key("edit-queued")
+        .label("Edit queued message")
+        .help(blocked.unwrap_or("Edit in the composer"))
+        .help_above();
+    let edit = if can_edit {
+        edit.on_press(move |app: &mut App, tx: &mut rune::Tx| {
+            if let Some(main) = app.main_mut() {
+                main.edit_queued(&run);
+                crate::composer::focus(tx);
+            }
+        })
+    } else {
+        edit.disabled(true)
+    };
+    let run = one.run.clone();
+    let remove = sign(look, &icons::CLOSE, true)
+        .key("remove-queued")
+        .label("Remove queued message")
+        .help("Remove from queue")
+        .help_above()
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.queued(&run, false);
+            }
+        });
+    line.children(moves).child(send).child(edit).child(remove)
+}
+
+fn word(look: &Look, key: &str, words: &str) -> El {
+    text(words)
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .font(TINY_MEDIUM)
+        .color(look.muted)
+}
+
+fn sign(look: &Look, drawn: &'static Icon, on: bool) -> El {
+    let ink = if on { look.muted } else { look.faint };
+    let button = el()
+        .role("button")
+        .focusable(on)
+        .size(22.0, 22.0)
+        .radius(6.0)
+        .center()
+        .child(icon(drawn, 13.0).color(ink));
+    if on {
+        button.hover_fill(look.hover)
+    } else {
+        button
+    }
+}
+
+fn mover(
+    look: &Look,
+    one: &Queued,
+    key: &str,
+    words: &str,
+    runs: &[&str],
+    index: usize,
+    down: bool,
+) -> El {
+    let there = queue::moved(runs, index, down).is_some();
+    let drawn = if down {
+        &icons::ARROW_DOWN
+    } else {
+        &icons::SEND
+    };
+    let button = sign(look, drawn, there).key(key).label(words);
+    if !there {
+        return button.disabled(true);
+    }
+    let run = one.run.clone();
+    button.on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.move_queued(&run, down);
+        }
+    })
+}

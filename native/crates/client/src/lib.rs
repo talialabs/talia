@@ -8,10 +8,14 @@
 //! - [`requests`] are approvals and questions; [`output`] is what a command or a tool printed.
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
+pub mod access;
 pub mod activity;
 pub mod alerts;
+pub mod appearance;
+pub mod archive;
 pub mod attached;
 pub mod background;
+pub mod browse;
 pub mod browser;
 pub mod catalog;
 pub mod changes;
@@ -20,25 +24,50 @@ pub mod code_blocks;
 pub mod commands;
 pub mod commits;
 pub mod connection;
+pub mod details_card;
 pub mod devices;
 pub mod dictation;
+pub mod file_icons;
 pub mod file_link;
+pub mod file_look;
+pub mod file_tools;
 pub mod find;
+pub mod first_run;
+pub mod forges;
 pub mod forks;
+pub mod glance;
 pub mod http;
 pub mod issues;
+/// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
+#[path = "../../../../crates/talia-search/src/js.rs"]
+#[allow(
+    dead_code,
+    reason = "the server uses parts of it that a client does not"
+)]
+mod js;
 pub mod keyboard;
 pub mod limits;
 pub mod machines;
 pub mod model_names;
+pub mod notices;
+pub mod offline;
 pub mod output;
+pub mod outside;
 pub mod pages;
 pub mod pairing;
+pub mod palette;
 pub mod places;
+pub mod preferences;
+pub mod project_setup;
+pub mod providers;
+pub mod pull_list;
+pub mod pull_query;
 pub mod quotes;
+pub mod reactions;
 pub mod read_aloud;
 pub mod requests;
 pub mod retry;
+pub mod review;
 pub mod rewind;
 pub mod rpc;
 pub mod saved_views;
@@ -47,19 +76,30 @@ pub mod scheduled;
 pub mod send;
 pub mod settings;
 pub mod shell;
+pub mod shortcuts;
 pub mod sign_in;
+pub mod starts;
 pub mod store;
+pub mod tabs;
 mod term;
 pub mod terminal;
 pub mod thread;
+pub mod thread_menu;
+pub mod thread_pulls;
 pub mod threads;
+pub mod tidy;
 pub mod time;
 pub mod timeline;
 pub mod titles;
+pub mod tools;
 pub mod transport;
 pub mod turns;
+pub mod unsent;
+pub mod updates;
+pub mod upkeep;
 pub mod usage;
 pub mod vcs;
+pub mod window_frame;
 pub mod wire;
 pub mod work;
 pub mod workflows;
@@ -70,5 +110,5 @@ pub use client::{
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;
-pub use store::{Machine, Session, Store};
+pub use store::{Locked, Machine, Opened, Session, Store, Unopened, Vault};
 pub use transport::Trust;

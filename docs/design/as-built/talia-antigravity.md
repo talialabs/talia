@@ -11,8 +11,6 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `flavor.rs`: sign-in, model and thinking level, modes for a policy, errors in words.
   `steer.rs`, `questions.rs`, `prompt.rs`: a message into a turn, the agent's questions,
   files with a message.
-- `profile_mcp.rs`: the MCP servers of the profile and its plugins. Their names are not given
-  to a session again, and the first prompt of a process waits up to ten seconds for them.
 - `subagents.rs`: which calls start a subagent or a swarm worker, and what they say of it.
 - `normalize.rs`, `edit.rs`, `bounds.rs`, `files.rs`: the agent's reports in the general
   form: titles of its tools, edits as diffs, `update_steps` as the plan, long output cut.
@@ -23,6 +21,10 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   that shows it (`talia-sign-ins`), `agy` is ended and the thread says to sign in. What it
   opens in `$BROWSER` may also be the sign-in of a tool, such as an MCP server or `gcloud`:
   only a link that `authorization.rs` takes for `agy`'s own ends it.
+- `profile_mcp.rs`: the MCP servers of the profile and its plugins, whose names are not
+  given to a session again. The first prompt of a process waits up to ten seconds for them,
+  and a message sent meanwhile waits behind it (`talia-acp`'s `opening.rs`). A release older
+  than 1.5.1 is refused when it greets, as in the provider list.
 - `records.rs`, `at_work.rs`: what `agy` writes about its subagents, and who of them still
   works, sleeps or was killed by it, and whether a reply of `agy` is still to come. A
   resumed session is not cancelled while a child works, a turn stays open while one does,
@@ -44,6 +46,9 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `transcript.rs`: what a subagent thought, did and answered, from the transcript `agy` keeps of
   it, and which transcript belongs to which call. `talia-acp` follows it while the subagent
   works and reads it once more, a few times if the closing reply is late, when it is over.
+- `child_work.rs`, `native_work.rs`: what the helpers of a subagent did, for the view of its
+  thread (`orchestration.getNativeChildWork`, which every provider's thread asks and only
+  Antigravity has records for).
 - `text.rs`: titles and other short texts, asked in a session of their own in an empty folder
   that may use no tool and is removed afterwards. Not for a profile with global hooks or MCP
   servers.
@@ -74,14 +79,12 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `agy usage` runs without `DISPLAY`, so that no browser can open on the server's machine.
 - The follower of a subagent's record is one for all its runs; a reply that a parked worker
   wrote between turns is read when it is seen to have ended.
-- A version that is too old is refused in the provider list and by a refresh of the
-  models, not when a session starts.
 
 ## What is missing
 
 (The history of the Usage page is `talia-usage`'s.)
-An imported thread and undo have not been tried. The parent's inbox is read into memory whole;
-upstream reads it as a stream.
+The parent's inbox is read into memory whole; upstream reads it as a stream. Importing
+`agy`'s own conversations and their usage is `talia-import`'s.
 
 As upstream, a record that cannot be read counts in different ways: a cut-off stop notice,
 transcript or roster keeps a child at work, but a cut-off subagent record or child's inbox
@@ -106,5 +109,6 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 
 `tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`; the watch itself by
 `tests/it/watch.rs`, after upstream's adapter cases), `parity/run`
-19 to 23, 33 to 36 and 59 (23 compares a worker's transcript, 59 a title), and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+19 to 23, 33 to 36, 59, 69 and 70 (23 compares a worker's transcript and its helpers, 59 a title,
+69 undo and a fork, 70 an imported thread), and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
 A test with real processes checks that nothing survives the agent.

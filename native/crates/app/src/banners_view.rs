@@ -1,0 +1,245 @@
+//! The lines over the message field that offer something to do (the web app's banner stack and the
+//! notices at the end of its timeline): a usage limit, a changed branch, the goal, and a Stop.
+
+use rune::{El, Icon, col, el, icon, row, text};
+use talia_native_client::background::elapsed;
+use talia_native_client::time::Millis;
+use talia_native_client::turns::banners::{CLEAR_GOAL, RESUME_GOAL};
+
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+
+pub fn lines(look: &Look, main: &Main, now: Millis) -> Vec<El> {
+    let lines = [
+        limit(look, main, now),
+        branch(look, main),
+        goal(look, main),
+        stop(look, main, now),
+    ];
+    lines.into_iter().flatten().collect()
+}
+
+/// One line: what it is about, more of it, and what can be done.
+fn line(look: &Look, key: &str, sign: &'static Icon, title: &str, more: &str, ends: Vec<El>) -> El {
+    let words = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(8.0)
+        .items_center()
+        .child(
+            text(title)
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(
+            text(more)
+                .font(SMALL)
+                .color(look.muted)
+                .min_w(0.0)
+                .grow(1.0)
+                .truncate()
+                .help(more),
+        );
+    col().key(key).role("group").label(title).child(
+        row()
+            .h(32.0)
+            .pl(13.0)
+            .pr(8.0)
+            .gap(8.0)
+            .items_center()
+            .child(icon(sign, 14.0).color(look.muted))
+            .child(words)
+            .children(ends),
+    )
+}
+
+fn button(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut Main, Millis)) -> El {
+    let button = row()
+        .key(key)
+        .h(24.0)
+        .px(8.0)
+        .radius(8.0)
+        .items_center()
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .child(text(words).font(TINY_MEDIUM).color(look.muted));
+    if on {
+        button
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| {
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    press(main, now);
+                }
+            })
+    } else {
+        button.aria_disabled(true).opacity(0.5)
+    }
+}
+
+fn dismiss(look: &Look, key: &str, name: &str, press: fn(&mut Main, Millis)) -> El {
+    el().key(key)
+        .size(24.0, 24.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .hover_fill(look.hover)
+        .child(icon(&icons::CLOSE, 13.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                press(main, now);
+            }
+        })
+}
+
+fn limit(look: &Look, main: &Main, now: Millis) -> Option<El> {
+    let limit = main.limit_line(now)?;
+    let saving = main.limit_saving();
+    let snooze = limit.snooze.as_ref().map(|choice| {
+        let on = !saving && !choice.disabled;
+        button(look, "limit-snooze", choice.label, on, |main, now| {
+            main.change_limit(false, now);
+        })
+    });
+    let resume = limit.resume.as_ref().map(|choice| {
+        let on = !saving && !choice.disabled;
+        button(look, "limit-resume", choice.label, on, |main, now| {
+            main.change_limit(true, now);
+        })
+    });
+    let away = dismiss(
+        look,
+        "dismiss-limit",
+        "Dismiss usage limit notice",
+        Main::dismiss_limit,
+    );
+    let ends = snooze.into_iter().chain(resume).chain([away]).collect();
+    let sign = if limit.title.starts_with("Resumes") {
+        &icons::TIMER
+    } else {
+        &icons::GAUGE
+    };
+    Some(line(
+        look,
+        "limit-line",
+        sign,
+        &limit.title,
+        &limit.detail,
+        ends,
+    ))
+}
+
+fn branch(look: &Look, main: &Main) -> Option<El> {
+    let branches = main.branch_changed()?;
+    if branches.confirm {
+        let title = format!("Switch to {}?", branches.thread);
+        let more = "You have uncommitted changes. They'll carry over to the other branch, or \
+                    block the switch if they conflict.";
+        let ends = vec![
+            button(look, "cancel-switch", "Cancel", true, |main, _| {
+                main.keep_branch();
+            }),
+            button(look, "confirm-switch", "Switch branch", true, |main, _| {
+                main.restore_branch(true);
+            }),
+        ];
+        return Some(line(
+            look,
+            "branch-line",
+            &icons::BRANCH,
+            &title,
+            more,
+            ends,
+        ));
+    }
+    let more = format!(
+        "This thread last ran on {}. Sending will continue on {}.",
+        branches.thread, branches.checked_out
+    );
+    let ends = vec![
+        button(look, "restore-branch", "Restore branch", true, |main, _| {
+            main.restore_branch(false);
+        }),
+        dismiss(
+            look,
+            "dismiss-branch",
+            "Dismiss branch change notice",
+            |main, _| main.dismiss_branch(),
+        ),
+    ];
+    Some(line(
+        look,
+        "branch-line",
+        &icons::BRANCH,
+        "Branch changed",
+        &more,
+        ends,
+    ))
+}
+
+fn goal(look: &Look, main: &Main) -> Option<El> {
+    let (goal, said) = main.goal()?;
+    let title = match &said.usage {
+        Some(usage) => format!("{} · {usage}", said.title),
+        None => said.title.clone(),
+    };
+    let resume = said.resume.then(|| {
+        button(look, "goal-resume", "Resume", true, |main, _| {
+            main.goal_command(RESUME_GOAL);
+        })
+    });
+    let clear = said.clear.then(|| {
+        button(look, "goal-clear", "Clear", true, |main, _| {
+            main.goal_command(CLEAR_GOAL);
+        })
+    });
+    let ends = resume.into_iter().chain(clear).collect();
+    let objective = goal.objective.lines().next().unwrap_or_default();
+    Some(line(
+        look,
+        "goal-line",
+        &icons::CIRCLE_DOT,
+        &title,
+        objective,
+        ends,
+    ))
+}
+
+fn stop(look: &Look, main: &Main, now: Millis) -> Option<El> {
+    let stop = main.pending_stop()?;
+    let time = stop.requested.map(|since| {
+        text(elapsed(now - since))
+            .font(TINY)
+            .color(look.muted)
+            .font_features([(*b"tnum", 1)])
+    });
+    let mut ends: Vec<El> = time.into_iter().collect();
+    let (sign, title, more) = if stop.unresponsive {
+        (
+            &icons::WARNING,
+            "Agent not responding to Stop",
+            "It may be short on memory. Force stop kills its processes.",
+        )
+    } else {
+        (&icons::STOPPED, "Stopping", "")
+    };
+    if stop.unresponsive && main.can_force_stop() {
+        let forcing = main.forcing_stop();
+        let words = if forcing {
+            "Force stopping..."
+        } else {
+            "Force stop"
+        };
+        ends.push(button(look, "force-stop", words, !forcing, |main, _| {
+            main.force_stop();
+        }));
+    }
+    Some(line(look, "stop-line", sign, title, more, ends))
+}
