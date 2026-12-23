@@ -4,12 +4,10 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-use serde_json::Value;
-use talia_native_client::attached::Source;
 use talia_native_client::handoff::{Project, Target};
 use talia_native_client::handoff_request::{self as handoff, Asked};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Call, Refusal, commits, usage};
+use talia_native_client::{Call, Refusal, commits};
 
 use crate::app::{Main, Pane};
 
@@ -192,23 +190,15 @@ impl Main {
     }
 
     fn read_move_permission(&mut self) {
-        let session = Source::Own(usage::SESSION.to_owned());
-        self.get_file(
-            session,
-            |_| None,
-            |main, file| {
-                let session: Option<Value> = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                if let Some(session) = session {
-                    main.handoff_cards.refused = !handoff::may_move(&session);
-                    let cards: Vec<String> = main.handoff_cards.forms.keys().cloned().collect();
-                    for item in cards {
-                        main.change_handoff(&item, |_| {});
-                    }
+        self.with_session(|main, session| {
+            if let Some(session) = session {
+                main.handoff_cards.refused = !handoff::may_move(&session);
+                let cards: Vec<String> = main.handoff_cards.forms.keys().cloned().collect();
+                for item in cards {
+                    main.change_handoff(&item, |_| {});
                 }
-            },
-        );
+            }
+        });
     }
 
     /// Changes a form and has its row drawn again.

@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::{
     AudioInputConfig, AudioInputError, AudioInputState, AudioInputStream, MicPermission, Recorder,
-    Waker,
+    Waker, list_audio_input_devices,
 };
-use talia_native_client::dictation::RATE;
+use talia_native_client::dictation::{ChosenMicrophone, RATE};
 
 /// Takes the sound, one channel, from the thread that records.
 pub type Hear = Box<dyn FnMut(&[f32]) + Send>;
@@ -36,11 +36,29 @@ pub enum Opened {
     Asking(Box<dyn Fn() -> Option<bool>>),
 }
 
-/// Records this machine's default input. `waker` is told of new sound and of its end.
+/// The inputs of this machine.
+#[must_use]
+pub fn list() -> Vec<ChosenMicrophone> {
+    let devices = list_audio_input_devices().into_iter();
+    devices
+        .map(|one| ChosenMicrophone {
+            id: one.id,
+            name: one.name,
+        })
+        .collect()
+}
+
+/// The chosen input, or the system's when it is not there (the web app's order of microphones
+/// ends with the system's).
+fn there<'a>(chosen: Option<&'a str>, found: &[ChosenMicrophone]) -> Option<&'a str> {
+    chosen.filter(|id| found.iter().any(|one| one.id == *id))
+}
+
+/// Records from the input `device`, or this machine's default one. `waker` is told of new sound and of its end.
 ///
 /// # Errors
 /// What to tell the user.
-pub fn open(hear: Hear, waker: Option<Waker>) -> Result<Opened, String> {
+pub fn open(device: Option<&str>, hear: Hear, waker: Option<Waker>) -> Result<Opened, String> {
     // Asked of a microphone it refuses, macOS gives silence and no error.
     let permission = Recorder::permission();
     if matches!(
@@ -64,7 +82,14 @@ pub fn open(hear: Hear, waker: Option<Waker>) -> Result<Opened, String> {
             *answer.lock().unwrap_or_else(PoisonError::into_inner)
         })));
     }
-    record(hear, waker, AudioInputStream::open).map(Opened::Recording)
+    let device = device.and_then(|id| there(Some(id), &list()));
+    record(hear, waker, |config| {
+        AudioInputStream::open(match device {
+            Some(id) => config.device_id(id),
+            None => config,
+        })
+    })
+    .map(Opened::Recording)
 }
 
 fn record(
@@ -134,6 +159,17 @@ mod tests {
         assert!(!feeder.is_active());
         feeder.push_samples(&[0.25]);
         assert_eq!(heard.lock().expect("a lock").len(), 2);
+    }
+
+    #[test]
+    fn a_chosen_input_that_is_gone_gives_way_to_the_systems() {
+        let found = [ChosenMicrophone {
+            id: "desk".to_owned(),
+            name: "Desk".to_owned(),
+        }];
+        assert_eq!(there(Some("desk"), &found), Some("desk"));
+        assert_eq!(there(Some("headset"), &found), None);
+        assert_eq!(there(None, &found), None);
     }
 
     #[test]

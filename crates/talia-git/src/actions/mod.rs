@@ -4,8 +4,8 @@
 
 mod branch;
 mod commit;
-mod context;
-mod hooks;
+pub(crate) mod context;
+pub(crate) mod hooks;
 mod index;
 mod push;
 mod stage;
@@ -29,10 +29,10 @@ pub use watch::{GitProgress, ProgressSink};
 
 /// A folder of our own that goes when it is dropped.
 #[derive(Debug)]
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(PathBuf);
 
 impl Scratch {
-    fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.0
     }
 }
@@ -52,14 +52,19 @@ impl GitDriver {
             std::process::id(),
             self.ids.v4()
         ));
-        fs::DirBuilder::new().create(&folder)?;
-        Ok(Scratch(folder))
+        scratch(folder)
     }
 
     fn temp_folder(&self) -> PathBuf {
         let base = self.vcs.settings.env.get(std::ffi::OsStr::new("TMPDIR"));
         base.map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
     }
+}
+
+/// Makes `folder`, which is removed again when the answer is dropped.
+pub(crate) fn scratch(folder: PathBuf) -> io::Result<Scratch> {
+    fs::DirBuilder::new().create(&folder)?;
+    Ok(Scratch(folder))
 }
 
 /// An error raised here, about a `git <command>` that did not run or whose

@@ -35,6 +35,7 @@ use crate::store::Store;
 pub const BUILT: &[&str] = &[
     // Appearance
     "color-scheme",
+    "math-rendering",
     "word-wrap",
     // General
     "thread-notifications",
@@ -67,6 +68,9 @@ pub const BUILT: &[&str] = &[
     "hide-whitespace-changes",
     "default-diff-file-state",
     "diff-color-scheme",
+    "pull-request-links-open-in-app",
+    // Browser
+    "browser-link-target",
     // Worktrees and Maintenance
     "storage-worktrees-location",
     "worktree-branch-naming",
@@ -287,6 +291,19 @@ macro_rules! choices {
 
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
+    Setting {
+        id: "math-rendering",
+        page: "appearance",
+        section: "Interface",
+        key: "mathRenderingEnabled",
+        held: Held::Device,
+        about: "Typeset LaTeX math, such as $x^2$ or \\[x^2\\], in messages and Markdown previews.",
+        label: "Render math",
+        reset: "Reset math rendering to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
     Setting {
         id: "send-shortcut",
         page: "chat",
@@ -581,6 +598,35 @@ pub const TABLE: &[Setting] = &[
         default: Val::Text("red-green"),
         with: None,
     },
+    Setting {
+        id: "pull-request-links-open-in-app",
+        page: "diffs",
+        section: "Pull requests",
+        key: "pullRequestLinksOpenInApp",
+        held: Held::Device,
+        about: "Clicking a pull request link opens it in talia. Turn off to open pull request links like any other link, on your git host.",
+        label: "Open pull requests in talia",
+        reset: "Reset open pull requests in talia to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "browser-link-target",
+        page: "browser",
+        section: "Browser",
+        key: "browserLinkTarget",
+        held: Held::Device,
+        about: "Where links in the chat and terminal open.",
+        label: "Open links in",
+        reset: "Reset link target to default",
+        control: Control::Select(choices![
+            Val::Text("system") => "Your default browser",
+            Val::Text("app") => "talia",
+        ]),
+        default: Val::Text("system"),
+        with: None,
+    },
 ];
 
 #[must_use]
@@ -637,13 +683,21 @@ impl Store {
         Device(kept.unwrap_or_default())
     }
 
+    /// Changes one key of what was chosen, as the file has it now, and gives back all of it.
+    ///
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_device(&self, device: &Device) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        let new = self.folder().join("preferences.json.new");
-        std::fs::write(&new, Value::Object(device.0.clone()).to_string())?;
-        std::fs::rename(new, self.folder().join(DEVICE))
+    pub fn change_device(
+        &self,
+        key: &str,
+        change: impl FnOnce(Value) -> Value,
+    ) -> io::Result<Device> {
+        let _lock = self.hold_choices()?;
+        let mut device = self.device();
+        device.set(key, change(device.value(key)));
+        let text = Value::Object(device.0.clone()).to_string();
+        self.put_choice(DEVICE, text.as_bytes())?;
+        Ok(device)
     }
 }
 
@@ -983,16 +1037,21 @@ mod tests {
     }
 
     #[test]
-    fn a_device_keeps_only_what_was_changed() {
+    fn a_device_keeps_only_what_was_changed_and_no_write_drops_another() {
         let home = tempfile::tempdir().unwrap();
-        let store = Store::in_home(home.path());
-        let mut device = store.device();
-        assert!(device.on("diffIgnoreWhitespace"));
-        device.set("diffIgnoreWhitespace", json!(false));
-        store.keep_device(&device).unwrap();
-        assert!(!store.device().on("diffIgnoreWhitespace"));
-        device.set("diffIgnoreWhitespace", json!(true));
-        assert_eq!(device, Device::default());
+        let (one, two) = (Store::in_home(home.path()), Store::in_home(home.path()));
+        assert!(one.device().on("diffIgnoreWhitespace"));
+        one.change_device("diffIgnoreWhitespace", |_| json!(false))
+            .unwrap();
+        two.change_device("diffLayout", |_| json!("split")).unwrap();
+        assert!(!two.device().on("diffIgnoreWhitespace"));
+        assert_eq!(one.device().value("diffLayout"), "split");
+        one.change_device("diffIgnoreWhitespace", |_| json!(true))
+            .unwrap();
+        let left = one
+            .change_device("diffLayout", |_| json!("stacked"))
+            .unwrap();
+        assert_eq!(left, Device::default());
     }
 
     fn device(pairs: &[(&str, &str)]) -> Device {

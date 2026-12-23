@@ -165,7 +165,7 @@ fn move_button(look: &Look, dialog: &Dialog) -> El {
     let button = Button::new(&words).variant(ButtonVariant::Submit);
     // The key names what the press sends, so that a list that changes under it loses the press.
     let Some((target, project)) = dialog.ready() else {
-        return button.build(&look.kit).key("handoff-move").disabled(true);
+        return button.disabled(true).build(&look.kit).key("handoff-move");
     };
     let thread = dialog.thread.clone();
     let environment = target.environment_id.clone();
@@ -312,6 +312,9 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
                 .child(text(words).font(SMALL_MEDIUM).color(look.title).wrap()),
         );
     }
+    if let Some(banner) = adopt_banner(look, main) {
+        return Some(banner);
+    }
     let handoff = main.open_handoff()?;
     let thread = main.thread_id()?.to_owned();
     let machine = handoff.label.clone();
@@ -321,9 +324,10 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
     }
     let failed = handoff.state == "failed";
     let mut buttons = Vec::new();
-    let button = |words: &str, key: String, press: Pressed| {
+    let button = |words: &str, key: String, off: bool, press: Pressed| {
         Button::new(words)
             .variant(ButtonVariant::Ghost)
+            .disabled(off)
             .on_press(move |app: &mut App, tx: &mut Tx| press(app, tx))
             .build(&look.kit)
             .key(key)
@@ -333,14 +337,12 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
         "pending" => {
             let (thread, id) = (thread.clone(), id.clone());
             let busy = main.cancelling_move(&id);
-            buttons.push(
-                button(
-                    "Keep it here",
-                    format!("handoff-keep:{id}"),
-                    Box::new(move |app, _| act(app, |main| main.keep_here(&thread, &id))),
-                )
-                .disabled(busy),
-            );
+            buttons.push(button(
+                "Keep it here",
+                format!("handoff-keep:{id}"),
+                busy,
+                Box::new(move |app, _| act(app, |main| main.keep_here(&thread, &id))),
+            ));
         }
         "departed" => {
             let there = handoff.thread_id.clone();
@@ -349,6 +351,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
                 buttons.push(button(
                     &format!("Open on {machine}"),
                     format!("handoff-open:{id}"),
+                    false,
                     Box::new(move |app, tx| app.open_moved(&environment, &there, tx)),
                 ));
             }
@@ -362,6 +365,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
                 buttons.push(button(
                     "Try again",
                     format!("handoff-retry:{id}"),
+                    false,
                     Box::new(move |app, _| act(app, |main| main.ask_move(&thread))),
                 ));
             }
@@ -369,6 +373,7 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
             buttons.push(button(
                 "Dismiss",
                 format!("handoff-dismiss:{id}"),
+                false,
                 Box::new(move |app, tx| {
                     act(app, |main| main.dismiss_failed_move(&thread, &gone));
                     if let Some(main) = app.main() {
@@ -402,6 +407,44 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
             .items_center()
             .child(written)
             .children(buttons),
+    )
+}
+
+/// A thread that came over a limited link, with the way to take it over.
+fn adopt_banner(look: &Look, main: &Main) -> Option<El> {
+    let origin = main.adoptable()?;
+    let thread = main.thread_id()?.to_owned();
+    let title = "This thread was moved here over a limited link";
+    let about = format!(
+        "Its agent can change only what {origin} started here and cannot use this machine's \
+         links, until you make it a normal thread."
+    );
+    let button = Button::new("Make it a normal thread")
+        .variant(ButtonVariant::Ghost)
+        .disabled(main.adopting(&thread))
+        .on_press({
+            let thread = thread.clone();
+            move |app: &mut App| act(app, |main| main.adopt(&thread))
+        })
+        .build(&look.kit)
+        .key(format!("handoff-adopt:{thread}"));
+    let written = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text(title).font(SMALL_MEDIUM).color(look.title).wrap())
+        .child(said(about, look.muted));
+    Some(
+        row()
+            .key("handoff-banner")
+            .role("group")
+            .label(title)
+            .px(14.0)
+            .py(8.0)
+            .gap(10.0)
+            .items_center()
+            .child(written)
+            .child(button),
     )
 }
 
