@@ -338,10 +338,22 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
             Screen::Pairing(_) => &mut app.nowhere,
         });
     if !main.thread_query().is_empty() {
-        field = field
-            .clear_button()
-            .clear_button_label("Clear thread search")
-            .on_action(App::clear_search);
+        // The kit's own cross is no stop of Tab: this one is, as the web app's button is.
+        field = field.trailing(
+            row()
+                .key(find_view::CLEAR)
+                .role("button")
+                .label("Clear thread search")
+                .focusable(true)
+                .press_on_return()
+                .preserve_focus_on_press(true)
+                .size(20.0, 20.0)
+                .center()
+                .radius(6.0)
+                .hover_fill(look.hover)
+                .child(icon(&icons::CLOSE, 14.0).color(look.muted))
+                .on_press(|app: &mut App, tx: &mut Tx| app.clear_search(tx)),
+        );
     }
     let field = field
         .build(&look.kit)

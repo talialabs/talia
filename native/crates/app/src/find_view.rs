@@ -24,6 +24,9 @@ pub const SCOPE: &str = "project-list";
 /// The key of the search field.
 pub const FIELD: &str = "search";
 
+/// The cross in the field.
+pub const CLEAR: &str = "clear-search";
+
 /// The field was edited.
 pub fn changed(app: &mut App, tx: &mut Tx) {
     // Other words start with none lit.

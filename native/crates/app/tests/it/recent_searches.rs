@@ -263,11 +263,19 @@ fn return_on_the_cross_is_a_press_on_it() {
     click(&mut runtime, "search");
     typed(&mut runtime, "lamp");
     press(&mut runtime, Key::Tab);
-    assert_eq!(focused(&runtime), "action");
+    assert_eq!(focused(&runtime), "clear-search");
     press(&mut runtime, Key::Enter);
     assert_eq!(words(&runtime), "");
     assert_eq!(store.search_history(), ["lamp"]);
     assert_eq!(offered(&runtime), ["lamp"]);
+    assert!(in_field(&mut runtime));
+
+    // Escape while the cross has the keyboard leaves it in the field, not nowhere.
+    typed(&mut runtime, "fog");
+    press(&mut runtime, Key::Tab);
+    assert_eq!(focused(&runtime), "clear-search");
+    press(&mut runtime, Key::Escape);
+    assert_eq!(offered(&runtime), ["fog", "lamp"]);
     assert!(in_field(&mut runtime));
 }
 

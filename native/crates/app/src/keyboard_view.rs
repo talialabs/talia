@@ -48,7 +48,7 @@ pub fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             }
         }
         // Return on the cross in the field is a press on it.
-        Key::Enter if plain && searching && tx.focused() == Some("action") => app.clear_search(tx),
+        Key::Enter if plain && searching && tx.focused() == Some(find_view::CLEAR) => return false,
         Key::Enter if plain && searching => {
             if app.open_found(tx) {
                 composer::focus_shown(app, tx);
@@ -62,12 +62,7 @@ pub fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         // The first Escape empties the field, the next one leaves it.
         Key::Escape if !searching => composer::focus_shown(app, tx),
-        Key::Escape => {
-            app.remember_search();
-            if let Some(main) = app.main_mut() {
-                main.end_search();
-            }
-        }
+        Key::Escape => app.clear_search(tx),
         _ => return false,
     }
     true
