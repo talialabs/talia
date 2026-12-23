@@ -6,6 +6,7 @@
 use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_kernel::{
     Cause, DriverFactory, DriverList, Env, ProviderStatus, SettingsReader, TextGenerator,
@@ -30,6 +31,7 @@ impl Feature for OpenCodeFeature {
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
+            scopes: app.wants::<AgentScopes>(),
             settings: app.wants::<dyn SettingsReader>(),
             factory: OnceLock::new(),
         });
@@ -60,6 +62,7 @@ struct Driver {
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
+    scopes: Want<AgentScopes>,
     settings: Want<dyn SettingsReader>,
     factory: OnceLock<Arc<OpenCodeFactory>>,
 }
@@ -78,6 +81,7 @@ impl Driver {
                 attachments_dir: options.state_dir.join("attachments"),
                 mcp: self.mcp.get().cloned().unwrap_or_default(),
                 continuations: self.continuations.get().cloned().unwrap_or_default(),
+                scopes: AgentScopes::of(&self.scopes),
                 background_compaction: Arc::new(move || {
                     let settings = settings.get();
                     settings
