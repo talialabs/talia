@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::latest::{at_work, kept_limited, listed};
 use super::{Entry, Kind};
 use crate::forks::Session;
 use crate::time::{Millis, millis};
@@ -71,65 +72,32 @@ fn limited(run: &Run, entries: &[Entry], said: Option<&str>) -> bool {
 
 /// The run the thread stands at a usage limit with.
 fn stopped<'a>(runs: &'a [Run], entries: &[Entry], said: Option<&str>) -> Option<&'a Run> {
-    // A limited run keeps its place when the runs after it never started
-    // (`usageLimitRunPresentedAsLatest`).
-    let ran = runs.iter().filter(|run| {
-        run.status != "queued" && !(run.status == "cancelled" && run.started_at.is_none())
-    });
-    let ended = |run: &Run| {
-        let at = run.completed_at.as_deref().and_then(millis);
-        (at.unwrap_or(Millis::MAX), run.ordinal)
-    };
-    let executed = ran.max_by_key(|run| ended(run));
-    if let Some(run) = executed.filter(|run| limited(run, entries, said))
-        && runs.iter().any(|other| other.ordinal > run.ordinal)
-    {
+    let limited = |run: &Run| limited(run, entries, said);
+    if let Some(run) = kept_limited(runs, limited) {
         return Some(run);
     }
-    if runs.iter().any(|run| {
-        matches!(
-            run.status.as_str(),
-            "preparing" | "starting" | "running" | "waiting"
-        )
-    }) {
+    if runs.iter().any(at_work) {
         return None;
     }
-    let outlived = |run: &Run| {
-        let cancelled = run.completed_at.as_deref().and_then(millis);
-        run.status == "cancelled"
-            && run.started_at.is_none()
-            && cancelled.is_some_and(|cancelled| {
-                runs.iter().any(|earlier| {
-                    earlier.ordinal < run.ordinal
-                        && earlier.status != "queued"
-                        && (earlier.completed_at.as_deref().and_then(millis))
-                            .is_none_or(|end| end >= cancelled)
-                })
-            })
-    };
-    let latest = runs
-        .iter()
-        .filter(|run| !(run.status == "queued" && run.queue_held == Some(true)))
-        .filter(|run| !outlived(run))
-        .max_by_key(|run| run.ordinal)?;
-    limited(latest, entries, said).then_some(latest)
+    listed(runs).filter(|run| limited(run))
 }
 
-/// The ids of the items that are not shown.
+/// The run the thread stands at a usage limit with, and the ids of the items that are not shown.
 pub(super) fn repeats(
     runs: &[Run],
     entries: &[Entry],
     sessions: &[Session],
     instance: &str,
-) -> HashSet<String> {
+) -> (Option<String>, HashSet<String>) {
     let mut hidden = HashSet::new();
     let session = sessions
         .iter()
         .rfind(|session| session.provider_instance_id == instance);
     let said = session.and_then(|session| session.last_error.as_deref());
     let Some(run) = stopped(runs, entries, said) else {
-        return hidden;
+        return (None, hidden);
     };
+    let limited = Some(run.id.clone());
     let latest = failure(run, entries).map(|(entry, _)| entry.wire.id.as_str());
     let mut turn = None;
     for entry in entries {
@@ -141,7 +109,7 @@ pub(super) fn repeats(
         }
     }
     let Some(turn) = turn else {
-        return hidden;
+        return (limited, hidden);
     };
     let pause = format!("usage-limit:{turn}:");
     // The last thing the provider said in that turn may be its own word of the limit.
@@ -171,5 +139,5 @@ pub(super) fn repeats(
     {
         hidden.insert(id.to_owned());
     }
-    hidden
+    (limited, hidden)
 }

@@ -11,6 +11,7 @@ use talia_native_client::pull_list::{
     self as list, Answers, Cursors, Entry, Filter, Group, Involvement, ListState, Listing,
     MAX_PAGE, PAGE, Sort, Stats,
 };
+use talia_native_client::pull_list_rest::asks_for_settings;
 use talia_native_client::pull_query::{Filters, apply_change, parse, shown_in_menu};
 use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
@@ -20,6 +21,10 @@ use talia_native_client::{Call, NOT_REACHED, Refusal};
 use super::Main;
 use super::pages::Page;
 use super::saved_views::{SavedViews, ViewsPage, Words};
+
+mod rest;
+
+pub use rest::RowMenu;
 
 /// The wake of the search's wait.
 pub(crate) const WAKE: WakeKey = WakeKey::new(36);
@@ -107,6 +112,10 @@ struct Read {
     data: Option<Listing>,
     loading: bool,
     error: Option<String>,
+    /// The error asks for a sign-in in the settings.
+    signs_in: bool,
+    /// When it was answered, as `pull_checks` counts.
+    stamp: u64,
 }
 
 #[derive(Default)]
@@ -132,6 +141,7 @@ pub struct State {
     pub pick_search: TextEdit,
     pub views: SavedViews<Filter>,
     chosen: Option<Chosen>,
+    row_menu: Option<RowMenu>,
     /// Where the filter of the last time is kept.
     store: Option<Store>,
 }
@@ -145,6 +155,11 @@ impl State {
     #[must_use]
     pub fn chosen(&self) -> Option<&Chosen> {
         self.chosen.as_ref()
+    }
+
+    #[must_use]
+    pub fn row_menu(&self) -> Option<&RowMenu> {
+        self.row_menu.as_ref()
     }
 
     #[must_use]
@@ -180,6 +195,14 @@ impl State {
         } else {
             searched
         }
+    }
+
+    /// Every row of every list that was read, with when it was.
+    pub(crate) fn listed(&self) -> impl Iterator<Item = (u64, &Entry)> {
+        { self.reads.iter() }.flat_map(|read| {
+            let rows = read.data.iter().flat_map(|data| &data.entries);
+            rows.map(move |entry| (read.stamp, entry))
+        })
     }
 
     /// The rows of a list with their sizes. Rows of an earlier filter that the present one would
@@ -452,7 +475,7 @@ impl Main {
     }
 
     /// The page of all pull requests, with this one beside the list.
-    pub(super) fn show_pull_page(&mut self, one: Pull) {
+    pub fn show_pull_page(&mut self, one: Pull) {
         self.open_page(Page::Pulls);
         self.in_page(Page::Pulls, |main| {
             main.choose_pull(Some(one));
@@ -501,6 +524,9 @@ impl Main {
         self.check_pull_session();
         self.pulls.menu = None;
         self.pulls.sub = None;
+        self.pulls.row_menu = None;
+        // A drag over "Close" whose release never came closes nothing.
+        self.drop_pull_sweep();
         // What was read is read again when the page is come back to.
         for read in &mut self.pulls.reads {
             read.request = Value::Null;
@@ -571,6 +597,8 @@ impl Main {
                     return;
                 }
                 read.loading = false;
+                let signs_in = answer.as_ref().is_err_and(asks_for_settings);
+                read.signs_in = signs_in;
                 let listing = answer
                     .map_err(|refusal| issues::said(&refusal))
                     .and_then(|value| {
@@ -582,7 +610,9 @@ impl Main {
                         if !wanted["cursors"].is_null() {
                             listing.entries = continued(&main.pulls.before, listing.entries);
                         }
+                        let stamp = main.pull_checks.stamp();
                         let read = &mut main.pulls.reads[which as usize];
+                        read.stamp = stamp;
                         read.data = Some(listing);
                         read.answered = wanted;
                         read.error = None;
@@ -664,6 +694,17 @@ impl Main {
         if read {
             self.sync_pulls();
         }
+    }
+
+    /// "Clear filters" under an empty list: everything but the words of the search.
+    pub fn clear_pull_filters(&mut self) {
+        self.filter_pulls(|filter| {
+            *filter = Filter {
+                q: filter.q.take(),
+                sort: filter.sort,
+                ..Filter::default()
+            };
+        });
     }
 
     pub fn set_pull_state(&mut self, state: ListState) {

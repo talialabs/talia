@@ -65,6 +65,9 @@ impl fmt::Debug for Decoded {
 /// Makes pixels of a file, on a thread beside the window's.
 pub type Decoder = fn(&[u8]) -> Option<Decoded>;
 
+/// The tag of a refusal that says: get it where it is.
+pub const MOVED: &str = "media.moved";
+
 /// Where a file comes from.
 #[derive(Clone, Debug)]
 pub enum Source {
@@ -74,6 +77,15 @@ pub enum Source {
     Own(String),
     /// Of the web, by its address: a picture an answer names.
     Web(String),
+    /// A picture a pull request's text names: of the server's by the path it gave (`served`),
+    /// else of the web. With `kind` only its type is asked, one byte, and the file's bytes are
+    /// the words of it. A refusal with the tag [`MOVED`] says that the server leaves it to the
+    /// client.
+    Media {
+        address: String,
+        served: bool,
+        kind: bool,
+    },
     /// Of the ACP registry: the icon of one of its agents.
     AgentIcon(String),
     /// Nothing to get: answers, with no bytes, only if the server can be had now and is the one of

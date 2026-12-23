@@ -72,6 +72,7 @@ pub struct Editor {
     pub colors: [Colors; 2],
     /// The appearances the changed theme has.
     modes: Vec<Mode>,
+    syntax: Option<Value>,
     /// The fields of the colours, by appearance and role.
     fields: [BTreeMap<&'static str, TextEdit>; 2],
     pub problem: Option<String>,
@@ -96,6 +97,8 @@ impl Editor {
                 modes.push(one);
             }
         }
+        // The code colours of the theme it is made from, which the draft keeps.
+        let syntax = source.and_then(|theme| theme.syntax.clone());
         let label = source.filter(|_| editing.is_some());
         let mut editor = Self {
             name: TextEdit::new(label.map_or("", |theme| theme.label.as_str())),
@@ -105,6 +108,7 @@ impl Editor {
             advanced: source.is_some_and(|theme| !theme.managed),
             colors,
             modes,
+            syntax,
             fields: [BTreeMap::new(), BTreeMap::new()],
             problem: None,
         };
@@ -158,6 +162,11 @@ impl Editor {
 
     fn field_mut(&mut self, mode: Mode, role: &'static str) -> &mut TextEdit {
         self.fields[at(mode)].entry(role).or_default()
+    }
+
+    /// The code colours the draft has: those of the theme it is made from.
+    pub fn syntax(&self) -> Option<&Value> {
+        self.syntax.as_ref()
     }
 
     /// The draft for the light and the dark screen, and the appearance both show where one was

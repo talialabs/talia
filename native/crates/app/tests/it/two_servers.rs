@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
 use talia_native::app::beside::SEVERAL;
 use talia_native::app::notices::Notice;
 use talia_native::app::pages::Page;
@@ -14,7 +15,7 @@ use talia_native_client::pull_list::Sort;
 use talia_native_client::requests::Decision;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Session, Store};
-use talia_native_testing::{Home, Server};
+use talia_native_testing::{Home, Server, call};
 
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until};
@@ -298,6 +299,43 @@ fn a_message_an_approval_and_an_answer_go_to_the_server_of_their_pane() {
     two.until("the first's answer", |two| two.has_said(A, blue));
     assert!(two.find(B, "choice:1").is_some());
     assert!(!two.talk(B).iter().any(|one| one == blue));
+    two.end();
+}
+
+#[test]
+fn a_linked_tab_beside_the_shown_server_shows_its_rows() {
+    let two = Two::new();
+    // The second server is linked to the first, which has a thread that is open nowhere.
+    two.tokio.block_on(async {
+        let server = two.servers[A].as_ref().expect("the first");
+        let (mine, theirs) = (&two.sessions[A], &two.sessions[B]);
+        server.create_thread(mine, "far", "Tide tables").await;
+        let message = json!({
+            "type": "message.dispatch", "commandId": "command-ask",
+            "createdBy": "user", "creationSource": "web",
+            "threadId": "far", "messageId": "command-ask",
+            "text": "When is high water?", "attachments": [],
+            "dispatchMode": {"type": "start_immediately"},
+        });
+        call(mine, "orchestration.dispatchCommand", &message).await;
+        let code = server.new_pairing_url(mine).await;
+        let (_, code) = code.split_once("#token=").expect("a code");
+        let body = json!({"url": server.origin, "pairingCode": code, "access": "full-access"});
+        call(theirs, "peerLinks.link", &body).await;
+    });
+    let mut two = two.put_side_by_side();
+    let first = two.ids[A].clone();
+    two.change(B, |main| {
+        main.open_linked_thread(&first, "far", "Tower", None);
+    });
+    two.until("the rows of the linked thread", |two| {
+        let mut elements = two.runtime.elements().into_iter();
+        elements.any(|one| {
+            let words = one.text.or(one.accessible_name);
+            words.is_some_and(|words| words.contains("You said: When is high water?"))
+        })
+    });
+    assert_eq!(two.front(), A);
     two.end();
 }
 
@@ -787,6 +825,65 @@ fn the_card_is_of_the_server_with_the_keyboard() {
     assert!(!shown(&runtime));
 }
 
+/// Gives the first pane of a server of a scene the keyboard.
+fn keyboard_to(runtime: &mut Runtime<App>, id: &str) {
+    let there = runtime.state.machines.parked(id).expect("beside it");
+    let pane = there.keyboard_pane();
+    runtime.update(|app, tx| app.keyboard_in(pane, tx));
+    settle(runtime);
+}
+
+/// A thread of a linked machine is read in the pane of its server, whoever has the keyboard: its
+/// rows are built as they are scrolled to, when the other server may be the one in front.
+#[test]
+fn a_linked_thread_is_read_on_while_the_other_server_has_the_keyboard() {
+    let mut runtime = crate::scene("two-servers-linked");
+    let read = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let mut words = all.iter().filter_map(|one| one.text.as_deref());
+        words.any(|text| text.contains("High water is at"))
+    };
+    assert!(read(&runtime));
+    keyboard_to(&mut runtime, "env-tower");
+    assert_eq!(runtime.state.main().expect("one").environment, "Tower");
+    assert!(read(&runtime), "its rows are gone");
+}
+
+/// A menu that is open when the keyboard goes to the other server is not there again when it
+/// comes back.
+#[test]
+fn a_menu_does_not_come_back_with_the_keyboard() {
+    let mut runtime = crate::scene("two-servers");
+    let at = rune::PointerPress { x: 440.0, y: 130.0 };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("one");
+        assert!(main.open_link_menu("https://example.invalid/manual", at));
+    });
+    settle(&mut runtime);
+    keyboard_to(&mut runtime, "env-tower");
+    keyboard_to(&mut runtime, "env-desk");
+    let main = runtime.state.main().expect("one");
+    assert_eq!(main.environment, "Desk");
+    assert!(main.link_menu().is_none());
+}
+
+/// "Save again" on the message of a server without the keyboard is heard.
+#[test]
+fn save_again_is_heard_on_a_server_beside() {
+    let mut runtime = crate::scene("two-servers");
+    let pane = { runtime.state.machines.parked("env-tower") }
+        .expect("beside it")
+        .keyboard_pane();
+    runtime.update(|app, _| {
+        app.main_with_mut(pane).expect("it").save_again = true;
+    });
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    let there = runtime.state.main_with(pane).expect("it");
+    assert!(!there.save_again);
+}
+
 /// Presses the secondary button on what stands in this server's pane.
 fn secondary(two: &mut Two, at: usize, path: &str) {
     let path = two.find(at, path).unwrap_or_else(|| panic!("no {path}"));
@@ -811,8 +908,12 @@ fn what_is_typed_next_goes_to_the_server_where_the_list_or_the_menu_was() {
         // A choice of the `@` list.
         two.click(at, "message");
         two.types("@note");
+        // The row an older search found stands while the newer one is under way, and Return
+        // takes no file of an older search.
         two.until("the file in the list", |two| {
-            two.find(at, "suggestion:path:notes.txt").is_some()
+            let list = two.of(at).and_then(|main| main.suggestions());
+            list.is_some_and(|list| !list.loading)
+                && two.find(at, "suggestion:path:notes.txt").is_some()
         });
         key(&mut two, Key::Enter);
         two.types("too");

@@ -1,19 +1,19 @@
 //! A thread's pull request: its row in the card and its page in the panel.
 
 use crate::app::notices::Notice;
-use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
-use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
+use talia_native_client::commits::pulls::{self, Detail, PullRef};
 use talia_native_client::pull_branch;
 use talia_native_client::workflows::about;
 
 use crate::app::commits::pulls::{Page, Stack};
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 
 /// The colour a pull request's state is drawn in.
-fn colour(look: &Look, state: Option<&str>) -> rune::Color {
+pub(crate) fn colour(look: &Look, state: Option<&str>) -> rune::Color {
     match state {
         Some("open") => look.done,
         Some("merged") => look.working,
@@ -23,7 +23,7 @@ fn colour(look: &Look, state: Option<&str>) -> rune::Color {
 }
 
 /// Whether an address the host sent is one for a browser; nothing else is handed to the system.
-fn web(url: &str) -> bool {
+pub(crate) fn web(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
 
@@ -63,7 +63,13 @@ pub fn card_row(look: &Look, pull: &PullRef) -> El {
         })
 }
 
-fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&mut Main)) -> El {
+pub(crate) fn button(
+    look: &Look,
+    key: &str,
+    words: &str,
+    variant: ButtonVariant,
+    run: fn(&mut Main),
+) -> El {
     Button::new(words)
         .variant(variant)
         .on_press(move |app: &mut App| {
@@ -77,7 +83,9 @@ fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&
 
 /// The words of this pull request as they are drawn: on GitHub its `:emoji:` names are pictures.
 pub(crate) fn pulled(look: &Look, key: String, words: &str, provider: &str) -> El {
-    built(look, pulled_markdown(look, key, words, provider))
+    // The Markdown drops raw HTML with its words, which the web app draws.
+    let words = talia_native_client::pull_html::readable(words);
+    built(look, pulled_markdown(look, key, &words, provider))
 }
 
 /// The same before it is built, so that a text can be given its pictures.
@@ -115,6 +123,7 @@ fn linked(look: &Look, key: String, words: &str) -> Markdown {
         .style(look.markdown.clone())
         .selectable(true)
         .on_link_tx(follow)
+        .on_link_secondary(crate::links_view::secondary)
         .wrap_code(true)
 }
 
@@ -174,77 +183,19 @@ pub fn view(app: &App, look: &Look, main: &Main) -> El {
             )),
         _ => waiting(look, "Loading pull request…"),
     };
-    col()
+    let scroller = col()
         .key("pull-page")
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .child(col().w_full().px(20.0).py(16.0).child(body))
+        .child(col().w_full().px(20.0).py(16.0).child(body));
+    crate::pull_head_view::framed(app, look, main, scroller)
 }
 
 fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
-    let author = detail
-        .author
-        .as_ref()
-        .map_or("ghost", |author| author.login.as_str());
-    let files = if detail.changed_files == 1 {
-        "1 file".to_owned()
-    } else {
-        format!("{} files", detail.changed_files)
-    };
-    let url = detail.url.clone();
-    let head = col()
-        .gap(8.0)
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(
-                    icon(&icons::PULL_REQUEST, 14.0)
-                        .color(colour(look, Some(detail.state.as_str()))),
-                )
-                .child(
-                    text(detail.state_words())
-                        .font(TINY_MEDIUM)
-                        .color(colour(look, Some(detail.state.as_str()))),
-                )
-                .child(el().grow(1.0))
-                .child(button(
-                    look,
-                    "pull-refresh",
-                    "Refresh",
-                    ButtonVariant::Ghost,
-                    Main::refresh_pull,
-                ))
-                .child(
-                    Button::new("Open in browser")
-                        .variant(ButtonVariant::Ghost)
-                        .on_press(move |app: &mut App, tx: &mut Tx| {
-                            if !(web(&url) && tx.open_url(&url).is_ok())
-                                && let Some(main) = app.main_mut()
-                            {
-                                main.notify(
-                                    Notice::error("Unable to open link").text(url.to_string()),
-                                );
-                            }
-                        })
-                        .build(&look.kit)
-                        .key("pull-browser"),
-                ),
-        )
-        .child(crate::pull_edit_view::title(look, main, detail))
-        .child(quiet(
-            look,
-            format!("{author} · {} → {}", detail.head_branch, detail.base_branch),
-        ))
-        .child(quiet(
-            look,
-            format!("+{} −{} · {files}", detail.additions, detail.deletions),
-        ))
-        .children(crate::pull_ask_view::actions(look, main, detail))
-        .children(crate::pull_branch_view::more(look, main, page, detail));
+    let head = crate::pull_head_view::head(app, look, main, page, detail);
 
     let description = card(look)
         .children(crate::pull_edit_view::description(look, main, detail))
@@ -271,7 +222,6 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
         .children(crate::pull_stack_view::card(look, main, page, detail))
-        .child(checks(look, &detail.checks).key("pull-checks"))
         .children(crate::pull_edit_view::people(look, main, detail))
         .child(
             col()
@@ -334,24 +284,22 @@ fn pushed(look: &Look, main: &Main, page: &Page) -> Option<El> {
 
 /// Whether it can be merged, and the button that does it.
 fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
+    let mut card = crate::pull_checks_view::card(look, main, page, detail);
     let finished = match detail.state.as_str() {
         "merged" => Some(format!("Merged into {}", detail.base_branch)),
         "closed" => Some("Closed without merging".to_owned()),
         _ => None,
     };
     if let Some(words) = finished {
-        return Some(card(look).child(heading(look, &words)));
+        return Some(card.child(heading(look, &words)));
     }
-    let conflicting = detail.mergeability == "conflicting";
-    let mut card = card(look).child(
-        text(detail.conflicts_words())
-            .font(SMALL_MEDIUM)
-            .color(if conflicting { look.failed } else { look.title }),
-    );
-    card = card.children(crate::pull_branch_view::behind(look, main, page, detail));
     card = card.children(crate::pullwork_view::page(look, main));
     let waiting = detail.waiting_words();
-    card = card.children(waiting.as_deref().map(|words| heading(look, words)));
+    card = card.children(crate::pull_checks_view::waits(
+        look,
+        detail,
+        waiting.as_deref(),
+    ));
     card = card.children(crate::pull_branch_view::auto_merge(
         look, main, page, detail,
     ));
@@ -381,44 +329,6 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
         return Some(card.children(asked.map(|words| quiet(look, words.to_owned()))));
     }
     let methods = detail.merge_methods();
-    if methods.len() > 1 {
-        // By key: the methods come once the stack is known, above the button.
-        card = card.child(
-            row()
-                .key("pull-methods")
-                .role("radiogroup")
-                .label("Merge method")
-                .gap(6.0)
-                .children(methods.iter().map(|method| {
-                    let method = (*method).to_owned();
-                    let words = pulls::method_words(&method);
-                    let on = method == chosen;
-                    let choice = row()
-                        .key(format!("pull-method:{method}"))
-                        .role("radio")
-                        .checked(on)
-                        .focusable(true)
-                        .label(words)
-                        .h(26.0)
-                        .px(10.0)
-                        .radius(7.0)
-                        .items_center()
-                        .border(1.0, look.line)
-                        .hover_fill(look.hover)
-                        .children(on.then(|| icon(&icons::CHECK, 12.0).color(look.text).mr(6.0)))
-                        .child(text(words).font(TINY_MEDIUM).color(look.text));
-                    // What was confirmed is what stays chosen while it is sent.
-                    if page.merging {
-                        return choice.aria_disabled(true);
-                    }
-                    choice.on_press(move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.choose_merge_method(&method);
-                        }
-                    })
-                })),
-        );
-    }
     // Read again for auto-merge, which the merge button does not speak for.
     let enabling = main.pull_branch_running() == Some("enable-auto-merge");
     let words = if page.merging && !enabling {
@@ -462,57 +372,13 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
         }
         _ => merge,
     };
-    Some(card.child(row().key("pull-merge-row").child(merge)))
-}
-
-fn checks(look: &Look, checks: &[Check]) -> El {
-    let lines = checks.iter().enumerate().map(|(index, check)| {
-        let (sign, color, state) = match check.status.as_str() {
-            "success" => (&icons::CHECK, look.done, "passed"),
-            "failure" | "cancelled" => (&icons::CLOSE, look.failed, "failed"),
-            "pending" => (&icons::TIMER, look.waiting, "running"),
-            "action-required" => (&icons::TIMER, look.waiting, "awaiting action"),
-            _ => (&icons::CHECK, look.muted, "skipped"),
-        };
-        let link = check.url.clone();
-        let line = row()
-            .key(format!("check:{index}"))
-            .label(format!("{}, {state}", check.name))
-            .h(26.0)
-            .gap(8.0)
-            .items_center()
-            .child(icon(sign, 12.0).color(color))
-            .child(
-                text(check.name.clone())
-                    .font(SMALL)
-                    .color(look.text)
-                    .truncate(),
-            )
-            .child(
-                text(check.description.clone().unwrap_or_default())
-                    .font(TINY)
-                    .color(look.muted)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .truncate(),
-            );
-        match link {
-            Some(url) if web(&url) => line
-                .role("link")
-                .focusable(true)
-                .hover_fill(look.hover)
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    if tx.open_url(&url).is_err()
-                        && let Some(main) = app.main_mut()
-                    {
-                        main.notify(Notice::error("Unable to open link").text(url.to_string()));
-                    }
-                }),
-            _ => line,
-        }
-    });
-    card(look)
-        .key("pull-checks")
-        .child(heading(look, &pulls::checks_words(checks)))
-        .children((!checks.is_empty()).then(|| col().children(lines)))
+    let ways = (methods.len() > 1)
+        .then(|| crate::pull_checks_view::methods_button(look, main, &chosen, page.merging));
+    let merge = row()
+        .key("pull-merge-row")
+        .gap(4.0)
+        .items_center()
+        .child(merge)
+        .children(ways);
+    Some(card.child(merge))
 }

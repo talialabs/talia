@@ -11,6 +11,7 @@ use talia_native_client::time;
 
 use crate::app::changes::{File, Menu, Phase, Scope};
 use crate::app::{App, Main, PaneId};
+use crate::broadcast_view;
 use crate::diff_base;
 use crate::diff_comments;
 use crate::diff_stat::grouped;
@@ -317,7 +318,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let narrow = wide - beside < NAMES_ONLY;
     let pane = main.pane();
     let thread: Rc<str> = main.thread_id().unwrap_or_default().into();
-    let [read, change, drawn] = std::array::from_fn(|_| Rc::clone(&thread));
+    let [read, change, drawn, hidden] = std::array::from_fn(|_| Rc::clone(&thread));
     let list = DiffView::new(
         move |app: &App| state(app, pane, &read),
         move |app: &mut App| state_mut(app, pane, &change),
@@ -325,12 +326,18 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     // The arrows move over the lines, and ⌘C copies the selected ones.
     .focusable(true)
     .header_height(ROW)
+    .text_highlights(move |app: &App, file, at| {
+        broadcast_view::line(app, state(app, pane, &hidden).line_text(file, at))
+    })
     .code_font(app.look(dark).code_font)
+    .syntax_theme(app.look(dark).syntax_theme())
     .file_header(move |app: &App, index, _| {
         let look = app.look(dark);
         pane_view::later(app, pane, |main| {
             let file = main.diff_files().get(index);
-            file.map_or_else(el, |file| on_ground(look, name(look, index, file, narrow)))
+            let header =
+                file.map_or_else(el, |file| on_ground(look, name(look, index, file, narrow)));
+            broadcast_view::shown(app, header)
         })
     })
     // "+" beside a line, while no comment is being written.
@@ -349,12 +356,13 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     .annotation(move |app: &App, mark| {
         let look = app.look(dark);
         let card = |main: &Main| diff_comments::card(look, main, mark);
-        let card = pane_view::later(app, pane, card);
+        let card = broadcast_view::shown(app, pane_view::later(app, pane, card));
         DiffView::<App>::sticky_annotation(state(app, pane, &drawn), card)
     })
     .file_note(move |app: &App, index| {
         let look = app.look(dark);
-        pane_view::later(app, pane, |main| note(look, main.diff_files().get(index)))
+        let note = pane_view::later(app, pane, |main| note(look, main.diff_files().get(index)));
+        broadcast_view::shown(app, note)
     })
     .build(app, &look.kit)
     // The keyboard stands on it as a whole.
@@ -827,6 +835,8 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .role("menu")
         .label(label)
         .anchored(anchor, rune::Side::Bottom, align, 4.0)
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
         .w(match menu {
             Menu::Commits => 384.0,
             Menu::Base => 290.0,

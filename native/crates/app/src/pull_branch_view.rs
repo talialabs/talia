@@ -10,6 +10,7 @@ use crate::app::commits::pulls::{Page, Stack};
 use crate::app::notices::Notice;
 use crate::app::pull_branch::Drawn;
 use crate::app::{App, Main};
+use crate::icons;
 use crate::look::{Look, SMALL};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
@@ -18,10 +19,9 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-/// "3 commits behind main", and the ways to bring it up.
+/// The ways to bring a branch that is behind up to its base.
 pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
     let behind = pull_branch::behind(detail)?;
-    let said = pull_branch::behind_words(behind.by, &detail.base_branch);
     let drawn = Drawn {
         page: main.pull_key()?,
         head: detail.head_sha.clone(),
@@ -56,11 +56,10 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                 button
             }
         });
-    let said = text(said)
+    let said = text("Changes can be cleanly merged.")
         .font(SMALL)
-        .color(look.waiting)
-        .wrap()
-        .role("status");
+        .color(look.muted)
+        .wrap();
     let line = col().key("pull-behind").gap(6.0).child(said);
     let updating = (running == Some("update-branch"))
         .then(|| text("Updating the branch…").font(SMALL).color(look.muted));
@@ -204,6 +203,63 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
     )
 }
 
+/// "Approve workflows to run", among the checks: asked for on a second press, with what will
+/// run said beside it.
+pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
+    const ACTION: &str = "approve-workflows";
+    // Runs are not approved past a head nobody saw.
+    let seen = detail.head_sha.is_some() && page.unseen_head().is_none();
+    if !seen || !main.pull_may_write() || !pull_review::can_perform(detail, ACTION) {
+        return None;
+    }
+    let drawn = Drawn {
+        page: main.pull_key()?,
+        head: page.seen_head().map(str::to_owned),
+    };
+    let armed = main.pull_branch_asks(ACTION);
+    let running = main.pull_branch_running();
+    let words = match () {
+        () if running == Some(ACTION) => "Approving...",
+        () if armed => "Confirm approve?",
+        () => "Approve workflows to run",
+    };
+    let question = armed.then(|| {
+        let count = detail.workflow_approvals_required.unwrap_or(0);
+        let runs = if count == 1 {
+            "1 workflow run".to_owned()
+        } else {
+            format!("{count} workflow runs")
+        };
+        let sha: String =
+            { drawn.head.as_deref() }.map_or_else(String::new, |sha| sha.chars().take(7).collect());
+        let words = format!(
+            "This lets {runs} of {} at {sha} run, with the code of this {}.",
+            detail.head_branch,
+            pull_review::term(&detail.provider)
+        );
+        said_beside(look, "pull-approve-question", words)
+    });
+    let button = Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .icon(&icons::PLAY)
+        .disabled(running.is_some() || page.merging || !page.fresh || main.pull_stack_held())
+        .on_press(move |app: &mut App| {
+            let now = app.time();
+            act(app, |main| main.press_pull_action(&drawn, ACTION, now));
+        })
+        .build(&look.kit)
+        // As wide either way, so that the confirming press lands on it.
+        .min_w(220.0)
+        .key("pull-do:approve-workflows");
+    Some(
+        col()
+            .key("pull-approve")
+            .gap(6.0)
+            .child(row().child(ends_question(button, ACTION)))
+            .children(question),
+    )
+}
+
 /// The rest of what can be done with it (`PullRequestActionsMenu`): copying, closing and so on.
 pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
     let shown = main.shown_pull()?;
@@ -222,8 +278,6 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
         page: main.pull_key()?,
         head: page.seen_head().map(str::to_owned),
     };
-    // Runs are not approved past a head nobody saw.
-    let seen = detail.head_sha.is_some() && page.unseen_head().is_none();
     let term = pull_review::term(&detail.provider);
     let checkout = pull_branch::checkout_command(detail, number).map(|command| {
         (
@@ -253,16 +307,10 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
         ("reopen", "Reopen", ""),
         ("revert", "Revert changes", "Confirm revert?"),
         ("delete-branch", "Delete branch", "Confirm delete branch?"),
-        (
-            "approve-workflows",
-            "Approve workflows",
-            "Confirm approval?",
-        ),
     ];
     let mut question = None;
     let buttons: Vec<El> = { offered.into_iter() }
         .filter(|(action, ..)| main.pull_may_write() && pull_review::can_perform(detail, action))
-        .filter(|(action, ..)| *action != "approve-workflows" || seen)
         .map(|(action, words, again)| {
             let armed = !again.is_empty() && main.pull_branch_asks(action);
             if armed && question.is_none() {
@@ -287,20 +335,6 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
                     "revert" => Some(format!(
                         "This opens a {term} that takes #{number} ({head}) out of {base}."
                     )),
-                    "approve-workflows" => {
-                        let count = detail.workflow_approvals_required.unwrap_or(0);
-                        let runs = if count == 1 {
-                            "1 workflow run".to_owned()
-                        } else {
-                            format!("{count} workflow runs")
-                        };
-                        let sha: String = { drawn.head.as_deref() }
-                            .map_or_else(String::new, |sha| sha.chars().take(7).collect());
-                        Some(format!(
-                            "This lets {runs} of {head} at {sha} run, with the code of this \
-                             {term}."
-                        ))
-                    }
                     _ => None,
                 };
             }

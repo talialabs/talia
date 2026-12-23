@@ -5,6 +5,7 @@ use talia_native_client::connection::State as Connection;
 
 use crate::app::{App, Main, Screen};
 use crate::browser_scenes;
+use crate::linked_scenes;
 use crate::scenes::{self, Scene};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
@@ -22,6 +23,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("two-servers-browser", |app| {
         beside_of(app, false, None, |app| browser_scenes::page(app, false));
+    }),
+    ("two-servers-linked", |app| {
+        beside_of(app, false, None, |app| linked_scenes::running(app, false));
     }),
 ];
 

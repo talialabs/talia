@@ -177,6 +177,11 @@ impl Main {
         self.glance.card.close(now);
     }
 
+    /// It goes as if none had been up.
+    pub(in crate::app) fn drop_thread_card(&mut self) {
+        self.glance.card = Card::default();
+    }
+
     /// Opens or closes the card whose wait is over. Returns whether it did, and when to look again.
     pub fn thread_card_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
         let card = &mut self.glance.card;

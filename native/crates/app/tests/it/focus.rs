@@ -137,7 +137,6 @@ const HANGS: [&str; 3] = [".anchored(", ".anchored_fit(", ".anchored_backdrop("]
 /// The files whose lists hang on a key without a pane, how often, and why that is there once.
 const HUNG: &[(&str, usize, &str)] = &[
     ("diff_panel.rs", 2, "the pane is in the key"),
-    ("issues_view.rs", 5, "the pane is in the key, or a page"),
     ("mentions.rs", 1, "the pane is in the key"),
     ("navigate_view.rs", 4, "the pane is in the key"),
     (
@@ -148,7 +147,6 @@ const HUNG: &[(&str, usize, &str)] = &[
     ("plan.rs", 2, "a plan's id is its own"),
     ("find_view.rs", 1, "the list of threads is there once"),
     ("release_view.rs", 1, "the list of threads is there once"),
-    ("pulls_view.rs", 1, "a line of the list that is open"),
     (
         "voice_device_view.rs",
         2,
@@ -431,6 +429,49 @@ fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     }
 }
 
+#[test]
+fn the_lists_of_two_pages_side_by_side_hang_on_their_own_buttons() {
+    let mut runtime = scene("tools");
+    let main = main_mut(&mut runtime);
+    let left = main.pane();
+    main.open_page(Page::Issues);
+    let shown = main.tab_pane().and_then(|pane| pane.active.clone());
+    main.split_tab(&shown.expect("the page's tab"), Direction::Right);
+    let right = main.pane();
+    assert_ne!(left, right);
+    main.focus_pane(left);
+    main.open_page(Page::Pulls);
+    assert_eq!(main.page(), Some(Page::Pulls));
+    settle(&mut runtime);
+    let of = |pane| main_of(&runtime).with_pane(pane, Main::page);
+    assert_eq!(of(right), Some(Some(Page::Issues)));
+    for pane in [right, left] {
+        hangs(&mut runtime, pane, "saved-views", "views-menu");
+    }
+    for button in ["pull-filters", "pull-sort"] {
+        hangs(&mut runtime, left, button, "pull-menu");
+    }
+    for button in ["issue-filters", "issue-sort"] {
+        hangs(&mut runtime, right, button, "issue-menu");
+    }
+    // What a line of the filters opens is beside that line.
+    for (pane, button, line, list) in [
+        (left, "pull-filters", "pulls-labels", "pull-submenu"),
+        (right, "issue-filters", "filter-labels", "issue-submenu"),
+    ] {
+        press(&mut runtime, pane, button);
+        runtime.click(line);
+        settle(&mut runtime);
+        let (_, y) = runtime.find(line).expect("the line");
+        let [_, top, _, high] = only(&runtime, list);
+        assert!(
+            top - 20.0 <= y && y <= top + high,
+            "{list} at {top}, {high} high, and {line} at {y}"
+        );
+        press(&mut runtime, pane, button);
+    }
+}
+
 /// Another link than any that the scenes have.
 const LINK: &str = "https://example.invalid/caret";
 
@@ -630,7 +671,7 @@ fn a_key_is_for_the_pane_with_the_caret_when_another_got_the_keyboard_without_a_
 }
 
 /// What waits for the caret to come back from a menu wakes nobody while the menu is open, nor once
-/// it is closed. After a while a menu gives its pane the keyboard together with the caret.
+/// it is closed, however long it was open.
 #[test]
 fn nothing_wakes_for_a_caret_that_is_away() {
     let wakes = |runtime: &mut Runtime<App>, when: &str| {
@@ -669,11 +710,33 @@ fn nothing_wakes_for_a_caret_that_is_away() {
         assert_eq!(main_of(&runtime).keyboard_pane(), right);
         key(&mut runtime, Key::Escape);
         wakes(&mut runtime, "after the menu");
-        let late = seconds > 10.0;
-        assert_eq!(has_caret(&mut runtime, left), late, "{seconds}");
-        let keyboard = if late { left } else { right };
-        assert_eq!(main_of(&runtime).keyboard_pane(), keyboard, "{seconds}");
+        assert!(!has_caret(&mut runtime, left), "{seconds}");
+        assert_eq!(main_of(&runtime).keyboard_pane(), right, "{seconds}");
+        // Who then goes there is there.
+        press(&mut runtime, left, "message");
+        assert!(has_caret(&mut runtime, left), "{seconds}");
+        assert_eq!(main_of(&runtime).keyboard_pane(), left, "{seconds}");
     }
+}
+
+/// A dialog over the panes gives the caret back to the pane it came from. The pane that got the
+/// keyboard meanwhile, as from a notification, keeps it.
+#[test]
+fn a_dialog_that_closes_takes_no_keyboard_from_the_pane_that_got_it_meanwhile() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    press(&mut runtime, left, "message");
+    main_mut(&mut runtime).open_snooze_form("t1", now());
+    settle(&mut runtime);
+    assert!(!has_caret(&mut runtime, left), "it is in the dialog");
+    main_mut(&mut runtime).focus_pane(right);
+    settle(&mut runtime);
+    key(&mut runtime, Key::Escape);
+    runtime.frame(0.1);
+    settle(&mut runtime);
+    assert!(main_of(&runtime).snooze_form().is_none());
+    assert_eq!(main_of(&runtime).keyboard_pane(), right);
+    assert!(!has_caret(&mut runtime, left));
 }
 
 /// Plain words take the caret from the pane beside at once, and a note stays that a menu may give it

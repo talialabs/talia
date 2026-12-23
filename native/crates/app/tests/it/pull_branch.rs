@@ -31,6 +31,10 @@ fn pass(runtime: &mut Runtime<App>, time: i64) {
 }
 
 fn reach(runtime: &mut Runtime<App>, key: &str) {
+    // The buttons that bring a branch up stand in the folded row about conflicts.
+    if key.starts_with("pull-update:") && runtime.find(key).is_none() {
+        reach(runtime, "pull-conflicts");
+    }
     let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
     if !(100.0..750.0).contains(&found.1) {
         runtime.wheel(1100.0, 450.0, 450.0 - found.1);
@@ -470,6 +474,7 @@ fn approving_workflows_names_what_runs_and_reopening_is_one_press() {
     let mut runtime = timed("pull-branch");
     runtime.state.main_mut().expect("main").refresh_pull();
     read(&mut runtime, waiting.clone());
+    reach(&mut runtime, "pull-checks");
     reach(&mut runtime, "pull-do:approve-workflows");
     assert!(says(&runtime, "This lets 2 workflow runs of work/44 at"));
     pass(&mut runtime, 500);
@@ -514,6 +519,7 @@ fn runs_are_not_approved_past_a_head_nobody_saw() {
         let mut runtime = timed("pull-branch");
         runtime.state.main_mut().expect("main").refresh_pull();
         read(&mut runtime, waiting.clone());
+        reach(&mut runtime, "pull-checks");
         reach(&mut runtime, "pull-do:approve-workflows");
         assert!(says(&runtime, "This lets 1 workflow run of work/44 at"));
         // Between the question and the yes.

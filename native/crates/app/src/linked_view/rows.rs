@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::Markdown;
+use rune_kit::{Markdown, MissingImage};
 use talia_native_client::events::{self, Author};
 use talia_native_client::thread::{Item, Kind, Older, Status};
 use talia_native_client::timeline::Row;
@@ -14,9 +14,10 @@ use talia_native_client::{attached, linked};
 use crate::app::linked::Read;
 use crate::app::notices::Notice;
 use crate::app::{App, Aside, Main};
+use crate::events_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{approval, ask, code_blocks_view, icons};
+use crate::{approval, ask, broadcast_view, code_blocks_view, icons};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn view(
@@ -39,6 +40,7 @@ pub(super) fn view(
         aside,
         root: None,
         tight,
+        joined: false,
         pictures: &pictures,
         seen: main.seen(),
         code: &main.code_blocks,
@@ -85,6 +87,7 @@ pub(super) fn view(
                 paused: *paused,
                 compacting: *compacting,
                 warnings: Vec::new(),
+                history: None,
             };
             rows::view(&quiet, &shown)
         }
@@ -242,7 +245,10 @@ fn markdown(shown: &Shown, key: String, words: &str, streaming: bool) -> El {
         .style(look.markdown.clone())
         .streaming(streaming)
         .selectable(true)
+        // Nothing of it is fetched: an image is its words.
+        .missing_image(MissingImage::AltText)
         .on_link_tx(press);
+    let markdown = broadcast_view::written(markdown);
     code_blocks_view::frames(markdown, look, &key, words, streaming, shown.code)
         .build(&look.kit)
         .selection_group(false)
@@ -404,6 +410,7 @@ fn user(shown: &Shown, item: &Item) -> El {
         .gap(8.0)
         .items_end()
         .children(from.map(|from| text(from).font(TINY).color(look.muted)))
+        .children(events_view::steer_mark(look, item))
         .children(files)
         .children(bubble)
         .child(meta)

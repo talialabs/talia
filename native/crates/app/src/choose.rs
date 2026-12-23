@@ -1,14 +1,14 @@
 //! What the next message runs with, under the field: model, its options and access, each with a
 //! list that opens above. The branch is here too while the details card, which has it, is not shown.
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
-use talia_native_client::catalog::{MODES, chosen};
-use talia_native_client::many;
+use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use talia_native_client::catalog::{MODES, bars, chosen};
+use talia_native_client::{many, preferences};
 
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, TINY, TINY_MEDIUM};
-use crate::{agent_sign, icons, model_picker_view, pane_view};
+use crate::{agent_sign, composer, icons, model_picker_view, pane_view, starts_view};
 
 /// The words of an access mode.
 fn access_words(mode: &str) -> &'static str {
@@ -72,12 +72,69 @@ fn opens(
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_menu_of(side.as_deref(), menu);
-                // The list of models is searched at once.
-                if main.menu() == Some(Menu::Model) {
-                    pane_view::focus(main, tx, model_picker_view::SEARCH);
-                }
+                focus_list(main, tx, false);
             }
         })
+}
+
+/// Rising bars on whole pixels (`EffortGlyph`), those past the level faint.
+fn effort_bars(look: &Look, (count, filled): (usize, usize)) -> El {
+    /// The tallest bar.
+    const HIGH: f32 = 12.0;
+    // One step for all, so that they rise evenly.
+    let step = (HIGH / 2.0 / (count - 1).max(1) as f32).round().max(1.0);
+    let bars = (0..count).map(|at| {
+        let high = HIGH - (count - 1 - at) as f32 * step;
+        let bar = el()
+            .key(format!("bar-{at}"))
+            .size(2.0, high)
+            .fill(look.muted);
+        if at < filled { bar } else { bar.opacity(0.4) }
+    });
+    row()
+        .key("effort-bars")
+        .h(HIGH)
+        .gap(2.0)
+        .items_end()
+        .children(bars)
+}
+
+/// Gives the keyboard to the open list, of the field's line or of a new thread's strip: to its
+/// search, else to the line that is chosen in it, where the arrows, Home, End, the first letters
+/// and Return work (the web app's `Menu`). `ring`: the keyboard opened it.
+pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
+    let Some(menu) = main.menu() else {
+        let strip = main.threads.menu;
+        if let Some(key) = strip.and_then(|menu| starts_view::first_line(main, menu)) {
+            pane_view::focus_now(main, tx, &key, ring);
+        }
+        return;
+    };
+    match menu {
+        Menu::Model => pane_view::focus(main, tx, model_picker_view::SEARCH),
+        Menu::Options => {
+            let key = main.menu_selection().and_then(|selection| {
+                let one = main.catalog().shown(selection).model?.traits.first()?;
+                let set = chosen(selection, one).or_else(|| one.choices.first())?;
+                Some(format!("option:{}:{}", one.id, set.label))
+            });
+            if let Some(key) = key {
+                pane_view::focus_now(main, tx, &key, ring);
+            }
+        }
+        Menu::Access => {
+            if let Some(row) = main.menu_row() {
+                let key = format!("access:{}", main.access_of(row));
+                pane_view::focus_now(main, tx, &key, ring);
+            }
+        }
+        // The branches may still be on their way.
+        Menu::Branch => {
+            if let Some(branch) = main.menu_row().and_then(|row| main.branch_of(row)) {
+                pane_view::focus(main, tx, &format!("branch:{branch}"));
+            }
+        }
+    }
 }
 
 /// A part with its sign alone, which the names of the branch and the model are cut down to.
@@ -104,25 +161,30 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     };
     let selection = main.selection_of(thread);
     let access = main.access_of(thread);
-    let model = main.catalog().model(selection);
+    let shown = main.catalog().shown(selection);
     let several = main.several_models().filter(|_| of.is_none());
     let names: Option<Vec<&str>> =
         several.map(|several| several.iter().map(|one| main.model_name(one)).collect());
     let model_words = match &names {
         Some(names) => many::label(names),
-        None => model.map_or_else(|| thread.model.clone(), |model| model.short.clone()),
+        None => shown.words.into_owned(),
     };
     // The effort, or what comes first.
-    let option = model.and_then(|model| {
+    let option = shown.model.and_then(|model| {
         let effort = model
             .traits
             .iter()
             .find(|one| one.id.to_lowercase().contains("effort"));
         let one = effort.or(model.traits.first())?;
-        Some(chosen(selection, one)?.label.as_str())
+        let choice = chosen(selection, one)?;
+        let bars = preferences::effort_bars(main.device())
+            .then(|| bars(one, &choice.value))
+            .flatten();
+        Some((choice.label.as_str(), bars))
     });
     let agent = |instance: &str| {
-        let sign = if instance == "claudeAgent" {
+        let listed = main.catalog().list.provider(instance);
+        let sign = if listed.map_or(instance, |one| one.driver.as_str()) == "claudeAgent" {
             &icons::CLAUDE
         } else {
             &icons::AGENT
@@ -159,13 +221,25 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
                 None => part,
             }
         })
-        .children(option.map(|words| {
-            opens(
+        .children(option.map(|(words, bars)| match bars {
+            // The bars say it; the name is left to the screen reader and the hint.
+            Some(bars) => {
+                let signs = vec![effort_bars(look, bars)];
+                self::opens(
+                    look,
+                    main,
+                    (of, Menu::Options),
+                    "Effort",
+                    signs,
+                    (words, ""),
+                )
+            }
+            None => opens(
                 Menu::Options,
                 "Effort",
                 vec![drawn(look, &icons::GAUGE)],
                 words,
-            )
+            ),
         }))
         .child(opens(
             Menu::Access,
@@ -201,9 +275,14 @@ fn item(
                 .grow(1.0),
         )
         .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
+                let own = main.menu_of().is_none();
                 choose(main);
+                // The list is gone; the keyboard goes back to the message field.
+                if own && main.menu().is_none() {
+                    composer::focus(main, tx);
+                }
             }
         })
 }
@@ -225,10 +304,8 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
     let name = match menu {
         Menu::Model => return Some(model_picker_view::view(look, main)),
         Menu::Options => {
-            let traits = main
-                .catalog()
-                .model(selection)
-                .map_or(&[][..], |model| &model.traits);
+            let shown = main.catalog().shown(selection);
+            let traits = shown.model.map_or(&[][..], |model| &model.traits);
             for one in traits {
                 rows.push(heading(look, &one.label));
                 let set = chosen(selection, one);
@@ -276,7 +353,8 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
             let here = main.menu_row().is_some_and(|row| row.cwd == *cwd);
             for branch in branches.iter().filter(|branch| here && !branch.taken) {
                 let name = branch.name.clone();
-                rows.push(item(
+                let copies = crate::small_menu_view::branch(&name);
+                let row = item(
                     look,
                     format!("branch:{name}"),
                     &branch.name,
@@ -284,7 +362,8 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
                     move |main| {
                         main.choose_branch(&name);
                     },
-                ));
+                );
+                rows.push(row.on_secondary_press(copies));
             }
             if rows.is_empty() {
                 rows.push(heading(
@@ -304,6 +383,7 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
             .key("menu")
             .role("menu")
             .label(name)
+            .focus_group()
             .max_h(232.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
@@ -316,13 +396,17 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
 }
 
 /// Escape closes the open list.
-pub fn key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let open = app.main().is_some_and(|main| main.menu().is_some());
     if !open || event.key != Key::Escape {
         return false;
     }
     if let Some(main) = app.main_mut() {
+        let own = main.menu_of().is_none();
         main.close_menu();
+        if own {
+            composer::focus(main, tx);
+        }
     }
     true
 }

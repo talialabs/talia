@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use rune::{El, Key, KeyEvent, ScrollSpec, Span, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    El, Key, KeyEvent, PointerPress, ScrollSpec, Span, TextEdit, Tx, col, el, icon, row, text,
+};
 use rune_kit::TextInput;
 use talia_native_client::find::{self, Match};
 use talia_native_client::shell::groups::Member;
@@ -96,6 +98,7 @@ pub(crate) fn choice(look: &Look, key: String, label: &str, sign: El, on: Option
             "menuitem"
         })
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(label.to_owned())
         .h(30.0)
         .px(8.0)
@@ -362,6 +365,8 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
             .box_shadow(look.raised_shadow)
             .hit()
             .modal(true, close)
+            // A press on a row leaves the caret in the search field.
+            .preserve_focus_on_press(true)
             .child(field)
             .child(list)
             .children(tidy_view::machine_filter(app, look, main)),
@@ -464,6 +469,7 @@ fn result(
     let thread = &found.thread;
     let id = thread.id.clone();
     let at = Arc::clone(&row_of.server);
+    let (menu_of, menu_on) = (id.clone(), Arc::clone(&at));
     let title = row()
         .gap(10.0)
         .items_center()
@@ -504,6 +510,12 @@ fn result(
                 .map(|main| icon::of(look, main, &thread.project_id, 16.0)),
         )
         .child(words)
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            app.close_thread_card();
+            app.row_menu_on(&menu_on, |main, now| {
+                main.open_found_menu(&menu_of, at, now)
+            });
+        })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.open_there(&at, tx, |main| main.open_result(&id));
             // The field keeps the keyboard, as in the web app.

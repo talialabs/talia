@@ -2,11 +2,12 @@
 //! `TimelinePendingApprovalRow.tsx` and `ComposerPendingApprovalActions.tsx`).
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use rune::tok::TextStyle;
 use rune::{Color, El, Icon, ScrollSpec, Span, TextSelection, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, ScrollBar, ScrollBarStyle};
-use talia_native_client::approval_text::{self, Part, Text};
+use talia_native_client::approval_text::{self, Kept, Part, Text};
 use talia_native_client::output::Fetch;
 use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, verdict};
 
@@ -105,8 +106,16 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
 /// A text of the card as it is drawn, and what it was made of.
 struct Copy {
     key: String,
-    words: String,
-    parts: Vec<Part>,
+    kept: Rc<Kept>,
+    /// Whether it is the end of a cut text that is drawn.
+    end: bool,
+}
+
+impl Copy {
+    fn parts(&self) -> &[Part] {
+        let Text { parts, tail, .. } = &self.kept.text;
+        if self.end { tail } else { parts }
+    }
 }
 
 /// The characters themselves of what is selected, not their names.
@@ -115,7 +124,9 @@ fn copied(copies: &[Copy], selection: &TextSelection) -> String {
     let words = selected.map(|one| {
         let copy = { copies.iter() }.find(|copy| one.key() == Some(copy.key.as_str()));
         match copy {
-            Some(copy) => approval_text::source(&copy.words, &copy.parts, one.range()).to_owned(),
+            Some(copy) => {
+                approval_text::source(&copy.kept.words, copy.parts(), one.range()).to_owned()
+            }
             None => one.text().to_owned(),
         }
     });
@@ -157,15 +168,34 @@ fn runs_past(parts: &[Part]) -> bool {
         .flat_map(|part| part.text.split_inclusive('\n'));
     let mut rows = 0;
     words.into_iter().any(|line| {
-        rows += line.chars().count().div_ceil(60).max(1);
+        rows += line.chars().map(cells).sum::<usize>().div_ceil(60).max(1);
         rows > 7
     })
 }
 
+/// The room a character takes: two for those of East Asian writing and for emoji.
+fn cells(one: char) -> usize {
+    match one {
+        '\u{1100}'..='\u{115F}'
+        | '\u{2E80}'..='\u{A4CF}'
+        | '\u{AC00}'..='\u{D7A3}'
+        | '\u{F900}'..='\u{FAFF}'
+        | '\u{FE30}'..='\u{FE4F}'
+        | '\u{FF00}'..='\u{FF60}'
+        | '\u{FFE0}'..='\u{FFE6}'
+        | '\u{1F300}'..='\u{1FAFF}'
+        | '\u{20000}'..='\u{3FFFD}' => 2,
+        _ => 1,
+    }
+}
+
 /// A box that scrolls, with its scroll bar always there to say that there is more.
-fn scrolled(look: &Look, key: &str, from_end: bool, words: El) -> El {
+fn scrolled(look: &Look, key: &str, from_end: bool, name: &'static str, words: El) -> El {
     col()
         .key(format!("{key}-box"))
+        // It takes the keyboard to be scrolled with it, so it has to have a name.
+        .role("group")
+        .label(name)
         .max_h(160.0)
         // The end of a cut text is what its box is for.
         .scroll(ScrollSpec {
@@ -190,24 +220,31 @@ fn boxes(
     style: impl Fn(El) -> El,
     copies: &mut Vec<Copy>,
 ) -> El {
+    let kept = approval_text::kept(words);
     let Text {
         parts,
         tail,
         hidden,
         ..
-    } = approval_text::parts(words);
-    let mut past = runs_past(&parts);
-    let mut one = |key: String, parts: Vec<Part>, from_end: bool| {
-        let drawn = style(marked(look, &parts)).key(key.clone());
+    } = &kept.text;
+    let hidden = *hidden;
+    let mut past = runs_past(parts);
+    let mut one = |key: String, parts: &[Part], end: bool| {
+        let drawn = style(marked(look, parts)).key(key.clone());
         let drawn = match label {
-            Some(label) if !from_end => drawn.role("note").label(label),
+            Some(label) if !end => drawn.role("note").label(label),
             _ => drawn,
         };
-        let boxed = scrolled(look, &key, from_end, drawn);
+        let name = match label {
+            _ if end => "The end of what is asked",
+            Some(label) => label,
+            None => "What is asked",
+        };
+        let boxed = scrolled(look, &key, end, name, drawn);
         copies.push(Copy {
             key,
-            words: words.to_owned(),
-            parts,
+            kept: Rc::clone(&kept),
+            end,
         });
         boxed
     };
@@ -219,7 +256,7 @@ fn boxes(
         let more = past.then(|| note("Scroll to read all of it.".to_owned()));
         return column.children(more);
     }
-    past |= runs_past(&tail);
+    past |= runs_past(tail);
     let between = note(approval_text::hidden_words(hidden));
     let end = one(format!("{key}-end"), tail, true);
     let more = past.then(|| note("Scroll each part to read all of it.".to_owned()));
@@ -338,7 +375,7 @@ fn diffs(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
             let detail = shown.aside.details.get(index).and_then(Option::as_deref);
             let body = match detail {
                 Some(detail) if !detail.diff().is_empty() => {
-                    changes(look, index, detail.diff(), copies)
+                    file_diff(look, index, detail.diff(), copies)
                 }
                 detail => {
                     let words = match detail.map(|detail| &detail.fetch) {
@@ -371,28 +408,29 @@ fn diffs(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
 }
 
 /// One file's diff: all of it, or of a very long one its beginning and its end.
-fn changes(look: &Look, index: usize, words: &str, copies: &mut Vec<Copy>) -> El {
+fn file_diff(look: &Look, index: usize, words: &str, copies: &mut Vec<Copy>) -> El {
+    let kept = approval_text::kept(words);
+    let mut one = |key: String, parts: &[Part], end: bool| {
+        let drawn: String = parts.iter().map(|part| part.text.as_str()).collect();
+        copies.push(Copy {
+            key: key.clone(),
+            kept: Rc::clone(&kept),
+            end,
+        });
+        diff(look, &drawn).key(key)
+    };
     let Text {
         parts,
         tail,
         hidden,
         ..
-    } = approval_text::parts(words);
-    let mut one = |key: String, parts: Vec<Part>| {
-        let drawn: String = parts.iter().map(|part| part.text.as_str()).collect();
-        copies.push(Copy {
-            key: key.clone(),
-            words: words.to_owned(),
-            parts,
-        });
-        diff(look, &drawn).key(key)
-    };
-    let head = one(format!("approval-diff-{index}"), parts);
-    if hidden == 0 {
+    } = &kept.text;
+    let head = one(format!("approval-diff-{index}"), parts, false);
+    if *hidden == 0 {
         return head;
     }
-    let between = approval_text::hidden_words(hidden);
-    let end = one(format!("approval-diff-{index}-end"), tail);
+    let between = approval_text::hidden_words(*hidden);
+    let end = one(format!("approval-diff-{index}-end"), tail, true);
     col()
         .gap(4.0)
         .child(head)
@@ -434,6 +472,11 @@ fn cut(words: String) -> impl FnOnce(TextStyle, Color) -> El + 'static {
     }
 }
 
+/// Whether a button's words may be cut off: more than the card's buttons say of their own.
+fn long(label: &str) -> bool {
+    label.chars().count() > "Always allow in this project".len()
+}
+
 fn actions(approval: &Approval, shown: &Shown) -> El {
     let look = shown.look;
     let card = &shown.aside.card;
@@ -454,9 +497,17 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .disabled(off)
             .on_press(move |app: &mut App| decide(app, &request, decision));
         match &one.warning {
-            Some(warning) => button
-                .help(approval_text::named(warning))
-                .leading(icon(&icons::WARNING, 13.0).color(look.waiting)),
+            Some(warning) => {
+                let warning = approval_text::named(warning);
+                let said = match long(&label) {
+                    true => format!("{label}\n{warning}"),
+                    false => warning,
+                };
+                button
+                    .help(said)
+                    .leading(icon(&icons::WARNING, 13.0).color(look.waiting))
+            }
+            None if long(&label) => button.help(label.clone()),
             None => button,
         }
     };
@@ -504,17 +555,18 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
 
     let session = buttons.session.as_ref().map(|one| {
         let label = approval_text::line(&one.label, LINE);
-        Button::new(label.as_str())
+        let button = Button::new(label.as_str())
             .label_with(cut(label.clone()))
             .control_size(ControlSize::Large)
             .pressed(card.always)
             .disabled(off)
             .leading(icon(&icons::GUARDED, 13.0).color(look.muted))
-            .on_press(changes(request, |card| card.always = !card.always))
-            .build(&kit)
-            .key("session")
-            .shrink()
-            .min_w(0.0)
+            .on_press(changes(request, |card| card.always = !card.always));
+        let button = match long(&label) {
+            true => button.help(label.clone()),
+            false => button,
+        };
+        button.build(&kit).key("session").shrink().min_w(0.0)
     });
     let others = (!buttons.more.is_empty()).then(|| {
         Button::new("More")
