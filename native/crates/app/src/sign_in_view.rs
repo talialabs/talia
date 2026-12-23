@@ -643,7 +643,7 @@ fn credentials_step(
 }
 
 /// What the dialog shows between its heading and its buttons.
-fn steps(look: &Look, main: &Main, layer: &mut Vec<El>, account: &Account<'_>) -> El {
+fn steps(look: &Look, main: &Main, layer: &mut Vec<El>, account: &Account<'_>, window: f32) -> El {
     let off = main.sign_in_stopped();
     let auth = account.auth;
     let active = account.active();
@@ -688,7 +688,7 @@ fn steps(look: &Look, main: &Main, layer: &mut Vec<El>, account: &Account<'_>) -
             match (&auth.step, auth.link.as_deref()) {
                 (Some(Step::Terminal { .. }), link) => body
                     .child(words(look, "Complete sign-in in the terminal below."))
-                    .children(sign_in_terminal_view::terminal(look, main, layer))
+                    .children(sign_in_terminal_view::terminal(look, main, layer, window))
                     .children(link.map(|link| link_actions(look, main, link, false))),
                 (Some(Step::Credentials { fields, .. }), _) => {
                     credentials_step(look, main, auth, fields, body)
@@ -869,7 +869,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
     let active = account.active();
     let done = main.sign_in_done(&account);
     let mut layer = Vec::new();
-    let body = steps(look, main, &mut layer, &account);
+    let body = steps(look, main, &mut layer, &account, window.1);
     let has_flow = account.auth.is_some_and(|auth| auth.flow.is_some());
     let leading = (active && has_flow).then(|| {
         button(

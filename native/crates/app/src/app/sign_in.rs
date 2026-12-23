@@ -361,6 +361,7 @@ impl Main {
     }
 
     pub fn close_sign_in(&mut self) {
+        self.close_sign_in_menu();
         self.sign_in.to_open = None;
         self.sign_in.dialog = None;
         self.sign_in.picker = None;

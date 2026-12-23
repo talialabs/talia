@@ -47,6 +47,10 @@ pub struct Terminal {
     menu: Option<PointerPress>,
 }
 
+fn is_size(payload: &Value) -> bool {
+    !payload["response"]["size"].is_null()
+}
+
 /// What a key of the terminal asks of the view.
 pub enum Typed {
     /// Not the program's.
@@ -173,7 +177,11 @@ impl Main {
             _ => None,
         };
         let Some((flow, interaction, output, offset)) = asked else {
-            self.sign_in.terminal = None;
+            // What was said of its input goes with it: the attempt's own words come now.
+            let had = self.sign_in.terminal.take().is_some();
+            if had && matches!(self.sign_in.error.as_deref(), Some(GONE | UNSENT)) {
+                self.sign_in.error = None;
+            }
             return;
         };
         let same = self
@@ -247,7 +255,6 @@ impl Main {
             size.rows,
         );
         // Of the sizes of a window that is being dragged only the last one is needed.
-        let is_size = |one: &Value| !one["response"]["size"].is_null();
         if terminal.queue.back().is_some_and(is_size) {
             terminal.queue.pop_back();
         }
@@ -299,7 +306,8 @@ impl Main {
         }
         terminal.sending = false;
         if let Err(refusal) = answer {
-            terminal.queue.clear();
+            // What was typed after it is dropped; the size is nobody's typing and still goes.
+            terminal.queue.retain(is_size);
             let words = if refusal.tag == NOT_REACHED {
                 UNSENT
             } else {
@@ -318,7 +326,6 @@ impl Main {
         terminal.vt.scroll_to_end();
         terminal.vt.clear_selection();
         terminal.redraw();
-        self.sign_in.error = None;
         self.send_to_sign_in(data);
     }
 

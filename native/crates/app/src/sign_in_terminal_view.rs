@@ -18,8 +18,10 @@ use crate::terminal_view::{self, PAD_X, PAD_Y, PROBE};
 /// The key of the grid. While it has the keyboard its keys are the program's.
 pub(crate) const KEY: &str = "sign-in-screen";
 
-/// As high as the web app's (`h-64`).
-const HIGH: f32 = 256.0;
+/// As high as the web app's (`h-64`) where the window has room for the dialog's buttons too.
+fn height(window: f32) -> f32 {
+    (window - 320.0).clamp(100.0, 256.0)
+}
 
 fn paste_from_clipboard(app: &App, tx: &mut Tx, number: u64) {
     let from = app.place();
@@ -72,7 +74,7 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
 }
 
 /// The terminal of the sign-in that runs; its menu goes to `layers`.
-pub(crate) fn terminal(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
+pub(crate) fn terminal(look: &Look, main: &Main, layers: &mut Vec<El>, window: f32) -> Option<El> {
     let terminal = main.sign_in_terminal()?;
     menu(look, main, layers);
     let number = main.sign_in_terminal_number()?;
@@ -101,7 +103,7 @@ pub(crate) fn terminal(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option
         .role("textbox")
         .label("Provider sign-in terminal")
         .w_full()
-        .h(HIGH)
+        .h(height(window))
         .clip_rounded(0.0)
         .cursor(if terminal.link().is_empty() {
             Cursor::Text
