@@ -557,7 +557,7 @@ impl Main {
             News::Again => {
                 main.upkeep.lost = false;
                 // A new connection may be allowed what the last could not be asked about.
-                main.read_session();
+                main.read_upkeep_session();
             }
             News::Values(values) => {
                 if let Some(value) = values.last() {
@@ -570,11 +570,11 @@ impl Main {
             }
         });
         self.upkeep.following = Some(number);
-        self.read_session();
+        self.read_upkeep_session();
     }
 
     /// Whether this session may run the cleanup.
-    fn read_session(&mut self) {
+    fn read_upkeep_session(&mut self) {
         self.get_file(
             Source::Own(SESSION.to_owned()),
             |_| None,
