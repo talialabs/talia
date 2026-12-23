@@ -10,10 +10,6 @@ use http_body_util::{BodyExt as _, Empty};
 use hyper::Request;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{LOCATION, USER_AGENT};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use url::Url;
 
 const MOST_REDIRECTS: usize = 20;
@@ -56,23 +52,19 @@ fn onward(from: &Url, location: &str) -> Option<Url> {
     (allowed(&to) && stays_safe).then_some(to)
 }
 
-type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
+type Pool = talia_net::Client<Empty<Bytes>>;
 
 /// The network.
 #[derive(Default)]
 pub struct Https(OnceLock<Option<Pool>>);
 
 fn connect() -> Option<Pool> {
-    let connector = HttpsConnectorBuilder::new()
-        .with_tls_config(
-            talia_tls::client_config()
-                .map_err(|error| tracing::warn!(%error, "no TLS for the ACP Registry"))
-                .ok()?,
-        )
-        .https_or_http()
-        .enable_http1()
-        .build();
-    Some(Client::builder(TokioExecutor::new()).build(connector))
+    let connector = talia_net::connector(
+        talia_tls::client_config()
+            .map_err(|error| tracing::warn!(%error, "no TLS for the ACP Registry"))
+            .ok()?,
+    );
+    Some(talia_net::client(connector))
 }
 
 struct Received(Incoming);

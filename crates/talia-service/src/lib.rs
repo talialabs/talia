@@ -62,6 +62,8 @@ const OF_THE_SHELL: &[&str] = &[
     "GH_TOKEN",
     "NODE_EXTRA_CA_CERTS",
     "GITHUB_TOKEN",
+    // Without it the proxies below are for the agents only.
+    "NODE_USE_ENV_PROXY",
     "HTTP_PROXY",
     "HTTPS_PROXY",
     "NO_PROXY",
@@ -142,6 +144,9 @@ pub struct Around {
     pub path: Option<OsString>,
     /// The names of the variables that are set.
     pub variables: Vec<String>,
+    /// `NODE_OPTIONS` switches the environment's proxy on, as
+    /// `NODE_USE_ENV_PROXY=1` does.
+    pub proxy_by_option: bool,
     /// What the package of a program says it is.
     pub version_of: fn(&Path) -> String,
     /// The address other devices reach a server at, by its host, its port and
@@ -714,11 +719,15 @@ impl Service<'_> {
                 .lines()
                 .any(|line| line.trim_start().starts_with(&format!("{name}=")))
         };
-        let missing: Vec<&str> = OF_THE_SHELL
+        let mut missing: Vec<&str> = OF_THE_SHELL
             .iter()
             .copied()
             .filter(|name| self.around.variables.iter().any(|set| set == name) && !has(name))
             .collect();
+        let switch = "NODE_USE_ENV_PROXY";
+        if self.around.proxy_by_option && !has(switch) && !missing.contains(&switch) {
+            missing.push("NODE_USE_ENV_PROXY=1");
+        }
         if missing.is_empty() {
             return None;
         }
