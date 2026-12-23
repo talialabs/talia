@@ -276,18 +276,6 @@ fn a_file_is_edited_on_the_disk_and_a_change_made_meanwhile_is_asked_about() {
     open(&mut runtime);
     caret(&mut runtime, 0);
     typed(&mut runtime, "X");
-    eprintln!(
-        "DEBUG {:?}",
-        main_of(&runtime)
-            .editing("notes.txt")
-            .map(|e| (e.edit.text.clone(), e.edit.focus))
-    );
-    for one in runtime.elements() {
-        eprintln!(
-            "DEBUG {:?} {:?} {:?}",
-            one.label, one.accessible_name, one.role
-        );
-    }
     assert!(says(&runtime, "Not saved yet"));
     until(&mut runtime, "the write", |_| {
         disk() == "\u{feff}Xone\r\ntwo"
