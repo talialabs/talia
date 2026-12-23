@@ -1573,8 +1573,9 @@ impl ThreadFold {
     }
 
     fn resume(&self) -> resume::Facts {
+        // The rows of a fork's source count too, as they are all in the conversation.
         let compaction = { self.entries.iter() }
-            .filter(|entry| entry.local)
+            .filter(|entry| self.is_visible(entry, None))
             .filter_map(|entry| entry.wire.compacted.clone())
             .collect();
         let source = resume::Source {

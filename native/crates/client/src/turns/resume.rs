@@ -226,6 +226,8 @@ fn usage(source: &Source<'_>) -> Option<Usage> {
             ttl: None,
         })
     });
+    // How long the cache lasts is what the newest turn says, whatever the size is taken from.
+    let ttl = live.and_then(|live| live.ttl);
     let active = agent.map(|agent| agent.id.as_str());
     let compaction = { source.compaction.iter() }
         .filter(|one| one.agent.as_deref().is_none_or(|id| active.is_none_or(|active| id == active)))
@@ -234,7 +236,7 @@ fn usage(source: &Source<'_>) -> Option<Usage> {
         Some(one) if said.is_none_or(|said| one.at > said.since) => Some(Usage {
             used: one.after?,
             since: one.at,
-            ttl: None,
+            ttl,
         }),
         _ => said,
     }
@@ -368,17 +370,93 @@ pub fn hands_over(facts: &Facts, providers: &Value, chosen: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::thread::ThreadFold;
+
+    /// What `tests/upstream/idle-compaction.mjs` recorded of the web app's own code.
+    fn upstream() -> Value {
+        let recorded = include_str!("../../tests/upstream/expected/idle-compaction.json");
+        serde_json::from_str(recorded).unwrap()
+    }
+
+    fn list(value: &Value) -> &[Value] {
+        value.as_array().unwrap()
+    }
 
     #[test]
-    fn only_upstreams_own_question_says_to_stop_asking() {
-        for (words, is) in [
-            ("This session is 5m old and uses 212,345 tokens. Compact it before continuing?", true),
-            ("This session is 2h 5m old and uses 1,212,345 tokens. Compact it before continuing?", true),
-            ("This session is old and uses 212,345 tokens. Compact it before continuing?", false),
-            ("This session is 2h old and uses 212,345 tokens. Compact it before continuing?", false),
-            ("This session is 5m old and uses 212345 tokens. Compact it before continuing?", false),
-        ] {
-            assert_eq!(is_question(words), is, "{words}");
+    fn settings_say_what_upstreams_do() {
+        for case in list(&upstream()["settings"]) {
+            let settings = &case["settings"];
+            assert_eq!(global_mode(settings).wire(), case["global"], "{settings}");
+            assert_eq!(mode(settings, "claude").wire(), case["claude"], "{settings}");
+            assert_eq!(reads_modes(settings), case["reads"], "{settings}");
+            let patches = Mode::ALL.map(|mode| patch(settings, mode));
+            assert_eq!(json!(patches), case["patches"], "{settings}");
+        }
+    }
+
+    #[test]
+    fn a_conversation_is_offered_as_upstream_offers_it() {
+        let recorded = upstream();
+        for case in list(&recorded["conversations"]) {
+            let name = &case["name"];
+            let mut projection = case["projection"].clone();
+            let rows: Vec<Value> = list(&projection["turnItems"])
+                .iter()
+                .map(|item| json!({"visibility": "local", "item": item}))
+                .collect();
+            projection["visibleTurnItems"] = json!(rows);
+            let mut fold = ThreadFold::new("t");
+            let snapshot =
+                json!({"kind": "snapshot", "snapshotSequence": 1, "projection": projection});
+            fold.apply(serde_json::from_value(snapshot).unwrap())
+                .unwrap();
+            let facts = fold.view().resume.clone();
+
+            let usage = facts.usage.map(|usage| (usage.used, usage.since, usage.ttl));
+            let expected = &case["usage"];
+            let expected = expected.is_object().then(|| {
+                let since = millis(expected["since"].as_str().unwrap()).unwrap();
+                let used = expected["used"].as_u64().unwrap();
+                (used, since, expected["ttl"].as_i64())
+            });
+            assert_eq!(usage, expected, "{name}");
+            let at = facts.usage.and_then(|usage| available_at("claudeAgent", usage));
+            assert_eq!(at, case["availableAt"].as_i64(), "{name}");
+            assert_eq!(facts.dismissed, case["dismissed"], "{name}");
+            for chosen in list(&case["handsOver"]) {
+                let to = chosen[0].as_str().unwrap();
+                let over = hands_over(&facts, &recorded["providers"], to);
+                assert_eq!(over, chosen[1], "{name} to {to}");
+            }
+        }
+    }
+
+    #[test]
+    fn messages_and_numbers_are_read_as_upstream_reads_them() {
+        let recorded = upstream();
+        for case in list(&recorded["messages"]) {
+            let mut item = case["message"].clone();
+            item["type"] = json!("user_message");
+            let item: TurnItem = serde_json::from_value(item).unwrap();
+            let reason = reason(&item).map(|reason| match reason {
+                Reason::OnReturn => "onReturn",
+                Reason::BeforeExpiry => "beforeCacheExpires",
+            });
+            assert_eq!(json!(reason), case["reason"], "{}", case["message"]);
+        }
+        for case in list(&recorded["typed"]) {
+            let text = case[0].as_str().unwrap();
+            assert_eq!(!compacts_first(false, text), case[1], "{text:?}");
+        }
+        for case in list(&recorded["questions"]) {
+            let words = case[0].as_str().unwrap();
+            assert_eq!(is_question(words), case[1], "{words:?}");
+        }
+        let context = include_str!("../../tests/upstream/expected/context.json");
+        let context: Value = serde_json::from_str(context).unwrap();
+        for case in list(&context["tokens"]) {
+            let value = case[0].as_u64().unwrap();
+            assert_eq!(json!(tokens(value)), case[1], "{value}");
         }
     }
 }
