@@ -454,6 +454,20 @@ fn a_layer_on_screen_while_the_stack_s_merge_ends_is_read_again_and_stays() {
 }
 
 #[test]
+fn a_conflicting_pull_request_says_why_its_stack_is_not_merged() {
+    let mut runtime = scene();
+    let mut conflicting = detail();
+    conflicting["mergeability"] = "conflicting".into();
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read(&mut runtime, conflicting, stack());
+    assert!(says(
+        &runtime,
+        "Resolve the conflicts with main before merging."
+    ));
+    assert!(runtime.find("pull-stack-merge").is_none());
+}
+
+#[test]
 fn a_layer_that_is_not_ready_stops_the_merge_and_says_why() {
     for (stack_now, words) in [
         (
@@ -691,6 +705,7 @@ fn asks(runtime: &mut Runtime<App>) {
 fn a_whole_stack_is_merged_on_the_real_server_with_the_commits_that_were_named() {
     on_the_real_server(github_says, |runtime, github| {
         assert!(says(runtime, "#6 Lay the ground, Open"));
+        assert!(says(runtime, "Synced just now"));
         asks(runtime);
         assert!(says(runtime, "Merge 2 pull requests?"));
         assert!(says(runtime, "Not merged, above #7: #8 Use the thing."));

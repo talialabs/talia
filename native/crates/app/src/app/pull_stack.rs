@@ -46,6 +46,8 @@ pub struct State {
     /// By the stack's address: layers a rebase of the person's own pushed, with the head from
     /// before, until a read shows another.
     moved: HashMap<String, HashMap<u64, String>>,
+    /// By page: when its stack was last read.
+    synced: HashMap<String, Millis>,
     /// Where what was sent and not settled is kept over a quit.
     store: Option<Store>,
     environment: String,
@@ -347,6 +349,14 @@ impl Main {
         let now = { stack.layers.iter() }.find(|layer| layer.number == number);
         let now = now.and_then(|layer| layer.head_sha.as_ref());
         seen.zip(now).is_some_and(|(seen, now)| seen != now)
+    }
+
+    /// When the shown page's stack was last read, and the time now.
+    #[must_use]
+    pub fn pull_stack_synced(&self) -> Option<(Millis, Millis)> {
+        let shown = self.shown_pull()?;
+        let read = *self.pull_stack.synced.get(&shown.key)?;
+        (read > 0).then(|| (read, self.time_noted()))
     }
 
     /// The question in front of the person, while its page is shown.
@@ -807,6 +817,8 @@ impl Main {
             }
         }
         self.pull_stack.seen.insert(page.to_owned(), stack);
+        let now = self.time_noted();
+        self.pull_stack.synced.insert(page.to_owned(), now);
         self.pull_stack.keep();
     }
 
