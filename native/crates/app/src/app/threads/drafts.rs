@@ -277,11 +277,18 @@ impl Main {
         self.threads.listed.arrived = None;
         self.set_own_words(&id, &one.words);
         self.field.give_back(&id, one.pictures);
-        let missing: Vec<u64> = { one.files.iter() }
-            .filter(|file| !matches!(file.upload, Upload::Done(_)))
-            .map(|file| file.tag)
-            .collect();
-        self.give_files_back(&id, one.files);
+        // Those the server does not have go up again under a new tag, so that a late answer to
+        // the upload from before says nothing of this one. The others keep theirs, which is how
+        // a launch without an answer knows them.
+        let mut files = one.files;
+        let mut missing = Vec::new();
+        for file in &mut files {
+            if !matches!(file.upload, Upload::Done(_)) {
+                self.tag_files(std::slice::from_mut(file));
+                missing.push(file.tag);
+            }
+        }
+        self.give_files_back(&id, files);
         for tag in missing {
             self.upload_when_connected(id.clone(), tag);
         }

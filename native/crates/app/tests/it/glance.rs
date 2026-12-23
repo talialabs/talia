@@ -438,3 +438,49 @@ fn undo_does_not_bring_back_words_that_the_started_thread_has() {
         "the thread was started with these words"
     );
 }
+
+/// The late failure of an upload from before "Undo" spoils the file that arrived after it.
+#[test]
+fn an_upload_from_before_the_discard_does_not_spoil_the_file() {
+    let mut runtime = scene("tools");
+    let thread = main(&runtime).thread_id().expect("a thread").to_owned();
+    change(&mut runtime, |main| {
+        main.attach_file("notes.txt", b"the lamp".to_vec());
+    });
+    let method = "attachments.createUploadUrl";
+    let (first, _) = crate::threads::asked(&runtime, method).expect("asked");
+    change(&mut runtime, |main| main.discard_draft(&thread));
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    let (second, _) = crate::threads::asked(&runtime, method).expect("asked");
+    assert_ne!(first, second);
+    let address = serde_json::json!({"attachmentId": "a2", "relativeUrl": "/u"});
+    reply(&mut runtime, method, Ok(address));
+    let Server::Scripted(actions) = &main(&runtime).server else {
+        panic!("a scripted server");
+    };
+    let upload = actions.iter().rev().find_map(|action| match action {
+        Action::Upload { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = upload.expect("an upload");
+    change(&mut runtime, |main| {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(Value::Null),
+        });
+    });
+    assert!(main(&runtime).files_ready());
+    let late = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    };
+    change(&mut runtime, |main| {
+        main.heard(Event::Answered {
+            number: first,
+            answer: Err(late),
+        });
+    });
+    assert!(main(&runtime).files_ready());
+}
