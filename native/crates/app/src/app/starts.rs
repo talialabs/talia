@@ -6,6 +6,7 @@ pub(crate) mod pull;
 use std::collections::HashMap;
 
 use rune::TextEdit;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::starts::{self, Folder, Previous};
 use talia_native_client::threads::{Mode, Ref, Refs, delete};
 use talia_native_client::wire::Project;
@@ -71,7 +72,7 @@ impl Main {
 
     /// Says why a start was not made, as the web app's toast does.
     fn refused(&mut self, title: &str, refusal: &Refusal) {
-        self.notify(Notice::error(title).text(refusal.text.clone()));
+        self.notify(Notice::error(title).text(refusal_words(refusal)));
     }
 
     /// Puts the new thread that is open into the folder of threads without a project, which the
