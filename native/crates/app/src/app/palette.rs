@@ -18,7 +18,7 @@ use super::settings::Page as Settings;
 use super::*;
 
 /// The wake of the palette's wait before it searches messages.
-pub(crate) const WAKE: WakeKey = WakeKey::new(31);
+pub(crate) const WAKE: WakeKey = WakeKey::new(35);
 
 #[derive(Default)]
 pub struct State {
@@ -51,6 +51,7 @@ pub enum Command {
     ChooseAppearance,
     Appearance(Appearance),
     Issues,
+    Usage,
     Settings(Settings),
     ProjectSettings(String),
     /// Of the open thread.
@@ -412,6 +413,20 @@ impl Main {
             Command::Issues,
             "Open issues",
             &["issues", "issue", "bugs", "tracker", "github", "triage"],
+        ));
+        offers.push(action(
+            Command::Usage,
+            "Open usage",
+            &[
+                "usage",
+                "use",
+                "tokens",
+                "cost",
+                "spend",
+                "limits",
+                "stats",
+                "analytics",
+            ],
         ));
         offers.push(action(
             Command::Settings(Settings::Appearance),

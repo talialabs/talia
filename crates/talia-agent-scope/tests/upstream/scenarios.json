@@ -1,0 +1,149 @@
+{
+  "one agent, its end and what it left": {
+    "steps": [
+      { "wrap": { "as": "A", "command": "agent", "args": ["--print", "a b", ""], "name": "claude", "threadId": "a" } },
+      { "stop": "session-2.scope" },
+      { "stop": "A" },
+      { "unit": { "of": "A", "populated": 0, "oomKills": 0 } },
+      { "stop": "A" },
+      { "unit": { "of": "A", "activeState": "deactivating", "populated": 1, "oomKills": 0 } },
+      { "stop": "A" },
+      { "unit": { "of": "A", "populated": 1 } },
+      { "stop": "A" },
+      { "unit": { "of": "A", "populated": 1, "oomKills": 1 } },
+      { "stop": "A" },
+      { "unit": { "of": "A", "populated": 1, "oomKills": 0 } },
+      { "stop": "A" },
+      { "oomKilled": "a" },
+      { "fail": "stop" },
+      { "stop": "A" }
+    ]
+  },
+  "a relative path keeps its dots": {
+    "steps": [
+      { "wrap": { "as": "A", "command": "agent", "args": [], "name": "claude", "relativePath": true } },
+      { "wrap": { "as": "B", "command": "missing", "args": ["x"], "name": "claude", "threadId": "a" } },
+      { "wrap": { "as": "C", "command": "/nowhere/agent", "args": [], "name": "claude", "threadId": "a" } }
+    ]
+  },
+  "killed for its memory": {
+    "steps": [
+      { "oomKilled": "a" },
+      { "wrap": { "as": "A", "command": "agent", "args": [], "name": "claude", "threadId": "a" } },
+      { "oomKilled": "a" },
+      { "unit": { "of": "A", "populated": 1, "oomKills": 0 } },
+      { "oomKilled": "a" },
+      { "unit": { "of": "A", "activeState": "failed", "result": "oom-kill" } },
+      { "oomKilled": "a" },
+      { "oomKilled": "a" },
+      { "stop": "A" },
+      { "wrap": { "as": "B", "command": "agent", "args": [], "name": "claude", "threadId": "a" } },
+      { "unit": { "of": "B", "populated": 1, "oomKills": 0 } },
+      { "oomKilled": "a" },
+      { "unit": { "of": "B", "activeState": "failed", "result": "oom-kill" } },
+      { "oomKilled": "a" },
+      { "clear": "a" },
+      { "oomKilled": "a" },
+      { "clear": "a" }
+    ]
+  },
+  "systemd is slow to say why": {
+    "steps": [
+      { "wrap": { "as": "A", "command": "agent", "args": [], "name": "claude", "threadId": "a" } },
+      { "unit": { "of": "A", "populated": 1, "oomKills": 1 } },
+      { "oomKilled": "a" },
+      { "unit": { "of": "A", "populated": 0, "oomKills": 0 } },
+      { "oomKilled": "a" },
+      { "fail": "show" },
+      { "oomKilled": "a" }
+    ]
+  },
+  "a scope that is still stopping when it is forgotten": {
+    "steps": [
+      { "wrap": { "as": "A", "command": "agent", "args": [], "name": "claude", "threadId": "a" } },
+      { "unit": { "of": "A", "activeState": "deactivating" } },
+      { "clear": "a" },
+      { "settle": 1000 },
+      { "unit": { "of": "A", "activeState": "failed", "result": "timeout" } },
+      { "settle": 1000 }
+    ]
+  },
+  "a shared app-server": {
+    "steps": [
+      { "wrap": { "as": "A", "command": "agent", "args": [], "name": "claude", "threadId": "a" } },
+      { "unit": { "of": "A", "activeState": "failed", "result": "oom-kill" } },
+      { "wrap": { "as": "B", "command": "agent", "args": ["app-server"], "name": "codex", "threadId": "a", "shared": true } },
+      { "unit": { "of": "B", "populated": 1, "oomKills": 3, "oomPolicy": "continue" } },
+      { "oomKilled": "a" },
+      { "kill": "a" },
+      { "stop": "B" }
+    ]
+  },
+  "a shared app-server before systemd 253": {
+    "oomPolicy": false,
+    "steps": [
+      { "wrap": { "as": "A", "command": "agent", "args": ["app-server"], "name": "codex", "threadId": "a", "shared": true } },
+      { "unit": { "of": "A", "populated": 1, "oomKills": 0 } },
+      { "oomKilled": "a" },
+      { "kill": "a" },
+      { "unit": { "of": "A", "populated": 1, "oomKills": 1 } },
+      { "stop": "A" },
+      { "unit": { "of": "A", "activeState": "failed", "result": "oom-kill" } },
+      { "oomKilled": "a" },
+      { "wrap": { "as": "B", "command": "agent", "args": [], "name": "claude", "threadId": "b" } }
+    ]
+  },
+  "a force stop": {
+    "steps": [
+      { "kill": "a" },
+      { "wrap": { "as": "A", "command": "agent", "args": [], "name": "claude", "threadId": "a" } },
+      { "kill": "a" },
+      { "unit": { "of": "A", "populated": 1, "oomKills": 0 } },
+      { "kill": "a" },
+      { "unit": { "of": "A", "populated": 1, "oomKills": 0, "killFile": false } },
+      { "kill": "a" },
+      { "fail": "kill" },
+      { "kill": "a" },
+      { "unit": { "of": "A", "activeState": "deactivating", "populated": 1, "oomKills": 0 } },
+      { "kill": "a" }
+    ]
+  },
+  "the memory of the machine changes": {
+    "steps": [
+      { "wrap": { "as": "A", "command": "agent", "args": [], "name": "claude", "threadId": "a" } },
+      { "wrap": { "as": "B", "command": "agent", "args": [], "name": "claude", "threadId": "b" } },
+      { "memory": { "totalKb": 23068672, "swapKb": 2097152 } },
+      { "fail": "set-property" },
+      { "wrap": { "as": "C", "command": "agent", "args": [], "name": "claude", "threadId": "c" } },
+      { "works": "set-property" },
+      { "wrap": { "as": "D", "command": "agent", "args": [], "name": "claude", "threadId": "d" } },
+      { "memory": { "totalKb": 23068672, "swapKb": 0 } },
+      { "wrap": { "as": "E", "command": "agent", "args": [], "name": "claude", "threadId": "e" } },
+      { "memory": { "totalKb": 2097156, "swapKb": 4 } },
+      { "wrap": { "as": "F", "command": "agent", "args": [], "name": "claude", "threadId": "f" } }
+    ]
+  },
+  "where the memory is read": {
+    "steps": [
+      { "groups": true },
+      { "unit": { "slice": "agents" } },
+      { "groups": true },
+      { "wrap": { "as": "A", "command": "agent", "args": [], "name": "claude", "threadId": "a" } },
+      { "wrap": { "as": "B", "command": "agent", "args": [], "name": "codex", "threadId": "b", "shared": true } },
+      { "wrap": { "as": "C", "command": "agent", "args": [], "name": "preview-browser" } },
+      { "wrap": { "as": "D", "command": "agent", "args": [], "name": "terminal", "survivesRestart": true } },
+      { "unit": { "of": "A", "inSlice": true } },
+      { "unit": { "of": "B", "inSlice": true } },
+      { "unit": { "of": "C", "inSlice": true } },
+      { "groups": true }
+    ]
+  },
+  "agents that a killed server left": { "leftovers": true, "steps": [] },
+  "a slice in which nothing is left": { "leftovers": true, "populated": 0, "steps": [] },
+  "a slice with somebody in it": { "leftovers": true, "populated": 1, "steps": [] },
+  "the slice of another live server": { "leftovers": true, "liveOwner": true, "steps": [] },
+  "no manager of the user": {
+    "fail": ["run"],
+    "steps": [ { "oomKilled": "a" }, { "kill": "a" }, { "groups": true } ]
+  }
+}

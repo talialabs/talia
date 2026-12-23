@@ -617,23 +617,73 @@ const THEME_COMMANDS: &[Spec] = &[
     ),
 ];
 
-const ENVIRONMENT_COMMANDS: &[Spec] = &[leaf(
-    "name",
-    "Show or change this environment's name on every device.",
-    &[Positional {
-        name: "name",
-        description: "The new name. Leave it out to show the current one.",
-        optional: true,
-    }],
-    &[
-        BASE_DIR,
-        Flag {
-            name: "reset",
-            kind: Kind::Switch,
-            description: "Use the machine's name again.",
-        },
-    ],
-)];
+const ENVIRONMENT_COMMANDS: &[Spec] = &[
+    leaf(
+        "name",
+        "Show or change this environment's name on every device.",
+        &[Positional {
+            name: "name",
+            description: "The new name. Leave it out to show the current one.",
+            optional: true,
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "reset",
+                kind: Kind::Switch,
+                description: "Use the machine's name again.",
+            },
+        ],
+    ),
+    leaf(
+        "link",
+        "Link another environment (talia or T3 Code), so agents here can work there. It shows up there under Authorized clients in Settings → Sharing & access, where it can be revoked.",
+        &[Positional {
+            name: "url",
+            description: "Where the other environment answers: its T3 Connect, Tailscale, LAN or loopback address.",
+            optional: true,
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "url",
+                kind: Kind::Text,
+                description: "Another address for the same environment, tried after the first.",
+            },
+            Flag {
+                name: "pairing-code",
+                kind: Kind::Text,
+                description: "A pairing code from the other environment (`talia pair` there).",
+            },
+            Flag {
+                name: "from",
+                kind: Kind::Text,
+                description: "Link several environments: a file with one `<url> <pairing-code>` per line, or - for stdin. Environments already linked are left as they are.",
+            },
+            Flag {
+                name: "access",
+                kind: Kind::Access,
+                description: "What this environment's agents may do there: read-only, or the broadest runtime mode. (choices: read-only, approval-required, auto-accept-edits, auto, full-access)",
+            },
+        ],
+    ),
+    leaf(
+        "list",
+        "List linked environments and whether each answers now.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "unlink",
+        "Forget a linked environment here, and end its session there when that environment answers.",
+        &[Positional {
+            name: "environment-id",
+            description: "The linked environment's id, from `talia environment list`.",
+            optional: false,
+        }],
+        &[BASE_DIR],
+    ),
+];
 
 const SINCE: Flag = Flag {
     name: "since",
@@ -755,7 +805,7 @@ pub(crate) static ROOT: Spec = group(
         ),
         group(
             "environment",
-            "Name this environment.",
+            "Name this environment, or link other environments so agents here can work there.",
             ENVIRONMENT_COMMANDS,
         ),
         group(

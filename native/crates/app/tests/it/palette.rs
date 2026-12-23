@@ -130,6 +130,7 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "Add project",
             "Change appearance",
             "Open issues",
+            "Open usage",
             "Open settings",
             "Project settings",
         ]
@@ -278,4 +279,17 @@ fn the_issues_page_is_opened_from_it_and_has_no_thread_in_front() {
     assert!(main_of(&runtime).page().is_some());
     chord(&mut runtime);
     assert!(!group(&runtime, "Actions").contains(&"Pin thread".to_owned()));
+}
+
+#[test]
+fn what_is_chosen_is_not_left_under_the_usage_page() {
+    let mut runtime = opened();
+    typed(&mut runtime, "usage");
+    press(&mut runtime, Key::Enter);
+    assert!(runtime.find("usage").is_some());
+    chord(&mut runtime);
+    typed(&mut runtime, ">open settings");
+    press(&mut runtime, Key::Enter);
+    assert!(runtime.find("usage").is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Appearance));
 }

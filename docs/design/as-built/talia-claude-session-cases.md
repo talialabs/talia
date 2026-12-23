@@ -61,3 +61,13 @@ same and no test was looked for or found that shows the whole case.
 | 110 | a lost conversation stays lost for the next session | different until `365eeae0a` of `feat/claude-cases` is joined |
 | 111 | a new process that exits before `init` drops the prompt | read: `finish.rs` `prompt_dropped` |
 | 112 | a prompt completed without starting fails | read: `handle.rs` |
+
+## Prepared compaction (36–40)
+
+| # | Case | State |
+| --- | --- | --- |
+| 36 | only the copy's own `/compact` and task notification account for an enqueue | same: `it::compaction` "upstream enqueue …", upstream's own rows |
+| 37 | a cut needs every tool result; the tail stands on its own | same: `it::compaction` "upstream cut …", upstream's own rows |
+| 38 | Claude's compaction comes first; an idle fork; work after the cut and undo are kept | same: oracle "no copy while claude compacts by itself", "a copy compacted in the background and taken", "a copy that somebody went on with", "a copy of a session that went another way since", "a copy of a session that compacted since", "back to a turn that a copy holds" (also "a copy of a copy"); `it::turns` for an apply while a turn runs. Read: the source is read again after its CLI closed, and `--settings` of the launch arguments beats the settings files |
+| 39 | a copy whose cut records a background task | same: oracle "a copy of a session with a command that runs"; of the three settings files that switch precompute off, only the project's is tried |
+| 40 | a failed copy that only answered an inherited notification is removed | same: oracle "a copy that only answered a notification" |

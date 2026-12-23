@@ -1,0 +1,418 @@
+//! A subagent's row, as the web app's `V2LifecycleRow` words it.
+
+use serde::Deserialize;
+
+/// How a subagent is doing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum State {
+    Queued,
+    #[default]
+    Running,
+    Waiting,
+    Idle,
+    Completed,
+    Failed,
+    Stopped,
+}
+
+impl State {
+    pub(crate) fn read(status: &str) -> Self {
+        match status {
+            "pending" => Self::Queued,
+            "waiting" => Self::Waiting,
+            "idle" => Self::Idle,
+            "completed" => Self::Completed,
+            "failed" => Self::Failed,
+            "cancelled" | "interrupted" => Self::Stopped,
+            _ => Self::Running,
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Queued => "Queued",
+            Self::Running => "Running",
+            Self::Waiting => "Waiting",
+            Self::Idle => "Idle",
+            Self::Completed => "Completed",
+            Self::Failed => "Failed",
+            Self::Stopped => "Stopped",
+        }
+    }
+
+    /// Still at it.
+    #[must_use]
+    pub fn is_live(self) -> bool {
+        matches!(self, Self::Queued | Self::Running | Self::Waiting)
+    }
+
+    fn is_over(self) -> bool {
+        matches!(self, Self::Completed | Self::Failed | Self::Stopped)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Agent {
+    /// The server's record of it, which tells of its model.
+    pub id: String,
+    /// Its own thread, once it has one.
+    pub thread: Option<String>,
+    pub title: String,
+    pub result: String,
+    pub progress: String,
+    /// The account and the program that run it.
+    pub instance: String,
+    pub driver: String,
+    /// Empty while unknown.
+    pub model: String,
+    /// The provider's turn that started it: those of one turn are one batch.
+    pub turn: Option<String>,
+    pub state: State,
+}
+
+/// What the server records about a subagent beside its row.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Record {
+    pub id: String,
+    pub status: String,
+    pub child_thread_id: Option<String>,
+    pub progress: Option<String>,
+    pub result: Option<String>,
+    pub model: Option<String>,
+    pub executed_model: Option<String>,
+}
+
+impl Agent {
+    /// What the record says wins, where it says anything.
+    pub(crate) fn told(&mut self, record: &Record) {
+        if !record.status.is_empty() {
+            self.state = State::read(&record.status);
+        }
+        if let Some(thread) = &record.child_thread_id {
+            self.thread.get_or_insert_with(|| thread.clone());
+        }
+        if let Some(progress) = &record.progress {
+            self.progress = head(progress);
+        }
+        if let Some(result) = &record.result {
+            self.result = head(result);
+        }
+        if let Some(model) = record.executed_model.as_ref().or(record.model.as_ref()) {
+            self.model.clone_from(model);
+        }
+    }
+
+    /// The one line beside its name: what came of it once it is over, what it is doing before.
+    #[must_use]
+    pub fn detail(&self) -> Option<String> {
+        let (first, then) = (self.result.trim(), self.progress.trim());
+        let (first, then) = if self.state.is_over() {
+            (first, then)
+        } else {
+            (then, first)
+        };
+        card_detail(if first.is_empty() { then } else { first })
+    }
+}
+
+/// The beginning of a text, of which a row shows one line.
+pub(crate) fn head(text: &str) -> String {
+    text[..text.floor_char_boundary(2_048)].to_owned()
+}
+
+/// `formatSubagentDisplayTitle`: without `Subagent:`, and a path of the agent's own as words.
+#[must_use]
+pub fn title(title: &str) -> String {
+    let shown = match title.get(..9) {
+        Some(start) if start.eq_ignore_ascii_case("subagent:") => title[9..].trim_start(),
+        _ => title,
+    };
+    let path = shown.strip_prefix("/root/").and_then(|rest| {
+        let rest = rest.strip_suffix('/').unwrap_or(rest);
+        let parts: Vec<&str> = rest.split('/').collect();
+        parts.iter().all(|part| !part.is_empty()).then_some(parts)
+    });
+    let Some(name) = path.and_then(|parts| parts.last().copied()) else {
+        return shown.to_owned();
+    };
+    let spaced = name.replace('_', " ");
+    let words: Vec<&str> = spaced.split_whitespace().collect();
+    let capital = |word: &&str| {
+        let mut signs = word.chars();
+        let first = signs.next().into_iter().flat_map(char::to_uppercase);
+        first.chain(signs).collect::<String>()
+    };
+    let named = words.iter().map(capital).collect::<Vec<_>>().join(" ");
+    if named.is_empty() {
+        shown.to_owned()
+    } else {
+        named
+    }
+}
+
+/// `subagentCardDetail`: markdown as the words it stands for, in one line.
+#[must_use]
+pub fn card_detail(detail: &str) -> Option<String> {
+    let ended = "child task ended with status";
+    let start = detail.get(..ended.len());
+    let after = detail
+        .get(ended.len()..)
+        .and_then(|rest| rest.chars().next());
+    if start.is_some_and(|start| start.eq_ignore_ascii_case(ended)) && !after.is_some_and(word) {
+        return None;
+    }
+    let plain = plain(detail);
+    let line = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!line.is_empty()).then_some(line)
+}
+
+fn word(sign: char) -> bool {
+    sign.is_ascii_alphanumeric() || sign == '_'
+}
+
+fn plain(markdown: &str) -> String {
+    if !markdown.contains(['[', '#', '*', '`', '_', '-']) {
+        return markdown.to_owned();
+    }
+    let linked = without_links(markdown);
+    let lines: Vec<&str> = linked.split('\n').map(without_marker).collect();
+    let text = lines.join("\n");
+    // What stands between backticks is meant as it is written.
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some((before, code, after)) = code_span(rest) {
+        out.push_str(&without_emphasis(&before.replace('`', "")));
+        out.push_str(code);
+        rest = after;
+    }
+    out.push_str(&without_emphasis(&rest.replace('`', "")));
+    out
+}
+
+/// The first `` `code` `` of a text, with what is before and after it.
+fn code_span(text: &str) -> Option<(&str, &str, &str)> {
+    let mut from = 0;
+    while let Some(open) = text[from..].find('`').map(|at| at + from) {
+        let inside = &text[open + 1..];
+        match inside.find(['`', '\n']) {
+            Some(close) if close > 0 && inside.as_bytes()[close] == b'`' => {
+                return Some((&text[..open], &inside[..close], &inside[close + 1..]));
+            }
+            _ => from = open + 1,
+        }
+    }
+    None
+}
+
+/// `[words](address)` and `![words](address)` as the words. An address may hold one pair of
+/// brackets of its own.
+fn without_links(text: &str) -> String {
+    let signs: Vec<char> = text.chars().collect();
+    let link = |start: usize| -> Option<(usize, usize, usize)> {
+        let open = start + usize::from(signs[start] == '!');
+        if signs.get(open) != Some(&'[') {
+            return None;
+        }
+        let close = (open + 1..signs.len()).find(|&at| signs[at] == ']')?;
+        if close == open + 1 || signs.get(close + 1) != Some(&'(') {
+            return None;
+        }
+        let mut at = close + 2;
+        let mut inner = false;
+        loop {
+            match *signs.get(at)? {
+                '\\' if !inner => at += 1,
+                '\\' => {
+                    signs.get(at + 1)?;
+                    at += 1;
+                }
+                '(' if !inner => inner = true,
+                ')' if inner => inner = false,
+                ')' => return Some((open + 1, close, at + 1)),
+                '(' => return None,
+                _ => {}
+            }
+            at += 1;
+        }
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < signs.len() {
+        match link(at) {
+            Some((from, to, end)) => {
+                out.extend(&signs[from..to]);
+                at = end;
+            }
+            None => {
+                out.push(signs[at]);
+                at += 1;
+            }
+        }
+    }
+    out
+}
+
+/// A line without the sign of a list or a heading before it.
+fn without_marker(line: &str) -> &str {
+    let blank = [' ', '\t'];
+    let mut rest = line;
+    let inner = rest.trim_start_matches(blank);
+    if let Some(after) = inner.strip_prefix(['-', '*'])
+        && after.starts_with(blank)
+    {
+        rest = after.trim_start_matches(blank);
+    }
+    let inner = rest.trim_start_matches(blank);
+    let hashes = inner.len() - inner.trim_start_matches('#').len();
+    let after = &inner[hashes..];
+    let named = after.trim_start_matches(blank);
+    if rest.len() - inner.len() <= 3
+        && (1..=6).contains(&hashes)
+        && after.starts_with(blank)
+        && named.starts_with(|sign: char| !sign.is_whitespace())
+    {
+        rest = named;
+    }
+    rest
+}
+
+/// Takes away `**strong**` and `_stressed_` marks that hug words, which leaves globs, products and
+/// snake_case alone.
+fn without_emphasis(text: &str) -> String {
+    let strong = unmarked(text, |signs, at| {
+        let run = signs[at..].iter().take_while(|&&sign| sign == '*').count();
+        let inside = |sign: char| !sign.is_whitespace() && sign != '*' && sign != '/';
+        (2..=run.min(3)).rev().find_map(|long| {
+            let from = at + long;
+            if !signs.get(from).copied().is_some_and(inside) {
+                return None;
+            }
+            let mut to = from + 1;
+            while to + long <= signs.len() && signs[to - 1] != '\n' {
+                if inside(signs[to - 1]) && signs[to..to + long] == signs[at..from] {
+                    let after = signs.get(to + long).copied();
+                    if !after.is_some_and(|sign| word(sign) || sign == '*' || sign == '/') {
+                        return Some((from, to, to + long));
+                    }
+                }
+                to += 1;
+            }
+            None
+        })
+    });
+    unmarked(&strong, |signs, at| {
+        let mark = signs[at];
+        if mark != '*' && mark != '_' {
+            return None;
+        }
+        let from = at + 1;
+        let first = *signs.get(from)?;
+        if !(first.is_alphanumeric() || matches!(first, '"' | '\'' | '(')) {
+            return None;
+        }
+        // The words hold no mark of their own, so the next mark is the only one that can close.
+        let to = (from..signs.len()).find(|&to| matches!(signs[to], '*' | '_' | '\n'))?;
+        let last = signs[to - 1];
+        let after = signs.get(to + 1).copied();
+        let closes = to > from
+            && signs[to] == mark
+            && !last.is_whitespace()
+            && last != '/'
+            && !after.is_some_and(|sign| word(sign) || sign == '*' || sign == '/');
+        closes.then_some((from, to, to + 1))
+    })
+}
+
+/// Goes through `text` once. `marked` says whether marks begin at a place: where the words between
+/// them begin and end, and where to go on. None begin after a word, `*`, `\` or `/`.
+fn unmarked(
+    text: &str,
+    marked: impl Fn(&[char], usize) -> Option<(usize, usize, usize)>,
+) -> String {
+    let signs: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < signs.len() {
+        let before = at.checked_sub(1).map(|at| signs[at]);
+        let free = !before.is_some_and(|sign| word(sign) || matches!(sign, '*' | '\\' | '/'));
+        match free.then(|| marked(&signs, at)).flatten() {
+            Some((from, to, end)) => {
+                out.extend(&signs[from..to]);
+                at = end;
+            }
+            None => {
+                out.push(signs[at]);
+                at += 1;
+            }
+        }
+    }
+    out
+}
+
+/// The time a subagent has taken (`AgentElapsed`).
+#[must_use]
+pub fn elapsed(milliseconds: i64) -> String {
+    let seconds = milliseconds.max(0) / 1_000;
+    let minutes = seconds / 60;
+    match (minutes / 60, minutes) {
+        (0, 0) => format!("{seconds}s"),
+        (0, _) => format!("{minutes}m {:02}s", seconds % 60),
+        (hours, _) => format!("{hours}h {:02}m", minutes % 60),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Deserialize)]
+    struct Case {
+        input: String,
+        title: String,
+        detail: Option<String>,
+    }
+
+    /// The web app's own two functions on made-up texts (`tests/upstream/subagent-words.mjs`).
+    #[test]
+    fn words_as_the_web_app_makes_them() {
+        let expected = include_str!("../../tests/upstream/expected/subagent-words.json");
+        let cases: Vec<Case> = serde_json::from_str(expected).expect("the expected words");
+        assert!(cases.len() > 20);
+        for case in cases {
+            assert_eq!(title(&case.input), case.title, "title of {:?}", case.input);
+            let detail = card_detail(&case.input);
+            assert_eq!(detail, case.detail, "detail of {:?}", case.input);
+        }
+    }
+
+    #[test]
+    fn the_line_is_the_result_once_it_is_over() {
+        let mut agent = Agent {
+            progress: "Reading the lamp".to_owned(),
+            result: "**Trimmed** the wick".to_owned(),
+            ..Agent::default()
+        };
+        assert_eq!(agent.detail().as_deref(), Some("Reading the lamp"));
+        agent.told(&Record {
+            status: "completed".to_owned(),
+            executed_model: Some("opus".to_owned()),
+            model: Some("sonnet".to_owned()),
+            ..Record::default()
+        });
+        assert_eq!(agent.detail().as_deref(), Some("Trimmed the wick"));
+        assert_eq!(
+            (agent.state, agent.model.as_str()),
+            (State::Completed, "opus")
+        );
+        agent.result.clear();
+        assert_eq!(agent.detail().as_deref(), Some("Reading the lamp"));
+    }
+
+    #[test]
+    fn time_taken() {
+        let said: Vec<String> = [-5, 5_400, 65_000, 3_725_000].map(elapsed).into();
+        assert_eq!(said, ["0s", "5s", "1m 05s", "1h 02m"]);
+    }
+}

@@ -4,7 +4,7 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::keyboard::{Context, Pressed, command, rules};
 
 use crate::app::{App, Main};
-use crate::{composer, field, find_view, keys, palette_view, terminal_view};
+use crate::{composer, field, find_view, keys, palette_view, quotes_view, terminal_view};
 
 /// Before whatever has the keyboard: the next thread and the one before, which the web app takes
 /// before a field can (`Sidebar`, the capturing listener).
@@ -39,6 +39,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
                 keys::new_thread(app, tx);
             }
         }
+        // Bound while a part of an answer is selected.
+        "chat.citeSelection" => quotes_view::cite(main, tx),
         "commandPalette.toggle" => {
             if !repeat {
                 palette_view::toggle(app, tx);
@@ -100,6 +102,7 @@ fn context(main: &Main, tx: &Tx, mac: bool) -> Context {
         editable_focus: tx.text_focused(),
         composer_focus: focused == Some("message"),
         model_picker_open: main.menu() == Some(field::Menu::Model),
+        assistant_selection: main.citable().is_some(),
     }
 }
 

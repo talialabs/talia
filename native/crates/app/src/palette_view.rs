@@ -65,11 +65,16 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::Appearance(appearance) = command {
         app.set_appearance(appearance);
     }
+    let now = app.now;
     let Some(main) = app.main_mut() else { return };
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
         Command::ChooseAppearance => return main.palette_enter(Page::Appearance),
         _ => close(main, tx),
+    }
+    // The usage page lies over the whole window: what is chosen would be under it.
+    if !matches!(command, Command::Appearance(_)) && main.page() == Some(Shown::Usage) {
+        main.close_page();
     }
     // What leads somewhere else leaves the settings behind; a dialog would be under them.
     if !matches!(command, Command::Settings(_) | Command::Appearance(_))
@@ -81,6 +86,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::NewThread(project) => main.new_thread_in(&project),
         Command::AddProject => main.open_add_project(),
         Command::Issues => main.open_page(Shown::Issues),
+        Command::Usage => main.open_usage(now),
         Command::Settings(page) => main.open_settings(page),
         Command::ProjectSettings(project) => main.edit_project(&project),
         Command::Act(thread, action) => main.row_action(&thread, action),
@@ -181,6 +187,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::NewThread(_) | Command::ChooseProject => &icons::SQUARE_PEN,
         Command::AddProject => &icons::FOLDER_PLUS,
         Command::Issues => &icons::CIRCLE_DOT,
+        Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
         Command::Appearance(appearance) => match appearance.dark() {
             None => &icons::MONITOR,
