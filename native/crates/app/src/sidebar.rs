@@ -12,6 +12,7 @@ use rune_kit::TextInput;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::threads::actions::RowAction;
+use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
 
 use crate::app::{App, Main, Screen};
@@ -85,6 +86,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         col().px(8.0).children(
             [
                 (Shelf::Working, Section::Working),
+                (Shelf::Snoozed, Section::Snoozed),
                 (Shelf::Settled, Section::Settled),
             ]
             .into_iter()
@@ -270,7 +272,10 @@ fn search(look: &Look, main: &Main) -> El {
 }
 
 fn cards(key: &str, threads: Threads, dark: bool) -> El {
-    let settled = threads.iter().all(|row| row.section == Section::Settled);
+    // The shelves of those that rest have a line for each.
+    let one_line = threads
+        .iter()
+        .all(|row| matches!(row.section, Section::Snoozed | Section::Settled));
     let keys = Arc::clone(&threads);
     col()
         .key(key)
@@ -278,7 +283,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
         .growth(GrowthSpec::default())
         .virtual_rows(
             threads.len(),
-            if settled { SLIM_PITCH } else { PITCH },
+            if one_line { SLIM_PITCH } else { PITCH },
             move |_: &App, index| {
                 let id = keys.get(index).map(|row| row.id.clone());
                 id.unwrap_or_default().into()
@@ -306,7 +311,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         thread.state as u8,
                         thread.section as u8,
                         thread.pinned,
-                        settled,
+                        one_line,
                         chosen,
                         dark,
                     ),
@@ -318,7 +323,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
-                    if settled {
+                    if one_line {
                         col()
                             .h(SLIM_PITCH)
                             .py(2.0)
@@ -345,8 +350,12 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
 /// What a row says while its thread is being deleted.
 const DELETING: &str = "Deleting…";
 
-/// What the corner of a card counts: how long the turn has run, or how old the newest thing is.
+/// What the corner of a card counts: how long the turn has run, how long a snoozed thread sleeps,
+/// or how old the newest thing is.
 fn when(thread: &ThreadRow, now: Millis) -> String {
+    if let Some(snooze) = &thread.snooze {
+        return wake_label(snooze.until, now);
+    }
     match thread.since {
         Some(since) => working(now - since),
         None => age(thread.at, now),
@@ -356,6 +365,7 @@ fn when(thread: &ThreadRow, now: Millis) -> String {
 #[derive(Clone, Copy)]
 enum Shelf {
     Working,
+    Snoozed,
     Settled,
 }
 
@@ -367,6 +377,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
     }
     let (name, asked) = match which {
         Shelf::Working => ("Working", main.working_open),
+        Shelf::Snoozed => ("Snoozed", main.snoozed_open),
         Shelf::Settled => ("Settled", main.settled_open),
     };
     let chosen = threads
@@ -377,6 +388,8 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
     let press: fn(&mut App, &mut Tx) = match (which, open) {
         (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
         (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
+        (Shelf::Snoozed, true) => |app, _| set_shelf(app, Shelf::Snoozed, false),
+        (Shelf::Snoozed, false) => |app, _| set_shelf(app, Shelf::Snoozed, true),
         (Shelf::Settled, true) => |app, _| set_shelf(app, Shelf::Settled, false),
         (Shelf::Settled, false) => |app, _| set_shelf(app, Shelf::Settled, true),
     };
@@ -402,7 +415,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
     let body = if open {
         let pitch = match which {
             Shelf::Working => PITCH,
-            Shelf::Settled => SLIM_PITCH,
+            Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
         };
         #[expect(clippy::cast_precision_loss, reason = "a height in points")]
         let height = (count as f32 * pitch).min(SHELF);
@@ -423,6 +436,7 @@ fn set_shelf(app: &mut App, which: Shelf, open: bool) {
     if let Some(main) = app.main_mut() {
         match which {
             Shelf::Working => main.working_open = Some(open),
+            Shelf::Snoozed => main.snoozed_open = Some(open),
             Shelf::Settled => main.settled_open = Some(open),
         }
     }
@@ -446,8 +460,9 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
         .on_secondary_press({
             let id = id.clone();
             move |app: &mut App, at: PointerPress, _: &mut Tx| {
+                let now = app.now;
                 if let Some(main) = app.main_mut() {
-                    main.open_row_menu(&id, at);
+                    main.open_row_menu(&id, at, now);
                 }
             }
         })
@@ -639,6 +654,7 @@ fn corner(look: &Look, state: ThreadState, when: &str) -> El {
         ThreadState::Working => (look.working, &icons::RUNNING, "Working"),
         ThreadState::Starting => (look.working, &icons::RUNNING, "Setting up"),
         ThreadState::Failed => (look.failed, &icons::FAILED, "Failed"),
+        ThreadState::Woke => (look.working, &icons::ALARM, "Woke"),
         ThreadState::Completed => (look.done, &icons::DONE, "Done"),
         ThreadState::Idle => return text(when).font(TINY).color(look.faint),
     };
@@ -709,6 +725,7 @@ fn spoken(state: ThreadState) -> &'static str {
         ThreadState::Working => "working",
         ThreadState::Starting => "connecting",
         ThreadState::Failed => "failed",
+        ThreadState::Woke => "woke from snooze",
         ThreadState::Completed => "completed",
         ThreadState::Idle => "idle",
     }

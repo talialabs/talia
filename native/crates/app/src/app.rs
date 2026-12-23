@@ -36,6 +36,7 @@ use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Rep
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
+use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::{Action, Client, Event, Session, Store, View};
@@ -117,6 +118,7 @@ pub struct Main {
     pub sidebar_hidden: bool,
     /// The sidebar's shelves, as the user left them.
     pub working_open: Option<bool>,
+    pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
     /// Threads left behind, and threads gone back from.
     past: Vec<String>,
@@ -355,9 +357,10 @@ impl App {
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
         let ages = { main.view.shell.threads.iter() }
-            .map(|row| match row.since {
-                Some(since) => self.now + working_changes_in(self.now - since),
-                None => next(row.at),
+            .map(|row| match (&row.snooze, row.since) {
+                (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
+                (None, Some(since)) => self.now + working_changes_in(self.now - since),
+                (None, None) => next(row.at),
             })
             .min();
         let second = { main.works_since().or_else(|| main.setup_since()) }
@@ -400,6 +403,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
+    // Nothing of the server says that a snooze is over.
+    if let Some(main) = app.main_mut()
+        && main.view.shell.wakes_due(now)
+    {
+        Arc::make_mut(&mut main.view.shell).wake(now);
+        changed = true;
+    }
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
     {
@@ -448,6 +458,7 @@ impl Main {
             search: TextEdit::new(""),
             sidebar_hidden: false,
             working_open: None,
+            snoozed_open: None,
             settled_open: None,
             past: Vec::new(),
             ahead: Vec::new(),

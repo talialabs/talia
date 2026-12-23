@@ -114,6 +114,9 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    pub snoozed_until: Option<String>,
+    pub snoozed_at: Option<String>,
+    pub pending_guest_message_count: u64,
     pub pull_requests: Vec<crate::commits::pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
@@ -160,6 +163,8 @@ impl Lineage {
 #[serde(default)]
 pub struct PendingRequest {
     pub kind: String,
+    #[serde(rename = "createdAt")]
+    pub created_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

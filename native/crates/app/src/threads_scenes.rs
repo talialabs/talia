@@ -15,13 +15,30 @@ use crate::scenes::tools;
 /// The menu of a row, and a pinned row.
 pub(crate) fn row_menu(app: &mut App, dark: bool) {
     tools(app, dark);
+    let now = app.now;
     let Some(main) = app.main_mut() else { return };
     let mut shell = (*main.view.shell).clone();
     if let Some(row) = shell.threads.first_mut() {
         Arc::make_mut(row).pinned = true;
     }
     main.view.shell = Arc::new(shell);
-    main.open_row_menu("t3", PointerPress { x: 120.0, y: 290.0 });
+    main.open_row_menu("t3", PointerPress { x: 120.0, y: 290.0 }, now);
+}
+
+/// A thread on the snoozed shelf, and the times of "Snooze" beside the menu of another.
+pub(crate) fn snooze(app: &mut App, dark: bool) {
+    row_menu(app, dark);
+    let now = app.now;
+    let Some(main) = app.main_mut() else { return };
+    let mut shell = (*main.view.shell).clone();
+    let shown = shell.threads.iter_mut().filter(|row| row.id != "t3");
+    if let Some(row) = shown.last() {
+        let asleep = (**row).clone().snoozed(now + 3 * 60 * 60_000);
+        *row = Arc::new(asleep);
+    }
+    main.view.shell = Arc::new(shell);
+    main.snoozed_open = Some(true);
+    main.show_snooze_times(true);
 }
 
 /// The question before a thread is deleted.

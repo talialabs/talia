@@ -8,10 +8,11 @@ use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::threads::Stage;
 use talia_native::app::{App, Main};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::Kind;
+use talia_native_client::time::millis;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Session, Store};
 use talia_native_testing::{Home, PROJECT, Server};
 
@@ -536,6 +537,66 @@ fn row(runtime: &Runtime<App>) -> Option<&ThreadRow> {
     runtime.state.main().and_then(Main::thread_row)
 }
 
+/// Changes `t3`'s row as the list of the server would.
+fn t3_is(runtime: &mut Runtime<App>, change: impl Fn(ThreadRow) -> ThreadRow + 'static) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == "t3") {
+            *row = Arc::new(change((**row).clone()));
+        }
+        main.view.shell = Arc::new(shell);
+    });
+    runtime.frame(FRAME);
+    settle(runtime);
+}
+
+#[test]
+fn a_thread_is_snoozed_from_its_menu_and_woken_from_its_shelf() {
+    let mut runtime = scene("tools");
+    let chosen = main_of(&runtime).thread_id().map(str::to_owned);
+    assert_eq!(chosen.as_deref(), Some("t3"));
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Snooze");
+    choose(&mut runtime, "In 1 hour");
+    let sent = commands(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["type"], "thread.snooze");
+    assert_eq!(sent[0]["threadId"], "t3");
+    let until = sent[0]["snoozedUntil"].as_str().expect("a time");
+    assert_eq!(millis(until), Some(scenes::NOW + 3_600_000));
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "It is busy.".into(),
+    };
+    answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("Failed to snooze thread. It is busy.")
+    );
+
+    // On its shelf, which is open for the thread on the screen, it says how long it sleeps.
+    t3_is(&mut runtime, |row| row.snoozed(scenes::NOW + 3 * 3_600_000));
+    assert!(runtime.find("Snoozed").is_some(), "the shelf's heading");
+    assert!(said(&runtime, "3h"));
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Wake");
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.unsnooze", "threadId": "t3", "reason": "user"}))
+    );
+
+    // Its time comes, of which the server says nothing.
+    let mut runtime = scene("tools");
+    t3_is(&mut runtime, |mut row| {
+        row.state = ThreadState::Idle;
+        row.snoozed(scenes::NOW)
+    });
+    assert!(runtime.find("Snoozed").is_none());
+    assert_eq!(row(&runtime).map(|row| row.state), Some(ThreadState::Woke));
+    assert!(said(&runtime, "Woke"));
+}
+
 #[test]
 fn the_menu_of_a_row_works_on_the_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -573,13 +634,31 @@ fn the_menu_of_a_row_works_on_the_real_server() {
         row(runtime).is_some_and(|row| row.title == "Winter lamps")
     });
 
+    // Snoozing the open thread leaves it; its shelf is shut then.
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Snooze");
+    choose(&mut runtime, "In 1 hour");
+    until(&mut runtime, "a new thread instead", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.new_draft().is_some()) && runtime.find("Snoozed").is_some()
+    });
+    runtime.click("Snoozed");
+    settle(&mut runtime);
+    right_click(&mut runtime, &id);
+    choose(&mut runtime, "Wake");
+    until(&mut runtime, "the thread back", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            let row = main.view.shell.thread(&id);
+            row.is_some_and(|row| row.section == Section::Active)
+        })
+    });
+
     right_click(&mut runtime, &id);
     choose(&mut runtime, "Archive");
     until(&mut runtime, "the thread gone", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| {
-            !main.view.shell.threads.iter().any(|row| row.id == id) && main.new_draft().is_some()
-        })
+        main.is_some_and(|main| !main.view.shell.threads.iter().any(|row| row.id == id))
     });
     assert_eq!(main_of(&runtime).notice, None);
     drop(runtime);

@@ -10,7 +10,7 @@ mod setup;
 
 use std::collections::HashSet;
 
-use rune::{PointerPress, Tx};
+use rune::Tx;
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
@@ -35,7 +35,7 @@ pub struct State {
     /// The window is not the one the user is at.
     away: bool,
     setup: Option<setup::Watch>,
-    row_menu: Option<(String, PointerPress)>,
+    row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// What a deletion is asking.
     asking: Option<delete::Asking>,

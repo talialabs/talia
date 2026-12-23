@@ -3,13 +3,17 @@
 
 use serde_json::{Value, json};
 
-use crate::shell::ThreadRow;
+use crate::shell::{Section, ThreadRow};
+use crate::time::Millis;
 
 /// An entry of the menu of a thread's row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowAction {
     Pin,
     Unpin,
+    /// Its entry opens the times of [`super::snooze`].
+    Snooze,
+    Wake,
     Settle,
     Unsettle,
     MarkUnread,
@@ -26,6 +30,8 @@ impl RowAction {
         match self {
             Self::Pin => "Pin",
             Self::Unpin => "Unpin",
+            Self::Snooze => "Snooze",
+            Self::Wake => "Wake",
             Self::Settle => "Settle",
             Self::Unsettle => "Un-settle",
             Self::MarkUnread => "Mark unread",
@@ -41,6 +47,8 @@ impl RowAction {
         match self {
             Self::Pin => "Failed to pin thread",
             Self::Unpin => "Failed to unpin thread",
+            Self::Snooze => "Failed to snooze thread",
+            Self::Wake => "Failed to wake thread",
             Self::Settle => "Failed to settle thread",
             Self::Unsettle => "Failed to un-settle thread",
             Self::MarkUnread => "Failed to mark thread unread",
@@ -50,17 +58,19 @@ impl RowAction {
         }
     }
 
-    /// The command that does it; a rename needs its title first, a deletion its question.
+    /// The command that does it; a rename needs its title first, a deletion its question and a
+    /// snooze its time.
     #[must_use]
     pub fn command(self, command: &str, thread: &str) -> Option<Value> {
         Some(match self {
             Self::Pin => pin(command, thread),
             Self::Unpin => unpin(command, thread),
+            Self::Wake => unsnooze(command, thread),
             Self::Settle => settle(command, thread),
             Self::Unsettle => unsettle(command, thread),
             Self::MarkUnread => mark_unread(command, thread),
             Self::Archive => archive(command, thread),
-            Self::Rename | Self::Delete => return None,
+            Self::Snooze | Self::Rename | Self::Delete => return None,
         })
     }
 }
@@ -76,7 +86,7 @@ pub struct Entry {
 
 /// The menu of a row, in the web app's order. What this app has not built is not listed.
 #[must_use]
-pub fn entries(row: &ThreadRow) -> Vec<Entry> {
+pub fn entries(row: &ThreadRow, now: Millis) -> Vec<Entry> {
     let entry = |action, enabled, separated| Entry {
         action,
         enabled,
@@ -92,7 +102,12 @@ pub fn entries(row: &ThreadRow) -> Vec<Entry> {
     } else {
         RowAction::Settle
     };
-    let mut all = vec![entry(pin, true, false), entry(settle, true, false)];
+    let snooze = if row.section == Section::Snoozed {
+        entry(RowAction::Wake, true, false)
+    } else {
+        entry(RowAction::Snooze, row.can_snooze(now), false)
+    };
+    let mut all = vec![entry(pin, true, false), snooze, entry(settle, true, false)];
     if row.can_mark_unread {
         all.push(entry(RowAction::MarkUnread, true, false));
     }
@@ -194,7 +209,7 @@ mod tests {
         use crate::shell::ThreadState;
 
         let words = |row: &ThreadRow| {
-            let entries = entries(row).into_iter();
+            let entries = entries(row, 0).into_iter();
             entries
                 .map(|entry| (entry.action.words(), entry.enabled))
                 .collect::<Vec<_>>()
@@ -204,6 +219,7 @@ mod tests {
             words(&done),
             [
                 ("Pin", true),
+                ("Snooze", true),
                 ("Settle", true),
                 ("Mark unread", true),
                 ("Rename…", true),
@@ -218,12 +234,18 @@ mod tests {
             words(&running),
             [
                 ("Unpin", true),
+                ("Snooze", true),
                 ("Un-settle", true),
                 ("Rename…", true),
                 ("Archive", false),
                 ("Delete…", true)
             ]
         );
+        let asleep =
+            ThreadRow::sample("t", "Lamp", "Lighthouse", ThreadState::Idle, 0).snoozed(60_000);
+        assert_eq!(words(&asleep)[1], ("Wake", true));
+        let waiting = ThreadRow::sample("t", "Lamp", "Lighthouse", ThreadState::NeedsApproval, 0);
+        assert_eq!(words(&waiting)[1], ("Snooze", false));
     }
 
     #[test]
