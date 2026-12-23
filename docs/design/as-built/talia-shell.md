@@ -47,8 +47,7 @@ events with and without deltas and compact form.
 - Resume by change log (`resumeFrom`). The route always sends a snapshot; the
   stream replays events for a gap of up to 1,000 of which none is deleted, and
   otherwise sends a snapshot.
-- Awareness, pull request snapshots, and reading a forge URL out of a legacy
-  `linkedPullRequest` (the stored repository is used).
+- Awareness and pull request snapshots.
 - `getWorktreeThreadIds` is in `talia-vcs`, beside the removal of worktrees.
 - Upstream's live stream replaces queued items by newer ones for a slow client.
   Here changes are only batched for 50 ms.

@@ -1,0 +1,202 @@
+[
+ {
+  "linkedPullRequest": {
+   "projectId": "project:one",
+   "repository": "Acme/Widgets",
+   "number": 7,
+   "url": "https://github.com/Acme/Widgets/pull/7"
+  },
+  "pullRequests": [
+   {
+    "host": "github.com",
+    "repository": "acme/widgets",
+    "number": 7,
+    "url": "https://github.com/Acme/Widgets/pull/7",
+    "source": "manual",
+    "linkedAt": "1970-01-01T00:00:00.000Z",
+    "snapshot": null,
+    "stack": null
+   }
+  ]
+ },
+ {
+  "linkedPullRequest": {
+   "projectId": "project:one",
+   "repository": "Acme/Widgets",
+   "number": 7,
+   "url": "https://GitHub.example.com/Acme/Widgets/pull/7"
+  },
+  "pullRequests": [
+   {
+    "host": "github.example.com",
+    "repository": "acme/widgets",
+    "number": 7,
+    "url": "https://GitHub.example.com/Acme/Widgets/pull/7",
+    "source": "manual",
+    "linkedAt": "1970-01-01T00:00:00.000Z",
+    "snapshot": null,
+    "stack": null
+   }
+  ]
+ },
+ {
+  "linkedPullRequest": {
+   "projectId": "project:one",
+   "repository": "group/Sub/Project",
+   "number": 7,
+   "url": "https://gitlab.com/group/Sub/Project/-/merge_requests/7"
+  },
+  "pullRequests": [
+   {
+    "host": "gitlab.com",
+    "repository": "group/sub/project",
+    "number": 7,
+    "url": "https://gitlab.com/group/Sub/Project/-/merge_requests/7",
+    "source": "manual",
+    "linkedAt": "1970-01-01T00:00:00.000Z",
+    "snapshot": null,
+    "stack": null
+   }
+  ]
+ },
+ {
+  "linkedPullRequest": {
+   "projectId": "project:one",
+   "repository": "Acme/Widgets",
+   "number": 7,
+   "url": "https://bitbucket.org/Acme/Widgets/pull-requests/7"
+  },
+  "pullRequests": [
+   {
+    "host": "bitbucket.org",
+    "repository": "acme/widgets",
+    "number": 7,
+    "url": "https://bitbucket.org/Acme/Widgets/pull-requests/7",
+    "source": "manual",
+    "linkedAt": "1970-01-01T00:00:00.000Z",
+    "snapshot": null,
+    "stack": null
+   }
+  ]
+ },
+ {
+  "linkedPullRequest": {
+   "projectId": "project:one",
+   "repository": "Org/Project/_git/Repo",
+   "number": 7,
+   "url": "https://dev.azure.com/Org/Project/_git/Repo/pullrequest/7"
+  },
+  "pullRequests": [
+   {
+    "host": "dev.azure.com",
+    "repository": "org/project/_git/repo",
+    "number": 7,
+    "url": "https://dev.azure.com/Org/Project/_git/Repo/pullrequest/7",
+    "source": "manual",
+    "linkedAt": "1970-01-01T00:00:00.000Z",
+    "snapshot": null,
+    "stack": null
+   }
+  ]
+ },
+ {
+  "linkedPullRequest": {
+   "projectId": "project:one",
+   "repository": "Project/_git/Repo",
+   "number": 7,
+   "url": "https://Org.visualstudio.com/Project/_git/Repo/pullrequest/7"
+  },
+  "pullRequests": [
+   {
+    "host": "dev.azure.com",
+    "repository": "org/project/_git/repo",
+    "number": 7,
+    "url": "https://Org.visualstudio.com/Project/_git/Repo/pullrequest/7",
+    "source": "manual",
+    "linkedAt": "1970-01-01T00:00:00.000Z",
+    "snapshot": null,
+    "stack": null
+   }
+  ]
+ },
+ {
+  "linkedPullRequest": {
+   "projectId": "project:one",
+   "repository": "Acme/Widgets",
+   "number": 7,
+   "url": "https://origin.cursor.com/Acme/Widgets/pull/7"
+  },
+  "pullRequests": [
+   {
+    "host": "origin.cursor.com",
+    "repository": "acme/widgets",
+    "number": 7,
+    "url": "https://origin.cursor.com/Acme/Widgets/pull/7",
+    "source": "manual",
+    "linkedAt": "1970-01-01T00:00:00.000Z",
+    "snapshot": null,
+    "stack": null
+   }
+  ]
+ },
+ {
+  "linkedPullRequest": {
+   "projectId": "project:one",
+   "repository": "Acme/Widgets",
+   "number": 7,
+   "url": "https://forge.example.com:3000/Acme/Widgets/pulls/7"
+  },
+  "pullRequests": [
+   {
+    "host": "forge.example.com:3000",
+    "repository": "acme/widgets",
+    "number": 7,
+    "url": "https://forge.example.com:3000/Acme/Widgets/pulls/7",
+    "source": "manual",
+    "linkedAt": "1970-01-01T00:00:00.000Z",
+    "snapshot": null,
+    "stack": null
+   }
+  ]
+ },
+ {
+  "linkedPullRequest": {
+   "projectId": "project:one",
+   "repository": "Acme/Widgets",
+   "number": 7,
+   "url": "https://github.com/Acme/Widgets/pull/8"
+  },
+  "pullRequests": [
+   {
+    "host": "github.com",
+    "repository": "acme/widgets",
+    "number": 7,
+    "url": "https://github.com/Acme/Widgets/pull/8",
+    "source": "manual",
+    "linkedAt": "1970-01-01T00:00:00.000Z",
+    "snapshot": null,
+    "stack": null
+   }
+  ]
+ },
+ {
+  "linkedPullRequest": {
+   "projectId": "project:one",
+   "repository": "Acme/Widgets",
+   "number": 7,
+   "url": "https://Tracker.Example.com/tickets/7"
+  },
+  "pullRequests": [
+   {
+    "host": "tracker.example.com",
+    "repository": "acme/widgets",
+    "number": 7,
+    "url": "https://Tracker.Example.com/tickets/7",
+    "source": "manual",
+    "linkedAt": "1970-01-01T00:00:00.000Z",
+    "snapshot": null,
+    "stack": null
+   }
+  ]
+ }
+]
