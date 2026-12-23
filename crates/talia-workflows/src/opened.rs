@@ -19,7 +19,7 @@ use talia_shell::ProjectShells;
 
 use crate::definitions::Trigger;
 use crate::engine::{Engine, RunError};
-use crate::runs::{Seen, cut};
+use crate::references;
 use crate::triggers::watched;
 use crate::turns::is_project_path;
 
@@ -27,7 +27,6 @@ use crate::turns::is_project_path;
 /// hurry.
 const LOOK_EVERY_MS: i64 = 60_000;
 const LOOK_AT_MOST: usize = 100;
-const REFERENCE_TITLE_KEPT: usize = 300;
 
 /// What the two listings are asked of.
 #[derive(Clone)]
@@ -44,10 +43,13 @@ pub(crate) struct Looks {
     /// Said once per engine: the same item is in every look until newer ones
     /// push it out.
     turned_down: HashSet<String>,
+    /// When a waited-on pull request was last looked at, by run and wait.
+    pub(crate) watched: HashMap<String, i64>,
+    pub(crate) no_checks_since: HashMap<String, i64>,
 }
 
-struct Listed {
-    entries: Vec<Value>,
+pub(crate) struct Listed {
+    pub(crate) entries: Vec<Value>,
     cursors: Option<Value>,
     /// A repository or a tracker scope could not be read, which may hide an
     /// earlier opening until the next look.
@@ -56,7 +58,7 @@ struct Listed {
 
 /// A listing answers with what it could read. One that read nothing is a
 /// failure.
-fn page(mut result: Value) -> Result<Listed, String> {
+pub(crate) fn page(mut result: Value) -> Result<Listed, Value> {
     let entries = match result["entries"].take() {
         Value::Array(entries) => entries,
         _ => Vec::new(),
@@ -67,7 +69,7 @@ fn page(mut result: Value) -> Result<Listed, String> {
     if entries.is_empty()
         && let Some(problem) = problem
     {
-        return Err(problem.to_string());
+        return Err(problem.clone());
     }
     let incomplete = problem.is_some();
     let cursors = Some(result["nextCursors"].take()).filter(|cursors| {
@@ -89,7 +91,7 @@ fn millis_of(at: &Value) -> Option<i64> {
 }
 
 impl Forge {
-    async fn project_id(&self, project: &str) -> Result<String, String> {
+    pub(crate) async fn project_id(&self, project: &str) -> Result<String, String> {
         if !is_project_path(project) {
             return Ok(project.to_owned());
         }
@@ -121,7 +123,8 @@ impl Forge {
         input.insert("sort".into(), "created".into());
         input.insert("limit".into(), LOOK_AT_MOST.into());
         let result = self.issues.issues("list", Value::Object(input)).await;
-        page(result.map_err(|error| error.to_string())?)
+        let result = result.map_err(|error| error.to_string())?;
+        page(result).map_err(|problem| problem.to_string())
     }
 
     /// Pull request listings put the most recently updated first, so a new one
@@ -152,7 +155,8 @@ impl Forge {
                 .pull_requests
                 .pull_requests("list", Value::Object(input))
                 .await;
-            let page = page(result.map_err(|error| error.to_string())?)?;
+            let result = result.map_err(|error| error.to_string())?;
+            let page = page(result).map_err(|problem| problem.to_string())?;
             let mut oldest: HashMap<(&str, &str), i64> = HashMap::new();
             for entry in &page.entries {
                 let key = (
@@ -172,56 +176,6 @@ impl Forge {
             }
         }
     }
-}
-
-/// What a run is noted to have touched: the item that started it, as
-/// `issueReference` and `pullRequestReferenceOf` name it.
-fn reference_of(entry: &Value) -> Option<Seen> {
-    let text = |name: &str| entry[name].as_str();
-    let project = text("projectId")?;
-    let title = cut(text("title").unwrap_or_default(), REFERENCE_TITLE_KEPT);
-    let url = text("url").map(str::to_owned);
-    if let Some(tracker) = text("tracker") {
-        let (scope, key) = (text("scope")?, text("key")?);
-        let host = text("host");
-        let mut address = Map::new();
-        address.insert("projectId".into(), project.into());
-        address.insert("tracker".into(), tracker.into());
-        if let Some(host) = host {
-            address.insert("host".into(), host.into());
-        }
-        address.insert("scope".into(), scope.into());
-        address.insert("key".into(), key.into());
-        let named = json!([tracker, host.unwrap_or(""), scope.to_lowercase(), key]);
-        return Some(Seen {
-            kind: "issue",
-            key: talia_json::stringify(&named),
-            address: Value::Object(address),
-            title,
-            url,
-            state: entry["state"]["category"].as_str().map(str::to_owned),
-        });
-    }
-    let number = entry["number"].as_u64()?;
-    let named = talia_fold::pull_request_key(
-        text("host").unwrap_or_default(),
-        text("repository")?,
-        number,
-        text("url"),
-    );
-    Some(Seen {
-        kind: "pullRequest",
-        key: talia_json::stringify(&json!([named.host, named.repository, number])),
-        address: json!({
-            "projectId": project,
-            "host": named.host,
-            "repository": named.repository,
-            "number": number,
-        }),
-        title,
-        url,
-        state: text("state").map(str::to_owned),
-    })
 }
 
 impl Engine {
@@ -292,12 +246,12 @@ impl Engine {
                 let url = entry["url"].as_str().unwrap_or_default().to_owned();
                 let key = format!("trigger:{id}:{url}");
                 if !looks.turned_down.contains(&key) && !self.seen(&definition.name, &key).await? {
-                    let noted = reference_of(&entry);
+                    let noted = references::item(&entry);
                     match self.start(&definition.name, entry, &key).await {
                         Ok(run_id) => {
                             if let Some(noted) = noted
                                 && let Err(error) =
-                                    self.write(&run_id, move |run| run.seen(&noted)).await
+                                    self.write(&run_id, move |run| run.note(None, &noted)).await
                             {
                                 tracing::warn!(run = run_id, %error, "what started a run was not kept");
                             }
