@@ -155,11 +155,55 @@ fn a_project_has_its_own_setting_and_takes_over_again() {
     click(&mut runtime, "set-response-streaming-trigger");
     runtime.click("set-response-streaming-option-0");
     settle(&mut runtime);
+    // The permissions, taken back and not answered yet, do not come back with it.
     assert_eq!(
         asked(&runtime).1,
-        json!({"projectSettingsOverrides": {"p1":
-            {"defaultRuntimeMode": "auto", "responseStreamingMode": "turn"}}})
+        json!({"projectSettingsOverrides": {"p1": {"responseStreamingMode": "turn"}}})
     );
+}
+
+#[test]
+fn a_second_change_of_a_project_does_not_undo_the_first_on_its_way() {
+    let mut runtime = scene("settings-threads-project");
+    click(&mut runtime, "set-response-streaming-trigger");
+    runtime.click("set-response-streaming-option-0");
+    settle(&mut runtime);
+    let (first, _) = asked(&runtime);
+    click(&mut runtime, "set-auto-settle-merged-threads");
+    let (second, patch) = asked(&runtime);
+    assert_eq!(
+        patch,
+        json!({"projectSettingsOverrides": {"p1": {"defaultRuntimeMode": "auto",
+            "responseStreamingMode": "turn", "sidebarAutoSettleOnMerge": false}}})
+    );
+    // Shown as sent: the next press is its opposite.
+    click(&mut runtime, "set-auto-settle-merged-threads");
+    let (third, patch) = asked(&runtime);
+    assert_eq!(
+        patch["projectSettingsOverrides"]["p1"]["sidebarAutoSettleOnMerge"],
+        true
+    );
+    let refused = |text: &str| Refusal {
+        tag: "ServerSettingsError".to_owned(),
+        text: text.to_owned(),
+    };
+    for number in [first, second] {
+        answer(&mut runtime, number, Err(refused("Not saved.")));
+    }
+    // The last one is still on its way and still shown.
+    assert!(said(&runtime, "setting-response-streaming").contains("Set for this project"));
+    answer(&mut runtime, third, Err(refused("Not saved either.")));
+    assert!(said(&runtime, "setting-response-streaming").contains("Same as all projects"));
+    assert_eq!(said(&runtime, "settings-problem"), "Not saved either.");
+}
+
+#[test]
+fn what_was_typed_is_sent_when_the_page_goes_without_a_click() {
+    let mut runtime = scene("settings-threads");
+    type_over(&mut runtime, "set-days-before-auto-settle", "30");
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime).1, json!({"sidebarAutoSettleAfterDays": 30}));
 }
 
 #[test]

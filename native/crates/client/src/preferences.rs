@@ -675,6 +675,23 @@ pub fn project_patch(settings: &Value, project: &str, key: &str, value: Option<V
     settings::patch("projectSettingsOverrides", projects.into())
 }
 
+/// Puts a project's entry that was sent over what the server last said; null takes it away.
+pub fn hold(settings: &mut Value, project: &str, entry: &Value) {
+    let Some(settings) = settings.as_object_mut() else {
+        return;
+    };
+    let projects = settings
+        .entry("projectSettingsOverrides")
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Some(projects) = projects.as_object_mut() {
+        if entry.is_null() {
+            projects.remove(project);
+        } else {
+            projects.insert(project.to_owned(), entry.clone());
+        }
+    }
+}
+
 /// The value in force of a setting: the server's, or this device's.
 #[must_use]
 pub fn value(setting: &Setting, server: &Value, device: &Device) -> Value {
@@ -838,6 +855,13 @@ mod tests {
         assert_eq!(
             patch,
             json!({"patch": {"projectSettingsOverrides": {"a": null}}})
+        );
+        let mut held = settings;
+        hold(&mut held, "b", &json!({"defaultAutoPull": false}));
+        hold(&mut held, "a", &Value::Null);
+        assert_eq!(
+            held,
+            json!({"projectSettingsOverrides": {"b": {"defaultAutoPull": false}}})
         );
     }
 

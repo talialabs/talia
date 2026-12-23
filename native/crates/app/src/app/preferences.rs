@@ -1,6 +1,7 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: the state, and
 //! what changes it.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use rune::{TextEdit, Tx};
@@ -29,6 +30,11 @@ pub struct State {
     scope: Option<String>,
     /// What the fields of the settings that are typed hold.
     fields: HashMap<&'static str, Draft>,
+    /// By project, the entry that was sent last and is not answered yet: the server replaces an
+    /// entry as a whole, so the next change is made on top of it.
+    sent: HashMap<String, (u64, Value)>,
+    /// How many entries have been sent.
+    sends: u64,
 }
 
 #[derive(Default)]
@@ -114,6 +120,7 @@ impl Main {
     }
 
     pub fn set_settings_scope(&mut self, project: Option<String>) {
+        self.commit_typed();
         self.preferences.scope = project;
         self.preferences.fields.clear();
         self.sync_fields();
@@ -125,13 +132,27 @@ impl Main {
         self.preferences.fields.clear();
     }
 
+    /// The server's settings, with the projects' entries that are on their way.
+    #[must_use]
+    pub fn held_settings(&self) -> Cow<'_, Value> {
+        let settings = self.server_config().settings();
+        if self.preferences.sent.is_empty() {
+            return Cow::Borrowed(settings);
+        }
+        let mut held = settings.clone();
+        for (project, (_, entry)) in &self.preferences.sent {
+            preferences::hold(&mut held, project, entry);
+        }
+        Cow::Owned(held)
+    }
+
     /// The server's configuration with the settings that hold for the page's scope.
     #[must_use]
     pub fn scoped_config(&self) -> Config {
         let config = self.server_config();
         match self.settings_scope() {
             Some(project) => {
-                config.with_settings(preferences::effective(config.settings(), Some(project)))
+                config.with_settings(preferences::effective(&self.held_settings(), Some(project)))
             }
             None => config.clone(),
         }
@@ -150,7 +171,7 @@ impl Main {
     /// A key of the server's settings, in the page's scope.
     #[must_use]
     pub fn value_of(&self, key: &str) -> Option<Value> {
-        let settings = self.server_config().settings();
+        let settings = self.held_settings();
         let own = self.settings_scope().filter(|_| SCOPED.contains(&key));
         own.and_then(|project| settings["projectSettingsOverrides"][project].get(key))
             .or_else(|| settings.get(key))
@@ -187,9 +208,21 @@ impl Main {
             self.settings_failed("This project is no longer available.".to_owned());
             return;
         }
-        let settings = self.server_config().settings();
-        let payload = preferences::project_patch(settings, &project, key, value);
-        self.change_settings(payload);
+        let payload = preferences::project_patch(&self.held_settings(), &project, key, value);
+        let entry = payload["patch"]["projectSettingsOverrides"][&project].clone();
+        self.preferences.sends += 1;
+        let number = self.preferences.sends;
+        self.preferences
+            .sent
+            .insert(project.clone(), (number, entry));
+        self.change_settings_then(payload, move |main| {
+            // Taken or refused: what was sent after it still counts.
+            let sent = &mut main.preferences.sent;
+            if sent.get(&project).is_some_and(|(last, _)| *last == number) {
+                sent.remove(&project);
+            }
+        });
+        self.sync_fields();
     }
 
     /// The arrow of a setting of the table: back to the default, or in a project to what it takes
@@ -226,6 +259,18 @@ impl Main {
             if !draft.dirty && draft.edit.text != said {
                 draft.edit.replace_text(said);
             }
+        }
+    }
+
+    /// Sends every field that was typed in and not sent: its page goes.
+    pub(crate) fn commit_typed(&mut self) {
+        let typed = |one: &&Setting| {
+            let draft = self.preferences.fields.get(one.id);
+            draft.is_some_and(|draft| draft.dirty)
+        };
+        let typed: Vec<&'static Setting> = TABLE.iter().filter(typed).collect();
+        for one in typed {
+            self.commit_setting(one);
         }
     }
 

@@ -115,17 +115,17 @@ pub(crate) fn scope_picker(
 
 /// What a row says of where its value comes from, when that is worth saying.
 pub(crate) fn source(look: &Look, main: &Main, key: &str) -> Option<El> {
-    let settings = main.server_config().settings();
+    let settings = main.held_settings();
     let words = match main.settings_scope() {
         Some(project) if SCOPED.contains(&key) => {
-            if preferences::overridden(settings, project, key) {
+            if preferences::overridden(&settings, project, key) {
                 "Set for this project".to_owned()
             } else {
                 "Same as all projects".to_owned()
             }
         }
         Some(_) => return None,
-        None => match preferences::overriding(settings, key) {
+        None => match preferences::overriding(&settings, key) {
             0 => return None,
             1 => "1 project override".to_owned(),
             count => format!("{count} project overrides"),
@@ -154,9 +154,9 @@ pub(crate) fn way_back(
     changed: bool,
     reset: impl Fn(&mut Main) + Clone + 'static,
 ) -> Option<El> {
-    let settings = main.server_config().settings();
+    let settings = main.held_settings();
     match main.settings_scope() {
-        Some(project) if SCOPED.contains(&key) => preferences::overridden(settings, project, key)
+        Some(project) if SCOPED.contains(&key) => preferences::overridden(&settings, project, key)
             .then(|| arrow(look, id, label, move |main| main.inherit(key))),
         Some(_) => None,
         None => changed.then(|| arrow(look, id, label, reset)),
@@ -184,10 +184,10 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
     let server = one.held == Held::Server;
     // A row that hangs on its own key has its arrow on the row above.
     let changed = !preferences::is_default(one, &value) && one.with != Some(one.key);
-    let settings = main.server_config().settings();
+    let settings = main.held_settings();
     let back = match main.settings_scope() {
         Some(project) if server && SCOPED.contains(&one.key) => {
-            preferences::overridden(settings, project, one.key)
+            preferences::overridden(&settings, project, one.key)
         }
         Some(_) if server => false,
         _ => changed,
