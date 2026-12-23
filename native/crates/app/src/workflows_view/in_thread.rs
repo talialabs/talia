@@ -2,13 +2,14 @@
 //! its phases and agents, whose threads open from here, and its Stop.
 
 use rune::{Color, El, col, el, icon, row, text};
+use talia_native_client::thread::agent::elapsed;
 use talia_native_client::time::{Millis, duration};
 use talia_native_client::workflows::feed;
 use talia_native_client::workflows::tool::{Member, State, Workflow};
 
 use super::WORKFLOW;
 use crate::app::{App, Main};
-use crate::icons;
+use crate::{icons, subagent};
 use crate::look::{Look, SMALL, TINY};
 
 /// Nothing for a thread that runs no workflow.
@@ -174,7 +175,10 @@ fn plan(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
                     .min_w(0.0),
             )
             .children((word == "failed").then(|| text("Failed").font(TINY).color(look.failed)))
-            .child(text(tally).font(TINY).color(look.muted));
+            .child(text(tally).font(TINY).color(look.muted))
+            .children((phase.elapsed(now)).map(|took| {
+                text(elapsed(took)).font(TINY).color(look.muted)
+            }));
         lines.push(pressed(
             head,
             look,
@@ -187,11 +191,11 @@ fn plan(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
                 phase
                     .members
                     .iter()
-                    .map(|one| member(look, workflow, one, now)),
+                    .map(|one| member(look, main, workflow, one, now)),
             );
         }
     }
-    lines.extend((workflow.unphased.iter()).map(|one| member(look, workflow, one, now)));
+    lines.extend((workflow.unphased.iter()).map(|one| member(look, main, workflow, one, now)));
     if lines.is_empty() {
         lines.push(
             row()
@@ -202,7 +206,7 @@ fn plan(look: &Look, main: &Main, workflow: &Workflow, now: Millis) -> El {
     col().pl(22.0).pb(4.0).gap(1.0).children(lines)
 }
 
-fn member(look: &Look, workflow: &Workflow, member: &Member, now: Millis) -> El {
+fn member(look: &Look, main: &Main, workflow: &Workflow, member: &Member, now: Millis) -> El {
     let dot = el().size(6.0, 6.0).radius(3.0).fill(match member.state {
         State::Running | State::Waiting => look.working,
         State::Failed => look.failed,
@@ -230,11 +234,14 @@ fn member(look: &Look, workflow: &Workflow, member: &Member, now: Millis) -> El 
                 .grow(1.0)
                 .min_w(0.0),
         )
-        .children(time.map(|time| text(time).font(TINY).color(look.muted)))
-        .help(match &member.detail {
+        .children(time.map(|time| text(time).font(TINY).color(look.muted)));
+    let line = match subagent::workflow_instance(main, &workflow.id) {
+        Some(instance) => subagent::member_hover(line, main, instance, member, now),
+        None => line.help(match &member.detail {
             Some(detail) => format!("{}: {detail}", member.state.word()),
             None => member.state.word().to_owned(),
-        });
+        }),
+    };
     let key = format!("thread-workflow-agent-{}-{}", workflow.id, member.index);
     match member.child_thread.clone() {
         Some(child) => pressed(
@@ -242,7 +249,7 @@ fn member(look: &Look, workflow: &Workflow, member: &Member, now: Millis) -> El 
             look,
             key,
             format!("Open {} chat", member.label),
-            move |main| main.open_thread(&child),
+            move |main| main.open_related(&child),
         ),
         None => line.key(key).label(member.label.clone()),
     }

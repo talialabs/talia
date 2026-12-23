@@ -231,23 +231,17 @@ fn member_line(
                 .truncate(),
         )
     });
-    let record = workflow.record.as_deref().and_then(|id| {
-        let mut all = main.thread()?.subagents.iter();
-        all.find(|record| record.id == id)
-    });
-    // Its agents work with the workflow's own account.
-    let instance = record.and_then(|record| {
-        let chosen = record.model_selection.as_ref();
-        (chosen.map(|selection| selection.instance_id.as_str()))
-            .or(record.provider_instance_id.as_deref())
-    });
-    let provider = instance.and_then(|instance| main.catalog().provider(instance));
+    let of = workflow.record.as_deref().unwrap_or_default();
+    let instance = subagent::workflow_instance(main, of);
     let driver = instance.unwrap_or_default();
     let key = format!("subagent-member:{}:{}", workflow.key, member.index);
     // The time or "Cached" is not how it is doing, which the name says.
     let name = format!("{}, {}", member.label, panel::status_label(state));
     let words = col()
-        .key(format!("subagent-member-open:{}:{}", workflow.key, member.index))
+        .key(format!(
+            "subagent-member-open:{}:{}",
+            workflow.key, member.index
+        ))
         .role("button")
         .label(name)
         .grow(1.0)
@@ -256,27 +250,7 @@ fn member_line(
         .py(6.0)
         .children([Some(first), second].into_iter().flatten());
     let words = match instance {
-        Some(instance) => {
-            let selection = member.selection(instance);
-            let model = member.model.as_deref().unwrap_or_default();
-            let told = subagent::Told {
-                title: member.label.clone(),
-                about: agent_model::hover_model(provider, instance, model, selection.as_ref()),
-                ..subagent::Told::default()
-            };
-            let preview = agent_model::preview(
-                member.state.is_over(),
-                member.result.as_deref().unwrap_or_default(),
-                member.prompt.as_deref().unwrap_or_default(),
-            );
-            let spent = if member.cached {
-                Some("Cached".to_owned())
-            } else {
-                took.map(elapsed)
-            };
-            let state = agent_model::hover_state(state, false);
-            subagent::hover(words, &told, state, spent, preview)
-        }
+        Some(instance) => subagent::member_hover(words, main, instance, member, app.now),
         None => words.help(member.label.clone()),
     };
     let words = match member.child_thread.clone() {

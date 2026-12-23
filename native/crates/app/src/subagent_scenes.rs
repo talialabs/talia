@@ -180,6 +180,7 @@ pub(crate) fn panel_workflow(app: &mut App, dark: bool) {
     review["threadId"] = json!("t1");
     review["runId"] = json!("r1");
     review["childThreadId"] = Value::Null;
+    review["providerInstanceId"] = json!("claudeAgent");
     review["nativeTaskRef"] = json!({"nativeId": "task-review"});
     review["startedAt"] = json!("2026-12-21T11:56:00.000Z");
     review["updatedAt"] = json!("2026-12-21T11:57:00.000Z");
