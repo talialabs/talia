@@ -19,9 +19,9 @@ counts as "same" where the same can be done.
 | Table and its copy menu | `code_blocks_view.rs:44` | same |
 | Math | `rows.rs:433` (Rune's `math`) | same |
 | Footnotes | `rows.rs:433` | same |
-| GitHub alerts (`> [!NOTE]`): a label and a colour | the marker is taken and no label drawn | missing |
-| `<details>`/`<summary>`, closed until pressed | raw HTML is dropped, the summary is lost | missing |
-| Codex inline directives (file citation as a link, follow-up as its label) | shown as written | missing |
+| GitHub alerts (`> [!NOTE]`): a label and a colour | `app/src/callouts.rs`, "★ Insight" blocks too | same |
+| `<details>`/`<summary>`, closed until pressed | `client/src/details.rs`, `app/src/answer.rs` | same |
+| Codex inline directives (file citation as a link, follow-up as its label) | `client/src/directives.rs` | same |
 | `$skill` in an answer as a chip | plain words (chips only in sent messages) | missing |
 | Quote link (`t3-citation:`) in an answer as a citation chip | a plain link | missing |
 | Workflow run link opens the Workflows page | goes the way of a web link | missing |
