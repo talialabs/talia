@@ -21,7 +21,8 @@ pub fn card(app: &App, look: &Look, main: &Main) -> Option<El> {
     let mut locked: Option<String> = None;
     let lines = offers.into_iter().enumerate().map(|(at, offer)| {
         let asked = main.credit_asked() == Some(&offer);
-        let id = offer.input.to_string();
+        // The same instance id is on several machines.
+        let id = format!("{}:{}", offer.machine, offer.input);
         let managed = app.credit_managed(&offer);
         let held = app.credit_held(&offer);
         let not_now = app.credit_off(&offer);
@@ -90,8 +91,7 @@ pub fn card(app: &App, look: &Look, main: &Main) -> Option<El> {
         }))
     });
     let lines: Vec<El> = lines.collect();
-    let again = chosen().any(|one| one.main.is_some_and(Main::credit_unsure));
-    let again = again.then(|| {
+    let again = app.credit_unsure().then(|| {
         row().key("read-again").child(
             Button::new("Read the limits again")
                 .variant(ButtonVariant::Outline)

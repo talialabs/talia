@@ -47,7 +47,7 @@ fn press(runtime: &mut Runtime<App>, key: &str) {
 
 fn confirm_key(runtime: &Runtime<App>) -> String {
     let asked = main_of(runtime).credit_asked().expect("a question");
-    format!("confirm-credit:{}", asked.input)
+    format!("confirm-credit:{}:{}", asked.machine, asked.input)
 }
 
 fn use_the_first(runtime: &mut Runtime<App>) {
@@ -179,7 +179,7 @@ fn a_failed_read_opens_nothing() {
         read_at("2099-01-05T00:00:00.000Z")(provider);
         provider["usageLimits"]["unavailable"] = json!({"reason": "probeFailed"});
     });
-    assert!(main_of(&runtime).credit_unsure());
+    assert!(runtime.state.credit_unsure());
 }
 
 #[test]
@@ -194,7 +194,7 @@ fn a_reading_with_a_credit_less_opens_the_lock_for_good() {
         }
     };
     reported(&mut runtime, count(0));
-    assert!(!main_of(&runtime).credit_unsure());
+    assert!(!runtime.state.credit_unsure());
     // One that is granted later is not held.
     reported(&mut runtime, count(1));
     assert!(!held(&mut runtime));
@@ -284,7 +284,10 @@ fn a_managed_policy_leaves_the_credits() {
 /// "Desk", shown, and "Tower", both with the same instances. Each of `told` is when the machine's
 /// limits were read and whose its Codex is.
 fn two_machines(told: [(&str, &str); 2]) -> Runtime<App> {
-    let mut runtime = scene("usage-many");
+    set_up(scene("usage-many"), told)
+}
+
+fn set_up(mut runtime: Runtime<App>, told: [(&str, &str); 2]) -> Runtime<App> {
     main_of_mut(&mut runtime).show_usage_metric(Metric::Limits, scenes::NOW);
     for (machine, (at, email)) in told.into_iter().enumerate() {
         let mut providers = usage_scenes::providers();
@@ -369,6 +372,120 @@ fn two_accounts_under_one_instance_id_are_spent_and_locked_apart() {
 fn use_the_first_offer(runtime: &mut Runtime<App>, at: usize) {
     press(runtime, &format!("use-credit:{at}"));
     let asked = runtime.state.main().and_then(Main::credit_asked);
-    let key = format!("confirm-credit:{}", asked.expect("a question").input);
+    let asked = asked.expect("a question");
+    let key = format!("confirm-credit:{}:{}", asked.machine, asked.input);
     press(runtime, &key);
+}
+
+fn lose_towers(runtime: &mut Runtime<App>) {
+    let number = consumed_by_tower(runtime)[0].0;
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "gone".to_owned(),
+    };
+    tower(runtime).heard(Event::Answered {
+        number,
+        answer: Err(lost),
+    });
+    settle(runtime);
+}
+
+fn refreshes(main: &Main) -> usize {
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    (actions.iter())
+        .filter(|one| matches!(one, Action::Call { call, .. } if call.method == REFRESH))
+        .count()
+}
+
+const SHARED: &str = "codex@example.com";
+
+#[test]
+fn removing_the_machine_keeps_its_lock_until_a_late_refresh_elsewhere() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let timed = scene_timed("usage-many", || scenes::NOW + PASSED.load(SeqCst));
+    let mut runtime = set_up(timed, [(EARLIER, SHARED), (LATER, SHARED)]);
+    answer_reads(&mut runtime);
+    use_the_first_offer(&mut runtime, 0);
+    assert_eq!(consumed_by_tower(&mut runtime).len(), 1);
+    // Removed while the redemption is on its way.
+    runtime.update(|app, tx| app.remove_machine("env-tower", tx));
+    settle(&mut runtime);
+    assert!(runtime.state.scripted_aside("env-tower").is_none());
+    assert!(runtime.find("credit-held:0").is_some());
+    assert!(held(&mut runtime));
+    refresh(&mut runtime, read_at("2099-01-01T00:00:00.000Z"));
+    assert!(held(&mut runtime));
+    // Paired again, it finds the lock.
+    talia_native::usage_many_scenes::answered(&mut runtime.state, false);
+    settle(&mut runtime);
+    assert!(runtime.find("credit-held:0").is_some());
+    runtime.update(|app, tx| app.remove_machine("env-tower", tx));
+    settle(&mut runtime);
+    PASSED.store(61_000, SeqCst);
+    answer_reads(&mut runtime);
+    refresh(&mut runtime, read_at("2099-01-02T00:00:00.000Z"));
+    assert!(!held(&mut runtime));
+}
+
+#[test]
+fn a_shared_login_stays_held_when_its_key_changes() {
+    let mut runtime = two_machines([(EARLIER, SHARED), (LATER, SHARED)]);
+    // Only Tower says which workspace; Desk's row borrows it while Tower is ticked.
+    let mut providers = tower(&mut runtime).server_config().value()["providers"].clone();
+    for provider in providers.as_array_mut().expect("providers") {
+        if provider["driver"] == "codex" {
+            provider["auth"]["workspaceId"] = json!("ws");
+        }
+    }
+    tower(&mut runtime)
+        .configured(&json!({"type": "providerStatuses", "payload": {"providers": providers}}));
+    answer_reads(&mut runtime);
+    settle(&mut runtime);
+    use_the_first_offer(&mut runtime, 0);
+    lose_towers(&mut runtime);
+    runtime.state.toggle_usage_machine("env-tower");
+    settle(&mut runtime);
+    assert!(runtime.find("credit-held:0").is_some());
+    assert!(held(&mut runtime));
+    assert!(sent(&runtime, CONSUME).is_empty());
+    // The refresh reaches the machine that holds the lock, ticked or not.
+    let before = refreshes(tower(&mut runtime));
+    answer_reads(&mut runtime);
+    let own = tower(&mut runtime);
+    let pending: Vec<u64> = match &own.server {
+        Server::Scripted(actions) => (actions.iter())
+            .filter_map(|one| match one {
+                Action::Call { number, call } if call.method == REFRESH => Some(*number),
+                _ => None,
+            })
+            .collect(),
+        _ => panic!("a scripted server"),
+    };
+    for number in pending {
+        own.heard(Event::Answered {
+            number,
+            answer: Ok(json!({"providers": []})),
+        });
+    }
+    settle(&mut runtime);
+    press(&mut runtime, "read-limits-again");
+    assert!(refreshes(tower(&mut runtime)) > before);
+}
+
+#[test]
+fn an_applied_reset_is_read_again_on_every_machine_with_the_login() {
+    let mut runtime = two_machines([(EARLIER, SHARED), (LATER, SHARED)]);
+    use_the_first_offer(&mut runtime, 0);
+    let number = consumed_by_tower(&mut runtime)[0].0;
+    let desk = refreshes(main_of(&runtime));
+    let other = refreshes(tower(&mut runtime));
+    tower(&mut runtime).heard(Event::Answered {
+        number,
+        answer: Ok(json!({"outcome": "reset"})),
+    });
+    runtime.state.credit_tick();
+    assert!(refreshes(main_of(&runtime)) > desk);
+    assert!(refreshes(tower(&mut runtime)) > other);
 }

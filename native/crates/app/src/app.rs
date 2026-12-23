@@ -209,6 +209,8 @@ const HINGE: WakeKey = WakeKey::new(180);
 const ADVANCE_AFTER: Millis = 200;
 
 pub struct App {
+    /// The credits that wait, of all machines.
+    pub(crate) credit_book: usage_credit::Book,
     /// The icons of projects, which the looks draw.
     pub(crate) icons: favicons::Icons,
     pub screen: Screen,
@@ -649,6 +651,7 @@ impl App {
             math: rune_kit::math::Client::default(),
             sharing: pull_sharing::State::new(store.clone(), clock),
             store,
+            credit_book: usage_credit::Book::default(),
             choices_seen: 0,
             keeper: None,
             waker: None,

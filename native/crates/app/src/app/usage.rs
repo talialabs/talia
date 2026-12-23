@@ -391,6 +391,11 @@ impl Main {
 
     /// Has the server read the limits again: `fresh` when the user asked.
     pub fn refresh_limits(&mut self, now: Millis, automatic: bool) {
+        self.refresh_limits_for(now, automatic, &[]);
+    }
+
+    /// The same; `known` are the machines the app has, for a credit's lock.
+    pub(super) fn refresh_limits_for(&mut self, now: Millis, automatic: bool, known: &[String]) {
         // The look at the session that failed: the Limits tab reads nothing else that would
         // make it again.
         self.check_session();
@@ -403,7 +408,7 @@ impl Main {
         let due = if automatic {
             Vec::new()
         } else {
-            self.credit_refresh_begins(now)
+            self.credit_refresh_begins(now, known)
         };
         // Where a lock may open, the answer has to list the providers, as a full check's does.
         let payload = if due.is_empty() {
