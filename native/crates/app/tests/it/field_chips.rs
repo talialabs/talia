@@ -230,12 +230,15 @@ fn a_side_chats_field_has_chips_and_sends_the_source() {
 
 /// A press on the chip that the field `key` begins with.
 fn press_first_chip(runtime: &mut Runtime<App>, key: &str) {
+    runtime.frame(crate::FRAME);
+    let input = format!("{key}/scroll/input");
     let field = { runtime.elements().into_iter() }
-        .find(|one| one.key.as_deref() == Some(key))
+        .find(|one| one.path.ends_with(&input))
         .expect("the field")
         .rect;
-    let [x, y] = [field[0] + 30.0, field[1] + field[3] / 2.0];
+    let [x, y] = [field[0] + 24.0, field[1] + field[3] * 0.4];
     runtime.pointer_move(x, y);
+    runtime.frame(crate::FRAME);
     runtime.pointer_down(x, y);
     runtime.pointer_up(x, y);
     settle(runtime);
@@ -260,8 +263,9 @@ fn a_press_on_a_files_chip_opens_the_file() {
     assert_eq!(shown_file(&runtime), None);
     press_first_chip(&mut runtime, "message");
     assert_eq!(shown_file(&runtime).as_deref(), Some("src/signal.rs"));
-    // The words stay as they were.
+    // The words and the chip stay as they were.
     assert_eq!(written(&runtime), format!("{FILE} now"));
+    assert_eq!(chips(&runtime), 1);
 }
 
 #[test]
