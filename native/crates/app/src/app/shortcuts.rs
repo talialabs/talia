@@ -277,14 +277,6 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let Some(main) = app.main_mut() else {
         return false;
     };
-    if event.key == Key::Enter {
-        let mac = cfg!(target_os = "macos");
-        let context = main.key_context(tx, mac);
-        eprintln!("DEBUG enter first={first} mods={:?} focused={:?} context={context:?} found={:?}", event.mods, tx.focused(), main.shortcut(event, tx));
-        for rule in main.rules().iter().filter(|rule| rule.shortcut.key == "enter") {
-            eprintln!("DEBUG rule {rule:?}");
-        }
-    }
     let Some(command) = main.shortcut(event, tx) else {
         return false;
     };
@@ -297,14 +289,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if first && (kept || command == "thread.stop") {
         return false;
     }
-    eprintln!("DEBUG command {command} selected {:?}", main.thread_id());
-    let done = main.run_command(&command, tx);
-    eprintln!(
-        "DEBUG done {done} selected {:?} order {:?}",
-        main.thread_id(),
-        main.listed_order()
-    );
-    done
+    main.run_command(&command, tx)
 }
 
 impl Main {
