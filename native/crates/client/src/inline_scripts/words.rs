@@ -232,13 +232,23 @@ impl Reader {
                             command.written = Some(word.read.text);
                         }
                     } else {
+                        // Looked at only where few words stand before, so a long command costs
+                        // no more for each.
                         let first = || {
-                            command.words.iter().all(|word| {
-                                matches!(
-                                    word.value(),
-                                    "then" | "do" | "else" | "if" | "while" | "until" | "{" | "!"
-                                )
-                            })
+                            command.words.len() < 4
+                                && command.words.iter().all(|word| {
+                                    matches!(
+                                        word.value(),
+                                        "then"
+                                            | "do"
+                                            | "else"
+                                            | "if"
+                                            | "while"
+                                            | "until"
+                                            | "{"
+                                            | "!"
+                                    )
+                                })
                         };
                         match &source[start..end] {
                             "case" if first() => cases += 1,
@@ -457,7 +467,9 @@ impl Reader {
                         .position(|&byte| byte == b'\'')?
                 }
                 b'"' => {
-                    at = self.double(source, at + 1, depth + 1, &mut Mapped::default(), inner)?;
+                    let mut skipped = Mapped::default();
+                    at = self.double(source, at + 1, depth + 1, &mut skipped, inner)?;
+                    self.left = self.left.checked_sub(skipped.text.len())?;
                     continue;
                 }
                 b'$' | b'`' if opens(bytes, at) => {

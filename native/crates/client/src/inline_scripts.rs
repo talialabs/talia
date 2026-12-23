@@ -241,4 +241,37 @@ mod tests {
             assert!(inline_scripts(command).is_empty(), "{command:?}");
         }
     }
+
+    /// Made-up commands that nest or go on without end. Each is answered, and what is found has a
+    /// bounded size.
+    #[test]
+    fn a_broken_or_huge_command_is_answered() {
+        let shell = "bash -c 'ls'; ";
+        for open in [
+            "$(",
+            "<(",
+            "`",
+            "\"$(",
+            "$((",
+            "$((\"",
+            "${x:-",
+            "(",
+            "$(case x in ",
+            "#",
+        ] {
+            for command in [open.repeat(100_000), format!("{shell}echo {open}")] {
+                let _ = inline_scripts(&command);
+            }
+        }
+        let deep = |levels: usize| {
+            let (open, close) = ("echo $(".repeat(levels), ")".repeat(levels));
+            inline_scripts(&format!("{open}{shell}{close}")).len()
+        };
+        assert_eq!((deep(200), deep(100_000)), (1, 0));
+        let long = format!("{}{}", "do ".repeat(20_000), "case ".repeat(20_000));
+        assert!(inline_scripts(&long).is_empty());
+        let many = "echo $(bash -c 'bash -c \"bash -c x\"')\n".repeat(5_000);
+        assert_eq!(inline_scripts(&many).len(), 15_000);
+        assert!(inline_scripts(&shell.repeat(30_000)).is_empty());
+    }
 }
