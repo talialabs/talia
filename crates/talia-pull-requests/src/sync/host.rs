@@ -33,14 +33,17 @@ fn decoded(reference: &Value) -> Result<PullRequestRef, ReadFailure> {
 
 impl Listing {
     /// A linked pull request as its host has it now, or `None` for one that is
-    /// neither on GitLab nor on Forgejo.
+    /// on none of GitLab, Forgejo and Bitbucket.
     pub async fn linked_summary(&self, reference: &Value) -> Option<Result<Value, ReadFailure>> {
         let number = reference["number"].as_u64().unwrap_or_default();
         if let Some((glab, repository)) = self.on_gitlab(reference).await {
             return Some(self.gitlab_summary(glab, &repository, number).await);
         }
-        let (gt, repository) = self.on_forgejo(reference).await?;
-        Some(self.forgejo_summary(gt, &repository, number).await)
+        if let Some((gt, repository)) = self.on_forgejo(reference).await {
+            return Some(self.forgejo_summary(gt, &repository, number).await);
+        }
+        let (api, repository) = self.on_bitbucket(reference).await?;
+        Some(self.bitbucket_summary(api, &repository, number).await)
     }
 }
 
@@ -68,6 +71,7 @@ impl ProjectReads<'_> {
     pub(crate) async fn batches(&self, reference: &Value) -> bool {
         is_github(reference)
             || (self.listing.on_gitlab(reference).await.is_none()
-                && self.listing.on_forgejo(reference).await.is_none())
+                && self.listing.on_forgejo(reference).await.is_none()
+                && self.listing.on_bitbucket(reference).await.is_none())
     }
 }

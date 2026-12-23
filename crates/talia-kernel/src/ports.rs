@@ -3,7 +3,7 @@
 //! without it.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -1016,6 +1016,16 @@ impl std::fmt::Debug for FolderLease {
     }
 }
 
+/// Who has something to do with a folder that the server made for itself and
+/// wants to delete. Always `wants`: without it the folder stays. `talia-vcs`.
+#[async_trait]
+pub trait FolderInUse: Send + Sync {
+    /// Why the folder stays: a project or a thread has it or one inside it, a
+    /// program works in it, it has a repository of its own or another disk in
+    /// it, or one of these cannot be told. `None` only when all was looked at.
+    async fn reason_to_keep(&self, folder: &Path) -> Option<String>;
+}
+
 /// Removes worktrees that nobody needs any more (the git part of
 /// `storageCleanup.ts`). Which are due is the caller's to say; whether one can
 /// go without losing anything is checked here, and more strictly than upstream.
@@ -1240,6 +1250,9 @@ pub struct WantedWorktree {
     /// The thread of the agent that asked for it, if one did. The project's own
     /// commands run for it only in full access.
     pub asked_by: Option<ThreadId>,
+    /// The worktree that a preparation which then failed had made. It is set up
+    /// again: nothing is checked out, and it is never removed.
+    pub reused: Option<MadeWorktree>,
 }
 
 /// A launch that cannot get its worktree. The message is shown to the user.
@@ -2160,6 +2173,12 @@ pub trait AgentDownloads: Send + Sync {
 /// adapter's `continuation_key`. Keys may come in any order.
 #[async_trait]
 pub trait ProviderStatus: Send + Sync {
+    /// For a driver that sees by itself that what a check would find has
+    /// changed, such as a sign-in in a terminal: each message asks for one.
+    /// Asked before each check; the first answer is the only one.
+    fn outside_changes(&self) -> Option<tokio::sync::mpsc::Receiver<()>> {
+        None
+    }
     /// The program that ran the last check, where the settings do not name it
     /// and only the driver knows which one is taken.
     fn program(&self) -> Option<RunningProgram> {
@@ -2409,6 +2428,24 @@ pub trait AgentServers: Send + Sync {
 /// Always `wants`: without it nobody does. `talia-thread-stream`.
 pub trait ThreadViewers: Send + Sync {
     fn is_viewed(&self, thread_id: &ThreadId) -> bool;
+}
+
+/// How the server exports one signal (`traces`, `metrics` or `logs`), for the
+/// check of a collector's address. Not `Debug`: the address and the headers can
+/// hold secrets.
+pub struct SignalExport {
+    /// Where it goes now; `None` when it is not exported.
+    pub url: Option<String>,
+    /// Sent with each export to `url`, and nowhere else.
+    pub headers: Vec<(String, String)>,
+    /// `http/protobuf` instead of `http/json`.
+    pub protobuf: bool,
+}
+
+/// What the server exports of itself (`config.otlp*Export`). Always `wants`:
+/// without it nothing is exported. `talia-host`.
+pub trait Exporting: Send + Sync {
+    fn signal(&self, signal: &str) -> SignalExport;
 }
 
 /// Told of an agent command that a person stops from outside its turn
@@ -3116,9 +3153,14 @@ pub struct ModelQuestion {
 /// commit messages and change request texts. `talia-launch`.
 #[async_trait]
 pub trait SourceControlModel: Send + Sync {
-    /// The object the model answered with. The error is upstream's
-    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    /// The object the model answered with, which fits the question's schema.
+    /// The error is upstream's `TextGenerationError.detail`. Dropping the
+    /// future stops the model.
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+
+    /// Whether Claude is the writer chosen for the project (`isClaudeWriter`):
+    /// only its question takes the repository's `CLAUDE.md` along.
+    fn claude_writes(&self, project_id: Option<&str>) -> bool;
 }
 
 /// Upstream's `textGeneration.generateTranscriptionPostProcessing`, with the

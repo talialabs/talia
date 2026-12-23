@@ -1,5 +1,7 @@
-//! What this device keeps of its tabs over a restart: what is open, and what was closed last.
+//! What this device keeps of its tabs over a restart: what is open, what was closed last, and what
+//! was put away with its thread.
 
+use std::collections::BTreeMap;
 use std::io;
 
 use serde_json::{Map, Value, json};
@@ -62,6 +64,38 @@ impl ClosedTabs {
     }
 }
 
+/// What stood beside threads that are not shown now (`hiddenCompanionsByThreadKey`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PutAway {
+    /// The surfaces of each thread, by their ids.
+    pub hidden: BTreeMap<String, Vec<String>>,
+    /// The share of a terminal under its conversation, as the user left it (`companionShares`).
+    pub share: Option<f64>,
+}
+
+impl PutAway {
+    fn json(&self) -> Value {
+        let hidden = self.hidden.iter();
+        let hidden: Map<_, _> = hidden.map(|(id, all)| (id.clone(), json!(all))).collect();
+        json!({"hidden": hidden, "terminalShare": self.share})
+    }
+
+    fn read(value: &Value) -> Self {
+        let words = |list: &Value| -> Vec<String> {
+            let list = list.as_array().into_iter().flatten();
+            { list.filter_map(Value::as_str) }
+                .map(str::to_owned)
+                .collect()
+        };
+        let hidden = value["hidden"].as_object().into_iter().flatten();
+        let share = value["terminalShare"].as_f64();
+        Self {
+            hidden: hidden.map(|(id, list)| (id.clone(), words(list))).collect(),
+            share: share.filter(|share| (0.0..1.0).contains(share)),
+        }
+    }
+}
+
 impl Store {
     /// Of each server, by its id.
     fn all_tabs(&self) -> Option<Map<String, Value>> {
@@ -70,13 +104,14 @@ impl Store {
     }
 
     /// The tabs of the last time at a server. None on the first start, or when they cannot be read.
-    pub fn tabs(&self, environment: &str, ids: Ids) -> Option<(Layout, ClosedTabs)> {
+    pub fn tabs(&self, environment: &str, ids: Ids) -> Option<(Layout, ClosedTabs, PutAway)> {
         let all = self.all_tabs()?;
         let kept = all.get(environment)?;
         let layout = kept.get("layout")?;
         Some((
             Layout::read(layout, ids),
             ClosedTabs::read(&kept["closed"], ids),
+            PutAway::read(&kept["beside"]),
         ))
     }
 
@@ -87,10 +122,13 @@ impl Store {
         environment: &str,
         layout: &Layout,
         closed: &ClosedTabs,
+        beside: &PutAway,
     ) -> io::Result<()> {
         std::fs::create_dir_all(self.folder())?;
         let mut all = self.all_tabs().unwrap_or_default();
-        let value = json!({"layout": layout.json(), "closed": closed.json()});
+        let value = json!({
+            "layout": layout.json(), "closed": closed.json(), "beside": beside.json(),
+        });
         all.insert(environment.to_owned(), value);
         // In one step: a write that is cut off must not cost the user the tabs.
         let new = self.folder().join("tabs.json.new");
@@ -134,13 +172,21 @@ mod tests {
         layout.open(chat("b"), Open::NewColumn, NewTabAt::AfterCurrent, &mut ids);
         let mut gone = ClosedTabs::default();
         gone.remember(closed("c"));
-        store.keep_tabs("here", &layout, &gone).unwrap();
+        let beside = PutAway {
+            hidden: BTreeMap::from([("a".to_owned(), vec!["terminal:term-1".to_owned()])]),
+            share: Some(0.4),
+        };
+        store.keep_tabs("here", &layout, &gone, &beside).unwrap();
         // Another server's are its own.
         assert_eq!(store.tabs("there", &mut ids), None);
-        let other = (Layout::new(&mut ids), ClosedTabs::default());
-        store.keep_tabs("there", &other.0, &other.1).unwrap();
+        let other = (
+            Layout::new(&mut ids),
+            ClosedTabs::default(),
+            PutAway::default(),
+        );
+        { store.keep_tabs("there", &other.0, &other.1, &other.2) }.unwrap();
         assert_eq!(store.tabs("there", &mut ids), Some(other));
-        assert_eq!(store.tabs("here", &mut ids), Some((layout, gone)));
+        assert_eq!(store.tabs("here", &mut ids), Some((layout, gone, beside)));
         std::fs::write(store.folder().join(FILE), "{").unwrap();
         assert_eq!(store.tabs("here", &mut ids), None);
     }

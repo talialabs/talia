@@ -4,6 +4,10 @@
 
 mod cleanup;
 mod cloud;
+mod dictation;
+mod engine;
+mod models;
+mod reading;
 mod replay;
 mod server;
 mod socket;

@@ -89,6 +89,15 @@ pub enum Picture {
     Failed,
 }
 
+/// Which picture a zoom is of.
+#[derive(Clone)]
+pub enum Zoomed {
+    /// A file of the panel, by its path.
+    File(String),
+    /// The one over the window.
+    Viewer,
+}
+
 pub struct Shown {
     pub pixels: Pixels,
     /// Its own width and height.
@@ -100,6 +109,26 @@ pub struct Shown {
 }
 
 impl Shown {
+    /// Fitted, and not laid out yet.
+    pub(super) fn of(decoded: Decoded) -> Self {
+        let (width, height) = decoded.natural;
+        #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+        let natural = (width.max(1) as f32, height.max(1) as f32);
+        let (width, height) = decoded.size;
+        Self {
+            pixels: Pixels::from_rgba(width, height, decoded.rgba),
+            natural,
+            zoom: None,
+            area: (0.0, 0.0),
+        }
+    }
+
+    /// Whether it is larger than the room there is.
+    #[must_use]
+    pub fn overflows(&self) -> bool {
+        self.zoom.is_some_and(|zoom| zoom > self.fit())
+    }
+
     fn fit(&self) -> f32 {
         let (width, height) = self.area;
         if width <= 0.0 || height <= 0.0 {
@@ -128,7 +157,7 @@ impl Shown {
 }
 
 /// The pixels of a picture, and of a drawing that says what to draw rather than which pixels.
-fn whole(file: &[u8]) -> Option<Decoded> {
+pub(super) fn whole(file: &[u8]) -> Option<Decoded> {
     decode(file, LARGEST, LARGEST).or_else(|| drawing(file))
 }
 
@@ -236,15 +265,10 @@ impl Main {
         };
         let (zoom, area) = before.unwrap_or((None, (0.0, 0.0)));
         let picture = decoded.map_or(Picture::Failed, |decoded| {
-            let (width, height) = decoded.natural;
-            #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-            let natural = (width.max(1) as f32, height.max(1) as f32);
-            let (width, height) = decoded.size;
             Picture::Ready(Shown {
-                pixels: Pixels::from_rgba(width, height, decoded.rgba),
-                natural,
                 zoom,
                 area,
+                ..Shown::of(decoded)
             })
         });
         self.file_tools.pictures.insert(key, picture);
@@ -264,29 +288,33 @@ impl Main {
         self.file_tools.pictures.get(&(cwd, path.to_owned()))
     }
 
-    fn shown_picture(&mut self, path: &str) -> Option<&mut Shown> {
+    fn shown_picture(&mut self, of: &Zoomed) -> Option<&mut Shown> {
+        let path = match of {
+            Zoomed::File(path) => path,
+            Zoomed::Viewer => return self.viewed_shown(),
+        };
         let cwd = self.thread_row()?.cwd.clone();
-        match self.file_tools.pictures.get_mut(&(cwd, path.to_owned()))? {
+        match self.file_tools.pictures.get_mut(&(cwd, path.clone()))? {
             Picture::Ready(shown) => Some(shown),
             _ => None,
         }
     }
 
-    pub fn zoom_picture(&mut self, path: &str, factor: f32) {
-        if let Some(shown) = self.shown_picture(path) {
+    pub fn zoom_picture(&mut self, of: &Zoomed, factor: f32) {
+        if let Some(shown) = self.shown_picture(of) {
             shown.change(factor);
         }
     }
 
     /// None fits it, 1 is its own size.
-    pub fn set_picture_zoom(&mut self, path: &str, zoom: Option<f32>) {
-        if let Some(shown) = self.shown_picture(path) {
+    pub fn set_picture_zoom(&mut self, of: &Zoomed, zoom: Option<f32>) {
+        if let Some(shown) = self.shown_picture(of) {
             shown.zoom = zoom;
         }
     }
 
-    pub(crate) fn picture_area(&mut self, path: &str, width: f32, height: f32) {
-        if let Some(shown) = self.shown_picture(path) {
+    pub(crate) fn picture_area(&mut self, of: &Zoomed, width: f32, height: f32) {
+        if let Some(shown) = self.shown_picture(of) {
             shown.area = (width, height);
         }
     }
@@ -354,13 +382,18 @@ impl Main {
     }
 
     fn keep_embedded(&mut self, file: String, bytes: Arc<[u8]>) {
+        let image = self.cached_image(bytes);
+        self.file_tools.decoding.insert(file.clone());
+        self.file_tools.embedded.insert(file, Embedded::Read(image));
+    }
+
+    /// A picture that is decoded beside the window's thread.
+    pub(super) fn cached_image(&mut self, bytes: Arc<[u8]>) -> Image {
         let cache = self
             .file_tools
             .cache
             .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
-        let image = cache.load(bytes);
-        self.file_tools.decoding.insert(file.clone());
-        self.file_tools.embedded.insert(file, Embedded::Read(image));
+        cache.load(bytes)
     }
 
     /// What wakes the window when a picture of a page is decoded.

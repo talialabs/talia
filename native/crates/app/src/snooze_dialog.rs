@@ -1,25 +1,31 @@
 //! The dialog of "Custom…" in a thread's snooze times (`CustomSnoozeDialog`). Its link to the
 //! settings of the listed times is left out: there is no such page here.
 
+use std::sync::Arc;
+
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, SegmentedControl, TextInput};
 use talia_native_client::threads::snooze;
 
 use crate::app::threads::snooze_form::{Field, Form};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::composer;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 
-fn submit(app: &mut App, tx: &mut Tx) {
-    let now = app.time();
-    if let Some(main) = app.main_mut()
-        && main.submit_snooze_form(now)
-    {
-        composer::focus(main, tx);
+fn submit(server: &Arc<str>) -> impl Fn(&mut App, &mut Tx) + 'static {
+    let server = Arc::clone(server);
+    move |app: &mut App, tx: &mut Tx| {
+        let now = app.time();
+        if let Some(main) = app.server_mut(&server)
+            && main.submit_snooze_form(now)
+        {
+            composer::focus_shown(app, tx);
+        }
     }
 }
 
-fn input(look: &Look, form: &Form, field: Field) -> El {
+fn input(look: &Look, server: &Arc<str>, form: &Form, field: Field) -> El {
+    let (typed, edited) = (Arc::clone(server), Arc::clone(server));
     let (key, words, placeholder) = match field {
         Field::Days => ("snooze-days", "Days", "0"),
         Field::Hours => ("snooze-hours", "Hours", "0"),
@@ -31,19 +37,13 @@ fn input(look: &Look, form: &Form, field: Field) -> El {
         .label(words)
         .placeholder(placeholder)
         .width(None)
-        .on_change(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_change(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.server_mut(&typed) {
                 main.snooze_form_typed();
             }
         })
-        .on_submit(submit)
-        .on_edit(move |app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.snooze_field(field) {
-                Some(text) => text,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_submit(submit(server))
+        .on_edit(move |app: &mut App| app.text_on(&edited, |main| main.snooze_field(field)))
         .build(&look.kit)
         .key(key);
     col()
@@ -55,17 +55,28 @@ fn input(look: &Look, form: &Form, field: Field) -> El {
 }
 
 pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    crate::thread_menu_view::dialog(app, main, dark, layer);
+    // The form is of the server whose thread it snoozes, shown or not.
+    let Some((server, main)) = app.screen_with(main, |screen| screen.snooze_form().is_some())
+    else {
+        return;
+    };
     let Some(form) = main.snooze_form() else {
         return;
     };
     let look = &app.look(dark);
+    let (picked_on, cancelled, left) = (
+        Arc::clone(&server),
+        Arc::clone(&server),
+        Arc::clone(&server),
+    );
     let mode = SegmentedControl::new(
         &["Snooze for", "Date and time"],
         Some(usize::from(form.on_date)),
     )
     .label("Schedule type")
-    .on_pick(|app: &mut App, picked, _: &mut Tx| {
-        if let Some(main) = app.main_mut() {
+    .on_pick(move |app: &mut App, picked, _: &mut Tx| {
+        if let Some(main) = app.server_mut(&picked_on) {
             main.show_snooze_by_date(picked == 1);
         }
     })
@@ -74,13 +85,13 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let fields = row().gap(8.0);
     let fields = if form.on_date {
         fields
-            .child(input(look, form, Field::Date))
-            .child(input(look, form, Field::Time))
+            .child(input(look, &server, form, Field::Date))
+            .child(input(look, &server, form, Field::Time))
     } else {
         fields
-            .child(input(look, form, Field::Days))
-            .child(input(look, form, Field::Hours))
-            .child(input(look, form, Field::Minutes))
+            .child(input(look, &server, form, Field::Days))
+            .child(input(look, &server, form, Field::Hours))
+            .child(input(look, &server, form, Field::Minutes))
     };
     let returns = (!form.on_date).then(|| {
         let said = form.length().map_or_else(
@@ -91,10 +102,10 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     });
     let cancel = Button::new("Cancel")
         .variant(ButtonVariant::Neutral)
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.server_mut(&cancelled) {
                 main.close_snooze_form();
-                composer::focus(main, tx);
+                composer::focus_shown(app, tx);
             }
         })
         .build(&look.kit)
@@ -102,7 +113,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .press_on_return();
     let confirm = Button::new("Snooze")
         .variant(ButtonVariant::Contrast)
-        .on_press(submit)
+        .on_press(submit(&server))
         .build(&look.kit)
         .key("snooze-confirm")
         .press_on_return();
@@ -118,8 +129,8 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
+        .modal(true, move |app: &mut App| {
+            if let Some(main) = app.server_mut(&left) {
                 main.close_snooze_form();
             }
         })

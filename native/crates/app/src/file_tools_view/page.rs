@@ -16,7 +16,7 @@ pub(super) fn unsupported(look: &Look) -> El {
         .color(look.muted)
 }
 
-pub(super) fn view(look: &Look, main: &Main, path: &str) -> El {
+pub(super) fn view(look: &Look, main: &Main, path: &str, can_save: bool) -> El {
     match main.file_page(path) {
         Some(At::Tab(tab)) => match main.browser_tab(tab) {
             Some(tab) => {
@@ -25,7 +25,7 @@ pub(super) fn view(look: &Look, main: &Main, path: &str) -> El {
                     .key("file-page")
                     .grow(1.0)
                     .min_h(0.0)
-                    .child(browser_view::page(look, main, tab, live))
+                    .child(browser_view::page(look, main, tab, live, can_save))
             }
             None => said(look, "The preview was closed.", None, Some("Open it again")),
         },

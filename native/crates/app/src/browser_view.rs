@@ -11,6 +11,9 @@ use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab,
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
+use crate::browser_draw_view;
+use crate::browser_extras;
+use crate::browser_extras_more;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 
@@ -19,20 +22,25 @@ const UNAVAILABLE: u16 = 4500;
 /// The server's close code for a tab that is gone.
 const GONE: u16 = 4404;
 
-pub fn view(look: &Look, main: &Main, tab: &str) -> El {
+/// `can_save`: there is a folder that a download can be saved into.
+pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
     let Some(tab) = main.browser_tab(tab) else {
         return col()
             .grow(1.0)
             .center()
             .child(text("Opening the browser…").font(SMALL).color(look.muted));
     };
+    if let Some(drawing) = browser_draw_view::view(look, main, &tab.id) {
+        return drawing;
+    }
     let live = main.page.live.as_ref().filter(|live| live.tab == tab.id);
     col()
         .grow(1.0)
         .min_h(0.0)
         .child(chrome(look, main, tab, live))
         .children(live.and_then(|live| strip(look, live, tab)))
-        .child(page(look, main, tab, live))
+        .children(browser_extras_more::toolbar(look, main, tab))
+        .child(page(look, main, tab, live, can_save))
 }
 
 /// Somebody else moves the page, or this session may only look.
@@ -223,7 +231,17 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
         .gap(6.0)
         .items_center()
         .child(moves)
-        .child(col().grow(1.0).min_w(0.0).child(field))
+        .children(browser_extras_more::badge(look, tab))
+        .child(
+            col()
+                // Keyed: the profile's badge before it is only sometimes there.
+                .key("browser-address-room")
+                .grow(1.0)
+                .min_w(0.0)
+                .child(field),
+        )
+        .children(browser_draw_view::button(look, main, &tab.id))
+        .child(browser_extras_more::more(look, main, tab))
 }
 
 /// Who moves the page, and the button that changes it.
@@ -260,7 +278,7 @@ fn strip(look: &Look, live: &Live, tab: &Tab) -> Option<El> {
 }
 
 /// The room for the page.
-pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
+pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bool) -> El {
     let blank = tab.url.is_empty();
     let mut room = el()
         .key(PAGE)
@@ -289,6 +307,9 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> 
     if blank {
         return room.child(empty(look, main));
     }
+    // Under the download cards, which say where the file went.
+    let mut file = browser_extras_more::not_shown(look, tab, can_save);
+    let covered = file.is_some();
     if let Some(live) = live {
         room = takes_input(room, live).child(
             el().absolute(0.0, 0.0)
@@ -296,11 +317,21 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> 
                 .h_full()
                 .pixels_fit(&live.picture, SurfaceFit::Fit),
         );
-        room = room.children(pointer(look, main, live));
+        let control = live.control.as_ref();
+        let yours = control.is_some_and(|control| control.yours());
+        let agent = control.is_some_and(|control| control.controller == Controller::Agent);
+        room = room.children(browser_extras::pointer(look, main, agent));
         room = room.children(choices(look, main, live));
-        room = room.children(dialog(look, main, live));
+        room = room.children(
+            browser_extras::sign_in(look, main, yours).or_else(|| dialog(look, main, live)),
+        );
+        room = room.children(file.take());
+        room = room.children(browser_extras::overlays(
+            look, main, &tab.id, yours, can_save,
+        ));
     }
-    room.children(notice(look, tab, live))
+    room.children(file)
+        .children(notice(look, tab, live).filter(|_| !covered))
 }
 
 fn pressed(button: PointerButton) -> Mouse {
@@ -378,10 +409,6 @@ fn key(app: &mut App, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
     match main.browser_key(down, event) {
         Pressed::No => false,
         Pressed::Done => true,
-        Pressed::Address => {
-            tx.focus(ADDRESS, true);
-            true
-        }
         Pressed::Leave => {
             tx.blur();
             true
@@ -578,25 +605,6 @@ fn empty(look: &Look, main: &Main) -> El {
                 .child(hero)
                 .children(found),
         )
-}
-
-/// Where the agent's pointer is.
-fn pointer(look: &Look, main: &Main, live: &Live) -> Option<El> {
-    let (x, y, click) = live.pointer?;
-    let (x, y) = main.browser_place(x, y)?;
-    let size = if click { 18.0 } else { 14.0 };
-    let agent =
-        (live.control.as_ref()).is_some_and(|control| control.controller == Controller::Agent);
-    Some(
-        el().key("browser-agent-pointer")
-            .role("image")
-            .label("Agent pointer")
-            .absolute(x - size / 2.0, y - size / 2.0)
-            .size(size, size)
-            .radius(size / 2.0)
-            .fill(look.claude.alpha(if agent { 0.8 } else { 0.35 }))
-            .border(1.5, Color::WHITE),
-    )
 }
 
 /// The list of a `<select>`, which the server's browser does not draw itself.

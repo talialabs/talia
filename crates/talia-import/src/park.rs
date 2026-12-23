@@ -16,9 +16,12 @@ use talia_contracts::{
     OrchestrationV2DelegatedCompletionCohortDisposition as Disposition,
     OrchestrationV2DelegatedCompletionTaskDelivery as TaskDelivery,
     OrchestrationV2DelegatedCompletionTaskDeliveryState as DeliveryState,
-    OrchestrationV2ExecutionNodeStatus as NodeStatus, OrchestrationV2RunStatus as RunStatus,
+    OrchestrationV2ExecutionNodeStatus as NodeStatus,
+    OrchestrationV2HandoffRequestStatus as CardStatus, OrchestrationV2RunStatus as RunStatus,
     OrchestrationV2SubagentOrigin as SubagentOrigin,
-    OrchestrationV2SubagentStatus as SubagentStatus, OrchestrationV2TurnItemStatus as ItemStatus,
+    OrchestrationV2SubagentStatus as SubagentStatus, OrchestrationV2ThreadHandoff as Handoff,
+    OrchestrationV2ThreadHandoffVariant3 as FailedMove,
+    OrchestrationV2TurnItemStatus as ItemStatus, lit,
 };
 use talia_kernel::{Env, EventSink, Reads, RecordFilter, SettingsReader, Write};
 use talia_log::Log;
@@ -26,17 +29,34 @@ use talia_model::*;
 use talia_reads::SqlReads;
 use talia_recovery::Recovery;
 use talia_rules as rules;
-use talia_store::rusqlite::{Connection, OptionalExtension as _, params};
+use talia_store::rusqlite::{self, Connection, OptionalExtension as _, params};
 use talia_store::{Store, WriteTx};
 
 use crate::error::{Error, Result, park};
-use crate::unreadable::{self, Aside, Unreadable};
+use crate::unreadable::{self, Aside, OPEN_RUN, Unreadable};
 
 pub(crate) const STOPPED: &str =
     "Stopped by the import: the server it was imported from goes on with it.";
 
 pub(crate) const ROLLBACK_STOPPED: &str =
     "Stopped by the import. Go back again if you still want to.";
+
+/// Why a move that was under way counts as failed, as the thread then says.
+pub(crate) fn move_stopped(label: &str) -> String {
+    format!(
+        "Stopped by the import. The server this thread was imported from was moving it and may \
+         finish that: look on {label} before you go on with it here."
+    )
+}
+
+/// A thread that moves or moved to another machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MovedThread {
+    pub id: String,
+    pub title: String,
+    /// The name of that machine.
+    pub label: String,
+}
 
 /// What was ended, for the report.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -64,6 +84,41 @@ pub struct SwitchedOff {
     pub tasks: Vec<String>,
     /// Scheduled tasks that others start by an address.
     pub webhooks: Vec<String>,
+}
+
+/// The moves to other machines that the threads are in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Moves {
+    /// Waiting to move or moving: ended in the copy.
+    pub under_way: Vec<MovedThread>,
+    /// Moved: they stay so.
+    pub done: Vec<MovedThread>,
+}
+
+fn moves(conn: &Connection, states: &str) -> Result<Vec<MovedThread>, talia_store::Error> {
+    let sql = format!(
+        "SELECT thread_id, title, CAST(label AS TEXT) FROM (
+           SELECT thread_id, title, CASE WHEN json_valid(payload_json)
+             THEN payload_json ->> '$.handoff.state' END AS state,
+             CASE WHEN json_valid(payload_json)
+             THEN payload_json ->> '$.handoff.label' END AS label
+           FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL)
+         WHERE state IN ({states}) ORDER BY title, thread_id"
+    );
+    let mut statement = conn.prepare(&sql)?;
+    // Only a report reads them: a damaged name does not stop the import.
+    let moves = statement.query_map([], |row| {
+        let text = |column| -> rusqlite::Result<String> {
+            let bytes = row.get_ref(column)?.as_bytes_or_null()?;
+            Ok(String::from_utf8_lossy(bytes.unwrap_or_default()).into_owned())
+        };
+        Ok(MovedThread {
+            id: text(0)?,
+            title: text(1)?,
+            label: text(2)?,
+        })
+    })?;
+    Ok(moves.collect::<Result<_, _>>()?)
 }
 
 /// A project as its row has it.
@@ -137,6 +192,7 @@ type Rollbacks = BTreeSet<ThreadId>;
 struct Rows {
     stopped: Stopped,
     off: SwitchedOff,
+    moves: Moves,
     projects: Vec<Project>,
     rollbacks: Rollbacks,
 }
@@ -149,6 +205,25 @@ fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<Rows, talia_store::Error
         ..SwitchedOff::default()
     };
     let projects = projects(tx)?;
+    let moves = Moves {
+        under_way: moves(tx, "'pending', 'departing'")?,
+        done: moves(tx, "'departed'")?,
+    };
+    // Recovery passes over deleted threads, and every open run counts as at
+    // work, theirs too.
+    tx.execute(
+        &format!(
+            "UPDATE orchestration_v2_projection_runs
+             SET status = 'interrupted', completed_at = ?1,
+                 payload_json = CASE WHEN json_valid(payload_json)
+                   THEN json_set(payload_json, '$.status', 'interrupted', '$.completedAt', ?1)
+                   ELSE payload_json END
+             WHERE (status = 'queued' OR {OPEN_RUN}) AND thread_id NOT IN (
+               SELECT thread_id FROM orchestration_v2_projection_threads
+               WHERE deleted_at IS NULL)"
+        ),
+        [now],
+    )?;
     for table in DROPPED {
         if has_table(tx, table)? {
             tx.execute(&format!("DELETE FROM {table}"), [])?;
@@ -217,6 +292,7 @@ fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<Rows, talia_store::Error
     Ok(Rows {
         stopped,
         off,
+        moves,
         projects,
         rollbacks,
     })
@@ -229,6 +305,7 @@ pub(crate) const HOLDING_WORK: &str = "
       SELECT thread_id FROM orchestration_v2_projection_threads
       WHERE json_valid(payload_json) AND (
         json_type(payload_json, '$.limitRecovery') = 'object'
+        OR payload_json ->> '$.handoff.state' IN ('pending', 'departing')
         OR json_type(payload_json, '$.guestShare') = 'object'
         OR json_type(payload_json, '$.titleRegeneration') = 'object'
         OR EXISTS (
@@ -279,6 +356,7 @@ pub(crate) struct Parked {
     pub stopped: Stopped,
     pub switched_off: SwitchedOff,
     pub projects: Vec<Project>,
+    pub moves: Moves,
     /// Threads that could not be ended like the others.
     pub unreadable: Vec<Unreadable>,
 }
@@ -353,11 +431,21 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Parked> {
         };
         log.write(write).await.map_err(park)?;
     }
+    let unreadable = aside.finish().await?;
+    let mut moves = rows.moves;
+    // Those that are not in the copy are named as such.
+    let in_copy = |moved: &MovedThread| {
+        let left_out = |thread: &Unreadable| thread.left_out && thread.id == moved.id;
+        !unreadable.iter().any(left_out)
+    };
+    moves.under_way.retain(in_copy);
+    moves.done.retain(in_copy);
     Ok(Parked {
         stopped,
         switched_off: rows.off,
         projects: rows.projects,
-        unreadable: aside.finish().await?,
+        moves,
+        unreadable,
     })
 }
 
@@ -395,7 +483,12 @@ async fn stop_thread(
         RecordField::TurnItems,
     ];
     let filter = RecordFilter {
-        turn_item_types: Some(vec!["user_message", "notification", "subagent"]),
+        turn_item_types: Some(vec![
+            "user_message",
+            "notification",
+            "subagent",
+            "handoff_request",
+        ]),
         ..RecordFilter::default()
     };
     let records = reads.thread_records(thread_id, FIELDS, filter).await;
@@ -412,7 +505,14 @@ async fn stop_thread(
     stop_queue(&records, &mut events, stopped);
     stop_unread(&records, &mut events, stopped);
     stop_delegation(&records, &mut events, stopped);
-    stop_offers(&records.thread, was_rolling_back, &mut events, stopped);
+    let moved = stop_move(&records, &mut events);
+    stop_offers(
+        &records.thread,
+        moved,
+        was_rolling_back,
+        &mut events,
+        stopped,
+    );
     Ok(events.all)
 }
 
@@ -557,14 +657,64 @@ fn stop_delegation(records: &ThreadRecords, events: &mut Events<'_>, stopped: &m
     }
 }
 
+/// A move to another machine that was still under way. The server the thread
+/// comes from goes on with it, and the link it would go over is not here, so it
+/// ends as a failed one; nobody is told, which would start a turn. What is
+/// returned is the thread's move from now on.
+fn stop_move(records: &ThreadRecords, events: &mut Events<'_>) -> Option<FailedMove> {
+    let (handoff_id, environment_id, label) = match records.thread.handoff.as_ref()? {
+        Some(Handoff::Variant0(it)) => (&it.handoff_id, &it.environment_id, &it.label),
+        Some(Handoff::Variant1(it)) => (&it.handoff_id, &it.environment_id, &it.label),
+        _ => return None,
+    };
+    let failed = FailedMove {
+        state: lit::Failed,
+        handoff_id: handoff_id.clone(),
+        environment_id: environment_id.clone(),
+        label: label.clone(),
+        last_error: move_stopped(label),
+    };
+    // The request the user accepted says so too.
+    for item in &records.turn_items {
+        let TurnItem::HandoffRequest(card) = item else {
+            continue;
+        };
+        let accepted = card.accepted_handoff_id.as_ref().and_then(Option::as_ref);
+        if card.handoff_status != CardStatus::Accepted
+            || accepted != Some(&failed.handoff_id)
+            || card.failure.as_ref().is_some_and(Option::is_some)
+        {
+            continue;
+        }
+        let mut card = card.clone();
+        card.failure = Some(Some(failed.last_error.clone()));
+        card.updated_at = events.now;
+        let (run_id, node_id) = (card.run_id.clone(), card.node_id.clone());
+        let body = EventBody::TurnItemUpdated(Box::new(TurnItem::HandoffRequest(card)));
+        let mut draft = events.draft(body);
+        let run = { records.runs.iter() }.find(|run| Some(&run.id) == run_id.as_ref());
+        if let Some(run) = run {
+            draft = draft.instance(run.provider_instance_id.clone());
+        }
+        draft.run_id = run_id;
+        draft.node_id = node_id;
+        events.push(draft);
+    }
+    Some(failed)
+}
+
 /// What the thread itself waits for or offers.
 fn stop_offers(
     thread: &Thread,
+    moved: Option<FailedMove>,
     was_rolling_back: bool,
     events: &mut Events<'_>,
     stopped: &mut Stopped,
 ) {
     let mut updated = thread.clone();
+    if let Some(failed) = moved {
+        updated.handoff = Some(Some(Handoff::Variant3(failed)));
+    }
     if let Some(Some(_)) = updated.limit_recovery {
         updated.limit_recovery = Some(None);
     }

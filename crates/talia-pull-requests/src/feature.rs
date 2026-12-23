@@ -129,6 +129,7 @@ impl WatchHost for Shared {
         // Only GitHub tells of changes.
         if listing.on_gitlab(reference).await.is_some()
             || listing.on_forgejo(reference).await.is_some()
+            || listing.on_bitbucket(reference).await.is_some()
         {
             return;
         }
@@ -731,7 +732,8 @@ impl Needs {
             Arc::clone(&env.clock),
         );
         let notices = Arc::new(Notices::default());
-        let branches = BranchLookup::new(git.clone(), github.clone(), variables);
+        let branches = BranchLookup::new(git.clone(), github.clone(), variables.clone())
+            .with_bitbucket(variables, Arc::clone(&settings));
         let branches = Arc::new(branches.with_notices(Arc::clone(&notices)));
         // Upstream keeps them in `caches/pull-requests` of the state.
         let kept = options.base_dir.join("caches").join("pull-requests");
@@ -745,6 +747,7 @@ impl Needs {
             Arc::clone(&env.clock),
         )
         .with_forgejo(glab_env.clone())
+        .with_bitbucket(glab_env.clone(), Arc::clone(&settings))
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))
         .with_notices(Arc::clone(&notices))
@@ -1077,6 +1080,9 @@ impl PullRequestActions for Shared {
                 done
             }
             "summary" => {
+                if let Some(read) = self.0.listing.asked_summary(&input).await {
+                    return read.map_err(|failure| failure.wire());
+                }
                 let reference: PullRequestRef = serde_json::from_value(input)
                     .map_err(|error| operation_failed(method, &error.to_string()))?;
                 let read = self.0.summaries.summary(&reference, true).await;
@@ -1250,7 +1256,10 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     guarded(app, services, "summary", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
-            let reference: PullRequestRef = decode(request.payload)?;
+            let reference: PullRequestRef = decode(request.payload.clone())?;
+            if let Some(read) = shared.0.listing.asked_summary(&request.payload).await {
+                return read.map_err(|failure| RpcError::Fail(failure.wire()));
+            }
             let read = shared.0.summaries.summary(&reference, true).await;
             read.map_err(|failure| RpcError::Fail(failure.wire()))
         }
@@ -1674,6 +1683,7 @@ fn follow_account_choices(app: &mut Registry, services: &Shared) {
                             held = next;
                             services.0.summaries.invalidate(None);
                             services.0.listing.invalidate();
+                            services.0.branches.forget_accounts();
                             services.refresh(None, "invalidate");
                         }
                     }

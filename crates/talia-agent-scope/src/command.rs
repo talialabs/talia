@@ -6,7 +6,7 @@ use crate::names;
 
 /// Agents die before the session of the user does (its processes have 200), and
 /// after a job that an agent handed to systemd.
-const OOM_SCORE: u32 = 300;
+pub(crate) const OOM_SCORE: u32 = 300;
 
 /// `$1` is the runtime directory, where systemd-run finds the user's manager.
 /// The switch is not upstream's: a talia that an agent starts, for example in a
@@ -21,6 +21,18 @@ fn script() -> String {
         "exec \"$@\"",
     ]
     .join("\n")
+}
+
+/// Without a scope: only the score, for a server that hands on a lower one.
+const RAISED: &str = "{ echo SCORE >/proc/self/oom_score_adj; } 2>/dev/null\nexec \"$@\"";
+
+/// The arguments of [`SHELL`].
+pub(crate) fn raised(command: &str, args: &[String]) -> Vec<String> {
+    let script = RAISED.replace("SCORE", &OOM_SCORE.to_string());
+    let mut all = vec!["-c".to_owned(), script, "talia-agent".to_owned()];
+    all.push(command.to_owned());
+    all.extend_from_slice(args);
+    all
 }
 
 pub(crate) const SHELL: &str = "/bin/sh";

@@ -47,8 +47,6 @@ pub(super) struct Pages {
     /// Those an earlier run of the app left have been read.
     recalled: bool,
     number: u64,
-    /// The screen is put aside for another server's.
-    away: bool,
 }
 
 impl Main {
@@ -74,7 +72,7 @@ impl Main {
 
     /// The thread and file whose page the pane is to draw now.
     fn page_wanted(&self) -> Option<(String, String)> {
-        if self.file_tools.pages.away || !self.is_front() {
+        if self.aside || !self.is_front() {
             return None;
         }
         let Some(Surface::File(path)) = self.surface() else {
@@ -211,15 +209,10 @@ impl Main {
         self.page.preview = None;
     }
 
-    /// The screen is put aside: its pages are closed, and none is drawn until it is back.
+    /// The screen is put aside: its pages are closed. None is drawn until it is back.
     pub(in crate::app) fn leave_file_pages(&mut self) {
-        self.file_tools.pages.away = true;
         self.each_pane(|main| main.page.preview = None);
         self.close_loose_file_pages();
-    }
-
-    pub(in crate::app) fn return_to_file_pages(&mut self) {
-        self.file_tools.pages.away = false;
     }
 
     /// Closes the tabs that no pane draws any more, also those an earlier run left.

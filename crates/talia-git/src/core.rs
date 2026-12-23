@@ -9,10 +9,11 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use regex::Regex;
+use talia_prims::meter;
 use tokio::sync::OwnedMutexGuard;
 
 use crate::driver::{GitDriver, real_path, resolve_path, strip_newline};
-use crate::error::{Error, GitCommandError, GitFailureReason, Result};
+use crate::error::{Error, GitCommandError, GitFailureReason, Result, TIMED_OUT};
 use crate::process::{self, ChunkSink, Env, OutputMode, OutputStream, RunError};
 use crate::vcs::{
     DEFAULT_MAX_OUTPUT_BYTES, DEFAULT_TIMEOUT, OUTPUT_TRUNCATED_MARKER, REPOSITORY_SELECTORS,
@@ -241,7 +242,10 @@ impl GitDriver {
         } else {
             None
         };
-        self.run_core(exec).await
+        // `GitVcsDriverCore.execute` labels a command by its own operation.
+        let labels = vec![("operation", exec.operation.to_owned())];
+        let timer = Some(&meter::GIT_DURATION);
+        meter::measured(&meter::GIT_COMMANDS, timer, labels, self.run_core(exec)).await
     }
 
     async fn run_core(&self, mut exec: Exec<'_>) -> Result<Ran> {
@@ -305,7 +309,7 @@ impl GitDriver {
             RunError::OutputLimit { max_bytes, .. } => error(format!(
                 "Git output exceeded {max_bytes} bytes and was truncated."
             )),
-            RunError::Timeout(_) => error("Git command timed out.".into()),
+            RunError::Timeout(_) => error(TIMED_OUT.into()),
             RunError::Cancelled => Error::Cancelled,
         })?;
         let Some(exit_code) = output.code else {

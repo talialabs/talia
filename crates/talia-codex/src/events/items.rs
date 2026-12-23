@@ -12,7 +12,9 @@ use talia_prims::js;
 use super::failure::{retry_row, text_of};
 use super::records::{self, Stage};
 use super::turn::{Command, Phase, Position, Turn, is_persistent};
-use super::{Action, Events, Step, apps, compaction, messages, steers, time_of_millis, tools};
+use super::{
+    Action, Events, Step, apps, compaction, embeds, messages, steers, time_of_millis, tools,
+};
 
 fn has_text(parts: &Value) -> bool {
     let mut parts = parts.as_array().into_iter().flatten();
@@ -146,25 +148,6 @@ pub(super) fn image_state(turn: &mut Turn, step: &mut Step) {
     image_work(turn, pending, step);
 }
 
-/// `imageEmbed`.
-fn embed(path: &str) -> String {
-    let mut target = String::new();
-    for ch in path.chars() {
-        match ch {
-            '%' => target.push_str("%25"),
-            '?' => target.push_str("%3F"),
-            '#' => target.push_str("%23"),
-            '&' => target.push_str("%26"),
-            '\\' => target.push_str("%5C"),
-            '\r' => target.push_str("%0D"),
-            '\n' => target.push_str("%0A"),
-            '<' | '>' => target.extend(['\\', ch]),
-            ch => target.push(ch),
-        }
-    }
-    format!("![](<{target}>)")
-}
-
 /// `projectGeneratedImages`: puts new pictures into the final answer, or into
 /// a message of their own.
 pub(super) fn project_images(turn: &mut Turn, now: Timestamp, step: &mut Step) {
@@ -176,24 +159,12 @@ pub(super) fn project_images(turn: &mut Turn, now: Timestamp, step: &mut Step) {
         .as_ref()
         .map(|it| it.text.clone())
         .unwrap_or_default();
-    let before = text.clone();
     let saved = std::mem::take(&mut turn.images.saved);
-    let mut shown: Vec<String> = Vec::new();
-    for path in saved.into_values() {
-        let is_shown =
-            before.contains(&format!("]({path}")) || before.contains(&format!("](<{path}"));
-        if is_shown || shown.contains(&path) {
-            continue;
-        }
-        if !text.is_empty() {
-            text.push_str("\n\n");
-        }
-        text.push_str(&embed(&path));
-        shown.push(path);
-    }
-    if text == before {
+    let shown = embeds::append(&text, saved.values());
+    if shown == text {
         return;
     }
+    text = shown;
     let answer = super::turn::Answer {
         id: answer.as_ref().map_or_else(
             || format!("generated-image-message:{first}"),

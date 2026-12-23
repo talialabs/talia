@@ -84,7 +84,7 @@ impl Transport {
     /// As `send`, following at most `follow` redirects; a caller that must
     /// choose which to follow asks for none.
     #[allow(clippy::too_many_arguments, reason = "`send`'s own, and how far")]
-    pub(crate) async fn send_following(
+    pub async fn send_following(
         &self,
         follow: usize,
         method: Method,
