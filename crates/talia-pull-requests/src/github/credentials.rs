@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use talia_kernel::{SecretReader, read_secret, secret_reference};
 use talia_prims::Clock;
 use talia_provider::Secret;
 use tokio::io::AsyncReadExt;
@@ -30,6 +31,11 @@ pub trait HostSettings: Send + Sync {
     /// `sourceControlHosts.github` and `secretProviders`, with the secrets the
     /// settings hold filled in. `Null` when there are none.
     fn github(&self) -> (Value, Value);
+
+    /// What reads a saved token that names a secret in one of those providers.
+    fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
+        None
+    }
 }
 
 /// No settings: every host is enabled and nothing is saved.
@@ -293,7 +299,7 @@ impl Credentials {
 
     /// The token saved in Settings for `host`, which outranks every other
     /// source.
-    pub(crate) fn saved(&self, host: &str) -> Result<Option<Credential>, CredentialError> {
+    pub(crate) async fn saved(&self, host: &str) -> Result<Option<Credential>, CredentialError> {
         let host = normalize_host(host);
         if !is_github_host(&host) {
             return Err(CredentialError::NotSignedIn {
@@ -308,19 +314,24 @@ impl Credentials {
             return Err(CredentialError::HostDisabled { host });
         }
         let value = &settings["tokens"][&host];
-        // A reference to a secret provider still in place could not be read.
-        if let Some(provider) = value.get("provider").and_then(Value::as_str) {
+        // A token that names a secret is asked of its provider, and one that
+        // cannot be read never passes for a missing one.
+        let token = if let Some(provider) = value.get("provider").and_then(Value::as_str) {
             let label = providers[provider]["label"].as_str().map(str::trim);
-            return Err(CredentialError::SecretUnresolved {
-                provider: label
-                    .filter(|label| !label.is_empty())
-                    .unwrap_or(provider)
-                    .to_owned(),
-            });
-        }
-        let token = value.as_str().map(talia_prims::js::trim).unwrap_or("");
-        Ok((!token.is_empty())
-            .then(|| Credential::new(&host, token.to_owned(), Source::Settings, None)))
+            let label = label.filter(|label| !label.is_empty()).unwrap_or(provider);
+            let unresolved = || CredentialError::SecretUnresolved {
+                provider: label.to_owned(),
+            };
+            let reference = secret_reference(value).ok_or_else(unresolved)?;
+            let secrets = self.settings.secrets();
+            let secret = read_secret(secrets.as_deref(), &reference).await;
+            let secret = secret.map_err(|_| unresolved())?;
+            talia_prims::js::trim(secret.reveal()).to_owned()
+        } else {
+            let token = value.as_str().map(talia_prims::js::trim);
+            token.unwrap_or_default().to_owned()
+        };
+        Ok((!token.is_empty()).then(|| Credential::new(&host, token, Source::Settings, None)))
     }
 
     /// The token for a repository on `host`, given as `owner/name` or just its
@@ -332,7 +343,7 @@ impl Credentials {
         repository: Option<&str>,
     ) -> Result<(Credential, bool), CredentialError> {
         let host = normalize_host(host);
-        if let Some(saved) = self.saved(&host)? {
+        if let Some(saved) = self.saved(&host).await? {
             return Ok((saved, false));
         }
         let choice = self.choice(&host);

@@ -70,6 +70,9 @@ pub mod panel;
 pub mod plan;
 pub mod printed;
 pub mod project_menu;
+pub mod pulls_scenes;
+pub mod pulls_view;
+mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
 pub mod right_panel;
@@ -97,8 +100,10 @@ mod threads_scenes;
 pub mod turns_scenes;
 mod usage_chart;
 mod usage_limits_view;
+mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
+mod waits_scenes;
 
 use app::{App, Screen};
 
@@ -270,6 +275,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
+            look, main,
+        ))
+        .children(saved_views_view::dialog::<app::pulls::PullViews>(
             look, main,
         ))
         .children(issue_links_view::picker(app, main, dark))
