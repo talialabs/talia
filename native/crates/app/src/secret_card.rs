@@ -3,6 +3,7 @@
 
 use rune::{El, Icon, Link, Span, Tx, col, el, icon, rich, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use talia_native_client::approval_text;
 use talia_native_client::secret::{Input, Request, State};
 use talia_native_client::thread::Item;
 
@@ -27,7 +28,8 @@ fn line(asked: &Request, look: &Look) -> El {
         State::Saved => &icons::CHECK,
         State::Declined | State::Ended => &icons::MINUS,
     };
-    let words = format!("{} {}", asked.label, asked.state.outcome());
+    let label = approval_text::named(&asked.label);
+    let words = format!("{label} {}", asked.state.outcome());
     row()
         .py(6.0)
         .gap(8.0)
@@ -48,7 +50,7 @@ fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look) -> 
         .items_center()
         .child(icon(&icons::KEY, 16.0).color(look.waiting))
         .child(
-            text(asked.label.as_str())
+            text(approval_text::named(&asked.label))
                 .font(TITLE)
                 .color(look.text)
                 .grow(1.0)
@@ -74,7 +76,7 @@ fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look) -> 
         col()
             .key("secret")
             .role("group")
-            .label(asked.label.clone())
+            .label(approval_text::named(&asked.label))
             .padding(12.0)
             .gap(10.0)
             .radius(14.0)
@@ -93,7 +95,7 @@ fn reason(asked: &Request, look: &Look) -> Option<El> {
     let parts = asked.reason_parts();
     let Some(link) = parts.link else {
         return (!parts.before.is_empty()).then(|| {
-            text(parts.before)
+            text(approval_text::named(&parts.before))
                 .key("reason")
                 .font(SMALL)
                 .color(look.muted)
@@ -101,9 +103,11 @@ fn reason(asked: &Request, look: &Look) -> Option<El> {
                 .selectable(true)
         });
     };
-    let start = parts.before.len();
-    let end = start + link.host.len();
-    let words = format!("{}{}{}", parts.before, link.host, parts.after);
+    let before = approval_text::named(&parts.before);
+    let host = approval_text::named(&link.host);
+    let start = before.len();
+    let end = start + host.len();
+    let words = format!("{before}{host}{}", approval_text::named(&parts.after));
     let href = link.href.clone();
     let words = rich(words, vec![Span::new(start, end).color(look.working)])
         .key("reason")

@@ -161,11 +161,9 @@ fn command_row(look: &Look, one: &Declared, off: bool, allowed: bool) -> El {
             stick_bottom: false,
         })
         .child(
-            text(command.shown())
+            crate::approval::exact(look, &command.command)
                 .font(TINY.mono())
-                .color(look.text)
-                .wrap_anywhere()
-                .selectable(true),
+                .color(look.text),
         )
         .scroll_bar_styled(
             ScrollBarStyle::native(look.muted, look.text)
