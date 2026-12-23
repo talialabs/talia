@@ -102,14 +102,14 @@ fn the_code_tab_shows_the_diff_a_commit_and_a_withheld_file_of_a_real_server() {
     // Files start folded.
     let files = code(&runtime).map(Code::files).unwrap_or_default();
     let huge = files.iter().position(|file| file.path == HUGE);
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.toggle_pull_file(huge.expect("the withheld file"));
-    // The server goes away with the question and is started again: it is asked once more.
+    let huge = huge.expect("the withheld file");
+    runtime.click(format!("pull-file:{huge}/fold").as_str());
     until(
         &mut runtime,
         "the withheld file",
         shows("pull-load:src/huge.rs"),
     );
+    // The server goes away with the question and is started again: it is asked once more.
     server.freeze();
     runtime.click("pull-load:src/huge.rs");
     for _ in 0..20 {
