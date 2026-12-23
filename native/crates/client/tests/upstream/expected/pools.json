@@ -1,0 +1,2081 @@
+{
+ "now": 1797854400000,
+ "cases": {
+  "plain": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 12,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 40,
+         "resetsAt": "2026-12-24T06:40:00.000Z",
+         "windowDurationMins": 10080
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "codex@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 64,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "secondary",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 8,
+         "resetsAt": "2026-12-24T23:20:00.000Z",
+         "windowDurationMins": 10080
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "claudeAgent",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 88,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 88% left, resets in 3h 0m, 60% of the window left",
+          "remaining": 88,
+          "timeLeft": 60,
+          "refill": "↻ 3h 0m",
+          "refillPercent": 12,
+          "restores": 12,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Weekly",
+        "description": null,
+        "remaining": 60,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 60% left, resets in 2d 18h, 40% of the window left",
+          "remaining": 60,
+          "timeLeft": 40,
+          "refill": "↻ 2d 18h",
+          "refillPercent": 40,
+          "restores": 40,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "driver": "codex",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 36,
+        "pace": "on",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 36% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 36,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 64,
+          "restores": 64,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Weekly",
+        "description": null,
+        "remaining": 92,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 92% left, resets in 3d 11h, 50% of the window left",
+          "remaining": 92,
+          "timeLeft": 50,
+          "refill": "↻ 3d 11h",
+          "refillPercent": 8,
+          "restores": 8,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "two_plans": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com",
+       "label": "Max"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 90,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 20,
+         "resetsAt": "2026-12-24T06:40:00.000Z",
+         "windowDurationMins": 10080
+        }
+       ]
+      },
+      "displayName": "Work"
+     },
+     {
+      "instanceId": "Second",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "second@example.com",
+       "label": "Pro"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 10,
+         "resetsAt": "2026-12-21T13:30:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 60,
+         "resetsAt": "2026-12-22T21:20:00.000Z",
+         "windowDurationMins": 10080
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "codex@example.com",
+       "label": "ChatGPT Plus Subscription"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 100,
+         "resetsAt": "2026-12-21T13:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "codex2",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "codex2@example.com",
+       "label": "ChatGPT Pro 200 Subscription"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 70,
+         "resetsAt": "2026-12-21T16:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "claudeAgent",
+      "accounts": 2,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 23,
+        "pace": "ahead",
+        "refill": [
+         2,
+         "1h 30m"
+        ],
+        "columns": [
+         {
+          "spoken": "SE: 90% left, resets in 1h 30m, 30% of the window left",
+          "remaining": 90,
+          "timeLeft": 30,
+          "refill": "↻ 1h 30m",
+          "refillPercent": 10,
+          "restores": 2,
+          "plan": "Pro",
+          "name": null,
+          "initials": "SE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         },
+         {
+          "spoken": "Work: 10% left, resets in 3h 0m, 60% of the window left",
+          "remaining": 10,
+          "timeLeft": 60,
+          "refill": "↻ 3h 0m",
+          "refillPercent": 90,
+          "restores": 75,
+          "plan": "Max",
+          "name": "Work",
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Weekly",
+        "description": null,
+        "remaining": 60,
+        "pace": "under",
+        "refill": [
+         30,
+         "1d 9h"
+        ],
+        "columns": [
+         {
+          "spoken": "SE: 40% left, resets in 1d 9h, 20% of the window left",
+          "remaining": 40,
+          "timeLeft": 20,
+          "refill": "↻ 1d 9h",
+          "refillPercent": 60,
+          "restores": 30,
+          "plan": "Pro",
+          "name": null,
+          "initials": "SE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         },
+         {
+          "spoken": "Work: 80% left, resets in 2d 18h, 40% of the window left",
+          "remaining": 80,
+          "timeLeft": 40,
+          "refill": "↻ 2d 18h",
+          "refillPercent": 20,
+          "restores": 10,
+          "plan": "Max",
+          "name": "Work",
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "driver": "codex",
+      "accounts": 2,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 29,
+        "pace": "ahead",
+        "refill": [
+         5,
+         "1h 0m"
+        ],
+        "columns": [
+         {
+          "spoken": "CE: 0% left, resets in 1h 0m, 20% of the window left",
+          "remaining": 0,
+          "timeLeft": 20,
+          "refill": "↻ 1h 0m",
+          "refillPercent": 100,
+          "restores": 5,
+          "plan": "ChatGPT Plus Subscription",
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         },
+         {
+          "spoken": "CE: 30% left, resets in 4h 0m, 80% of the window left",
+          "remaining": 30,
+          "timeLeft": 80,
+          "refill": "↻ 4h 0m",
+          "refillPercent": 70,
+          "restores": 67,
+          "plan": "ChatGPT Pro 200 Subscription",
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "week_spent": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 10,
+         "resetsAt": "2026-12-21T13:40:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 100,
+         "resetsAt": "2026-12-23T14:00:00.000Z",
+         "windowDurationMins": 10080
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "second",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "second@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 100,
+         "resetsAt": "2026-12-21T12:40:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 100,
+         "resetsAt": "2026-12-21T12:20:00.000Z",
+         "windowDurationMins": 10080
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "codex@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 20,
+         "resetsAt": "2026-12-21T16:10:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "secondary",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 100,
+         "resetsAt": "2026-12-21T13:40:00.000Z",
+         "windowDurationMins": 10080
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "claudeAgent",
+      "accounts": 2,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 0,
+        "pace": null,
+        "refill": [
+         50,
+         "40m"
+        ],
+        "columns": [
+         {
+          "spoken": "SE: 0% left, resets in 40m",
+          "remaining": 0,
+          "timeLeft": null,
+          "refill": "↻ 40m",
+          "refillPercent": 100,
+          "restores": 50,
+          "plan": null,
+          "name": null,
+          "initials": "SE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         },
+         {
+          "spoken": "CE: 0% left, resets in 2d 2h",
+          "remaining": 0,
+          "timeLeft": null,
+          "refill": "↻ 2d 2h",
+          "refillPercent": 100,
+          "restores": 50,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Weekly",
+        "description": null,
+        "remaining": 0,
+        "pace": "ahead",
+        "refill": [
+         50,
+         "20m"
+        ],
+        "columns": [
+         {
+          "spoken": "SE: 0% left, resets in 20m, 0% of the window left",
+          "remaining": 0,
+          "timeLeft": 0,
+          "refill": "↻ 20m",
+          "refillPercent": 100,
+          "restores": 50,
+          "plan": null,
+          "name": null,
+          "initials": "SE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         },
+         {
+          "spoken": "CE: 0% left, resets in 2d 2h, 30% of the window left",
+          "remaining": 0,
+          "timeLeft": 30,
+          "refill": "↻ 2d 2h",
+          "refillPercent": 100,
+          "restores": 50,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "driver": "codex",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 0,
+        "pace": null,
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 0% left, resets in 1h 40m",
+          "remaining": 0,
+          "timeLeft": null,
+          "refill": "↻ 1h 40m",
+          "refillPercent": 80,
+          "restores": 80,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Weekly",
+        "description": null,
+        "remaining": 0,
+        "pace": "on",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 0% left, resets in 1h 40m, 1% of the window left",
+          "remaining": 0,
+          "timeLeft": 1,
+          "refill": "↻ 1h 40m",
+          "refillPercent": 100,
+          "restores": 100,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "same_account_twice": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "one@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:30:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 10,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 10,
+         "resetsAt": "2026-12-24T06:40:00.000Z",
+         "windowDurationMins": 10080
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "second",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "One@Example.com",
+       "label": "Max"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 55,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ],
+       "resetCredits": {
+        "availableCount": 2
+       }
+      },
+      "displayName": "Spare"
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "claudeAgent",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 45,
+        "pace": "ahead",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "Spare: 45% left, resets in 3h 0m, 60% of the window left, 2 reset credits banked",
+          "remaining": 45,
+          "timeLeft": 60,
+          "refill": "↻ 3h 0m",
+          "refillPercent": 55,
+          "restores": 55,
+          "plan": "Max",
+          "name": "Spare",
+          "initials": "OE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 2
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "workspaces": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "one@example.com",
+       "workspaceId": "a"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 10,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "codex2",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "one@example.com",
+       "workspaceId": "b"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 30,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "codex",
+      "accounts": 2,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 80,
+        "pace": "under",
+        "refill": [
+         5,
+         "2h 0m"
+        ],
+        "columns": [
+         {
+          "spoken": "OE: 90% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 90,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 10,
+          "restores": 5,
+          "plan": null,
+          "name": null,
+          "initials": "OE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         },
+         {
+          "spoken": "OE: 70% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 70,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 30,
+          "restores": 15,
+          "plan": null,
+          "name": null,
+          "initials": "OE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "hub_accounts": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "one@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 20,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": [
+     {
+      "id": "hub",
+      "kind": "cliproxy",
+      "label": "Hub",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": [
+       {
+        "id": "one.json",
+        "driver": "claudeAgent",
+        "email": "one@example.com",
+        "plan": "Max",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "five_hour",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 80,
+           "resetsAt": "2026-12-21T15:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       },
+       {
+        "id": "Team.JSON",
+        "driver": "codex",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "primary",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 5,
+           "resetsAt": "2026-12-21T14:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ]
+        }
+       },
+       {
+        "id": "broken.json",
+        "driver": "codex",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [],
+         "unavailable": {
+          "reason": "probeFailed"
+         }
+        }
+       },
+       {
+        "id": "credit.json",
+        "driver": "codex",
+        "email": "credit@example.com",
+        "usageLimits": {
+         "checkedAt": "2026-12-21T11:59:00.000Z",
+         "windows": [
+          {
+           "id": "primary",
+           "kind": "session",
+           "label": "Session",
+           "usedPercent": 45,
+           "resetsAt": "2026-12-21T14:00:00.000Z",
+           "windowDurationMins": 300
+          }
+         ],
+         "resetCredits": {
+          "availableCount": 1,
+          "nextCreditId": "c"
+         }
+        }
+       }
+      ]
+     },
+     {
+      "id": "bad",
+      "kind": "cliproxy",
+      "label": "Other hub",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": [],
+      "error": "The hub did not answer."
+     },
+     {
+      "id": "skipped",
+      "kind": "cliproxy",
+      "label": "Third hub",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": [],
+      "unreadProviders": [
+       "gemini",
+       "qwen"
+      ]
+     },
+     {
+      "id": "empty",
+      "kind": "cliproxy",
+      "label": "Fourth hub",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": []
+     }
+    ]
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "claudeAgent",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 80,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "OE: 80% left, resets in 3h 0m, 60% of the window left",
+          "remaining": 80,
+          "timeLeft": 60,
+          "refill": "↻ 3h 0m",
+          "refillPercent": 20,
+          "restores": 20,
+          "plan": "Max",
+          "name": null,
+          "initials": "OE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "driver": "codex",
+      "accounts": 2,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 75,
+        "pace": "under",
+        "refill": [
+         23,
+         "2h 0m"
+        ],
+        "columns": [
+         {
+          "spoken": "CE: 55% left, resets in 2h 0m, 40% of the window left, 1 reset credit banked",
+          "remaining": 55,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 45,
+          "restores": 23,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": false,
+          "via": "Hub",
+          "credits": 1
+         },
+         {
+          "spoken": "Team: 95% left, resets in 2h 0m, 40% of the window left",
+          "remaining": 95,
+          "timeLeft": 40,
+          "refill": "↻ 2h 0m",
+          "refillPercent": 5,
+          "restores": 3,
+          "plan": null,
+          "name": "Team",
+          "initials": null,
+          "signedIn": false,
+          "via": "Hub",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [
+     "Hub · broken: Could not read limits.",
+     "Other hub: The hub did not answer.",
+     "Third hub: No Codex, Claude, or Grok accounts. Skipped gemini, qwen.",
+     "Fourth hub: No accounts reported."
+    ],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "quota": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 20,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": [
+     {
+      "id": "s",
+      "kind": "http",
+      "label": "Proxy",
+      "checkedAt": "2026-12-21T11:59:00.000Z",
+      "accounts": [],
+      "quotaAccounts": [
+       {
+        "id": "q",
+        "label": "Team",
+        "providerInstanceId": "claudeAgent",
+        "windows": [
+         {
+          "id": "seven_day",
+          "kind": "weekly",
+          "label": "Weekly",
+          "usedPercent": 65,
+          "resetsAt": "2026-12-24T06:40:00.000Z",
+          "windowDurationMins": 10080
+         },
+         {
+          "id": "five_hour",
+          "kind": "session",
+          "label": "Session",
+          "usedPercent": 2,
+          "resetsAt": "2026-12-21T12:30:00.000Z",
+          "windowDurationMins": 300
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "claudeAgent",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 80,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 80% left, resets in 3h 0m, 60% of the window left",
+          "remaining": 80,
+          "timeLeft": 60,
+          "refill": "↻ 3h 0m",
+          "refillPercent": 20,
+          "restores": 20,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": [
+     {
+      "label": "Proxy",
+      "accounts": [
+       {
+        "label": "Team",
+        "windows": [
+         [
+          "Weekly",
+          35,
+          "resets in 2d 18h"
+         ],
+         [
+          "Session",
+          98,
+          "resets in 30m"
+         ]
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "external": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "codex@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "externalUsage": {
+        "label": "ChatGPT usage",
+        "url": "https://chatgpt.com/#settings/Usage"
+       },
+       "unavailable": {
+        "reason": "unsupported",
+        "message": "This connection has no limits here."
+       }
+      }
+     },
+     {
+      "instanceId": "codex2",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "codex2@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "externalUsage": {
+        "label": "ChatGPT usage",
+        "url": "https://chatgpt.com/#settings/Usage"
+       }
+      },
+      "displayName": "Other"
+     },
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 20,
+         "resetsAt": "2026-12-21T15:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ],
+       "externalUsage": {
+        "label": "Claude usage",
+        "url": "https://example.com/u"
+       }
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "claudeAgent",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 80,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 80% left, resets in 3h 0m, 60% of the window left",
+          "remaining": 80,
+          "timeLeft": 60,
+          "refill": "↻ 3h 0m",
+          "refillPercent": 20,
+          "restores": 20,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [
+     "Other: No limits reported."
+    ],
+    "links": [
+     {
+      "label": "ChatGPT usage",
+      "url": "https://chatgpt.com/#settings/Usage",
+      "driver": "codex",
+      "message": "This connection has no limits here.",
+      "accounts": [
+       "codex on This machine",
+       "Other on This machine"
+      ]
+     },
+     {
+      "label": "Claude usage",
+      "url": "https://example.com/u",
+      "driver": "claudeAgent",
+      "message": null,
+      "accounts": [
+       "claudeAgent on This machine"
+      ]
+     }
+    ],
+    "quotas": []
+   }
+  },
+  "notices": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "unsupported"
+       }
+      }
+     },
+     {
+      "instanceId": "a",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "a@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "unsupported",
+        "message": "An API key has none."
+       }
+      }
+     },
+     {
+      "instanceId": "b",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "b@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "probeFailed"
+       }
+      }
+     },
+     {
+      "instanceId": "c",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "c@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": []
+      }
+     },
+     {
+      "instanceId": "d",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "d@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "needsUsageAccess": true
+      },
+      "displayName": "Mine"
+     },
+     {
+      "instanceId": "e",
+      "driver": "codex",
+      "enabled": false,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "e@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 1,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "f",
+      "driver": "codex",
+      "enabled": true,
+      "installed": false,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "f@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 1,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      }
+     },
+     {
+      "instanceId": "g",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "g@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 1,
+         "resetsAt": "2026-12-21T14:00:00.000Z",
+         "windowDurationMins": 300
+        }
+       ]
+      },
+      "availability": "unavailable"
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [],
+    "notices": [
+     "claudeAgent: An API key has none.",
+     "claudeAgent: Could not read limits.",
+     "codex: No limits reported.",
+     "Mine: Allow usage access to show this agent's limits."
+    ],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "cursor": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "cursor",
+      "driver": "cursor",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "cursor@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "apiPercentUsed",
+         "kind": "monthly",
+         "label": "API",
+         "usedPercent": 10,
+         "resetsAt": "2026-12-27T18:00:00.000Z",
+         "windowDurationMins": 43200
+        },
+        {
+         "id": "totalPercentUsed",
+         "kind": "monthly",
+         "label": "Total",
+         "usedPercent": 30,
+         "resetsAt": "2026-12-27T18:00:00.000Z",
+         "windowDurationMins": 43200
+        },
+        {
+         "id": "autoPercentUsed",
+         "kind": "monthly",
+         "label": "Auto",
+         "usedPercent": 40,
+         "resetsAt": "2026-12-27T18:00:00.000Z",
+         "windowDurationMins": 43200
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "cursor",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Cursor Models",
+        "description": "Grok, Composer, and Auto use this allowance.",
+        "remaining": 60,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 60% left, resets in 6d 6h, 21% of the window left",
+          "remaining": 60,
+          "timeLeft": 21,
+          "refill": "↻ 6d 6h",
+          "refillPercent": 40,
+          "restores": 40,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Other Models",
+        "description": "Usage allowance for third-party models such as Claude, GPT, and Gemini.",
+        "remaining": 90,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 90% left, resets in 6d 6h, 21% of the window left",
+          "remaining": 90,
+          "timeLeft": 21,
+          "refill": "↻ 6d 6h",
+          "refillPercent": 10,
+          "restores": 10,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "cursor_total_twice": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "cursor",
+      "driver": "cursor",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "cursor@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "totalPercentUsed",
+         "kind": "monthly",
+         "label": "Total",
+         "usedPercent": 30,
+         "resetsAt": "2026-12-27T18:00:00.000Z"
+        },
+        {
+         "id": "autoPercentUsed",
+         "kind": "monthly",
+         "label": "Auto",
+         "usedPercent": 30,
+         "resetsAt": "2026-12-27T18:00:00.000Z"
+        }
+       ],
+       "zeroSpendCap": true
+      }
+     },
+     {
+      "instanceId": "cursor2",
+      "driver": "cursor",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "cursor2@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [],
+       "zeroSpendCap": true
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "cursor",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": null,
+        "description": null,
+        "remaining": 70,
+        "pace": null,
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 70% left, resets in 6d 6h",
+          "remaining": 70,
+          "timeLeft": null,
+          "refill": "↻ 6d 6h",
+          "refillPercent": 30,
+          "restores": 30,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [
+     "cursor: No limits reported."
+    ],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "antigravity": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "antigravity",
+      "driver": "antigravity",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "antigravity@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "3p-weekly",
+         "kind": "weekly",
+         "label": "Claude and GPT weekly",
+         "usedPercent": 5,
+         "resetsAt": "2026-12-27T18:00:00.000Z"
+        },
+        {
+         "id": "gemini-weekly",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 15,
+         "resetsAt": "2026-12-27T18:00:00.000Z"
+        },
+        {
+         "id": "3p-session",
+         "kind": "session",
+         "label": "Claude and GPT session",
+         "usedPercent": 25,
+         "resetsAt": "2026-12-21T15:20:00.000Z"
+        },
+        {
+         "id": "gemini-session",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 35,
+         "resetsAt": "2026-12-21T15:20:00.000Z"
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "antigravity",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 65,
+        "pace": null,
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "AE: 65% left, resets in 3h 20m",
+          "remaining": 65,
+          "timeLeft": null,
+          "refill": "↻ 3h 20m",
+          "refillPercent": 35,
+          "restores": 35,
+          "plan": null,
+          "name": null,
+          "initials": "AE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Weekly",
+        "description": null,
+        "remaining": 85,
+        "pace": null,
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "AE: 85% left, resets in 6d 6h",
+          "remaining": 85,
+          "timeLeft": null,
+          "refill": "↻ 6d 6h",
+          "refillPercent": 15,
+          "restores": 15,
+          "plan": null,
+          "name": null,
+          "initials": "AE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Claude and GPT session",
+        "description": null,
+        "remaining": 75,
+        "pace": null,
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "AE: 75% left, resets in 3h 20m",
+          "remaining": 75,
+          "timeLeft": null,
+          "refill": "↻ 3h 20m",
+          "refillPercent": 25,
+          "restores": 25,
+          "plan": null,
+          "name": null,
+          "initials": "AE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Claude and GPT weekly",
+        "description": null,
+        "remaining": 95,
+        "pace": null,
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "AE: 95% left, resets in 6d 6h",
+          "remaining": 95,
+          "timeLeft": null,
+          "refill": "↻ 6d 6h",
+          "refillPercent": 5,
+          "restores": 5,
+          "plan": null,
+          "name": null,
+          "initials": "AE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  },
+  "edges": {
+   "config": {
+    "providers": [
+     {
+      "instanceId": "claudeAgent",
+      "driver": "claudeAgent",
+      "enabled": true,
+      "installed": true,
+      "status": "ready",
+      "models": [],
+      "auth": {
+       "status": "authenticated",
+       "email": "claudeagent@example.com"
+      },
+      "usageLimits": {
+       "checkedAt": "2026-12-21T11:59:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "usedPercent": 50,
+         "resetsAt": "2026-12-21T12:00:00.000Z",
+         "windowDurationMins": 300
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "usedPercent": 99.5,
+         "resetsAt": "2026-12-21T12:00:30.000Z",
+         "windowDurationMins": 10080
+        },
+        {
+         "id": "other",
+         "kind": "other",
+         "label": "Extra",
+         "usedPercent": 33.5
+        }
+       ]
+      }
+     }
+    ],
+    "usageLimitSources": []
+   },
+   "said": {
+    "pools": [
+     {
+      "driver": "claudeAgent",
+      "accounts": 1,
+      "windows": [
+       {
+        "label": "Session",
+        "description": null,
+        "remaining": 50,
+        "pace": "under",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 50% left, resets now, 0% of the window left",
+          "remaining": 50,
+          "timeLeft": 0,
+          "refill": "resets now",
+          "refillPercent": 50,
+          "restores": 50,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Weekly",
+        "description": null,
+        "remaining": 1,
+        "pace": "on",
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 1% left, Resets momentarily, 0% of the window left",
+          "remaining": 1,
+          "timeLeft": 0,
+          "refill": "Resets momentarily",
+          "refillPercent": 99.5,
+          "restores": 100,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       },
+       {
+        "label": "Extra",
+        "description": null,
+        "remaining": 67,
+        "pace": null,
+        "refill": null,
+        "columns": [
+         {
+          "spoken": "CE: 67% left",
+          "remaining": 67,
+          "timeLeft": null,
+          "refill": null,
+          "refillPercent": 0,
+          "restores": 0,
+          "plan": null,
+          "name": null,
+          "initials": "CE",
+          "signedIn": true,
+          "via": "This machine",
+          "credits": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "notices": [],
+    "links": [],
+    "quotas": []
+   }
+  }
+ }
+}

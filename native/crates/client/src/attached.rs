@@ -40,6 +40,8 @@ pub type Decoder = fn(&[u8]) -> Option<Decoded>;
 pub enum Source {
     /// Of the server's, by the path it gave for it.
     Path(String),
+    /// Of the server's, asked for with the session's token: what it says about this session.
+    Own(String),
     /// It is here already.
     File(Arc<[u8]>),
 }

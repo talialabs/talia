@@ -767,8 +767,9 @@ impl Worker {
     fn get(&self, number: u64, source: Source, decode: Decoder) {
         let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        let token = self.session.token.clone();
         tokio::spawn(async move {
-            let file = fetch(&origin, &trust, source, decode).await;
+            let file = fetch(&origin, &trust, &token, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
             wake();
@@ -948,11 +949,16 @@ async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabiliti
 async fn fetch(
     origin: &str,
     trust: &Trust,
+    token: &str,
     source: Source,
     decode: Decoder,
 ) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
+        Source::Own(path) => match http::own_file(origin, trust, &path, token).await {
+            Ok(bytes) => bytes.into(),
+            Err(error) => return Err(calls::not_reached(&error.to_string())),
+        },
         Source::Path(path) => match http::file(origin, trust, &path).await {
             Ok(bytes) => bytes.into(),
             // Only the server's "no" is one; everything else can be tried again.
