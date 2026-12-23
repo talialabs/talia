@@ -42,6 +42,8 @@ What gives access, and how it is kept in:
   asked about, also where the settings say `yes`.
 - A question behind another one uses up none of its three minutes. Each has its own field; one
   the person asked for comes before one that is aside, and the next after an answer is aside.
+- For 5 seconds after a shown question ends by itself the next takes no keys, and a "Trust"
+  button does nothing for its first half second.
 - Where the other machine's `ps` cannot say what the recorded process is, removal leaves it and
   its record, and says so.
 - Nothing is waited for longer than three minutes (`Options::patience`): the sign-in without a
