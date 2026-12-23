@@ -118,7 +118,11 @@ impl State {
     pub(super) fn list_at_end(&self, turn: &Turn, completed: bool) -> Option<Value> {
         let pending: Vec<Value> = if completed && !self.background.stopped {
             let tasks = self.awaited_tasks(&turn.session, Some(turn));
-            tasks.into_iter().map(|(_, task)| task).collect()
+            let mut tasks: Vec<Value> = tasks.into_iter().map(|(_, task)| task).collect();
+            if self.active.as_deref() == Some(&turn.session) {
+                tasks.extend(self.pending_terminals(&turn.session));
+            }
+            tasks
         } else {
             Vec::new()
         };
@@ -158,6 +162,29 @@ impl State {
         // A turn that runs lists what is waited for when it ends.
         if self.turn.is_none() {
             roster.ended.push(call.to_owned());
+        }
+    }
+
+    /// Between turns the list follows what the agent says it runs
+    /// (`refreshSettledBackgroundRoster`).
+    pub(super) fn refresh_roster(
+        &mut self,
+        session: &str,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        if self.turn.is_some() || self.active.as_deref() != Some(session) {
+            return;
+        }
+        let Some(known) = self.threads.get(session) else {
+            return;
+        };
+        let known = listed(known).unwrap_or_default();
+        let awaited = known.iter().filter(|task| task["awaited"] == true);
+        let mut tasks: Vec<Value> = awaited.cloned().collect();
+        tasks.extend(self.pending_terminals(session));
+        if tasks != known {
+            self.list(session, tasks, true, out, now);
         }
     }
 

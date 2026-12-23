@@ -10,3 +10,4 @@ mod prompt;
 mod scope;
 mod session;
 mod told;
+mod work;
