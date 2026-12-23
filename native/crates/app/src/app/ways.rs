@@ -37,7 +37,7 @@ pub struct State {
     /// Runs whose suggestion Escape put away.
     dismissed: HashSet<String>,
     /// The time of the last wake-up, for what is put aside.
-    now: Millis,
+    pub(super) now: Millis,
 }
 
 /// What is heard about one thread's next prompt. Each pane has its thread's.
