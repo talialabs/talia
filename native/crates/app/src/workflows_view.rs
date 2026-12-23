@@ -5,6 +5,7 @@ mod asks;
 mod files;
 pub(crate) mod in_thread;
 pub(crate) mod keys;
+mod pickers;
 mod run;
 
 use std::sync::Arc;
@@ -62,6 +63,8 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
             .children(main.workflows().map(|_| scopes(look, main)))
             .children(definitions)
     };
+    // The lists of the pickers, which lie over the page.
+    let mut layer = Vec::new();
     let panel = col()
         .key("workflows")
         .role("main")
@@ -71,7 +74,7 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
         .radius(12.0)
         .fill(look.panel)
         .clip_rounded(12.0)
-        .child(content(app, main, dark));
+        .child(content(app, main, dark, &mut layer));
     col()
         .h_full()
         .grow(1.0)
@@ -80,6 +83,7 @@ pub fn page(app: &App, main: &Main, dark: bool) -> El {
         .pb(8.0)
         .child(header)
         .child(panel)
+        .children(layer)
 }
 
 /// The question before a run is cancelled.
@@ -288,7 +292,7 @@ fn empty(look: &Look, title: &str, about: &str) -> El {
         )
 }
 
-fn content(app: &App, main: &Main, dark: bool) -> El {
+fn content(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> El {
     let look = app.look(dark);
     if !main.workflows_on() {
         return empty(
@@ -345,13 +349,33 @@ fn content(app: &App, main: &Main, dark: bool) -> El {
         return col().grow(1.0).min_h(0.0).children(problem).child(none);
     }
     let (rows, skipped) = main.workflow_rows();
+    let narrow = main.workflows_narrow();
+    let open = narrow && main.workflows_detail_open();
+    let list = (!open).then(|| {
+        let column = list_column(app, main, dark, snapshot, &rows, skipped, layer);
+        if narrow {
+            column.grow(1.0).min_w(0.0)
+        } else {
+            column
+                .w(LIST)
+                .min_w(300.0)
+                .shrink()
+                .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
+        }
+    });
+    let detail = (!narrow || open).then(|| detail(app, main, dark, snapshot, rows.is_empty()));
     col().grow(1.0).min_h(0.0).children(problem).child(
         row()
             .key("workflows-columns")
             .grow(1.0)
             .min_h(0.0)
-            .child(list_column(app, main, dark, snapshot, &rows, skipped))
-            .child(detail(app, main, dark, snapshot, rows.is_empty())),
+            .on_layout(|app: &mut App, [_, _, width, _]| {
+                if let Some(main) = app.main_mut() {
+                    main.set_workflows_width(width);
+                }
+            })
+            .children(list)
+            .children(detail),
     )
 }
 
@@ -362,6 +386,7 @@ fn list_column(
     snapshot: &Snapshot,
     rows: &[Row],
     skipped: usize,
+    layer: &mut Vec<El>,
 ) -> El {
     let look = app.look(dark);
     let all = main.workflows_scope() == Scope::All;
@@ -389,7 +414,13 @@ fn list_column(
     let picked = main.picked_workflow_row();
     let picked = picked.as_ref().map(|row| row.key.as_str());
     let body = if rows.is_empty() {
-        let words = match (all, main.workflows.filter.text.trim().is_empty()) {
+        let narrowed = !main.workflows.filter.text.trim().is_empty()
+            || if all {
+                main.workflow_filter().is_some()
+            } else {
+                main.kind_filter().is_some()
+            };
+        let words = match (all, !narrowed) {
             (true, true) => "Has not run yet.",
             (true, false) => "No run matches the filter.",
             (false, _) if snapshot.questions.is_empty() => "Nothing waits on you.",
@@ -465,17 +496,18 @@ fn list_column(
         })
     });
     col()
-        .w(LIST)
-        .min_w(300.0)
-        .shrink()
+        .key("workflows-list")
         .min_h(0.0)
-        .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
         .child(
             row()
                 .px(8.0)
                 .py(6.0)
+                .gap(6.0)
+                .flex_wrap()
+                .items_center()
                 .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-                .child(filter.grow(1.0)),
+                .child(filter.grow(1.0).min_w(144.0))
+                .children(pickers::row(look, main, snapshot, layer)),
         )
         .child(body)
         .child(
@@ -632,9 +664,14 @@ fn line(
                 .justify_end()
                 .child(text(ago(since, now)).font(TINY).color(look.muted)),
         )
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.pick_workflow_row(&key, &run_id);
+                main.show_workflows_detail(true);
+                // The row goes from the screen; what has the keyboard would go with it.
+                if main.workflows_narrow() {
+                    tx.blur();
+                }
             }
         });
     if picked {
@@ -688,7 +725,21 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
             }
         }
     };
-    column.child(
+    let back = main.workflows_narrow().then(|| {
+        let button = Button::new("Back to the list")
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Small)
+            .on_press(|app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.show_workflows_detail(false);
+                    tx.blur();
+                }
+            })
+            .build(&look.kit)
+            .key("workflow-to-list");
+        row().px(8.0).py(6.0).child(button)
+    });
+    column.children(back).child(
         col()
             .key(format!(
                 "workflow-reading-{}",

@@ -13,8 +13,11 @@ use crate::app::{App, Main};
 
 const REASON: &str = "workflow-reason";
 
-/// The open question of the picked row.
+/// The open question of the picked row, where it is on screen.
 fn question(main: &Main) -> Option<Arc<Question>> {
+    if main.workflows_narrow() && !main.workflows_detail_open() {
+        return None;
+    }
     let question = main.picked_workflow_row()?.ask?;
     let open = !matches!(
         main.deciding(&question.key()),
@@ -50,7 +53,9 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return leave;
     }
     let free = tx.focused().is_none();
+    let hidden = main.workflows_narrow() && !main.workflows_detail_open();
     match &event.key {
+        Key::Enter if free && hidden => main.show_workflows_detail(true),
         Key::Up | Key::Down if free => main.step_workflow_row(event.key == Key::Down),
         Key::Enter if free => {
             let Some(question) = question(main) else {
@@ -69,6 +74,8 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
                 main.disarm();
             } else if main.workflow_run_open() {
                 main.show_workflow_run(false);
+            } else if main.workflows_narrow() && main.workflows_detail_open() {
+                main.show_workflows_detail(false);
             } else {
                 return false;
             }

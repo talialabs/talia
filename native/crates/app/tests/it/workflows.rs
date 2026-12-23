@@ -985,3 +985,57 @@ fn pairing_again_keeps_a_definition_being_written() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_narrow_window_shows_the_list_or_the_picked_row() {
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW);
+    let mut runtime = host.headless_runtime((760.0, 600.0), Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "workflows")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    assert!(runtime.find("workflow-row-run:r-ship").is_some());
+    assert!(runtime.find("workflows-detail").is_none());
+    click(&mut runtime, "workflow-row-run:r-ship");
+    assert!(runtime.find("workflows-detail").is_some());
+    assert!(runtime.find("workflow-row-run:r-ship").is_none());
+    click(&mut runtime, "workflow-to-list");
+    // J and K move without opening; Return opens, Escape goes back.
+    typed(&mut runtime, "j");
+    assert!(runtime.find("workflows-detail").is_none());
+    press(&mut runtime, Key::Enter);
+    assert!(runtime.find("workflows-detail").is_some());
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("workflow-row-run:r-ship").is_some());
+}
+
+#[test]
+fn the_questions_are_narrowed_by_kind_and_ordered_and_the_runs_by_workflow() {
+    let mut runtime = scene("workflows");
+    two_questions(&mut runtime);
+    let order = |runtime: &Runtime<App>| {
+        let rows = main_of(runtime).workflow_rows().0;
+        rows.into_iter().map(|row| row.run_id).collect::<Vec<_>>()
+    };
+    assert_eq!(order(&runtime), ["r-release", "r-ship"]);
+    for wanted in ["workflows-by-kind-trigger", "workflows-order-trigger"] {
+        assert!(runtime.find(wanted).is_some(), "{wanted}");
+    }
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.filter_kind(Some("no such kind"));
+    settle(&mut runtime);
+    assert!(order(&runtime).is_empty());
+    assert!(said(&runtime).contains("No question matches the filter."));
+
+    click(&mut runtime, "workflows-all");
+    let all = order(&runtime).len();
+    let names = main_of(&runtime).workflow_names();
+    assert!(names.len() > 1, "{names:?}");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.filter_workflow(Some(&names[0]));
+    settle(&mut runtime);
+    let narrowed = order(&runtime).len();
+    assert!(narrowed > 0 && narrowed < all, "{narrowed} of {all}");
+}

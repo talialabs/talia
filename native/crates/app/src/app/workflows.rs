@@ -4,9 +4,11 @@
 mod doing;
 mod files;
 mod in_thread;
+mod view;
 
 pub use doing::Deciding;
 pub use files::{Deleted, Leave, Open};
+pub use view::Picker;
 
 use rune::TextEdit;
 use serde_json::Value;
@@ -51,6 +53,7 @@ pub struct State {
     doing: doing::State,
     files: files::State,
     in_thread: in_thread::State,
+    view: view::State,
 }
 
 impl Default for State {
@@ -71,6 +74,7 @@ impl Default for State {
             doing: doing::State::default(),
             files: files::State::default(),
             in_thread: in_thread::State::default(),
+            view: view::State::default(),
         }
     }
 }
@@ -188,10 +192,12 @@ impl Main {
             return (Vec::new(), 0);
         };
         let filter = &self.workflows.filter.text;
-        match self.workflows.scope {
+        let (mut rows, skipped) = match self.workflows.scope {
             Scope::All => list::all_rows(snapshot, filter, self.workflows.show_skipped),
             Scope::NeedsYou => (self.question_queue(filter), 0),
-        }
+        };
+        self.narrow_rows(&mut rows);
+        (rows, skipped)
     }
 
     /// What "Needs you" lists.
@@ -199,7 +205,12 @@ impl Main {
         let Some(snapshot) = &self.workflows.snapshot else {
             return Vec::new();
         };
-        list::question_queue(snapshot, self.workflows.doing.answered_rows(), filter)
+        let mut rows = list::question_queue(snapshot, self.workflows.doing.answered_rows(), filter);
+        if self.newest_first() {
+            // Those asked at one time keep the order of their keys.
+            rows.sort_by_key(|row| std::cmp::Reverse(row.ask.as_ref().map(|ask| ask.asked)));
+        }
+        rows
     }
 
     fn workflow_question_row(&self, key: &str) -> Option<Row> {
@@ -292,6 +303,7 @@ impl Main {
         let key = format!("run:{run_id}");
         self.workflows.scope = Scope::All;
         self.pick_workflow_row(&key, run_id);
+        self.show_workflows_detail(true);
     }
 
     #[must_use]

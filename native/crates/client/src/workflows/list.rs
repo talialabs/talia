@@ -89,6 +89,12 @@ impl Node {
             .or_else(|| self.children.iter().find_map(Self::first_question))
     }
 
+    /// This run or one it invoked is of the workflow (`workflowRunInvolves`).
+    #[must_use]
+    pub fn involves(&self, workflow: &str) -> bool {
+        self.run.workflow == workflow || self.children.iter().any(|child| child.involves(workflow))
+    }
+
     /// This run or one it invoked.
     #[must_use]
     pub fn find(&self, run_id: &str) -> Option<&Node> {
