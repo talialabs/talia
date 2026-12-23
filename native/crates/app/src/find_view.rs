@@ -10,6 +10,7 @@ use talia_native_client::wire::Project;
 use crate::app::find::Found;
 use crate::app::{App, Main, Screen};
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::project_setup_view::icon;
 use crate::{icons, sidebar};
 
 /// The button of the project filter.
@@ -48,11 +49,11 @@ pub fn scope_button(look: &Look, main: &Main) -> El {
     };
     let sign = match scoped[..] {
         [] => icon(&icons::FOLDER, 16.0).color(look.muted),
-        [one] => sidebar::badge(look, &one.title),
+        [one] => icon::of(look, main, &one.id, 16.0),
         [first, second, ..] => row()
             .gap(1.0)
-            .child(sidebar::badge(look, &first.title))
-            .child(sidebar::badge(look, &second.title)),
+            .child(icon::of(look, main, &first.id, 16.0))
+            .child(icon::of(look, main, &second.id, 16.0)),
     };
     el().key(SCOPE)
         .size(28.0, 28.0)
@@ -139,7 +140,7 @@ fn pick(app: &mut App, tx: &mut Tx, id: &str) {
 fn project_line(look: &Look, main: &Main, project: &Project) -> El {
     let id = project.id.clone();
     let on = main.scoped_projects().iter().any(|one| one.id == id);
-    let sign = sidebar::badge(look, &project.title);
+    let sign = icon::of(look, main, &project.id, 16.0);
     let settings = {
         let id = id.clone();
         el().key(format!("manage:{id}"))
@@ -152,7 +153,7 @@ fn project_line(look: &Look, main: &Main, project: &Project) -> El {
             .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.edit_project(&id);
+                    main.set_up_project(&id);
                 }
             })
     };
@@ -364,7 +365,7 @@ fn result(look: &Look, app: &App, found: &Found, query: &str, lit: bool, next: b
         .gap(6.0)
         .items_center()
         .radius(8.0)
-        .child(sidebar::badge(look, &thread.project))
+        .child(icon::of(look, main, &thread.project_id, 16.0))
         .child(words)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {

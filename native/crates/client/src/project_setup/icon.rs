@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Value, json};
 
-use super::catalog::COLORS;
+use super::offered::COLORS;
 use crate::Call;
 
 /// What a project chose as its icon, without a picture.
@@ -66,9 +66,8 @@ fn pattern(written: &str) -> Regex {
 static WORD: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\p{L}\p{N}][\p{L}\p{N}\p{M}]*"));
 static GLYPH: LazyLock<Regex> = LazyLock::new(|| pattern(r"\P{M}\p{M}*"));
 /// One of these scripts' characters already reads as a mark of its own.
-static SINGLE: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(r"^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}]")
-});
+static SINGLE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}]"));
 static DIGIT: LazyLock<Regex> = LazyLock::new(|| pattern(r"\p{N}"));
 static PICTURE: LazyLock<Regex> = LazyLock::new(|| pattern(r"\p{Extended_Pictographic}"));
 static FLAG: LazyLock<Regex> = LazyLock::new(|| pattern(r"^\p{Regional_Indicator}{2}"));
@@ -91,7 +90,10 @@ fn initial(glyph: &str) -> String {
 /// counted by their marks only, not by their conjuncts.
 #[must_use]
 pub fn monogram(name: &str) -> String {
-    let words: Vec<&str> = WORD.find_iter(name.trim()).map(|one| one.as_str()).collect();
+    let words: Vec<&str> = WORD
+        .find_iter(name.trim())
+        .map(|one| one.as_str())
+        .collect();
     let Some(first_word) = words.first() else {
         return "PR".to_owned();
     };
@@ -121,9 +123,9 @@ pub fn monogram(name: &str) -> String {
 pub fn color(name: &str) -> &'static str {
     let lower = name.trim().to_lowercase();
     let seed = if lower.is_empty() { "project" } else { &lower };
-    let index = seed
-        .chars()
-        .fold(0, |index, glyph| (index * 31 + glyph as usize) % COLORS.len());
+    let index = seed.chars().fold(0, |index, glyph| {
+        (index * 31 + glyph as usize) % COLORS.len()
+    });
     COLORS[index].0
 }
 

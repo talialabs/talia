@@ -55,7 +55,10 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
         .build(&look.kit)
         .key("icon-files-search");
     let written = files.query.text.trim();
-    let answered = files.found.as_ref().is_some_and(|(query, _)| query == written);
+    let answered = files
+        .found
+        .as_ref()
+        .is_some_and(|(query, _)| query == written);
     let found: &[String] = files.found.as_ref().map_or(&[], |(_, found)| found);
     let words = match (&files.problem, answered, found.is_empty()) {
         (Some(problem), _, _) => Some(problem.clone()),
@@ -120,12 +123,18 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                 };
                 let project = project.clone();
                 tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
-                    let path = chosen.ok().flatten().and_then(|paths| paths.into_iter().next());
+                    let path = chosen
+                        .ok()
+                        .flatten()
+                        .and_then(|paths| paths.into_iter().next());
                     let (Some(main), Some(path)) = (app.main_mut(), path) else {
                         return;
                     };
                     // Not if the dialog was left while the system's was open.
-                    if main.icon_files().is_some_and(|files| files.project == project) {
+                    if main
+                        .icon_files()
+                        .is_some_and(|files| files.project == project)
+                    {
                         main.pick_icon_file(&path.to_string_lossy());
                     }
                 });

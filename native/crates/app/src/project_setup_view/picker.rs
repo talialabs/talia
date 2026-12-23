@@ -2,7 +2,7 @@
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, TextInput};
-use talia_native_client::project_setup::catalog::{COLORS, EMOJI_CATEGORIES, ICON_CATEGORIES};
+use talia_native_client::project_setup::offered::{COLORS, EMOJI_CATEGORIES, ICON_CATEGORIES};
 use talia_native_client::project_setup::icon::{self as rules, Chosen};
 
 use super::icon::{chosen, drawing, names, shade};
@@ -110,11 +110,11 @@ fn segment(look: &Look, key: &str, words: &str, on: bool, tab: Tab) -> El {
         .h(28.0)
         .center()
         .radius(7.0)
-        .child(
-            text(words.to_owned())
-                .font(SMALL_MEDIUM)
-                .color(if on { look.text } else { look.muted }),
-        )
+        .child(text(words.to_owned()).font(SMALL_MEDIUM).color(if on {
+            look.text
+        } else {
+            look.muted
+        }))
         .on_press(move |app: &mut App| {
             if let Some(picker) = app.main_mut().and_then(Main::icon_picker_mut) {
                 picker.tab = tab;
@@ -182,10 +182,7 @@ fn grid(look: &Look, picker: &Picker, key: &str, names: &[&'static str]) -> Vec<
                     cell.hover_fill(look.hover)
                 })
             });
-            row()
-                .key(format!("{key}-{index}"))
-                .gap(6.0)
-                .children(cells)
+            row().key(format!("{key}-{index}")).gap(6.0).children(cells)
         })
         .collect()
 }
@@ -362,11 +359,7 @@ fn emoji_pane(look: &Look, picker: &Picker, window: (f32, f32)) -> El {
         .child(scrolled("emoji-grid", window, rows))
         .child(section(look, "Or paste any emoji"))
         .child(field)
-        .children(wrong.then(|| {
-            text("That is not an emoji.")
-                .font(TINY)
-                .color(look.failed)
-        }))
+        .children(wrong.then(|| text("That is not an emoji.").font(TINY).color(look.failed)))
 }
 
 fn monogram_pane(look: &Look, picker: &Picker) -> El {

@@ -7,7 +7,7 @@ use talia_native_client::tabs::{Direction, Tab};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, icons, sidebar};
+use crate::{composer, icons, project_setup_view, sidebar};
 
 /// The list of a new tab, which has the keyboard when it opens.
 const NEW_TAB: &str = "new-tab-list";
@@ -93,10 +93,10 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
 /// A tab. Its sign gives way to a cross under the pointer, as in the web app.
 fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
     let name = main.tab_name(tab);
-    let sign = match name.project {
+    let sign = match name.project_id {
         _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
         _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
-        Some(project) => sidebar::badge(look, project),
+        Some(project) => project_setup_view::icon::of(look, main, project, 16.0),
         None => el(),
     };
     let closes = main.can_close_tab(&tab.id);
@@ -261,7 +261,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
             button
         };
         button
-            .child(sidebar::badge(look, &project.title))
+            .child(project_setup_view::icon::of(look, main, &project.id, 16.0))
             .child(words(look, &project.title))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 act_there(app, tx, |main| main.new_thread_in(&id));

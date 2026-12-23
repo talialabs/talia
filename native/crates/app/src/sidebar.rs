@@ -23,8 +23,9 @@ use crate::find_view;
 use crate::glance_view;
 use crate::icons;
 use crate::keyboard_view;
-use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
+use crate::project_setup_view::icon;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -301,6 +302,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &counted,
                         &main.environment,
                         (&marks, thread.glance.subagents),
+                        icon::version(main, &thread.project_id),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
@@ -319,15 +321,16 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
+                    let sign = icon::of(look, main, &thread.project_id, 16.0);
                     if one_line {
-                        col()
-                            .h(SLIM_PITCH)
-                            .py(2.0)
-                            .child(slim(look, thread, shown, &when, &marks, chosen, title))
+                        col().h(SLIM_PITCH).py(2.0).child(slim(
+                            look, sign, thread, shown, &when, &marks, chosen, title,
+                        ))
                     } else {
                         col().h(PITCH).pt(4.0).child(card(
                             look,
                             &main.environment,
+                            sign,
                             thread,
                             shown,
                             &when,
@@ -545,6 +548,7 @@ struct Buttons {
 fn card(
     look: &Look,
     environment: &str,
+    sign: El,
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
@@ -567,7 +571,7 @@ fn card(
         .h(20.0)
         .gap(6.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .child(sign)
         .child(
             text(thread.project.as_str())
                 .font(TINY)
@@ -751,8 +755,10 @@ fn unpin(look: &Look, thread: &str) -> El {
         })
 }
 
+#[expect(clippy::too_many_arguments, reason = "one row, drawn in one place")]
 fn slim(
     look: &Look,
+    sign: El,
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
@@ -770,7 +776,7 @@ fn slim(
         .px(10.0)
         .gap(10.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .child(sign)
         .child(match field {
             Some(field) => field,
             None => text(thread.title.as_str())
@@ -806,51 +812,6 @@ fn slim(
     surface(look, line, thread, shown, chosen)
 }
 
-/// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).
-pub fn badge(look: &Look, project: &str) -> El {
-    let ink = look.project(colour(project));
-    el().size(16.0, 16.0)
-        .radius(4.0)
-        .center()
-        .fill(ink.alpha(0.14))
-        .child(text(monogram(project)).font(BADGE.mono()).color(ink))
-}
-
-/// `projectMonogram`, but by characters, not by the clusters of the scripts that join them.
-fn monogram(name: &str) -> String {
-    let mut words = name
-        .split(|letter: char| !letter.is_alphanumeric())
-        .filter(|word| !word.is_empty());
-    let Some(first) = words.next() else {
-        return "PR".to_owned();
-    };
-    let mut letters = first.chars();
-    let one = letters.next().unwrap_or('P');
-    // One ideograph or syllable block already reads as a mark.
-    if matches!(one, '\u{1100}'..='\u{11ff}' | '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}'
-        | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}')
-    {
-        return one.to_string();
-    }
-    let two = letters
-        .find(|letter| letter.is_numeric())
-        .or_else(|| words.next_back().and_then(|word| word.chars().next()))
-        .or_else(|| first.chars().next_back())
-        .unwrap_or(one);
-    [one, two]
-        .map(|letter| letter.to_uppercase().next().unwrap_or(letter))
-        .iter()
-        .collect()
-}
-
-/// Which of the web app's eighteen colours, by the name (`projectColor`).
-fn colour(name: &str) -> usize {
-    let name = name.trim().to_lowercase();
-    let seed = if name.is_empty() { "project" } else { &name };
-    seed.chars()
-        .fold(0, |index, letter| (index * 31 + letter as usize) % 18)
-}
-
 /// A plain button of this app.
 pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
     el().key(key)
@@ -864,17 +825,4 @@ pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx))
         .hover(look.hover)
         .on_press(press)
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_project_has_the_web_apps_letters_and_colour() {
-        let names = ["Lighthouse", "Harbour map", "Keeper log", "go2", "x", ""];
-        assert_eq!(names.map(monogram), ["LE", "HM", "KL", "G2", "XX", "PR"]);
-        // Sky and red, as the web app paints these two.
-        assert_eq!([colour("Lighthouse"), colour("Harbour map")], [10, 1]);
-    }
 }

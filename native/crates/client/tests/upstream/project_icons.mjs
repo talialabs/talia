@@ -1,6 +1,6 @@
 // Writes what a project's icon is drawn from, out of the web app's own code and its packages:
 // the Lucide drawings (../../../app/src/project_setup_view/lucide.rs), the picker's categories, emojis
-// and colours (../../src/project_setup/catalog.rs) and what upstream's own functions answer for the
+// and colours (../../src/project_setup/offered.rs) and what upstream's own functions answer for the
 // automatic icon of a name and for the picker's search (expected/project_icons.json).
 // Needs `. scripts/upstream-env.sh`, then `node project_icons.mjs` and `cargo fmt`.
 import { execFileSync } from "node:child_process";
@@ -134,7 +134,7 @@ if (colors.length !== 18) throw new Error(`${colors.length} colours`);
 const rust = (words) => JSON.stringify(words);
 mkdirSync(here("../../src/project_setup/"), { recursive: true });
 writeFileSync(
-  here("../../src/project_setup/catalog.rs"),
+  here("../../src/project_setup/offered.rs"),
   `//! Written by \`tests/upstream/project_icons.mjs\` from the web app's lists. Do not edit.
 
 /// The sections of the icon picker.

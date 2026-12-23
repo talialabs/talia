@@ -1,7 +1,8 @@
 //! Setting up a project: what it sets instead of the server's settings, and the change that says
 //! so. The web app's project scope of `useScopedSettings` and `scopedSettings.ts`, for one server.
 
-pub mod catalog;
+pub mod offered;
+pub mod folders;
 pub mod icon;
 
 use serde_json::{Map, Value, json};
@@ -210,9 +211,16 @@ mod tests {
         assert_eq!(sent["defaultRuntimeMode"], "auto");
         assert_eq!(sent["defaultThreadEnvMode"], "worktree");
 
-        let gone = with(&with(&Entry::new(), ACCESS, Some(json!("auto"))), ACCESS, None);
+        let gone = with(
+            &with(&Entry::new(), ACCESS, Some(json!("auto"))),
+            ACCESS,
+            None,
+        );
         let call = save("p", &gone);
-        assert_eq!(call.payload["patch"]["projectSettingsOverrides"]["p"], Value::Null);
+        assert_eq!(
+            call.payload["patch"]["projectSettingsOverrides"]["p"],
+            Value::Null
+        );
     }
 
     #[test]
@@ -226,7 +234,11 @@ mod tests {
             favicon_path: None,
             project_icon: None,
         };
-        let all = [project("a", "quay"), project("b", "Lamp"), project("c", "anchor")];
+        let all = [
+            project("a", "quay"),
+            project("b", "Lamp"),
+            project("c", "anchor"),
+        ];
         let names: Vec<_> = listed(&all).into_iter().map(|one| one.title).collect();
         assert_eq!(names, ["anchor", "Lamp", "quay"]);
     }

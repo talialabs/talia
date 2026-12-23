@@ -31,9 +31,18 @@ fn project(app: &mut App, dark: bool) {
     }
 }
 
+fn picker(app: &mut App, dark: bool) {
+    project(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_icon_picker();
+    }
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("projects", |app| chooser(app, false)),
     ("projects-dark", |app| chooser(app, true)),
     ("project-settings", |app| project(app, false)),
     ("project-settings-dark", |app| project(app, true)),
+    ("project-icon-picker", |app| picker(app, false)),
+    ("project-icon-picker-dark", |app| picker(app, true)),
 ];

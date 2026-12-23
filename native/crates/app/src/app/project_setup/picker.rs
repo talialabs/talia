@@ -117,7 +117,7 @@ impl Picker {
 }
 
 fn in_grid(emoji: &str) -> bool {
-    use talia_native_client::project_setup::catalog::EMOJI_CATEGORIES;
+    use talia_native_client::project_setup::offered::EMOJI_CATEGORIES;
     let mut all = EMOJI_CATEGORIES.iter().flat_map(|(_, all)| all.iter());
     all.any(|(one, _)| *one == emoji)
 }

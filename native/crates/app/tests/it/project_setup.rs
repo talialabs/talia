@@ -15,12 +15,15 @@ use crate::{FRAME, enter, scene, settle};
 
 /// The last request of this method, with its number.
 fn asked(runtime: &Runtime<App>, method: &str) -> (u64, Value) {
-    let found = actions(runtime).iter().rev().find_map(|action| match action {
-        Action::Call { number, call } if call.method == method => {
-            Some((*number, call.payload.clone()))
-        }
-        _ => None,
-    });
+    let found = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == method => {
+                Some((*number, call.payload.clone()))
+            }
+            _ => None,
+        });
     found.unwrap_or_else(|| panic!("no {method} was asked"))
 }
 
@@ -58,7 +61,10 @@ fn a_project_of_the_list_opens_and_keeps_its_own_model() {
     runtime.click("inherit-defaultModelSelection");
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "server.updateSettings");
-    assert_eq!(entry(&payload), &json!({"defaultThreadEnvMode": "worktree"}));
+    assert_eq!(
+        entry(&payload),
+        &json!({"defaultThreadEnvMode": "worktree"})
+    );
     assert!(runtime.find("inherit-defaultModelSelection").is_none());
 
     // The last of them: the project's entry goes.
@@ -106,11 +112,14 @@ fn a_name_is_saved_when_it_is_left_and_escape_takes_it_back() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(
-        !actions(&runtime)
-            .iter()
-            .any(|one| matches!(one, Action::Call { call, .. } if call.method == "projects.mutate"))
+        !actions(&runtime).iter().any(
+            |one| matches!(one, Action::Call { call, .. } if call.method == "projects.mutate")
+        )
     );
-    assert!(runtime.find("project-name").is_some(), "Escape closed the page");
+    assert!(
+        runtime.find("project-name").is_some(),
+        "Escape closed the page"
+    );
     enter_words(&mut runtime, " two");
     runtime.click("projects-back");
     settle(&mut runtime);
@@ -124,6 +133,169 @@ fn enter_words(runtime: &mut Runtime<App>, words: &str) {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(runtime);
+}
+
+fn not_asked(runtime: &Runtime<App>, method: &str) -> bool {
+    let mut all = actions(runtime).iter();
+    !all.any(|one| matches!(one, Action::Call { call, .. } if call.method == method))
+}
+
+fn answer(runtime: &mut Runtime<App>, number: u64, answer: Value) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: Ok(answer),
+    });
+    settle(runtime);
+}
+
+#[test]
+fn an_icon_of_each_kind_is_chosen_in_the_picker() {
+    let mut runtime = page_of_p1();
+    runtime.click("choose-icon");
+    settle(&mut runtime);
+    runtime.click("icon-search");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "anchor");
+    runtime.click("icon-anchor");
+    runtime.click("color-red");
+    runtime.click("icon-save");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["type"], "project.update");
+    assert_eq!(payload["projectId"], "p1");
+    assert_eq!(payload["faviconPath"], Value::Null);
+    assert_eq!(
+        payload["projectIcon"],
+        json!({"kind": "lucide", "name": "anchor", "color": "red"})
+    );
+    assert!(runtime.find("icon-save").is_none(), "the picker stayed");
+    answer(&mut runtime, number, json!({}));
+
+    // Three letters are one too many, and cannot be saved.
+    runtime.click("choose-icon");
+    settle(&mut runtime);
+    runtime.click("icon-tab-monogram");
+    settle(&mut runtime);
+    runtime.click("icon-letters");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "xyz");
+    runtime.click("icon-save");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate").0, number);
+    assert!(runtime.find("icon-save").is_some());
+
+    runtime.click("icon-tab-emoji");
+    settle(&mut runtime);
+    runtime.click("icon-emoji");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "🚀");
+    runtime.click("icon-save");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(
+        payload["projectIcon"],
+        json!({"kind": "emoji", "emoji": "🚀"})
+    );
+}
+
+#[test]
+fn a_picture_of_the_project_is_chosen_from_what_the_server_finds() {
+    let mut runtime = page_of_p1();
+    assert!(not_asked(&runtime, "projects.searchEntries"));
+    runtime.click("upload-icon");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime, "projects.searchEntries");
+    assert_eq!(payload["imageOnly"], true);
+    assert_eq!(payload["kind"], "file");
+    let found = json!({"entries": [{"path": "art/mark.png", "kind": "file"}]});
+    answer(&mut runtime, number, found);
+    runtime.click("icon-file-art/mark.png");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["faviconPath"], "art/mark.png");
+    assert_eq!(payload["projectIcon"], Value::Null);
+    assert!(runtime.find("icon-files-search").is_none());
+}
+
+/// Answers the newest request of this method.
+fn reply_to(runtime: &mut Runtime<App>, method: &str, with: Value) {
+    let (number, _) = asked(runtime, method);
+    answer(runtime, number, with);
+}
+
+#[test]
+fn a_folder_is_added_from_the_listing_and_taken_out_again() {
+    let mut runtime = page_of_p1();
+    let had = json!({"folders": [
+        {"path": "/srv/lighthouse/lamp", "name": "lamp", "discovered": true, "state": "git"},
+        {"path": "/srv/optics", "name": "optics", "state": "missing"},
+    ]});
+    reply_to(&mut runtime, "workspace.listFolders", had);
+    // What is inside the project's folder stays as long as it is on disk.
+    assert!(runtime.find("untrack-/srv/lighthouse/lamp").is_none());
+    let scanned = json!({"folders": [
+        {"path": "/srv/charts", "name": "charts", "source": "code-workspace"},
+    ]});
+    reply_to(&mut runtime, "workspace.scanFolders", scanned);
+    assert!(runtime.find("track-/srv/charts").is_some());
+
+    runtime.click("add-folder");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "filesystem.browse");
+    let beside = payload["partialPath"].as_str().expect("a folder").to_owned();
+    assert!(beside.ends_with('/'), "{beside}");
+    let listed = json!({"parentPath": beside, "entries": [
+        {"name": "lenses", "fullPath": format!("{beside}lenses")},
+    ]});
+    reply_to(&mut runtime, "filesystem.browse", listed);
+    runtime.click("folder-lenses");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "filesystem.browse");
+    assert_eq!(payload["partialPath"], format!("{beside}lenses/"));
+    let inside = json!({"parentPath": format!("{beside}lenses"), "entries": []});
+    reply_to(&mut runtime, "filesystem.browse", inside);
+    runtime.click("folder-add");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["projectId"], "p1");
+    let added = json!([{"path": format!("{beside}lenses"), "name": "lenses"}]);
+    assert_eq!(payload["trackFolders"], added);
+    assert!(runtime.find("folder-path").is_none(), "the dialog stayed");
+    answer(&mut runtime, number, json!({}));
+
+    reply_to(&mut runtime, "workspace.listFolders", json!({"folders": [
+        {"path": "/srv/optics", "name": "optics", "state": "plain"},
+    ]}));
+    runtime.click("untrack-/srv/optics");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["untrackFolders"], json!(["/srv/optics"]));
+}
+
+#[test]
+fn a_command_is_approved_as_it_reads_and_the_approval_taken_back() {
+    let mut runtime = page_of_p1();
+    assert!(runtime.find("approve-create").is_none());
+    let commands = |approved| {
+        json!({"commands": [
+            {"kind": "create", "command": "./lay.sh --all", "approved": approved},
+        ]})
+    };
+    reply_to(&mut runtime, "workspace.layoutCommands", commands(false));
+    runtime.click("approve-create");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime, "workspace.approveLayoutCommands");
+    assert_eq!(payload["projectId"], "p1");
+    assert_eq!(
+        payload["approvals"],
+        json!([{"kind": "create", "command": "./lay.sh --all"}])
+    );
+    answer(&mut runtime, number, commands(true));
+    runtime.click("approve-create");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "workspace.approveLayoutCommands");
+    assert_eq!(payload["approvals"], json!([{"kind": "create", "command": null}]));
 }
 
 /// What the server keeps, which is what the web app reads.
@@ -142,6 +314,9 @@ fn a_new_thread_takes_what_the_project_was_set_to() {
         let server = Server::start(&home, 0).await;
         let session = server.pair().await;
         server.create_project(&home, &session).await;
+        let commands = r#"{"worktreeLayout": {"create": "./lay.sh"}}"#;
+        std::fs::write(home.path().join("project/t3.json"), commands).expect("t3.json");
+        std::fs::create_dir(home.path().join("optics")).expect("a folder");
         let link = server.new_pairing_url(&session).await;
         (server, link)
     });
@@ -196,6 +371,47 @@ fn a_new_thread_takes_what_the_project_was_set_to() {
     // The server's own default is not touched.
     assert_ne!(kept(&home)["defaultModelSelection"]["model"], json!(other));
 
+    // An icon chosen here is the project's for every app.
+    runtime.click("choose-icon");
+    runtime.frame(FRAME);
+    runtime.click("icon-tab-emoji");
+    runtime.frame(FRAME);
+    runtime.click("icon-emoji");
+    runtime.frame(FRAME);
+    enter_words(&mut runtime, "🚀");
+    runtime.click("icon-save");
+    until(&mut runtime, "the project's icon", |runtime| {
+        let mut projects = main_of(runtime).view.shell.projects.iter();
+        let chosen = projects.find(|one| one.id == PROJECT);
+        let icon = chosen.and_then(|one| one.project_icon.clone());
+        icon == Some(json!({"kind": "emoji", "emoji": "🚀"}))
+    });
+
+    // A folder added here is the project's, and its command runs only once approved.
+    until(&mut runtime, "the project's folders", |runtime| {
+        runtime.find("add-folder").is_some() && runtime.find("approve-create").is_some()
+    });
+    runtime.click("add-folder");
+    until(&mut runtime, "the folder beside the project", |runtime| {
+        runtime.find("folder-optics").is_some()
+    });
+    runtime.click("folder-optics");
+    until(&mut runtime, "a folder to add", |runtime| {
+        let main = main_of(runtime);
+        main.adding_folder().is_some_and(|one| one.shown().is_some())
+    });
+    runtime.click("folder-add");
+    until(&mut runtime, "the folder in the list", |runtime| {
+        let places = main_of(runtime).project_places();
+        let mut tracked = places.tracked.iter().flatten();
+        tracked.any(|one| one.name == "optics")
+    });
+    runtime.click("approve-create");
+    until(&mut runtime, "the approval", |runtime| {
+        let places = main_of(runtime).project_places();
+        places.commands.iter().any(|one| one.approved)
+    });
+
     runtime.click("close-settings");
     until(&mut runtime, "a new thread", |runtime| {
         runtime.find("new-thread").is_some()
@@ -205,7 +421,9 @@ fn a_new_thread_takes_what_the_project_was_set_to() {
         let main = main_of(runtime);
         main.selection()
             .is_some_and(|selection| selection.model == other)
-            && main.thread_row().is_some_and(|row| row.access == Access::Supervised)
+            && main
+                .thread_row()
+                .is_some_and(|row| row.access == Access::Supervised)
     });
     drop(runtime);
     tokio.block_on(server.kill());

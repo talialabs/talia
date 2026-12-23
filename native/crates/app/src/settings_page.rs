@@ -386,12 +386,7 @@ pub(crate) fn setting(
 }
 
 /// The arrow that takes a setting back to what it is when never set.
-pub(crate) fn reset(
-    look: &Look,
-    key: &str,
-    name: &str,
-    press: impl Fn(&mut Main) + 'static,
-) -> El {
+pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main) + 'static) -> El {
     el().key(key)
         .size(20.0, 20.0)
         .radius(5.0)

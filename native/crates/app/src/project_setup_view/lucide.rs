@@ -1713,8 +1713,14 @@ pub static ALIASES: &[(&str, &str)] = &[
     ("arrow-down-left-from-circle", "circle-arrow-out-down-left"),
     ("arrow-down-left-from-square", "square-arrow-out-down-left"),
     ("arrow-down-left-square", "square-arrow-down-left"),
-    ("arrow-down-right-from-circle", "circle-arrow-out-down-right"),
-    ("arrow-down-right-from-square", "square-arrow-out-down-right"),
+    (
+        "arrow-down-right-from-circle",
+        "circle-arrow-out-down-right",
+    ),
+    (
+        "arrow-down-right-from-square",
+        "square-arrow-out-down-right",
+    ),
     ("arrow-down-right-square", "square-arrow-down-right"),
     ("arrow-down-square", "square-arrow-down"),
     ("arrow-down-za", "arrow-down-z-a"),
@@ -1892,7 +1898,10 @@ pub static ALIASES: &[(&str, &str)] = &[
     ("scatter-chart", "chart-scatter"),
     ("school-2", "university"),
     ("scissors-square", "square-scissors"),
-    ("scissors-square-dashed-bottom", "square-bottom-dashed-scissors"),
+    (
+        "scissors-square-dashed-bottom",
+        "square-bottom-dashed-scissors",
+    ),
     ("send-horizonal", "send-horizontal"),
     ("shield-close", "shield-x"),
     ("shield-question", "shield-question-mark"),

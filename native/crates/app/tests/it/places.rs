@@ -593,6 +593,8 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
     settle(&mut runtime);
     runtime.click(&format!("manage:{id}"));
     settle(&mut runtime);
+    runtime.click("project-name");
+    settle(&mut runtime);
     type_in(&mut runtime, " light");
     press(&mut runtime, Key::Enter);
     until(&mut runtime, "the new name", |runtime| {
@@ -604,20 +606,14 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
     runtime.click("confirm-remove");
     until(&mut runtime, "the removal", |runtime| {
         let main = main_of(runtime);
-        if let Some(error) = main
-            .places
-            .editing
-            .as_ref()
-            .and_then(|one| one.error.as_ref())
-        {
-            panic!("{error}");
-        }
         project(runtime, "beacon-copy light").is_none() && main.places.editing.is_none()
     });
     assert!(theirs.join("beacon-copy/.git").is_dir());
 
     // One with a thread of its own, which the question counted.
     let id = project(&runtime, "Lighthouse").expect("the first");
+    runtime.click("close-settings");
+    settle(&mut runtime);
     runtime.click("project-list");
     settle(&mut runtime);
     runtime.click(&format!("manage:{id}"));
@@ -631,14 +627,6 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
         "the removal of a project with a thread",
         |runtime| {
             let main = main_of(runtime);
-            if let Some(error) = main
-                .places
-                .editing
-                .as_ref()
-                .and_then(|one| one.error.as_ref())
-            {
-                panic!("{error}");
-            }
             project(runtime, "Lighthouse").is_none() && main.view.shell.thread("one").is_none()
         },
     );
@@ -647,8 +635,14 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
     tokio.block_on(server.kill());
 }
 
-/// The dialog of the scene's first project.
-fn project_dialog() -> Runtime<App> {
+/// The titles of what was said in notices.
+fn said(runtime: &Runtime<App>) -> Vec<String> {
+    let said = main_of(runtime).notices_said().into_iter();
+    said.map(|(_, title, _)| format!("{title}")).collect()
+}
+
+/// The page of the scene's first project.
+fn project_page() -> Runtime<App> {
     let mut runtime = timed_scene("field");
     runtime.click("project-list");
     settle(&mut runtime);
@@ -658,29 +652,16 @@ fn project_dialog() -> Runtime<App> {
 }
 
 #[test]
-fn a_project_is_renamed_from_the_sidebars_menu() {
-    let mut runtime = project_dialog();
+fn a_project_is_set_up_from_the_sidebars_menu() {
+    let runtime = project_page();
     assert!(runtime.find("project-list-menu").is_none());
-    type_in(&mut runtime, " tower");
-    // Escape takes back what was written, then closes.
-    press(&mut runtime, Key::Escape);
-    assert!(runtime.find("project-dialog").is_some());
-    assert_eq!(asked(&runtime, "projects.mutate"), []);
-    type_in(&mut runtime, " tower");
-    press(&mut runtime, Key::Enter);
-    let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
-    assert_eq!(payload["type"], "project.update");
-    assert_eq!(payload["projectId"], "p1");
-    assert_eq!(payload["title"], "Lighthouse tower");
-    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("project-name").is_some());
     assert!(runtime.find("project-dialog").is_none());
-    // The name was sent once.
-    assert_eq!(asked(&runtime, "projects.mutate").len(), 1);
 }
 
 #[test]
 fn a_project_is_removed_only_once_the_question_is_answered() {
-    let mut runtime = project_dialog();
+    let mut runtime = project_page();
     runtime.click("remove-project");
     settle(&mut runtime);
     press(&mut runtime, Key::Escape);
@@ -712,8 +693,9 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
         text: "The project has new threads.".to_owned(),
     };
     reply(&mut runtime, number, Err(refused));
-    assert!(runtime.find("project-error").is_some());
-    assert!(runtime.find("project-dialog").is_some());
+    assert!(runtime.find("project-dialog").is_none());
+    let why = "Failed to remove \"Lighthouse\": The project has new threads.";
+    assert_eq!(said(&runtime).last().map(String::as_str), Some(why));
 
     runtime.click("remove-project");
     settle(&mut runtime);
@@ -733,9 +715,8 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
         text: "The server did not answer.".to_owned(),
     };
     reply(&mut runtime, number, Err(silent));
-    let editing = main_of(&runtime).places.editing.as_ref();
-    let said = editing.and_then(|editing| editing.error.as_deref());
-    assert_eq!(said, Some("No answer; the project may have been removed"));
+    let why = "No answer; the project may have been removed";
+    assert_eq!(said(&runtime).last().map(String::as_str), Some(why));
 
     runtime.click("remove-project");
     settle(&mut runtime);
@@ -905,7 +886,7 @@ fn a_double_click_on_remove_does_not_answer_the_question() {
 
 #[test]
 fn a_removal_that_is_not_answered_can_be_put_out_of_the_way() {
-    let mut runtime = project_dialog();
+    let mut runtime = project_page();
     runtime.click("remove-project");
     settle(&mut runtime);
     wait();
@@ -929,7 +910,7 @@ fn a_removal_that_is_not_answered_can_be_put_out_of_the_way() {
 
 #[test]
 fn a_removal_without_a_connection_says_that_nothing_was_done() {
-    let mut runtime = project_dialog();
+    let mut runtime = project_page();
     runtime.click("remove-project");
     settle(&mut runtime);
     wait();

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use rune::{Color, El, Icon, TextStyle, col, el, icon, text};
-use talia_native_client::project_setup::catalog::COLORS;
+use talia_native_client::project_setup::offered::COLORS;
 use talia_native_client::project_setup::icon::{self, Chosen};
 
 use super::lucide::{ALIASES, ICONS};
@@ -92,4 +92,28 @@ pub(crate) fn of(look: &Look, main: &Main, project: &str, size: f32) -> El {
             tile(look, &letters, icon::color(&project.title), size)
         }
     }
+}
+
+/// The icon of the project a thread of the list belongs to.
+pub(crate) fn of_thread(look: &Look, main: &Main, thread: &str, size: f32) -> El {
+    let row = main.view.shell.thread(thread);
+    of(
+        look,
+        main,
+        row.map_or("", |row| row.project_id.as_str()),
+        size,
+    )
+}
+
+/// What changes when the icon of a project does: for a row that is kept.
+pub(crate) fn version(main: &Main, project: &str) -> (Option<String>, String, bool) {
+    let mut projects = main.view.shell.projects.iter();
+    projects.find(|one| one.id == project).map_or_else(
+        || (None, String::new(), false),
+        |project| {
+            let chosen = project.project_icon.as_ref().map(ToString::to_string);
+            let pictured = main.project_picture(project).is_some();
+            (chosen, project.title.clone(), pictured)
+        },
+    )
 }

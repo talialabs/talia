@@ -5,12 +5,13 @@ mod files;
 pub(crate) mod icon;
 mod lucide;
 mod picker;
+mod places;
 
 use rune::{El, Key, KeyEvent, Tx, col, icon, row, text};
-use talia_native_client::project_setup::icon::{self as icons_of, Chosen};
 use rune_kit::{ButtonVariant, SelectOption, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::catalog::{self, Catalog, MODES, chosen};
+use talia_native_client::project_setup::icon::{self as icons_of, Chosen};
 use talia_native_client::project_setup::{self as rules, Defaults};
 use talia_native_client::settings;
 use talia_native_client::wire::{self, ModelSelection};
@@ -57,10 +58,17 @@ fn intro(look: &Look, title: &str, about: &str, controls: Vec<El>) -> El {
 fn chooser(look: &Look, main: &Main) -> El {
     let listed = rules::listed(main.view.shell.projects.iter().map(|one| &**one));
     let add = |variant| {
-        button(look, "projects-add", "Add project", variant, false, |main| {
-            main.close_settings();
-            main.open_add_project();
-        })
+        button(
+            look,
+            "projects-add",
+            "Add project",
+            variant,
+            false,
+            |main| {
+                main.close_settings();
+                main.open_add_project();
+            },
+        )
     };
     if listed.is_empty() {
         let mut controls = vec![add(ButtonVariant::Neutral)];
@@ -151,6 +159,13 @@ fn detail(
                 }
             }),
     );
+    // The folder without a project has no folders of its own and is not removed by hand.
+    let mut below = Vec::new();
+    if !main.is_scratch(project) {
+        below.extend(places::repositories(look, main, project));
+        below.extend(places::worktree(look, main));
+    }
+    below.extend(places::danger(look, project));
     col()
         .key(format!("project-{id}"))
         .gap(10.0)
@@ -165,6 +180,7 @@ fn detail(
         ))
         .child(heading(look, "Defaults"))
         .child(defaults(look, main, layer, &id))
+        .children(below)
 }
 
 fn title_lens(app: &mut App) -> &mut rune::TextEdit {
@@ -200,10 +216,7 @@ fn name_row(
             }
         })
         .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            event.key == Key::Escape
-                && app
-                    .main_mut()
-                    .is_some_and(Main::revert_project_title)
+            event.key == Key::Escape && app.main_mut().is_some_and(Main::revert_project_title)
         })
         .build(&look.kit)
         .key("project-name");
@@ -280,7 +293,8 @@ fn icon_row(look: &Look, main: &Main, project: &wire::Project) -> El {
 pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
     let picker = picker::dialog(look, main, window);
     let files = files::dialog(look, main, window);
-    picker.into_iter().chain(files).collect()
+    let folder = places::dialog(look, main, window);
+    picker.into_iter().chain(files).chain(folder).collect()
 }
 
 /// The arrow of a row whose setting the project set itself.
@@ -571,7 +585,11 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
                 vec![toggle(
                     look,
                     project,
-                    (rules::AUTO_PULL, "Automatically pull", "Default automatic pull"),
+                    (
+                        rules::AUTO_PULL,
+                        "Automatically pull",
+                        "Default automatic pull",
+                    ),
                     values.auto_pull,
                 )],
             ),
@@ -583,7 +601,11 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
                 vec![toggle(
                     look,
                     project,
-                    (rules::BROWSER, "Agent browser access", "Agent browser access"),
+                    (
+                        rules::BROWSER,
+                        "Agent browser access",
+                        "Agent browser access",
+                    ),
                     values.browser,
                 )],
             ),

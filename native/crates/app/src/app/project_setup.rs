@@ -3,8 +3,9 @@
 //! the project scope of `useScopedSettings`.
 
 pub mod files;
-mod pictures;
+pub mod folders;
 pub mod picker;
+mod pictures;
 
 use std::collections::HashMap;
 
@@ -33,6 +34,8 @@ pub struct State {
     pictures: pictures::Pictures,
     picker: Option<picker::Picker>,
     files: Option<files::Files>,
+    places: folders::Places,
+    adding: Option<folders::Adding>,
     /// An icon was sent and not answered.
     giving: bool,
 }
@@ -63,6 +66,7 @@ impl Main {
             saved: title,
         });
         self.close_choice();
+        self.load_project_places(id);
     }
 
     pub fn leave_project_page(&mut self) {
