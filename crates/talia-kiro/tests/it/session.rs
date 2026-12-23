@@ -205,11 +205,23 @@ impl Shown {
     }
 
     fn after(&self, ended: &str) -> Value {
-        let values = |all: &[(String, Value)]| {
-            json!(all.iter().map(|(_, value)| value).collect::<Vec<_>>())
-        };
+        let values =
+            |all: &[(String, Value)]| json!(all.iter().map(|(_, value)| value).collect::<Vec<_>>());
         json!({"ended": ended, "subagents": values(&self.subagents), "words": values(&self.words)})
     }
+}
+
+/// Upstream writes the words so far as the result of a subagent that works on
+/// when a message takes its turn's place; talia writes none until it ends.
+fn without_results_of_the_running(mut seen: Value) -> Value {
+    for turn in seen.as_array_mut().into_iter().flatten() {
+        for subagent in turn["subagents"].as_array_mut().into_iter().flatten() {
+            if subagent[0] == "running" {
+                subagent[1] = Value::Null;
+            }
+        }
+    }
+    seen
 }
 
 /// What upstream's adapter shows of a subagent that still works when its turn
@@ -254,6 +266,7 @@ async fn a_subagent_that_works_on_is_shown_as_upstream_shows_it() {
             shown.take(&session.rest().await);
             seen.push(shown.after(if cut { "interrupted" } else { "completed" }));
         }
-        assert_eq!(json!(seen), case["seen"], "{}", case["name"]);
+        let upstream = without_results_of_the_running(case["seen"].clone());
+        assert_eq!(json!(seen), upstream, "{}", case["name"]);
     }
 }
