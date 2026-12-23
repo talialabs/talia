@@ -163,11 +163,18 @@ fn a_link_does_not_throw_away_a_task_that_is_being_written() {
         main.task_editor().is_some()
     };
     assert!(open(&runtime));
-    follow(&mut runtime, &thread_link(&set, "thread-b"));
+    assert_eq!(shown(&runtime), Some("thread-b"));
+    follow(&mut runtime, &thread_link(&set, "thread-a"));
     let main = runtime.state.main_mut().expect("a server");
     main.open_settings(Page::Scheduled);
     settle(&mut runtime);
     assert!(open(&runtime), "what was written is gone");
+    // The person can still go where the link leads.
+    assert_eq!(shown(&runtime), Some("thread-b"));
+    answer(&mut runtime);
+    assert_eq!(shown(&runtime), Some("thread-a"));
+    let main = runtime.state.main().expect("a server");
+    assert!(main.settings_page().is_none());
 }
 
 #[test]

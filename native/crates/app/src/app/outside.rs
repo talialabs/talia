@@ -622,8 +622,40 @@ impl Main {
         self.outside.question = Some(self.notify(notice.stays()));
     }
 
+    /// Whether Settings has something that was written there and is not saved.
+    fn writing_in_settings(&self) -> bool {
+        self.settings_page().is_some()
+            && (self.task_editor().is_some()
+                || self.adding_provider().is_some()
+                || self.mcp_editor().is_some()
+                || self.sign_in_dialog().is_some())
+    }
+
+    /// Goes from Settings and the other pages to where a link leads: at once, or on the person's
+    /// word if something is being written in Settings.
+    fn leave_for_link(&mut self, then: impl FnOnce(&mut Main) + 'static) {
+        let go = move |main: &mut Main| {
+            main.close_settings();
+            main.close_page();
+            then(main);
+        };
+        if !self.writing_in_settings() {
+            go(self);
+            return;
+        }
+        let words = "What you are writing there is not saved and would be lost.".to_owned();
+        let title = "Leave Settings for a link?";
+        self.ask_first(title, words, "Leave", move |main, tx| {
+            go(main);
+            tx.wake_at_unix_key(WAKE, 0);
+        });
+    }
+
     fn ask_switch(&mut self, url: String, label: &str, origin: &str) {
-        let words = format!("The thread of a link is on {label} ({origin}).");
+        let mut words = format!("The thread of a link is on {label} ({origin}).");
+        if self.writing_in_settings() {
+            words.push_str(" What you are writing in Settings is not saved.");
+        }
         self.ask_first("Switch servers?", words, "Switch", move |main, tx| {
             main.outside.agreed = Some(url);
             tx.wake_at_unix_key(WAKE, 0);
@@ -721,17 +753,18 @@ impl Main {
             self.notify(Notice::error("Could not open the link").text(why));
             return;
         };
-        self.close_settings();
-        self.close_page();
-        self.open_thread(thread);
-        self.outside.moved.start();
-        if let Some(prompt) = prompt {
-            self.place_prompt(Linked {
-                prompt,
-                provider: None,
-                model: None,
-            });
-        }
+        let thread = thread.clone();
+        self.leave_for_link(move |main| {
+            main.open_thread(&thread);
+            main.outside.moved.start();
+            if let Some(prompt) = prompt {
+                main.place_prompt(Linked {
+                    prompt,
+                    provider: None,
+                    model: None,
+                });
+            }
+        });
     }
 
     /// A new thread with a link's prompt: in the repository's project that was used last, else in
@@ -783,13 +816,14 @@ impl Main {
     }
 
     fn start_linked(&mut self, project: &str, linked: Linked) {
-        self.close_settings();
-        self.close_page();
-        self.new_thread_in(project);
-        self.outside.moved.start();
-        if { self.new_draft() }.is_some_and(|draft| draft.row.project_id == project) {
-            self.place_prompt(linked);
-        }
+        let project = project.to_owned();
+        self.leave_for_link(move |main| {
+            main.new_thread_in(&project);
+            main.outside.moved.start();
+            if { main.new_draft() }.is_some_and(|draft| draft.row.project_id == project) {
+                main.place_prompt(linked);
+            }
+        });
     }
 
     /// Whether nothing of the person's is in the message field.
@@ -829,15 +863,15 @@ impl Main {
                 words,
                 "Replace draft",
                 move |main, tx| {
-                    main.close_settings();
-                    main.close_page();
-                    main.open_thread(&thread);
-                    if main.thread_id() == Some(&thread) && main.editing_queued().is_none() {
-                        main.fill_field(&linked);
-                        main.outside.moved.start();
-                        tx.blur();
-                        tx.wake_at_unix_key(WAKE, 0);
-                    }
+                    main.leave_for_link(move |main| {
+                        main.open_thread(&thread);
+                        if main.thread_id() == Some(&thread) && main.editing_queued().is_none() {
+                            main.fill_field(&linked);
+                            main.outside.moved.start();
+                        }
+                    });
+                    tx.blur();
+                    tx.wake_at_unix_key(WAKE, 0);
                 },
             );
         }
@@ -884,21 +918,21 @@ impl Main {
             self.notify(Notice::error("Could not open the page").text(why));
             return;
         }
-        self.close_settings();
-        self.close_page();
-        self.outside.moved.start();
-        if matches!(self.surface(), Some(Surface::Browser(_)))
-            && let Some(thread) = self.thread_id().map(str::to_owned)
-        {
-            self.show_page(thread, page);
-            return;
-        }
-        if self.scratch_root().is_none() {
-            let why = "Off on this server: its data folder is inside a git repo";
-            self.notify(Notice::error("Could not open the page").text(why));
-            return;
-        }
-        self.await_scratch(Then::Show(page));
+        self.leave_for_link(move |main| {
+            main.outside.moved.start();
+            if matches!(main.surface(), Some(Surface::Browser(_)))
+                && let Some(thread) = main.thread_id().map(str::to_owned)
+            {
+                main.show_page(thread, page);
+                return;
+            }
+            if main.scratch_root().is_none() {
+                let why = "Off on this server: its data folder is inside a git repo";
+                main.notify(Notice::error("Could not open the page").text(why));
+                return;
+            }
+            main.await_scratch(Then::Show(page));
+        });
     }
 
     /// Has the folder of threads without a project there, and then does `then` in its project.
