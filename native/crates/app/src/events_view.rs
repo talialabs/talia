@@ -297,10 +297,8 @@ fn body(
     context: &Value,
     pictures: &HashMap<String, Loaded>,
 ) -> El {
-    // A saved key shows by its name; copying the message keeps the reference.
-    let words = pasted::named(words);
     let part = |part: &str| chipped(look, item, part, context, pictures);
-    quotes_view::sent(look, &words, &part).unwrap_or_else(|| part(&words))
+    quotes_view::sent(look, words, &part).unwrap_or_else(|| part(words))
 }
 
 fn chipped(
@@ -310,7 +308,9 @@ fn chipped(
     context: &Value,
     pictures: &HashMap<String, Loaded>,
 ) -> El {
-    let (words, chips) = events::chips(words, context);
+    let (linked, mut chips) = events::chips(words, context);
+    // A saved key shows by its name; copying the message keeps the reference.
+    let (words, keys) = pasted::named(&linked, chips.iter_mut().map(|chip| &mut chip.range));
     let attached = match &item.kind {
         Kind::User { attachments, .. } => attached::attached(attachments),
         _ => Vec::new(),
@@ -329,8 +329,14 @@ fn chipped(
             false => span,
         }
     });
-    let spans: Vec<Span> = spans.collect();
-    let mut words = text(words)
+    let keys = keys.into_iter().map(|key| {
+        Span::new(key.start, key.end)
+            .weight(500.0)
+            .bg(look.hover, 2.0)
+    });
+    let mut spans: Vec<Span> = spans.chain(keys).collect();
+    spans.sort_by_key(|span| span.range.start);
+    let mut words = text(words.into_owned())
         .font(BODY.lh(22.0))
         .color(look.text)
         .wrap_anywhere()

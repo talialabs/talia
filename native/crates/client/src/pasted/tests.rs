@@ -98,6 +98,10 @@ fn a_value_that_was_left_in_stays() {
 #[test]
 fn a_saved_key_is_shown_as_its_name() {
     let file = format!("/x/secrets/files/{}", "0".repeat(32));
-    let words = format!("use {} now", reference("API_KEY", &file));
-    assert_eq!(named(&words), "use API_KEY now");
+    let words = format!("use {} now @x", reference("API_KEY", &file));
+    let mut after = words.len() - 2..words.len();
+    let (shown, names) = named(&words, [&mut after]);
+    assert_eq!(shown, "use API_KEY now @x");
+    assert_eq!(names, vec![4..11]);
+    assert_eq!(&shown[after], "@x");
 }

@@ -384,22 +384,37 @@ pub fn references(text: &str) -> Vec<Reference<'_>> {
     found.collect()
 }
 
-/// The words with each saved key as its name, for showing a sent message.
+/// The words of a sent message with each saved key as its name, and where each name stands.
+/// `marks` are places in the words, none of them inside a key, which move with them.
 #[must_use]
-pub fn named(text: &str) -> std::borrow::Cow<'_, str> {
+pub fn named<'a, 'b>(
+    text: &'a str,
+    marks: impl IntoIterator<Item = &'b mut Range<usize>>,
+) -> (std::borrow::Cow<'a, str>, Vec<Range<usize>>) {
     let found = references(text);
     if found.is_empty() {
-        return text.into();
+        return (text.into(), Vec::new());
     }
     let mut out = String::with_capacity(text.len());
+    let mut names = Vec::with_capacity(found.len());
     let mut at = 0;
-    for one in found {
+    for one in &found {
         out.push_str(&text[at..one.range.start]);
+        names.push(out.len()..out.len() + one.name.len());
         out.push_str(one.name);
         at = one.range.end;
     }
     out.push_str(&text[at..]);
-    out.into()
+    for mark in marks {
+        // Every name is shorter than the reference it stands for.
+        let cut: usize = found
+            .iter()
+            .take_while(|one| one.range.end <= mark.start)
+            .map(|one| one.range.len() - one.name.len())
+            .sum();
+        *mark = mark.start - cut..mark.end - cut;
+    }
+    (out.into(), names)
 }
 
 /// Saves one key for a thread. It is never sent a second time by itself.
