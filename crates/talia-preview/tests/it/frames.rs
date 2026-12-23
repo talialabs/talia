@@ -1,0 +1,475 @@
+//! A frame that runs in a process of its own. The pinned headless shell keeps
+//! the frames of other sites in the page's process; it keeps one apart when the
+//! frame's answer asks for it (`Origin-Agent-Cluster`).
+
+use axum::Router;
+use axum::http::header;
+use axum::response::Html;
+use axum::routing::get;
+use serde_json::json;
+use talia_preview::tools::broker::Operation;
+
+use crate::agent::World;
+use crate::support::installed_browser;
+
+/// Serves the `pages` by path, `{port}` in them replaced by the port, and
+/// gives the address of the first as `a.localhost`. Those whose path begins
+/// with `/apart` ask to be kept apart, which holds for their whole origin: put
+/// them on another host name (`http://b.localhost:{port}/apart`).
+pub async fn serve(pages: &[(&'static str, &'static str)]) -> anyhow::Result<String> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    let mut router = Router::new();
+    for &(path, page) in pages {
+        let page = page.replace("{port}", &port.to_string());
+        let apart = path.starts_with("/apart");
+        router = router.route(
+            path,
+            get(move || async move {
+                let asked = if apart { "?1" } else { "?0" };
+                (
+                    [(
+                        header::HeaderName::from_static("origin-agent-cluster"),
+                        asked,
+                    )],
+                    Html(page),
+                )
+            }),
+        );
+    }
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    Ok(format!("http://a.localhost:{port}{}", pages[0].0))
+}
+
+/// Waits until the browser keeps `count` frames of its tabs apart.
+pub async fn until_apart(world: &World, count: usize) -> anyhow::Result<()> {
+    for _ in 0..100 {
+        if world.server.frames_apart().await == count {
+            return Ok(());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    anyhow::bail!("{} frames are apart", world.server.frames_apart().await)
+}
+
+#[tokio::test]
+async fn a_frame_apart_has_a_session_while_it_is_there() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        (
+            "/",
+            "<iframe src='http://b.localhost:{port}/apart'></iframe>",
+        ),
+        (
+            "/apart",
+            "<iframe src='http://a.localhost:{port}/back'></iframe>",
+        ),
+        ("/back", "<p>back</p>"),
+        ("/near", "<p>near</p>"),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    // The frame, and the frame of the page's own site inside it.
+    until_apart(&world, 2).await?;
+    let go = |to: &str| format!("document.querySelector('iframe').src = '{to}'");
+    let near = format!("{address}near");
+    for (to, apart) in [
+        (near.clone(), 0),
+        (format!("{}apart", address.replace("//a.", "//b.")), 2),
+        (near, 0),
+    ] {
+        world
+            .agents
+            .value(&go(&to))
+            .await
+            .map_err(|failure| anyhow::anyhow!(failure.message))?;
+        until_apart(&world, apart).await?;
+    }
+    world.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_snapshot_reads_a_frame_apart_without_its_passwords() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        (
+            "/",
+            "<p>Top says hunter2 and swordfish</p>\
+             <iframe title=pay src='http://b.localhost:{port}/apart'></iframe>",
+        ),
+        // In it a frame of the page's own site, which has its own process
+        // too: the frame between is of another.
+        (
+            "/apart",
+            "<label>Card <input type=password value=hunter2></label><button>Buy</button>\
+             <input value='kept hunter2'><p>you typed hunter2</p>\
+             <iframe src='http://a.localhost:{port}/back'></iframe>",
+        ),
+        (
+            "/back",
+            "<input type=password value=swordfish><p>swordfish again</p><a href='#'>inner link</a>",
+        ),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    until_apart(&world, 2).await?;
+
+    let page = snapshot(&world, "inner link").await?;
+    let tree = page["accessibilityTree"].as_str().unwrap_or_default();
+    assert!(tree.contains("button \"Buy\" [ref=t3-"), "{tree}");
+    assert!(tree.contains("-f1e"), "{tree}");
+    assert!(tree.contains("-f2e"), "{tree}");
+    let told = page.to_string().replace("data:image", "");
+    assert!(!told.contains("hunter2"), "{told}");
+    assert!(!told.contains("swordfish"), "{told}");
+    let visible = page["visibleText"].as_str().unwrap_or_default();
+    assert!(
+        visible.contains("Top says •••••••• and ••••••••"),
+        "{visible}"
+    );
+    world.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_frame_apart_whose_passwords_cannot_be_read_fails_the_snapshot() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    // A lone half of a pair is in the hidden field's value, so that the answer
+    // to the reading of hidden values is not understood: none comes. The tree
+    // does not show a field nobody sees, and is answered.
+    let address = serve(&[
+        (
+            "/",
+            "<iframe src='http://b.localhost:{port}/apart'></iframe>",
+        ),
+        (
+            "/apart",
+            "<input type=password id=odd style='display:none'><p>hunter2 shown</p>\
+             <script>odd.value = 'hunter2\\ud800'</script>",
+        ),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    until_apart(&world, 1).await?;
+    let failed = world
+        .agents
+        .call("one", Operation::Snapshot, json!({}), None)
+        .await;
+    let failed = failed.map(|page| page.to_string().replace("hunter2", "SHOWN"));
+    let Err(failure) = failed else {
+        anyhow::bail!("the snapshot was taken: {failed:?}");
+    };
+    assert_eq!(failure.tag, "PreviewAutomationTimeoutError");
+    assert!(!failure.message.contains("hunter2"), "{}", failure.message);
+    world.server.shutdown().await;
+    Ok(())
+}
+
+/// A snapshot whose tree has `wanted`, once the frames have loaded.
+async fn snapshot(world: &World, wanted: &str) -> anyhow::Result<serde_json::Value> {
+    let mut last = serde_json::Value::Null;
+    for _ in 0..40 {
+        let taken = world
+            .agents
+            .call("one", Operation::Snapshot, json!({}), None)
+            .await;
+        if let Ok(page) = taken {
+            let tree = page["accessibilityTree"].as_str().unwrap_or_default();
+            if tree.contains(wanted) {
+                return Ok(page);
+            }
+            last = page["accessibilityTree"].clone();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    anyhow::bail!("no {wanted} in {last}")
+}
+
+const HOLDER: &str = "<!doctype html><title>holder</title><p>top</p>\
+    <iframe title=apart style='margin:40px 0 0 60px;border:7px solid;padding:9px;width:600px;height:400px' \
+      src='http://b.localhost:{port}/apart'></iframe>\
+    <iframe title=near style='margin-left:30px;border:6px solid;height:60px' \
+      src='http://c.localhost:{port}/near'></iframe>\
+    <script>const said = []; onmessage = (event) => said.push(event.data);\
+      const cover = () => { const over = document.createElement('div');\
+        over.style = 'position:fixed;inset:0'; document.body.append(over); };</script>";
+const INSIDE: &str = "<!doctype html>\
+    <script>const log = (text) => top.postMessage(text, '*');\
+      onkeydown = (event) => { if (event.key === 'Enter') log('key Enter'); };</script>\
+    <label>Name <input id=name oninput=\"log('name ' + this.value)\"></label>\
+    <button onclick=\"log('clicked')\">Go</button>\
+    <button onclick=\"alert('the frame says'); log('answered')\">Ask</button>\
+    <select onchange=\"log('chose ' + this.value)\">\
+      <option value=a>Apple</option><option value=b>Banana</option></select>\
+    <div id=box style='height:40px;overflow:auto' onscroll=\"log('scrolled')\">\
+      <div style='height:500px'>tall</div></div>\
+    <iframe title=within style='width:200px;height:50px;border:3px solid' \
+      srcdoc=\"<button onclick=&quot;top.postMessage('within', '*')&quot;>Within</button>\">\
+    </iframe>\
+    <iframe title=deep style='width:300px;height:90px;border:5px solid' \
+      src='http://a.localhost:{port}/back'></iframe>\
+    <div style='height:900px'></div><button onclick=\"log('bottom')\">Bottom</button>";
+const NEAR: &str = "<button onclick=\"top.postMessage('near', '*')\">Near</button>";
+const DEEPEST: &str = "<button onclick=\"top.postMessage('deep', '*')\">Deep</button>\
+    <input oninput=\"top.postMessage('deep typed ' + this.value, '*')\">";
+
+#[tokio::test]
+async fn an_agent_acts_in_a_frame_apart_and_in_one_inside_it() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        ("/", HOLDER),
+        ("/apart", INSIDE),
+        ("/back", DEEPEST),
+        ("/near", NEAR),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    until_apart(&world, 2).await?;
+    let page = snapshot(&world, "button \"Deep\"").await?;
+    let tree = page["accessibilityTree"].as_str().unwrap_or_default();
+    let act = |operation, input: serde_json::Value| {
+        let agents = &world.agents;
+        async move {
+            let done = agents.call("one", operation, input, None).await;
+            done.map_err(|failure| anyhow::anyhow!("{}: {}", failure.tag, failure.message))
+        }
+    };
+    let said = || async {
+        // The frames' messages take a turn to arrive.
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let said = world.agents.value("said.splice(0).join(', ')").await;
+        said.map_err(|failure| anyhow::anyhow!(failure.message))
+    };
+
+    // Frames apart, and the ones in their parent's process, by their refs.
+    for (button, told) in [
+        ("button \"Go\"", "clicked"),
+        ("button \"Deep\"", "deep"),
+        ("button \"Near\"", "near"),
+        ("button \"Within\"", "within"),
+    ] {
+        act(
+            Operation::Click,
+            json!({ "locator": locator(tree, button) }),
+        )
+        .await?;
+        assert_eq!(said().await?, told, "{button}");
+    }
+
+    // Typing into a ref, the key after it, and into what has the focus.
+    let name = locator(tree, "textbox \"Name\"");
+    act(Operation::Type, json!({ "locator": name, "text": "an" })).await?;
+    act(Operation::Press, json!({ "key": "Enter" })).await?;
+    act(Operation::Type, json!({ "text": "n" })).await?;
+    assert_eq!(said().await?, "name a, name an, key Enter, name ann");
+    act(
+        Operation::Type,
+        json!({ "locator": name, "text": "Bo", "clear": true }),
+    )
+    .await?;
+    assert_eq!(said().await?, "name , name B, name Bo");
+    // Two frames down, by a selector, then without one.
+    let two = "iframe[title=apart] >> internal:control=enter-frame >> iframe[title=deep] >> internal:control=enter-frame >> ";
+    let deep = format!("{two}input");
+    act(Operation::Type, json!({ "locator": deep, "text": "x" })).await?;
+    act(Operation::Type, json!({ "text": "y" })).await?;
+    assert_eq!(said().await?, "deep typed x, deep typed xy");
+
+    let pick = locator(tree, "combobox");
+    let picked = act(
+        Operation::Select,
+        json!({ "locator": pick, "values": ["Banana"] }),
+    )
+    .await?;
+    assert_eq!(picked, json!({ "selected": ["b"] }));
+    assert_eq!(said().await?, "chose b");
+
+    let one = "iframe[title=apart] >> internal:control=enter-frame >> ";
+    let scrolled = format!("{one}#box");
+    act(
+        Operation::Scroll,
+        json!({ "locator": scrolled, "deltaY": 30 }),
+    )
+    .await?;
+    assert_eq!(said().await?, "scrolled");
+    let tall = format!("{one}text=tall");
+    act(Operation::WaitFor, json!({ "locator": tall })).await?;
+
+    // Out of sight in the frame: it is scrolled to.
+    let bottom = format!("{one}role=button[name='Bottom']");
+    act(Operation::Click, json!({ "locator": bottom })).await?;
+    assert_eq!(said().await?, "bottom");
+
+    let ask = format!("{one}role=button[name='Ask']");
+    act(Operation::Click, json!({ "locator": ask })).await?;
+    act(Operation::Dialog, json!({ "accept": true })).await?;
+    assert_eq!(said().await?, "answered");
+
+    // What lies over the frame covers what is in it.
+    let go = format!("{one}role=button[name='Go']");
+    act(Operation::Click, json!({ "locator": go.clone() })).await?;
+    assert_eq!(said().await?, "clicked");
+    let covering = world.agents.value("cover()").await;
+    assert!(covering.is_ok(), "{covering:?}");
+    let covered = act(Operation::Click, json!({ "locator": go, "timeoutMs": 700 })).await;
+    let message = covered
+        .err()
+        .map(|error| error.to_string())
+        .unwrap_or_default();
+    assert!(
+        message.contains("PreviewAutomationTimeoutError"),
+        "{message}"
+    );
+    assert_eq!(said().await?, "");
+    world.server.shutdown().await;
+    Ok(())
+}
+
+/// The browser tells places in a frame apart as if it were not scaled, so a
+/// click there would land elsewhere: it is not made.
+#[tokio::test]
+async fn nothing_is_clicked_in_a_frame_apart_that_is_scaled_or_turned() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        (
+            "/",
+            "<iframe style='width:600px;height:400px' src='http://b.localhost:{port}/apart'>\
+             </iframe><script>const said = []; onmessage = (event) => said.push(event.data);\
+             </script>",
+        ),
+        (
+            "/apart",
+            "<style>button { position: fixed; width: 100px; height: 40px }</style>\
+             <button style='left:200px;top:200px' onclick=\"top.postMessage('pay', '*')\">Pay</button>\
+             <button style='left:100px;top:100px' onclick=\"top.postMessage('other', '*')\">\
+             Other</button>",
+        ),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    until_apart(&world, 1).await?;
+    snapshot(&world, "button \"Pay\"").await?;
+    let pay = "iframe >> internal:control=enter-frame >> role=button[name='Pay']";
+    for style in [
+        "transform: scale(.5)",
+        "scale: .5",
+        "rotate: 30deg",
+        "zoom: 2",
+    ] {
+        let set = format!(
+            "document.querySelector('iframe').style.cssText = 'width:600px;height:400px;{style}'"
+        );
+        let set = world.agents.value(&set).await;
+        assert!(set.is_ok(), "{set:?}");
+        let input = json!({ "locator": pay, "timeoutMs": 600 });
+        let clicked = world
+            .agents
+            .call("one", Operation::Click, input, None)
+            .await;
+        let message = clicked.err().map(|failure| failure.message);
+        assert!(
+            message
+                .as_deref()
+                .is_some_and(|message| message.contains("Nothing was clicked")),
+            "{style}: {message:?}"
+        );
+    }
+    // Moved, not scaled, its places are right again.
+    let set = "document.querySelector('iframe').style.cssText = \
+               'width:600px;height:400px;transform: translate(40px, 30px)'";
+    let set = world.agents.value(set).await;
+    assert!(set.is_ok(), "{set:?}");
+    let input = json!({ "locator": pay });
+    let clicked = world
+        .agents
+        .call("one", Operation::Click, input, None)
+        .await;
+    assert!(clicked.is_ok(), "{clicked:?}");
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let said = world.agents.value("said.join()").await;
+    assert_eq!(said.ok(), Some(json!("pay")));
+    world.server.shutdown().await;
+    Ok(())
+}
+
+/// The ref of the line of the tree that has `wanted`, as a locator.
+fn locator(tree: &str, wanted: &str) -> String {
+    let line = tree.lines().find(|line| line.contains(wanted));
+    let name = line
+        .and_then(|line| line.split("[ref=").nth(1))
+        .and_then(|rest| rest.split(']').next());
+    match name {
+        Some(name) => format!("aria-ref={name}"),
+        None => panic!("no ref for {wanted} in\n{tree}"),
+    }
+}
+
+/// A sign-in frame that fills its password and goes to another document while
+/// snapshots are taken: whatever a snapshot says, it never says the password.
+#[tokio::test]
+async fn a_frame_apart_that_keeps_changing_never_shows_its_password() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        (
+            "/",
+            "<iframe src='http://b.localhost:{port}/apart'></iframe>",
+        ),
+        (
+            "/apart",
+            "<label>Word <input type=password id=word></label><p>sign in</p>\
+             <script>setTimeout(() => { word.value = 'hunter2'; }, 40);\
+               setTimeout(() => location.reload(), 120);</script>",
+        ),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    for _ in 0..15 {
+        let taken = world
+            .agents
+            .call("one", Operation::Snapshot, json!({}), None)
+            .await;
+        if let Ok(page) = taken {
+            let told = page["accessibilityTree"].to_string() + &page["visibleText"].to_string();
+            assert!(!told.contains("hunter2"), "{told}");
+        }
+    }
+    world.server.shutdown().await;
+    Ok(())
+}
