@@ -147,6 +147,7 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
+    ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)

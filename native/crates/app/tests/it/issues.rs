@@ -53,6 +53,20 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
 
 const FIRST: &str = "issue:github github.com harbour/lighthouse 41";
 
+/// Writes a comment and posts it, which takes the command key: Return is a new line.
+fn comment(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    command_enter(runtime);
+}
+
+fn command_enter(runtime: &mut Runtime<App>) {
+    let mut key = KeyEvent::from(Key::Enter);
+    key.mods.cmd = true;
+    runtime.key(key);
+}
+
 #[test]
 fn the_sidebar_opens_the_list_and_an_issue_opens_beside_it() {
     let mut runtime = scene("light");
@@ -128,7 +142,7 @@ fn a_filter_and_a_search_ask_the_server_again() {
 fn a_comment_is_sent_and_a_refusal_is_said() {
     let mut runtime = scene("issue");
     press(&mut runtime, "issue-comment");
-    enter(&mut runtime, "Fixed now");
+    comment(&mut runtime, "Fixed now");
     settle(&mut runtime);
     let sent = asked(&runtime, "issues.comment");
     assert_eq!(sent["body"], "Fixed now");
@@ -362,6 +376,41 @@ fn a_reaction_counts_at_once_and_is_taken_back_when_refused() {
     assert!(says(&runtime, "The reaction could not be saved"));
 }
 
+#[test]
+fn a_title_and_a_text_are_rewritten_and_stay_when_refused() {
+    let mut runtime = scene("issue");
+    press(&mut runtime, "issue-edit-title");
+    enter(&mut runtime, " again");
+    settle(&mut runtime);
+    let sent = asked(&runtime, "issues.update");
+    assert_eq!(sent["title"], "The lamp stays dark after a power cut again");
+    assert!(sent.get("body").is_none());
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"update","detail":"Too late."}"#
+            .to_owned(),
+    };
+    answer(&mut runtime, "issues.update", Err(refused));
+    assert!(says(&runtime, "The issue could not be updated: Too late."));
+    // What was written is still there to send again.
+    assert!(runtime.find("issue-title-field").is_some());
+    press(&mut runtime, "title-save");
+    answer(&mut runtime, "issues.update", Ok(json!({})));
+    assert!(runtime.find("issue-title-field").is_none());
+    assert!(says(&runtime, "power cut again"));
+    press(&mut runtime, "issue-edit-body");
+    enter(&mut runtime, "");
+    settle(&mut runtime);
+    // Enter alone is a new line; with the command key it saves.
+    assert!(runtime.find("issue-body-field").is_some());
+    command_enter(&mut runtime);
+    settle(&mut runtime);
+    let sent = asked(&runtime, "issues.update");
+    assert!(sent.get("title").is_none());
+    let body = sent["body"].as_str().unwrap_or_default();
+    assert!(body.ends_with('\n'), "{body:?}");
+}
+
 /// The invented GitHub on a socket: the answers of the server's issue tests, and what was asked.
 struct GitHub {
     asked: Arc<Mutex<Vec<(String, Value)>>>,
@@ -562,7 +611,7 @@ fn an_issue_is_read_commented_closed_and_linked_on_a_real_server() {
     until(&mut runtime, "the comment button", shows("issue-comment"));
     runtime.click("issue-comment");
     runtime.frame(FRAME);
-    enter(&mut runtime, "Seen it too");
+    comment(&mut runtime, "Seen it too");
     until(&mut runtime, "the comment", shows("comment:IC_said"));
     let sent = github.sent("POST /repos/Acme/App/issues/7/comments");
     assert_eq!(sent, Some(json!({"body": "Seen it too"})));
