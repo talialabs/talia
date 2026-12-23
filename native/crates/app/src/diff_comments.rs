@@ -57,15 +57,11 @@ fn head(look: &Look, range: &str) -> El {
 }
 
 /// What stands under a line.
-pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
-    let look = app.look(dark);
-    let Some(main) = app.main() else {
-        return col();
-    };
+pub fn card(look: &Look, main: &Main, mark: &Annotation) -> El {
     if mark.id == WRITING {
         return main
             .writing_line_comment()
-            .map_or_else(col, |writing| field(look, writing));
+            .map_or_else(col, |writing| field(look, main, writing));
     }
     main.line_comment(&mark.id)
         .map_or_else(col, |record| kept(look, record))
@@ -119,11 +115,12 @@ pub(crate) fn of_file(app: &App, main: &Main, path: &str, dark: bool) -> Option<
             .scroll(ScrollSpec::default())
             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             .children(kept)
-            .children(writing.map(|writing| field(look, writing))),
+            .children(writing.map(|writing| field(look, main, writing))),
     )
 }
 
-fn field(look: &Look, writing: &Writing) -> El {
+fn field(look: &Look, main: &Main, writing: &Writing) -> El {
+    let place = main.writing_key().unwrap_or_default();
     let range = writing.range_label();
     let empty = writing.text.text.trim().is_empty();
     let area = TextArea::new(&writing.text)
@@ -145,9 +142,9 @@ fn field(look: &Look, writing: &Writing) -> El {
             }
             escape
         })
-        .on_edit(|app: &mut App| {
+        .on_edit(move |app: &mut App| {
             match &mut app.screen {
-                Screen::Main(main) => main.line_comment_field(),
+                Screen::Main(main) => main.line_comment_field(&place),
                 Screen::Pairing(_) => None,
             }
             .unwrap_or(&mut app.nowhere)

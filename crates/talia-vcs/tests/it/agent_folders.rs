@@ -236,3 +236,54 @@ async fn a_handoff_that_is_taken_back_gets_the_projects_remove_command() -> Resu
     assert_eq!(ran, "create\nremove\n");
     Ok(())
 }
+
+/// Makes the next checkout of `repository` say on the returned pipe that it is
+/// there, and then take a while.
+fn slow_checkout(server: &Server, repository: &str) -> Result<std::path::PathBuf> {
+    let root = &server.root;
+    server.sh(&format!(
+        "mkfifo at; printf '#!/bin/sh\\necho > {root}/at\\nexec sleep 5\\n' \
+         > {repository}/.git/hooks/post-checkout; chmod +x {repository}/.git/hooks/post-checkout"
+    ))?;
+    Ok(Path::new(root).join("at"))
+}
+
+/// Stop ends the agent's turn and drops its call: the move stops, and takes back
+/// what it made, a single worktree as well as a task folder.
+#[tokio::test]
+async fn a_dropped_handoff_leaves_no_worktree_and_no_branch() -> Result<()> {
+    for repositories in [1, 2] {
+        let agent = Agent::default();
+        let server = Server::beside(json!({}), &[], &[&agent]).await?;
+        let hooked = if repositories == 1 {
+            repository(&server, "shop")?;
+            server.project("p", "shop", &json!([])).await?;
+            "shop"
+        } else {
+            folder_of(&server, repositories).await?;
+            "p/r1"
+        };
+        let pipe = slow_checkout(&server, hooked)?;
+        let handoffs = Arc::clone(&server.handoffs);
+        let call = tokio::spawn(async move { handoffs.handoff(handoff()).await });
+        tokio::task::spawn_blocking(move || std::fs::read(pipe)).await??;
+        call.abort();
+        assert!(call.await.is_err_and(|end| end.is_cancelled()));
+
+        // Refused until the dropped move has ended. The name is none for git.
+        let mut probe = handoff();
+        probe.branch = "no..name".to_owned();
+        loop {
+            let refused = server.handoffs.handoff(probe.clone()).await;
+            match refused.err().context("no branch")?.code {
+                "handoff_in_progress" => tokio::task::yield_now().await,
+                _ => break,
+            }
+        }
+        let left = server.output(&format!(
+            "git -C {hooked} worktree list; git -C {hooked} branch --list wanted"
+        ))?;
+        assert_eq!(left.lines().count(), 1, "{repositories}: {left}");
+    }
+    Ok(())
+}
