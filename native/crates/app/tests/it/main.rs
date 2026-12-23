@@ -43,6 +43,7 @@ mod offline;
 mod outside;
 mod pages;
 mod palette;
+mod palette_rest;
 mod places;
 mod preferences;
 mod project_setup;

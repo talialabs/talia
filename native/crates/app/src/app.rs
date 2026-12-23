@@ -39,6 +39,7 @@ pub mod offline;
 pub mod outside;
 pub mod pages;
 pub mod palette;
+mod palette_rest;
 pub mod places;
 pub mod preferences;
 pub mod project;

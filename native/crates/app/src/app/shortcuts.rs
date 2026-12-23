@@ -48,10 +48,30 @@ type Run = fn(&mut Main, &mut Tx) -> bool;
 
 /// The commands this app has. `thread.jump.1` to `9` stand together as `thread.jump`.
 const DONE: &[(&str, Reach, Run)] = &[
+    ("thread.copyReference", Reach::Thread, |main, tx| {
+        let target = main.reference();
+        if let Some(target) = &target {
+            tx.copy(target.value.clone());
+            main.copied_reference(target.done, &target.value);
+        }
+        target.is_some()
+    }),
     // Bound while a part of an answer is selected.
     ("chat.citeSelection", Reach::Thread, |main, tx| {
         quotes_view::cite(main, tx);
         true
+    }),
+    ("chat.newLocal", Reach::List, |main, tx| {
+        main.new_thread_here();
+        composer::focus(tx);
+        true
+    }),
+    ("chat.newWithoutProject", Reach::List, |main, tx| {
+        let started = main.new_without_project();
+        if started {
+            composer::focus(tx);
+        }
+        started
     }),
     ("chat.new", Reach::List, |main, tx| {
         main.new_thread();
@@ -142,14 +162,13 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("thread.settle", Reach::Thread, |main, _| {
         main.thread_key("s")
     }),
+    ("usage.open", Reach::List, |_, _| false),
 ];
 
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
     "appearance.cycle",
     "chat.find",
-    "chat.newLocal",
-    "chat.newWithoutProject",
     "composer.branch",
     "composer.decreaseEffort",
     "composer.dictation",
@@ -212,7 +231,6 @@ pub const WAITING: &[&str] = &[
     "terminal.splitVertical",
     "theme.select",
     "themeEditor.toggle",
-    "thread.copyReference",
     "thread.editQueuedMessage",
     "thread.steerQueuedMessage",
     "thread.stop",
@@ -220,7 +238,6 @@ pub const WAITING: &[&str] = &[
     "threadPanel.toggle",
     "usage.cost",
     "usage.limits",
-    "usage.open",
     "usage.period.day",
     "usage.period.month",
     "usage.period.quarter",
@@ -365,6 +382,11 @@ impl Main {
                 self.close_content_search();
             }
             palette_view::toggle(self, now, tx);
+            return true;
+        }
+        // It has to be told what time it is.
+        if name == "usage.open" {
+            self.open_usage(now);
             return true;
         }
         match number {

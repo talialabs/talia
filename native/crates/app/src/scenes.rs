@@ -380,6 +380,9 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
+    ("palette-actions", |app| {
+        palette_scenes::open(app, false, ">")
+    }),
     ("palette-search", |app| {
         palette_scenes::open(app, false, "lamp")
     }),

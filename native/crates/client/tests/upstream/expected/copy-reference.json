@@ -1,0 +1,788 @@
+[
+ {
+  "surface": {
+   "kind": "none"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy thread",
+    "link:open"
+   ],
+   null
+  ]
+ },
+ {
+  "surface": {
+   "kind": "none"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy PR link",
+    "https://github.com/keeper/lamp/pull/12"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "none"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy MR link",
+    "https://gitlab.com/keeper/lamp/-/merge_requests/4"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "files",
+   "root": "/home/keeper/lamp"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy folder path",
+    "/home/keeper/lamp"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "files",
+   "root": "/home/keeper/lamp"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy folder path",
+    "/home/keeper/lamp"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "files",
+   "root": "/home/keeper/lamp"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy folder path",
+    "/home/keeper/lamp"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "files",
+   "root": "C:\\Users\\keeper\\lamp"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy folder path",
+    "C:\\Users\\keeper\\lamp"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "files",
+   "root": "C:\\Users\\keeper\\lamp"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy folder path",
+    "C:\\Users\\keeper\\lamp"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "files",
+   "root": "C:\\Users\\keeper\\lamp"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy folder path",
+    "C:\\Users\\keeper\\lamp"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "files",
+   "root": ""
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy thread",
+    "link:open"
+   ],
+   null
+  ]
+ },
+ {
+  "surface": {
+   "kind": "files",
+   "root": ""
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy PR link",
+    "https://github.com/keeper/lamp/pull/12"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "files",
+   "root": ""
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy MR link",
+    "https://gitlab.com/keeper/lamp/-/merge_requests/4"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "file",
+   "path": "src/beam.rs",
+   "root": "/home/keeper/lamp"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy file path",
+    "src/beam.rs"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "file",
+   "path": "src/beam.rs",
+   "root": "/home/keeper/lamp"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy file path",
+    "src/beam.rs"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "file",
+   "path": "src/beam.rs",
+   "root": "/home/keeper/lamp"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy file path",
+    "src/beam.rs"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "file",
+   "path": "src/beam.rs",
+   "root": "C:\\Users\\keeper\\lamp"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy file path",
+    "src\\beam.rs"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "file",
+   "path": "src/beam.rs",
+   "root": "C:\\Users\\keeper\\lamp"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy file path",
+    "src\\beam.rs"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "file",
+   "path": "src/beam.rs",
+   "root": "C:\\Users\\keeper\\lamp"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy file path",
+    "src\\beam.rs"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "pull",
+   "url": "https://github.com/keeper/lamp/pull/12"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy PR link",
+    "https://github.com/keeper/lamp/pull/12"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "pull",
+   "url": "https://github.com/keeper/lamp/pull/12"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy PR link",
+    "https://github.com/keeper/lamp/pull/12"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "pull",
+   "url": "https://github.com/keeper/lamp/pull/12"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy PR link",
+    "https://github.com/keeper/lamp/pull/12"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "pull",
+   "url": "https://gitlab.com/keeper/lamp/-/merge_requests/4"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy MR link",
+    "https://gitlab.com/keeper/lamp/-/merge_requests/4"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "pull",
+   "url": "https://gitlab.com/keeper/lamp/-/merge_requests/4"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy MR link",
+    "https://gitlab.com/keeper/lamp/-/merge_requests/4"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "pull",
+   "url": "https://gitlab.com/keeper/lamp/-/merge_requests/4"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy MR link",
+    "https://gitlab.com/keeper/lamp/-/merge_requests/4"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "pull",
+   "url": ""
+  },
+  "pull": null,
+  "rows": [
+   null,
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "pull",
+   "url": ""
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   null,
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "pull",
+   "url": ""
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   null,
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "issue",
+   "url": "https://github.com/keeper/lamp/issues/3"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy issue link",
+    "https://github.com/keeper/lamp/issues/3"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "issue",
+   "url": "https://github.com/keeper/lamp/issues/3"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy issue link",
+    "https://github.com/keeper/lamp/issues/3"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "issue",
+   "url": "https://github.com/keeper/lamp/issues/3"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy issue link",
+    "https://github.com/keeper/lamp/issues/3"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "issue",
+   "url": ""
+  },
+  "pull": null,
+  "rows": [
+   null,
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "issue",
+   "url": ""
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   null,
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "issue",
+   "url": ""
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   null,
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "browser",
+   "url": "http://localhost:5173/lamp"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy browser URL",
+    "http://localhost:5173/lamp"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "browser",
+   "url": "http://localhost:5173/lamp"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy browser URL",
+    "http://localhost:5173/lamp"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "browser",
+   "url": "http://localhost:5173/lamp"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy browser URL",
+    "http://localhost:5173/lamp"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "browser",
+   "url": ""
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy thread",
+    "link:open"
+   ],
+   null
+  ]
+ },
+ {
+  "surface": {
+   "kind": "browser",
+   "url": ""
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy PR link",
+    "https://github.com/keeper/lamp/pull/12"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "browser",
+   "url": ""
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy MR link",
+    "https://gitlab.com/keeper/lamp/-/merge_requests/4"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "commit",
+   "sha": "4f2a9c1e"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy commit SHA",
+    "4f2a9c1e"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "commit",
+   "sha": "4f2a9c1e"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy commit SHA",
+    "4f2a9c1e"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "commit",
+   "sha": "4f2a9c1e"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy commit SHA",
+    "4f2a9c1e"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "side",
+   "id": "side"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy thread",
+    "link:side"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "side",
+   "id": "side"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy thread",
+    "link:side"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "side",
+   "id": "side"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy thread",
+    "link:side"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "other"
+  },
+  "pull": null,
+  "rows": [
+   [
+    "Copy thread",
+    "link:open"
+   ],
+   null
+  ]
+ },
+ {
+  "surface": {
+   "kind": "other"
+  },
+  "pull": "https://github.com/keeper/lamp/pull/12",
+  "rows": [
+   [
+    "Copy PR link",
+    "https://github.com/keeper/lamp/pull/12"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ },
+ {
+  "surface": {
+   "kind": "other"
+  },
+  "pull": "https://gitlab.com/keeper/lamp/-/merge_requests/4",
+  "rows": [
+   [
+    "Copy MR link",
+    "https://gitlab.com/keeper/lamp/-/merge_requests/4"
+   ],
+   [
+    "Copy thread",
+    "link:open"
+   ]
+  ]
+ }
+]
