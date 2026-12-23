@@ -21,6 +21,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::json;
+use talia_agent_scope::AgentScopes;
 use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest,
     ServerOptions,
@@ -62,7 +63,7 @@ impl Machine {
 
 pub struct HostFeature(pub Machine);
 
-pub use export::Exports;
+pub use export::{BrowserRecords, Exports, check_export_environment};
 
 impl Default for HostFeature {
     fn default() -> Self {
@@ -134,12 +135,13 @@ impl Feature for HostFeature {
         });
 
         let options = app.needs::<ServerOptions>();
-        let agents = app.wants::<talia_agent_scope::AgentScopes>();
+        let agents = app.wants::<AgentScopes>();
         let resources = Arc::new(resources::Resources::new(agents));
         let monitor = pressure::monitor(
             self.0.var(pressure::ROOT),
             app.needs::<Env>(),
             options.clone(),
+            app.wants::<AgentScopes>(),
         );
         app.slot::<ConfigParts>()
             .0

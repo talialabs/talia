@@ -8,8 +8,10 @@ use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use talia_agent_scope::{AgentGroup, AgentGroups};
 use talia_prims::Clock;
 
 use super::levels::{Levels, Sample, next_levels};
@@ -19,7 +21,7 @@ use crate::limits::Files;
 const CASES: &str = include_str!("../../tests/upstream/pressure.json");
 const EXPECTED: &str = include_str!("../../tests/upstream/expected/pressure.json");
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Case {
     name: String,
     files: HashMap<String, Vec<String>>,
@@ -30,7 +32,7 @@ struct Case {
     samples: usize,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct MadeAgent {
     scope: String,
     agent: String,
@@ -73,11 +75,31 @@ impl Disks for MadeDisks {
 
 struct MadeAgents {
     agents: Vec<MadeAgent>,
+    in_scopes: bool,
     read: AtomicUsize,
+    /// Those that run without a scope while the others have one.
+    beside: Vec<Agent>,
 }
 
+#[async_trait]
 impl Agents for MadeAgents {
-    fn read(&self) -> Vec<Agent> {
+    async fn groups(&self) -> Option<AgentGroups> {
+        let scopes = self.agents.iter().map(|made| AgentGroup {
+            path: format!("/agents/{}", made.scope),
+            thread: made.thread.clone(),
+            agent: made.agent.clone(),
+        });
+        let slice = "/agents".to_owned();
+        (self.in_scopes && !self.agents.is_empty()).then(|| AgentGroups {
+            slice,
+            scopes: scopes.collect(),
+        })
+    }
+
+    fn read(&self, slice: Option<&str>) -> Vec<Agent> {
+        if slice.is_some() {
+            return self.beside.clone();
+        }
         let read = self.read.fetch_add(1, Ordering::SeqCst);
         self.agents
             .iter()
@@ -117,7 +139,7 @@ impl Clock for Steps {
 }
 
 /// What somebody who listens gets from `case`, as the recording has it.
-async fn streamed(case: Case) -> Vec<Value> {
+async fn streamed(case: Case, in_scopes: bool) -> Vec<Value> {
     let sampler = Sampler::new(
         Arc::new(Served {
             files: case.files,
@@ -129,7 +151,9 @@ async fn streamed(case: Case) -> Vec<Value> {
         }),
         Arc::new(MadeAgents {
             agents: case.agents,
+            in_scopes,
             read: AtomicUsize::new(0),
+            beside: Vec::new(),
         }),
     );
     let clock = Steps::default();
@@ -162,12 +186,87 @@ async fn made_up_machines_read_as_upstream_reads_them() {
     assert_eq!(recorded.len(), cases.len());
     for case in cases {
         let name = case.name.clone();
-        let ours = Value::Array(streamed(case).await);
-        assert_eq!(
-            talia_json::stringify(&ours),
-            talia_json::stringify(&recorded[&name]),
-            "{name}"
+        let expected = talia_json::stringify(&recorded[&name]);
+        // Without scopes the agents are read from their processes, to the same
+        // end as long as their slice has nothing to say.
+        let slice = "/sys/fs/cgroup/agents/memory.pressure";
+        if !case.files.contains_key(slice) {
+            let ours = Value::Array(streamed(case.clone(), false).await);
+            assert_eq!(talia_json::stringify(&ours), expected, "{name}: processes");
+        }
+        let ours = Value::Array(streamed(case, true).await);
+        assert_eq!(talia_json::stringify(&ours), expected, "{name}");
+    }
+}
+
+/// An agent that got no scope runs in the server's group: it is named, and the
+/// limit of that group counts. So it does for a terminal, which is not named.
+#[tokio::test]
+async fn an_agent_without_a_scope_counts_beside_those_in_scopes() {
+    let server = "/sys/fs/cgroup/server";
+    let files: BTreeMap<String, String> = [
+        ("/proc/self/cgroup".to_owned(), "0::/server\n"),
+        (
+            "/proc/pressure/memory".to_owned(),
+            "full avg10=50.00 avg60=0.00\n",
+        ),
+        (
+            "/proc/meminfo".to_owned(),
+            "MemTotal: 1000000 kB\nMemAvailable: 900000 kB\n",
+        ),
+        (format!("{server}/memory.max"), "1000\n"),
+        (format!("{server}/memory.current"), "990\n"),
+        (format!("{server}/memory.stat"), "inactive_file 0\n"),
+        (
+            "/sys/fs/cgroup/agents/one/memory.current".to_owned(),
+            "3145728\n",
+        ),
+    ]
+    .map(|(path, text)| (path, text.to_owned()))
+    .into();
+    let beside = |agent: &str| Agent {
+        key: agent.to_owned(),
+        agent: agent.to_owned(),
+        thread_id: Some("thread:b".to_owned()),
+        memory_bytes: 2 << 20,
+        cpu_micros: Some(0),
+    };
+    for (outside, level, named) in [
+        (vec![], "none", vec![]),
+        (vec![beside("claude")], "severe", vec!["codex", "claude"]),
+        (vec![beside("terminal")], "severe", vec!["codex"]),
+    ] {
+        let sampler = Sampler::new(
+            Arc::new(Served {
+                files: files
+                    .iter()
+                    .map(|(path, text)| (path.clone(), vec![text.clone()]))
+                    .collect(),
+                read: Mutex::default(),
+            }),
+            Arc::new(MadeDisks {
+                values: vec![(900, 1000)],
+                asked: AtomicUsize::new(0),
+            }),
+            Arc::new(MadeAgents {
+                agents: vec![MadeAgent {
+                    scope: "one".to_owned(),
+                    agent: "codex".to_owned(),
+                    thread: None,
+                    memory: 0,
+                    cpu: vec![0],
+                }],
+                in_scopes: true,
+                read: AtomicUsize::new(0),
+                beside: outside,
+            }),
         );
+        let clock = Steps::default();
+        let pressure = sampler.sample(&clock, &[PathBuf::from("/data")]).await;
+        assert_eq!(pressure["memory"], level, "{pressure}");
+        let agents = pressure["heaviestAgents"].as_array().expect("a list");
+        let agents: Vec<_> = agents.iter().map(|it| it["agent"].clone()).collect();
+        assert_eq!(agents, named, "{pressure}");
     }
 }
 
@@ -183,6 +282,7 @@ fn levels_follow_upstream_sample_after_sample() {
         let sample = Sample {
             memory_some: number("memorySome"),
             memory_full: number("memoryFull"),
+            agents_memory_full: number("agentsMemoryFull"),
             memory_available_share: number("memoryAvailableShare"),
             cpu_some: number("cpuSome"),
             io_full: number("ioFull"),
