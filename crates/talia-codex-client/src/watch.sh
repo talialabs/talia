@@ -45,6 +45,41 @@ all() {
   done
 }
 
+# A Mac has no /proc: `ps` lists the group, and shows the environment behind the
+# command. It shows none of its own programs' while System Integrity Protection
+# is on, which are then left alone.
+if [ "$(uname)" = Darwin ]; then
+  look() {
+    set -- $(ps -o stat=,pgid= -p "$1" 2>/dev/null)
+    state=${1:-Z} in_group=${2:-0}
+    case $state in Z*) return 1 ;; esac
+  }
+
+  # The processes with the mark in their environment, not only in their arguments.
+  marked() {
+    ps -A -E -ww -o pid=,command= 2>/dev/null | while read -r pid shown; do
+      case " $shown " in *" $mark "*) ;; *) continue ;; esac
+      plain=$(ps -ww -o command= -p "$pid" 2>/dev/null) || continue
+      behind=${shown#"$plain"}
+      [ -n "$plain" ] && [ "$behind" != "$shown" ] || continue
+      case "$behind " in *" $mark "*) echo "$pid" ;; esac
+    done
+  }
+
+  all() {
+    found=
+    for pid in $(ps -A -o pid=,pgid= 2>/dev/null | while read -r pid its; do
+      [ "$its" != "$group" ] || echo "$pid"
+    done) $(marked); do
+      if [ "$pid" != $$ ] && look "$pid"; then
+        found=1
+        [ "$1" != 0 ] || return 0
+        kill "-$1" "$pid" 2>/dev/null
+      fi
+    done
+  }
+fi
+
 look $$ && [ "$in_group" = "$group" ] || exit 1
 # A git that is only killed leaves its lock, and the agent that goes on cannot commit.
 # At most two seconds; the passes are counted for a clock that is set back.

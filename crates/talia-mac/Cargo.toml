@@ -1,0 +1,19 @@
+[package]
+name = "talia-mac"
+version = "0.0.0"
+description = "Processes, their folders and their marks as a Mac tells them, which has no /proc"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+rustix.workspace = true
+sysinfo.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -105,7 +105,7 @@ struct Watcher {
 /// killed in between leaves an app-server that was asked for nothing yet, and
 /// ends with its stdin.
 fn watch(group: u32, path: Option<&OsStr>, marker: &str) -> Option<Watcher> {
-    if !cfg!(target_os = "linux") || marker.is_empty() {
+    if !cfg!(any(target_os = "linux", target_os = "macos")) || marker.is_empty() {
         return None;
     }
     let mut shell = tokio::process::Command::new("/bin/sh");
@@ -278,7 +278,17 @@ async fn read_stderr(mut pipe: ChildStderr, tail: &Mutex<String>) {
 
 /// Kills every process whose environment carries the marker.
 fn kill_marked(marker: &str) {
-    let wanted = format!("{PROCESS_MARKER}={marker}").into_bytes();
+    let line = format!("{PROCESS_MARKER}={marker}");
+    if cfg!(target_os = "macos") {
+        for pid in talia_mac::carrying(&line)
+            .into_iter()
+            .filter_map(Pid::from_raw)
+        {
+            let _ = kill_process(pid, Signal::KILL);
+        }
+        return;
+    }
+    let wanted = line.into_bytes();
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return;
     };
@@ -326,6 +336,9 @@ impl Running {
 /// Whether the group that `leader` leads has a member that this process did
 /// not start. The watcher is one it did.
 fn has_company(leader: u32) -> bool {
+    if cfg!(target_os = "macos") {
+        return has_company_on_mac(leader);
+    }
     let Ok(processes) = std::fs::read_dir("/proc") else {
         return false;
     };
@@ -345,6 +358,21 @@ fn has_company(leader: u32) -> bool {
         fields.next() == Some(group.as_str())
             && !matches!(state, Some("Z" | "X"))
             && parent != Some(ours.as_str())
+    })
+}
+
+/// [`has_company`] on a Mac. When that cannot be told, there is company: what
+/// is idle gets closed.
+fn has_company_on_mac(leader: u32) -> bool {
+    let (Some(all), Ok(group), Ok(ours)) = (
+        talia_mac::processes(),
+        i32::try_from(leader),
+        i32::try_from(std::process::id()),
+    ) else {
+        return true;
+    };
+    all.iter().any(|process| {
+        process.group == group && process.pid != group && process.parent != ours && !process.zombie
     })
 }
 
