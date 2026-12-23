@@ -22,6 +22,10 @@ use super::settings::Page;
 use super::{App, Main, Server};
 use crate::microphone::{Hear, Opened, REFUSED, Recording};
 
+mod comment;
+
+use comment::{Note, Then};
+
 /// Opens this machine's microphone. The app is given one; tests give their own, and nothing else
 /// records.
 pub type Microphone = Rc<dyn Fn(Hear, Option<Waker>) -> Result<Opened, String>>;
@@ -103,6 +107,21 @@ struct Run {
     send: Option<bool>,
     /// It was to be, and the thread was left.
     left: bool,
+    /// The words are for the comment on a quote, not for the message field.
+    note: Option<Note>,
+}
+
+impl Run {
+    fn shown(&self) -> Dictating<'_> {
+        Dictating {
+            phase: &self.phase,
+            partial: self
+                .partial
+                .as_ref()
+                .map(|(committed, tentative)| (committed.as_str(), tentative.as_str())),
+            levels: self.levels,
+        }
+    }
 }
 
 struct Open {
@@ -246,28 +265,19 @@ impl Main {
         }
     }
 
-    /// The open thread's recording.
+    /// The recording for the open thread's message field.
     #[must_use]
     pub fn dictating(&self) -> Option<Dictating<'_>> {
         let run = self.dictation.run.as_ref()?;
-        (Some(run.thread.as_str()) == self.thread_id()).then(|| Dictating {
-            phase: &run.phase,
-            partial: run
-                .partial
-                .as_ref()
-                .map(|(committed, tentative)| (committed.as_str(), tentative.as_str())),
-            levels: run.levels,
-        })
+        let mine = run.note.is_none() && Some(run.thread.as_str()) == self.thread_id();
+        mine.then(|| run.shown())
     }
 
-    /// Another thread is recorded, or its recording is still being written down.
+    /// Another thread or a comment is recorded, or its recording is still being written down.
     #[must_use]
     pub fn dictating_elsewhere(&self) -> bool {
         self.dictation.run.as_ref().is_some_and(|run| {
-            matches!(
-                run.phase,
-                Phase::Preparing | Phase::Recording | Phase::Transcribing
-            ) && Some(run.thread.as_str()) != self.thread_id()
+            run.is_busy() && (run.note.is_some() || Some(run.thread.as_str()) != self.thread_id())
         })
     }
 
@@ -371,7 +381,7 @@ impl Main {
     pub fn press_dictation(&mut self) {
         let mine = Some(self.thread_id().unwrap_or_default().to_owned());
         let run = self.dictation.run.as_mut();
-        match run.filter(|run| Some(&run.thread) == mine.as_ref()) {
+        match run.filter(|run| run.note.is_none() && Some(&run.thread) == mine.as_ref()) {
             Some(run) if run.phase == Phase::Preparing => self.cancel_dictation(),
             Some(run) if run.phase == Phase::Recording => self.finish_dictation(),
             Some(run) if run.phase == Phase::Transcribing => {}
@@ -396,7 +406,6 @@ impl Main {
             return;
         }
         self.cancel_dictation();
-        let number = self.dictation.number();
         let (start, end) = self.draft.range();
         let captured = Draft {
             text: self.draft.text.to_string(),
@@ -408,6 +417,18 @@ impl Main {
             start: written_before(&self.draft, start).len(),
             end: written_before(&self.draft, end).len(),
         };
+        self.begin(thread, way, captured, captured_words, None);
+    }
+
+    fn begin(
+        &mut self,
+        thread: String,
+        way: Way,
+        captured: Draft,
+        captured_words: Draft,
+        note: Option<Note>,
+    ) {
+        let number = self.dictation.number();
         self.dictation.run = Some(Run {
             number,
             thread,
@@ -422,6 +443,7 @@ impl Main {
             levels: [0.0; 3],
             send: None,
             left: false,
+            note,
         });
         self.open_microphone();
     }
@@ -596,7 +618,8 @@ impl Main {
         let Some(run) = &mut self.dictation.run else {
             return false;
         };
-        if Some(&run.thread) != thread.as_ref()
+        if run.note.is_some()
+            || Some(&run.thread) != thread.as_ref()
             || !matches!(run.phase, Phase::Recording | Phase::Transcribing)
         {
             return false;
@@ -615,7 +638,7 @@ impl Main {
                 self.send_as(tx, false);
                 true
             }
-            _ => false,
+            _ => self.comment_takes_return(tx),
         }
     }
 
@@ -627,6 +650,12 @@ impl Main {
         }
         if let Some(run) = &mut self.dictation.run {
             run.left |= run.send.take().is_some();
+            if let Some(note) = &mut run.note
+                && note.then == Then::Send
+            {
+                note.then = Then::Save;
+                run.left = true;
+            }
         }
         self.dictation.send_now = None;
         self.finish_dictation();
@@ -701,6 +730,7 @@ impl Main {
         }
         let pane = self.pane_of(&run.thread).unwrap_or_else(|| self.pane());
         self.in_pane(pane, |main| match heard {
+            Heard::Transcript(words) if run.note.is_some() => main.comment_dictated(run, words),
             Heard::Transcript(words) if !words.trim().is_empty() => {
                 main.dictated_aside(&run, words);
                 if run.left {
@@ -779,9 +809,18 @@ impl Main {
                 run.open = None;
                 run.send = None;
                 run.phase = Phase::Failed {
-                    message: failure.message,
+                    message: failure.message.clone(),
                     again: failure.again,
                 };
+                if let Some(note) = &mut run.note {
+                    note.then = Then::Stay;
+                    // No popover to say it, and none to try again from.
+                    if self.dictating_comment().is_none() {
+                        self.cancel_dictation();
+                        let message = failure.message;
+                        self.notify(Notice::error(format!("Voice input was lost: {message}")));
+                    }
+                }
             }
         }
     }
@@ -793,6 +832,10 @@ impl Main {
         };
         // The words can only come after the recording; a server that answers before has none.
         run.open = None;
+        if run.note.is_some() {
+            self.comment_dictated(run, transcript);
+            return;
+        }
         if transcript.trim().is_empty() {
             if run.send.take().is_some() || run.left {
                 self.notify(Notice::error("Not sent: no speech was heard."));
@@ -902,8 +945,8 @@ impl Main {
         // Nothing records that the open screen does not show.
         let opening = self.dictation.run.as_ref();
         let opening = opening.is_some_and(|run| run.permission.is_some());
-        let unseen =
-            self.settings_page().is_some() || self.page().is_some() || self.dictating().is_none();
+        let shown = self.dictating().is_some() || self.dictating_comment().is_some();
+        let unseen = self.settings_page().is_some() || self.page().is_some() || !shown;
         if (self.is_recording() || opening) && unseen {
             self.finish_dictation();
             changed = true;
@@ -983,6 +1026,7 @@ mod tests {
             levels: [0.0; 3],
             send: None,
             left: false,
+            note: None,
         });
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);

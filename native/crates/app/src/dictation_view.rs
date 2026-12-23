@@ -11,7 +11,7 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::heading;
 use crate::speech_models_view;
-use crate::{composer, icons};
+use crate::{composer, icons, quotes_view};
 
 /// The microphone's button; none when this app cannot record or has nowhere to send the sound.
 pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
@@ -41,15 +41,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
         ),
         None => ("Start voice input", "", usable),
     };
-    let sign = match shown.as_ref().map(|shown| (shown.phase, shown.levels)) {
-        Some((Phase::Recording, levels)) => bars(look, levels),
-        Some((Phase::Preparing | Phase::Transcribing, _)) => {
-            Spinner::new().size(16.0).color(look.muted).build(&look.kit)
-        }
-        Some((Phase::Failed { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.failed),
-        Some((Phase::Silent { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.muted),
-        None => icon(&icons::MIC, 16.0).color(look.muted),
-    };
+    let sign = sign(look, shown.as_ref());
     let button = el()
         .key("dictate")
         .role("button")
@@ -82,6 +74,85 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     };
     // The button's name says what a click does; this says what is happening.
     Some(row().key("dictation").child(button).child(status(said)))
+}
+
+fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
+    match shown.map(|shown| (shown.phase, shown.levels)) {
+        Some((Phase::Recording, levels)) => bars(look, levels),
+        Some((Phase::Preparing | Phase::Transcribing, _)) => {
+            Spinner::new().size(16.0).color(look.muted).build(&look.kit)
+        }
+        Some((Phase::Failed { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.failed),
+        Some((Phase::Silent { .. }, _)) => icon(&icons::ERROR, 16.0).color(look.muted),
+        None => icon(&icons::MIC, 16.0).color(look.muted),
+    }
+}
+
+/// The microphone in the popover of a comment on a quote, and what is happening beside it.
+pub fn comment_button(look: &Look, main: &Main) -> Option<El> {
+    let shown = main.dictating_comment();
+    if shown.is_none() && main.voice_way().is_none() {
+        return None;
+    }
+    let phase = shown.as_ref().map(|shown| shown.phase);
+    let (name, said) = match phase {
+        Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access"),
+        Some(Phase::Recording) => ("Finish voice input", "Recording"),
+        Some(Phase::Transcribing) => ("Transcribing", "Transcribing…"),
+        Some(Phase::Failed { message, again }) => {
+            let name = if *again {
+                "Retry transcription"
+            } else {
+                "Record again"
+            };
+            (name, message.as_str())
+        }
+        Some(Phase::Silent { .. }) => ("Start voice input", "No speech heard"),
+        None => ("Start voice input", ""),
+    };
+    let button = el()
+        .key("comment-dictate")
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .help(name)
+        .size(28.0, 28.0)
+        .radius(8.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(sign(look, shown.as_ref()));
+    let button = if matches!(phase, Some(Phase::Transcribing)) {
+        button.aria_disabled(true)
+    } else {
+        button.on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.press_comment_dictation();
+                tx.focus(quotes_view::COMMENT, false);
+            }
+        })
+    };
+    let words = (!said.is_empty()).then(|| {
+        text(said.to_owned())
+            .key("comment-dictation-status")
+            .role("status")
+            .font(TINY)
+            .color(look.muted)
+            .wrap()
+    });
+    Some(
+        row()
+            .key("comment-dictation")
+            .grow(1.0)
+            .items_center()
+            .gap(6.0)
+            .child(button)
+            .children(words),
+    )
+}
+
+/// The words so far, under the comment's field.
+pub fn comment_preview(look: &Look, main: &Main) -> Option<El> {
+    live(look, main.dictating_comment()?)
 }
 
 /// The button while the server has no model: it leads to where one is downloaded.
@@ -130,7 +201,11 @@ fn bars(look: &Look, levels: [f32; 3]) -> El {
 
 /// The words so far, over the field.
 pub fn preview(look: &Look, main: &Main) -> Option<El> {
-    let Dictating { phase, partial, .. } = main.dictating()?;
+    live(look, main.dictating()?).map(|words| words.mx(12.0).mt(10.0))
+}
+
+fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {
+    let Dictating { phase, partial, .. } = shown;
     if !matches!(phase, Phase::Recording | Phase::Transcribing) {
         return None;
     }
@@ -143,8 +218,6 @@ pub fn preview(look: &Look, main: &Main) -> Option<El> {
             .key("dictation-preview")
             .role("group")
             .label("Live transcription")
-            .mx(12.0)
-            .mt(10.0)
             .px(12.0)
             .py(8.0)
             .max_h(128.0)

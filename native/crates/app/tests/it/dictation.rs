@@ -801,3 +801,124 @@ fn without_a_model_the_microphone_leads_to_the_settings() {
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Voice));
     assert_eq!(mic.opened.get(), 0);
 }
+
+/// The popover of a quote's comment, "Only on calm ones?" with the caret at its end.
+fn commenting() -> (Runtime<App>, Mic) {
+    let mut runtime = scene("cite-comment");
+    let mic = Mic::default();
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, mic.microphone());
+    settle(&mut runtime);
+    (runtime, mic)
+}
+
+fn said_of(runtime: &Runtime<App>) -> Option<String> {
+    let editor = main_of(runtime).quotes.editor.as_ref()?;
+    Some(editor.comment.text.to_string())
+}
+
+fn chip(runtime: &Runtime<App>) -> String {
+    main_of(runtime).draft_words()
+}
+
+#[test]
+fn a_comment_is_dictated_into_its_field() {
+    let (mut runtime, mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    assert_eq!(mic.open.get(), 1);
+    assert_eq!(
+        label(&runtime, "comment-dictate").as_deref(),
+        Some("Finish voice input")
+    );
+    // The message field's button is not the one that records.
+    assert_eq!(button(&runtime).as_deref(), Some("Start voice input"));
+    // The field holds still.
+    let before = said_of(&runtime);
+    runtime.key(KeyEvent::from(Key::Text("z".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(said_of(&runtime), before);
+
+    click(&mut runtime, "comment-dictate");
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "and on still ones");
+    assert_eq!(
+        said_of(&runtime).as_deref(),
+        Some("Only on calm ones? and on still ones")
+    );
+    assert!(sent(&runtime).is_empty());
+}
+
+#[test]
+fn return_saves_the_comment_once_it_has_the_words() {
+    let (mut runtime, mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert!(said_of(&runtime).is_some(), "it waits for the words");
+    written(&mut runtime, "Too late");
+    assert!(said_of(&runtime).is_none(), "{:?}", said_of(&runtime));
+    assert!(chip(&runtime).contains("Too"), "{}", chip(&runtime));
+    assert!(sent(&runtime).is_empty());
+}
+
+#[test]
+fn save_and_send_sends_after_the_words() {
+    let (mut runtime, _mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    click(&mut runtime, "citation-send");
+    assert!(sent(&runtime).is_empty());
+    written(&mut runtime, "Too late");
+    woken(&mut runtime);
+    let sent = sent(&runtime);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].contains("Too"), "{}", sent[0]);
+}
+
+#[test]
+fn a_press_beside_the_popover_waits_for_the_words() {
+    let (mut runtime, mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    runtime.pointer_down(10.0, 10.0);
+    runtime.pointer_up(10.0, 10.0);
+    settle(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert!(runtime.find("citation").is_some());
+    written(&mut runtime, "Too late");
+    assert!(runtime.find("citation").is_none());
+    assert!(chip(&runtime).contains("Too"), "{}", chip(&runtime));
+}
+
+#[test]
+fn escape_in_the_popover_drops_the_recording_and_keeps_the_popover() {
+    let (mut runtime, mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert!(runtime.find("citation").is_some());
+    assert_eq!(cancelled(&runtime), 1);
+    written(&mut runtime, "Too late");
+    assert_eq!(said_of(&runtime).as_deref(), Some("Only on calm ones?"));
+}
+
+#[test]
+fn words_for_a_comment_follow_its_chip_when_the_thread_is_left() {
+    let (mut runtime, mic) = commenting();
+    click(&mut runtime, "comment-dictate");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_thread("t2");
+    });
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    written(&mut runtime, "Too late");
+    assert_eq!(chip(&runtime), "", "nothing goes into the other thread");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_thread("t1");
+    });
+    settle(&mut runtime);
+    let words = chip(&runtime);
+    assert!(words.contains("Too+late"), "{words}");
+    assert_eq!(words.matches("](t3-citation:").count(), 1, "{words}");
+}

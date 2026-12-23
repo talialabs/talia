@@ -101,10 +101,30 @@ pub fn ready(app: &mut App, dark: bool) {
         return;
     };
     main.environment = "atlas".to_owned();
+    able(main, microphone());
+}
+
+/// Gives the screen a microphone, and `OpenAI` to send what it hears to.
+pub fn able(main: &mut Main, microphone: Microphone) {
     let openai = Chosen::Way(Way::Cloud(Provider::Openai));
-    main.dictation.set_up(Some(microphone()), false, openai);
+    main.dictation.set_up(Some(microphone), false, openai);
     main.set_config(&config());
     offered(main, false, vec![Provider::Openai, Provider::Xai]);
+}
+
+/// The comment of a quote while it is dictated.
+pub(crate) fn comment(app: &mut App, dark: bool) {
+    crate::quotes_scenes::comment(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    able(main, microphone());
+    main.press_comment_dictation();
+    let heard = Heard::Partial {
+        committed: "Or also when it is ".to_owned(),
+        tentative: "windy".to_owned(),
+    };
+    told(main, heard);
 }
 
 pub fn recording(app: &mut App, dark: bool) {
