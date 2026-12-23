@@ -364,6 +364,8 @@ impl Engine {
         for (index, archive) in self.archives.iter().enumerate() {
             progress.before.store(start + before, Ordering::Relaxed);
             let file = self.directory.join(format!("{}-{index}.tgz", self.name));
+            // The check of the archive before is over.
+            progress.verifying.store(false, Ordering::Relaxed);
             fetcher.download(&archive.remote, &file, progress).await?;
             let (into, layout) = (staged.folder.join(&archive.into), archive.layout);
             let (from, folder) = (file.clone(), staged.folder.clone());
