@@ -351,7 +351,19 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
         .child(preferences_view::search_field(look, main))
         .children(match preferences_view::results(look, main) {
             Some(found) => vec![found],
-            None => failing(look, main).into_iter().chain(groups).collect(),
+            // More than a low window has room for.
+            None => vec![
+                col()
+                    .key("settings-pages")
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .gap(2.0)
+                    .scroll(ScrollSpec {
+                        stick_bottom: false,
+                    })
+                    .children(failing(look, main))
+                    .children(groups),
+            ],
         })
 }
 

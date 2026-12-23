@@ -314,7 +314,7 @@ impl ThreadRow {
     pub fn snoozed(mut self, until: Millis) -> Self {
         self.snooze = Some(Snooze {
             until,
-            written: String::new(),
+            written: crate::usage::iso(until),
             awake: (self.section, self.order),
         });
         self.section = Section::Snoozed;

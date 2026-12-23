@@ -153,7 +153,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     if side && let Some(entry) = entries.next() {
         menu = menu.item(header_item(main, &server, thread, open, entry));
     }
-    if tabs_view::has_entries(main) {
+    if main.tab_menu().is_some() {
         if side {
             menu = menu.separator();
         }

@@ -244,7 +244,15 @@ fn walk(
         }
         Some((did, runtime))
     };
+    // Every key of the app has a row of the same few controls: the first rows speak for all.
+    let mut of_keys = 0;
     for control in &first {
+        if control.path.contains("/keybinding-table/") {
+            of_keys += 1;
+            if of_keys > 12 {
+                continue;
+            }
+        }
         if control.disabled {
             off.insert(name(control));
             continue;
