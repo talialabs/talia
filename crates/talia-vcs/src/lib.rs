@@ -35,6 +35,7 @@ mod undo;
 mod unused;
 mod watch;
 mod workflow;
+mod worktree_base;
 
 pub use actions::GitActionHost;
 pub use broadcaster::{Broadcaster, Policy};

@@ -237,6 +237,12 @@ task).
   its hosted address.
 - A thread whose subagent or side chat asks is not held by its snooze and
   cannot be snoozed, for as long as it asks (`threadRaisedHandWhileSnoozed`).
+- The Active list goes by each thread's key, the user's (`activeOrderKey`) or
+  one made of the time it returned, and `shell::order::move_to` says what a move
+  writes; both compared with the web app's code (`client/tests/upstream/`
+  `merged.mjs`, `order.mjs`). Missing: dragging it, thread groups (a Labs
+  switch), and the web app's memory of a return the server does not date (a
+  thread that stops working to ask rises to the top there, not here).
 - A row's word, the time it counts, whether the row steps back and whether it
   is on the "Working" shelf: `client/src/glance.rs`, compared with the web
   app's own code (`client/tests/upstream/glance.mjs`, scenes `states*`). The
@@ -441,6 +447,26 @@ ended.
 - As in the web app nothing grows old. Past 100 MB of pictures and files for one
   server, the rest is not written and the app says so.
 
+## Other ways to send
+
+`app/src/app/ways.rs`, `ways_view.rs`, `client/src/ways.rs`, scenes `ways-*`.
+
+- Send while a file goes up: the message waits and goes when the last file is
+  there. This is the one press that goes out later by itself, as in the web app:
+  Esc, "Cancel", a change to the words or files, a lost connection or a failed
+  upload takes it back, and it is not kept over a restart. A new thread's is
+  not started once its page was left; a toast says so.
+- With the field focused, the web app's keys: Mod+Return (no turn running) sends
+  and opens the next thread, Mod+Alt+Return sends and opens a new one, and on a
+  new thread both start it in background.
+- Mod+S puts the words, pictures and files aside; with an empty field it takes up
+  the only one, or opens the list. Any thread can take one. Kept with the drafts,
+  and so per server: the web app has one stash, and removing a server here
+  removes its stash.
+- The provider's suggested next prompt stands as the field's placeholder
+  (`promptSuggestionsEnabled`); Tab, → or the "⇥ Tab" button writes it, Esc puts
+  that run's away.
+
 ## Places: the message field's menus, attachments and projects
 
 `client/src/places/` (the rules, checked against upstream's answers from
@@ -506,6 +532,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   (not printed). The app keeps the redacted entry until the answer, and shows
   its own words when a refusal repeats a secret. A secret is saved by Return or
   "Save", never by leaving its field as the web app does.
+- While a change with a typed secret is unanswered, the next change of that
+  instance waits, is made on the entry the server then has
+  (`providers::rebase`), and is dropped, saying so, if the connection broke or
+  the settings were closed. Nothing is sent for an instance being removed.
 - Not built here: the models list and own models, models for titles, install
   and update, the ACP Registry, choosing a secret provider (a reference is shown
   and kept), managed Codex, per-project overrides.
@@ -730,6 +760,27 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   state: both have a way `chatgpt`. Its card lists the saved ChatGPT accounts. It cannot be installed from here.
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
   `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
+
+## Settings, Tools: MCP servers
+
+`client/src/tools.rs`, `app/src/app/tools.rs`, `app/src/tools_view.rs`. The web app's
+`settings/ToolsSettingsPanel.tsx` and `McpServerDialog.tsx`; `tests/upstream/tools.mjs`
+runs their logic.
+
+- List with state, add, edit, switch, remove, sign in and out, and taking over a
+  server from an agent's config (the dialog, filled; nothing is added until saved).
+- A secret is in a masked field, goes in one `server.updateSettings` marked
+  `Call::private` (its payload is not in `Debug`) and is emptied if that fails.
+- A change reaches agents that start afterwards; one that already runs keeps
+  its servers, as the server has it, and the page says so.
+- A dialog can be older than the settings. A save of an edit is held against what
+  is there now: a changed transport is not sent ("changed elsewhere"), since a
+  kept secret that is gone would be stored empty. The web app sends it.
+- Beside the web app: the dialog shows the whole command, a row has a switch,
+  and "Turn on MCP gateway" stands where the web says to open Labs.
+- Rune's `TextArea` sends on Return unless `return_inserts_newline(true)`.
+- Missing: "Needs attention", remembered Codex approvals, a project's own
+  servers, what a managed policy locks, the confirmations after a save.
 
 ## What is missing
 

@@ -25,6 +25,9 @@ with its whole process group.
 
 Cancel `create_worktree` with the token, not by dropping the future: only the
 former removes the half-made worktree and branch.
+`git branch` itself is not stopped by the token (upstream: uninterruptible), so
+the cleanup knows whether the branch is its own; `WorktreeEvent::BranchCreated`
+comes right after it.
 
 ## Proof
 
