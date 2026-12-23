@@ -254,6 +254,22 @@ pub(crate) fn senders(app: &mut App, dark: bool) {
     }
 }
 
+/// Two messages by which the fold goes by height and not by typed lines: twelve headings, which are
+/// tall, and one line of 1100 letters, which is not.
+pub(crate) fn tall(app: &mut App, dark: bool) {
+    let headings = (1..=12)
+        .map(|buoy| format!("# Buoy {buoy}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let line = "Check the lamp against the chart. ".repeat(32);
+    let items = vec![
+        sent("headings", "r1", &headings, Author::You, Value::Null),
+        sent("one-line", "r1", line.trim(), Author::You, Value::Null),
+    ];
+    let runs = [("r1", RunStatus::Completed)];
+    show(app, dark, thread_of(items, &runs));
+}
+
 /// A message with more files than are shown at once, and one that only names one in its words.
 pub(crate) fn files(app: &mut App, dark: bool) {
     let file = |id: &str, name: &str, size: u64| json!({"type": "file", "id": id, "name": name, "sizeBytes": size});

@@ -147,6 +147,13 @@ fn open_already(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
         .any(|title| row.starts_with(&title))
 }
 
+/// Whether it is the grip of a block of the details card, which is dragged, or picked up by Space
+/// or Enter: a click does nothing, as in the web app (`ThreadDetailsBlocks.tsx`). It shows only while
+/// the pointer is on the card, so where the pointer was there already not even that changes.
+fn only_drags(element: &ElementInfo) -> bool {
+    element.key.as_deref() == Some("grip") && element.path.contains("/block-")
+}
+
 /// Whether a second press of the same button only says again what is wrong, as a form does with a
 /// field that is still empty.
 fn says_again(runtime: &Runtime<App>, parent: Option<&ElementInfo>, element: &ElementInfo) -> bool {
@@ -283,6 +290,7 @@ fn walk(
         let (mut runtime, here) = screens.find(parent, control)?;
         let expected = chosen(&runtime, &here)
             || open_already(&runtime, &here)
+            || only_drags(&here)
             || says_again(&runtime, parent, &here);
         let did = press(&mut runtime, &here)? || expected;
         pressed += 1;

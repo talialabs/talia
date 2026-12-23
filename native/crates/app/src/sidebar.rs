@@ -99,12 +99,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     let folders = app_folders::on(main);
     let hints = app.row_hints();
-    // What is written and not sent stands above the threads, and is not searched.
-    let drafts = if searching || main.hides(app.shown_server()) {
-        Vec::new()
-    } else {
-        main.listed_drafts()
-    };
+    // What is written and not sent stands above the threads.
+    let drafts = app.every_draft(main);
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
         && drafts.is_empty()
@@ -192,9 +188,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     stick_bottom: false,
                 })
                 .child(el().key(LIST_TOP).h(0.0))
-                .children(drafts_view::rows(look, main, &drafts, |thread| {
-                    hints.of(app.shown_server(), thread)
-                }))
+                .children(drafts_view::rows(app, look, main, &drafts, &hints))
                 .child(list)
                 .children(empty(Marker::ActivePlaceholder)),
         )

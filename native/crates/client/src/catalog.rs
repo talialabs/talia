@@ -1,6 +1,8 @@
 //! What a message can be run with: the providers of `server.getConfig` with their models and each
 //! model's options, the access modes, and a project's branches.
 
+use std::borrow::Cow;
+
 use serde_json::{Map, Value, json};
 
 use crate::model_list::ModelList;
@@ -20,7 +22,27 @@ pub struct Catalog {
     pub providers: Vec<Provider>,
     /// What the model list shows: every provider and model, older ones too.
     pub list: ModelList,
+    /// Those left out of `providers`, which a thread may still be on.
+    left_out: Vec<Provider>,
+    /// The instances that are turned off or unavailable.
+    locked: Vec<String>,
 }
+
+/// What the model button says of a selection, and the model whose options stand beside it.
+pub struct Shown<'a> {
+    pub words: Cow<'a, str>,
+    pub model: Option<&'a Model>,
+}
+
+/// The programs that find their models while they run (`RUNTIME_MODEL_CATALOG_DRIVERS`).
+const RUNTIME: [&str; 6] = [
+    "codex",
+    "opencode",
+    "antigravity",
+    "cursor",
+    "pi",
+    "acpRegistry",
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Provider {
@@ -95,8 +117,8 @@ impl Catalog {
     #[must_use]
     pub fn read(config: &Value) -> Self {
         let off = |one: &Value| one["enabled"] == json!(false) || one["installed"] == json!(false);
-        let listed = list(config, "providers").iter().filter(|one| !off(one));
-        let providers = listed.filter_map(|provider| {
+        let (mut providers, mut left_out, mut locked) = (Vec::new(), Vec::new(), Vec::new());
+        for provider in list(config, "providers") {
             let instance = text(provider, "instanceId");
             let driver = text(provider, "driver");
             let read = |legacy: bool| -> Vec<Model> {
@@ -118,7 +140,11 @@ impl Catalog {
                 name => name,
             };
             let legacy = read(true);
-            (!models.is_empty()).then(|| Provider {
+            if provider["enabled"] == json!(false) || provider["availability"] == "unavailable" {
+                locked.push(instance.clone());
+            }
+            let offered = !off(provider) && !models.is_empty();
+            let one = Provider {
                 badge: badge(config, provider),
                 legacy,
                 instance,
@@ -127,11 +153,19 @@ impl Catalog {
                 models,
                 modes: modes.collect(),
                 provided: crate::places::provided(provider),
-            })
-        });
+            };
+            let into = if offered {
+                &mut providers
+            } else {
+                &mut left_out
+            };
+            into.push(one);
+        }
         Self {
-            providers: providers.collect(),
+            providers,
             list: ModelList::read(config),
+            left_out,
+            locked,
         }
     }
 
@@ -147,6 +181,39 @@ impl Catalog {
             .models
             .iter()
             .find(|one| one.slug == selection.model)
+    }
+
+    /// The model button's words (`ProviderModelPicker`), also for a provider that is not offered
+    /// and for a model in no list. Where the web app would put a list's default in the place of
+    /// such a model, this names the thread's, which is what gets sent.
+    #[must_use]
+    pub fn shown<'a>(&'a self, selection: &ModelSelection) -> Shown<'a> {
+        let (instance, slug) = (&selection.instance_id, selection.model.trim());
+        let mut every = self.providers.iter().chain(&self.left_out);
+        let provider = every.find(|one| one.instance == *instance);
+        if let Some(model) = provider.and_then(|one| one.called(slug)) {
+            return Shown {
+                words: Cow::Borrowed(&model.short),
+                model: Some(model),
+            };
+        }
+        let driver = provider.map_or("", |one| one.driver.as_str());
+        let locked = self.locked.contains(instance);
+        let words = if slug.is_empty() || (driver, slug) == ("antigravity", "antigravity-default") {
+            "Choose model".to_owned()
+        } else if (driver, slug) == ("acpRegistry", "default") {
+            let first = provider.filter(|_| !locked);
+            let first = first.and_then(|one| one.models.first());
+            first.map_or_else(|| slug.to_owned(), |model| model.short.clone())
+        } else if RUNTIME.contains(&driver) || locked {
+            model_names::button(driver, slug, "", "")
+        } else {
+            model_names::from_slug(slug)
+        };
+        Shown {
+            words: Cow::Owned(words),
+            model: None,
+        }
     }
 }
 
@@ -232,6 +299,18 @@ impl Provider {
     /// Its models, those the lists no longer offer among them.
     pub fn every(&self) -> impl Iterator<Item = &Model> {
         self.models.iter().chain(&self.legacy)
+    }
+
+    /// The model a thread means: by its slug, its name or another of its names
+    /// (`resolveSelectableModel`).
+    fn called(&self, slug: &str) -> Option<&Model> {
+        let same = |one: &str| one.eq_ignore_ascii_case(slug);
+        self.known(slug)
+            .or_else(|| self.every().find(|model| same(&model.name)))
+            .or_else(|| {
+                self.every()
+                    .find(|model| model.aliases.iter().any(|one| same(one)))
+            })
     }
 
     /// The model with this slug.
