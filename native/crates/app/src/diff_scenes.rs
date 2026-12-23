@@ -284,6 +284,7 @@ pub fn several(app: &mut App) {
     main.show_at_once(view);
     main.open_surface(Surface::Diff);
     answer(main, "workspace.listFolders", folders());
+    main.choose_scope(Scope::Turn(None));
     answer(main, "orchestration.getTurnDiff", turn_of_two());
 }
 
