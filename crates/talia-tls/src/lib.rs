@@ -70,6 +70,10 @@ pub fn read(path: &Path) -> Extra {
 }
 
 /// A client's configuration that trusts `system` and `extra`.
+#[allow(
+    deprecated,
+    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
+)]
 pub fn trusting(system: Vec<CertificateDer<'static>>, extra: Extra) -> ClientConfig {
     let provider = Arc::new(ring::default_provider());
     let mut roots = RootCertStore::empty();

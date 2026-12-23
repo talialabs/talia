@@ -2550,6 +2550,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-store",
+ "talia-tls",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2683,6 +2684,7 @@ dependencies = [
  "talia-provider",
  "talia-rules",
  "talia-timeline",
+ "talia-tls",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3041,6 +3043,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "talia-tls",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3327,6 +3330,7 @@ dependencies = [
  "talia-providers",
  "talia-settings",
  "talia-store",
+ "talia-tls",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -3388,6 +3392,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-providers",
+ "talia-tls",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3650,6 +3655,7 @@ dependencies = [
  "talia-store",
  "talia-themes",
  "talia-timeline",
+ "talia-tls",
  "talia-web",
  "talia-widgets",
  "tempfile",
@@ -3744,6 +3750,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "talia-tls",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3785,6 +3792,7 @@ dependencies = [
  "talia-store",
  "talia-thread-stream",
  "talia-timeline",
+ "talia-tls",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3872,6 +3880,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-store",
+ "talia-tls",
  "talia-web",
  "tempfile",
  "thiserror 2.0.21",
@@ -4017,6 +4026,7 @@ dependencies = [
  "talia-settlement",
  "talia-shell",
  "talia-store",
+ "talia-tls",
  "talia-vcs",
  "tempfile",
  "thiserror 2.0.21",
@@ -4508,6 +4518,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-providers",
+ "talia-tls",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4548,6 +4559,7 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "talia-settings",
+ "talia-tls",
  "tempfile",
  "tokio",
  "tokio-tungstenite",
@@ -4621,6 +4633,7 @@ dependencies = [
  "talia-app",
  "talia-json",
  "talia-prims",
+ "talia-tls",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4654,6 +4667,7 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "talia-settings",
+ "talia-tls",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -4764,6 +4778,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-tls"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-webpki",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+]
+
+[[package]]
 name = "talia-triage"
 version = "0.0.0"
 dependencies = [
@@ -4858,6 +4887,7 @@ dependencies = [
  "talia-rules",
  "talia-settings",
  "talia-store",
+ "talia-tls",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
