@@ -286,13 +286,6 @@ internal_commands! {
         fields: Option<Vec<OrchestrationV2SecretRequestField>>,
         secret_status: OrchestrationV2SecretRequestStatus,
     },
-    /// The card that asks the thread's user to sign in to an MCP server,
-    /// `requested` when an agent just added the server for them.
-    McpSignInNoticeRecord(thread_id) = "mcp_sign_in.notice.record" {
-        run_id: RunId,
-        server: String,
-        requested: bool,
-    },
     /// The card of `t3_thread_handoff` that asks the user to move the thread.
     HandoffRequestRecord(thread_id) = "handoff_request.record" {
         run_id: RunId,

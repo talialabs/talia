@@ -612,6 +612,13 @@ impl ProcessControl for MemoryProcess {
             .unwrap_or_else(|| Outcome::Signal(9).status())
     }
 
+    fn gone(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        let mut exit = self.exit.clone();
+        Box::pin(async move {
+            let _ = exit.wait_for(Option::is_some).await;
+        })
+    }
+
     async fn stderr_tail(&self) -> String {
         lock(&self.tail).clone()
     }
