@@ -1688,7 +1688,8 @@ and Return searches for it again; Escape on the list leaves for the message fiel
 cannot be written is held until the app is closed.
 
 What surprised: an element that goes away with the keyboard on it says nothing of losing it, so
-"Clear search history" puts that right itself.
+"Clear search history" puts that right itself. The kit's clear button is no stop of Tab, so the
+field's cross is a button of our own in its trailing slot (the workflows filter still has the kit's).
 
 Not checked: no picture was taken (narrow and large text are held by tests); two windows of one app
 see each other's searches only when the field gets the keyboard anew.
