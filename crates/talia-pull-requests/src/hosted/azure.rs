@@ -8,13 +8,22 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::{Hosted, Unanswered, Urls, text};
-use crate::azure::{Az, MAX_BYTES, option, scope_of};
+use crate::azure::{Az, MAX_BYTES, Unmade, option, scope_of};
 
 static UUID: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$").ok());
 
 /// `az repos show` of a repository with much to say.
 const REPOSITORY_BYTES: usize = 8 * MAX_BYTES;
+
+const MISNAMED: &str = "Azure DevOps repositories are named project/repository. To name the \
+     organization too, enter the full URL: https://dev.azure.com/organization/project/_git/repository.";
+const PLACELESS: &str = "Azure CLI does not know which organization and project you mean, so \
+     nothing was created. Enter the full URL, \
+     https://dev.azure.com/organization/project/_git/repository, or set a default with \
+     `az devops configure --defaults organization=https://dev.azure.com/organization`.";
+const UNSURE: &str = "Azure DevOps gave no clear answer. The repository may already have been \
+     made; look there before trying again.";
 
 /// The options that name `repository`, and what goes over standard input.
 pub(super) struct Named {
@@ -23,6 +32,10 @@ pub(super) struct Named {
 }
 
 impl Hosted {
+    fn az(&self) -> Az {
+        Az::new(self.env.clone(), self.git.clone(), Arc::clone(&self.clock))
+    }
+
     /// `az … --only-show-errors --output json`, read.
     async fn az_json(
         &self,
@@ -30,8 +43,7 @@ impl Hosted {
         args: Vec<String>,
         stdin: Option<&str>,
     ) -> Result<Value, Unanswered> {
-        let az = Az::new(self.env.clone(), self.git.clone(), Arc::clone(&self.clock));
-        let printed = az.json(cwd, args, stdin, REPOSITORY_BYTES).await;
+        let printed = self.az().json(cwd, args, stdin, REPOSITORY_BYTES).await;
         let printed = printed.map_err(|_| Unanswered::default())?;
         serde_json::from_str(&printed).map_err(|_| Unanswered::default())
     }
@@ -100,6 +112,34 @@ impl Hosted {
         args.extend(named.args);
         let found = self.az_json(cwd, args, named.stdin.as_deref()).await?;
         cloned_from(&found).ok_or_else(Unanswered::default)
+    }
+
+    /// Azure DevOps's `createRepository`. The organization is that of a full
+    /// URL, else of the checkout's Azure remote, else the default of `az`. `az`
+    /// takes no visibility: the project decides who sees its repositories.
+    pub(crate) async fn create_on_azure(&self, cwd: &str, asked: &str) -> Result<Urls, Unanswered> {
+        // Upstream reads the last two parts of anything: an organization typed
+        // before the project is dropped, and the password of a URL that is not
+        // Azure's can become an argument others on this machine can read.
+        let parts = asked.split('/').filter(|part| !part.trim().is_empty());
+        if scope_of(asked).is_none() && (asked.contains(':') || parts.count() > 2) {
+            return Err(Unanswered::told(MISNAMED));
+        }
+        let named = self.azure_named(cwd, asked, "--name").await?;
+        let mut args = ["repos", "create", "--detect", "true"]
+            .map(str::to_owned)
+            .to_vec();
+        args.extend(named.args);
+        let stdin = named.stdin.as_deref();
+        let made = self.az().make(cwd, args, stdin, REPOSITORY_BYTES).await;
+        let made = made.map_err(|why| match why {
+            Unmade::Refused => Unanswered::default(),
+            Unmade::Placeless => Unanswered::told(PLACELESS),
+            Unmade::Unsure => Unanswered::told(UNSURE),
+        })?;
+        let made = serde_json::from_str(&made).ok();
+        let made = made.as_ref().and_then(cloned_from);
+        made.ok_or_else(|| Unanswered::told(UNSURE))
     }
 }
 
