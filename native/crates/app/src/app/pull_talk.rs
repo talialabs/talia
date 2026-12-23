@@ -158,8 +158,9 @@ struct Write {
     partly: Option<Vec<String>>,
     /// The summary was first doubted by this send.
     doubts_summary: bool,
-    /// Its words were noted as gone out: they stay so until something is heard of them.
-    marked: bool,
+    /// Set where it sends a comment's or a reply's words, which are noted as gone out: true
+    /// where this try first noted them, and no earlier one left them in doubt.
+    noted: Option<bool>,
     /// When it was pressed, where the host is read before the words go.
     pressed: Option<Millis>,
 }
@@ -997,24 +998,29 @@ impl Main {
             hint,
             partly: None,
             doubts_summary: false,
-            marked: false,
+            noted: None,
             pressed: None,
         })
     }
 
     /// Notes on the disk that these words go out: the app may be quit before the answer.
     fn note_going_out(&mut self, write: &mut Write) {
-        write.marked = true;
         let at = (write.shown.key.clone(), write.slot.clone());
-        self.pull_talk.maybe.insert(at);
+        write.noted = Some(self.pull_talk.maybe.insert(at));
         self.write_pull_drafts();
     }
 
-    /// An answer says whether they are there; none at all leaves the note.
+    /// Taken, the words are in no doubt. A refusal says so of this try alone, and no answer of
+    /// none.
     fn note_heard(&mut self, write: &Write, answer: &Result<Value, Refusal>) {
-        let unheard = matches!(answer, Err(refusal)
-            if !refusal.never_sent() && pull_review::unsure(refusal));
-        if write.marked && !unheard {
+        let Some(first) = write.noted else {
+            return;
+        };
+        let cleared = match answer {
+            Ok(_) => true,
+            Err(refusal) => first && (refusal.never_sent() || !pull_review::unsure(refusal)),
+        };
+        if cleared {
             let at = (write.shown.key.clone(), write.slot.clone());
             self.pull_talk.maybe.remove(&at);
         }

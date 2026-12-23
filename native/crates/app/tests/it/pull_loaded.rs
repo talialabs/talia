@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::issues_scenes;
 use talia_native::pull_review_scenes::{talk_activity, talk_detail};
-use talia_native_client::{Refusal, Store};
+use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 
 use crate::pull_review::{reach, typed};
 use crate::pulls::{asked, says};
@@ -306,8 +306,8 @@ fn a_send_that_was_not_answered_stays_in_doubt_and_a_refused_one_does_not() {
     let mut runtime = scene("pull-talk");
     kept(&store, &mut runtime);
     let answers = [
-        ("GitHub returned HTTP 502.", true),
         ("The host said no.", false),
+        ("GitHub returned HTTP 502.", true),
     ];
     for (words, in_doubt) in answers {
         typed(&mut runtime, "pull-draft", " More.");
@@ -321,5 +321,60 @@ fn a_send_that_was_not_answered_stays_in_doubt_and_a_refused_one_does_not() {
         settle(&mut runtime);
         assert_eq!(runtime.find(COMMENT_UNHEARD).is_some(), in_doubt, "{words}");
         read_again(&mut runtime, talk_activity());
+    }
+}
+
+fn answered_no(runtime: &mut Runtime<App>, method: &str, tag: &str, text: &str) {
+    let refusal = Refusal {
+        tag: tag.to_owned(),
+        text: text.to_owned(),
+    };
+    let main = runtime.state.main_mut().expect("main");
+    issues_scenes::answer(main, method, Err(refusal));
+    settle(runtime);
+}
+
+#[test]
+fn a_later_try_that_did_not_go_leaves_the_doubt_of_the_first() {
+    const FAILED: &str = "PullRequestOperationError";
+    for (field, send, method, note) in [
+        ("pull-draft", "pull-send", COMMENT, COMMENT_UNHEARD),
+        ("pull-reply", "pull-reply-send", REPLY, REPLY_UNHEARD),
+    ] {
+        let mut runtime = scene("pull-talk");
+        if method == REPLY {
+            reach(&mut runtime, "pull-reply:t1");
+        }
+        typed(&mut runtime, field, "Words.");
+        reach(&mut runtime, send);
+        answered_no(&mut runtime, method, FAILED, "GitHub returned HTTP 502.");
+        read_again(&mut runtime, talk_activity());
+        assert!(runtime.find(note).is_some(), "{method}");
+
+        reach(&mut runtime, send);
+        answered_no(&mut runtime, method, NOT_REACHED, NOT_CONNECTED);
+        assert!(runtime.find(note).is_some(), "{method}: never sent");
+
+        reach(&mut runtime, send);
+        answered_no(&mut runtime, method, FAILED, "The host said no.");
+        read_again(&mut runtime, talk_activity());
+        assert!(runtime.find(note).is_some(), "{method}: refused");
+
+        // Something else done in the thread says nothing of the reply.
+        if method == REPLY {
+            reach(&mut runtime, "pull-resolve:t1");
+            answered(
+                &mut runtime,
+                "pullRequests.setThreadResolution",
+                Value::Null,
+            );
+            read_again(&mut runtime, talk_activity());
+            assert!(runtime.find(note).is_some(), "after a resolve");
+        }
+
+        reach(&mut runtime, send);
+        answered(&mut runtime, method, Value::Null);
+        read_again(&mut runtime, talk_activity());
+        assert!(runtime.find(note).is_none(), "{method}: taken");
     }
 }
