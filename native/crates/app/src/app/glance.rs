@@ -1,9 +1,8 @@
 //! What a row of the thread list says at a glance beyond its word: its pull request, its issues and
 //! its running terminals. What the server has to be asked for them, and what a press does.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use talia_native_client::Call;
 use talia_native_client::glance::Link;
 use talia_native_client::glance::machine::Machine;
 use talia_native_client::glance::marks::{
@@ -12,6 +11,7 @@ use talia_native_client::glance::marks::{
 use talia_native_client::issues::{self, Detail, IssueState};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::time::Millis;
+use talia_native_client::{Call, NOT_REACHED};
 
 use super::right::Surface;
 use crate::app::Main;
@@ -25,6 +25,8 @@ pub struct State {
     pulls: HashMap<String, (Millis, Option<Summary>)>,
     /// By issue: where it stands, once somebody has said. An issue is asked for once.
     issues: HashMap<String, Option<IssueState>>,
+    /// The issues whose question got no answer: they are asked again on a new connection.
+    unanswered: HashSet<String>,
 }
 
 /// The marks of one row.
@@ -142,15 +144,28 @@ impl Main {
                 }
                 self.glance.issues.insert(key.clone(), None);
                 let call = issues::detail(&link.reference(), false);
-                self.call(call, move |main, answer| {
-                    let read = answer.ok().and_then(|answer| Detail::read(answer).ok());
-                    if let Some(read) = read {
-                        main.glance.issues.insert(key, Some(read.entry.state));
+                self.call(call, move |main, answer| match answer {
+                    Ok(answer) => {
+                        if let Ok(read) = Detail::read(answer) {
+                            main.glance.issues.insert(key, Some(read.entry.state));
+                        }
                     }
+                    Err(refusal) if refusal.tag == NOT_REACHED => {
+                        main.glance.unanswered.insert(key);
+                    }
+                    // The server's own no stands.
+                    Err(_) => {}
                 });
             }
         }
         due.filter(|&due| due > now)
+    }
+
+    /// The connection is there anew: what got no answer is asked again.
+    pub(super) fn glance_reconnected(&mut self) {
+        for key in self.glance.unanswered.drain() {
+            self.glance.issues.remove(&key);
+        }
     }
 
     /// A press on the pull request of a row: the thread, with its page beside it, or with the list

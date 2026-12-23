@@ -76,6 +76,27 @@ fn the_marks_of_a_row_open_what_they_stand_for() {
 }
 
 #[test]
+fn an_issue_whose_question_got_no_answer_is_asked_again_on_a_new_connection() {
+    let mut runtime = scene("marks");
+    // The rows are drawn, so their issues have been asked for.
+    let first = asked(&runtime, "issues.detail").len();
+    assert!(first > 1, "{first}");
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    };
+    reply(&mut runtime, "issues.detail", Err(lost));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "issues.detail").len(), first);
+    change(&mut runtime, |main| main.set_config(&json!({})));
+    let again = asked(&runtime, "issues.detail");
+    assert_eq!(again.len(), first + 1, "{again:?}");
+    // And no more than once, however often the connection is new.
+    change(&mut runtime, |main| main.set_config(&json!({})));
+    assert_eq!(asked(&runtime, "issues.detail").len(), first + 1);
+}
+
+#[test]
 fn a_card_and_a_draft_show_the_kind_of_machine_of_their_server() {
     let mut runtime = scene("drafts");
     let signs = |runtime: &Runtime<App>, kind: &str| -> Vec<String> {

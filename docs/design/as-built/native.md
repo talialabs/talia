@@ -286,7 +286,8 @@ task).
   "Linked items" panel. `app/src/app/glance.rs` asks what nobody else
   does: `pullRequests.summary` every minute for a pull request known only from
   the branch, until it is merged, and `issues.detail` once for a drawn issue
-  (closed shelves' rows are not asked about). The worktree is not on the row
+  (closed shelves' rows are not asked about). An issue whose question got no
+  answer is asked again on a new connection. The worktree is not on the row
   by default there either: only in its hover card. Before the server's name
   stands the sign of its machine, on thread and draft cards
   (`client/src/glance/machine.rs`).

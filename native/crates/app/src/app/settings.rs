@@ -379,6 +379,7 @@ impl Main {
                 self.check_move_session();
                 // A new connection: an open page of links asks again.
                 self.links_opened();
+                self.glance_reconnected();
             }
             self.follow_action_form();
             self.sync_forget();
