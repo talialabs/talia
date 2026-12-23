@@ -74,6 +74,30 @@ stop twice) does not, and a child that ignores SIGTERM stays then. git acts on
 SIGTERM within milliseconds but not at once: a git started in the same folder
 in that moment can find the lock and fail (a checkpoint capture tries again).
 
+## The checkout cache (`fastWorktreeCheckout`)
+
+`checkout_cache/` is upstream's `worktreeCheckoutCache.ts`, under
+`<base>/caches/worktree-checkouts`. Only macOS can clone a folder
+(`rustix::fs::fclonefileat` on a descriptor of the folder, file or link), so
+only there is the capability sent; elsewhere the setting does nothing. All its
+deletes and renames are in `disk.rs`, but for the rollback's
+`git worktree remove --force --force` (`git.rs`).
+
+Unlike upstream:
+
+- A worktree that is being filled is locked and its `index` takes its name
+  last, so a killed server leaves what reads as half made. The rollback removes
+  it with the lock on. After a kill while moving from an older cached commit,
+  talia does not clean up by itself: the person removes the worktree with the
+  command in the sentence.
+- A build whose checkout settings changed meanwhile is dropped (upstream
+  publishes it under the old fingerprint).
+- `attr.tree` and `refs/replace` make the cache step aside.
+- A folder that is already there, though empty, is left to `git worktree add`.
+
+As upstream: a file changed in the cache with the same size and time is not
+noticed, and a sparse worktree is checked out by git.
+
 ## Approved push hooks
 
 `actions/hooks.rs` is `readPushHooks` and the approved push of
@@ -116,7 +140,7 @@ What an approval does not hold, all as upstream:
   and the base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.
 - Speed only: upstream's kept capture index
-  (`copyCheckpointRefIfUnchanged` goes with it) and its checkout cache.
+  (`copyCheckpointRefIfUnchanged` goes with it).
 - Repository hook limits beyond the approved push and the status fetch (which
   gets no hook file and no hook of Git's configuration, also of a bare
   repository's own, which upstream does not find), and macOS and Windows

@@ -58,7 +58,12 @@ fn reads_and_rewrites_every_index_as_upstream_does() {
         assert_eq!(paths.unwrap_or(Value::Null), case["paths"], "{name}");
         let Some(parsed) = parsed else { continue };
         for restated in case["restated"].as_array().unwrap() {
-            let stats: Vec<_> = restated["stats"].as_array().unwrap().iter().map(stat).collect();
+            let stats: Vec<_> = restated["stats"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(stat)
+                .collect();
             let verify = restated["verify"].as_bool().unwrap();
             assert_eq!(
                 restat_index(&parsed, &stats, verify),
@@ -100,7 +105,12 @@ async fn fingerprints_checkout_settings_as_upstream_does() {
             .fingerprint(&driver, &fixture.repo, &fixture.repo.join(".git"))
             .await
             .unwrap();
-        assert_eq!(found.as_deref(), case["fingerprint"].as_str(), "{}", case["name"]);
+        assert_eq!(
+            found.as_deref(),
+            case["fingerprint"].as_str(),
+            "{}",
+            case["name"]
+        );
     }
 }
 
@@ -137,9 +147,20 @@ async fn makes_git_trust_copied_files_without_reading_them() {
         assert!(output.status.success(), "{output:?}");
         String::from_utf8(output.stdout).unwrap()
     };
-    with_index(&source_index, &source, &["read-tree", "--reset", "-u", "HEAD"]);
+    with_index(
+        &source_index,
+        &source,
+        &["read-tree", "--reset", "-u", "HEAD"],
+    );
     // Old times keep every entry clear of git's racy-clean re-read.
-    for name in ["a.txt", "README.md", "run.bat", "src/tool.sh", ".gitattributes"] {
+    for name in [
+        "a.txt",
+        "\u{FEFF}notes.txt",
+        "README.md",
+        "run.bat",
+        "src/tool.sh",
+        ".gitattributes",
+    ] {
         let file = fs::File::options()
             .write(true)
             .open(source.join(name))
@@ -150,12 +171,7 @@ async fn makes_git_trust_copied_files_without_reading_them() {
     }
     with_index(&source_index, &source, &["update-index", "-q", "--refresh"]);
     let copy = fixture.root.join("copy");
-    let status = std::process::Command::new("cp")
-        .arg("-a")
-        .args([&source, &copy])
-        .status()
-        .unwrap();
-    assert!(status.success());
+    super::cloner().clone_path(&source, &copy).unwrap();
     // Setup ran the filter itself; only reads after this count.
     let _ = fs::remove_file(&runs);
 
@@ -165,7 +181,11 @@ async fn makes_git_trust_copied_files_without_reading_them() {
             let metadata = fs::symlink_metadata(copy.join(path)).ok()?;
             Some(EntryStat::of(&metadata))
         };
-        parsed.entries.iter().map(|e| stat(&e.path)).collect::<Vec<_>>()
+        parsed
+            .entries
+            .iter()
+            .map(|e| stat(&e.path))
+            .collect::<Vec<_>>()
     };
     let restated = restat_index(&parsed, &stats(), true).unwrap();
     let copy_index = fixture.root.join("copy.index");

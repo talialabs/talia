@@ -153,7 +153,10 @@ impl Fixture {
         fixture.git(&["config", "user.email", "test@test.com"]);
         fixture.git(&["config", "filter.probe.smudge", "cat"]);
         fixture.git(&["config", "filter.probe.clean", "cat"]);
-        fixture.write(".gitattributes", "*.bat text eol=crlf\n*.gen filter=probe\n");
+        fixture.write(
+            ".gitattributes",
+            "*.bat text eol=crlf\n*.gen filter=probe\n",
+        );
         fixture.write("README.md", "# test\n");
         fixture.write("run.bat", "echo hi\r\n");
         fixture.write("src/tool.sh", "#!/bin/sh\n");
@@ -374,6 +377,11 @@ impl Fixture {
             self.git_in(stock, &["ls-files", "-s"])
         );
         assert!(!self.record(worktree).join("locked").exists());
+        // Again with every file read: new times leave git nothing to trust.
+        for (name, _, _) in self.snapshot(worktree) {
+            super::disk::touch(&worktree.join(name), 1_000);
+        }
+        assert_eq!(self.git_in(worktree, &["status", "--porcelain"]), "");
     }
 
     fn record(&self, worktree: &Path) -> PathBuf {
@@ -405,6 +413,25 @@ fn only(folder: &Path) -> PathBuf {
         .collect();
     assert_eq!(entries.len(), 1, "{entries:?}");
     entries.remove(0)
+}
+
+/// The worktree was taken back without being unlocked first: killed between
+/// the two, what was left would read as whole.
+fn removed_with_its_lock_on(commands: &[Vec<String>]) {
+    let has = |argv: &Vec<String>, wanted: &str| argv.iter().any(|a| a == wanted);
+    assert!(
+        !commands.iter().any(|argv| has(argv, "unlock")),
+        "{commands:?}"
+    );
+    assert!(commands.iter().any(|argv| {
+        has(argv, "remove") && argv.iter().filter(|a| *a == "--force").count() == 2
+    }));
+}
+
+fn hook(fixture: &Fixture, name: &str, script: &str) {
+    let hook = fixture.repo.join(".git/hooks").join(name);
+    fs::write(&hook, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 /// A repository with one cached checkout of its first commit.
@@ -621,7 +648,9 @@ async fn a_clone_that_fails_half_way_falls_back_and_keeps_what_was_there() {
     // Half filled, it was locked and had no index.
     assert_eq!(*seen.lock().unwrap(), Some((false, true)));
     let folder = created.to_string_lossy().into_owned();
-    assert!(fixture.commands().iter().any(|argv| {
+    let commands = fixture.commands();
+    removed_with_its_lock_on(&commands);
+    assert!(commands.iter().any(|argv| {
         argv.contains(&"add".to_owned())
             && argv.contains(&folder)
             && !argv.contains(&"--no-checkout".to_owned())
@@ -772,7 +801,9 @@ async fn without_the_setting_git_is_asked_what_it_was_asked_before() {
     fixture.commands();
     fixture.stock("stock").await;
     let commands = fixture.commands();
-    let adds = |argv: &&Vec<String>| argv.iter().any(|a| a == "add");
+    // `worktree add -h` only asks what git can do.
+    let adds =
+        |argv: &&Vec<String>| argv.iter().any(|a| a == "add") && !argv.iter().any(|a| a == "-h");
     assert_eq!(commands.iter().filter(adds).count(), 1);
     for argv in &commands {
         for never in [
@@ -786,4 +817,398 @@ async fn without_the_setting_git_is_asked_what_it_was_asked_before() {
         }
     }
     assert_eq!(native_cloner().is_some(), cfg!(target_os = "macos"));
+}
+
+/// The same for a creation that never used the cache.
+#[tokio::test]
+async fn a_cancelled_checkout_is_removed_with_its_lock_on() {
+    let fixture = Fixture::new();
+    let reached = fixture.path("reached");
+    hook(
+        &fixture,
+        "post-checkout",
+        &format!(": > '{}'; while :; do sleep 1; done", reached.display()),
+    );
+    let cancel = CancellationToken::new();
+    let driver = fixture.driver.with_cancel(cancel.clone());
+    let (request, settings) = (fixture.request("fast"), fixture.settings(false));
+    fixture.commands();
+    let made = tokio::join!(driver.create_worktree(&request, &settings, None), async {
+        while !reached.exists() {
+            tokio::task::yield_now().await;
+        }
+        cancel.cancel();
+    })
+    .0;
+    assert!(made.unwrap_err().is_cancelled());
+    assert!(!fixture.path("fast").exists());
+    assert_eq!(fixture.git(&["branch", "--list", "fast"]), "");
+    removed_with_its_lock_on(&fixture.commands());
+}
+
+/// The same, with the files cloned from the cache: the hook runs when the
+/// index is in place.
+#[tokio::test]
+async fn a_clone_cancelled_during_its_hook_is_removed_with_its_lock_on() {
+    let fixture = cached().await;
+    let reached = fixture.path("reached");
+    hook(
+        &fixture,
+        "post-checkout",
+        &format!(": > '{}'; while :; do sleep 1; done", reached.display()),
+    );
+    let cancel = CancellationToken::new();
+    let driver = fixture.driver.with_cancel(cancel.clone());
+    let (request, settings) = (fixture.request("fast"), fixture.settings(true));
+    fixture.commands();
+    let made = tokio::join!(driver.create_worktree(&request, &settings, None), async {
+        while !reached.exists() {
+            tokio::task::yield_now().await;
+        }
+        cancel.cancel();
+    })
+    .0;
+    assert!(made.unwrap_err().is_cancelled());
+    assert!(!fixture.path("fast").exists());
+    assert_eq!(fixture.git(&["branch", "--list", "fast"]), "");
+    removed_with_its_lock_on(&fixture.commands());
+}
+
+#[tokio::test]
+async fn a_clone_cancelled_right_after_the_registration_leaves_nothing() {
+    let mut fixture = cached().await;
+    let cancel = CancellationToken::new();
+    let fire = cancel.clone();
+    fixture.with_cloner(interrupted(0, move |_| {
+        fire.cancel();
+        Ok(())
+    }));
+    let driver = fixture.driver.with_cancel(cancel);
+    let settings = fixture.settings(true);
+    fixture.commands();
+    let made = driver
+        .create_worktree(&fixture.request("fast"), &settings, None)
+        .await;
+    assert!(made.unwrap_err().is_cancelled());
+    assert!(!fixture.path("fast").exists());
+    assert!(!fixture.git(&["worktree", "list"]).contains("/fast "));
+    removed_with_its_lock_on(&fixture.commands());
+}
+
+/// Killed once the index is in place, the tree is whole and reads so.
+#[tokio::test]
+async fn a_server_killed_during_the_hook_leaves_a_whole_worktree() {
+    let fixture = cached().await;
+    let reached = fixture.path("reached");
+    hook(
+        &fixture,
+        "post-checkout",
+        &format!(": > '{}'", reached.display()),
+    );
+    let (driver, request, settings) = (
+        fixture.driver.clone(),
+        fixture.request("fast"),
+        fixture.settings(true),
+    );
+    let creating = tokio::spawn(async move {
+        driver
+            .create_worktree(&request, &settings, None)
+            .await
+            .map(drop)
+    });
+    while !reached.exists() {
+        tokio::task::yield_now().await;
+    }
+    creating.abort();
+    let _ = creating.await;
+    let worktree = fixture.path("fast");
+    assert!(fixture.record(&worktree).join("index").exists());
+    assert_eq!(fixture.git_in(&worktree, &["status", "--porcelain"]), "");
+}
+
+#[tokio::test]
+async fn a_hook_that_prints_without_bound_fails_no_creation() {
+    let fixture = cached().await;
+    hook(
+        &fixture,
+        "post-checkout",
+        "head -c 3000000 /dev/zero | tr '\\0' x; head -c 3000000 /dev/zero | tr '\\0' x >&2",
+    );
+    let (created, with_git) = fixture.create_and_see("fast").await;
+    assert!(!with_git);
+    assert_eq!(fixture.git_in(&created, &["status", "--porcelain"]), "");
+}
+
+#[tokio::test]
+async fn checks_out_with_git_when_a_file_was_removed_from_the_cache() {
+    checks_out_with_git_when(|fixture| {
+        fs::remove_file(fixture.cached_files().join("src/tool.sh")).unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn checks_out_with_git_when_a_hook_watches_the_index() {
+    checks_out_with_git_when(|fixture| hook(fixture, "post-index-change", ":")).await;
+}
+
+#[tokio::test]
+async fn checks_out_with_git_when_an_object_stands_for_another() {
+    let fixture = cached().await;
+    fixture.write("other", "# replaced\n");
+    let other = fixture.git(&["hash-object", "-w", "other"]);
+    fs::remove_file(fixture.repo.join("other")).unwrap();
+    let readme = fixture.git(&["rev-parse", "HEAD:README.md"]);
+    fixture.git(&["replace", &readme, &other]);
+    let (created, with_git) = fixture.create_and_see("fallback").await;
+    assert!(with_git);
+    // git's own checkout writes the stand-in, and may call that a change.
+    let stock = fixture.stock("stock").await;
+    assert_eq!(fixture.snapshot(&created), fixture.snapshot(&stock));
+    assert_eq!(
+        fs::read_to_string(created.join("README.md")).unwrap(),
+        "# replaced\n"
+    );
+}
+
+#[tokio::test]
+async fn checks_out_with_git_when_attributes_come_from_a_tree() {
+    checks_out_with_git_when(|fixture| {
+        fixture.git(&["config", "attr.tree", "HEAD"]);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn checks_out_with_git_when_a_sparse_checkout_is_set() {
+    checks_out_with_git_when(|fixture| {
+        fixture.git(&["config", "core.sparseCheckout", "true"]);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn keeps_nothing_of_a_repository_that_names_its_objects_by_sha256() {
+    let fixture = Fixture::new();
+    fs::remove_dir_all(fixture.repo.join(".git")).unwrap();
+    fixture.git(&["init", "-q", "-b", "main", "--object-format=sha256"]);
+    fixture.git(&["config", "user.name", "Test"]);
+    fixture.git(&["config", "user.email", "test@test.com"]);
+    fixture.git(&["config", "filter.probe.smudge", "cat"]);
+    fixture.commit("initial");
+    let stock = fixture.stock("stock").await;
+    fixture.build(&stock).await;
+    assert_eq!(fixture.cached(), Vec::<String>::new());
+    let (created, with_git) = fixture.create_and_see("fast").await;
+    assert!(with_git);
+    fixture.assert_as_stock(&created, &stock);
+}
+
+/// A submodule that is not filled is an empty folder, as git leaves it.
+#[tokio::test]
+async fn clones_a_checkout_with_a_submodule() {
+    let fixture = Fixture::new();
+    let commit = fixture.git(&["rev-parse", "HEAD"]);
+    let entry = format!("160000,{commit},vendor/lib");
+    fixture.git(&["update-index", "--add", "--cacheinfo", &entry]);
+    fixture.git(&["commit", "-qm", "submodule"]);
+    let stock = fixture.stock("stock").await;
+    fixture.build(&stock).await;
+    let (fast, with_git) = fixture.create_and_see("fast").await;
+    assert!(!with_git);
+    assert_eq!(fixture.git_in(&fast, &["status", "--porcelain"]), "");
+    assert_eq!(fs::read_dir(fast.join("vendor/lib")).unwrap().count(), 0);
+    assert_eq!(
+        fixture.git_in(&fast, &["ls-files", "-s"]),
+        fixture.git_in(&stock, &["ls-files", "-s"])
+    );
+}
+
+/// On a volume that ignores case or normalization the two would be one file.
+#[tokio::test]
+async fn checks_out_with_git_when_the_move_adds_a_name_that_differs_only_in_case_or_accents() {
+    for (kept, added) in [
+        ("note", "NOTE"),
+        ("caf\u{e9}", "cafe\u{301}"),
+        ("src/tool.sh", "SRC/other"),
+    ] {
+        let fixture = Fixture::new();
+        fixture.write(kept, "kept\n");
+        fixture.commit("kept");
+        let base = fixture.stock("base").await;
+        fixture.build(&base).await;
+        fixture.write("blob", "added\n");
+        let blob = fixture.git(&["hash-object", "-w", "blob"]);
+        fs::remove_file(fixture.repo.join("blob")).unwrap();
+        // Through the index alone: such a volume cannot hold both.
+        let entry = format!("100644,{blob},{added}");
+        fixture.git(&[
+            "-c",
+            "core.precomposeunicode=false",
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &entry,
+        ]);
+        fixture.git(&["commit", "-qm", "added"]);
+        let (_, with_git) = fixture.create_and_see("fast").await;
+        assert!(with_git, "{added}");
+    }
+}
+
+/// Changes the cache while a clone reads it, then expects git's checkout.
+async fn a_cache_changed_during_a_clone(change: impl Fn(&Path) + Send + Sync + 'static) {
+    let mut fixture = cached().await;
+    let files = fixture.cached_files();
+    fixture.with_cloner(interrupted(0, move |_| {
+        change(&files);
+        Ok(())
+    }));
+    let (created, with_git) = fixture.create_and_see("fast").await;
+    assert!(with_git);
+    let stock = fixture.stock("stock").await;
+    fixture.assert_as_stock(&created, &stock);
+}
+
+#[tokio::test]
+async fn a_cached_file_changed_during_a_clone_is_not_handed_out() {
+    a_cache_changed_during_a_clone(|files| {
+        fs::write(files.join("README.md"), "tampered with\n").unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_file_added_to_the_cache_during_a_clone_is_not_handed_out() {
+    a_cache_changed_during_a_clone(|files| {
+        fs::write(files.join("src/extra.txt"), "extra\n").unwrap();
+    })
+    .await;
+}
+
+/// As a clear or a prune takes an entry away: renamed, then removed.
+#[tokio::test]
+async fn a_cache_taken_away_during_a_clone_leaves_git_to_check_out() {
+    a_cache_changed_during_a_clone(|files| {
+        let cache = files.ancestors().nth(3).unwrap();
+        fs::rename(cache, cache.with_extension("gone")).unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_build_under_settings_that_changed_meanwhile_is_dropped() {
+    let mut fixture = cached().await;
+    for index in 0..600 {
+        fixture.write(&format!("many/{index}.txt"), "x\n");
+    }
+    fixture.commit("many files");
+    let newer = fixture.stock("newer").await;
+    let (repo, env) = (fixture.repo.clone(), fixture.env.clone());
+    fixture.with_cloner(interrupted(0, move |_| {
+        let status = Command::new("git")
+            .args(["config", "core.autocrlf", "true"])
+            .current_dir(&repo)
+            .env_clear()
+            .envs(&env)
+            .status()?;
+        assert!(status.success());
+        Ok(())
+    }));
+    let built = fixture
+        .cache
+        .build(&fixture.driver, &newer, fixture.cache.generation(), "0")
+        .await;
+    assert!(built.is_err());
+    assert_eq!(fixture.cached().len(), 1);
+}
+
+#[tokio::test]
+async fn two_servers_building_on_one_cache_folder_leave_one_whole_entry() {
+    let fixture = Fixture::new();
+    let stock = fixture.stock("stock").await;
+    let other = cache_at(
+        &fixture.cache_dir,
+        &fixture.root.join("home"),
+        cloner(),
+        fixture.clock.clone(),
+    );
+    let _ = tokio::join!(
+        fixture.cache.build(&fixture.driver, &stock, 0, "0"),
+        other.build(&fixture.driver, &stock, 0, "0"),
+    );
+    let bucket = only(&fixture.cache_dir);
+    let names: Vec<_> = fs::read_dir(&bucket)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+    let (fast, with_git) = fixture.create_and_see("fast").await;
+    assert!(!with_git);
+    fixture.assert_as_stock(&fast, &stock);
+}
+
+#[tokio::test]
+async fn a_clear_removes_what_a_killed_one_left_and_nothing_else() {
+    let fixture = Fixture::new();
+    let caches = fixture.cache_dir.parent().unwrap().to_owned();
+    let left = caches.join("worktree-checkouts.trash-12345678-0000-4000-8000-000000000001");
+    let others = [
+        "worktree-checkouts.trash-notes",
+        "worktree-checkouts-backup",
+        "other.trash-12345678-0000-4000-8000-000000000001",
+    ];
+    fs::create_dir_all(left.join("bucket")).unwrap();
+    for other in others {
+        fs::create_dir_all(caches.join(other)).unwrap();
+    }
+    fixture.cache.clear().unwrap().await.unwrap();
+    // Young, it may be a delete that is at work.
+    assert!(left.exists());
+    fixture
+        .clock
+        .advance(std::time::Duration::from_secs(11 * 60))
+        .await;
+    fixture.cache.clear().unwrap().await.unwrap();
+    assert!(!left.exists());
+    for other in others {
+        assert!(caches.join(other).exists(), "{other}");
+    }
+}
+
+/// The clean-up of a creation passes over its own lock and no other.
+#[tokio::test]
+async fn another_creation_s_lock_still_refuses_the_clean_up() {
+    let fixture = Fixture::new();
+    let worktree = fixture.path("held");
+    let folder = worktree.to_string_lossy().into_owned();
+    let theirs = "t3-create-12345678-0000-4000-8000-000000000001";
+    fixture.git(&[
+        "worktree", "add", "-q", "--lock", "--reason", theirs, "-b", "held", &folder,
+    ]);
+    let request = crate::RemoveWorktree {
+        cwd: fixture.repo.clone(),
+        path: worktree.clone(),
+        force: true,
+        allow_untracked: false,
+    };
+    let own = "t3-create-12345678-0000-4000-8000-000000000002";
+    let refused = fixture
+        .driver
+        .remove_worktree_inner(&request, None, None, Some(own))
+        .await;
+    assert!(refused.is_err());
+    assert!(worktree.join("README.md").exists());
+    assert_eq!(
+        fs::read_to_string(fixture.record(&worktree).join("locked"))
+            .unwrap()
+            .trim(),
+        theirs
+    );
+    fixture
+        .driver
+        .remove_worktree_inner(&request, None, None, Some(theirs))
+        .await
+        .unwrap();
+    assert!(!worktree.exists());
 }
