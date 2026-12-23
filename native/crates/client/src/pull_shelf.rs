@@ -384,7 +384,7 @@ mod tests {
         assert!(books.held() <= MOST_BYTES);
         // All that are here are seen: the next is not got rather than one of them again.
         books.see("five", &[Name("a", 4)]);
-        assert_eq!(run(&mut books, third).1, [4]);
+        assert_eq!(run(&mut books, third), (0, Vec::new()));
         assert_eq!(books.missing(&Name("a", 4)), Some(Miss::NoRoom));
         // While there is no room the next is not downloaded either; once there is, it is.
         books.see("six", &[Name("a", 5)]);
@@ -402,7 +402,9 @@ mod tests {
         books.see("two", &names("a", 2));
         run(&mut books, third);
         books.see("large", &[Name("a", 2)]);
-        run(&mut books, third + 1);
+        // How large it is shows once it is here, and then it is let go.
+        assert_eq!(run(&mut books, third + 1), (1, vec![2]));
+        assert_eq!(books.missing(&Name("a", 2)), Some(Miss::NoRoom));
         books.unsee("large");
         books.see("small", &[Name("a", 3)]);
         assert_eq!(run(&mut books, FILLED).0, 1);
