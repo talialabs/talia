@@ -1445,8 +1445,11 @@ project picked in the page's head the "Project dictionary": it shows the server'
 project has its own, the first change gives it one, and the arrow beside it gives it up. The list
 is sent whole, so of two people who change it at once the later one wins, as in the web app. "Your
 dictionary" cannot be changed under a project, and the shared one not while the server is out of
-reach. Missing: the web app's other locks on this page (managed policy, a connection without the
-right to change settings, device switches under a project).
+reach. The shared card is drawn only once the server's list is read: with settings not there yet,
+from a server without the setting, or with an entry of an unknown shape, nothing may be sent, since
+it would replace everybody's words. Missing: the web app's other locks on this page (managed policy,
+a connection without the right to change settings, device switches under a project). The server
+refuses such a change and the refusal is shown.
 
 ## Reading aloud
 

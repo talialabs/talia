@@ -177,7 +177,9 @@ fn own(look: &Look, main: &Main) -> El {
 }
 
 /// The words everyone dictates with on this server, or in the project whose settings these are.
-fn shared(look: &Look, main: &Main) -> El {
+/// Not drawn while they are not read.
+fn shared(look: &Look, main: &Main) -> Option<El> {
+    main.shared_words()?;
     let project = main.settings_scope().map(|id| {
         let found = main.view.shell.projects.iter().find(|one| one.id == id);
         found.map_or("this project", |one| one.title.as_str())
@@ -206,7 +208,8 @@ fn shared(look: &Look, main: &Main) -> El {
     );
     let from = source(look, main, SHARED_WORDS).into_iter().chain(back);
     let heading = (title, about);
-    dictionary(look, main, Book::Shared, heading, from.collect(), locked)
+    let from = from.collect();
+    Some(dictionary(look, main, Book::Shared, heading, from, locked))
 }
 
 fn toggle(
@@ -311,7 +314,7 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
             .gap(12.0)
             .child(shortcut(look, main))
             .child(own(look, main))
-            .child(shared(look, main))
+            .children(shared(look, main))
             .children(recognition(look, main))
     })
 }

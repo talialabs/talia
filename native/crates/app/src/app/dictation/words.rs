@@ -65,10 +65,20 @@ impl Main {
         self.dictation.typed[Book::Shared as usize] = Typed::default();
     }
 
+    /// The shared words as the server's settings have them. None while those are not read, or
+    /// where an entry has a shape this app does not know: the list is everybody's and is sent
+    /// whole, so nothing may be built on one that was not read.
+    #[must_use]
+    pub fn shared_words(&self) -> Option<Vec<Word>> {
+        serde_json::from_value(self.value_of(SHARED)?).ok()
+    }
+
     /// Whether the dictionary can be changed now: the shared one lives on the server.
     #[must_use]
     pub fn can_change_words(&self, book: Book) -> bool {
-        book == Book::Device || matches!(self.view.connection, Connection::Connected { .. })
+        book == Book::Device
+            || matches!(self.view.connection, Connection::Connected { .. })
+                && self.shared_words().is_some()
     }
 
     /// The words of a dictionary. The shared ones are the project's in a project's settings, where
@@ -87,8 +97,7 @@ impl Main {
         if let Some((_, words)) = self.dictation.shared_held.as_ref().filter(|_| !own) {
             return words.clone();
         }
-        let value = self.value_of(SHARED).unwrap_or_default();
-        serde_json::from_value(value).unwrap_or_default()
+        self.shared_words().unwrap_or_default()
     }
 
     /// Sends the shared words for the scope of the page; the list is sent whole.

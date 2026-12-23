@@ -8,7 +8,7 @@ use std::sync::Arc;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::json;
 use talia_native::app::App;
-use talia_native::app::dictation::Microphone;
+use talia_native::app::dictation::{Book, Microphone};
 use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked, offered, told};
 use talia_native::microphone::{Opened, Recording};
@@ -1584,4 +1584,43 @@ fn the_shared_words_are_the_servers_and_a_project_keeps_its_own() {
     let entry = changed(&runtime).1["projectSettingsOverrides"][&project].clone();
     assert!(entry["speechProjectCustomWords"].is_null(), "{entry}");
     let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn shared_words_that_were_not_read_are_never_replaced() {
+    let (mut runtime, _mic) = ready();
+    let sent = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| {
+            matches!(action, Action::Call { call, .. } if call.method == "server.updateSettings")
+        })
+        .count()
+    };
+    let unreadable = json!([{ "term": "Talia", "aliases": [] }, "Rune"]);
+    // Settings without the key, then a list with one entry of an unknown shape.
+    for list in [None, Some(unreadable)] {
+        let mut config = dictation_scenes::config();
+        let settings = config["settings"].as_object_mut().expect("the settings");
+        settings.remove("speechProjectCustomWords");
+        if let Some(list) = list {
+            settings.insert("speechProjectCustomWords".to_owned(), list);
+        }
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.set_config(&config);
+            main.open_settings(Page::Voice);
+        });
+        settle(&mut runtime);
+        assert!(runtime.find("voice-words").is_some());
+        assert!(runtime.find("voice-shared-words").is_none());
+        let before = sent(&runtime);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            *main.word_field(Book::Shared) = rune::TextEdit::new("Nix");
+            app.add_words(Book::Shared);
+            app.remove_word(Book::Shared, "Talia");
+        });
+        settle(&mut runtime);
+        assert_eq!(sent(&runtime), before);
+    }
 }
