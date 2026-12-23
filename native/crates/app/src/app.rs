@@ -396,6 +396,8 @@ pub struct Aside {
     pub events: events_view::Told,
     /// Of an approval that another thread asks, under this one.
     pub child: Option<ChildAsk>,
+    /// In place of the script of a workflow's own thread.
+    pub opening: Option<workflows::Opening>,
 }
 
 impl PartialEq for Aside {
@@ -414,6 +416,7 @@ impl PartialEq for Aside {
             && self.call == other.call
             && self.events == other.events
             && self.child == other.child
+            && self.opening == other.opening
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }

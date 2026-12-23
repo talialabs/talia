@@ -621,6 +621,8 @@ pub struct TurnItem {
     pub linked_sender: Value,
     /// The message started the agent anew.
     pub fresh_context: Option<bool>,
+    /// The message is the script of a workflow, or is said not to be.
+    pub workflow_script: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,

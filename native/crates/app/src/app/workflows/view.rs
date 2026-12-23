@@ -4,7 +4,7 @@
 
 use talia_native_client::workflows::list::{self, Row};
 
-use super::Scope;
+use super::{Deciding, Scope};
 use crate::app::Main;
 
 /// Below this width of the page the list and the detail take turns.
@@ -106,6 +106,30 @@ impl Main {
 
     pub fn filter_kind(&mut self, kind: Option<&str>) {
         self.workflows.view.kind = kind.map(str::to_owned);
+    }
+
+    /// "Needs you" is narrowed to what nothing in its queue matches, a kind picked before among
+    /// it: then no question is in front of the user.
+    #[must_use]
+    pub fn kind_hides_all(&self) -> bool {
+        self.workflows_scope() == Scope::NeedsYou
+            && self.kind_filter().is_some()
+            && self.workflow_rows().0.is_empty()
+    }
+
+    /// The questions that wait and that the words and the kind leave out (`hiddenWaiting`), for
+    /// when they leave out all of them.
+    #[must_use]
+    pub fn hidden_waiting(&self) -> usize {
+        let open = self.workflows().into_iter().flat_map(|all| &all.questions);
+        open.filter(|question| !matches!(self.deciding(&question.key()), Deciding::Answered(_)))
+            .count()
+    }
+
+    /// "Show all": the words and the kind go, the order stays.
+    pub fn show_every_question(&mut self) {
+        self.workflows.filter.replace_text(String::new());
+        self.filter_kind(None);
     }
 
     #[must_use]

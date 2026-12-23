@@ -131,6 +131,8 @@ pub enum Kind {
         author: Author,
         /// The agent started anew with it.
         fresh: bool,
+        /// Whether it is a workflow's script, where the server says.
+        script: Option<bool>,
     },
     /// Markdown.
     Assistant {
@@ -323,6 +325,7 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 retried: item.retry_of_run_id.is_some(),
                 author,
                 fresh: item.fresh_context == Some(true),
+                script: item.workflow_script,
             })
         }
         "assistant_message" => Some(Kind::Assistant {

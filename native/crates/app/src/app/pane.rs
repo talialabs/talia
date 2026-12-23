@@ -56,6 +56,8 @@ pub struct Pane {
     /// The next prompt that is heard for its thread.
     pub(super) suggestion: Option<ways::Suggestion>,
     pub quotes: quotes::State,
+    /// The block of a workflow's own thread.
+    pub(super) opening: workflows::opening::State,
     pub turns: turns::State,
     pub writing: writing::State,
     /// The browser tab its panel shows, and the device.
@@ -104,6 +106,7 @@ impl Pane {
             conversation: conversation::State::default(),
             suggestion: None,
             quotes: quotes::State::default(),
+            opening: workflows::opening::State::default(),
             turns: turns::State::default(),
             writing: writing::State::default(),
             page: browser::Shown::default(),

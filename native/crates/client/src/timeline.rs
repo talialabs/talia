@@ -617,6 +617,7 @@ mod tests {
             retried: false,
             author: Author::You,
             fresh: false,
+            script: None,
         };
         item(id, run, kind)
     }
@@ -837,6 +838,7 @@ mod tests {
                 retried: false,
                 author: Author::You,
                 fresh: false,
+                script: None,
             };
             item(id, run, kind)
         };

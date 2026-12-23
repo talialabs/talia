@@ -194,6 +194,24 @@ const FIRST: &[(&str, Scene)] = &[
     ("workflows-question-dark", |app| {
         workflows_scenes::question(app, true)
     }),
+    ("workflows-linked", |app| {
+        workflows_scenes::linked(app, false)
+    }),
+    ("workflows-linked-dark", |app| {
+        workflows_scenes::linked(app, true)
+    }),
+    ("workflows-problem", |app| {
+        workflows_scenes::problem(app, false)
+    }),
+    ("workflows-problem-dark", |app| {
+        workflows_scenes::problem(app, true)
+    }),
+    ("workflows-opening", |app| {
+        workflows_scenes::opening(app, false)
+    }),
+    ("workflows-opening-dark", |app| {
+        workflows_scenes::opening(app, true)
+    }),
     ("workflows-thread", |app| {
         workflows_scenes::in_thread(app, false)
     }),
@@ -966,6 +984,7 @@ pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
         retried: false,
         author: Default::default(),
         fresh: false,
+        script: None,
     };
     item(id, run, Status::Done, kind)
 }
@@ -1453,6 +1472,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
             retried: false,
             author: Default::default(),
             fresh: false,
+            script: None,
         };
         item(id, run, Status::Done, kind)
     };

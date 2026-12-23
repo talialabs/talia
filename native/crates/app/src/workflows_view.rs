@@ -2,9 +2,11 @@
 //! that wait, and beside it the picked run (`run.rs`) or question.
 
 mod asks;
+mod beside;
 mod files;
 pub(crate) mod in_thread;
 pub(crate) mod keys;
+pub(crate) mod opening;
 mod pickers;
 mod run;
 
@@ -431,12 +433,41 @@ fn list_column(
             (false, _) if snapshot.questions.is_empty() => "Nothing waits on you.",
             (false, _) => "No question matches the filter.",
         };
+        // "Needs you" says what the filter hides, with the way to it.
+        let hidden = if all || !narrowed {
+            0
+        } else {
+            main.hidden_waiting()
+        };
+        let outside = (hidden > 0).then(|| {
+            let waits = if hidden == 1 { "waits" } else { "wait" };
+            col()
+                .key("workflows-outside")
+                .gap(8.0)
+                .items_center()
+                .child(
+                    text(format!("{hidden} more {waits} outside this filter."))
+                        .font(TINY)
+                        .color(look.muted)
+                        .wrap(),
+                )
+                .child(small_button(
+                    look,
+                    "workflows-show-all",
+                    "Show all",
+                    |main| {
+                        main.show_every_question();
+                    },
+                ))
+        });
         col()
             .grow(1.0)
             .px(12.0)
             .py(24.0)
+            .gap(8.0)
             .items_center()
             .child(text(words).font(TINY).color(look.muted).wrap())
+            .children(outside)
     } else {
         let lines = rows.iter().map(|row| {
             let node = nodes.iter().find_map(|node| node.find(&row.run_id));
@@ -696,7 +727,10 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0);
-    let Some(picked) = main.picked_workflow_row() else {
+    let Some(picked) = main
+        .picked_workflow_row()
+        .filter(|_| !main.kind_hides_all())
+    else {
         let words = if main.workflows_scope() == Scope::NeedsYou && none {
             "Nothing here waits on you."
         } else {
@@ -707,6 +741,11 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
             .justify_center()
             .child(text(words).font(SMALL).color(look.muted));
     };
+    if let Some(reference) = main.workflow_beside() {
+        return column
+            .children(back_to_list(look, main))
+            .child(beside_item(app, main, dark, snapshot, &picked, reference));
+    }
     let nodes = list::nodes(&snapshot.runs, &snapshot.questions);
     let body = match &picked.ask {
         Some(ask) if !main.workflow_run_open() => question(app, main, dark, snapshot, &picked, ask),
@@ -733,20 +772,7 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
             }
         }
     };
-    let back = main.workflows_narrow().then(|| {
-        let button = Button::new("Back to the list")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Small)
-            .on_press(|app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.show_workflows_detail(false);
-                    tx.blur();
-                }
-            })
-            .build(&look.kit)
-            .key("workflow-to-list");
-        row().px(8.0).py(6.0).child(button)
-    });
+    let back = back_to_list(look, main);
     column.children(back).child(
         col()
             .key(format!(
@@ -762,10 +788,135 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
     )
 }
 
-/// A chip of something a run touched. A thread opens here, a web address in the browser.
-pub(crate) fn chip(look: &Look, reference: &Reference) -> El {
+/// On a narrow page the list's way back stands above what is read.
+fn back_to_list(look: &Look, main: &Main) -> Option<El> {
+    main.workflows_narrow().then(|| {
+        let button = Button::new("Back to the list")
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Small)
+            .on_press(|app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.show_workflows_detail(false);
+                    tx.blur();
+                }
+            })
+            .build(&look.kit)
+            .key("workflow-to-list");
+        row()
+            .key("workflow-to-list-row")
+            .px(8.0)
+            .py(6.0)
+            .child(button)
+    })
+}
+
+/// A linked item in the place of the run or the question. The decision of a question stays
+/// below it, so it can be made with the item in front of one.
+fn beside_item(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    snapshot: &Snapshot,
+    picked: &Row,
+    reference: &Reference,
+) -> El {
+    let look = app.look(dark);
+    let ask = picked.ask.as_ref().filter(|_| !main.workflow_run_open());
+    let head = ask.map(|ask| {
+        col()
+            .key("workflow-question-head")
+            .px(20.0)
+            .py(10.0)
+            .gap(6.0)
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .child(question_title(app, look, snapshot, picked, ask))
+            .children(linked(look, main, ask))
+    });
+    let decide = ask.map(|ask| {
+        col()
+            .key("workflow-decision")
+            .max_h(260.0)
+            .px(20.0)
+            .pb(12.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(asks::preview(look, main, ask, &list::asked(ask)))
+    });
+    col()
+        .key("workflow-beside")
+        .grow(1.0)
+        .min_h(0.0)
+        .children(head)
+        .child(beside::view(app, main, dark, reference, ask.is_some()))
+        .children(decide)
+}
+
+/// The title of a question's run, what kind of question it is and since when, and the way to the
+/// run.
+fn question_title(
+    app: &App,
+    look: &Look,
+    snapshot: &Snapshot,
+    picked: &Row,
+    ask: &Arc<talia_native_client::workflows::Question>,
+) -> El {
+    let workflow = picked.run.as_ref().map(|run| run.workflow.clone());
+    let title = picked
+        .run
+        .as_ref()
+        .map_or_else(|| list::asked(ask).title, |run| run.title.clone());
+    let meta = row()
+        .gap(8.0)
+        .flex_wrap()
+        .child(
+            text(kind_label(snapshot, ask.kind.as_deref()))
+                .font(TINY_MEDIUM)
+                .color(look.waiting),
+        )
+        .children(workflow.map(|name| text(name).font(TINY).color(look.muted)))
+        .child(
+            text(format!("asked {}", ago(ask.asked, app.now)))
+                .font(TINY)
+                .color(look.muted),
+        );
+    col()
+        .key("workflow-question-title")
+        .gap(8.0)
+        .child(
+            row()
+                .gap(8.0)
+                .items_start()
+                .child(
+                    text(title)
+                        .font(TITLE)
+                        .color(look.title)
+                        .wrap()
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .child(small_button(
+                    look,
+                    "workflow-open-run",
+                    "Open run",
+                    |main| {
+                        main.show_workflow_run(true);
+                    },
+                )),
+        )
+        .child(meta)
+}
+
+/// A chip of something a run touched. What the app has a view of opens beside the run, `open`
+/// while it is there; a web address opens in the browser.
+pub(crate) fn chip(look: &Look, reference: &Reference, open: bool) -> El {
     let label = reference.label();
-    let thread = reference.thread().map(str::to_owned);
+    let title = (reference.title != label).then_some(reference.title.as_str());
+    let named = match title.filter(|title| !title.is_empty()) {
+        Some(title) => format!("{label} {title}"),
+        None => label.clone(),
+    };
+    let in_app = reference.opens_in_app().then(|| reference.clone());
     let url = reference
         .url
         .clone()
@@ -774,22 +925,33 @@ pub(crate) fn chip(look: &Look, reference: &Reference) -> El {
         .key(format!("workflow-ref-{}-{}", reference.kind, reference.key))
         .h(22.0)
         .px(8.0)
+        .gap(5.0)
         .max_w(260.0)
         .radius(6.0)
         .border(1.0, look.line)
         .items_center()
-        .child(text(label.clone()).font(TINY).color(look.text).truncate());
-    if thread.is_none() && url.is_none() {
+        .child(text(label).font(TINY).color(look.text))
+        .children(title.filter(|title| !title.is_empty()).map(|title| {
+            text(title.to_owned())
+                .font(TINY)
+                .color(look.muted)
+                .truncate()
+                .min_w(0.0)
+        }));
+    if in_app.is_none() && url.is_none() {
         return base;
     }
-    base.role("button")
+    let base = base
+        .role("button")
         .focusable(true)
-        .label(format!("Open {label}"))
+        .label(format!("Open {named}"))
         .hover_fill(look.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(thread) = &thread {
+            if let Some(reference) = &in_app {
                 if let Some(main) = app.main_mut() {
-                    main.open_thread(thread);
+                    main.toggle_workflow_beside(reference.clone());
+                    // The chip can go from the screen with what it opens.
+                    tx.blur();
                 }
             } else if let Some(url) = &url {
                 let opened = tx.open_url(url).is_ok();
@@ -797,7 +959,38 @@ pub(crate) fn chip(look: &Look, reference: &Reference) -> El {
                     main.notice = Some(format!("This link cannot be opened here: {url}"));
                 }
             }
-        })
+        });
+    if open { base.fill(look.card) } else { base }
+}
+
+/// The links under a question's title (`Linked items`): what the app shows, then what only the
+/// web does. What is on the screen is not offered again.
+fn linked(
+    look: &Look,
+    main: &Main,
+    question: &talia_native_client::workflows::Question,
+) -> Option<El> {
+    let links = main.workflow_links(Some(question));
+    let shown = main.workflow_beside();
+    let in_app = (links.in_app.iter())
+        .filter(|one| !shown.is_some_and(|shown| shown.same(one)))
+        .map(|one| chip(look, one, false))
+        .collect::<Vec<_>>();
+    let external = run::links(look, &links.external);
+    if in_app.is_empty() && external.is_none() {
+        return None;
+    }
+    Some(
+        row()
+            .key("workflow-linked-items")
+            .role("group")
+            .label("Linked items")
+            .gap(6.0)
+            .flex_wrap()
+            .items_center()
+            .children(in_app)
+            .children(external),
+    )
 }
 
 /// Markdown of a question or of an agent's reply.
@@ -828,26 +1021,7 @@ fn question(
 ) -> El {
     let look = app.look(dark);
     let asked = list::asked(ask);
-    let workflow = picked.run.as_ref().map(|run| run.workflow.clone());
-    let title = picked
-        .run
-        .as_ref()
-        .map_or_else(|| asked.title.clone(), |run| run.title.clone());
-    let meta = row()
-        .gap(8.0)
-        .flex_wrap()
-        .child(
-            text(kind_label(snapshot, ask.kind.as_deref()))
-                .font(TINY_MEDIUM)
-                .color(look.waiting),
-        )
-        .children(workflow.map(|name| text(name).font(TINY).color(look.muted)))
-        .child(
-            text(format!("asked {}", ago(ask.asked, app.now)))
-                .font(TINY)
-                .color(look.muted),
-        );
-    let links = run::links(look, &asked.links);
+    let links = linked(look, main, ask);
     let evidence = main.workflow_detail().map(|detail| {
         let lines = detail
             .steps
@@ -901,28 +1075,7 @@ fn question(
         .px(20.0)
         .py(16.0)
         .gap(8.0)
-        .child(
-            row()
-                .gap(8.0)
-                .items_start()
-                .child(
-                    text(title)
-                        .font(TITLE)
-                        .color(look.title)
-                        .wrap()
-                        .grow(1.0)
-                        .min_w(0.0),
-                )
-                .child(small_button(
-                    look,
-                    "workflow-open-run",
-                    "Open run",
-                    |main| {
-                        main.show_workflow_run(true);
-                    },
-                )),
-        )
-        .child(meta)
+        .child(question_title(app, look, snapshot, picked, ask))
         .child(
             text(asked.title.clone())
                 .font(SMALL_MEDIUM)

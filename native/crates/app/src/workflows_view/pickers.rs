@@ -37,8 +37,16 @@ pub(super) fn row(look: &Look, main: &Main, snapshot: &Snapshot, layer: &mut Vec
         let label = format!("{} ({count})", kind_label(snapshot, declared));
         SelectOption::new(kind, label)
     });
-    let kinds = std::iter::once(every("All kinds")).chain(kinds).collect();
+    let mut kinds: Vec<_> = std::iter::once(every("All kinds")).chain(kinds).collect();
     let current = main.kind_filter().unwrap_or(EVERY);
+    // A kind picked before stays named once no question has it: it still narrows the list.
+    let gone = current != EVERY
+        && !(main.question_kinds().iter()).any(|(kind, _)| kind.as_str() == current);
+    if gone {
+        let declared = (!current.is_empty()).then_some(current);
+        let label = kind_label(snapshot, declared);
+        kinds.push(SelectOption::new(current.to_owned(), label));
+    }
     let picker = (Picker::Kind, "workflows-by-kind", "Kind of question");
     let kind = select(main, picker, kinds, current, |main, id| {
         main.filter_kind((id != EVERY).then_some(id));
