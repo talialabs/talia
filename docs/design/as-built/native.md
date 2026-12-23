@@ -21,6 +21,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | A Mermaid block | the diagram, a button for its code, copy; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
+| `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
+| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token), `app/src/environments.rs`, `app/machines.rs` |
 
 ## What surprised
 
@@ -33,6 +35,9 @@ What `native/` does with a thread. The layout of the workspace is in
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
 
+- The web app connects to every saved environment at once and lists their
+  threads together. This app shows one server at a time; one that was opened
+  stays connected, with what was written there, until the app is closed.
 - Rune's own drawing of a diagram it cannot draw is the bare source, with no
   head, so the app gives it a renderer of its own. A renderer keeps Rune from
   caching a text, so only a text with a diagram has one.
