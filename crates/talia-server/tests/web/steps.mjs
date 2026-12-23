@@ -470,6 +470,27 @@ async function sendToUser({ page, settle, shoot }) {
   await shoot("sent-to-user");
 }
 
+/**
+ * The agent writes a widget for the phone's Home Screen with the server's own tool: the thread
+ * says what was saved, and the server keeps it. The web app has no place that shows widgets.
+ */
+async function homeWidget({ page, sandbox, settle, shoot }) {
+  const input = { title: "Walk", elements: [{ type: "text", text: "The walk was here", style: "metric" }] };
+  await send(page, `PARITY CALL t3_widget_set ${JSON.stringify(input)}`);
+  await said(page, /Saved\. On their phone/).waitFor({ timeout: 90_000 });
+  const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+  try {
+    const kept = database.prepare("SELECT title, thread_id AS thread FROM home_widgets").all();
+    assert.equal(kept.length, 1, "one widget");
+    assert.equal(kept[0].title, "Walk");
+    assert.ok(kept[0].thread, "it is of the thread that wrote it");
+  } finally {
+    database.close();
+  }
+  await settle();
+  await shoot("home-widget");
+}
+
 /** Only an agent that resumed the conversation can answer this. */
 async function resume({ page, settle, shoot }) {
   await send(page, "Run nothing. Which command did I stop? Answer with only that command.");
@@ -829,6 +850,36 @@ async function settings(walk) {
   await closeSettings(walk);
 }
 
+/**
+ * The Usage page asks which agents it may read, and then adds up what their
+ * transcripts hold. The transcript is made up: the scripted agent writes none.
+ */
+async function usagePage(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const folder = join(sandbox.home, ".claude", "projects", "usage-walk");
+  mkdirSync(folder, { recursive: true });
+  const line = {
+    type: "assistant",
+    timestamp: new Date().toISOString(),
+    sessionId: "usage-walk",
+    requestId: "usage-walk",
+    message: { id: "usage-walk", model: "claude-usage-walk", usage: { input_tokens: 4_000_000, output_tokens: 1_000 } },
+  };
+  writeFileSync(join(folder, "a.jsonl"), `${JSON.stringify(line)}\n`);
+  await home(walk);
+  await page.getByRole("button", { name: "Usage", exact: true }).click();
+  await page.getByRole("heading", { name: "Show agent usage?" }).waitFor();
+  await shoot("usage-asked");
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  // The page opens on the limits; the transcripts are under the tokens.
+  await page.getByRole("button", { name: "Tokens", exact: true }).click();
+  await page.getByText(/claude-usage-walk/i).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("usage");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await composer(page).waitFor();
+}
+
 /** One thread answers while another one works, and each keeps its own. */
 async function twoThreads(walk) {
   const { page, settle, shoot } = walk;
@@ -984,7 +1035,7 @@ async function retriedWorktree(walk) {
 /**
  * A message is taken back, once with what the agent did to a file and once
  * without it, and the thread goes on from there. The app offers the first only
- * to a thread with a worktree of its own.
+ * to a thread with a worktree of its own, and makes that again if it is missing.
  */
 async function undo(walk) {
   const { page, settle } = walk;
@@ -1014,9 +1065,32 @@ async function undo(walk) {
   assert.equal(readFileSync(readme, "utf8"), "my own words\n", "and so does the other");
   assert.deepEqual(await conversation(page), before, "the conversation is as it was, again");
 
+  // What this turn leaves is what the undos below bring back.
+  writeFileSync(file, "of the turn before\n");
   await send(page, "PARITY TOOL after the undo");
   await approveIfAsked(page, "The command ran.");
   await settle();
+
+  const ignored = join(folder, "ignored.local");
+  appendFileSync(join(walk.sandbox.project, ".git/info/exclude"), "ignored.local\n");
+  const backAgain = async (picture) => {
+    await takeBack(walk, "Revert files too", picture);
+    assert.ok(existsSync(join(folder, ".git")), "the worktree is a checkout again");
+    assert.equal(readFileSync(file, "utf8"), "of the turn before\n", "with the file of the turn before");
+    assert.equal(readFileSync(readme, "utf8"), "my own words\n", "and with the edit of that time");
+    const aside = readdirSync(dirname(folder)).filter((name) => name.includes("replaced-"));
+    assert.deepEqual(aside, [], "nothing is left set aside");
+  };
+  await write();
+  rmSync(folder, { recursive: true });
+  await backAgain("undone-without-worktree");
+
+  // As a removal leaves it that could not delete everything.
+  await write();
+  writeFileSync(ignored, "mine\n");
+  rmSync(join(folder, ".git"));
+  await backAgain("undone-without-checkout");
+  assert.equal(readFileSync(ignored, "utf8"), "mine\n", "the ignored file is still there");
   await remember(walk, "undo");
 }
 
@@ -2195,8 +2269,9 @@ async function codexLogin(walk) {
 /**
  * A ChatGPT account whose login the server keeps, on a machine that has no
  * `codex`: it is added, the server downloads a Codex of its own, the person
- * signs in, and a thread is answered. The release and OpenAI are servers on
- * this machine.
+ * signs in, and a thread is answered. A newer release comes out, and the
+ * account's page updates to it. The releases and OpenAI are servers on this
+ * machine.
  */
 async function keptChatGptAccount(walk) {
   const releases = await codexReleases();
@@ -2210,7 +2285,11 @@ async function keptChatGptAccount(walk) {
         TALIA_CODEX_RELEASES: releases.base,
         TALIA_CODEX_PIN: releases.pin,
         TALIA_CHATGPT_SIGN_IN: openai.base,
+        // With update checks on, neither Claude's model list nor npm is asked.
+        TALIA_MODEL_MANIFEST_URL: "",
       },
+      settings: { enableProviderUpdateChecks: true },
+      prepare: ({ bin }) => writeFileSync(join(bin, "npm"), "#!/bin/sh\nexit 1\n", { mode: 0o755 }),
     });
     const page = await walk.open(undefined, its.origin);
     const mine = { ...walk, page, origin: its.origin, token: its.token, sandbox: its.sandbox };
@@ -2247,6 +2326,22 @@ async function keptChatGptAccount(walk) {
     await said(page, "Parity says hello.").waitFor({ timeout: 60_000 });
     await settle();
     await shoot("kept-account-answer");
+
+    // A newer release is out: the account says so, and its button installs it.
+    releases.publish("0.167.0");
+    await its.restart();
+    await page.goto(`${its.origin}/settings/providers`);
+    await LOOKS[walk.look].chooseProvider(page, "ChatGPT - Personal");
+    const offered = page.getByRole("button", { name: "Update now" }).first();
+    await offered.waitFor({ timeout: 60_000 });
+    await shoot("kept-account-update-offered");
+    await offered.click();
+    await page.getByText(/v?0\.167\.0/).first().waitFor({ timeout: 90_000 });
+    await offered.waitFor({ state: "detached", timeout: 60_000 });
+    const next = join(its.sandbox.base, "tools", "codex", "0.167.0", "bin", "codex");
+    assert.ok(existsSync(next), "the server downloaded the newer Codex");
+    await settle();
+    await shoot("kept-account-updated");
   } finally {
     releases.close();
     openai.close();
@@ -3931,6 +4026,25 @@ async function pullRequest(walk) {
     await composer(page).waitFor();
     await linked();
     await shoot("pull-request-after-reload");
+
+    // An agent proposes another branch with the server's own tool.
+    git("switch", "-q", "-c", "walk-agent-pull-request");
+    git("commit", "-q", "--allow-empty", "-m", "By the agent");
+    await newThread(walk);
+    await send(page, `PARITY CALL pull_request_create ${JSON.stringify({ title: "The agent's", body: "Why.", base: "main" })}`);
+    await page.getByRole("button", { name: "Pull request #11" }).waitFor();
+    await settle();
+    await shoot("pull-request-of-the-agent");
+    const { pulls: both } = JSON.parse(readFileSync(join(github, "github.json"), "utf8"));
+    assert.deepEqual(
+      both.slice(1).map(({ repo, head, base, title }) => ({ repo, head, base, title })),
+      [{ repo: "acme/walk", head: "walk-agent-pull-request", base: "main", title: "The agent's" }],
+      "the agent's pull request at GitHub",
+    );
+    assert.equal(git("rev-parse", "origin/walk-agent-pull-request"), git("rev-parse", "HEAD"), "pushed");
+    // The checkout is free again.
+    await send(page, "And now?");
+    await said(page, HELLO).waitFor();
   } finally {
     close();
   }
@@ -6312,6 +6426,7 @@ const STEPS = [
   { name: "the agent resumes", run: resume, needs: ["the same after a restart"], real: "only" },
   { name: "a tool of the server itself", run: sendToUser, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
+  { name: "a widget for the phone's Home Screen", run: homeWidget, needs: ["add a project"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
@@ -6326,6 +6441,7 @@ const STEPS = [
   { name: "a queued message", run: queue, needs: ["add a project"] },
   { name: "a small window", run: smallWindow, needs: ["a tool, a stop and an answer"], small: "only" },
   { name: "a setting kept", run: settings, needs: ["add a project"] },
+  { name: "the usage page", run: usagePage, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a worktree retried", run: retriedWorktree, needs: ["add a project"] },

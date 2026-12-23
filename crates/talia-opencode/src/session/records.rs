@@ -102,24 +102,48 @@ pub(super) fn provider_turn(
     prompt_dropped: bool,
     window: Option<f64>,
 ) {
-    let mut fields = turn.record.clone();
-    let mut set = |key: &str, value: Value| {
-        fields.insert(key.to_owned(), value);
-    };
-    if let Some(message) = &turn.native_user_message {
-        set("nativeTurnRef", out.native_ref(message, "weak"));
-    }
-    set("status", json!(status));
-    set("completedAt", json!(completed));
+    let mut fields = turn_fields(turn, out, status, completed);
     if prompt_dropped {
-        set("promptDropped", json!(true));
+        fields.insert("promptDropped".to_owned(), json!(true));
     }
     if let Some(at) = completed {
-        set("turnTokenUsage", turn.usage.turn(status == "completed"));
+        let cost = turn.usage.turn(status == "completed");
+        fields.insert("turnTokenUsage".to_owned(), cost);
         if let Some(usage) = turn.usage.context(window, at) {
-            set("tokenUsage", usage);
+            fields.insert("tokenUsage".to_owned(), usage);
         }
     }
+    send_turn(turn, out, fields);
+}
+
+/// A running turn with the context as its last step left it
+/// (`reportRunningUsage`): what a background compaction is started from.
+pub(super) fn running_usage(turn: &Turn, out: &mut Out, window: Option<f64>) {
+    let Some(usage) = turn.usage.context(window, out.now) else {
+        return;
+    };
+    let mut fields = turn_fields(turn, out, "running", None);
+    fields.insert("tokenUsage".to_owned(), usage);
+    send_turn(turn, out, fields);
+}
+
+fn turn_fields(
+    turn: &Turn,
+    out: &Out,
+    status: &str,
+    completed: Option<Timestamp>,
+) -> Map<String, Value> {
+    let mut fields = turn.record.clone();
+    if let Some(message) = &turn.native_user_message {
+        let native = out.native_ref(message, "weak");
+        fields.insert("nativeTurnRef".to_owned(), native);
+    }
+    fields.insert("status".to_owned(), json!(status));
+    fields.insert("completedAt".to_owned(), json!(completed));
+    fields
+}
+
+fn send_turn(turn: &Turn, out: &mut Out, fields: Map<String, Value>) {
     let read = record::<ProviderTurn>(out.driver(), Value::Object(fields));
     match read {
         Ok(record) => out.push(AdapterEvent::TurnUpdated {

@@ -184,6 +184,12 @@ pub trait SettingsReader: Send + Sync {
     fn changes(&self) -> BoxStream<'static, ()> {
         Box::pin(futures_util::stream::pending())
     }
+    /// The settings as each change made them, for a switch that must be seen
+    /// though the next change has already turned it back. The default never
+    /// tells.
+    fn values(&self) -> BoxStream<'static, Arc<ServerSettings>> {
+        Box::pin(futures_util::stream::pending())
+    }
 }
 
 /// `remoteSshDeviceHosts` over the `deviceHosts` a client saves: an SSH host
@@ -819,6 +825,25 @@ pub trait WorktreeRestore: Send + Sync {
     async fn restore_held(&self, thread: &Thread, _lease: Arc<FolderLease>) -> Result<(), Cause> {
         self.restore(thread).await
     }
+    /// What an undo finds instead of the thread's worktree, when it needs one and
+    /// this server would have made it.
+    async fn missing_for_undo(
+        &self,
+        _thread: &Thread,
+        _restores_files: bool,
+    ) -> Option<MissingWorktree> {
+        None
+    }
+    /// Checks the thread's branch out again for an undo that has the folder. A
+    /// folder that is still there is moved aside and given back.
+    async fn make_again_for_undo(
+        &self,
+        _thread: &Thread,
+        _missing: MissingWorktree,
+        _lease: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        Ok(None)
+    }
     /// Whether [`Self::set_up`] has something to do.
     async fn needs_set_up(&self, _thread: &Thread) -> bool {
         false
@@ -835,6 +860,50 @@ pub trait WorktreeRestore: Send + Sync {
     }
 }
 
+/// See [`WorktreeRestore::missing_for_undo`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingWorktree {
+    Gone,
+    /// A folder without its checkout, as a failed removal leaves it. It can have
+    /// files of the user's.
+    Leftover,
+    /// The worktree is there, but an undo that was cut off, as by the end of the
+    /// server, left files of the folder before it set aside.
+    SetAside,
+    /// The thread works in the folder of a task: what is gone of its checkouts is
+    /// made again, and what is there stays. That can be all of it.
+    OfTask {
+        is_own_gone: bool,
+    },
+}
+
+impl MissingWorktree {
+    /// Whether the thread's own checkout is made anew, without what an earlier
+    /// attempt of the undo did in it.
+    pub fn is_own_made_again(self) -> bool {
+        match self {
+            Self::Gone | Self::Leftover => true,
+            Self::SetAside => false,
+            Self::OfTask { is_own_gone } => is_own_gone,
+        }
+    }
+}
+
+/// The folder that was in the way of a new checkout. Dropped before
+/// [`Self::merge`] it goes back in the place of that, unless an earlier undo made
+/// the checkout; dropped after it, the rest stays aside, the log says where, and
+/// the next undo that puts files back takes it up. So an undo that fails, is
+/// stopped or dies with the server loses nothing.
+#[async_trait]
+pub trait ReplacedFolder: Send {
+    /// Moves into the new checkout what that does not have, such as ignored
+    /// files. What is left are other contents of files that it has.
+    async fn merge(&mut self);
+    /// Removes what is left, once the undo has put the files back. Not another
+    /// version of a file that git ignores: no checkpoint has it.
+    async fn discard(self: Box<Self>);
+}
+
 /// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them
 /// writes must not be lost to another who puts files back, switches the branch
 /// or removes the folder. Every method waits until the folder is free; to stop
@@ -845,7 +914,8 @@ pub trait FolderLeases: Send + Sync {
     /// For an undo, from before the agent forgets its turns to the last file
     /// (`withWorkspaceLease`): the folder is not removed or used meanwhile. When
     /// it `restores_files`, also no turn starts in a folder above or below it
-    /// (`withCheckpointRestoreReservation`).
+    /// (`withCheckpointRestoreReservation`). In the folder of a task the same goes
+    /// for its other repositories.
     async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease;
     /// For the start of a turn, until its run is shown as running
     /// (`withTurnStartReservation`, `withTurnStartLeases`). No branch switch, pull
@@ -1974,16 +2044,21 @@ pub struct RunningProgram {
 }
 
 /// The server's own download of an agent's program, for its one-click update
-/// (`AntigravityDriver.ts`). `talia-install`.
+/// (`AntigravityDriver.ts`, `CodexManagedProvider.ts`). `talia-install`.
+/// `driver` says whose: `antigravity` or `codex`.
 #[async_trait]
 pub trait AgentDownloads: Send + Sync {
     /// The release that is installed and the one an install would bring, the
     /// vendor asked at most hourly and not at all with update checks off.
-    async fn releases(&self) -> (Option<String>, Option<String>);
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>);
     /// The newest release the vendor's channel names, asked now.
-    async fn channel_release(&self) -> Option<String>;
+    async fn channel_release(&self, driver: &str) -> Option<String>;
     /// Installs the newest release, telling each step.
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String>;
 }
 
 /// One instance as the provider list shows it (`ManagedProvider` of
@@ -2153,6 +2228,18 @@ pub trait ModelApis: Send + Sync {
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 
+/// Whether work that nobody asked for may run now (`BackgroundPolicy`): the
+/// host is not saving or locked, and for a folder's status somebody looks at
+/// it. Always `wants`: without it such work always runs. `talia-telemetry`.
+pub trait BackgroundWork: Send + Sync {
+    /// `shouldRunHostWork`.
+    fn host_work(&self) -> bool;
+
+    /// `shouldRunScopeWork` for the `vcs-status` of this folder, named as the
+    /// client that reports it did.
+    fn status_work(&self, cwd: &str) -> bool;
+}
+
 /// Whether a program still runs in one of a thread's terminals
 /// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
 /// does. `talia-terminal`.
@@ -2194,6 +2281,12 @@ pub trait AgentServers: Send + Sync {
     /// Whether an agent of one of these threads started a server that listens
     /// on a port of this machine now (`hasAgentServerForThreads`).
     async fn listening(&self, threads: &[ThreadId]) -> bool;
+}
+
+/// Who looks at a thread (`ThreadViewers.isViewed`): a client that follows it.
+/// Always `wants`: without it nobody does. `talia-thread-stream`.
+pub trait ThreadViewers: Send + Sync {
+    fn is_viewed(&self, thread_id: &ThreadId) -> bool;
 }
 
 /// Told of an agent command that a person stops from outside its turn

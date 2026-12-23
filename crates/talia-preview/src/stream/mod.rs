@@ -166,7 +166,7 @@ pub(crate) async fn serve(services: &Services, request: Request) -> Response {
         can_operate: session.has_scope("preview:operate") && value("interactive") != Some("false"),
         paused: value("paused") == Some("true"),
     };
-    let connection = services.auth.connected(&session).await;
+    let connection = services.auth.watched(&session).await;
     let upgrade = match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
         Ok(upgrade) => upgrade.max_message_size(1 << 20),
         Err(refusal) => return refusal.into_response(),

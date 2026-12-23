@@ -7,7 +7,7 @@
 //! has seen that the process is gone. A record that cannot be judged counts as
 //! a server that is alive.
 
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -86,7 +86,11 @@ impl Owners {
         std::fs::create_dir_all(&self.folder)?;
         let path = self.folder.join(format!("{id}.json"));
         let pending = path.with_extension("pending");
-        std::fs::write(&pending, record)?;
+        // On the disk before it has its name: an empty record after a crash of
+        // the machine would count as a living server for ever.
+        let mut file = std::fs::File::create(&pending)?;
+        file.write_all(record.as_bytes())?;
+        file.sync_all()?;
         std::fs::rename(pending, path)
     }
 

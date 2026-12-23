@@ -6,12 +6,15 @@
 //! does what they ask for.
 
 mod again;
+mod failure;
 mod fork;
+mod goals;
 mod requests;
 mod rollback;
 mod runtime;
 mod sign_in;
 mod stop;
+mod suggest;
 mod threads;
 mod turns;
 mod unload;
@@ -25,7 +28,7 @@ use serde_json::{Map, Value, json};
 use talia_agent_scope::Launch;
 use talia_codex_client::{Client, Handler, codes};
 use talia_contracts::McpStartupFailureSignIn;
-use talia_kernel::{RecordFilter, cause};
+use talia_kernel::RecordFilter;
 use talia_model::*;
 use talia_prims::clock::timeout;
 use talia_provider::{
@@ -35,6 +38,7 @@ use talia_provider::{
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
+use self::failure::cause;
 use self::requests::Waiting;
 use crate::adapter::{Adapter, DRIVER, capabilities, driver, protocol};
 use crate::events::{Action, Events, Step, record};
@@ -44,6 +48,8 @@ use crate::params::{Compaction, Config};
 const SERVER_VERSION: &str = "0.1.17";
 const FIVE_SECONDS: Duration = Duration::from_secs(5);
 const TEN_SECONDS: Duration = Duration::from_secs(10);
+/// `MAX_THREAD_GOAL_OBJECTIVE_CHARS`
+const LONGEST_OBJECTIVE: usize = 4_000;
 const INITIALIZE: Duration = Duration::from_secs(30);
 /// An app-server that needs longer for an answer is given up.
 const DEADLINE: Duration = Duration::from_secs(2 * 60);
@@ -60,6 +66,10 @@ enum Failed {
     /// Found here, or in what Codex answered.
     #[error("{0}")]
     Refused(String),
+    #[error(
+        "The goal objective is {0} characters; Codex supports at most {LONGEST_OBJECTIVE}. Shorten it and send /goal again. The current goal was not changed."
+    )]
+    GoalTooLong(usize),
     #[error("Codex app-server was retired and accepts no new work.")]
     Retired,
     #[error("Codex app-server did not answer {0} within 2 minutes.")]
@@ -304,6 +314,9 @@ impl Handler for Listener {
                 shared.sign_in_completed(&params);
             }
             let before = shared.turns_before(method, &params).await;
+            if method == "turn/completed" {
+                shared.goal_may_wait(&params).await;
+            }
             shared.update(|state, now| {
                 let step = state.events.notification(method, &params, before, now);
                 if method == "thread/closed" {
@@ -450,6 +463,27 @@ impl Shared {
                         tracing::warn!(%error, "Codex did not interrupt a turn that was given up");
                     }
                 });
+            }
+            Action::PauseGoal {
+                native_thread,
+                waits_for_wake,
+            } => {
+                let shared = Arc::clone(self);
+                tokio::spawn(async move { shared.pause_goal(native_thread, waits_for_wake).await });
+            }
+            Action::StopGoalTurn {
+                native_thread,
+                turn,
+                how,
+            } => {
+                let shared = Arc::clone(self);
+                tokio::spawn(
+                    async move { shared.stop_goal_turn(&native_thread, &turn, how).await },
+                );
+            }
+            Action::Suggest(suggestion) => {
+                let shared = Arc::clone(self);
+                tokio::spawn(async move { shared.suggest(*suggestion).await });
             }
             Action::ReadModel { native_thread } => {
                 let shared = Arc::clone(self);

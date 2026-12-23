@@ -44,6 +44,10 @@ impl Run {
             .replace(&cwd.display().to_string(), "<cwd>")
             .replace(&self.owned, "app-talia-agents-<owned>.slice")
             .replace("\\nunset TALIA_AGENT_SCOPES", "");
+        while let Some(start) = text.find("\"--description=") {
+            let end = text[start..].find("\",").unwrap();
+            text.replace_range(start..start + end + 2, "");
+        }
         let mut from = 0;
         while let Some(end) = text[from..].find(".scope").map(|at| from + at) {
             let id = text[..end].rsplit('-').next().unwrap().to_owned();
@@ -267,6 +271,12 @@ async fn answers_and_calls_are_upstreams() {
             let calls = run.calls(&expected["calls"], false).await;
             assert_eq!(calls, expected["calls"], "{name}: {step}");
         }
+        // Nothing that has the user's systemd load its units again: that turns
+        // off what systemd-oomd watches for the user (systemd#43174).
+        let calls = run.world.systemd.calls().unwrap();
+        let mut verbs = calls.iter().filter(|call| call[0] == "systemctl");
+        let known = ["show", "set-property", "stop", "kill", "reset-failed"];
+        assert!(verbs.all(|call| known.contains(&&*call[2])), "{calls:?}");
     }
     for (state_dir, slice) in expected["owned slices"].as_object().unwrap() {
         assert_eq!(names::owned_slice(state_dir), slice.as_str().unwrap());

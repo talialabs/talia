@@ -138,3 +138,32 @@ async fn the_end_of_the_server_waits_for_the_last_stop() {
     let stop = ["systemctl", "--user", "stop", "--no-block", &unit];
     assert_eq!(world.verbs("stop"), [stop.map(str::to_owned)]);
 }
+
+/// systemd-run would otherwise have the whole command line written into the
+/// journal, and Claude's holds the settings of the user.
+#[tokio::test]
+async fn systemd_is_told_nothing_of_the_command() {
+    let world = World::new();
+    let env = world.systemd.env();
+    let args = ["--settings={\"env\":{\"KEY\":\"secret\"}}".to_owned()];
+    let mut launch = launch(&env, "a");
+    launch.args = &args;
+    let launched = world.scopes.wrap(launch).await;
+    let (to_systemd, agent) = launched
+        .args
+        .split_at(launched.args.iter().position(|word| word == "--").unwrap());
+    let program = world.systemd.bin().join("agent").display().to_string();
+    assert_eq!(agent, ["--", &program, &args[0]]);
+    for word in agent.iter().skip(1) {
+        assert!(
+            !to_systemd.iter().any(|told| told.contains(word)),
+            "{to_systemd:?}"
+        );
+    }
+    assert!(to_systemd.contains(&"--description=talia-claude".to_owned()));
+    // The short scopes that only try it have one too.
+    let calls = world.systemd.calls().unwrap();
+    let mut runs = calls.iter().filter(|call| call[0] == "systemd-run");
+    let described = "--description=talia-check".to_owned();
+    assert!(runs.all(|call| call.contains(&described)), "{calls:?}");
+}

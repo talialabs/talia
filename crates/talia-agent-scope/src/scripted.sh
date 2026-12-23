@@ -5,6 +5,9 @@ dir='DIR'
 line='SELF'
 for word; do line="$line	$word"; done
 printf '%s\n' "$line" >>"$dir/calls"
+for what in SELF "$2"; do
+  [ -e "$dir/fail/hang-$what" ] && kill -STOP $$
+done
 if [ 'SELF' = systemd-run ]; then
   [ -e "$dir/fail/run" ] && exit 1
   if [ -e "$dir/fail/oom-policy" ]; then
@@ -23,6 +26,7 @@ case $2 in
     else
       printf 'LoadState=not-found\nActiveState=inactive\nResult=success\n'
     fi ;;
+  kill) [ -e "$dir/on-kill" ] && . "$dir/on-kill" ;;
   reset-failed) : >"$dir/units/$3" ;;
 esac
 exit 0

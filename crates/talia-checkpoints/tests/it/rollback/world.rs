@@ -484,5 +484,6 @@ pub fn services(
             None => Want::absent(),
         },
         leases: Want::absent(),
+        worktrees: Want::absent(),
     }
 }

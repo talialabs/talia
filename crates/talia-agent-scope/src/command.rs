@@ -2,6 +2,8 @@
 //! Every step replaces the one before it, so the agent keeps the process id,
 //! the pipes and the signals of the process that was started.
 
+use crate::names;
+
 /// Agents die before the session of the user does (its processes have 200), and
 /// after a job that an agent handed to systemd.
 const OOM_SCORE: u32 = 300;
@@ -46,6 +48,7 @@ pub(crate) fn arguments(scope: &Scoped<'_>, command: &str, args: &[String]) -> V
         "--no-ask-password".to_owned(),
         format!("--slice={}", scope.slice),
         format!("--unit={}", scope.unit),
+        format!("--description={}", names::description(scope.unit)),
     ];
     all.extend_from_slice(scope.options);
     all.push("--".to_owned());

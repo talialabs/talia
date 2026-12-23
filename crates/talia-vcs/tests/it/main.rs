@@ -1,4 +1,5 @@
 mod agent_folders;
+mod auto_pull;
 mod branch_sync;
 mod cleanup;
 mod cleanup_folders;
@@ -14,4 +15,5 @@ mod scan;
 mod task_launches;
 mod task_losses;
 mod tasks;
+mod undo;
 mod upstream;

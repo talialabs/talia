@@ -93,6 +93,7 @@ pub struct Thread {
     pub status: String,
     pub model_selection: ModelSelection,
     pub runtime_mode: String,
+    pub interaction_mode: String,
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
     pub lineage: Lineage,
@@ -113,6 +114,11 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    pub pull_requests: Vec<crate::commits::pulls::Link>,
+    pub linked_pull_request: Option<crate::commits::pulls::Linked>,
+    pub branch_pull_request: Option<crate::commits::pulls::Linked>,
+    /// Where the user put it among the pinned ones.
+    pub pin_order_key: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -133,6 +139,21 @@ pub struct OptionValue {
 #[serde(rename_all = "camelCase", default)]
 pub struct Lineage {
     pub parent_thread_id: Option<String>,
+    /// `subagent`, `fork` and the like.
+    pub relationship_to_parent: Option<String>,
+    pub side_chat: Option<bool>,
+    pub workflow_step: Option<bool>,
+}
+
+impl Lineage {
+    /// Whether thread lists show the thread. Subagents and side chats live inside their parent's
+    /// view, a workflow's steps inside the run's (`isListedThreadLineage`).
+    #[must_use]
+    pub fn is_listed(&self) -> bool {
+        self.relationship_to_parent.as_deref() != Some("subagent")
+            && self.side_chat != Some(true)
+            && self.workflow_step != Some(true)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -349,6 +370,8 @@ pub struct Run {
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
+    /// Whether the run waits for a word from the user, as after Stop.
+    pub queue_held: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

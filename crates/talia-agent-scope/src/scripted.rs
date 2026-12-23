@@ -88,6 +88,10 @@ impl Scripted {
         Ok(path)
     }
 
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     pub fn bin(&self) -> PathBuf {
         self.dir.join("bin")
     }
@@ -132,9 +136,15 @@ impl Scripted {
     }
 
     /// Makes calls fail: a verb of systemctl, `run` for systemd-run, or
-    /// `oom-policy` for a systemd-run that does not know that property.
+    /// `oom-policy` for a systemd-run that does not know that property. After
+    /// `hang-` a verb or the name of a program: that one never answers.
     pub fn fail(&self, what: &str) -> io::Result<()> {
         fs::write(self.dir.join("fail").join(what), "")
+    }
+
+    /// Shell code for `systemctl kill`, which does nothing otherwise.
+    pub fn on_kill(&self, code: &str) -> io::Result<()> {
+        fs::write(self.dir.join("on-kill"), code)
     }
 
     pub fn works(&self, what: &str) -> io::Result<()> {

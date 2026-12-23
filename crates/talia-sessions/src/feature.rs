@@ -4,7 +4,7 @@ use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, HookError, Phase, Registry};
 use talia_kernel::{
     AgentServers, AttachmentTexts, CommandOutput, Dispatcher, Env, EventSink, McpCredentials,
-    Reads, SessionEventStore, Sessions, SettingsReader, SignInGate,
+    Reads, SessionEventStore, Sessions, SettingsReader, SignInGate, ThreadViewers,
 };
 use talia_provider::AdapterCatalog;
 use tokio::signal::unix::{SignalKind, signal};
@@ -35,6 +35,7 @@ impl Feature for SessionsFeature {
             attachment_texts: app.wants::<dyn AttachmentTexts>(),
             scopes: app.wants::<AgentScopes>(),
             agent_servers: app.wants::<dyn AgentServers>(),
+            viewers: app.wants::<dyn ThreadViewers>(),
         });
         app.provides::<dyn Sessions>(Arc::new(manager.clone()));
         app.stream(
