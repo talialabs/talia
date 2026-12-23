@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::kept_folder;
 use rune::{ElementInfo, Env, Key, KeyEvent, Mods, QuitReason, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
@@ -287,7 +288,7 @@ impl Day {
         let from = self.disk();
         self.kills += 1;
         let folder = self.home.path().join(format!("home-{}", self.kills));
-        copy(&from, &folder.join(".local/share/talia-desktop"));
+        copy(&from, &kept_folder(&folder));
         // What the old one does as it goes changes only its own folder.
         self.runtime = opened_in(&self.home.path().join("nobody"));
         folder
@@ -305,10 +306,7 @@ impl Day {
             0 => "home".to_owned(),
             kills => format!("home-{kills}"),
         };
-        self.home
-            .path()
-            .join(home)
-            .join(".local/share/talia-desktop")
+        kept_folder(&self.home.path().join(home))
     }
 
     /// The copies of the thread list, which are written half a second after it changes.
