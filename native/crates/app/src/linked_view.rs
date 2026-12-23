@@ -1,14 +1,14 @@
 //! The tab of a thread on a linked machine this app is not connected to (`LinkedThreadPane`): its
 //! conversation and, where a message field would be, that it is only read.
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, icon, memo, row, text};
+use rune::{El, GrowthSpec, ScrollSpec, TextEdit, col, el, icon, memo, row, text};
 use talia_native_client::linked::{self, Failure};
 use talia_native_client::thread::Older;
 use talia_native_client::timeline::Row;
 
-use crate::app::linked::Read;
+use crate::app::linked::{Connect, Read};
 use crate::app::right::Surface;
-use crate::app::{App, Main, PaneId};
+use crate::app::{App, Main, PaneId, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{icons, pane_view, thread};
 
@@ -46,7 +46,8 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
         .child(header(look, main, read))
         .child(body)
         .children(warning)
-        .child(footer(look, read.label(), &via, working))
+        .children(connect_notice(look, read))
+        .child(footer(look, read, &via, working))
 }
 
 /// Its title, the way back to the subagents where it was opened from them, and where it is.
@@ -153,8 +154,96 @@ fn alert(look: &Look, failure: &Failure, ink: rune::Color, machine: &str, thread
     col().px(INSET).py(8.0).child(card)
 }
 
+/// How "Connect to interact" goes.
+fn connect_notice(look: &Look, read: &Read) -> Option<El> {
+    let (title, detail, host) = match read.connect() {
+        Connect::Idle => return None,
+        Connect::Connecting => (format!("Connecting to {}…", read.label()), None, None),
+        Connect::Unreachable(label) => (
+            format!("{label} is not reachable from this device"),
+            Some(
+                "Join a network it is on, such as its Tailscale network, and try again. You can \
+                 keep reading here.",
+            ),
+            None,
+        ),
+        Connect::Code { label, host } => (
+            format!("{label} needs a pairing code"),
+            Some("Create one on it, then add it to this device as an environment."),
+            Some(host.clone()),
+        ),
+    };
+    let detail = detail.map(|detail| text(detail).font(SMALL).color(look.muted).wrap());
+    let enter = host.map(|host| {
+        row().justify_end().child(
+            button(look, "linked-enter-code", "Enter code", false).on_press(
+                move |app: &mut App| {
+                    app.add_machine();
+                    let origin = host.clone();
+                    if let (Some(origin), Screen::Pairing(pairing)) = (origin, &mut app.screen) {
+                        pairing.link = TextEdit::new(format!("{origin}/pair#token="));
+                    }
+                },
+            ),
+        )
+    });
+    let card = col()
+        .role("status")
+        .label(title.clone())
+        .padding(12.0)
+        .gap(6.0)
+        .radius(10.0)
+        .border(1.0, look.line)
+        .child(text(title).font(SMALL_MEDIUM).color(look.text).wrap())
+        .children(detail)
+        .children(enter);
+    Some(
+        col()
+            .key("linked-connect")
+            .px(COLUMN_PAD)
+            .py(4.0)
+            .child(card),
+    )
+}
+
+/// A small bordered button; `off` shows it but takes no press.
+fn button(look: &Look, key: &str, label: &str, off: bool) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .aria_disabled(off)
+        .h(28.0)
+        .px(10.0)
+        .gap(6.0)
+        .radius(8.0)
+        .items_center()
+        .border(1.0, look.line)
+        .hover_fill(look.hover)
+        .child(
+            text(label)
+                .font(SMALL_MEDIUM)
+                .color(if off { look.muted } else { look.text }),
+        )
+}
+
 /// What stands in place of the message field: nothing can be sent from here.
-fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
+fn footer(look: &Look, read: &Read, via: &str, working: bool) -> El {
+    let label = read.label();
+    let connecting = matches!(read.connect(), Connect::Connecting);
+    let (machine, thread) = read.at();
+    let (machine, thread) = (machine.to_owned(), thread.to_owned());
+    let connect = button(
+        look,
+        "linked-connect-button",
+        "Connect to interact",
+        connecting,
+    );
+    let connect = match connecting {
+        true => connect,
+        false => connect.on_press(move |app: &mut App| app.connect_linked(&machine, &thread)),
+    };
     let bar = row()
         .key("linked-bar")
         .role("group")
@@ -177,7 +266,8 @@ fn footer(look: &Look, label: &str, via: &str, working: bool) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
-        .children(working.then(|| text("Working").font(SMALL).color(look.muted)));
+        .children(working.then(|| text("Working").font(SMALL).color(look.muted)))
+        .child(connect);
     col()
         .key("linked-foot")
         .px(COLUMN_PAD)

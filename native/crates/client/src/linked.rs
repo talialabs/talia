@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::pairing::Pairing;
 use crate::thread::{Item, Kind, RunStatus, RunTimes, ThreadView};
 use crate::time::Millis;
-use crate::{Call, Follow, Refusal};
+use crate::{Call, Follow, Refusal, Session, http};
 
 pub const SUBSCRIBE: &str = "peerLinks.subscribeThread";
 /// The `_tag` of a read that the server could not do over its link.
@@ -72,7 +73,7 @@ pub fn failure(refusal: &Refusal, via: &str, label: &str) -> Failure {
         };
         return Failure {
             title: format!("Could not read this thread through {via}"),
-            detail,
+            detail: capital(detail),
             retryable: true,
             unreachable: false,
         };
@@ -108,10 +109,18 @@ pub fn failure(refusal: &Refusal, via: &str, label: &str) -> Failure {
         _ => (format!("{label} is not answering {via}"), message),
     };
     Failure {
-        title,
-        detail,
+        title: capital(title),
+        detail: capital(detail),
         retryable: unreachable,
         unreachable,
+    }
+}
+
+/// A shown server without a name is "this machine", also where a sentence starts with it.
+fn capital(words: String) -> String {
+    match words.strip_prefix("this machine") {
+        Some(rest) => format!("This machine{rest}"),
+        None => words,
     }
 }
 
@@ -226,6 +235,109 @@ pub fn opens_here(url: &str) -> bool {
         || host == "0.0.0.0")
 }
 
+/// Asks the shown server for a way to pair this app with the thread's machine.
+pub const PAIR: &str = "peerLinks.pairClient";
+
+#[must_use]
+pub fn pair(machine: &str) -> Call {
+    Call::change(PAIR, json!({"environmentId": machine}))
+}
+
+/// What the server answers [`PAIR`] with: the addresses it reaches the machine at, and a
+/// one-time code where its link may hand one out.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Offer {
+    pub label: String,
+    pub urls: Vec<String>,
+    pub credential: Option<String>,
+}
+
+impl Offer {
+    #[must_use]
+    pub fn of(answer: &Value) -> Option<Self> {
+        let credential = match answer["type"].as_str()? {
+            "credential" => Some(answer["credential"].as_str()?.to_owned()),
+            "unsupported" => None,
+            _ => return None,
+        };
+        let urls = answer["urls"].as_array()?.iter();
+        Some(Self {
+            label: answer["label"].as_str()?.to_owned(),
+            urls: urls.filter_map(Value::as_str).map(str::to_owned).collect(),
+            credential,
+        })
+    }
+}
+
+/// How an attempt to pair ended.
+pub enum Dialled {
+    Paired(Box<Session>),
+    Unreachable,
+    /// The person pairs with a code of their own; the address that answered, where one did.
+    Code(Option<String>),
+}
+
+/// The origin an address of a server has.
+fn origin(address: &str) -> Option<String> {
+    let origin = url::Url::parse(address)
+        .ok()?
+        .origin()
+        .ascii_serialization();
+    match origin.split_once("://")? {
+        ("ws", rest) => Some(format!("http://{rest}")),
+        ("wss", rest) => Some(format!("https://{rest}")),
+        ("http" | "https", _) => Some(origin),
+        _ => None,
+    }
+}
+
+/// `connectLinkedEnvironment`: the first address, in the server's order, that answers as that
+/// machine is paired with. Waits for the machines: not for the thread that draws.
+#[must_use]
+pub fn dial_blocking(offer: &Offer, machine: &str) -> Dialled {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    let Ok(runtime) = runtime else {
+        return Dialled::Code(None);
+    };
+    let origins: Vec<String> = offer.urls.iter().filter_map(|url| origin(url)).collect();
+    let host = runtime.block_on(async {
+        // Asked together, taken in the order given.
+        let probes: Vec<_> = (origins.iter())
+            .map(|origin| {
+                let (origin, machine) = (origin.clone(), machine.to_owned());
+                tokio::spawn(async move {
+                    let found = http::environment(&origin).await.ok()?;
+                    (found.environment_id == machine).then_some(origin)
+                })
+            })
+            .collect();
+        for probe in probes {
+            if let Ok(Some(host)) = probe.await {
+                return Some(host);
+            }
+        }
+        None
+    });
+    // Dropping the runtime would wait for a name lookup that is still under way.
+    runtime.shutdown_background();
+    let Some(code) = &offer.credential else {
+        return Dialled::Code(host.or_else(|| origins.first().cloned()));
+    };
+    let Some(host) = host else {
+        return Dialled::Unreachable;
+    };
+    let pairing = Pairing {
+        origin: host.clone(),
+        code: code.clone(),
+    };
+    match http::pair_blocking(&pairing) {
+        Ok(session) if session.environment_id == machine => Dialled::Paired(Box::new(session)),
+        _ => Dialled::Code(Some(host)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,6 +368,23 @@ mod tests {
         assert_eq!(away.title, "Attic is not answering Desk");
         assert!(away.retryable && away.unreachable);
         assert!(!said("expired").retryable);
+    }
+
+    #[test]
+    fn an_address_that_does_not_answer_is_said_so() {
+        let answer = json!({"type": "credential", "environmentId": "attic", "label": "Attic",
+            "urls": ["ws://127.0.0.1:1/ws"], "credential": "ABCDEFGH2345",
+            "expiresAt": "2026-12-21T12:00:00.000Z"});
+        let mut offer = Offer::of(&answer).unwrap();
+        assert!(matches!(
+            dial_blocking(&offer, "attic"),
+            Dialled::Unreachable
+        ));
+        offer.credential = None;
+        assert!(matches!(
+            dial_blocking(&offer, "attic"),
+            Dialled::Code(Some(host)) if host == "http://127.0.0.1:1"
+        ));
     }
 
     #[test]

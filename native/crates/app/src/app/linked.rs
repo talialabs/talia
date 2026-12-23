@@ -5,8 +5,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use rune::{Latest, Tx};
 use serde_json::Value;
-use talia_native_client::linked::{self, Failure, Renamed};
+use talia_native_client::linked::{self, Dialled, Failure, Offer, Renamed};
 use talia_native_client::output::Detail;
 use talia_native_client::thread::{Kind, Older, ThreadFold, ThreadView};
 use talia_native_client::time::Millis;
@@ -14,8 +15,9 @@ use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::{HistoryPage, ThreadItem};
 use talia_native_client::{News, Refusal};
 
+use crate::app::notices::Notice;
 use crate::app::right::Surface;
-use crate::app::{Aside, Main, PaneId, WHOLE};
+use crate::app::{App, Aside, Main, PaneId, WHOLE};
 
 #[derive(Default)]
 pub struct State {
@@ -29,6 +31,20 @@ pub struct State {
 struct Drawn {
     rows: Vec<Row>,
     open: HashSet<String>,
+}
+
+/// How far "Connect to interact" is.
+#[derive(Default)]
+pub enum Connect {
+    #[default]
+    Idle,
+    Connecting,
+    Unreachable(String),
+    /// A pairing code of the person's own is needed, for the address where one answered.
+    Code {
+        label: String,
+        host: Option<String>,
+    },
 }
 
 /// Where the stream of one is.
@@ -52,6 +68,8 @@ pub struct Read {
     /// What was read last, as it is drawn; it stays while the stream is asked again.
     view: Option<ThreadView>,
     renamed: Renamed,
+    connect: Connect,
+    dialing: Latest<Dialled>,
     /// Its rows in each pane that shows it: what is open differs between them.
     drawn: HashMap<PaneId, Drawn>,
     stream: Stream,
@@ -74,6 +92,8 @@ impl Read {
             fold: ThreadFold::new(thread),
             view: None,
             renamed: Renamed::default(),
+            connect: Connect::Idle,
+            dialing: Latest::default(),
             drawn: HashMap::new(),
             stream: Stream::No,
             failure: None,
@@ -86,6 +106,11 @@ impl Read {
     #[must_use]
     pub fn rows(&self, pane: PaneId) -> &[Row] {
         self.drawn.get(&pane).map_or(&[], |drawn| &drawn.rows)
+    }
+
+    #[must_use]
+    pub fn connect(&self) -> &Connect {
+        &self.connect
     }
 
     /// The machine and the thread.
@@ -511,4 +536,112 @@ fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
         }
     }
     true
+}
+
+impl App {
+    /// "Connect to interact": the shown server is asked for a pairing of this app with the
+    /// thread's machine.
+    pub fn connect_linked(&mut self, machine: &str, thread: &str) {
+        let waker = self.waker.clone();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let prefix = linked::prefix(machine, thread);
+        let Some(read) = main.linked_threads.read.get_mut(&prefix) else {
+            return;
+        };
+        if matches!(read.connect, Connect::Connecting) {
+            return;
+        }
+        read.connect = Connect::Connecting;
+        if let Some(waker) = waker {
+            read.dialing.set_waker(waker);
+        }
+        let machine = read.machine.clone();
+        main.call(linked::pair(&machine), move |main, answer| {
+            let Some(read) = main.linked_threads.read.get_mut(&prefix) else {
+                return;
+            };
+            let offer = answer.ok().and_then(|answer| Offer::of(&answer));
+            match offer {
+                // Without one the user can still pair by hand.
+                None => {
+                    read.connect = Connect::Code {
+                        label: read.label.clone(),
+                        host: None,
+                    };
+                }
+                Some(offer) if offer.urls.is_empty() => {
+                    read.connect = match offer.credential {
+                        Some(_) => Connect::Unreachable(offer.label),
+                        None => Connect::Code {
+                            label: offer.label,
+                            host: None,
+                        },
+                    };
+                }
+                Some(offer) => {
+                    read.label = offer.label.clone();
+                    let machine = read.machine.clone();
+                    read.dialing
+                        .request(offer, move |offer| linked::dial_blocking(&offer, &machine));
+                }
+            }
+        });
+    }
+
+    /// Takes what an attempt to connect has ended with; true if one has.
+    pub(crate) fn tend_linked(&mut self, tx: &mut Tx) -> bool {
+        let Some(main) = self.main_mut() else {
+            return false;
+        };
+        let ended = main.linked_threads.read.values_mut().find_map(|read| {
+            if !matches!(read.connect, Connect::Connecting) {
+                return None;
+            }
+            let dialled = read.dialing.take()?;
+            read.connect = match &dialled {
+                Dialled::Paired(_) => Connect::Idle,
+                Dialled::Unreachable => Connect::Unreachable(read.label.clone()),
+                Dialled::Code(host) => Connect::Code {
+                    label: read.label.clone(),
+                    host: host.clone(),
+                },
+            };
+            Some((
+                read.machine.clone(),
+                read.thread.clone(),
+                read.label.clone(),
+                dialled,
+            ))
+        });
+        let Some((machine, thread, label, dialled)) = ended else {
+            return false;
+        };
+        let Dialled::Paired(session) = dialled else {
+            return true;
+        };
+        // Pairing takes a moment: one who has gone elsewhere is not moved.
+        let stayed = matches!(
+            main.surface(),
+            Some(Surface::Linked { machine: at, thread: of, .. }) if *at == machine && *of == thread
+        );
+        if stayed {
+            // The thread opens where every thread of a connected machine does.
+            main.close_surface(&format!("linked:{machine}/{thread}"));
+            self.take_session(*session);
+            if let Some(main) = self.main_mut() {
+                main.open_thread(&thread);
+            }
+        } else {
+            self.take_session_aside(*session);
+        }
+        tx.instant();
+        if let Some(main) = self.main_mut() {
+            let title = format!("Connected to {label}");
+            let words = "This device is paired with it and can use its threads.";
+            main.notify(Notice::success(title).text(words));
+        }
+        true
+    }
 }
