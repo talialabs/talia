@@ -9,9 +9,9 @@ use crate::{enter, scene, settle};
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
     runtime.elements().iter().any(|one| {
-        one.label
-            .as_deref()
-            .is_some_and(|label| label.contains(words))
+        [&one.label, &one.text]
+            .iter()
+            .any(|said| said.as_deref().is_some_and(|said| said.contains(words)))
     })
 }
 

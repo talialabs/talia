@@ -36,10 +36,6 @@ fn heard(runtime: &mut Runtime<App>, config: &Value) {
 /// The page, for a session that may change access and settings.
 fn page(settings: &Value) -> Runtime<App> {
     let mut runtime = scene("access");
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.open_settings(Page::Access);
-    });
     heard(&mut runtime, &config(settings));
     runtime
 }
@@ -135,16 +131,16 @@ fn a_change_that_was_lost_never_reads_as_closed() {
 #[test]
 fn the_icon_is_saved_and_nothing_is_kept_for_the_one_that_was_found() {
     let mut runtime = page(&json!({}));
-    press(&mut runtime, "machine-icon");
-    press(&mut runtime, "machine-icon/cloud");
+    press(&mut runtime, "machine-icon-trigger");
+    press(&mut runtime, "machine-icon-option-cloud");
     assert_eq!(
         changes(&runtime).pop().expect("sent").1,
         json!({"patch": {"environmentIcon": "cloud"}})
     );
     answered(&mut runtime, Ok(json!({"environmentIcon": "cloud"})));
     assert_eq!(main_of(&runtime).server_config().machine().wire(), "cloud");
-    press(&mut runtime, "machine-icon");
-    press(&mut runtime, "machine-icon/desktop");
+    press(&mut runtime, "machine-icon-trigger");
+    press(&mut runtime, "machine-icon-option-desktop");
     assert_eq!(
         changes(&runtime).pop().expect("sent").1,
         json!({"patch": {"environmentIcon": null}})
@@ -152,11 +148,11 @@ fn the_icon_is_saved_and_nothing_is_kept_for_the_one_that_was_found() {
 }
 
 /// Signs an app in with `link` and waits for the settings page of access.
-fn signed_in(store: Store, link: &str) -> Runtime<App> {
+fn signed_in(store: Store, link: Option<&str>) -> Runtime<App> {
     let host = host_with(store, now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
-    if runtime.find("link").is_some() {
+    if let Some(link) = link {
         runtime.click("link");
         crate::enter(&mut runtime, link);
     }
@@ -182,12 +178,13 @@ fn a_real_server_keeps_the_icon_and_the_tunnel() {
         (server, link)
     });
     let folder = home.path().join("home");
-    let mut runtime = signed_in(Store::in_home(&folder), &link);
-    assert!(!open(&runtime), "closed until somebody opens it");
+    let mut runtime = signed_in(Store::in_home(&folder), Some(&link));
+    // The server's default is upstream's: open.
+    assert!(open(&runtime));
     press(&mut runtime, "preview-tunnel");
     until(&mut runtime, "the answer", |runtime| {
         let main = main_of(runtime);
-        main.server_config().settings()["enablePreviewTunnel"] == true
+        main.server_config().settings()["enablePreviewTunnel"] == false && !main.tunnel_open()
     });
     runtime.update(|app, _| {
         app.main_mut()
@@ -199,8 +196,8 @@ fn a_real_server_keeps_the_icon_and_the_tunnel() {
     });
     drop(runtime);
 
-    let runtime = signed_in(Store::in_home(&folder), &link);
-    assert!(open(&runtime));
+    let runtime = signed_in(Store::in_home(&folder), None);
+    assert!(!open(&runtime));
     assert_eq!(main_of(&runtime).server_config().machine().wire(), "cloud");
     drop(server);
 }
