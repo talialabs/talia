@@ -16,8 +16,9 @@ use crate::{icons, pane_view};
 const GUTTER: f32 = 140.0;
 /// A letter of the code font is about this much of its size wide.
 const ADVANCE: f32 = 0.62;
-/// The card of what is written is this wide at most, also over long lines.
-const CARD: f32 = 520.0;
+/// The cards under a line are this wide at most, so that what they offer is in sight in a narrow
+/// pane, however long the lines are.
+const CARD: f32 = 360.0;
 
 fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -153,7 +154,7 @@ pub(crate) fn excerpt(
         })
     })
     // The head stands above, so that it stays while a long line is scrolled to.
-    .file_header(|_: &App, _, _| el())
+    .header_height(0.0)
     .build(app, &look.kit);
     let columns = f32::from(u16::try_from(drawn.columns).unwrap_or(u16::MAX));
     let wide = GUTTER + columns * ADVANCE * look.code_font.size;

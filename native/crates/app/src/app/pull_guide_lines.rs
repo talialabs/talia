@@ -78,9 +78,12 @@ fn columns(text: &str) -> usize {
     })
 }
 
+/// An excerpt's diff, and how many lines of how many it shows.
+type Cut = (FileDiff, usize, usize);
+
 /// The lines of `source` that `excerpt` shows, as a file's diff of their own, and how many of
 /// how many.
-fn cut(source: &FileDiff, excerpt: &Excerpt) -> Option<(FileDiff, usize, usize)> {
+fn cut(source: &FileDiff, excerpt: &Excerpt) -> Option<Cut> {
     let rows: Vec<Row> = { source.hunks.iter().enumerate() }
         .flat_map(|(at, hunk)| hunk.lines.iter().map(move |line| (at, line)))
         .map(|(hunk, line)| Row {
@@ -148,7 +151,7 @@ impl Main {
         let (Some(page), Some((at, stop))) = (self.pull_key(), self.guide_stop_at()) else {
             return;
         };
-        let cuts: Vec<(At, Option<(FileDiff, usize, usize)>)> = { stop.excerpts.iter() }
+        let cuts: Vec<(At, Option<Cut>)> = { stop.excerpts.iter() }
             .map(|excerpt| {
                 let found = self
                     .pull_source_of(&page, &excerpt.path)
