@@ -24,6 +24,17 @@ fn told(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// A value from outside is checked against its wait inside the write, so one
+/// larger than a webhook may send is turned down before it.
+fn no_larger_than_a_body(value: &Value) -> Result<(), RunError> {
+    if talia_json::stringify(value).len() > crate::hooks::MAX_BODY_BYTES {
+        return Err(RunError::Input(
+            "The value is larger than 1 MiB.".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 impl Engine {
     /// One transaction of signals: the runs it woke are told once it is in.
     pub(crate) async fn signalled<T: Send + 'static>(
@@ -270,6 +281,7 @@ impl Engine {
             question: None,
             grant: false,
         };
+        no_larger_than_a_body(&signal.value)?;
         self.signalled(move |tx, now, touched| signals::send(tx, now, &signal, touched))
             .await?
             .map_err(RunError::Input)
@@ -313,6 +325,7 @@ impl Engine {
         if wait.request_json.is_none() || wait.woke_json.is_some() {
             return Ok(());
         }
+        no_larger_than_a_body(&value)?;
         // Named by this asking of the question, so every answer to it is one
         // signal.
         let signal = Signal {

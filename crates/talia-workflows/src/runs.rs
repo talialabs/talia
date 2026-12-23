@@ -234,9 +234,14 @@ impl Writer<'_, '_> {
     }
 
     /// Delivers to the open wait `name` what was sent before it opened.
-    pub(crate) fn deliver_early(&mut self, name: &str) -> Result<()> {
+    pub(crate) fn deliver_early(&mut self, name: &str, passed: &[String]) -> Result<()> {
         let at = DateTimeUtc::parse(self.at).unwrap_or_default();
-        signals::deliver_early(self.tx, at, self.run_id, name)
+        signals::deliver_early(self.tx, at, self.run_id, name, passed)
+    }
+
+    /// Keeps again the signal that woke `name`, if a kept one did: its id.
+    pub(crate) fn put_back(&mut self, name: &str) -> Result<Option<String>> {
+        signals::put_back(self.tx, self.run_id, name)
     }
 
     /// Tells the run that invoked this one, if one did, how it ended.

@@ -290,12 +290,16 @@ const waitClaimed = (run, kind, name, options) => {
           : Duration.toMillis(timeout),
     };
     let woke = yield* ask(run, "wait", request);
+    // The kept signals this wait could not read, so none is given to it twice.
+    const passed = [];
     for (let again = 1; !woke.expired; again++) {
       const read = yield* Effect.exit(decode(woke.value));
       if (read._tag === "Success") break;
+      if (woke.taken !== undefined) passed.push(woke.taken.signalId);
       yield* ask(run, "wait.reopen", {
         name,
         again,
+        passed,
         problem: `It was signalled with a value it cannot read, and waits again: ${text(Cause.squash(read.cause))}`,
       });
       woke = yield* ask(run, "wait", request);

@@ -89,6 +89,15 @@ async fn a_pool_of_one_lets_one_run_in_at_a_time_through_a_restart_and_a_pause()
         refused.unwrap_err(),
         "@pool:builders waits for a place in a pool, and only the pool lets it in."
     );
+    let place = Address::Run {
+        run_id: second.clone(),
+        wait: "@pool:builders".to_owned(),
+    };
+    let refused = world
+        .engine
+        .signal_from(place, json!(null), "from-a-client".to_owned(), None)
+        .await;
+    assert!(matches!(refused, Err(crate::engine::RunError::Input(_))));
 
     world.restart().await;
     world.says(&second, "queue builders").await;

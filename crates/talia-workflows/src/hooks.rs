@@ -27,7 +27,7 @@ use crate::service::Service;
 /// Every hook of a workflow starts with it; other hooks are scheduled tasks'.
 const PREFIX: &str = "wf-";
 pub(crate) const ROUTE: &str = "/api/hooks/{hook_id}/{token}";
-const MAX_BODY_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_BODY_BYTES: usize = 1024 * 1024;
 const OUTCOME: HeaderName = HeaderName::from_static("x-t3-hook-outcome");
 /// The relay's limit for one hook, kept here too: a hook's URL can be called
 /// without the relay.
