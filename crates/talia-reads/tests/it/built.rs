@@ -53,6 +53,13 @@ async fn no_read_answers_not_built() -> Result<()> {
                 .await
                 .err(),
         ),
+        (
+            "records_as_stored",
+            reads
+                .records_as_stored(&thread, &[], RecordFilter::default())
+                .await
+                .err(),
+        ),
         ("turn_item", reads.turn_item(&thread, &item).await.err()),
         (
             "next_turn_item_ordinal",

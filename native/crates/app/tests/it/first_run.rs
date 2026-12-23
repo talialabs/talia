@@ -301,7 +301,10 @@ fn the_welcomes_scenes_show_it() {
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
-use talia_native_client::{Action, Event};
+use talia_native_client::attached::{File, Source};
+use talia_native_client::updates::install;
+use talia_native_client::usage::SESSION;
+use talia_native_client::{Action, Event, News};
 
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
@@ -493,4 +496,154 @@ fn set_up_all_turns_on_what_is_off() {
     );
     press(&mut runtime, "set-up-all");
     assert_eq!(asked(&runtime, "server.updateSettings").len(), 2);
+}
+
+/// The server says that this session may manage providers.
+fn may_manage(runtime: &mut Runtime<App>) {
+    // Others ask the same question: the one that is meant need not be the last.
+    let asked: Vec<u64> = actions(runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::Fetch {
+                number,
+                source: Source::Own(path),
+                ..
+            } if path == SESSION => Some(*number),
+            _ => None,
+        })
+        .collect();
+    assert!(!asked.is_empty(), "the question about the session");
+    for number in asked {
+        let session = json!({"authenticated": true, "permissions": ["providers:manage"]});
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        hear(runtime, Event::Fetched { number, file });
+    }
+}
+
+fn hear(runtime: &mut Runtime<App>, event: Event) {
+    runtime.update(|app, _| app.main_mut().expect("main").heard(event));
+    settle(runtime);
+}
+
+/// What the server says of this agent's installation.
+fn installation(runtime: &mut Runtime<App>, instance: &str, phase: &str) {
+    let number = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Follow { number, follow }
+                if follow.method == install::SUBSCRIBE
+                    && follow.payload == install::payload(instance) =>
+            {
+                Some(*number)
+            }
+            _ => None,
+        });
+    let number = number.expect("its installation is followed");
+    let message = (phase == "failed").then_some("There is no network.");
+    let state = json!({"driver": instance, "operationId": "install-1", "phase": phase,
+        "downloadedBytes": 0, "message": message});
+    let news = News::Values(vec![state]);
+    hear(runtime, Event::Streamed { number, news });
+}
+
+/// Claude is not there and the server can install it; Codex is signed out.
+fn missing_and_signed_out(runtime: &mut Runtime<App>) {
+    let can = json!({"canAuthenticate": true, "canInstall": true});
+    let missing = json!({"installed": false, "status": "error",
+        "auth": {"status": "unknown"}, "setup": can});
+    let signed_out = json!({"status": "error", "auth": {"status": "unauthenticated"},
+        "setup": {"canAuthenticate": true}});
+    agents(
+        runtime,
+        json!([
+            provider("claudeAgent", "Claude", missing),
+            provider("codex", "Codex", signed_out)
+        ]),
+    );
+    may_manage(runtime);
+}
+
+fn signing_in(runtime: &Runtime<App>) -> Option<&str> {
+    let dialog = main_of(runtime).sign_in_dialog();
+    dialog.map(|dialog| dialog.instance.as_str())
+}
+
+#[test]
+fn an_agent_that_is_not_there_is_installed_from_the_welcome() {
+    let mut runtime = scene("welcome");
+    missing_and_signed_out(&mut runtime);
+    assert!(!says(&runtime, "Copy command"), "the server installs it");
+    assert_eq!(asked(&runtime, install::START), [] as [u64; 0]);
+    press(&mut runtime, "install-start");
+    assert_eq!(asked(&runtime, install::START).len(), 1);
+
+    // One the server cannot install has the command to copy.
+    let missing = json!({"installed": false, "status": "error", "auth": {"status": "unknown"}});
+    agents(
+        &mut runtime,
+        json!([provider("claudeAgent", "Claude", missing)]),
+    );
+    assert!(runtime.find("install-start").is_none());
+    assert!(says(&runtime, "Copy command"));
+}
+
+#[test]
+fn set_up_all_installs_and_then_signs_in() {
+    let mut runtime = scene("welcome");
+    missing_and_signed_out(&mut runtime);
+    press(&mut runtime, "set-up-all");
+    let started = asked(&runtime, install::START);
+    assert_eq!(started.len(), 1);
+    assert_eq!(signing_in(&runtime), None, "the first one is installing");
+    let answer = Ok(json!({"driver": "claudeAgent", "operationId": "install-1",
+        "phase": "downloading", "downloadedBytes": 0}));
+    hear(
+        &mut runtime,
+        Event::Answered {
+            number: started[0],
+            answer,
+        },
+    );
+    let looked = asked(&runtime, "server.refreshProviders").len();
+    installation(&mut runtime, "claudeAgent", "succeeded");
+    assert_eq!(asked(&runtime, "server.refreshProviders").len(), looked + 1);
+    assert_eq!(
+        signing_in(&runtime),
+        None,
+        "it is still to be seen as there"
+    );
+
+    let there = json!({"status": "error", "auth": {"status": "unauthenticated"},
+        "setup": {"canAuthenticate": true, "canInstall": true}});
+    let signed_out = json!({"status": "error", "auth": {"status": "unauthenticated"},
+        "setup": {"canAuthenticate": true}});
+    agents(
+        &mut runtime,
+        json!([
+            provider("claudeAgent", "Claude", there),
+            provider("codex", "Codex", signed_out)
+        ]),
+    );
+    assert_eq!(signing_in(&runtime), Some("claudeAgent"));
+    assert_eq!(asked(&runtime, install::START).len(), 1);
+}
+
+#[test]
+fn set_up_all_goes_on_where_an_installation_does_not_work() {
+    let mut runtime = scene("welcome");
+    missing_and_signed_out(&mut runtime);
+    press(&mut runtime, "set-up-all");
+    let answer = Ok(json!({"driver": "claudeAgent", "operationId": "install-1",
+        "phase": "downloading", "downloadedBytes": 0}));
+    let number = asked(&runtime, install::START)[0];
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert_eq!(signing_in(&runtime), None);
+    installation(&mut runtime, "claudeAgent", "failed");
+    assert_eq!(signing_in(&runtime), Some("codex"));
+    assert!(says(&runtime, "There is no network."));
+    assert_eq!(asked(&runtime, install::START).len(), 1);
 }

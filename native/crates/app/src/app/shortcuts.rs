@@ -202,6 +202,12 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
+    ("theme.select", Reach::Everywhere, |main, tx| {
+        palette_view::open_themes(main, main.shortcuts.now, tx);
+        true
+    }),
+    // Done in [`press`]: the editor is the whole app's.
+    ("themeEditor.toggle", Reach::Everywhere, |_, _| false),
     ("layout.moveLeft", Reach::List, |main, _| {
         main.lay_out("layout.moveLeft")
     }),
@@ -523,9 +529,6 @@ pub const WAITING: &[&str] = &[
     "layout.shortcutSheet",
     // A pane beside the thread cannot be maximized.
     "rightPanel.toggleMaximized",
-    // No themes beyond light and dark.
-    "theme.select",
-    "themeEditor.toggle",
 ];
 
 /// The commands of what a pane shows instead of a conversation.
@@ -590,6 +593,9 @@ fn step_models(main: &mut Main, next: bool) -> bool {
 
 /// Sends the message and goes where `then` says.
 fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
+    if main.holds_linked() {
+        return true;
+    }
     let queue = main.follow_up_queues(false);
     let taken = main.send_then(tx, queue, Some(then));
     if taken {
@@ -645,8 +651,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
                 return true;
             }
         } else {
-            main.release_undo_key();
-            app.machines.every_parked().for_each(Main::release_undo_key);
+            app.release_undo_keys();
         }
     }
     let by_list = several || app.lists_groups();
@@ -680,6 +685,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
+    }
+    if command == "themeEditor.toggle" {
+        if !tx.key_repeat() {
+            app.toggle_theme_editor();
+        }
+        return true;
     }
     let (name, number) = numbered(&command);
     if matches!(name, "thread.recent.next" | "thread.recent.previous") {

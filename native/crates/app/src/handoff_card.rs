@@ -9,10 +9,10 @@ use talia_native_client::thread::Item;
 
 use crate::app::handoff_request::{Form, List};
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
 use crate::rows::Shown;
 use crate::sign_in_view::{alert, button, words};
+use crate::{handoff_link_view, icons};
 
 const TITLE_LINE: &str = "Move this thread";
 
@@ -50,15 +50,18 @@ fn line(asked: &Asked, look: &Look) -> El {
 /// Why the list has nothing to choose, or not what the agent suggested.
 fn missing(form: &Form, machines: &[Machine]) -> Option<String> {
     let targets = form.offered.as_ref()?.as_ref().ok()?;
-    let unlinked = form
-        .suggested_machine()
-        .filter(|id| !targets.iter().any(|one| one.environment_id == *id));
+    // One that can be linked from here is no news: the card says so itself.
+    let linkable = &form.link.linkable;
+    let unlinked = form.suggested_machine().filter(|id| {
+        !targets.iter().any(|one| one.environment_id == *id)
+            && !linkable.iter().any(|(one, _)| one == id)
+    });
     if let Some(id) = unlinked {
         let known = machines.iter().find(|one| one.environment_id == id);
         let name = known.map_or("The suggested machine", |one| one.label.as_str());
         return Some(format!("{name} is not linked to this server."));
     }
-    let none = !targets.iter().any(can_take);
+    let none = !targets.iter().any(can_take) && linkable.is_empty();
     none.then(|| "No linked machine can take this thread. Link one first.".to_owned())
 }
 
@@ -122,20 +125,24 @@ fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Loo
         )
     });
     let (moving, declining) = (item.to_owned(), item.to_owned());
+    let move_on = handoff_link_view::button(item, form, off, look).unwrap_or_else(|| {
+        let nowhere = off || form.destination().is_none();
+        button(
+            look,
+            "move",
+            "Move",
+            ButtonVariant::Contrast,
+            nowhere,
+            move |main| main.move_thread(&moving),
+        )
+    });
     let actions = row()
         .key("actions")
         .gap(6.0)
         .justify_end()
         .flex_wrap()
         .children(retry)
-        .child(button(
-            look,
-            "move",
-            "Move",
-            ButtonVariant::Contrast,
-            off || form.destination().is_none(),
-            move |main| main.move_thread(&moving),
-        ))
+        .child(move_on)
         .child(button(
             look,
             "not-now",
@@ -144,7 +151,8 @@ fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Loo
             off,
             move |main| main.decline_handoff(&declining),
         ));
-    let none = !matches!(&form.offered, Some(Ok(machines)) if !machines.is_empty());
+    let none = !matches!(&form.offered, Some(Ok(machines)) if !machines.is_empty())
+        && form.link.linkable.is_empty();
     col().py(6.0).child(
         col()
             .key("handoff")
@@ -165,6 +173,7 @@ fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Loo
                 ),
             )
             .children(short.map(|said| row().key("unlinked").child(words(look, said))))
+            .children(handoff_link_view::about(item, form, off, look))
             .children(project)
             .children(problem)
             .child(actions),
@@ -172,7 +181,7 @@ fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Loo
 }
 
 /// A list of the card. Its button is in the row and its menu over the window, under one key.
-fn list(
+pub(crate) fn list(
     item: &str,
     form: &Form,
     which: List,
@@ -182,6 +191,7 @@ fn list(
     let key = match which {
         List::Machine => format!("handoff-machine-{item}"),
         List::Project => format!("handoff-project-{item}"),
+        List::Access => format!("handoff-access-{item}"),
     };
     let (toggled, closed, chosen) = (item.to_owned(), item.to_owned(), item.to_owned());
     Select::options(key, options)
@@ -213,11 +223,16 @@ fn machine_list(item: &str, form: &Form) -> Select {
         .map(|one| {
             SelectOption::new(one.environment_id.clone(), line_of(one)).disabled(!can_take(one))
         })
+        .chain(handoff_link_view::options(form))
         .collect();
     let target = form.target();
+    let chosen = form.link.chosen.as_ref();
     let asking = form.offered.is_none();
     list(item, form, List::Machine, "Machine to continue on", options)
-        .current(target.map(|one| one.environment_id.as_str()))
+        .current(
+            (target.map(|one| one.environment_id.as_str()))
+                .or_else(|| chosen.map(|one| one.environment_id.as_str())),
+        )
         .placeholder(if asking {
             "Asking linked machines…"
         } else {
@@ -227,8 +242,8 @@ fn machine_list(item: &str, form: &Form) -> Select {
 
 /// Nothing when the machine offers no project.
 fn project_list(item: &str, form: &Form) -> Option<Select> {
-    let target = form.target().filter(|one| !one.choices().is_empty())?;
-    let options = (target.choices().iter())
+    let choices = Some(form.choices()).filter(|all| !all.is_empty())?;
+    let options = (choices.iter())
         .map(|one| {
             SelectOption::new(one.id.clone(), one.title.clone()).detail(one.workspace_root.clone())
         })
@@ -246,6 +261,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     };
     let open = match form.open {
         Some(List::Machine) => machine_list(item, form),
+        Some(List::Access) => handoff_link_view::access_list(item, form),
         Some(List::Project) => match project_list(item, form) {
             Some(list) => list,
             None => return,

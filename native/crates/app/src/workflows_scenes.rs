@@ -336,11 +336,13 @@ pub fn opening(app: &mut App, dark: bool) {
     let first = items
         .iter_mut()
         .find(|item| matches!(item.kind, Kind::User { .. }));
-    if let Some(first) = first
-        && let Kind::User { text, script, .. } = &mut Arc::make_mut(first).kind
-    {
-        SCRIPT.clone_into(text);
-        *script = Some(true);
+    if let Some(first) = first.map(Arc::make_mut) {
+        // With the id of the message it is, as the server names messages; find goes by it.
+        first.message = Some(first.id.clone());
+        if let Kind::User { text, script, .. } = &mut first.kind {
+            SCRIPT.clone_into(text);
+            *script = Some(true);
+        }
     }
     // The script and what came of it, not the thread the scene started from.
     items.truncate(1);

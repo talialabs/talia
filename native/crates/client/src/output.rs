@@ -345,6 +345,20 @@ impl Tail {
     }
 }
 
+/// The output of a command of a thread that the client does not follow itself, as a side chat's.
+#[derive(Default)]
+pub struct Printing(Tail);
+
+impl Printing {
+    /// What the values of `orchestration.subscribeCommandOutput` make of it, if any is a frame.
+    pub fn add(&mut self, values: &[Value]) -> Option<Detail> {
+        let frames = values
+            .iter()
+            .filter_map(|value| Frame::deserialize(value).ok());
+        frames.map(|frame| self.0.apply(&frame)).last()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

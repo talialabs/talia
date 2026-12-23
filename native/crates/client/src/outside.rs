@@ -1,5 +1,6 @@
 //! Opening from outside: what a start of the app was given, what may be opened because of it, and
-//! ([`socket`]) the hand-over to the app that runs already.
+//! ([`socket`]) the hand-over to the app that runs already, and ([`control`]) what `talia app`
+//! asks on.
 //!
 //! All of it is untrusted: only the forms read here lead anywhere, and they only show things. The
 //! one change, adding a project for a folder, is for a folder of this machine and never for a link.
@@ -14,11 +15,19 @@ use url::{Host, Url};
 use crate::client::Call;
 use crate::places::projects;
 
+pub mod control;
+pub mod link;
 #[cfg(unix)]
 pub mod socket;
 
-/// No file and no link is longer.
+pub use link::{LONGEST_LINK, Link, link};
+
+/// No file, and no address of a page or a thread, is longer.
 pub const LONGEST: usize = 4096;
+/// How many things one start opens.
+pub const MOST_TARGETS: usize = 8;
+/// What the system's handler of links passes before the link (see the `.desktop` file).
+const LINK: &str = "--link";
 /// The address of the hosted web app, whose thread links open here too (`DEFAULT_HOSTED_APP_URL`).
 const HOSTED: &str = "https://app.t3.codes";
 /// First parts of a server's address that are not a thread (`NON_THREAD_SEGMENTS`).
@@ -33,11 +42,14 @@ const NOT_THREADS: [&str; 8] = [
     "settings",
 ];
 
-/// What a start of the app was given.
+/// What a start of the app was given. With nothing to open it only comes forward.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Request {
-    /// A folder or a file of this machine by its whole path, or a link. None: only come forward.
-    pub target: Option<String>,
+    /// What the person named: folders and files of this machine by their whole paths, and links.
+    pub targets: Vec<String>,
+    /// What the system's handler of links passed: anyone may have written it, and it is never
+    /// read as a path.
+    pub link: Option<String>,
     /// What lets the running window take focus (`XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID`).
     pub activation: Option<String>,
 }
@@ -53,9 +65,9 @@ pub enum Arguments {
     Refused(String),
 }
 
-/// Reads the program's arguments, with relative paths taken from `folder`. Only the first that is
-/// not an option is opened. `tooling`: the options this build knows for pictures and scripts. Any
-/// other option is refused: it must not start a second app beside the one that runs.
+/// Reads the program's arguments, with relative paths taken from `folder`. `--link <link>` alone
+/// is how the system passes a link. `tooling`: the options this build knows for pictures and
+/// scripts. Any other option is refused: it must not start a second app beside the one that runs.
 pub fn arguments(
     arguments: impl IntoIterator<Item = OsString>,
     folder: Option<&Path>,
@@ -64,6 +76,20 @@ pub fn arguments(
     let mut given: Vec<OsString> = arguments.into_iter().collect();
     // What an older macOS adds when the app is opened from its file manager.
     given.retain(|one| !one.is_empty() && !one.to_string_lossy().starts_with("-psn_"));
+    if given.first().is_some_and(|first| first == LINK) {
+        // Nothing else stands beside what a stranger wrote, and it is no option.
+        let link = match given.as_slice() {
+            [_, link] => link.to_str().filter(|link| is_link(link)),
+            _ => None,
+        };
+        return match link {
+            Some(link) if link.len() <= LONGEST_LINK => Arguments::Ask(Request {
+                link: Some(link.to_owned()),
+                ..Request::default()
+            }),
+            _ => Arguments::Refused("--link takes one link.".to_owned()),
+        };
+    }
     let known = |one: &OsString| {
         let name = one
             .to_str()
@@ -77,22 +103,33 @@ pub fn arguments(
     if let Some(option) = all.find(|text| text.starts_with('-')) {
         return Arguments::Refused(format!("The option {option} is not known."));
     }
-    let Some(first) = given.into_iter().next() else {
-        return Arguments::Ask(Request::default());
-    };
-    let whole = match folder {
-        Some(folder) if !first.to_str().is_some_and(is_link) => {
-            resolved(folder, Path::new(&first)).into_os_string()
-        }
-        _ => first,
-    };
-    match whole.into_string() {
-        Ok(target) => Arguments::Ask(Request {
-            target: Some(target),
-            activation: None,
-        }),
-        Err(_) => Arguments::Refused("A name that is not UTF-8 cannot be opened.".to_owned()),
+    let too_much = || Arguments::Refused("That is too much to open at once.".to_owned());
+    if given.len() > MOST_TARGETS {
+        return too_much();
     }
+    let mut targets = Vec::with_capacity(given.len());
+    for one in given {
+        let whole = match folder {
+            Some(folder) if !one.to_str().is_some_and(is_link) => {
+                resolved(folder, Path::new(&one)).into_os_string()
+            }
+            _ => one,
+        };
+        match whole.into_string() {
+            Ok(target) => targets.push(target),
+            Err(_) => {
+                let why = "A name that is not UTF-8 cannot be opened.";
+                return Arguments::Refused(why.to_owned());
+            }
+        }
+    }
+    if targets.iter().map(String::len).sum::<usize>() > LONGEST_LINK {
+        return too_much();
+    }
+    Arguments::Ask(Request {
+        targets,
+        ..Request::default()
+    })
 }
 
 /// `path.resolve`: without `.` and `..`, and without following links.
@@ -111,7 +148,8 @@ fn resolved(folder: &Path, path: &Path) -> PathBuf {
 }
 
 /// Whether it begins with `scheme:`, in any case. A file so named is written `./a:b`.
-fn is_link(text: &str) -> bool {
+#[must_use]
+pub fn is_link(text: &str) -> bool {
     text.split_once(':').is_some_and(|(scheme, _)| {
         let part = |byte: u8| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte);
         // A single letter is a drive on Windows.
@@ -365,30 +403,51 @@ mod tests {
         arguments(given, Some(Path::new("/home/keeper/work")), &TOOLING)
     }
 
-    fn asked(target: Option<&str>) -> Arguments {
+    fn asked(targets: &[&str]) -> Arguments {
         Arguments::Ask(Request {
-            target: target.map(str::to_owned),
-            activation: None,
+            targets: targets.iter().map(|one| (*one).to_owned()).collect(),
+            ..Request::default()
         })
     }
 
     #[test]
-    fn a_start_asks_for_the_first_thing_it_is_given() {
-        assert_eq!(read(&[]), asked(None));
-        assert_eq!(read(&["-psn_0_1234"]), asked(None));
-        assert_eq!(read(&["."]), asked(Some("/home/keeper/work")));
+    fn a_start_asks_for_everything_it_is_given_up_to_a_few() {
+        assert_eq!(read(&[]), asked(&[]));
+        assert_eq!(read(&["-psn_0_1234"]), asked(&[]));
+        assert_eq!(read(&["."]), asked(&["/home/keeper/work"]));
         assert_eq!(
-            read(&["../lamp/./a.html"]),
-            asked(Some("/home/keeper/lamp/a.html"))
-        );
-        assert_eq!(
-            read(&["/srv/tower", "/srv/other"]),
-            asked(Some("/srv/tower"))
+            read(&["../lamp/./a.html", "/srv/tower"]),
+            asked(&["/home/keeper/lamp/a.html", "/srv/tower"])
         );
         for link in ["t3-thread://v1/abc", "Talia:x", "mailto:a"] {
-            assert_eq!(read(&[link]), asked(Some(link)));
+            assert_eq!(read(&[link]), asked(&[link]));
         }
-        assert_eq!(read(&["./a:b"]), asked(Some("/home/keeper/work/a:b")));
+        assert_eq!(read(&["./a:b"]), asked(&["/home/keeper/work/a:b"]));
+        assert!(matches!(read(&["a"; 8]), Arguments::Ask(_)));
+        assert!(matches!(read(&["a"; 9]), Arguments::Refused(_)));
+    }
+
+    #[test]
+    fn what_the_system_passes_is_one_link_and_nothing_else() {
+        let link = "talia://new?prompt=hi";
+        assert_eq!(
+            read(&["--link", link]),
+            Arguments::Ask(Request {
+                link: Some(link.to_owned()),
+                ..Request::default()
+            })
+        );
+        for given in [
+            &["--link"][..],
+            &["--link", "/etc/passwd"],
+            &["--link", "relative.html"],
+            &["--link", "--snap"],
+            &["--link", link, "--snap"],
+            &["--link", link, "/srv/tower"],
+            &["/srv/tower", "--link", link],
+        ] {
+            assert!(matches!(read(given), Arguments::Refused(_)), "{given:?}");
+        }
     }
 
     #[test]
@@ -424,8 +483,7 @@ mod tests {
         let Arguments::Ask(request) = read(&[&link]) else {
             panic!("asked of the app");
         };
-        let target_given = request.target.expect("a target");
-        let found = target(&target_given, &[]);
+        let found = target(&request.targets[0], &[]);
         assert!(found.is_err(), "{link} became {found:?}");
     }
 

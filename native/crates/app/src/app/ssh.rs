@@ -1,0 +1,805 @@
+//! Machines reached over SSH, in the window (`apps/desktop/src/ipc/methods/sshEnvironment.ts`,
+//! `SshOnboardingClaims.ts` and the web's "Add environment"): adding one, what `ssh` asks on the
+//! way, the door each one is behind, and connecting again.
+//!
+//! One connection is made at a time, on a thread of its own, so that one question is on the screen.
+//! A machine's door keeps its address for as long as the app runs: its screen connects to it, and
+//! a connection that is made again leads it there.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use rune::{TextEdit, Tx, Waker};
+use talia_native_client::http::pair_blocking;
+use talia_native_client::ssh::{
+    self, Door, Found, From, Kind, Link, Opening, Options, Question, Saved, SshError, Step, Target,
+};
+use talia_native_client::{Pairing as Code, Session};
+
+use super::notices::Notice;
+use super::{App, Pairing, Phase, Screen};
+
+/// The key of the answer's field.
+/// The key of the answer's field: one for each question, so that what is typed for one machine
+/// is never in the field of another's.
+pub(crate) fn answer_key(id: u32) -> String {
+    format!("ssh-answer:{id}")
+}
+pub(crate) const HOST: &str = "ssh-host";
+
+/// The most suggestions shown.
+const SUGGESTED: usize = 6;
+
+/// "Add environment" over SSH.
+pub struct Form {
+    pub host: TextEdit,
+    pub user: TextEdit,
+    pub port: TextEdit,
+    /// The hosts the person's `ssh` settings name.
+    pub found: Vec<Found>,
+    pub problem: Option<String>,
+}
+
+/// A question of `ssh`.
+pub struct Asked {
+    /// Which was asked first.
+    order: u64,
+    /// It came by itself while somebody typed, or took the place of one that was answered: it
+    /// is shown aside, and takes no keys until its field is clicked.
+    pub quiet: bool,
+    pub question: Question,
+    pub answer: TextEdit,
+}
+
+enum Heard {
+    Asks(Question),
+    Up(Box<Up>),
+    Failed(SshError),
+}
+
+/// A connection that was made, and the server behind it.
+struct Up {
+    link: Link,
+    /// The server's port there.
+    port: u16,
+    /// Of a machine that is added: its sign-in.
+    session: Option<Session>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum Purpose {
+    Add,
+    /// Of the machine with this environment.
+    Again(String),
+}
+
+struct Attempt {
+    purpose: Purpose,
+    target: Target,
+    answers: Sender<(u32, String)>,
+    heard: Receiver<Heard>,
+    asked: Option<Asked>,
+    /// The person asked for this connection, just now.
+    wanted: bool,
+    /// Its question waits behind another one, and uses up none of its time.
+    hidden: Arc<AtomicBool>,
+}
+
+struct Held {
+    door: Door,
+    link: Option<Arc<Link>>,
+}
+
+#[derive(Default)]
+pub struct State {
+    /// Which `ssh`. A test's.
+    pub options: Options,
+    /// Where the hosts to suggest are read, instead of the home folder. A test's.
+    pub home: Option<PathBuf>,
+    pub form: Option<Form>,
+    /// One for each machine, so that one that waits for an answer holds up no other.
+    attempts: Vec<Attempt>,
+    questions: u64,
+    /// The question on the screen. It stays there until it is answered or given up.
+    shown: Option<u32>,
+    /// The machines the person pressed "Connect" for.
+    wanted: HashSet<String>,
+    /// What a thread of its own has to tell the person.
+    notes: Arc<Mutex<Vec<String>>>,
+    held: HashMap<String, Held>,
+    /// The machines to connect again, in turn.
+    due: VecDeque<String>,
+    /// Why a machine is not connected. It is not tried again by itself.
+    trouble: HashMap<String, String>,
+    targets: HashMap<String, Target>,
+    /// Added, while the screen asks whether it takes a saved server's place.
+    pending: Option<(String, Target, Box<Up>)>,
+}
+
+impl State {
+    /// The question on the screen, and the machine that asks.
+    #[must_use]
+    pub fn asked(&self) -> Option<(&Asked, String)> {
+        let attempt = &self.attempts[self.asking(self.shown?)?];
+        Some((attempt.asked.as_ref()?, attempt.target.destination()))
+    }
+
+    fn question_mut(&mut self, id: u32) -> Option<&mut Asked> {
+        let at = self.asking(id)?;
+        self.attempts[at].asked.as_mut()
+    }
+
+    /// Shows the question that waits, when the one that was shown is over: aside, so that no
+    /// key meant for the last one reaches it.
+    fn show_next(&mut self) {
+        if self.shown.is_some_and(|id| self.asking(id).is_some()) {
+            self.mark_hidden();
+            return;
+        }
+        let next = (self.attempts.iter_mut())
+            .filter_map(|attempt| attempt.asked.as_mut())
+            .min_by_key(|asked| (asked.quiet, asked.order));
+        self.shown = next.map(|asked| {
+            asked.quiet = true;
+            asked.question.id
+        });
+        self.mark_hidden();
+    }
+
+    fn mark_hidden(&self) {
+        for attempt in &self.attempts {
+            let behind =
+                (attempt.asked.as_ref()).is_some_and(|asked| self.shown != Some(asked.question.id));
+            attempt.hidden.store(behind, Ordering::Relaxed);
+        }
+    }
+
+    /// The attempt whose question is `id`.
+    fn asking(&self, id: u32) -> Option<usize> {
+        self.attempts.iter().position(|attempt| {
+            (attempt.asked.as_ref()).is_some_and(|asked| asked.question.id == id)
+        })
+    }
+
+    /// A connection for "Add environment" is being made.
+    #[must_use]
+    pub fn adding(&self) -> bool {
+        (self.attempts.iter()).any(|attempt| attempt.purpose == Purpose::Add)
+    }
+
+    /// How a machine reached over SSH is named where another has its address.
+    #[must_use]
+    pub fn name(&self, environment_id: &str) -> Option<String> {
+        let target = self.targets.get(environment_id)?;
+        Some(format!("SSH · {}", target.destination()))
+    }
+
+    /// Why a machine is not connected.
+    #[must_use]
+    pub fn trouble(&self, environment_id: &str) -> Option<&str> {
+        self.trouble.get(environment_id).map(String::as_str)
+    }
+
+    /// Whether a connection to it is wanted or being made.
+    #[must_use]
+    pub fn connecting(&self, environment_id: &str) -> bool {
+        let under_way = self
+            .attempts
+            .iter()
+            .any(|attempt| matches!(&attempt.purpose, Purpose::Again(id) if id == environment_id));
+        under_way || self.due.iter().any(|id| id == environment_id)
+    }
+
+    /// Whether there is a connection to it.
+    #[must_use]
+    pub fn linked(&self, environment_id: &str) -> bool {
+        let link = self
+            .held
+            .get(environment_id)
+            .and_then(|held| held.link.as_ref());
+        link.is_some_and(|link| link.alive())
+    }
+
+    /// A question a scene shows, with no connection behind it.
+    pub(crate) fn assume_asked(&mut self, target: Target, question: Question) {
+        let (answers, _) = channel();
+        let (_, heard) = channel();
+        self.shown = Some(question.id);
+        self.attempts = vec![Attempt {
+            purpose: Purpose::Add,
+            target,
+            answers,
+            heard,
+            asked: Some(Asked {
+                order: 0,
+                quiet: false,
+                question,
+                answer: TextEdit::new("").secure(),
+            }),
+            wanted: true,
+            hidden: Arc::default(),
+        }];
+    }
+
+    /// Every connection and door ends.
+    pub(crate) fn shut(&mut self) {
+        self.attempts.clear();
+        self.pending = None;
+        self.due.clear();
+        self.held.clear();
+    }
+}
+
+/// What the window's thread is told. False when nobody listens any more.
+fn told(to: &Sender<Heard>, waker: Option<&Waker>, heard: Heard) -> bool {
+    let kept = to.send(heard).is_ok();
+    if let Some(waker) = waker {
+        waker();
+    }
+    kept
+}
+
+/// Signs in, starts the server there and, for a machine that is added, pairs with it. `None` when
+/// it was given up.
+fn connect(
+    options: &Options,
+    target: &Target,
+    launcher: &str,
+    expected: Option<&str>,
+    answers: &Receiver<(u32, String)>,
+    hidden: &AtomicBool,
+    ask: impl Fn(Question) -> bool,
+) -> Result<Option<Up>, SshError> {
+    let given_up = || matches!(answers.try_recv(), Err(TryRecvError::Disconnected));
+    let Some(mut opening) = Opening::start_unless(options, target, given_up)? else {
+        return Ok(None);
+    };
+    let link = loop {
+        match opening.step() {
+            Step::Ready(link) => break link,
+            Step::Failed(error) => return Err(error),
+            Step::Asks(question) => {
+                if !ask(question) {
+                    return Ok(None);
+                }
+            }
+            Step::Waiting => match answers.recv_timeout(Duration::from_millis(50)) {
+                Err(RecvTimeoutError::Timeout) if hidden.load(Ordering::Relaxed) => {
+                    opening.wait_on();
+                }
+                // A question that is over is asked again by ssh, or it ends and says why.
+                Ok((id, answer)) => drop(opening.answer(id, &answer)),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Ok(None),
+            },
+        }
+    };
+    let (port, environment) = link.reach(launcher)?;
+    let other = |id: &str| id != environment.environment_id;
+    if expected.is_some_and(other) {
+        return Err(SshError::Failed(format!(
+            "{} now runs another talia server than the one saved. Remove it and add it again.",
+            target.destination()
+        )));
+    }
+    if given_up() {
+        return Ok(None);
+    }
+    let session = if expected.is_some() {
+        None
+    } else {
+        let code = link.code(launcher)?;
+        // Closed while the code was fetched: it is not used.
+        if given_up() {
+            return Ok(None);
+        }
+        let door = link.door(port)?;
+        let pairing = Code {
+            origin: door.origin(),
+            code,
+        };
+        let mut session =
+            pair_blocking(&pairing).map_err(|error| SshError::Failed(error.to_string()))?;
+        if other(&session.environment_id) {
+            return Err(SshError::Failed(
+                "The server changed while it was paired.".to_owned(),
+            ));
+        }
+        session.origin = target.saved_origin();
+        Some(session)
+    };
+    Ok(Some(Up {
+        link,
+        port,
+        session,
+    }))
+}
+
+/// Wakes the window when the connection ends, for as long as the app holds it.
+fn watch(link: &Arc<Link>, waker: Option<Waker>) {
+    let Some(waker) = waker else {
+        return;
+    };
+    let watched = Arc::downgrade(link);
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            match watched.upgrade() {
+                None => return,
+                Some(link) if !link.alive() => break,
+                Some(_) => {}
+            }
+        }
+        waker();
+    });
+}
+
+impl App {
+    /// Opens or puts away "Add environment" over SSH.
+    pub fn ssh_form(&mut self, open: bool, tx: &mut Tx) {
+        if !open {
+            self.ssh.form = None;
+            self.ssh
+                .attempts
+                .retain(|attempt| attempt.purpose != Purpose::Add);
+            return;
+        }
+        let home = self.ssh.home.clone();
+        let home = home.or_else(|| std::env::var_os("HOME").map(PathBuf::from));
+        let found = home.map(|home| ssh::discover(&home)).unwrap_or_default();
+        self.ssh.form = Some(Form {
+            host: TextEdit::new(""),
+            user: TextEdit::new(""),
+            port: TextEdit::new(""),
+            found,
+            problem: None,
+        });
+        tx.focus(HOST, false);
+    }
+
+    /// The hosts to suggest for what is typed: none that is saved already.
+    #[must_use]
+    pub fn ssh_suggested(&self) -> Vec<&Found> {
+        let Some(form) = &self.ssh.form else {
+            return Vec::new();
+        };
+        let typed = form.host.text.trim().to_lowercase();
+        // One known by its port is saved only under that port.
+        let saved = |found: &Found| {
+            (self.ssh.targets.values()).any(|target| {
+                target.alias == found.alias
+                    && (found.from == From::Config || target.port == found.port)
+            })
+        };
+        let fits = |found: &&Found| {
+            found.alias.to_lowercase().contains(&typed)
+                && found.alias.to_lowercase() != typed
+                && !saved(found)
+        };
+        form.found.iter().filter(fits).take(SUGGESTED).collect()
+    }
+
+    /// Fills the form with a suggestion and connects to it.
+    pub fn ssh_choose(&mut self, found: &Found) {
+        if let Some(form) = &mut self.ssh.form {
+            form.host.replace_text(&found.alias);
+            // `known_hosts` names a key by its port: without it the sign-in would go to
+            // whatever listens on 22. A name of the settings carries its own.
+            let port = found.port.filter(|_| found.from == From::Known);
+            form.port
+                .replace_text(port.map(|port| port.to_string()).unwrap_or_default());
+        }
+        self.ssh_add();
+    }
+
+    /// Connects to what the form names.
+    pub fn ssh_add(&mut self) {
+        if self.ssh.adding() {
+            return;
+        }
+        let Some(form) = &mut self.ssh.form else {
+            return;
+        };
+        form.problem = None;
+        match Target::typed(&form.host.text, &form.user.text, &form.port.text) {
+            Ok(target) => self.ssh_start(Purpose::Add, target),
+            Err(error) => form.problem = Some(error.to_string()),
+        }
+    }
+
+    fn ssh_start(&mut self, purpose: Purpose, target: Target) {
+        let launcher = match Saved::launcher(&self.store) {
+            Ok(launcher) => launcher,
+            Err(error) => {
+                let error = SshError::Failed(format!("Could not save SSH settings: {error}"));
+                self.ssh_failed(&purpose, &error);
+                return;
+            }
+        };
+        let (answers, answered) = channel();
+        let (tell, heard) = channel();
+        let expected = match &purpose {
+            Purpose::Add => None,
+            Purpose::Again(id) => Some(id.clone()),
+        };
+        let (options, asked_of) = (self.ssh.options.clone(), target.clone());
+        let waker = self.waker.clone();
+        let wanted = match &purpose {
+            Purpose::Add => true,
+            Purpose::Again(id) => self.ssh.wanted.remove(id),
+        };
+        let hidden = Arc::new(AtomicBool::new(false));
+        let behind = Arc::clone(&hidden);
+        std::thread::spawn(move || {
+            let ask = |question| told(&tell, waker.as_ref(), Heard::Asks(question));
+            let result = connect(
+                &options,
+                &asked_of,
+                &launcher,
+                expected.as_deref(),
+                &answered,
+                &behind,
+                ask,
+            );
+            let heard = match result {
+                Ok(Some(up)) => Heard::Up(Box::new(up)),
+                Ok(None) => return,
+                Err(error) => Heard::Failed(error),
+            };
+            told(&tell, waker.as_ref(), heard);
+        });
+        self.ssh.attempts.push(Attempt {
+            purpose,
+            target,
+            answers,
+            heard,
+            asked: None,
+            wanted,
+            hidden,
+        });
+    }
+
+    /// Answers the question `id`: a second press finds another one, or none.
+    pub fn ssh_answer(&mut self, id: u32) {
+        let Some(at) = self.ssh.asking(id) else {
+            return;
+        };
+        let attempt = &mut self.ssh.attempts[at];
+        let Some(asked) = &attempt.asked else {
+            return;
+        };
+        let answer = match asked.question.kind {
+            Kind::HostKey => "yes".to_owned(),
+            Kind::Notice => return,
+            Kind::Password | Kind::Passphrase | Kind::Code => {
+                if asked.answer.text.is_empty() {
+                    return;
+                }
+                asked.answer.text.to_string()
+            }
+        };
+        // Gone with the field: it is kept nowhere here.
+        attempt.asked = None;
+        let _ = attempt.answers.send((id, answer));
+        self.ssh.show_next();
+    }
+
+    /// Gives up the connection that asks the question `id`.
+    pub fn ssh_cancel(&mut self, id: u32) {
+        if let Some(at) = self.ssh.asking(id) {
+            let attempt = self.ssh.attempts.remove(at);
+            self.ssh_failed(&attempt.purpose, &SshError::Cancelled);
+            self.ssh.show_next();
+        }
+    }
+
+    pub(crate) fn ssh_answer_field(&mut self, id: u32) -> &mut TextEdit {
+        match self.ssh.question_mut(id) {
+            Some(asked) => &mut asked.answer,
+            None => &mut self.nowhere,
+        }
+    }
+
+    /// The person presses "Connect": its questions are ones that were asked for.
+    pub fn ssh_connect_asked(&mut self, environment_id: &str) {
+        self.ssh.wanted.insert(environment_id.to_owned());
+        self.ssh_connect(environment_id);
+    }
+
+    /// Connects a machine again.
+    pub fn ssh_connect(&mut self, environment_id: &str) {
+        self.ssh.trouble.remove(environment_id);
+        if !self.ssh.connecting(environment_id) && !self.ssh.linked(environment_id) {
+            self.ssh.due.push_front(environment_id.to_owned());
+        }
+        if let Some(waker) = &self.waker {
+            waker();
+        }
+    }
+
+    /// The address on this computer that the screen of a saved machine connects to; its
+    /// connection is made when it has none.
+    ///
+    /// # Errors
+    /// When no port can be listened on.
+    pub(super) fn ssh_door(&mut self, environment_id: &str) -> std::io::Result<String> {
+        if let Some(target) = Saved::read(&self.store).machines.remove(environment_id) {
+            self.ssh.targets.insert(environment_id.to_owned(), target);
+        }
+        if !self.ssh.held.contains_key(environment_id) {
+            let door = Door::open().map_err(std::io::Error::other)?;
+            let held = Held { door, link: None };
+            self.ssh.held.insert(environment_id.to_owned(), held);
+        }
+        let origin = self.ssh.held[environment_id].door.origin();
+        if !self.ssh.linked(environment_id) && self.ssh.trouble(environment_id).is_none() {
+            self.ssh_connect(environment_id);
+        }
+        Ok(origin)
+    }
+
+    fn ssh_failed(&mut self, purpose: &Purpose, error: &SshError) {
+        let cancelled = *error == SshError::Cancelled;
+        match purpose {
+            Purpose::Add => {
+                if let Some(form) = &mut self.ssh.form {
+                    form.problem = (!cancelled).then(|| error.to_string());
+                }
+            }
+            Purpose::Again(id) => {
+                self.ssh.trouble.insert(id.clone(), error.to_string());
+                if !cancelled {
+                    let name = self.ssh.name(id).unwrap_or_else(|| "SSH".to_owned());
+                    let title = format!("{name} is not connected");
+                    match self.main_mut() {
+                        Some(main) => {
+                            main.notify(Notice::error(title).text(error.to_string()));
+                        }
+                        None => self.say(format!("{title}: {error}")),
+                    }
+                }
+            }
+        }
+    }
+
+    /// The connection of a saved or added machine is there: its door leads to it.
+    fn ssh_hold(&mut self, environment_id: &str, target: Target, up: Up) {
+        if !self.ssh.held.contains_key(environment_id) {
+            match Door::open() {
+                Ok(door) => {
+                    let held = Held { door, link: None };
+                    self.ssh.held.insert(environment_id.to_owned(), held);
+                }
+                Err(error) => {
+                    self.say(error.to_string());
+                    return;
+                }
+            }
+        }
+        let link = Arc::new(up.link);
+        watch(&link, self.waker.clone());
+        // It is connected: one that still asks for it asks for nothing.
+        self.ssh.attempts.retain(
+            |attempt| !matches!(&attempt.purpose, Purpose::Again(id) if id == environment_id),
+        );
+        if let Some(held) = self.ssh.held.get_mut(environment_id) {
+            link.lead(&held.door, up.port);
+            held.link = Some(link);
+        }
+        self.ssh.targets.insert(environment_id.to_owned(), target);
+        self.ssh.trouble.remove(environment_id);
+        self.ssh.due.retain(|id| id != environment_id);
+    }
+
+    /// Keeps an added machine and shows it.
+    fn ssh_added(&mut self, target: Target, up: Up, session: Session) {
+        let id = session.environment_id.clone();
+        let saved = target.clone();
+        let written = Saved::change(&self.store, |all| {
+            all.machines.insert(id.clone(), saved);
+        });
+        if let Err(error) = written {
+            self.say(format!("Could not save SSH settings: {error}"));
+            return;
+        }
+        let words = format!(
+            "{} is ready over an SSH-managed tunnel.",
+            target.destination()
+        );
+        self.ssh_hold(&id, target, up);
+        self.ssh.form = None;
+        self.take_session(session);
+        if let Some(main) = self.main_mut() {
+            main.notify(Notice::success(words));
+        }
+    }
+
+    /// The answer to whether an added machine takes a saved server's place.
+    pub(super) fn ssh_replace(&mut self, session: &Session, replace: bool) -> bool {
+        let id = &session.environment_id;
+        let Some((_, target, up)) = self.ssh.pending.take_if(|(of, ..)| of == id) else {
+            return false;
+        };
+        if replace {
+            self.ssh_added(target, *up, session.clone());
+        }
+        replace
+    }
+
+    /// Ends what there is to a machine here and forgets how to reach it. What is left: how it
+    /// was reached and the connection, when it was one over SSH.
+    fn ssh_end(&mut self, environment_id: &str) -> Option<(Target, Saved, Option<Arc<Link>>)> {
+        let held = self.ssh.held.remove(environment_id);
+        self.ssh.due.retain(|id| id != environment_id);
+        self.ssh.trouble.remove(environment_id);
+        self.ssh.targets.remove(environment_id);
+        self.ssh.attempts.retain(
+            |attempt| !matches!(&attempt.purpose, Purpose::Again(id) if id == environment_id),
+        );
+        self.ssh.show_next();
+        let saved = Saved::read(&self.store);
+        let target = saved.machines.get(environment_id)?.clone();
+        let written = Saved::change(&self.store, |all| {
+            all.machines.remove(environment_id);
+        });
+        if let Err(error) = written {
+            self.say(format!("Could not save SSH settings: {error}"));
+        }
+        Some((target, saved, held.and_then(|held| held.link)))
+    }
+
+    /// A machine that is now reached by its own address: only the connection ends. Its server
+    /// is the one that is used now.
+    pub(super) fn ssh_unlink(&mut self, environment_id: &str) {
+        self.ssh_end(environment_id);
+    }
+
+    /// A machine that was removed: the server this app started there is stopped, or the person
+    /// is told that it still runs.
+    pub(super) fn ssh_drop(&mut self, environment_id: &str) {
+        let Some((target, saved, link)) = self.ssh_end(environment_id) else {
+            return;
+        };
+        let there = target.destination();
+        let notes = Arc::clone(&self.ssh.notes);
+        let waker = self.waker.clone();
+        let tell = move |words: String| {
+            notes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(words);
+            if let Some(waker) = &waker {
+                waker();
+            }
+        };
+        match link.filter(|link| link.alive()) {
+            Some(link) => {
+                std::thread::spawn(move || {
+                    if let Err(error) = link.stop_server(&saved.launcher) {
+                        tell(format!(
+                            "The talia server on {there} could not be stopped: {error}"
+                        ));
+                    }
+                });
+            }
+            None => tell(format!(
+                "{there} was removed, but its talia server may still run there, as this app was \
+                 not signed in. To stop it, add the machine again and remove it while connected."
+            )),
+        }
+    }
+
+    /// Hears the connection that is being made, notices one that ended, and starts the next.
+    /// True when there is something new to draw.
+    pub(crate) fn ssh_tick(&mut self, tx: &mut Tx) -> bool {
+        let mut changed = false;
+        // The form is of the pairing screen: left, it is given up.
+        if !matches!(self.screen, Screen::Pairing(_)) && self.ssh.form.is_some() {
+            self.ssh_form(false, tx);
+            self.ssh.pending = None;
+            changed = true;
+        }
+        let notes =
+            std::mem::take(&mut *(self.ssh.notes.lock()).unwrap_or_else(PoisonError::into_inner));
+        for words in notes {
+            self.say(words);
+            changed = true;
+        }
+        let mut at = 0;
+        while at < self.ssh.attempts.len() {
+            // Nothing yet; a scene's question has nobody behind it at all.
+            let Ok(heard) = self.ssh.attempts[at].heard.try_recv() else {
+                at += 1;
+                continue;
+            };
+            changed = true;
+            match heard {
+                Heard::Asks(question) => {
+                    self.ssh.questions += 1;
+                    let order = self.ssh.questions;
+                    let attempt = &mut self.ssh.attempts[at];
+                    // One that comes by itself takes the keys from nobody.
+                    let quiet = !attempt.wanted && tx.text_focused();
+                    let id = question.id;
+                    attempt.asked = Some(Asked {
+                        order,
+                        quiet,
+                        question,
+                        answer: TextEdit::new("").secure(),
+                    });
+                    // It takes the place of one that is aside and that nobody has begun to
+                    // answer, and of no other.
+                    let stays = self.ssh.asked().is_some_and(|(now, _)| {
+                        let begun = !now.answer.text.is_empty()
+                            || tx.focused() == Some(answer_key(now.question.id).as_str());
+                        now.question.id != id && (!now.quiet || quiet || begun)
+                    });
+                    if !stays {
+                        self.ssh.shown = Some(id);
+                        if !quiet {
+                            tx.focus(answer_key(id), false);
+                        }
+                    }
+                }
+                Heard::Failed(error) => {
+                    let attempt = self.ssh.attempts.remove(at);
+                    self.ssh_failed(&attempt.purpose, &error);
+                }
+                Heard::Up(mut up) => {
+                    let attempt = self.ssh.attempts.remove(at);
+                    match (attempt.purpose, up.session.take()) {
+                        (Purpose::Again(id), _) => self.ssh_hold(&id, attempt.target, *up),
+                        (Purpose::Add, Some(session)) => match self.store.elsewhere(&session) {
+                            // As with a pasted link: it gets no saved server's place unasked.
+                            Some(was) => {
+                                let id = session.environment_id.clone();
+                                self.ssh.pending = Some((id, attempt.target, up));
+                                let asked = self.time();
+                                self.screen = Screen::Pairing(Box::new(Pairing {
+                                    phase: Phase::Replace {
+                                        was,
+                                        session: Box::new(session),
+                                        asked,
+                                    },
+                                    ..Pairing::default()
+                                }));
+                            }
+                            None => self.ssh_added(attempt.target, *up, session),
+                        },
+                        (Purpose::Add, None) => {}
+                    }
+                }
+            }
+        }
+        let ended: Vec<String> = (self.ssh.held.iter())
+            .filter(|(_, held)| held.link.as_ref().is_some_and(|link| !link.alive()))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ended {
+            if let Some(held) = self.ssh.held.get_mut(&id) {
+                held.link = None;
+            }
+            self.ssh.due.push_back(id);
+            changed = true;
+        }
+        self.ssh.show_next();
+        while let Some(id) = self.ssh.due.pop_front() {
+            changed = true;
+            if self.ssh.connecting(&id) {
+                continue;
+            }
+            match self.ssh.targets.get(&id).cloned() {
+                Some(target) => self.ssh_start(Purpose::Again(id), target),
+                None => {
+                    let gone = "This device no longer has how to reach it. Add it again.";
+                    self.ssh.trouble.insert(id, gone.to_owned());
+                }
+            }
+        }
+        changed
+    }
+}
