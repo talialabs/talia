@@ -978,6 +978,7 @@ impl Main {
         if let Some(view) = news {
             events = self.hear_refused(&view, events);
             self.show_at_once(view);
+            self.gone_while_away();
         }
         for event in events {
             self.heard(event);

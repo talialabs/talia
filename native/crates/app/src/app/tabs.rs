@@ -876,6 +876,12 @@ impl Main {
         }
     }
 
+    /// It went while its server was not on the screen: nobody was typing there.
+    pub(super) fn gone_while_away(&mut self) {
+        self.tabs.left_pane = None;
+        self.tabs.came = None;
+    }
+
     /// Whether a key that nothing has taken may still be meant for a thread that went elsewhere.
     pub(crate) fn meant_for_gone(&self) -> bool {
         let came = self.tabs.came.as_ref();
