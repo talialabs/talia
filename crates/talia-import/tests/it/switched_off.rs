@@ -22,9 +22,9 @@ fn task(db: &Connection, title: &str, on: bool, token: Option<&str>) {
         "INSERT INTO scheduled_tasks (task_id, title, prompt, enabled, schedule_json, project_id,
            workspace_strategy_json, model_selection_json, runtime_mode, interaction_mode,
            created_by, creation_source, created_at, updated_at, last_run_status, webhook_token,
-           webhook_secret)
+           webhook_secret, run_count)
          VALUES (?1, ?1, 'Do', ?2, '{}', 'on', '{}', '{}', 'full-access', 'default', 'user',
-           'web', 'then', 'then', 'never', ?3, ?3)",
+           'web', 'then', 'then', 'never', ?3, ?3, 0)",
         params![title, on, token],
     )
     .unwrap();

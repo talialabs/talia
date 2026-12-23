@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use talia_store::HEAD;
 use talia_store::rusqlite::Connection;
 
-use crate::home::{Home, contents};
+use crate::home::{Home, changed, contents};
 
 /// `sha256` of the ids "antigravity", "work", "keyed" and "gone".
 const FIRST: &str = "ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32";
@@ -103,7 +103,12 @@ async fn conversations_come_along_and_the_login_does_not() {
 
     let before = contents(&home.from());
     let report = home.import().await.unwrap();
-    assert!(contents(&home.from()) == before, "the source changed");
+    let mut differs = changed(&before, &contents(&home.from()));
+    // Connections of one process share the memory file, and so this test's own
+    // writes to it for the import. `talia-server`'s test has two processes.
+    let memory = format!("{OPEN}.db-shm");
+    differs.retain(|path| !path.ends_with(&memory));
+    assert!(differs.is_empty(), "the source changed: {differs:?}");
     drop(at_work);
 
     let copy = home.to().join(below(FIRST, ""));
@@ -214,8 +219,8 @@ async fn what_was_read_of_a_conversation_counts_for_its_copy() {
         json!({"version": 3, "strings": ["a"], "databases": {
             // One is there, one was deleted, with its account.
             of(root, FIRST, OPEN): entry(1500.25),
-            of(root, GONE, CLOSED): entry(1501.0),
-            shared: entry(1502.0),
+            of(root, GONE, CLOSED): entry(1501.5),
+            shared: entry(1502.5),
         }})
     };
     let name = "userdata/usage-antigravity-cache-v1.json";
