@@ -588,11 +588,25 @@ fn a_new_thread_takes_what_the_project_was_set_to() {
         let mut tracked = places.tracked.iter().flatten();
         tracked.any(|one| one.name == "optics")
     });
-    runtime.click("approve-create");
-    until(&mut runtime, "the approval", |runtime| {
+    // A press counts only once the command has stood there to be read, and the row moves while the
+    // list of folders grows: pressed again, as a person would, until it is approved.
+    let approved = |runtime: &Runtime<App>| {
         let places = main_of(runtime).project_places();
         places.commands.iter().any(|one| one.approved)
-    });
+    };
+    for _ in 0..20 {
+        if approved(&runtime) {
+            break;
+        }
+        if !main_of(&runtime).project_places().approving {
+            runtime.click("approve-create");
+        }
+        for _ in 0..40 {
+            runtime.frame(FRAME);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    until(&mut runtime, "the approval", approved);
 
     runtime.click("close-settings");
     until(&mut runtime, "a new thread", |runtime| {
