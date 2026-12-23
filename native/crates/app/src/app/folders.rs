@@ -259,7 +259,7 @@ impl App {
     }
 
     /// Every server, whether or not the list leaves it out: the order kept holds them all.
-    fn all_screens<'a>(&'a self, main: &'a Main) -> Vec<(&'a str, &'a Main)> {
+    fn ordered_screens<'a>(&'a self, main: &'a Main) -> Vec<(&'a str, &'a Main)> {
         self.every_screen(main).collect()
     }
 
@@ -272,7 +272,7 @@ impl App {
         let was = main.folder_window(|window| window.kept.clone());
         let mut kept = was.clone();
         {
-            let screens = self.all_screens(main);
+            let screens = self.ordered_screens(main);
             let groups = groups(&screens, main, &was, self.shown_server());
             change(&mut kept, &groups);
         }
@@ -309,7 +309,7 @@ impl App {
         };
         let kept = main.folder_window(|window| window.kept.clone());
         let is = {
-            let screens = self.all_screens(main);
+            let screens = self.ordered_screens(main);
             let groups = groups(&screens, main, &kept, self.shown_server());
             let group = groups.iter().find(|group| group.key() == key);
             group.map(|group| kept.is_open(group))

@@ -129,10 +129,11 @@ pub(crate) fn heading(app: &App, folder: &Arc<Folder>, dark: bool) -> El {
         })
         .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
             // Right opens a closed folder, Left closes an open one (`sidebarTree.ts`).
-            let plain = !event.mods.alt && !event.mods.ctrl && !event.mods.meta;
+            let mods = event.mods;
+            let plain = !(mods.alt || mods.ctrl || mods.cmd || mods.logo || mods.shift);
             match event.key {
-                Key::Right if plain && !event.mods.shift => app.set_folder(&turned, true),
-                Key::Left if plain && !event.mods.shift => app.set_folder(&turned, false),
+                Key::Right if plain => app.set_folder(&turned, true),
+                Key::Left if plain => app.set_folder(&turned, false),
                 _ => false,
             }
         })

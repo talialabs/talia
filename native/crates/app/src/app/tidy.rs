@@ -229,7 +229,7 @@ pub fn drawn(app: &App) -> Vec<Pick> {
         Some(lines) => { lines.iter() }
             .filter_map(|line| match line {
                 Line::Row(at) => rows.get(*at).cloned(),
-                Line::Head(_) => None,
+                _ => None,
             })
             .collect(),
         None => rows,
