@@ -166,6 +166,18 @@ pub(crate) fn pressed_beside(app: &mut App, tx: &Tx) {
     app.caret_left = (Some(pane) != front(app)).then_some(Left { pane, frame, until });
 }
 
+/// Before another server gets the keyboard without a press, such as from a notification. A dialog of
+/// the one that had it goes away and gives the caret back to its pane, which would take the keyboard
+/// along: that is looked at as after a menu. A caret that is in a pane stays with its owner.
+pub(crate) fn fronts(app: &mut App, tx: &Tx) {
+    let (frame, until) = (tx.frame_id(), tx.clock() + MENU);
+    if app.caret_pane(tx).is_none()
+        && let Some(pane) = front(app)
+    {
+        app.caret_left = Some(Left { pane, frame, until });
+    }
+}
+
 /// The caret comes to a pane. True when it is the one that a press left: a menu gave it back, and
 /// it is looked at again.
 pub(crate) fn comes_back(app: &App, pane: PaneId, tx: &mut Tx) -> bool {

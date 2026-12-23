@@ -264,6 +264,9 @@ impl App {
         if self.machines.parked(id).is_none_or(|main| main.aside) {
             return false;
         }
+        if let Some(tx) = tx.as_deref() {
+            crate::pane_view::fronts(self, tx);
+        }
         self.carry_view(id);
         let was = self.machines.current.clone();
         if !self.swap_to(id) {
