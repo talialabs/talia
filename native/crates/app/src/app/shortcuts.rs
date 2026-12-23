@@ -30,6 +30,7 @@ use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::notices::Notice;
 use crate::app::one_list::Go;
 use crate::app::pages::Page;
+use crate::app::right::Surface;
 use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
 use crate::app::ways::Then;
@@ -252,7 +253,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         there
     }),
     ("preview.focusUrl", Reach::Thread, |main, tx| {
-        let there = main.shown_browser_tab().is_some();
+        let there = matches!(main.surface(), Some(Surface::Browser(_)));
         if there {
             tx.focus(ADDRESS, true);
         }
@@ -260,7 +261,10 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("preview.refresh", Reach::Thread, |main, _| {
         let there = main.shown_browser_tab().is_some();
-        if there {
+        if there && matches!(main.surface(), Some(Surface::File(_))) {
+            // Its address may be at its end: a new one, not the old one again.
+            main.draw_file_page_again();
+        } else if there {
             main.tell_browser(&Input::Reload);
         }
         there

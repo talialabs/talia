@@ -32,6 +32,7 @@ mod dictation;
 mod diff_comments;
 mod events;
 mod field;
+mod file_page;
 mod file_tools;
 mod find;
 mod first_run;
