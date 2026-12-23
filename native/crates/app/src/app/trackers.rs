@@ -126,6 +126,26 @@ fn hidden() -> TextEdit {
     TextEdit::new("").secure()
 }
 
+impl Form {
+    /// The server took these: they leave their fields. What it refused, or did not answer,
+    /// stays for another press.
+    fn taken(&mut self, secrets: &[String]) {
+        let sent = |edit: &TextEdit| secrets.iter().any(|one| one == edit.text.trim());
+        if sent(&self.token) {
+            self.token = hidden();
+        }
+        let Target::Host(kind) = &self.of else {
+            return;
+        };
+        let slots = trackers::fielded(kind).map_or(&[][..], |one| one.slots);
+        for (slot, (_, edit)) in slots.iter().zip(&mut self.fields) {
+            if slot.secret && sent(edit) {
+                *edit = hidden();
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     /// The page is on screen.
@@ -429,7 +449,7 @@ impl Main {
         providers::parse(known, provider, &form.source.reference.text).is_some()
     }
 
-    /// Sends the typed token; the field is empty from here on.
+    /// Sends the typed token; it stays in its field until the server has taken it.
     pub fn save_token(&mut self) {
         // Return under an open question is not an answer to it, nor a save.
         let account = self
@@ -524,7 +544,6 @@ impl Main {
                 (call, account.name.clone())
             }
         };
-        form.token = hidden();
         form.saving = true;
         form.problem = None;
         let number = self.begin_change(&name);
@@ -590,11 +609,6 @@ impl Main {
         let Some(form) = &mut self.trackers.form else {
             return;
         };
-        for (slot, (_, edit)) in one.slots.iter().zip(&mut form.fields) {
-            if slot.secret {
-                *edit = hidden();
-            }
-        }
         form.saving = true;
         form.problem = None;
         let serial = form.serial;
@@ -676,6 +690,7 @@ impl Main {
                 if failed.is_none() && matches!(form.of, Target::Add(_)) {
                     self.trackers.form = None;
                 } else if failed.is_none() {
+                    form.taken(secrets);
                     // The settings say from here on what the host has.
                     form.picked = None;
                     self.reseed_forge_source();

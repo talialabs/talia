@@ -178,7 +178,7 @@ fn a_login_is_neither_drawn_nor_said_until_it_is_pressed() {
 }
 
 #[test]
-fn a_token_is_typed_hidden_sent_once_and_gone_from_the_field() {
+fn a_token_is_typed_hidden_sent_once_and_stays_until_the_server_takes_it() {
     let mut runtime = scene("source-control-token");
     type_token(&mut runtime, SECRET);
     assert_eq!(typed(&runtime), SECRET);
@@ -190,7 +190,7 @@ fn a_token_is_typed_hidden_sent_once_and_gone_from_the_field() {
         calls[0]["patch"]["sourceControlHosts"]["github"]["tokens"],
         json!({"github.com": SECRET})
     );
-    assert_eq!(typed(&runtime), "");
+    assert_eq!(typed(&runtime), SECRET);
     assert!(!format!("{:?}", actions(&runtime)).contains(SECRET));
     let refused = Refusal {
         tag: "ServerSettingsError".to_owned(),
@@ -199,6 +199,11 @@ fn a_token_is_typed_hidden_sent_once_and_gone_from_the_field() {
     answer(&mut runtime, "server.updateSettings", Err(refused));
     assert!(says(&runtime, "Could not write …."));
     assert!(!shown(&runtime).contains(SECRET));
+    assert_eq!(typed(&runtime), SECRET);
+    press(&mut runtime, "save-token");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 2);
+    looked_again(&mut runtime, "server.updateSettings", Ok(json!({})));
+    assert_eq!(typed(&runtime), "");
 }
 
 #[test]
@@ -212,7 +217,7 @@ fn without_a_connection_the_press_fails_beside_the_field() {
     };
     answer(&mut runtime, "server.updateSettings", Err(refused));
     assert!(says(&runtime, "Not connected."));
-    assert_eq!(typed(&runtime), "");
+    assert_eq!(typed(&runtime), SECRET);
     assert_eq!(sent(&runtime, "server.updateSettings").len(), 1);
 }
 
@@ -240,7 +245,7 @@ fn bitbuckets_fields_are_sent_once_and_its_removal_names_them() {
         json!({"accessToken": SECRET})
     );
     let form = main_of(&runtime).tracker_form().expect("the form");
-    assert_eq!(form.fields[0].1.text, "");
+    assert_eq!(form.fields[0].1.text, SECRET);
     assert!(!format!("{:?}", actions(&runtime)).contains(SECRET));
     let refused = Refusal {
         tag: "ServerSettingsError".to_owned(),
@@ -251,13 +256,16 @@ fn bitbuckets_fields_are_sent_once_and_its_removal_names_them() {
 
     down(&mut runtime);
     let key = "fields:bitbucket:email+apiToken:mira@example.com";
+    press(&mut runtime, "save-token");
     looked_again(&mut runtime, "server.updateSettings", Ok(json!({})));
+    let form = main_of(&runtime).tracker_form().expect("the form");
+    assert_eq!(form.fields[0].1.text, "", "the server took it");
     down(&mut runtime);
     press(&mut runtime, &format!("remove:{key}"));
     press(&mut runtime, &format!("remove-yes:{key}"));
     let calls = sent(&runtime, "server.updateSettings");
     assert_eq!(
-        calls[1]["patch"]["sourceControlHosts"]["bitbucket"],
+        calls[2]["patch"]["sourceControlHosts"]["bitbucket"],
         json!({"email": "", "apiToken": ""})
     );
 }
