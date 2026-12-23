@@ -241,20 +241,31 @@ impl Main {
             && (self.view.shell.thread(id).is_some() || self.threads.row(id).is_some())
     }
 
-    /// Closes the tabs of threads that `before` had and the list has no more. The open one stays
-    /// if it is alone: whoever took it away says where the user goes.
+    /// Closes the tabs of threads that `before` had and the list has no more, such as the side
+    /// chats of a deleted one. A new thread takes the place of the last. The one being deleted here
+    /// stays if it is alone: the answer to that says where the user goes.
     pub(super) fn close_gone_tabs(&mut self, before: &ShellView) {
-        let Some(layout) = self.tabs.layout.as_ref().filter(|_| !self.tabs.kept) else {
+        // A list that is not there yet says nothing about its threads.
+        let known = self.view.shell.loaded && !self.tabs.kept;
+        let Some(layout) = self.tabs.layout.as_ref().filter(|_| known) else {
             return;
         };
-        let gone = { layout.tabs() }.filter(|tab| {
-            matches!(&tab.content, Content::Chat(target)
-                if before.thread(id_of(target)).is_some() && !self.is_there(target))
+        let gone = layout.tabs().filter_map(|tab| match &tab.content {
+            Content::Chat(target) if !self.is_there(target) => {
+                Some((tab.id.clone(), Arc::clone(before.thread(id_of(target))?)))
+            }
+            _ => None,
         });
-        let gone: Vec<String> = gone.map(|tab| tab.id.clone()).collect();
-        for tab in gone {
+        let mut gone: Vec<_> = gone.collect();
+        // The shown one last, so that none of the others is gone to on the way.
+        gone.sort_by_key(|(_, row)| self.thread_id() == Some(row.id.as_str()));
+        for (tab, row) in gone {
             if !self.is_only_tab(&tab) {
                 self.rearrange_behind(|layout, ids| layout.close(&tab, ids));
+            } else if !self.is_deleting(&row.id) {
+                let page = self.pages.open;
+                self.new_thread_in(&row.project_id);
+                self.pages.open = page;
             }
         }
     }

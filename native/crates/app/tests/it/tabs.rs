@@ -213,7 +213,7 @@ fn a_new_thread_takes_the_place_of_the_only_tab_when_its_thread_is_settled() {
         main.row_action("t1", RowAction::Settle);
     });
     answer_last(&mut runtime);
-    assert_eq!(tabs(&runtime), ["[New thread]"]);
+    assert_eq!(tabs(&runtime), ["[New thread*]"]);
     let main = main_of(&runtime);
     assert!(main.new_draft().is_some());
     assert_eq!(main.thread_row().unwrap().project_id, project);
@@ -241,6 +241,10 @@ fn a_thread_that_is_gone_from_the_list_takes_its_tab_along() {
     without(&mut runtime, "t1");
     assert_eq!(tabs(&runtime).len(), 1);
     assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+    // The last one leaves a new thread, not a tab whose thread cannot be read.
+    without(&mut runtime, "t3");
+    assert_eq!(tabs(&runtime), ["[New thread*]"]);
+    assert!(main_of(&runtime).new_draft().is_some());
 }
 
 #[test]
