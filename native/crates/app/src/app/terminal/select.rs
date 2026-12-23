@@ -178,7 +178,11 @@ impl Main {
         let Some(id) = self.term_id(terminal) else {
             return;
         };
-        let selected = self.terminal.terms.get(&id).and_then(|one| one.vt.selected());
+        let selected = self
+            .terminal
+            .terms
+            .get(&id)
+            .and_then(|one| one.vt.selected());
         self.terminal.menu = Some(Menu { id, at, selected });
     }
 
@@ -260,7 +264,9 @@ impl Main {
         let Some((link, record)) = context::record(terminal, &name, &selection, &uuid) else {
             return false;
         };
-        let label = link.get(1..link.find("](").unwrap_or(1)).unwrap_or_default();
+        let label = link
+            .get(1..link.find("](").unwrap_or(1))
+            .unwrap_or_default();
         let label = label.to_owned();
         let context = record["contextId"].as_str().unwrap_or_default().to_owned();
         self.terminal.records.insert(context, record);

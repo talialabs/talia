@@ -881,7 +881,12 @@ impl Main {
         }
         self.terminal.areas.remove(&id);
         self.terminal.finds.remove(&id);
-        if self.terminal.menu.as_ref().is_some_and(|menu| menu.id == id) {
+        if self
+            .terminal
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.id == id)
+        {
             self.terminal.menu = None;
         }
         // A terminal opened later under this id is another one.

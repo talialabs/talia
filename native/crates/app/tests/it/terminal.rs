@@ -11,6 +11,7 @@ use talia_native::{SIZE, host_with, terminal_scenes};
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::terminal::Color;
+use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
@@ -304,6 +305,144 @@ fn a_terminal_stays_while_the_server_cannot_be_told_to_end_it() {
     assert!(calls(&runtime, "terminal.close").is_empty());
 }
 
+/// Ctrl+Shift with a letter off a Mac, ⌘ with it on one.
+fn command_letter(runtime: &mut Runtime<App>, letter: char) {
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        logo: mac,
+        ctrl: !mac,
+        shift: !mac,
+        ..Mods::default()
+    };
+    key(runtime, Key::Command(letter), mods);
+}
+
+fn named(runtime: &Runtime<App>, name: &str) -> bool {
+    let elements = runtime.elements();
+    let mut names = elements
+        .iter()
+        .filter_map(|one| one.accessible_name.as_deref());
+    names.any(|one| one == name)
+}
+
+#[test]
+fn the_search_counts_its_matches_and_steps_through_them() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    runtime.click(SCREEN);
+    settle(&mut runtime);
+    command_letter(&mut runtime, 'f');
+    assert!(runtime.find("terminal-find:term-1").is_some());
+    let count = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("main");
+        main.terminal_find("term-1").expect("the bar").count()
+    };
+    assert_eq!(count(&runtime), "");
+    for letter in "signal".chars() {
+        key(&mut runtime, Key::Text(letter.to_string()), Mods::default());
+    }
+    // The newest first; what is typed does not reach the shell.
+    assert_eq!(count(&runtime), "3/3");
+    key(&mut runtime, Key::Enter, Mods::default());
+    assert_eq!(count(&runtime), "1/3");
+    let shift = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    key(&mut runtime, Key::Enter, shift);
+    assert_eq!(count(&runtime), "3/3");
+    runtime.click("find-previous:term-1");
+    settle(&mut runtime);
+    assert_eq!(count(&runtime), "2/3");
+    let main = runtime.state.main().expect("main");
+    assert_eq!(main.terminal_selected("term-1").as_deref(), Some("signal"));
+    assert_eq!(typed(&runtime), "");
+
+    // Escape gives the keyboard back to the shell, and Ctrl+C is the shell's again.
+    key(&mut runtime, Key::Escape, Mods::default());
+    assert!(runtime.find("terminal-find:term-1").is_none());
+    let ctrl = Mods {
+        cmd: true,
+        ctrl: true,
+        ..Mods::default()
+    };
+    key(&mut runtime, Key::Command('c'), ctrl);
+    assert_eq!(typed(&runtime), "\x03");
+}
+
+#[test]
+fn a_selection_goes_into_the_message_with_its_record() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let (x, y) = runtime.find(SCREEN).expect("the grid");
+    let press = |runtime: &mut Runtime<App>| {
+        runtime.secondary_down(x, y);
+        runtime.secondary_up(x, y);
+        settle(runtime);
+    };
+    press(&mut runtime);
+    assert!(named(&runtime, "Jump to latest"));
+    runtime.click("terminal-menu-Select all");
+    settle(&mut runtime);
+    press(&mut runtime);
+    runtime.click("terminal-menu-Add to chat");
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let words = main.draft_words();
+    assert!(words.starts_with("[Terminal 1 lines 1-"), "{words}");
+    assert!(
+        words.contains("](t3-context://v1/terminal/terminal_"),
+        "{words}"
+    );
+    let records = main.context_records(&words);
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["terminalId"], "term-1");
+    assert!(
+        records[0]["text"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("keeper@lighthouse")),
+        "{}",
+        records[0]
+    );
+    // A chip in the field, not the link.
+    assert!(
+        !main.draft.text.contains("t3-context"),
+        "{}",
+        main.draft.text
+    );
+    assert_eq!(main.terminal_selected("term-1"), None);
+
+    // It goes with the message.
+    runtime.click("message");
+    settle(&mut runtime);
+    key(&mut runtime, Key::Enter, Mods::default());
+    let main = runtime.state.main().expect("main");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let sent = { actions.iter() }
+        .find_map(|action| match action {
+            Action::Send { message, .. } => Some(message.clone()),
+            _ => None,
+        })
+        .expect("the message is sent");
+    assert_eq!(sent.records.len(), 1, "{}", sent.text);
+}
+
+#[test]
+fn an_entry_that_has_nothing_to_take_does_nothing() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let (x, y) = runtime.find(SCREEN).expect("the grid");
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(&mut runtime);
+    runtime.click("terminal-menu-Add to chat");
+    settle(&mut runtime);
+    assert_eq!(runtime.state.main().expect("main").draft_words(), "");
+}
+
 /// The middle of a cell of the grid, a quarter from its left or right edge.
 fn point(runtime: &Runtime<App>, key: &str, col: u16, row: u16, right: bool) -> (f32, f32) {
     let grid = runtime.elements();
@@ -564,6 +703,38 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
         runs.any(|run| run.text == "red" && run.fg == Color::Indexed(1))
     };
     assert!(red, "{}", real.shown());
+
+    // "Add to chat": the server keeps the record with the message.
+    let id = real.id.clone();
+    real.runtime.update(|app, tx| {
+        let main = app.main_mut().expect("main");
+        main.terminal_select_all(&id);
+        assert!(main.terminal_add_to_chat(&id));
+        main.send(tx);
+    });
+    until(
+        &mut real.runtime,
+        "the message with its record",
+        |runtime| {
+            let main = runtime.state.main().expect("main");
+            let mut items = main
+                .thread()
+                .into_iter()
+                .flat_map(|thread| thread.items.iter());
+            items.any(|item| match &item.kind {
+                Kind::User { text, context, .. } => {
+                    let record = &context["records"][0];
+                    text.contains("](t3-context://v1/terminal/")
+                        && record["kind"] == "terminal"
+                        && record["text"]
+                            .as_str()
+                            .is_some_and(|it| it.contains("sum-42 red"))
+                }
+                _ => false,
+            })
+        },
+    );
+    real.runtime.click(&format!("screen:{}", real.id));
 
     // Ctrl+C ends what runs.
     real.run("echo go; sleep 600", "\ngo");

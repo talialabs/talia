@@ -12,7 +12,7 @@ use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 
 use crate::app::terminal::Pressed;
 use crate::app::terminal::select::Find;
-use crate::app::{App, Main};
+use crate::app::{App, Main, Screen as Page};
 use crate::look::{Look, SMALL};
 use crate::{composer, icons};
 
@@ -88,7 +88,7 @@ fn find_button(
     look: &Look,
     name: String,
     label: &'static str,
-    glyph: &rune::Icon,
+    glyph: &'static rune::Icon,
     on: bool,
 ) -> El {
     el().key(name)
@@ -103,18 +103,20 @@ fn find_button(
         .child(icon(glyph, 14.0).color(if on { look.muted } else { look.faint }))
 }
 
-/// `FindBar.tsx`: over the grid, above and to the right.
-fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
-    let of = terminal.to_owned();
-    let query = move |app: &mut App| -> &mut TextEdit {
-        match app
-            .main_mut()
-            .and_then(|main| main.terminal_query(&of))
-        {
+/// Where the field's words are.
+fn query_field(terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
+    move |app| match &mut app.screen {
+        Page::Main(main) => match main.terminal_query(&terminal) {
             Some(query) => query,
             None => &mut app.nowhere,
-        }
-    };
+        },
+        Page::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+/// `FindBar.tsx`: over the grid, above and to the right.
+fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
+    let query = query_field(terminal.to_owned());
     let (edited, pressed) = (terminal.to_owned(), terminal.to_owned());
     let field = TextInput::new(&find.query)
         .label("Find in terminal")
@@ -132,22 +134,25 @@ fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
         .key(find_key(terminal))
         .grow(1.0)
         .min_w(0.0);
-    let count = text(find.count())
-        .font(SMALL)
-        .color(if find.nothing() {
-            look.failed
-        } else {
-            look.muted
-        });
+    let count = text(find.count()).font(SMALL).color(if find.nothing() {
+        look.failed
+    } else {
+        look.muted
+    });
     let step = |name: &str, label, glyph, forward: bool| {
         let of = terminal.to_owned();
-        find_button(look, format!("{name}:{terminal}"), label, glyph, find.steps()).on_press(
-            move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.terminal_find_step(&of, forward);
-                }
-            },
+        find_button(
+            look,
+            format!("{name}:{terminal}"),
+            label,
+            glyph,
+            find.steps(),
         )
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.terminal_find_step(&of, forward);
+            }
+        })
     };
     let closed = terminal.to_owned();
     let close = find_button(
@@ -181,12 +186,7 @@ fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
             true
         })
         .child(field)
-        .child(
-            row()
-                .min_w(40.0)
-                .justify_center()
-                .child(count),
-        )
+        .child(row().min_w(40.0).justify_center().child(count))
         .child(step(
             "find-previous",
             "Previous match",
@@ -220,6 +220,8 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
                 if let Some(main) = app.main_mut() {
                     tx.focus(key(&of), false);
                     run(main, tx, &of);
+                    // Only after: "Add to chat" asks the menu what was selected.
+                    main.close_terminal_menu();
                 }
             })
     };
@@ -234,11 +236,15 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
             }
         });
     if offers.chat {
-        menu = menu.item(item("Add to chat", offers.selected, |main, tx, terminal| {
-            if main.terminal_add_to_chat(terminal) {
-                composer::focus(tx);
-            }
-        }));
+        menu = menu.item(item(
+            "Add to chat",
+            offers.selected,
+            |main, tx, terminal| {
+                if main.terminal_add_to_chat(terminal) {
+                    composer::focus(tx);
+                }
+            },
+        ));
     }
     let copy = item("Copy", offers.selected, |main, tx, terminal| {
         if let Some(words) = main.terminal_selected(terminal) {
@@ -252,6 +258,9 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .on_select_tx(move |app: &mut App, tx: &mut Tx| {
             tx.focus(key(&of), false);
             paste_from_clipboard(app, tx, of.clone());
+            if let Some(main) = app.main_mut() {
+                main.close_terminal_menu();
+            }
         });
     menu.item(copy)
         .item(paste)

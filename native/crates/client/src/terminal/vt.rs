@@ -407,7 +407,8 @@ impl Vt {
             }
             let hidden = cell.flags.contains(Flags::HIDDEN) || cell.c == '\t';
             let letter = if hidden { ' ' } else { cell.c };
-            for letter in std::iter::once(letter).chain(cell.zerowidth().into_iter().flatten().copied())
+            for letter in
+                std::iter::once(letter).chain(cell.zerowidth().into_iter().flatten().copied())
             {
                 text.push(letter);
                 columns.push(u16::try_from(column).unwrap_or_default());
@@ -839,6 +840,37 @@ mod tests {
         assert_eq!(vt.selected().as_deref(), Some("three"));
         vt.scroll_to_end();
         assert_eq!(vt.screen().above, 0);
+    }
+
+    #[test]
+    fn a_search_reaches_what_scrolled_away_and_selects_it() {
+        let mut vt = vt("Lamp one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nthe 世 lamp lamp");
+        let found = vt.find("LAMP");
+        let at: Vec<_> = found.iter().map(|one| (one.row, one.index)).collect();
+        assert_eq!(at, [(0, 0), (5, 0), (5, 1)]);
+        vt.reveal(found[0], "LAMP");
+        assert_eq!(vt.selected().as_deref(), Some("Lamp"));
+        assert_eq!(vt.screen().above, 2);
+        vt.reveal(found[2], "LAMP");
+        assert_eq!(vt.screen().above, 0);
+        assert_eq!(vt.screen().rows[3].selected, Some((12, 16)));
+        let taken = vt.selection().expect("a selection");
+        assert_eq!((taken.row, taken.rows.as_str()), (5, "lamp"));
+    }
+
+    #[test]
+    fn a_selection_has_one_line_for_each_row() {
+        let mut vt = vt("");
+        let _ = vt.feed("a line that is longer than the screen\r\n\r\nend");
+        vt.select_all();
+        let taken = vt.selection().expect("a selection");
+        assert_eq!(taken.row, 0);
+        assert_eq!(taken.rows, "a line that is longe\nr than the screen\n\nend");
+        assert!(
+            taken
+                .text
+                .starts_with("a line that is longer than the screen\n\nend")
+        );
     }
 
     #[test]

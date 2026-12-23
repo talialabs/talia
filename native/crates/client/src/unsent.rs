@@ -572,6 +572,7 @@ mod tests {
             }),
             asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],
+            records: vec![serde_json::json!({"contextId": "terminal_a", "text": "seen"})],
             ..Unsent::default()
         };
         let all = vec![one.clone(), two.clone(), draft("three", "", Vec::new())];
