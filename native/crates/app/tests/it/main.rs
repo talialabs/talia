@@ -19,6 +19,7 @@ mod dictation;
 mod field;
 mod find;
 mod forks;
+mod issue_links;
 mod issues;
 mod keyboard;
 mod keys;
