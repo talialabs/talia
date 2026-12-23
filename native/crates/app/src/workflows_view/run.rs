@@ -138,7 +138,8 @@ fn line(look: &Look, line: Line, picked: bool, current: bool) -> El {
                         })
                         .color(look.text)
                         .truncate()
-                        .shrink(),
+                        // The name stays whole; what came of the step gives way to it.
+                        .max_w(200.0),
                 )
                 .children(line.note.map(|note| {
                     text(note)
@@ -747,7 +748,7 @@ fn steps(
                 .role("group")
                 .label("What happened")
                 .grow(1.0)
-                .flex_basis(300.0)
+                .flex_basis(260.0)
                 .min_w(0.0)
                 .pl(16.0)
                 .border_sides([0.0, 0.0, 0.0, 1.0], look.line)
