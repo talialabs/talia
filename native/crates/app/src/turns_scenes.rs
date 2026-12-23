@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::thread::{Kind, Queued, RunStatus, Status, ThreadFold};
+use talia_native_client::thread::{Kind, Queued, RunStatus, RunTimes, Status, ThreadFold};
 use talia_native_client::turns::banners::{Goal, Limited, RunStop};
 
 use crate::app::{App, Main};
@@ -239,7 +239,14 @@ pub(crate) fn limited(app: &mut App, dark: bool) {
     let read = read.is_some_and(|snapshot| fold.apply(snapshot).is_ok());
     debug_assert!(read, "the made-up turn is one the client reads");
     let items = fold.view().items.to_vec();
-    show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
+    let mut thread = thread_of(items, &[("r1", RunStatus::Failed)]);
+    // As the client marks the run the thread stands at the limit with.
+    let runs = thread.runs.iter().map(|run| RunTimes {
+        limited: true,
+        ..run.clone()
+    });
+    thread.runs = runs.collect();
+    show(app, dark, thread);
     let Some(main) = app.main_mut() else { return };
     row(main, |row| {
         row.error = Some(said.into());

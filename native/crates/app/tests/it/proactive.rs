@@ -56,6 +56,7 @@ fn run(thread: &mut ThreadView, id: &str, status: RunStatus) {
         started: None,
         completed: None,
         stop_asked: false,
+        limited: false,
         retry_preparation: false,
     });
     thread.runs = runs.into();

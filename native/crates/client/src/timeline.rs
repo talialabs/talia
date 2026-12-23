@@ -965,6 +965,7 @@ mod tests {
                     started: Some(0),
                     completed: (*status != RunStatus::Running).then_some(1_600),
                     stop_asked: false,
+                    limited: false,
                     retry_preparation: false,
                 })
                 .collect(),
@@ -1203,6 +1204,7 @@ mod tests {
     fn asked_to_stop(run: RunTimes) -> RunTimes {
         RunTimes {
             stop_asked: true,
+            limited: false,
             ..run
         }
     }
@@ -1236,6 +1238,7 @@ mod tests {
         stopped.runs = runs
             .map(|run| RunTimes {
                 stop_asked: run.id == "a",
+                limited: false,
                 ..run
             })
             .collect();

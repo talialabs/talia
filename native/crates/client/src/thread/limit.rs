@@ -115,21 +115,22 @@ fn stopped<'a>(runs: &'a [Run], entries: &[Entry], said: Option<&str>) -> Option
     limited(latest, entries, said).then_some(latest)
 }
 
-/// The ids of the items that are not shown.
+/// The run the thread stands at a usage limit with, and the ids of the items that are not shown.
 pub(super) fn repeats(
     runs: &[Run],
     entries: &[Entry],
     sessions: &[Session],
     instance: &str,
-) -> HashSet<String> {
+) -> (Option<String>, HashSet<String>) {
     let mut hidden = HashSet::new();
     let session = sessions
         .iter()
         .rfind(|session| session.provider_instance_id == instance);
     let said = session.and_then(|session| session.last_error.as_deref());
     let Some(run) = stopped(runs, entries, said) else {
-        return hidden;
+        return (None, hidden);
     };
+    let limited = Some(run.id.clone());
     let latest = failure(run, entries).map(|(entry, _)| entry.wire.id.as_str());
     let mut turn = None;
     for entry in entries {
@@ -141,7 +142,7 @@ pub(super) fn repeats(
         }
     }
     let Some(turn) = turn else {
-        return hidden;
+        return (limited, hidden);
     };
     let pause = format!("usage-limit:{turn}:");
     // The last thing the provider said in that turn may be its own word of the limit.
@@ -171,5 +172,5 @@ pub(super) fn repeats(
     {
         hidden.insert(id.to_owned());
     }
-    hidden
+    (limited, hidden)
 }

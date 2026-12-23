@@ -102,6 +102,9 @@ pub struct RunTimes {
     /// A stop was asked for in the run, or landed in it (`interruptedRunIds`), whatever became of
     /// the run: that of a stopped subagent stands in a turn that goes on to its end.
     pub stop_asked: bool,
+    /// The thread stands at a usage limit with this run (`usageLimitRunId`): the rows that said so
+    /// are left out, so the run has to say it.
+    pub limited: bool,
     /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
     /// again.
     pub retry_preparation: bool,
@@ -1580,7 +1583,7 @@ impl ThreadFold {
             })
             .filter_map(|entry| entry.wire.run.as_deref())
             .collect();
-        let repeats = limit::repeats(
+        let (limited, repeats) = limit::repeats(
             &self.runs,
             &self.entries,
             &self.sessions,
@@ -1598,6 +1601,7 @@ impl ThreadFold {
             runs: { self.runs.iter() }
                 .map(|run| RunTimes {
                     stop_asked: stops.contains(run.id.as_str()),
+                    limited: limited.as_deref() == Some(run.id.as_str()),
                     retry_preparation: self.retries_preparation(run),
                     ..run_times(run)
                 })
@@ -1945,6 +1949,7 @@ fn run_times(run: &Run) -> RunTimes {
         started: optional(run.started_at.as_ref()).or(optional(run.requested_at.as_ref())),
         completed: optional(run.completed_at.as_ref()),
         stop_asked: false,
+        limited: false,
         retry_preparation: false,
     }
 }

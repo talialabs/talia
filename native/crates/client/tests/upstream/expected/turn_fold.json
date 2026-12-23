@@ -828,7 +828,7 @@
     "open": true,
     "foldable": true,
     "woken": false,
-    "said": "Out of tokens.",
+    "said": null,
     "diff": null
    },
    "c1"
@@ -842,9 +842,191 @@
     "open": false,
     "foldable": true,
     "woken": false,
-    "said": "Out of tokens.",
+    "said": null,
     "diff": null
    }
+  ]
+ },
+ {
+  "name": "usage limit, then another turn",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:00:00.000Z",
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:50.000Z"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "completed",
+    "userMessageId": null,
+    "requestedAt": "2026-12-21T09:01:40.000Z",
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:02:40.000Z"
+   }
+  ],
+  "items": [
+   {
+    "id": "u1",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 0,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:00.000Z",
+    "completedAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T09:00:00.000Z",
+    "messageId": "u1",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c1",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 8,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:08.000Z",
+    "completedAt": "2026-12-21T09:00:10.000Z",
+    "updatedAt": "2026-12-21T09:00:10.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "x1",
+    "threadId": "t",
+    "type": "error",
+    "runId": "r1",
+    "nodeId": null,
+    "ordinal": 40,
+    "status": "failed",
+    "title": null,
+    "startedAt": "2026-12-21T09:00:40.000Z",
+    "completedAt": "2026-12-21T09:00:42.000Z",
+    "updatedAt": "2026-12-21T09:00:42.000Z",
+    "failure": {
+     "class": "usage_limit",
+     "message": "Out of tokens.",
+     "resetAt": "2026-12-21T11:00:00.000Z"
+    },
+    "parentItemId": null
+   },
+   {
+    "id": "u2",
+    "threadId": "t",
+    "type": "user_message",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 100,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:40.000Z",
+    "completedAt": "2026-12-21T09:01:40.000Z",
+    "updatedAt": "2026-12-21T09:01:40.000Z",
+    "messageId": "u2",
+    "text": "Please look at the garden plan.",
+    "inputIntent": "turn_start",
+    "createdBy": "user",
+    "creationSource": "web",
+    "attachments": []
+   },
+   {
+    "id": "c2",
+    "threadId": "t",
+    "type": "command_execution",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 110,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:01:50.000Z",
+    "completedAt": "2026-12-21T09:01:52.000Z",
+    "updatedAt": "2026-12-21T09:01:52.000Z",
+    "input": "ls beds",
+    "output": "north south",
+    "exitCode": 0
+   },
+   {
+    "id": "a2",
+    "threadId": "t",
+    "type": "assistant_message",
+    "runId": "r2",
+    "nodeId": null,
+    "ordinal": 150,
+    "status": "completed",
+    "title": null,
+    "startedAt": "2026-12-21T09:02:30.000Z",
+    "completedAt": "2026-12-21T09:02:32.000Z",
+    "updatedAt": "2026-12-21T09:02:32.000Z",
+    "messageId": "a2",
+    "text": "The beds are laid out.",
+    "streaming": false
+   }
+  ],
+  "rows": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Limited at 40s",
+    "ending": "limited",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": "Out of tokens.",
+    "diff": null
+   },
+   "c1",
+   "u2",
+   {
+    "fold": "r2",
+    "label": "Worked for 1m 0s",
+    "ending": "worked",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "a2"
+  ],
+  "pressed": [
+   "u1",
+   {
+    "fold": "r1",
+    "label": "Limited at 40s",
+    "ending": "limited",
+    "open": false,
+    "foldable": true,
+    "woken": false,
+    "said": "Out of tokens.",
+    "diff": null
+   },
+   "u2",
+   {
+    "fold": "r2",
+    "label": "Worked for 1m 0s",
+    "ending": "worked",
+    "open": true,
+    "foldable": true,
+    "woken": false,
+    "said": null,
+    "diff": null
+   },
+   "c2",
+   "a2"
   ]
  },
  {

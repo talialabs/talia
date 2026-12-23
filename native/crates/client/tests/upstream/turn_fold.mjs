@@ -135,12 +135,28 @@ const CASES = [
     ],
   },
   {
+    // While the thread stands there the web app leaves the limit's own rows out (`removed`,
+    // `deriveUsageLimitNoticeRows`) and names the run.
     name: "usage limit",
     runs: [run("r1", 1, 0, 50, "failed")],
+    usageLimitRunId: "r1",
+    removed: ["x1"],
     items: [
       user("u1", "r1", 0),
       command("c1", "r1", 8),
       error("x1", "r1", 40, { class: "usage_limit", message: "Out of tokens.", resetAt: at(7200) }),
+    ],
+  },
+  {
+    name: "usage limit, then another turn",
+    runs: [run("r1", 1, 0, 50, "failed"), run("r2", 2, 100, 160)],
+    items: [
+      user("u1", "r1", 0),
+      command("c1", "r1", 8),
+      error("x1", "r1", 40, { class: "usage_limit", message: "Out of tokens.", resetAt: at(7200) }),
+      user("u2", "r2", 100),
+      command("c2", "r2", 110),
+      said("a2", "r2", 150),
     ],
   },
   {
@@ -281,7 +297,8 @@ export { initializeGT } from "gt-react";
 
   const time = (value) => (value == null ? null : DateTime.makeUnsafe(value));
   const rowsOf = (testCase, pressed) => {
-    const visibleTurnItems = testCase.items.map((one, index) => ({
+    const items = testCase.items.filter((one) => !testCase.removed?.includes(one.id));
+    const visibleTurnItems = items.map((one, index) => ({
       visibility: "local",
       sourceThreadId: "t",
       sourceItemId: one.id,
@@ -311,6 +328,7 @@ export { initializeGT } from "gt-react";
       supportsConversationRollback: false,
       toolCallVisibility: "showAll",
       turnWorkFold: true,
+      usageLimitRunId: testCase.usageLimitRunId ?? null,
       expandedRunIds: new Set(pressed ? testCase.runs.map((one) => one.id) : []),
       expandedWorkGroupIds: new Set(testCase.items.map((one) => `work-group:${one.id}`)),
     });

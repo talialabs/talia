@@ -269,7 +269,9 @@ struct Turns<'a> {
 /// A word sent into a turn under way, which begins none (`timelineEntryIsSteer`). Where nothing
 /// says how it was sent, its turn having begun already does.
 fn steers(stamps: &Stamps, item: &Item, again: bool) -> bool {
-    stamps.get(item.id.as_str()).map_or(again, |stamp| stamp.steer)
+    stamps
+        .get(item.id.as_str())
+        .map_or(again, |stamp| stamp.steer)
 }
 
 /// Whether an item belongs to a turn (`timelineEntryTurnId`): a message of the agent, a step it
@@ -631,6 +633,9 @@ fn ending_of(shown: &[Arc<Item>], turn: &Turn, run: Option<&RunTimes>, latest: b
             _ => None,
         })
     };
+    if run.is_some_and(|run| run.limited) {
+        return Ending::Limited;
+    }
     let status = run.filter(|_| latest).map(|run| run.status);
     if status == Some(RunStatus::Failed) || errors().next().is_some() {
         return if errors().any(|error| error.limit) {

@@ -80,3 +80,30 @@ fn a_running_turns_work_stands_under_its_line_which_opens_it() {
     settle(&mut runtime);
     assert_eq!(rows(&runtime), shut);
 }
+
+/// While the thread stands at a limit the strip says it, and the turn's line only how it ended.
+#[test]
+fn a_turn_a_limit_ended_says_so_once() {
+    let home = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene_with(home.path().to_path_buf(), "limited", SIZE, || scenes::NOW);
+    let shown = |runtime: &Runtime<App>| -> Vec<String> {
+        (runtime.elements().iter())
+            .filter(|one| !one.exiting)
+            .flat_map(|one| [one.label.as_deref(), one.text.as_deref()])
+            .flatten()
+            .map(str::to_owned)
+            .collect()
+    };
+    for switch in [false, true] {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            main.keep_preference("turnWorkFoldEnabled", switch.into());
+        });
+        settle(&mut runtime);
+        let shown = shown(&runtime).join("\n");
+        assert!(runtime.find("limit-line").is_some());
+        assert_eq!(shown.contains("Limited at"), switch, "{shown}");
+        assert!(!shown.contains("rate limit reached"), "{shown}");
+        assert!(!shown.contains("This turn is paused"), "{shown}");
+    }
+}
