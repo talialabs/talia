@@ -11,6 +11,7 @@ use talia_git::resolve_path;
 
 use crate::VcsError;
 use crate::feature::Services;
+use crate::records;
 use crate::tasks::is_unfinished;
 use crate::undo::{as_git_writes, is_record_of, quoted};
 
@@ -116,14 +117,43 @@ impl Services {
     /// Why nothing may work in `folder`: git did not finish the worktree that it
     /// is in. Waits first while this server is still making that.
     pub(crate) async fn unfinished_in(&self, folder: &Path) -> Option<String> {
-        let folder = folder.to_owned();
-        let half = self.settled(move || half_around(&folder)).await?;
+        let at = folder.to_owned();
+        let Some(half) = self.settled(move || half_around(&at)).await else {
+            return self.unfinished_left(folder).await;
+        };
         let makes_it = self.is_managed_worktree(&half.at.to_string_lossy()).await;
         let again = match makes_it {
             true => ", and the next message makes it again",
             false => "",
         };
         Some(half.refusal(again))
+    }
+
+    /// The same for a worktree of this server's that has lost its `.git`, so
+    /// that nothing in it names git's record: each project's repository is asked.
+    async fn unfinished_left(&self, folder: &Path) -> Option<String> {
+        let folder = folder.to_owned();
+        let below = looked(move || {
+            let without_git = |it: &&Path| fs::symlink_metadata(it.join(".git")).is_err();
+            let below = folder.ancestors().take_while(without_git);
+            Some(below.map(Path::to_owned).collect::<Vec<_>>())
+        });
+        for at in below.await? {
+            if !self.is_managed_worktree(&at.to_string_lossy()).await {
+                continue;
+            }
+            let projects = records::projects(&self.store).await;
+            let projects =
+                projects.inspect_err(|error| tracing::warn!(%error, "could not read the projects"));
+            for project in projects.ok()?.values() {
+                let repository = Path::new(&project.workspace_root);
+                if let Some(why) = self.unfinished_gone(repository, &at).await {
+                    return Some(why);
+                }
+            }
+            return None;
+        }
+        None
     }
 
     /// Refuses a `git` command of the app that would change such a worktree.
