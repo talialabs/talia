@@ -3812,5 +3812,6 @@ A quit, or a close of the window, sends what stands typed in a secret field of e
 and waits for the answers as it waits for unsaved files (`app/file_tools/quit.rs`): at most two
 seconds, then the secrets that no server took are named and asked about. A change made while a secret
 is unanswered waits behind it, is named with it, and still goes with the settings closed. A card that
-is taken down by itself sends its typed secret first, or says that it was not saved. A quit the
-system forces (`quit` in `app.rs` without the request) waits for nothing.
+is taken down by itself does not send a secret typed in it, which was not finished, and says so. A
+secret typed in "Add provider" is named by the question before a quit. A quit the system forces
+(`quit` in `app.rs` without the request) waits for nothing.
