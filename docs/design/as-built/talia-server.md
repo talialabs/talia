@@ -16,7 +16,9 @@ does a method the contract does not have, or has as the other kind.
   migrates; the listener as soon as the lock is known to be held; the features;
   the phases up to Welcome; `server-runtime.json`; the Background phase.
 - **Requests** (`front.rs`): during a migration a 503 with
-  `{status:"starting", migration}` or a page; during the phases they wait, as in
+  `{status:"starting", migration}` or a page (upstream's `startup.raw.html`, with
+  its progress bar and the note on a long step, compared in
+  `tests/upstream/page.expected.json`); during the phases they wait, as in
   upstream, which keeps commands out until Recover is done.
 - A request's body has 300 s to arrive, else 408 and the connection closes
   (`deadline.rs`, Node's `requestTimeout`). As upstream, an upload over 50 MB
