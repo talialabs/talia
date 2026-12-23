@@ -81,7 +81,6 @@ pub(crate) struct Turn {
     pub id: ProviderTurnId,
     /// The provider turn as it was started.
     pub record: Map<String, Value>,
-    pub model: String,
     /// The tokens the model takes, when the folder's list says.
     pub window: Option<i64>,
     texts: IndexMap<String, Block>,
@@ -95,6 +94,12 @@ pub(crate) struct Turn {
     models: IndexSet<String>,
     retry: Option<Retry>,
     plan: Option<PlanId>,
+    /// The compaction that runs: its item and when it began.
+    compaction: Option<(String, Timestamp)>,
+    compactions: u32,
+    /// The turn began while an earlier execution's end was still to come:
+    /// nothing counts before its own execution starts.
+    pub awaiting_start: bool,
     /// Stop was asked for.
     pub interrupted: bool,
     /// The prompt is not sent yet.
@@ -111,7 +116,6 @@ impl Turn {
         provider_thread: ProviderThreadId,
         id: ProviderTurnId,
         record: Map<String, Value>,
-        model: String,
         window: Option<i64>,
         provider_turn_ordinal: i64,
     ) -> Self {
@@ -123,7 +127,6 @@ impl Turn {
             provider_thread,
             id,
             record,
-            model,
             window,
             texts: IndexMap::new(),
             tools: IndexMap::new(),
@@ -136,6 +139,9 @@ impl Turn {
             models: IndexSet::new(),
             retry: None,
             plan: None,
+            compaction: None,
+            compactions: 0,
+            awaiting_start: false,
             interrupted: false,
             unsent: false,
         }
@@ -398,6 +404,36 @@ impl Turn {
         out.item(Value::Object(item));
     }
 
+    /// `emitCompaction`
+    fn emit_compaction(&mut self, out: &mut Out, status: &str, summary: Option<&str>) {
+        let Some((native, started)) = self.compaction.clone() else {
+            return;
+        };
+        let completed = (status != "running").then_some(out.now);
+        let mut item = self.base(out, &native, status, started, completed);
+        item.insert("nodeId".to_owned(), json!(self.root));
+        item.insert("type".to_owned(), json!("compaction"));
+        item.insert("driver".to_owned(), json!(out.driver()));
+        let title = match status {
+            "running" => "Compacting context",
+            "completed" => "Context compacted",
+            "failed" => "Compaction failed",
+            _ => "Compaction interrupted",
+        };
+        item.insert("title".to_owned(), json!(title));
+        if let Some(summary) = summary.filter(|it| !it.is_empty()) {
+            item.insert("summary".to_owned(), json!(summary));
+        }
+        out.item(Value::Object(item));
+        // The step before would otherwise stand for what the context holds.
+        if status == "completed" {
+            self.last_step = None;
+        }
+        if status != "running" {
+            self.compaction = None;
+        }
+    }
+
     pub fn set_plan(&mut self, plan: PlanId) {
         self.plan.get_or_insert(plan);
     }
@@ -498,7 +534,7 @@ impl Turn {
 
     /// Ends everything still open (`finishTurn`) and returns the turn's end,
     /// which goes out after what says so of its thread.
-    pub fn finish(mut self, out: &mut Out, end: End) -> AdapterEvent {
+    pub fn finish(mut self, out: &mut Out, end: End, disposition: Disposition) -> AdapterEvent {
         let status = end.status();
         let open: Vec<(String, &'static str, Timestamp, String)> = self
             .texts
@@ -520,6 +556,11 @@ impl Turn {
             End::Failed(failure) => Some((**failure).clone()),
             _ => None,
         };
+        let compaction = match end {
+            End::Failed(_) => "failed",
+            _ => "interrupted",
+        };
+        self.emit_compaction(out, compaction, None);
         self.emit_retry(out, status, failure.as_ref());
         let mut fields = self.record.clone();
         fields.insert("status".to_owned(), json!(status));
@@ -556,7 +597,7 @@ impl Turn {
             turn: self.id.clone(),
             run_ordinal: self.run_ordinal,
             status: terminal,
-            disposition: Disposition::Reusable,
+            disposition,
             prompt_dropped: dropped,
             retained_requests: None,
         }
@@ -616,6 +657,16 @@ impl Turn {
                 self.tool(out, id, status, data);
                 self.tools.shift_remove(id);
             }
+            "session.compaction.started" => {
+                let native = format!("{}:compaction:{}", self.id, self.compactions);
+                self.compactions += 1;
+                self.compaction = Some((native, out.now));
+                self.emit_compaction(out, "running", None);
+            }
+            "session.compaction.ended" => {
+                self.emit_compaction(out, "completed", data["text"].as_str());
+            }
+            "session.compaction.failed" => self.emit_compaction(out, "failed", None),
             "session.step.started" => {
                 self.started_steps += 1;
                 let model = &data["model"];

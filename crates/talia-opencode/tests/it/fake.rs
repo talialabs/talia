@@ -296,6 +296,107 @@ fn policy() -> RuntimePolicy {
     }
 }
 
+/// The driver on the configured server at `url`: a session with one thread.
+pub async fn open(
+    url: &str,
+    home: &std::path::Path,
+    switch: &Arc<AtomicBool>,
+    continuations: Arc<Continuations>,
+) -> (Arc<dyn SessionRuntime>, AdapterEvents, ProviderThread) {
+    let compacts = switch.load(Ordering::Relaxed);
+    let read = Arc::clone(switch);
+    let factory = OpenCodeFactory::new(Host {
+        env: talia_kernel::testing::env(),
+        process_env: Default::default(),
+        home: home.to_owned(),
+        cwd: home.to_owned(),
+        state_dir: home.to_owned(),
+        attachments_dir: home.to_owned(),
+        mcp: Default::default(),
+        continuations,
+        background_compaction: Arc::new(move || read.load(Ordering::Relaxed)),
+        scopes: Default::default(),
+    });
+    let config = json!({"driver": "opencode", "config": {"serverUrl": url}});
+    let adapter = factory.adapter(&from(json!("opencode")), &config).unwrap();
+    let opened = adapter
+        .open_session(OpenSession {
+            thread_id: from(json!("thread")),
+            provider_session_id: from(json!("session")),
+            model_selection: selection(),
+            runtime_policy: policy(),
+            allow_prompt_suggestions: false,
+            background_compaction: compacts,
+            resume_from: None,
+            initial_native_thread_id: None,
+            item_identity_v2: true,
+        })
+        .await
+        .unwrap();
+    let thread = opened
+        .runtime
+        .ensure_thread(EnsureThread {
+            thread_id: from(json!("thread")),
+            title: None,
+            model_selection: selection(),
+            runtime_policy: policy(),
+            provider_session_id: None,
+            existing: None,
+            force_new: false,
+        })
+        .await
+        .unwrap();
+    (opened.runtime, opened.events, thread)
+}
+
+/// The `run`th turn of the thread.
+pub fn start_turn(thread: &ProviderThread, run: i64, text: &str) -> StartTurn {
+    let app_thread = from(json!({
+        "id": "thread", "createdBy": "user", "creationSource": "web",
+        "projectId": "project", "title": "A test",
+        "providerInstanceId": "opencode", "modelSelection": selection(),
+        "runtimeMode": "full-access", "interactionMode": "default",
+        "branch": null, "worktreePath": null,
+        "activeProviderThreadId": thread.id,
+        "lineage": {
+            "parentThreadId": null, "relationshipToParent": null,
+            "rootThreadId": "thread",
+        },
+        "forkedFrom": null, "createdAt": thread.created_at,
+        "updatedAt": thread.created_at, "archivedAt": null,
+        "settledOverride": null, "settledAt": null, "lastVisitedAt": null,
+        "deletedAt": null,
+    }));
+    StartTurn {
+        app_thread,
+        thread_id: from(json!("thread")),
+        run_id: from(json!(format!("run-{run}"))),
+        run_ordinal: run,
+        native_thread_has_turns: None,
+        provider_turn_ordinal: run,
+        restart_continuation_of: None,
+        resume: false,
+        attempt_id: from(json!(format!("attempt-{run}"))),
+        root_node_id: from(json!(format!("node-{run}"))),
+        provider_thread: thread.clone(),
+        message: TurnMessage {
+            message_id: from(json!(format!("message-{run}"))),
+            text: text.to_owned(),
+            attachments: Vec::new(),
+            created_by: "user".to_owned(),
+            creation_source: "web".to_owned(),
+            scheduled_task_id: None,
+            sender_thread_id: None,
+            carried_steers: Vec::new(),
+        },
+        inline_context_length: None,
+        model_selection: selection(),
+        runtime_policy: policy(),
+        app_context: Vec::new(),
+        agent_feedback: None,
+    }
+}
+
 /// A session of the driver on a fake server, with one thread.
 pub struct Opened {
     pub fake: Fake,
@@ -315,54 +416,13 @@ impl Opened {
         let fake = Fake::start().await;
         let home = tempfile::tempdir().unwrap();
         let switch = Arc::new(AtomicBool::new(compacts));
-        let read = Arc::clone(&switch);
         let continuations = Arc::new(Continuations::default());
         let offers = continuations.requests();
-        let factory = OpenCodeFactory::new(Host {
-            env: talia_kernel::testing::env(),
-            process_env: Default::default(),
-            home: home.path().to_owned(),
-            cwd: home.path().to_owned(),
-            state_dir: home.path().to_owned(),
-            attachments_dir: home.path().to_owned(),
-            mcp: Default::default(),
-            continuations,
-            background_compaction: Arc::new(move || read.load(Ordering::Relaxed)),
-            scopes: Default::default(),
-        });
-        let config = json!({"driver": "opencode", "config": {"serverUrl": fake.url}});
-        let adapter = factory.adapter(&from(json!("opencode")), &config).unwrap();
-        let opened = adapter
-            .open_session(OpenSession {
-                thread_id: from(json!("thread")),
-                provider_session_id: from(json!("session")),
-                model_selection: selection(),
-                runtime_policy: policy(),
-                allow_prompt_suggestions: false,
-                background_compaction: compacts,
-                resume_from: None,
-                initial_native_thread_id: None,
-                item_identity_v2: true,
-            })
-            .await
-            .unwrap();
-        let thread = opened
-            .runtime
-            .ensure_thread(EnsureThread {
-                thread_id: from(json!("thread")),
-                title: None,
-                model_selection: selection(),
-                runtime_policy: policy(),
-                provider_session_id: None,
-                existing: None,
-                force_new: false,
-            })
-            .await
-            .unwrap();
+        let (runtime, events, thread) = open(&fake.url, home.path(), &switch, continuations).await;
         Self {
             fake,
-            runtime: opened.runtime,
-            events: opened.events,
+            runtime,
+            events,
             offers,
             thread,
             switch,
@@ -388,51 +448,7 @@ impl Opened {
 
     pub fn turn(&mut self, text: &str) -> StartTurn {
         self.runs += 1;
-        let run = self.runs;
-        let app_thread = from(json!({
-            "id": "thread", "createdBy": "user", "creationSource": "web",
-            "projectId": "project", "title": "A test",
-            "providerInstanceId": "opencode", "modelSelection": selection(),
-            "runtimeMode": "full-access", "interactionMode": "default",
-            "branch": null, "worktreePath": null,
-            "activeProviderThreadId": self.thread.id,
-            "lineage": {
-                "parentThreadId": null, "relationshipToParent": null,
-                "rootThreadId": "thread",
-            },
-            "forkedFrom": null, "createdAt": self.thread.created_at,
-            "updatedAt": self.thread.created_at, "archivedAt": null,
-            "settledOverride": null, "settledAt": null, "lastVisitedAt": null,
-            "deletedAt": null,
-        }));
-        StartTurn {
-            app_thread,
-            thread_id: from(json!("thread")),
-            run_id: from(json!(format!("run-{run}"))),
-            run_ordinal: run,
-            native_thread_has_turns: None,
-            provider_turn_ordinal: run,
-            restart_continuation_of: None,
-            resume: false,
-            attempt_id: from(json!(format!("attempt-{run}"))),
-            root_node_id: from(json!(format!("node-{run}"))),
-            provider_thread: self.thread.clone(),
-            message: TurnMessage {
-                message_id: from(json!(format!("message-{run}"))),
-                text: text.to_owned(),
-                attachments: Vec::new(),
-                created_by: "user".to_owned(),
-                creation_source: "web".to_owned(),
-                scheduled_task_id: None,
-                sender_thread_id: None,
-                carried_steers: Vec::new(),
-            },
-            inline_context_length: None,
-            model_selection: selection(),
-            runtime_policy: policy(),
-            app_context: Vec::new(),
-            agent_feedback: None,
-        }
+        start_turn(&self.thread, self.runs, text)
     }
 
     /// The sessions of OpenCode that prompts were sent to.

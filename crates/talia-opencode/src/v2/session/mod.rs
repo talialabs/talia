@@ -18,9 +18,9 @@ use talia_contracts::{ChatAttachment, OrchestrationV2ProviderFailureClass as Fai
 use talia_model::*;
 use talia_prims::{js, timeout};
 use talia_provider::{
-    AdapterError, AdapterEvent, EnsureThread, ForkThread, InterruptTurn, OpenAdapterSession,
-    OpenSession, RequestResponse, ResumeThread, RollbackThread, RuntimePolicy, SessionFeatures,
-    SessionRuntime, StartTurn, SteerTurn, ThreadSnapshot,
+    AdapterError, AdapterEvent, Disposition, EnsureThread, ForkThread, InterruptTurn,
+    OpenAdapterSession, OpenSession, RequestResponse, ResumeThread, RollbackThread, RuntimePolicy,
+    SessionFeatures, SessionRuntime, StartTurn, SteerTurn, ThreadSnapshot,
 };
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -36,6 +36,22 @@ use crate::version;
 
 /// How long Stop, an answer and the event stream's opening may take.
 const CONFIRM: Duration = Duration::from_secs(10);
+/// `ACTIVE_CHECK_TIMEOUT`
+const ACTIVE_CHECK: Duration = Duration::from_secs(5);
+const UNANSWERED: &str = "OpenCode is waiting on a request T3 Code couldn't answer.";
+/// `OPENCODE_2_STILL_STOPPING`
+const STILL_STOPPING: &str =
+    "OpenCode is still stopping the previous turn. Send the message again in a moment.";
+const GONE: &str =
+    "The OpenCode session no longer exists. Send the message again to continue in a new session.";
+/// The errors that say OpenCode did not take a prompt (`CLEAR_PROMPT_REJECTIONS`).
+const CLEAR_REJECTIONS: [&str; 5] = [
+    "InvalidRequestError",
+    "ConflictError",
+    "UnauthorizedError",
+    "CommandNotFoundError",
+    "SkillNotFoundError",
+];
 /// The reads that only decorate a turn.
 const INVENTORY: Duration = Duration::from_secs(5);
 const INSTRUCTIONS_KEY: &str = "t3-code";
@@ -90,6 +106,13 @@ struct Thread {
     /// T3's own server as added here: its name, folder and credential.
     mcp: Option<(String, String, String)>,
     turn: Option<Turn>,
+    /// An execution runs, as far as the events said.
+    busy: bool,
+    /// An execution talia gave up may still say that it ended: that end is not
+    /// the next turn's.
+    unsettled: bool,
+    /// Its start has been seen, so the next start is another execution.
+    unsettled_started: bool,
 }
 
 struct State {
@@ -231,7 +254,19 @@ impl State {
         });
     }
 
+    /// `markUnsettled`
+    fn mark_unsettled(&mut self, native: &str) {
+        if let Some(thread) = self.threads.get_mut(native) {
+            thread.unsettled = true;
+            thread.unsettled_started = thread.busy;
+        }
+    }
+
     fn finish(&mut self, out: &mut Out, native: &str, end: End) {
+        self.finish_as(out, native, end, Disposition::Reusable);
+    }
+
+    fn finish_as(&mut self, out: &mut Out, native: &str, end: End, disposition: Disposition) {
         let Some(thread) = self.threads.get_mut(native) else {
             return;
         };
@@ -251,8 +286,12 @@ impl State {
                 pending.settle(&turn.thread, out, "cancelled");
             }
         }
-        let terminal = turn.finish(out, end);
-        let patch = json!({ "status": "idle", "updatedAt": out.now });
+        let terminal = turn.finish(out, end, disposition);
+        let status = match disposition {
+            Disposition::Reusable => "idle",
+            Disposition::Broken => "error",
+        };
+        let patch = json!({ "status": status, "updatedAt": out.now });
         self.thread(out, native, patch);
         let status = if !self.pending.is_empty() {
             "waiting"
@@ -347,6 +386,28 @@ impl Shared {
         let Some(native) = session.as_str() else {
             return;
         };
+        let ended = matches!(
+            kind,
+            "session.execution.succeeded"
+                | "session.execution.failed"
+                | "session.execution.interrupted"
+        );
+        if let Some(thread) = self.lock().threads.get_mut(native) {
+            if kind == "session.execution.started" {
+                // Executions are serial: a second start proves that the one
+                // given up lost its end.
+                if thread.unsettled {
+                    thread.unsettled = !thread.unsettled_started;
+                    thread.unsettled_started = true;
+                }
+                thread.busy = true;
+            } else if ended {
+                thread.busy = false;
+                if std::mem::take(&mut thread.unsettled) {
+                    return;
+                }
+            }
+        }
         match kind {
             "permission.asked" => self.permission_asked(native, data),
             "form.created" => self.form_created(native, &data["form"]),
@@ -377,6 +438,9 @@ impl Shared {
                 });
             }
             _ => self.update(|state, out| {
+                if matches!(kind, "session.model.selected" | "session.step.started") {
+                    self.report_model(state, out, native, &data["model"]);
+                }
                 let turn = state
                     .threads
                     .get_mut(native)
@@ -384,12 +448,39 @@ impl Shared {
                 let Some(turn) = turn else {
                     return;
                 };
+                if turn.awaiting_start {
+                    turn.awaiting_start = kind != "session.execution.started";
+                    return;
+                }
                 let created = event["created"].as_i64().unwrap_or(0);
                 if let Some(end) = turn.event(out, kind, data, created) {
                     state.finish(out, native, end);
+                } else if kind == "session.compaction.ended" {
+                    let used = state.threads.get(native).is_some_and(|it| {
+                        serde_json::to_value(&it.record)
+                            .is_ok_and(|record| !record["contextUsage"].is_null())
+                    });
+                    if used {
+                        let patch = json!({ "contextUsage": null, "updatedAt": out.now });
+                        state.thread(out, native, patch);
+                    }
                 }
             }),
         }
+    }
+
+    /// The model OpenCode says the session uses, on its thread.
+    fn report_model(&self, state: &mut State, out: &mut Out, native: &str, model: &Value) {
+        let Some(thread) = state.threads.get(native) else {
+            return;
+        };
+        let reported = self.with_model(thread.record.clone(), Some(model));
+        if reported == thread.record {
+            return;
+        }
+        let value = serde_json::to_value(&reported).unwrap_or_default();
+        let patch = json!({ "nativeMetadata": value["nativeMetadata"], "updatedAt": out.now });
+        state.thread(out, native, patch);
     }
 
     fn show(
@@ -462,11 +553,18 @@ impl Shared {
                 let session = session.to_owned();
                 tokio::spawn(async move {
                     let cancel = shared.call(Method::DELETE, &path, None);
-                    let _ = timeout(&*shared.instance.host.env.clock, CONFIRM, cancel).await;
-                    let message = format!(
-                        "OpenCode asked for {unsupported}, which T3 Code can't show. The question was declined."
-                    );
+                    let cancelled =
+                        timeout(&*shared.instance.host.env.clock, CONFIRM, cancel).await;
+                    let message = if matches!(cancelled, Some(Ok(_))) {
+                        format!(
+                            "OpenCode asked for {unsupported}, which T3 Code can't show. The question was declined."
+                        )
+                    } else {
+                        UNANSWERED.to_owned()
+                    };
                     shared.update(|state, out| {
+                        // Cancelling stops the session, whose end is still to come.
+                        state.mark_unsettled(&session);
                         let end = End::failed(&message, FailureClass::ProviderError);
                         state.finish(out, &session, end);
                     });
@@ -616,6 +714,9 @@ impl Shared {
                 instructions: None,
                 mcp: None,
                 turn: None,
+                busy: false,
+                unsettled: false,
+                unsettled_started: false,
             });
         thread.record = record.clone();
         thread.model = model;
@@ -754,14 +855,15 @@ impl Shared {
                 cwd: Some(self.cwd.clone()),
                 ..self.default_policy()
             });
-        let directory = info["location"]["directory"]
-            .as_str()
-            .map(str::to_owned)
-            .or_else(|| policy.cwd.clone())
+        let there = info["location"]["directory"].as_str();
+        let directory = policy
+            .cwd
+            .clone()
+            .or_else(|| there.map(str::to_owned))
             .unwrap_or_else(|| self.cwd.clone());
         if let Some(selection) = &input.model_selection {
             // Read now, so that the turn has the model's window.
-            self.model(&directory, &selection.model.to_string()).await;
+            self.model(&directory, selection.model.as_ref()).await;
         }
         let patch = json!({
             "providerSessionId": self.session_id,
@@ -774,6 +876,21 @@ impl Shared {
         let record = self.register(record, info, &directory, &policy)?;
         if !known {
             self.stop_leftovers(&native).await;
+        }
+        let asked = |error: Failure| failed(error.to_string());
+        self.write_rules(&native, &policy).await.map_err(asked)?;
+        let moved = input
+            .runtime_policy
+            .as_ref()
+            .and_then(|it| it.cwd.as_deref());
+        if let Some(cwd) = moved
+            && there.is_some_and(|there| there != cwd)
+        {
+            let path = format!("/api/session/{}/move", encoded(&native));
+            let body = json!({ "directory": cwd });
+            self.call(Method::POST, &path, Some(body))
+                .await
+                .map_err(asked)?;
         }
         Ok(record)
     }
@@ -807,7 +924,14 @@ impl Shared {
         let Some((permissions_of, forms_of)) = timeout(clock, INVENTORY, read).await else {
             return;
         };
-        for request in permissions_of.unwrap_or_default() {
+        let permissions_of = permissions_of.unwrap_or_default();
+        let forms_of = forms_of.unwrap_or_default();
+        if permissions_of.is_empty() && forms_of.is_empty() {
+            return;
+        }
+        // Refusing them ends what asked, whose end is no new turn's.
+        self.lock().mark_unsettled(native);
+        for request in permissions_of {
             if let Some(id) = request["id"].as_str() {
                 let path = format!("{permissions}/{}/reply", encoded(id));
                 let body = json!({ "decision": "reject" });
@@ -815,7 +939,7 @@ impl Shared {
                 let _ = timeout(clock, CONFIRM, reply).await;
             }
         }
-        for form in forms_of.unwrap_or_default() {
+        for form in forms_of {
             if let Some(id) = form["id"].as_str() {
                 let path = format!("{forms}/{}", encoded(id));
                 let cancel = self.call(Method::DELETE, &path, None);
@@ -949,7 +1073,8 @@ impl Shared {
         let asked = |error: Failure| failed(error.to_string());
         let native = self.native_id(&input.provider_thread)?;
         let _one = self.starting.lock().await;
-        let (directory, agent, current) = {
+        self.end_orphan(&native, input).await;
+        let (directory, agent, current, unsettled) = {
             let state = self.lock();
             if state.lost {
                 return Err(failed("OpenCode's event stream ended.".to_owned()));
@@ -970,8 +1095,20 @@ impl Shared {
                 thread.directory.clone(),
                 thread.agent.clone(),
                 thread.model.clone(),
+                thread.unsettled,
             )
         };
+        if unsettled && self.still_running(&native).await.map_err(asked)? {
+            let path = format!("/api/session/{}/interrupt", encoded(&native));
+            let stop = self.call(Method::POST, &path, None);
+            let _ = timeout(&*self.instance.host.env.clock, CONFIRM, stop).await;
+            self.begin(&native, input, None, unsettled)?;
+            self.update(|state, out| {
+                let end = End::failed(STILL_STOPPING, FailureClass::ProviderError);
+                state.finish(out, &native, end);
+            });
+            return Ok(());
+        }
         let session = format!("/api/session/{}", encoded(&native));
         let slug = input.model_selection.model.to_string();
         let listed = self.model(&directory, &slug).await;
@@ -979,7 +1116,7 @@ impl Shared {
         let variants = listed.as_ref().map(|it| it.variants.as_slice());
         let Some(model) = rules::model_ref(&input.model_selection, variants) else {
             let message = malformed(&slug);
-            self.begin(&native, input, window)?;
+            self.begin(&native, input, window, unsettled)?;
             self.update(|state, out| {
                 let end = End::failed(&message, FailureClass::ValidationError);
                 state.finish(out, &native, end);
@@ -1021,17 +1158,75 @@ impl Shared {
         self.prepare(&native, input, model["variant"].as_str())
             .await
             .map_err(asked)?;
-        self.begin(&native, input, window)?;
-        self.submit(&native, input, &directory)
-            .await
-            .map_err(|error| {
-                let message = error.to_string();
-                self.update(|state, out| {
-                    let end = End::failed(&message, FailureClass::ProviderError);
-                    state.finish(out, &native, end);
-                });
-                failed(message)
-            })
+        self.begin(&native, input, window, unsettled)?;
+        let Err(error) = self.submit(&native, input, &directory).await else {
+            return Ok(());
+        };
+        let tag = match &error {
+            Failure::Refused { body, .. } => body["_tag"].as_str(),
+            Failure::Unauthorized => Some("UnauthorizedError"),
+            _ => None,
+        };
+        // Deleted by somebody else: it is forgotten, and the engine gives the
+        // next turn a new session.
+        if tag == Some("SessionNotFoundError") {
+            tracing::warn!(session = %native, "the OpenCode session no longer exists");
+            self.update(|state, out| {
+                let end = End::failed(GONE, FailureClass::ProviderError);
+                state.finish_as(out, &native, end, Disposition::Broken);
+                state.threads.remove(&native);
+            });
+            return Ok(());
+        }
+        let refused = tag.is_some_and(|tag| CLEAR_REJECTIONS.contains(&tag));
+        let message = error.to_string();
+        self.update(|state, out| {
+            // It may have been taken: what it then ends is not the next turn.
+            if !refused {
+                state.mark_unsettled(&native);
+            }
+            let end = End::failed(&message, FailureClass::ProviderError);
+            state.finish(out, &native, end);
+        });
+        Err(failed(message))
+    }
+
+    /// Whether OpenCode says the session runs something.
+    async fn still_running(&self, native: &str) -> Result<bool, Failure> {
+        let read = self.api().get("/api/session/active");
+        let read = timeout(&*self.instance.host.env.clock, ACTIVE_CHECK, read).await;
+        let read = read.ok_or(Failure::Slow)??;
+        let running = read["data"].get(native).is_some();
+        if !running && let Some(thread) = self.lock().threads.get_mut(native) {
+            thread.unsettled = false;
+        }
+        Ok(running)
+    }
+
+    /// Stops a turn of an earlier run that is still open here: a Stop can end a
+    /// run before the server has read that its turn began, and the runs of a
+    /// thread follow each other, so nobody waits for that turn. Upstream refuses
+    /// the new turn then; here the thread goes on.
+    async fn end_orphan(&self, native: &str, input: &StartTurn) {
+        let of_another_run = |state: &State| {
+            let turn = state.threads.get(native)?.turn.as_ref()?;
+            let attempt = turn.record.get("runAttemptId").and_then(Value::as_str);
+            (turn.thread == input.thread_id && attempt != Some(input.attempt_id.as_str()))
+                .then(|| turn.id.clone())
+        };
+        let Some(id) = of_another_run(&self.lock()) else {
+            return;
+        };
+        tracing::warn!(turn = %id, "OpenCode still had the turn of an earlier run; it is stopped");
+        let path = format!("/api/session/{}/interrupt", encoded(native));
+        let stop = self.call(Method::POST, &path, None);
+        let _ = timeout(&*self.instance.host.env.clock, CONFIRM, stop).await;
+        self.update(|state, out| {
+            if of_another_run(state).as_ref() == Some(&id) {
+                state.mark_unsettled(native);
+                state.finish(out, native, End::Interrupted);
+            }
+        });
     }
 
     /// A root thread's generated title is left to OpenCode, which titles the
@@ -1056,6 +1251,7 @@ impl Shared {
         native: &str,
         input: &StartTurn,
         window: Option<i64>,
+        awaiting_start: bool,
     ) -> Result<(), AdapterError> {
         let attempt = format!("{native}:attempt:{}", input.attempt_id);
         let id = derive::provider_turn(self.driver(), &attempt);
@@ -1092,7 +1288,6 @@ impl Shared {
                 input.provider_thread.id.clone(),
                 id.clone(),
                 record.clone(),
-                input.model_selection.model.to_string(),
                 window,
                 input.provider_turn_ordinal,
             );
@@ -1100,6 +1295,7 @@ impl Shared {
                 turn.set_plan(plan);
             }
             turn.unsent = true;
+            turn.awaiting_start = awaiting_start;
             turn.send(out, record);
             thread.turn = Some(turn);
             let value = serde_json::to_value(&thread.record).unwrap_or_default();
@@ -1396,10 +1592,8 @@ impl Shared {
         }
         // OpenCode waits for ever on it, so its turn ends.
         self.update(|state, out| {
-            let end = End::failed(
-                "OpenCode is waiting on a request T3 Code couldn't answer.",
-                FailureClass::ProviderError,
-            );
+            state.mark_unsettled(&session);
+            let end = End::failed(UNANSWERED, FailureClass::ProviderError);
             state.finish(out, &session, end);
         });
         let path = format!("/api/session/{}/interrupt", encoded(&session));

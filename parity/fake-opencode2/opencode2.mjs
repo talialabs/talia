@@ -139,7 +139,9 @@ const agent = (id, name) => ({
 const held = new Map();
 const waiting = new Map();
 const asked = (id) => new Promise((resolve) => waiting.set(id, resolve));
-let messages = 0;
+// Ids stay apart across restarts.
+const COUNTED = join(sandbox, "opencode2-messages");
+let messages = existsSync(COUNTED) ? Number(readFileSync(COUNTED, "utf8")) : 0;
 let sequence = 0;
 
 /** An event of a session, as OpenCode keeps it. */
@@ -154,6 +156,7 @@ function tell(sessionID, type, data, version = 1) {
 async function turn(sessionID, inboxID, words) {
   const session = sessions[sessionID];
   messages += 1;
+  writeFileSync(COUNTED, String(messages));
   const assistantMessageID = `msg_parity${String(messages).padStart(4, "0")}`;
   const step = (type, data, version) => tell(sessionID, type, { assistantMessageID, ...data }, version);
   const text = async (parts, ordinal = 0) => {
@@ -260,6 +263,9 @@ function sessionRoute(method, path, body) {
     save();
     return { data: sessions[id] };
   }
+  if (method === "GET" && path === "/api/session/active") {
+    return { data: Object.fromEntries([...held.keys()].map((id) => [id, { type: "running" }])) };
+  }
   const mcp = /^\/api\/experimental\/mcp\/[^/]+$/.exec(path);
   if (mcp) return null;
   const instructions = /^\/api\/experimental\/session\/[^/]+\/instructions\/entries\/[^/]+$/.exec(path);
@@ -275,6 +281,11 @@ function sessionRoute(method, path, body) {
   }
   if (method === "GET" && (rest === "/permission" || rest === "/form")) return { data: [] };
   if (method === "GET" && rest === "/message") return { data: [], cursor: {} };
+  if (method === "POST" && rest === "/move") {
+    session.location = { ...session.location, directory: body.directory };
+    save();
+    return null;
+  }
   if (method === "POST" && (rest === "/model" || rest === "/agent")) {
     Object.assign(session, body);
     save();
