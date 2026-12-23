@@ -41,7 +41,7 @@ fn opener(home: &Home) -> PathBuf {
     bin
 }
 
-fn command(home: &Home, cwd: &Path, args: &[&str]) -> Command {
+pub(crate) fn command(home: &Home, cwd: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_talia"));
     command
         .env_clear()
@@ -401,7 +401,7 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
     }
 }
 
-fn database(home: &Home) -> Connection {
+pub(crate) fn database(home: &Home) -> Connection {
     Connection::open_with_flags(
         home.state_dir().join("statev2.sqlite"),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -424,7 +424,7 @@ fn open_sessions(home: &Home) -> Vec<String> {
         .collect()
 }
 
-fn count(home: &Home, query: &str) -> i64 {
+pub(crate) fn count(home: &Home, query: &str) -> i64 {
     database(home)
         .query_row(query, [], |row| row.get(0))
         .expect("a count")
