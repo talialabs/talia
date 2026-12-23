@@ -79,6 +79,6 @@ fn the_panels_controls_set_looks_on_the_page() {
         panic!("a scripted server");
     };
     assert!(actions.iter().any(
-        |action| matches!(action, Action::Tell { message, .. } if message.as_ref() == ended.as_str())
+        |action| matches!(action, Action::Tell { message, .. } if &**message == ended.as_str())
     ));
 }
