@@ -12,7 +12,7 @@ use crate::{scene, settle};
 
 /// The scene with two panes, in a small window, the lower one moved to the right of the others.
 fn three_side_by_side() -> Runtime<App> {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((900.0, 640.0), Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }

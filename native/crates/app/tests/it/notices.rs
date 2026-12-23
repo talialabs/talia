@@ -35,7 +35,7 @@ fn clock() -> Millis {
 /// The thread of a scene, with a clock that the test turns.
 fn window() -> Runtime<App> {
     NOW.set(scenes::NOW);
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), clock);
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
@@ -426,6 +426,28 @@ fn settling_is_undone_from_the_sidebars_foot_for_five_seconds() {
     done(&mut runtime, "t4", RowAction::Settle);
     done(&mut runtime, "t4", RowAction::Unsettle);
     assert_eq!(offer(&runtime), None);
+}
+
+/// A page's foot has other buttons before the offer, and a press on it is not to be lost for that.
+#[test]
+fn the_undo_at_the_sidebars_foot_is_the_same_button_on_a_page() {
+    let mut runtime = window();
+    done(&mut runtime, "t4", RowAction::Settle);
+    let place = |runtime: &Runtime<App>| {
+        { runtime.elements().into_iter() }
+            .find(|element| element.key.as_deref() == Some("undo-last"))
+            .map(|element| element.path)
+    };
+    let before = place(&runtime);
+    assert!(before.is_some());
+    assert!(runtime.find("page-back").is_none());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a window");
+        main.open_page(talia_native::app::pages::Page::Issues);
+    });
+    pass(&mut runtime, 0);
+    assert!(runtime.find("page-back").is_some(), "the foot of a page");
+    assert_eq!(place(&runtime), before);
 }
 
 /// Beside "Undo" the word of what was done stands whole or not at all.

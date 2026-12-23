@@ -412,8 +412,8 @@ impl Turn {
     /// Ends what the subagent of `task` has open (`terminalizeSubagentTools`).
     pub(super) fn end_subagent_calls(&mut self, emit: &mut Emit<'_>, task: &str) {
         if let Some(subagent) = self.subagents.get_mut(task) {
+            // Its held words are written with the card's end, after them.
             let (own, place) = subagent.words();
-            own.flush(emit, &place);
             own.end_calls(emit, &place);
         }
     }

@@ -41,6 +41,13 @@ What `native/` does with a thread. The layout of the workspace is in
   is closed.
 - A message sent while an approval waits declines it: as the answer's feedback
   where the driver takes feedback, else a decline and then the message.
+- What a person approves is all there and hides nothing (`client/src/approval_text.rs`, the
+  web app's `approvalTextParts`): the command, the reason and a change's diff are kept whole,
+  past 100,000 characters as their beginning and end, and each character a screen would not
+  draw stands by its name. The worktree commands, an MCP app's question and the handoff, link
+  and secret cards use the same function. Copying from the card gives the characters
+  themselves (the web app copies the names). Unlike the form before, a non-breaking or wide
+  space is not named. A question of the agent's is not treated so.
 - The colours and carriage returns of output come from the server's own
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
@@ -1464,6 +1471,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   press, by Return and by the button alike (`composer::sends`), not left to the
   next wake of the window. B3-19 (Return sent nothing) is not reproduced without
   a screen: the tests of it passed before this too.
+  A send that waits is looked at in every pane on the window, also of another
+  server, so a press beside loses none (`App::spread_tick`). With the keyboard
+  elsewhere it starts on the machine it was written for, if that one may be
+  taken: to move it would take the keyboard from whoever works beside it. One
+  whose new thread is in no pane any more is let go, and says so.
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -1814,6 +1826,15 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
 - Not built: "Copy
   link" and the like in the menu, "No project" in the launcher, the parent's back link.
 
+- A tab's menu (`tabs_view::entries`) is the web app's for a tab of a pane
+  (`showLayoutTabMenu`): "Open in main view" of a side chat or subagent, "Keep open",
+  "Rename" of a device and "Copy path" of a file first, then what moves and closes
+  tabs; a thread's tab has these inside the thread's menu, with its "Copy link".
+  "Close to the right", "Close all" and "Duplicate" are not in it: the web app has
+  them only in its pop-out window and beside its pull request and issue pages.
+- Not built: "Mute tab" (the web app's needs Electron's audio; the server's browser
+  has no call for it), "No project" in the launcher, the parent's back link.
+
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
 shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
 is drawn for each pane, `top` says which of them has the window's corner.
@@ -1937,8 +1958,10 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   (`follow_caret`), except where the front one only shows more of that thread, such as its files
   (`shows_more_of`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
   a field the focus. A test of a right click moves the pointer there first. While a menu is open
-  nothing wakes for the caret: `comes_back` looks again when it returns. After ten seconds the
-  menu's end gives the caret's pane the keyboard instead.
+  nothing wakes for the caret: `comes_back` looks again when it returns. The same
+  is done when another pane got the keyboard without a press while a dialog was over them
+  (`note_front`, every `poll`): a caret that comes back from there does not take the keyboard
+  along. A press or Tab ends the note.
   So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
   shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
   test that opens one by a call presses in it before it types.
@@ -2190,22 +2213,31 @@ server, that server's panes come to the window: `[all panes of A][all panes of B
   nothing while its server has not got the keyboard (`pane_view::edited_in`); it does not
   write into the other server.
 - What is drawn: `drawn_in(server, ..)` makes `App::main()` and `shown_server()` those of
-  the server that is drawn; `drawn_pane(pane, ..)` for a row that is drawn later.
+  the server that is drawn; `drawn_pane(pane, ..)` for a row that is drawn later. The
+  closures of `virtual_rows` (key, row, height) are such, and `own` does not reach them.
   `App::front_main()` is the one with the keyboard also then. `composer::focus`,
   `tabs_view::focus` and `pane_view::focus` do nothing for a server behind: it must not take
   the keyboard by itself.
 - Menus, dialogs, pages, the palette and the list are those of the server with the keyboard.
-  A server that loses it closes what was only up (`leave_front`). Its messages (toasts)
+  A server that loses it closes what was only up (`leave_front`): a new menu or a new card under
+  the pointer goes into `put_away_what_hangs`, or it is there again when the keyboard comes back. Its messages (toasts)
   stand left of the others', and their buttons run on it (`notices_view::all`).
   A commit dialog, the question before a push and the list of repositories stay: they are not
   drawn while another server has the keyboard, and are there again with what was written when
   theirs has it (`git_actions::layers` draws those of the front server only).
+- The drafts at the head of the list are those of every server, the latest begun first
+  (`App::every_draft`; a new thread's `begun` is a time of day for that). A row's press, menu and
+  "Discard draft" are done on its server, as those of a thread's row are.
 - The caret and the keyboard go together over all servers: after a press `settle_caret`
   takes the caret out of the pane of another server, and `follow_caret` gives the server of the
   pane with the caret the keyboard before a key.
 - `poll` hears and ticks every server on the window (`each_on_window`), at least once a second.
   What is done in `poll` for `app.main()` alone happens for the server with the keyboard only: a
   new tick goes into `Main::tick_first` or `Main::tick`, with its next time in `Wakes`.
+- The details card is one for the window: that of the server with the keyboard. It stands beside only
+  while the whole window has one column (`card_inline`, set for every server in `lib.rs` `view`); else it
+  floats, and `leave_front` closes it. The last server's upper right pane keeps room for its button
+  (`card_corner`).
 - One switch closes the whole thing: `SEVERAL` in `app/beside.rs`. While it is false no thread of
   another server opens to the side and the kept window is neither read nor written.
 - `Main` cannot change the window; it asks (`ask_window`), and `App::window_asks` does it
@@ -3089,7 +3121,15 @@ the web app does it).
 - A file is bounded (256 KiB, 100 files and themes, names of 48, the nesting
   `serde_json` follows) and checked; only a plain file is read, and nothing it
   names is followed. `collection`, `css` and `syntax` are kept, and exported
-  again, but the last two are not yet used.
+  again; `css` is not yet used.
+- Code is coloured as the web app's two palettes have it
+  (`client/src/code_colours.rs`, recorded by `tests/upstream/code_colours.mjs`),
+  and a theme's `syntax` takes the whole palette's place, in code blocks, the
+  diffs, the file pane and the editors (`app/src/code_colours.rs` puts them on
+  the look). Rune tells 17 kinds of token apart, so a theme's finer names fall
+  to their kind; it has no italics, a Markdown code block no bold, and code no
+  kind names is the theme's `foreground` only in such a block. The theme editor's
+  preview shows the code colours of the theme that is edited.
 - The choice is per appearance (`themeLight`, `themeDark`), so a theme of one
   appearance takes that one only. `look.rs` maps the theme's roles to the look
   as the web app's sheet maps them to its variables.
@@ -3135,7 +3175,7 @@ has no surface style and animates no panel, so neither setting is shown, and no
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
 theme's style sheet; editing a theme's name into another installed one does not
-merge them; code colours (built beside this).
+merge them.
 
 ### The themes of a server
 
@@ -3748,6 +3788,17 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
   says it of its primary server; here each server's notice is on that server's screen.
 
 Tried with the scripted server only.
+
+## Menus of a right press on what had none
+
+- One small menu (`app/small_menu.rs`, `small_menu_view.rs`): a list of words and acts at the pointer, one of which may have a list beside it. The web app's words and order.
+- A picture or video of a message: its full and relative path or address, "Open in file viewer", "Save image" or "Save video", "Copy image". A sent video is only saved.
+- A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
+- A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
+- A row that opens a subagent or side chat: "Open in side panel", "Open in main view".
+- The microphone while it works: "Finish voice input", "Cancel voice input".
+- A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
+- A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
 
 ## Calls of the server's own tools (213)
 
