@@ -2,14 +2,19 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 
-use rune::{ElementInfo, Env, Runtime, clipboard};
+use rune::{ElementInfo, Env, Key, KeyEvent, Runtime, clipboard};
+use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::notices::Notice;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
+use talia_native_client::alerts::Facts;
+use talia_native_client::shell::ThreadState;
 use talia_native_client::time::Millis;
+use talia_native_client::wire::Thread;
 
 use crate::{FRAME, settle};
 
@@ -85,7 +90,7 @@ fn an_error_while_settings_is_open_is_seen_and_copied() {
     );
     let card = keyed(&runtime, "notice-1").expect("the message");
     assert_eq!(card.role, "alert");
-    runtime.click("notice-1/copy");
+    runtime.click("notice-1/content/copy");
     pass(&mut runtime, 0);
     assert_eq!(&*board.text().expect("copied"), "The project has threads.");
     let copy = keyed(&runtime, "notice-1/content/copy").expect("the button");
@@ -150,7 +155,7 @@ fn a_button_does_its_work_once_and_a_message_is_replaced_in_place() {
         &mut runtime,
         Notice::success("Thread archived").action("Undo", move |_| count.set(count.get() + 1)),
     );
-    runtime.click("notice-1/action");
+    runtime.click("notice-1/content/words/actions/action");
     pass(&mut runtime, 0);
     assert_eq!(pressed.get(), 1);
     assert!(keyed(&runtime, "notice-1").is_none());
@@ -197,4 +202,110 @@ fn a_message_of_a_thread_is_only_there_with_the_thread_and_keeps_its_time() {
     assert!(keyed(&runtime, "notice-1").is_some());
     pass(&mut runtime, 5_000);
     assert!(keyed(&runtime, "notice-1").is_none());
+}
+
+/// Takes the keyboard to the messages, as the key that goes around the window's areas does.
+fn focus(runtime: &mut Runtime<App>) -> bool {
+    let mut went = false;
+    runtime.update(|app, tx| {
+        went = app.main_mut().expect("a window").focus_notices(tx);
+    });
+    pass(runtime, 0);
+    went
+}
+
+#[test]
+fn a_message_waits_while_the_keyboard_is_on_it_and_escape_closes_it() {
+    let mut runtime = window();
+    assert!(!focus(&mut runtime));
+    say(&mut runtime, Notice::success("one"));
+    say(&mut runtime, Notice::success("two"));
+    assert!(focus(&mut runtime));
+    // All of them are spread out, as under the pointer.
+    assert_eq!(labels(&runtime), ["two", "one"]);
+    pass(&mut runtime, 60_000);
+    assert_eq!(labels(&runtime), ["two", "one"]);
+    runtime.key(KeyEvent::from(Key::Escape));
+    pass(&mut runtime, 0);
+    assert_eq!(labels(&runtime), ["one"]);
+    // As in the web app, the keyboard goes on to the next one, which waits for it.
+    pass(&mut runtime, 60_000);
+    assert_eq!(labels(&runtime), ["one"]);
+    runtime.key(KeyEvent::from(Key::Escape));
+    pass(&mut runtime, 0);
+    assert!(labels(&runtime).is_empty());
+    // Nothing has the keyboard, so the time of the next one runs.
+    say(&mut runtime, Notice::success("three"));
+    pass(&mut runtime, 5_000);
+    assert!(labels(&runtime).is_empty());
+}
+
+/// The server says this of a thread from now on.
+fn says(runtime: &mut Runtime<App>, id: &str, state: ThreadState, mut facts: Value) {
+    facts["id"] = id.into();
+    let thread: Thread = serde_json::from_value(facts).expect("a thread");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        let row = (shell.threads.iter_mut())
+            .find(|row| row.id == thread.id)
+            .expect("the thread");
+        let row = Arc::make_mut(row);
+        row.facts = Facts::of(&thread);
+        row.state = state;
+        main.show_at_once(view);
+    });
+    pass(runtime, 0);
+}
+
+fn running(run: &str) -> Value {
+    json!({"status": "running", "latestRunId": run, "activityRunStatus": "running"})
+}
+
+fn completed(run: &str) -> Value {
+    json!({"status": "completed", "latestRunId": run, "activityRunStatus": null})
+}
+
+fn heard(runtime: &mut Runtime<App>) -> Vec<String> {
+    let said = runtime.take_announcements();
+    said.into_iter().map(|(words, _)| words).collect()
+}
+
+#[test]
+fn a_screen_reader_is_told_how_the_turns_go_and_the_window_is_named_after_the_thread() {
+    let mut runtime = window();
+    let main = runtime.state.main().expect("a window");
+    let open = main.thread_id().expect("a thread").to_owned();
+    let row = main.view.shell.thread(&open).expect("its row");
+    let title = format!("{} / {}", row.project, row.title);
+    let other = (main.view.shell.threads.iter())
+        .find(|row| row.id != open && row.facts.run().0.is_none())
+        .map(|row| (row.id.clone(), row.title.clone()))
+        .expect("another thread");
+    assert_eq!(runtime.window_title(), Some(title.as_str()));
+    heard(&mut runtime);
+
+    says(&mut runtime, &other.0, ThreadState::Working, running("r2"));
+    says(&mut runtime, &open, ThreadState::Idle, completed("r8"));
+    heard(&mut runtime);
+    says(&mut runtime, &open, ThreadState::Working, running("r9"));
+    assert_eq!(heard(&mut runtime), ["Working"]);
+    says(&mut runtime, &open, ThreadState::Idle, completed("r9"));
+    assert_eq!(heard(&mut runtime), ["Done"]);
+    says(
+        &mut runtime,
+        &other.0,
+        ThreadState::Completed,
+        completed("r2"),
+    );
+    assert_eq!(heard(&mut runtime), [format!("Done: {}", other.1)]);
+
+    runtime
+        .state
+        .main_mut()
+        .expect("a window")
+        .open_settings(Page::Appearance);
+    pass(&mut runtime, 0);
+    assert_eq!(runtime.window_title(), Some("talia"));
 }

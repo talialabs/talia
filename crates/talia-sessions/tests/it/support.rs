@@ -964,6 +964,7 @@ impl World {
             session_events: Want::ready(Arc::clone(&session_events) as _),
             command_output: Want::ready(Arc::clone(&command_output) as _),
             sign_ins: Want::ready(Arc::clone(&sign_ins) as _),
+            broken: Want::absent(),
             attachment_texts: Want::absent(),
             scopes: Want::absent(),
             mcp: Want::ready(Arc::clone(&credentials) as _),

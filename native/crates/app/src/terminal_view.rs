@@ -11,7 +11,6 @@ use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 
 use crate::app::terminal::Pressed;
 use crate::app::{App, Main};
-use crate::keys;
 use crate::look::{Look, SMALL};
 
 /// The web app's code font, without the joining of letters.
@@ -263,8 +262,13 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 }
                 Pressed::Paste => {
                     let of = keys.clone();
+                    // Terminals are numbered in each thread: the same number is another shell
+                    // of another thread or server.
+                    let from = app.place();
                     tx.read_clipboard(move |app: &mut App, content, _| {
-                        if let Some(main) = app.main_mut() {
+                        if app.place() == from
+                            && let Some(main) = app.main_mut()
+                        {
                             main.terminal_paste(&of, content.text());
                         }
                     });
@@ -290,21 +294,6 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         .child(probe)
         .child(grid)
         .children(problem)
-}
-
-/// The web app's `terminal.toggle`, ⌘J and ⌘⌥T, while no terminal has the keyboard: there
-/// Control belongs to the shell.
-pub fn toggle_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let mods = event.mods;
-    let toggles = match keys::letter(event) {
-        Some('j') => !mods.alt,
-        Some('t') => mods.alt,
-        _ => false,
-    };
-    if !(mods.cmd || mods.ctrl) || mods.shift || !toggles {
-        return false;
-    }
-    toggle(app, tx)
 }
 
 /// Shows a terminal and gives it the keyboard, or hides it. False where there is no panel to see.

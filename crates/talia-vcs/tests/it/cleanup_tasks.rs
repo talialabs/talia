@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
 use serde_json::json;
@@ -245,6 +246,48 @@ async fn ignored_files_keep_a_checkout_when_asked() -> Result<()> {
     let (_, stays) = split(&shop, shop.server.cleanup.remove(request).await);
     assert_eq!(stays, Vec::new());
     assert!(!is_there(&shop, ""));
+    Ok(())
+}
+
+/// A second after it made a worktree, the server refreshes its index once more.
+#[tokio::test]
+async fn the_servers_own_git_in_a_new_folder_does_not_keep_it() -> Result<()> {
+    let shop = shop(false, &[]).await?;
+    let server = &shop.server;
+    server.sh(
+        "mkfifo go; echo '* filter=slow' >> shop/api/.git/info/attributes; \
+         git -C shop/api config filter.slow.clean \
+         \"case \\\"\\$GIT_INDEX_FILE\\\" in *.talia-refresh) \
+         touch '$PWD/started'; read line < '$PWD/go';; esac; cat\"; \
+         echo 1 > shop/api/file; git -C shop/api add file; git -C shop/api commit -q -m file",
+    )?;
+    let started = Path::new(&server.root).join("started");
+    // None comes if the clock went to its next second while the worktree was made.
+    let mut request = of(&shop, true);
+    'made: for attempt in 0..30 {
+        request.branch = format!("new-{attempt}");
+        request.path = made_path(&shop.create(&request.branch).await)?;
+        let until = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < until {
+            if started.exists() {
+                break 'made;
+            }
+            server
+                .store
+                .read(|_| Ok::<_, talia_store::Error>(()))
+                .await?;
+        }
+    }
+    assert!(started.exists());
+    let (cleanup, path) = (Arc::clone(&server.cleanup), request.path.clone());
+    let removal = tokio::spawn(async move { cleanup.remove(request).await });
+    let_the_others_wait(server).await?;
+    assert!(!removal.is_finished());
+    go_on(server).await?;
+    let outcome = removal.await?;
+    let went = matches!(&outcome, WorktreeRemoval::Checkouts { kept, .. } if kept.is_empty());
+    assert!(went, "{outcome:?}");
+    assert!(!Path::new(&path).exists());
     Ok(())
 }
 
