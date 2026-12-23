@@ -16,7 +16,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
 | Project actions | `terminal.open`, `write`, `attach`; a new one saved with `projects.mutate` | `client/src/client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
-| A code block | its file or language, with the icon of either, a wrap switch, "Run in terminal" for one line of a shell, copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
+| A code block | its file or language, with the icon of either, a wrap switch, "Run in terminal" for one line of a shell (typed only if connection, thread and server stay as at the press; else the terminal says it was not run), copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
 | A ```` ```diff ```` block | the same head, its lines in the colours of added and removed | `app/src/code_blocks_view.rs` |
 | File icons | Pierre's and the web app's own, written from upstream's sources (`tests/upstream/file_icons.mjs`, licences in `app/src/file_icons/NOTICE.md`) | `client/src/file_icons.rs`, `app/src/file_icons.rs` |
 | "Word wrap" | on the Appearance page, kept on this device; code blocks and the diff panel start by it | `client/src/settings.rs` |

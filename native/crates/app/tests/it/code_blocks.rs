@@ -3,8 +3,9 @@
 use rune::clipboard;
 use rune::{ElementInfo, Runtime};
 use serde_json::Value;
+use talia_native::app::right::Surface;
 use talia_native::app::{App, Server};
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Event, News, Refusal};
 
 use crate::{FRAME, scene, settle};
 
@@ -286,6 +287,101 @@ fn a_line_of_a_shell_is_run_in_a_new_terminal() {
     settle(&mut runtime);
     let typed = &calls(&runtime, "terminal.write")[0]["data"];
     assert_eq!(typed, "cargo test -p signal -- --nocapture\r");
+}
+
+/// The numbers of the calls of one method, or of the streams that follow it.
+fn numbers(runtime: &Runtime<App>, method: &str) -> Vec<u64> {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    { actions.iter() }
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == method => Some(*number),
+            Action::Follow { number, follow } if follow.method == method => Some(*number),
+            _ => None,
+        })
+        .collect()
+}
+
+fn hear(runtime: &mut Runtime<App>, event: Event) {
+    runtime.update(|app, _| app.main_mut().expect("the main screen").heard(event));
+    settle(runtime);
+}
+
+/// Answers the newest request for a shell.
+fn answer_open(runtime: &mut Runtime<App>, answer: Result<Value, Refusal>) {
+    let number = *numbers(runtime, "terminal.open").last().expect("a shell");
+    hear(runtime, Event::Answered { number, answer });
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    let mut elements = runtime.elements().into_iter();
+    elements.any(|one| one.text.is_some_and(|text| text.contains(words)))
+}
+
+const NOT_RUN: &str = "The command was not run: cargo test -p signal -- --nocapture";
+
+#[test]
+fn a_line_is_not_run_after_the_connection_was_lost() {
+    let mut runtime = scene("code");
+    runtime.click("code-1/run");
+    settle(&mut runtime);
+    // The request is asked again on the new connection, and the follows say so first.
+    let number = numbers(&runtime, "subscribeTerminalMetadata")[0];
+    let news = News::Again;
+    hear(&mut runtime, Event::Streamed { number, news });
+    answer_open(&mut runtime, Ok(Value::Null));
+    assert!(calls(&runtime, "terminal.write").is_empty());
+    assert!(says(&runtime, NOT_RUN));
+}
+
+#[test]
+fn a_line_is_not_run_in_a_terminal_opened_again_after_a_refusal() {
+    let mut runtime = scene("code");
+    // With the server's list heard, a closed terminal's number is free again.
+    runtime.update(|app, _| app.main_mut().expect("main").new_terminal());
+    settle(&mut runtime);
+    let number = numbers(&runtime, "subscribeTerminalMetadata")[0];
+    let news = News::Values(Vec::new());
+    hear(&mut runtime, Event::Streamed { number, news });
+    runtime.update(|app, _| app.main_mut().expect("main").run_in_terminal("make"));
+    settle(&mut runtime);
+    let refusal = Refusal {
+        tag: "TerminalError".to_owned(),
+        text: "No shell".to_owned(),
+    };
+    answer_open(&mut runtime, Err(refusal));
+    assert!(says(&runtime, "The command was not run: make"));
+    let id = calls(&runtime, "terminal.open").last().expect("a shell")["terminalId"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    let tab = Surface::Terminal(id.clone()).id();
+    runtime.update(|app, _| app.main_mut().expect("main").close_surface(&tab));
+    settle(&mut runtime);
+    runtime.update(|app, _| app.main_mut().expect("main").new_terminal());
+    settle(&mut runtime);
+    let opened = calls(&runtime, "terminal.open");
+    assert_eq!(opened.last().expect("a shell")["terminalId"], id.as_str());
+    answer_open(&mut runtime, Ok(Value::Null));
+    assert!(calls(&runtime, "terminal.write").is_empty());
+}
+
+#[test]
+fn a_line_is_not_run_once_its_thread_was_left() {
+    let mut runtime = scene("code");
+    runtime.click("code-1/run");
+    settle(&mut runtime);
+    let left = runtime.state.main().expect("main").thread_id();
+    let left = left.expect("a thread").to_owned();
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("elsewhere"));
+    settle(&mut runtime);
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread(&left));
+    settle(&mut runtime);
+    answer_open(&mut runtime, Ok(Value::Null));
+    assert!(calls(&runtime, "terminal.write").is_empty());
 }
 
 #[test]

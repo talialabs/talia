@@ -68,6 +68,9 @@ impl Main {
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
         self.leave_quotes();
+        if self.thread_id() != Some(id) {
+            self.forget_runs();
+        }
         let draft = self.draft_words();
         if let Some(old) = self.selected.take()
             && !draft.is_empty()

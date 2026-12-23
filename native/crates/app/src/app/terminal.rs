@@ -53,8 +53,10 @@ enum Gesture {
 
 #[derive(Default)]
 pub struct State {
-    /// What is typed into a terminal as soon as its shell is there.
-    typed_at_start: HashMap<Id, String>,
+    /// The lines that "Run in terminal" waits to type, until their shell is open.
+    to_run: HashMap<Id, String>,
+    /// The lines that were given up instead: their terminals say so.
+    unrun: HashMap<Id, String>,
     terms: HashMap<Id, Term>,
     /// The server's terminals, of all threads.
     listed: Vec<Listed>,
@@ -193,7 +195,11 @@ impl Main {
                 }
                 main.terminal.known = true;
             }
-            News::Again => main.terminal.known = false,
+            // A new connection, and this comes before anything it answers.
+            News::Again => {
+                main.terminal.known = false;
+                main.forget_runs();
+            }
             News::Ended(_) => main.terminal.metadata = None,
         });
         self.terminal.metadata = Some(number);
@@ -224,17 +230,37 @@ impl Main {
         Some(id)
     }
 
-    /// Runs a line of a code block in a new terminal, as the web app's "Run in terminal".
+    /// Runs a line of a code block in a new terminal, as the web app's "Run in terminal". The
+    /// line is typed when the shell is open, and never later by itself: see
+    /// [`Main::forget_runs`].
     pub fn run_in_terminal(&mut self, command: &str) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if let Some(terminal) = self.add_terminal() {
-            let typed = format!("{command}\r");
-            self.terminal
-                .typed_at_start
-                .insert((thread, terminal), typed);
+        let Some(terminal) = self.add_terminal() else {
+            return;
+        };
+        let id = (thread, terminal);
+        self.terminal.to_run.insert(id, command.to_owned());
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        // No shell can be opened now.
+        if !connected || self.terminal_place().is_none() {
+            self.forget_runs();
         }
+    }
+
+    /// Gives up the lines that wait for their shells: the connection was lost, or their thread
+    /// or server was left.
+    pub(super) fn forget_runs(&mut self) {
+        let waiting = std::mem::take(&mut self.terminal.to_run);
+        self.terminal.unrun.extend(waiting);
+    }
+
+    /// What the open thread's terminal says of a line that was not run in it.
+    #[must_use]
+    pub fn terminal_unrun(&self, terminal: &str) -> Option<String> {
+        let command = self.terminal.unrun.get(&self.term_id(terminal)?)?;
+        Some(format!("The command was not run: {command}"))
     }
 
     /// Random, in the form of a UUID, which is what may follow a terminal's number.
@@ -330,13 +356,16 @@ impl Main {
             };
             if let Err(refusal) = answer {
                 term.problem = Some(refusal.text);
+                if let Some(command) = main.terminal.to_run.remove(&id) {
+                    main.terminal.unrun.insert(id, command);
+                }
                 return;
             }
             term.opened = true;
             let size = term.told;
             main.attach_terminal(id.clone(), &place, size);
-            if let Some(typed) = main.terminal.typed_at_start.remove(&id) {
-                main.terminal_input(&id, typed);
+            if let Some(command) = main.terminal.to_run.remove(&id) {
+                main.terminal_input(&id, format!("{command}\r"));
             }
         });
     }
@@ -525,6 +554,7 @@ impl Main {
 
     /// Typed or pasted: the screen goes to its end and nothing stays selected.
     fn terminal_input(&mut self, id: &Id, data: String) {
+        self.terminal.unrun.remove(id);
         let Some(term) = self.term_mut(id) else {
             return;
         };
@@ -838,6 +868,9 @@ impl Main {
             self.terminal.closing = None;
         }
         self.terminal.areas.remove(&id);
+        // A terminal opened later under this id is another one.
+        self.terminal.to_run.remove(&id);
+        self.terminal.unrun.remove(&id);
         let Some(term) = self.terminal.terms.remove(&id) else {
             return;
         };

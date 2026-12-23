@@ -75,7 +75,10 @@ impl App {
             return;
         };
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
-            Screen::Main(main) => self.machines.parked.push((id, main)),
+            Screen::Main(mut main) => {
+                main.forget_runs();
+                self.machines.parked.push((id, main));
+            }
             screen @ Screen::Pairing(_) => self.screen = screen,
         }
     }
