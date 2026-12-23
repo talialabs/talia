@@ -249,7 +249,8 @@ pub fn bar(look: &Look, model: &str, driver: &str, parent: Option<&str>) -> El {
                 }
             })
     });
-    col().items_center().px(COLUMN_PAD).pb(12.0).child(
+    let foot = col().key("subagent-foot").items_center();
+    foot.px(COLUMN_PAD).pb(12.0).child(
         row()
             .key("subagent-bar")
             .role("group")

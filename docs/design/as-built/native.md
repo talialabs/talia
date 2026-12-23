@@ -1874,8 +1874,8 @@ are picked in the page's header. Details are in
   their Markdown is made, the words of a message and the answers of a question
   card as plain text. A row whose hit may be folded inside it (a long message,
   what an agent or a task sent, an answered question) is opened for the hit and
-  stays open; a long plan shows whole while there are words in the field. The
-  script at the head of a workflow's thread is not opened for a hit.
+  stays open, the script of a workflow's thread too; a long plan shows whole
+  while there are words in the field.
 
 ## The connection after a wake, a lost stream, a large write
 
