@@ -169,7 +169,9 @@ of a shared lookup whose first reader gave up.
 - Every answer is held under the login that read it, named by the token's fingerprint as
   upstream's `credentialScope` is: pages, listings, line counts, the viewer, summaries. A routed
   read names the login it is kept to. A change of the source control accounts in Settings drops
-  everything and publishes an `invalidate` refresh. A token `gh` changes on its own is seen when
+  everything and publishes an `invalidate` refresh. The pull request of a branch (a thread's
+  status) is held per checkout, as upstream's is, and is dropped then too, which upstream does
+  not do: there it lasts its one or five minutes. A token `gh` changes on its own is seen when
   the five minutes its token is held are over, as upstream's is.
 - Without `allowStale: false` an earlier detail is given at once and a new one read behind it,
   under the same login; its state is told to the sync of linked pull requests like any read's.
@@ -259,8 +261,6 @@ approves and merges. All of it against a server of our own, never Bitbucket itse
 ## Missing, against `PullRequestService.ts`
 
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
-- The pull request of a branch (a thread's status) is held per checkout, not per login, and a
-  change of the accounts does not drop it; it lasts as long as before.
 - A summary is not answered from a detail read a moment before (upstream's `lastGoodSummary`
   is fed by both), so it asks GitHub once more.
 - GitLab, Forgejo and Gitea have one login a host: their answers name none.
