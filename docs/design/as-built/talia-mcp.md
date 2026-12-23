@@ -6,7 +6,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 - **Credentials** (`credentials.rs`, `registry.rs`): `McpCredentials::prepare` gives a thread's session a bearer token and a lease; the token is revoked when the last lease is dropped. `touch` keeps it valid while a turn runs, `revoke_thread` ends all of a thread's. The user's own MCP servers and switched-off skills travel with it (`agent_tools.rs`).
 - **`/mcp`** (`http.rs`, `methods.rs`): protocol `2025-06-18` with sessions and `2026-07-28` without, sign-in, limits, errors.
-- **The catalogue** (`data/tools.json`, generated): all 102 tools with upstream's exact text, who is listed which, `tool_search` and `tool_call` for agents that load tools late, and upstream's words for arguments that do not fit.
+- **The catalogue** (`data/tools.json`, generated): all 102 tools with upstream's exact text, who is listed which, `tool_search` and `tool_call` for agents that load tools late, and upstream's words for arguments that do not fit. What is refused, and in what words, is decided by upstream's own parameter schemas (`talia-schema`), since the advertised ones merge the shapes of a union; the advertised one says which arguments are kept (`arguments.rs`; `tests/fixtures/unions.json` has a call for each option).
 - **Tools.** Any feature brings one with `add_tool(app, name, tool)`. **A tool is listed and callable only if somebody brought it and its `is_available()` says yes**, so an agent never sees one that can only answer "not available":
 
 | Tools | State |
