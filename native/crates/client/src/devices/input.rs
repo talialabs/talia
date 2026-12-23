@@ -10,7 +10,12 @@ const TOUCH: char = '\u{3}';
 const BUTTON: char = '\u{4}';
 const KEY: char = '\u{6}';
 const ORIENTATION: char = '\u{7}';
+/// The HID usages of the modifiers.
+const CONTROL: u8 = 0xe0;
 const SHIFT: u8 = 0xe1;
+const ALT: u8 = 0xe2;
+const META: u8 = 0xe3;
+const ALT_GRAPH: u8 = 0xe6;
 /// The hub takes at most 300 bytes of text in one message, and 64 in a row.
 const TEXT_BYTES: usize = 300;
 const TEXT_MESSAGES: usize = 64;
@@ -54,6 +59,17 @@ pub enum Key {
     End,
     PageUp,
     PageDown,
+}
+
+/// The modifiers held while a key goes down.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    pub control: bool,
+    pub shift: bool,
+    pub alt: bool,
+    /// ⌘ on a Mac, the Super or Windows key elsewhere.
+    pub meta: bool,
+    pub alt_graph: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -201,12 +217,18 @@ pub fn button(protocol: Protocol, platform: Platform, button: Button) -> Option<
     }
 }
 
-/// The messages of one key press. Empty for a key the device does not hear.
+/// The messages of one key press, as the web app's `sendKey` has them. `code` is where the key sits
+/// on the keyboard (`KeyboardEvent.code`), where that is known. Empty for a key the device does not
+/// hear: with ⌘ that is every one but R, which reloads an app on a simulator.
 #[must_use]
-pub fn key(protocol: Protocol, key: &Key) -> Vec<String> {
+pub fn key(protocol: Protocol, key: &Key, code: Option<&str>, held: Held) -> Vec<String> {
+    let reload = matches!(key, Key::Text(text) if text.eq_ignore_ascii_case("r"));
+    if held.meta && !reload && code != Some("KeyR") {
+        return Vec::new();
+    }
     match protocol {
-        Protocol::Sim => sim_key(key),
-        Protocol::Emu => emu_key(key),
+        Protocol::Sim => sim_key(key, code, held),
+        Protocol::Emu => emu_key(key, held),
     }
 }
 
@@ -215,22 +237,92 @@ fn hid(usage: u8, down: bool) -> String {
     tagged(KEY, &json!({"type": kind, "usage": usage}))
 }
 
-fn pressed(usage: u8, shift: bool) -> Vec<String> {
-    let mut messages = vec![hid(usage, true), hid(usage, false)];
-    if shift {
-        messages.insert(0, hid(SHIFT, true));
-        messages.push(hid(SHIFT, false));
-    }
+/// A key down and up, with the modifiers around it.
+fn pressed(usage: u8, shift: bool, held: Held) -> Vec<String> {
+    let around = [
+        (held.control, CONTROL),
+        (shift, SHIFT),
+        (held.alt, ALT),
+        (held.meta, META),
+        (held.alt_graph, ALT_GRAPH),
+    ];
+    let around = around.iter().filter(|(down, _)| *down);
+    let mut messages: Vec<String> = around.clone().map(|(_, one)| hid(*one, true)).collect();
+    messages.extend([hid(usage, true), hid(usage, false)]);
+    messages.extend(around.rev().map(|(_, one)| hid(*one, false)));
     messages
 }
 
-/// serve-sim takes HID codes only: what a US keyboard cannot type cannot be sent.
-fn sim_key(key: &Key) -> Vec<String> {
+/// The HID usage of the key in this place, as `hidUsageForCode` has it.
+fn usage_of(code: &str) -> Option<u8> {
+    let one = |prefix: &str| {
+        let rest = code.strip_prefix(prefix)?.as_bytes();
+        (rest.len() == 1).then(|| rest[0])
+    };
+    if let Some(letter @ b'A'..=b'Z') = one("Key") {
+        return Some(0x04 + letter - b'A');
+    }
+    if let Some(digit @ b'1'..=b'9') = one("Digit") {
+        return Some(0x1e + digit - b'1');
+    }
+    if let Some(digit @ b'1'..=b'9') = one("Numpad") {
+        return Some(0x59 + digit - b'1');
+    }
+    Some(match code {
+        "Digit0" => 0x27,
+        "Enter" => 0x28,
+        "Escape" => 0x29,
+        "Backspace" => 0x2a,
+        "Tab" => 0x2b,
+        "Space" => 0x2c,
+        "Minus" => 0x2d,
+        "Equal" => 0x2e,
+        "BracketLeft" => 0x2f,
+        "BracketRight" => 0x30,
+        "Backslash" => 0x31,
+        "Semicolon" => 0x33,
+        "Quote" => 0x34,
+        "Backquote" => 0x35,
+        "Comma" => 0x36,
+        "Period" => 0x37,
+        "Slash" => 0x38,
+        "Delete" => 0x4c,
+        "ArrowRight" => 0x4f,
+        "ArrowLeft" => 0x50,
+        "ArrowDown" => 0x51,
+        "ArrowUp" => 0x52,
+        "NumpadDivide" => 0x54,
+        "NumpadMultiply" => 0x55,
+        "NumpadSubtract" => 0x56,
+        "NumpadAdd" => 0x57,
+        "NumpadEnter" => 0x58,
+        "Numpad0" => 0x62,
+        "NumpadDecimal" => 0x63,
+        "NumpadEqual" => 0x67,
+        "ControlLeft" => CONTROL,
+        "ShiftLeft" => SHIFT,
+        "AltLeft" => ALT,
+        "MetaLeft" => META,
+        "ControlRight" => 0xe4,
+        "ShiftRight" => 0xe5,
+        "AltRight" => ALT_GRAPH,
+        "MetaRight" => 0xe7,
+        _ => return None,
+    })
+}
+
+/// serve-sim takes HID codes only. They say where a key is, so the simulator's own layout says
+/// what it types; where the place is not known, the key of a US keyboard that types the character
+/// is sent, and what such a keyboard cannot type is not.
+fn sim_key(key: &Key, code: Option<&str>, held: Held) -> Vec<String> {
+    if let Some(usage) = code.and_then(usage_of) {
+        return pressed(usage, held.shift, held);
+    }
     let usage = match key {
         Key::Text(text) => {
             let keys = text.chars().filter_map(typed);
             return keys
-                .flat_map(|(usage, shift)| pressed(usage, shift))
+                .flat_map(|(usage, shift)| pressed(usage, shift, held))
                 .collect();
         }
         Key::Enter => 0x28,
@@ -244,7 +336,7 @@ fn sim_key(key: &Key) -> Vec<String> {
         Key::Up => 0x52,
         Key::Home | Key::End | Key::PageUp | Key::PageDown => return Vec::new(),
     };
-    pressed(usage, false)
+    pressed(usage, held.shift, held)
 }
 
 /// The key of a US keyboard that types this, and whether with Shift.
@@ -273,8 +365,10 @@ fn typed(c: char) -> Option<(u8, bool)> {
     }
 }
 
-fn emu_key(key: &Key) -> Vec<String> {
+/// serve-emu takes keycodes for the keys with a name, and text; a chord types nothing.
+fn emu_key(key: &Key, held: Held) -> Vec<String> {
     let code = match key {
+        Key::Text(_) if held.control || held.meta => return Vec::new(),
         Key::Text(text) => return self::text(Protocol::Emu, text),
         Key::Escape => return vec![plain(&json!({"type": "back"}))],
         Key::Up => 19,
@@ -362,9 +456,13 @@ mod tests {
         );
     }
 
+    fn plainly(protocol: Protocol, one: &Key) -> Vec<String> {
+        key(protocol, one, None, Held::default())
+    }
+
     #[test]
     fn keys_become_what_each_platform_reads() {
-        let capital = key(Protocol::Sim, &Key::Text("A".into()));
+        let capital = plainly(Protocol::Sim, &Key::Text("A".into()));
         assert_eq!(
             capital,
             [
@@ -378,11 +476,76 @@ mod tests {
         assert_eq!(typed('!'), Some((0x1e, true)));
         assert_eq!(typed('?'), Some((0x38, true)));
         assert_eq!(typed('é'), None);
-        assert_eq!(key(Protocol::Emu, &Key::Escape), ["{\"type\":\"back\"}"]);
         assert_eq!(
-            key(Protocol::Emu, &Key::Enter),
+            plainly(Protocol::Emu, &Key::Escape),
+            ["{\"type\":\"back\"}"]
+        );
+        assert_eq!(
+            plainly(Protocol::Emu, &Key::Enter),
             ["{\"type\":\"key\",\"keycode\":66}"]
         );
+    }
+
+    #[test]
+    fn modifiers_go_with_their_key_and_command_keeps_all_but_reload() {
+        let control = Held {
+            control: true,
+            ..Held::default()
+        };
+        let command = Held {
+            meta: true,
+            ..Held::default()
+        };
+        let a = Key::Text("a".into());
+        assert_eq!(
+            key(Protocol::Sim, &a, Some("KeyQ"), control),
+            [
+                hid(CONTROL, true),
+                hid(0x14, true),
+                hid(0x14, false),
+                hid(CONTROL, false)
+            ]
+        );
+        assert!(key(Protocol::Emu, &a, None, control).is_empty());
+        assert_eq!(
+            key(Protocol::Emu, &Key::Left, None, control),
+            ["{\"type\":\"key\",\"keycode\":21}"]
+        );
+        assert!(key(Protocol::Sim, &a, Some("KeyA"), command).is_empty());
+        let r = Key::Text("r".into());
+        assert_eq!(key(Protocol::Sim, &r, Some("KeyR"), command).len(), 4);
+        assert!(key(Protocol::Emu, &r, Some("KeyR"), command).is_empty());
+    }
+
+    #[test]
+    fn the_places_and_names_of_keys_are_the_web_apps() {
+        /// Made by `tests/upstream/device_keys.mjs`.
+        const EXPECTED: &str = include_str!("../../tests/upstream/expected/device_keys.json");
+        let expected: Value = serde_json::from_str(EXPECTED).expect("JSON");
+        for pair in expected["hid"].as_array().expect("codes") {
+            let code = pair[0].as_str().expect("a code");
+            assert_eq!(usage_of(code).map(u64::from), pair[1].as_u64(), "{code}");
+        }
+        let names = [
+            ("ArrowUp", Key::Up),
+            ("ArrowDown", Key::Down),
+            ("ArrowLeft", Key::Left),
+            ("ArrowRight", Key::Right),
+            ("Tab", Key::Tab),
+            ("Enter", Key::Enter),
+            ("Backspace", Key::Backspace),
+            ("Delete", Key::Delete),
+            ("Home", Key::Home),
+            ("End", Key::End),
+            ("PageUp", Key::PageUp),
+            ("PageDown", Key::PageDown),
+        ];
+        let android = expected["android"].as_object().expect("names");
+        assert_eq!(android.len(), names.len());
+        for (name, one) in names {
+            let message = json!({"type": "key", "keycode": android[name]});
+            assert_eq!(plainly(Protocol::Emu, &one), [plain(&message)], "{name}");
+        }
     }
 
     #[test]

@@ -246,9 +246,8 @@ impl Main {
         });
     }
 
-    /// "Unlink from thread", and for one found in a stack "Dismiss from thread".
     /// Links the change request at `address` to the open thread, from a link's menu.
-    pub(super) fn link_address(&mut self, address: &str) {
+    pub(super) fn link_pull_at(&mut self, address: &str) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
@@ -263,6 +262,7 @@ impl Main {
         });
     }
 
+    /// "Unlink from thread", and for one found in a stack "Dismiss from thread".
     pub fn unlink_pull(&mut self, which: &Which) {
         self.close_linked_menu();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
