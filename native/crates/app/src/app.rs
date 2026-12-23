@@ -1448,6 +1448,7 @@ impl Main {
             wakes.at(VISIT, main.visit(now));
         });
         self.every_pane(|main| {
+            main.forget_failed_visit();
             main.send_due_size(now);
             // A file's page follows what was written, read or closed since.
             main.sync_file_page();

@@ -1634,6 +1634,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   person at it.
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
+- The mark that says a thread was seen (`client/src/threads/visit.rs`): one
+  that is refused for want of a right is said again only after a newer answer or
+  over a new connection, another failure after 2, 4, 8, 16 and 32 s and then no
+  more. Before (finding 284) a login that may only read sent it some sixty times
+  a second.
 
 ## One list for all servers
 
