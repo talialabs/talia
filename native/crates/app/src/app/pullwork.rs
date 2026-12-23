@@ -164,18 +164,21 @@ impl Main {
             ),
             Task::Resolve => (pullwork::resolve_prompt(&pull), None),
         };
-        let words = pullwork::handed(&self.own_draft_words(), &prompt, record.as_ref());
+        // The page may be a tab beside the conversation: the words are the conversation's.
+        self.in_message_of(&thread, |main| {
+            let words = pullwork::handed(&main.own_draft_words(), &prompt, record.as_ref());
+            main.in_own_draft(|draft| crate::app::quotes::put(draft, &words));
+            if main.words_aside().is_some() {
+                main.say_kept_aside();
+            } else {
+                main.notify(
+                    Notice::success("Added to the composer")
+                        .text("The task is in the composer. Read it over, then send."),
+                );
+            }
+        });
         if let Some(record) = record {
             self.keep_line_comment(&thread, record);
-        }
-        self.in_own_draft(|draft| crate::app::quotes::put(draft, &words));
-        if self.words_aside().is_some() {
-            self.say_kept_aside();
-        } else {
-            self.notify(
-                Notice::success("Added to the composer")
-                    .text("The task is in the composer. Read it over, then send."),
-            );
         }
     }
 

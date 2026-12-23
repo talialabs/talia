@@ -8,6 +8,7 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::usage_scenes::sessions_asked;
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
 use talia_native_client::client::Event;
@@ -274,22 +275,16 @@ fn a_move_waits_for_what_goes_along_and_its_line_keeps_its_place() {
 fn a_session_that_may_not_move_threads_is_not_offered_it() {
     let mut runtime = scene("handoff");
     press(&mut runtime, "handoff-cancel");
-    let asked = actions(&runtime)
-        .iter()
-        .rev()
-        .find_map(|action| match action {
-            Action::Fetch { number, .. } => Some(*number),
-            _ => None,
-        });
-    let number = asked.expect("the session was asked for");
     let session = json!({"authenticated": true, "scopes": ["orchestration:read"]});
     runtime.update(move |app, _| {
-        let file = Ok(File {
-            bytes: session.to_string().into_bytes().into(),
-            decoded: None,
-        });
         let main = app.main_mut().expect("the screen");
-        main.heard(Event::Fetched { number, file });
+        for number in sessions_asked(main) {
+            let file = Ok(File {
+                bytes: session.to_string().into_bytes().into(),
+                decoded: None,
+            });
+            main.heard(Event::Fetched { number, file });
+        }
     });
     settle(&mut runtime);
     let thread = open_thread(&runtime);

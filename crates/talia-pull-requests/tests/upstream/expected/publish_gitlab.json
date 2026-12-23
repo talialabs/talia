@@ -1,0 +1,874 @@
+[
+ {
+  "name": "no remote, the configured host",
+  "env": {},
+  "remotes": [],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": "gitlab.corp.example",
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "config get host",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.corp.example namespaces/group",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.corp.example --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "no remote, nothing configured",
+  "env": {},
+  "remotes": [],
+  "config": "\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.com",
+  "host": "gitlab.com",
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "config get host",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.com namespaces/group",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.com --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "no remote, a host with a port",
+  "env": {},
+  "remotes": [],
+  "config": "gitlab.corp.example:8443\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example:8443",
+  "host": "gitlab.corp.example:8443",
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "config get host",
+    "",
+    ""
+   ],
+   [
+    "api namespaces/group",
+    "gitlab.corp.example:8443",
+    ""
+   ],
+   [
+    "api --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "gitlab.corp.example:8443",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "no remote, the configuration cannot be read",
+  "env": {},
+  "remotes": [],
+  "config": null,
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": null,
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "refused": "unconfirmed"
+  },
+  "asked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "no remote, what is configured is no host",
+  "env": {},
+  "remotes": [],
+  "config": "a host\nand more\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": null,
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "refused": "unconfirmed"
+  },
+  "asked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "another host than the one confirmed",
+  "env": {},
+  "remotes": [],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.com",
+  "host": "gitlab.corp.example",
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "refused": "unconfirmed"
+  },
+  "asked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "one remote, confirmed by glab",
+  "env": {},
+  "remotes": [
+   [
+    "upstream",
+    "git@gitlab.corp.example:group/other.git",
+    "git@gitlab.corp.example:group/other.git"
+   ]
+  ],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": "gitlab.corp.example",
+  "hostAsked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "auth status",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.corp.example namespaces/group",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.corp.example --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "one remote over https with a port",
+  "env": {},
+  "remotes": [
+   [
+    "upstream",
+    "https://gitlab.corp.example:8443/group/other.git",
+    "https://gitlab.corp.example:8443/group/other.git"
+   ]
+  ],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example:8443\n  ✓ Logged in to gitlab.corp.example:8443 as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example:8443",
+  "host": "gitlab.corp.example:8443",
+  "hostAsked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "auth status",
+    "",
+    ""
+   ],
+   [
+    "api namespaces/group",
+    "gitlab.corp.example:8443",
+    ""
+   ],
+   [
+    "api --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "gitlab.corp.example:8443",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "one remote glab does not name",
+  "env": {},
+  "remotes": [
+   [
+    "upstream",
+    "git@github.com:group/other.git",
+    "git@github.com:group/other.git"
+   ]
+  ],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": null,
+  "hostAsked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "refused": "unconfirmed"
+  },
+  "asked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "glab names two hosts",
+  "env": {},
+  "remotes": [
+   [
+    "upstream",
+    "git@gitlab.corp.example:group/other.git",
+    "git@gitlab.corp.example:group/other.git"
+   ]
+  ],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\ngitlab.com\n  ✓ Logged in to gitlab.com as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": null,
+  "hostAsked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "refused": "unconfirmed"
+  },
+  "asked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "glab names no host",
+  "env": {},
+  "remotes": [
+   [
+    "upstream",
+    "git@gitlab.corp.example:group/other.git",
+    "git@gitlab.corp.example:group/other.git"
+   ]
+  ],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "No GitLab instances have been authenticated with glab.\n",
+   "code": 1
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": null,
+  "hostAsked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "refused": "unconfirmed"
+  },
+  "asked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "signed out of the one host",
+  "env": {},
+  "remotes": [
+   [
+    "upstream",
+    "git@gitlab.corp.example:group/other.git",
+    "git@gitlab.corp.example:group/other.git"
+   ]
+  ],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  x No token found\n",
+   "code": 1
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": "gitlab.corp.example",
+  "hostAsked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "auth status",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.corp.example namespaces/group",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.corp.example --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "more from glab than is read",
+  "env": {},
+  "remotes": [
+   [
+    "upstream",
+    "git@gitlab.corp.example:group/other.git",
+    "git@gitlab.corp.example:group/other.git"
+   ]
+  ],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stdout": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n  more\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": null,
+  "hostAsked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "refused": "unconfirmed"
+  },
+  "asked": [
+   [
+    "auth status",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "remotes of two hosts",
+  "env": {},
+  "remotes": [
+   [
+    "upstream",
+    "git@gitlab.corp.example:group/other.git",
+    "git@gitlab.corp.example:group/other.git"
+   ],
+   [
+    "second",
+    "git@gitlab.com:group/other.git",
+    "git@gitlab.com:group/other.git"
+   ]
+  ],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": null,
+  "hostAsked": [],
+  "published": {
+   "refused": "unconfirmed"
+  },
+  "asked": []
+ },
+ {
+  "name": "a push URL on another host",
+  "env": {},
+  "remotes": [
+   [
+    "upstream",
+    "git@gitlab.corp.example:group/other.git",
+    "git@gitlab.com:group/other.git"
+   ]
+  ],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": null,
+  "hostAsked": [],
+  "published": {
+   "refused": "unconfirmed"
+  },
+  "asked": []
+ },
+ {
+  "name": "a remote with no host",
+  "env": {},
+  "remotes": [
+   [
+    "upstream",
+    "/srv/repos/other.git",
+    "/srv/repos/other.git"
+   ]
+  ],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": null,
+  "hostAsked": [],
+  "published": {
+   "refused": "unconfirmed"
+  },
+  "asked": []
+ },
+ {
+  "name": "a token of the environment stays home",
+  "env": {
+   "GITLAB_TOKEN": "env-token"
+  },
+  "remotes": [],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": "gitlab.corp.example",
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    "env-token"
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "config get host",
+    "",
+    "env-token"
+   ],
+   [
+    "api --hostname gitlab.corp.example namespaces/group",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.corp.example --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "the token's own host",
+  "env": {
+   "GITLAB_TOKEN": "env-token"
+  },
+  "remotes": [],
+  "config": "gitlab.com\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.com",
+  "host": "gitlab.com",
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    "env-token"
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "config get host",
+    "",
+    "env-token"
+   ],
+   [
+    "api --hostname gitlab.com namespaces/group",
+    "",
+    "env-token"
+   ],
+   [
+    "api --hostname gitlab.com --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "",
+    "env-token"
+   ]
+  ]
+ },
+ {
+  "name": "the environment's own host",
+  "env": {
+   "GITLAB_TOKEN": "env-token",
+   "GITLAB_HOST": "gitlab.corp.example"
+  },
+  "remotes": [],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": "gitlab.corp.example",
+  "hostAsked": [
+   [
+    "config get host",
+    "gitlab.corp.example",
+    "env-token"
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "config get host",
+    "gitlab.corp.example",
+    "env-token"
+   ],
+   [
+    "api --hostname gitlab.corp.example namespaces/group",
+    "gitlab.corp.example",
+    "env-token"
+   ],
+   [
+    "api --hostname gitlab.corp.example --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "gitlab.corp.example",
+    "env-token"
+   ]
+  ]
+ },
+ {
+  "name": "nothing confirmed",
+  "env": {},
+  "remotes": [],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "host": "gitlab.corp.example",
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "api namespaces/group",
+    "",
+    ""
+   ],
+   [
+    "api --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "a project of its own",
+  "env": {},
+  "remotes": [],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "made",
+  "visibility": "private",
+  "expectedHost": "gitlab.corp.example",
+  "host": "gitlab.corp.example",
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "ok": {
+    "nameWithOwner": "group/made",
+    "url": "https://host.example/group/made",
+    "sshUrl": "git@host.example:group/made.git"
+   }
+  },
+  "asked": [
+   [
+    "config get host",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.corp.example --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private",
+    "",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "the project is refused",
+  "env": {},
+  "remotes": [],
+  "config": "gitlab.corp.example\n",
+  "status": {
+   "stderr": "gitlab.corp.example\n  ✓ Logged in to gitlab.corp.example as someone (config)\n  ✓ Token: ***\n",
+   "code": 0
+  },
+  "repository": "group/made",
+  "visibility": "private",
+  "create": null,
+  "expectedHost": "gitlab.corp.example",
+  "host": "gitlab.corp.example",
+  "hostAsked": [
+   [
+    "config get host",
+    "",
+    ""
+   ]
+  ],
+  "published": {
+   "refused": "failed"
+  },
+  "asked": [
+   [
+    "config get host",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.corp.example namespaces/group",
+    "",
+    ""
+   ],
+   [
+    "api --hostname gitlab.corp.example --method POST projects --raw-field path=made --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9",
+    "",
+    ""
+   ]
+  ]
+ }
+]

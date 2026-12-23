@@ -81,6 +81,9 @@ pub struct Unrestored {
 pub struct Scope {
     pub id: String,
     pub repository_path: Option<String>,
+    /// The folder it is taken in, and the name a person gave that.
+    pub cwd: String,
+    pub label: Option<String>,
 }
 
 /// One checkpoint, without its files.

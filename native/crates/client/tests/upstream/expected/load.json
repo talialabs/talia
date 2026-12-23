@@ -1,0 +1,424 @@
+{
+ "bytes": [
+  [
+   0,
+   "0 B"
+  ],
+  [
+   1,
+   "1 B"
+  ],
+  [
+   512,
+   "512 B"
+  ],
+  [
+   1023,
+   "1023 B"
+  ],
+  [
+   1024,
+   "1.00 KB"
+  ],
+  [
+   1152,
+   "1.13 KB"
+  ],
+  [
+   1311744,
+   "1.25 MB"
+  ],
+  [
+   1536,
+   "1.50 KB"
+  ],
+  [
+   10239,
+   "10.0 KB"
+  ],
+  [
+   10240,
+   "10.0 KB"
+  ],
+  [
+   102400,
+   "100 KB"
+  ],
+  [
+   1048063,
+   "1023 KB"
+  ],
+  [
+   1048575,
+   "1.00 MB"
+  ],
+  [
+   1048576,
+   "1.00 MB"
+  ],
+  [
+   18038862643,
+   "16.8 GB"
+  ],
+  [
+   67430986547,
+   "62.8 GB"
+  ],
+  [
+   107331232727,
+   "100 GB"
+  ],
+  [
+   107374182400,
+   "100 GB"
+  ],
+  [
+   1099082131046,
+   "1.00 TB"
+  ],
+  [
+   1099511627776,
+   "1.00 TB"
+  ],
+  [
+   3298534883328000,
+   "3000 TB"
+  ]
+ ],
+ "storage": [
+  {
+   "name": "nothing told",
+   "snapshot": {},
+   "summary": null
+  },
+  {
+   "name": "the server's volume only",
+   "snapshot": {
+    "diskFreeBytes": 42949672960,
+    "diskTotalBytes": 107374182400
+   },
+   "summary": {
+    "primary": {
+     "freeBytes": 42949672960,
+     "usedBytes": 64424509440,
+     "totalBytes": 107374182400,
+     "usedPercent": 60
+    },
+    "primarySource": "t3",
+    "disks": [],
+    "combined": {
+     "freeBytes": 0,
+     "usedBytes": 0,
+     "totalBytes": 0,
+     "usedPercent": 0
+    }
+   }
+  },
+  {
+   "name": "the server's volume and two disks",
+   "snapshot": {
+    "diskFreeBytes": 42949672960,
+    "diskTotalBytes": 107374182400,
+    "disks": [
+     {
+      "mount": "/",
+      "freeBytes": 42949672960,
+      "totalBytes": 107374182400,
+      "isT3Storage": true
+     },
+     {
+      "mount": "/work",
+      "freeBytes": 966367641600,
+      "totalBytes": 1073741824000,
+      "label": "Work"
+     }
+    ]
+   },
+   "summary": {
+    "primary": {
+     "freeBytes": 42949672960,
+     "usedBytes": 64424509440,
+     "totalBytes": 107374182400,
+     "usedPercent": 60
+    },
+    "primarySource": "t3",
+    "disks": [
+     {
+      "mount": "/",
+      "displayName": "/",
+      "freeBytes": 42949672960,
+      "usedBytes": 64424509440,
+      "totalBytes": 107374182400,
+      "usedPercent": 60,
+      "isT3Storage": true
+     },
+     {
+      "mount": "/work",
+      "displayName": "Work",
+      "freeBytes": 966367641600,
+      "usedBytes": 107374182400,
+      "totalBytes": 1073741824000,
+      "usedPercent": 10,
+      "isT3Storage": false
+     }
+    ],
+    "combined": {
+     "freeBytes": 1009317314560,
+     "usedBytes": 171798691840,
+     "totalBytes": 1181116006400,
+     "usedPercent": 15
+    }
+   }
+  },
+  {
+   "name": "disks without the server's",
+   "snapshot": {
+    "diskFreeBytes": null,
+    "diskTotalBytes": null,
+    "disks": [
+     {
+      "mount": "/",
+      "freeBytes": 1073741824,
+      "totalBytes": 3221225472
+     },
+     {
+      "mount": "/b",
+      "freeBytes": 2147483648,
+      "totalBytes": 3221225472
+     }
+    ]
+   },
+   "summary": {
+    "primary": {
+     "freeBytes": 3221225472,
+     "usedBytes": 3221225472,
+     "totalBytes": 6442450944,
+     "usedPercent": 50
+    },
+    "primarySource": "disks",
+    "disks": [
+     {
+      "mount": "/",
+      "displayName": "/",
+      "freeBytes": 1073741824,
+      "usedBytes": 2147483648,
+      "totalBytes": 3221225472,
+      "usedPercent": 67,
+      "isT3Storage": false
+     },
+     {
+      "mount": "/b",
+      "displayName": "/b",
+      "freeBytes": 2147483648,
+      "usedBytes": 1073741824,
+      "totalBytes": 3221225472,
+      "usedPercent": 33,
+      "isT3Storage": false
+     }
+    ],
+    "combined": {
+     "freeBytes": 3221225472,
+     "usedBytes": 3221225472,
+     "totalBytes": 6442450944,
+     "usedPercent": 50
+    }
+   }
+  },
+  {
+   "name": "an empty disk",
+   "snapshot": {
+    "disks": [
+     {
+      "mount": "/none",
+      "freeBytes": 0,
+      "totalBytes": 0
+     }
+    ]
+   },
+   "summary": null
+  },
+  {
+   "name": "more free than there is",
+   "snapshot": {
+    "diskFreeBytes": 214748364800,
+    "diskTotalBytes": 107374182400,
+    "disks": [
+     {
+      "mount": "/",
+      "freeBytes": 5368709120,
+      "totalBytes": 4294967296
+     }
+    ]
+   },
+   "summary": {
+    "primary": {
+     "freeBytes": 107374182400,
+     "usedBytes": 0,
+     "totalBytes": 107374182400,
+     "usedPercent": 0
+    },
+    "primarySource": "t3",
+    "disks": [
+     {
+      "mount": "/",
+      "displayName": "/",
+      "freeBytes": 4294967296,
+      "usedBytes": 0,
+      "totalBytes": 4294967296,
+      "usedPercent": 0,
+      "isT3Storage": false
+     }
+    ],
+    "combined": {
+     "freeBytes": 4294967296,
+     "usedBytes": 0,
+     "totalBytes": 4294967296,
+     "usedPercent": 0
+    }
+   }
+  },
+  {
+   "name": "Windows drives",
+   "snapshot": {
+    "disks": [
+     {
+      "mount": "c:\\",
+      "freeBytes": 10737418240,
+      "totalBytes": 21474836480,
+      "label": "Windows"
+     },
+     {
+      "mount": "D:",
+      "freeBytes": 5368709120,
+      "totalBytes": 53687091200
+     }
+    ]
+   },
+   "summary": {
+    "primary": {
+     "freeBytes": 16106127360,
+     "usedBytes": 59055800320,
+     "totalBytes": 75161927680,
+     "usedPercent": 79
+    },
+    "primarySource": "disks",
+    "disks": [
+     {
+      "mount": "c:\\",
+      "displayName": "Windows (C:)",
+      "freeBytes": 10737418240,
+      "usedBytes": 10737418240,
+      "totalBytes": 21474836480,
+      "usedPercent": 50,
+      "isT3Storage": false
+     },
+     {
+      "mount": "D:",
+      "displayName": "D:",
+      "freeBytes": 5368709120,
+      "usedBytes": 48318382080,
+      "totalBytes": 53687091200,
+      "usedPercent": 90,
+      "isT3Storage": false
+     }
+    ],
+    "combined": {
+     "freeBytes": 16106127360,
+     "usedBytes": 59055800320,
+     "totalBytes": 75161927680,
+     "usedPercent": 79
+    }
+   }
+  },
+  {
+   "name": "a drive that may hold the other",
+   "snapshot": {
+    "disks": [
+     {
+      "mount": "/",
+      "freeBytes": 10737418240,
+      "totalBytes": 107374182400
+     },
+     {
+      "mount": "/mnt/c",
+      "freeBytes": 32212254720,
+      "totalBytes": 214748364800,
+      "isWslDrive": true
+     }
+    ]
+   },
+   "summary": {
+    "primary": {
+     "mount": "/",
+     "displayName": "/",
+     "freeBytes": 10737418240,
+     "usedBytes": 96636764160,
+     "totalBytes": 107374182400,
+     "usedPercent": 90,
+     "isT3Storage": false
+    },
+    "primarySource": "disks",
+    "disks": [
+     {
+      "mount": "/",
+      "displayName": "/",
+      "freeBytes": 10737418240,
+      "usedBytes": 96636764160,
+      "totalBytes": 107374182400,
+      "usedPercent": 90,
+      "isT3Storage": false
+     },
+     {
+      "mount": "/mnt/c",
+      "displayName": "/mnt/c",
+      "freeBytes": 32212254720,
+      "usedBytes": 182536110080,
+      "totalBytes": 214748364800,
+      "usedPercent": 85,
+      "isT3Storage": false
+     }
+    ],
+    "combined": null
+   }
+  },
+  {
+   "name": "only mounted drives",
+   "snapshot": {
+    "disks": [
+     {
+      "mount": "/mnt/c",
+      "freeBytes": 32212254720,
+      "totalBytes": 214748364800,
+      "isWslDrive": true
+     }
+    ]
+   },
+   "summary": {
+    "primary": {
+     "freeBytes": 32212254720,
+     "usedBytes": 182536110080,
+     "totalBytes": 214748364800,
+     "usedPercent": 85
+    },
+    "primarySource": "disks",
+    "disks": [
+     {
+      "mount": "/mnt/c",
+      "displayName": "/mnt/c",
+      "freeBytes": 32212254720,
+      "usedBytes": 182536110080,
+      "totalBytes": 214748364800,
+      "usedPercent": 85,
+      "isT3Storage": false
+     }
+    ],
+    "combined": {
+     "freeBytes": 32212254720,
+     "usedBytes": 182536110080,
+     "totalBytes": 214748364800,
+     "usedPercent": 85
+    }
+   }
+  }
+ ]
+}
