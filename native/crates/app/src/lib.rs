@@ -165,6 +165,7 @@ mod notices_scenes;
 mod notices_view;
 mod offline_scenes;
 mod offline_view;
+mod opened;
 mod outside_scenes;
 mod outside_view;
 pub mod pages_view;

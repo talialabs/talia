@@ -3508,6 +3508,12 @@ UTF-16 units. Unlike the web app: a waiting size still goes after a refused inpu
 sentences go when the attempt ends, so that they do not hide the attempt's own. No talia server offered
 such a sign-in when this was written: tried with the scripted server only.
 
+## A field that a press opens
+
+Every field a press opens in place takes the keyboard through `app/src/opened.rs`
+(Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
+and into `tests/it/opened_fields.rs`.
+
 ## What is asked before the server is reached
 
 After a start the list and the opened threads come from the copy on this computer, and every request

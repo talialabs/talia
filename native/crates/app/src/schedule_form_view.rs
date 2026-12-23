@@ -11,6 +11,7 @@ use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
+use crate::opened::opened;
 use crate::settings_page::{model_id, model_sign, models, picked, switch};
 use crate::sign_in_view::{alert, button, over_window};
 use crate::webhook_view;
@@ -150,7 +151,8 @@ pub(crate) fn input(
     if field == Field::Hook(Hook::Secret) {
         made = made.secure();
     }
-    made.label(label)
+    let made = made
+        .label(label)
         .placeholder(placeholder)
         .width(None)
         .on_submit(|app: &mut App, _: &mut Tx| {
@@ -166,7 +168,13 @@ pub(crate) fn input(
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .build(&look.kit)
-        .key(field_key(field))
+        .key(field_key(field));
+    // The title is the first field of the form that a press opened.
+    if field == Field::Title {
+        opened(made, field_key(field))
+    } else {
+        made
+    }
 }
 
 fn field_key(field: Field) -> String {
