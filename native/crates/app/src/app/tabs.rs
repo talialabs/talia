@@ -10,13 +10,13 @@ use std::collections::HashSet;
 
 use rune::PointerPress;
 use serde_json::json;
-use talia_native_client::commits::editors;
 use talia_native_client::shell::ShellView;
 use talia_native_client::tabs::{
     Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, NoRoom, Open, Pane,
     Tab, Target, ThreadRef,
 };
 use talia_native_client::thread::agent;
+use talia_native_client::work;
 
 use super::companions::{self, Held};
 use super::notices::Notice;
@@ -538,7 +538,7 @@ impl Main {
     pub fn path_of(&self, thread: Option<&str>, path: &str) -> Option<String> {
         let row = thread.and_then(|thread| self.listed(thread));
         match row.filter(|row| !row.cwd.is_empty()) {
-            Some(row) => Some(editors::join(&row.cwd, path)),
+            Some(row) => Some(work::whole_path(path, Some(&row.cwd))),
             None => self.absolute(path),
         }
     }

@@ -464,16 +464,27 @@ fn the_menu_of_a_files_tab_copies_its_path() {
     let mut runtime = scene("tools");
     runtime.update(|app, _| {
         let main = app.main_mut().unwrap();
-        main.open_surface(Surface::File("src/lamp.rs".to_owned()));
+        main.open_project_file("src/wick.rs", None, false);
+        main.open_project_file("src/lamp.rs", None, true);
     });
     settle(&mut runtime);
     let at = main_of(&runtime).tab_pane().expect("tabs").tabs.len() - 1;
     menu_of_tab(&mut runtime, at);
-    let entries = entries(&runtime);
-    assert_eq!(entries.first().map(String::as_str), Some("Copy path"));
-    for words in ["Split right", "Split down", "Close", "Close others"] {
-        assert!(entries.iter().any(|one| one == words), "{words} in {entries:?}");
-    }
+    // A file that is only looked at can be kept, and its own come before the tab's.
+    let order = [
+        "Keep open",
+        "Copy path",
+        "Split right",
+        "Split down",
+        "Move to a new column",
+        "Fill the window",
+        "Close",
+        "Close others",
+    ];
+    assert_eq!(entries(&runtime), order);
+    crate::appearance::click(&mut runtime, "tab-keep");
+    menu_of_tab(&mut runtime, at);
+    assert_eq!(entries(&runtime), order[1..]);
     crate::appearance::click(&mut runtime, "tab-copy-path");
     let copied = runtime.take_copy_request().expect("a copy").to_string();
     assert!(copied.ends_with("/src/lamp.rs"), "{copied}");

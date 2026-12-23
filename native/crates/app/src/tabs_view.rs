@@ -319,7 +319,9 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
         }
         _ if preview && !ghost => {
             own = true;
-            menu = menu.items(keep.take());
+            if let Some(keep) = keep.take() {
+                menu = menu.item(keep);
+            }
         }
         _ => {}
     }
@@ -357,8 +359,9 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     if own {
         menu = menu.separator();
     }
-    if ghost {
-        menu = menu.items(keep.take());
+    // A ghost's is the first of what is done with the tab.
+    if ghost && let Some(keep) = keep.take() {
+        menu = menu.item(keep);
     }
     menu = menu
         .item(
