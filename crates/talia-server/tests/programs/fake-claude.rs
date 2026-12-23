@@ -47,10 +47,23 @@ struct Cli {
     asked: Option<String>,
     /// The server's own MCP server, as `mcp_set_servers` told.
     tools: Value,
+    /// A call of one of its tools that waits for what a person says.
+    elicited: Option<Elicited>,
 }
 
-/// One request to an MCP server: the session it named, and the result.
-fn mcp_request(server: &Value, session: &str, body: &Value) -> (Option<String>, Value) {
+/// A call of the server's that asked this client to put a question to a person.
+struct Elicited {
+    /// The rest of the call's stream.
+    stream: std::io::BufReader<TcpStream>,
+    session: String,
+    tool: String,
+    call: String,
+    /// The id the question has at the server.
+    id: Value,
+}
+
+/// Sends one request to an MCP server and gives its connection.
+fn mcp_post(server: &Value, session: &str, body: &Value) -> TcpStream {
     let url = server["url"].as_str().expect("the server's own tools");
     let (host, path) = { url.strip_prefix("http://") }
         .and_then(|rest| rest.split_once('/'))
@@ -69,6 +82,26 @@ fn mcp_request(server: &Value, session: &str, body: &Value) -> (Option<String>, 
     }
     let mut socket = TcpStream::connect(host).expect("the server listens");
     let _ = write!(socket, "{request}\r\n{body}");
+    socket
+}
+
+/// The next event of a stream, past the headers; `None` at its end.
+fn mcp_event(stream: &mut std::io::BufReader<TcpStream>) -> Option<Value> {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if stream.read_line(&mut line).unwrap_or(0) == 0 {
+            return None;
+        }
+        if let Some(data) = line.strip_prefix("data: ") {
+            return talia_json::parse(data.trim_end()).ok();
+        }
+    }
+}
+
+/// One request to an MCP server: the session it named, and the result.
+fn mcp_request(server: &Value, session: &str, body: &Value) -> (Option<String>, Value) {
+    let mut socket = mcp_post(server, session, body);
     let mut answer = String::new();
     let _ = socket.read_to_string(&mut answer);
     let (head, body) = answer.split_once("\r\n\r\n").expect("an answer");
@@ -299,6 +332,63 @@ impl Cli {
         }
     }
 
+    /// Calls a tool of the server as a client that can put a question to a
+    /// person. A question it asks goes on to the server as the CLI's own.
+    fn call_asking(&mut self, tool: &str, arguments: Value) {
+        let call = format!("toolu_{}_{}", std::process::id(), self.lines);
+        self.assistant(json!({"type": "tool_use", "id": call,
+            "name": format!("mcp__t3-code__{tool}"), "input": arguments}));
+        let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {"elicitation": {}},
+            "clientInfo": {"name": "claude-code", "version": "2.1.353"}}});
+        let (session, _) = mcp_request(&self.tools, "", &hello);
+        let session = session.unwrap_or_default();
+        let asked = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments}});
+        let socket = mcp_post(&self.tools, &session, &asked);
+        let mut stream = std::io::BufReader::new(socket);
+        let question = mcp_event(&mut stream).expect("a question or an answer");
+        if question["method"] != "elicitation/create" {
+            return self.called(tool, &call, &question);
+        }
+        say(
+            &json!({"type": "control_request", "request_id": format!("elicit-{call}"),
+            "request": {"subtype": "elicitation", "mcp_server_name": "t3-code", "mode": "form",
+                "message": question["params"]["message"],
+                "requested_schema": question["params"]["requestedSchema"]}}),
+        );
+        self.elicited = Some(Elicited {
+            stream,
+            session,
+            tool: tool.to_owned(),
+            call,
+            id: question["id"].clone(),
+        });
+    }
+
+    /// Passes the person's answer to the server and takes the call's result.
+    fn elicited(&mut self, mut waits: Elicited, message: &Value) {
+        let action = &message["response"]["response"]["action"];
+        let reply = json!({"jsonrpc": "2.0", "id": waits.id, "result": {"action": action}});
+        let mut socket = mcp_post(&self.tools, &waits.session, &reply);
+        let _ = socket.read_to_string(&mut String::new());
+        let answer = mcp_event(&mut waits.stream).expect("the call's result");
+        self.called(&waits.tool, &waits.call, &answer);
+    }
+
+    fn called(&mut self, tool: &str, call: &str, answer: &Value) {
+        let result = &answer["result"];
+        let failed = result["isError"] == true || result.is_null();
+        let content = result["content"].clone();
+        self.send(
+            json!({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": call, "content": content, "is_error": failed},
+        ]}, "tool_use_result": content}),
+        );
+        let text = content[0]["text"].as_str().unwrap_or_default();
+        self.answer(&format!("{tool} returned: {text}"));
+    }
+
     /// Has a person decide about a tool call.
     fn ask(&mut self, name: &str, input: Value) {
         let id = format!("toolu_{}_{}", std::process::id(), self.lines);
@@ -311,6 +401,9 @@ impl Cli {
     }
 
     fn decided(&mut self, message: &Value) {
+        if let Some(waits) = self.elicited.take() {
+            return self.elicited(waits, message);
+        }
         let Some(call) = self.asked.take() else {
             return;
         };
@@ -368,6 +461,11 @@ impl Cli {
             .map_or(prompt, |(_, task)| task);
         self.init();
         if let Some((tool, arguments)) =
+            { prompt.strip_prefix("call asking ") }.and_then(|rest| rest.split_once(' '))
+        {
+            let arguments = talia_json::parse(arguments).expect("the arguments of a call");
+            self.call_asking(tool, arguments);
+        } else if let Some((tool, arguments)) =
             { prompt.strip_prefix("call ") }.and_then(|rest| rest.split_once(' '))
         {
             let arguments = talia_json::parse(arguments).expect("the arguments of a call");
@@ -561,6 +659,7 @@ fn main() {
         waiting: None,
         asked: None,
         tools: Value::Null,
+        elicited: None,
     };
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };

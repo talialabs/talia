@@ -28,7 +28,7 @@ mod worktrees;
 
 pub use actions::{
     ChangeRequestBase, CommitContext, CommitOptions, Committed, GitProgress, ProgressSink,
-    Published, PushTarget, Pushed, PushedStatus, RangeContext, Stage,
+    Published, PushHooks, PushTarget, Pushed, PushedStatus, RangeContext, Refusal, Stage,
 };
 pub use change_requests::{Refresh, Refreshed};
 pub use checkpoints::{

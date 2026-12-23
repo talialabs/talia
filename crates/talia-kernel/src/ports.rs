@@ -3142,14 +3142,35 @@ pub struct AgentPullRequest {
 
 /// What a push for an agent may do with the repository's push hooks, which are
 /// its owner's code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PushHooks {
     Run,
-    /// They need a person's yes, which the caller's client can be asked for.
-    /// Nothing asks yet, so a push that would run one is refused.
-    NeedApproval,
-    /// They need a yes and nobody can be asked: they are left out.
+    /// Only what a person approved runs: the hooks this digest was taken of,
+    /// none yet for `None`. A push that finds others is refused and names them.
+    Approved(Option<String>),
+    /// Nobody can be asked: they are left out.
     Off,
+}
+
+/// Hooks a push would run and nobody has approved
+/// (`GitPushHooksUnapprovedError`). Nothing was pushed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnapprovedPushHooks {
+    pub branch: String,
+    /// The files the digest covers, by their full paths.
+    pub files: Vec<String>,
+    /// The hooks of git's configuration, by name and command.
+    pub commands: Vec<(String, String)>,
+    pub digest: String,
+}
+
+/// Why no pull request was opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentPullRequestError {
+    /// What the agent is told.
+    Failed(String),
+    /// A person has to be asked first.
+    Unapproved(Box<UnapprovedPushHooks>),
 }
 
 #[derive(Clone, Debug)]
@@ -3171,9 +3192,11 @@ pub struct OpenedForAgent {
 /// Implemented by `talia-git-actions`.
 #[async_trait]
 pub trait AgentPullRequests: Send + Sync {
-    /// Pushes the branch where it needs it and opens its pull request. `Err`
-    /// is what the agent is told.
-    async fn open_for_agent(&self, input: AgentPullRequest) -> Result<OpenedForAgent, String>;
+    /// Pushes the branch where it needs it and opens its pull request.
+    async fn open_for_agent(
+        &self,
+        input: AgentPullRequest,
+    ) -> Result<OpenedForAgent, AgentPullRequestError>;
 }
 
 /// A pull request that somebody named by its number, URL or branch.
