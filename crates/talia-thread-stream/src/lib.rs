@@ -2,6 +2,7 @@
 //! events, so that the web app can open a thread and watch it live, and the
 //! HTTP routes the app reads the same thread from.
 
+mod backlog;
 mod coalesce;
 pub mod command_output;
 mod delta;

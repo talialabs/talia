@@ -2,27 +2,19 @@
 //! then the thread's events as they are stored.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
-use futures_util::{FutureExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
-use talia_kernel::{
-    EventFilter, EventSink, EventStream, LegacyTranscripts, SinkError, Subscription,
-};
+use talia_kernel::{EventFilter, EventSink, EventStream, LegacyTranscripts, Subscription};
 use talia_model::{StoredEvent, ThreadId};
 use talia_store::Store;
-use tokio::time::Instant;
 
-use crate::coalesce::Coalescer;
+use crate::backlog::Backlog;
 use crate::encode::Encoder;
 use crate::input::Input;
 use crate::replay::replay;
 use crate::{Live, StreamError};
-
-/// How long an update waits for a later one that replaces it.
-const COALESCE_WINDOW: Duration = Duration::from_millis(50);
 
 /// The handler of `orchestration.subscribeThread`.
 pub struct ThreadStream {
@@ -165,78 +157,39 @@ impl ThreadStream {
             through_sequence: None,
             kind: None,
             filter: EventFilter::All,
-            bounded: true,
+            // `Backlog::fill` takes each event at once.
+            bounded: false,
         })
     }
 }
 
-/// Sends the live events, merging the updates that arrive close together.
+/// Sends the live events, merging the updates that arrive close together, or while
+/// the client takes a chunk.
 async fn follow(
-    mut events: EventStream,
+    events: EventStream,
     mut encoder: Encoder,
     thread_id: &ThreadId,
     out: &mut dyn RpcSink,
 ) -> Result<(), RpcError> {
-    let failed = |error: &SinkError| {
-        failure(
-            thread_id,
-            format!("Failed while streaming orchestration V2 thread {thread_id}"),
-            json!(error.to_string()),
-        )
-    };
-    let mut coalescer = Coalescer::default();
-    let mut deadline: Option<Instant> = None;
-    loop {
-        let flush = async {
-            match deadline {
-                Some(deadline) => tokio::time::sleep_until(deadline).await,
-                None => std::future::pending().await,
-            }
-        };
-        let mut ready = Vec::new();
-        let mut ended = false;
-        tokio::select! {
-            biased;
-            next = events.next() => {
-                // Whatever has arrived is merged before any of it is sent.
-                let mut next = Some(next);
-                while let Some(event) = next {
-                    match event {
-                        Some(Ok(stored)) => ready.extend(coalescer.offer(live(&stored))),
-                        Some(Err(error)) => return Err(failed(&error)),
-                        None => {
-                            ended = true;
-                            break;
-                        }
-                    }
-                    if ready.len() >= crate::coalesce::MAX_PENDING {
-                        break;
-                    }
-                    next = events.next().now_or_never();
-                }
-            }
-            () = flush => ready = coalescer.flush(),
-        }
-        if ended || deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            ready.extend(coalescer.flush());
-        }
-        deadline = if coalescer.is_empty() {
-            None
-        } else if ready.is_empty() {
-            deadline.or_else(|| Some(Instant::now() + COALESCE_WINDOW))
-        } else {
-            // What is held arrived after the flush.
-            Some(Instant::now() + COALESCE_WINDOW)
-        };
-        if !ready.is_empty() {
+    let backlog = Backlog::default();
+    let send = async {
+        while let Some(chunk) = backlog.next().await {
             let items = encoder
-                .events(ready)
+                .events(chunk)
                 .map_err(|error| RpcError::Die(error.to_string()))?;
             out.send(items).await?;
         }
-        if ended {
-            return Ok(());
-        }
+        Ok(())
+    };
+    tokio::select! {
+        // First, so that whatever has arrived is merged before any of it is sent.
+        biased;
+        error = backlog.fill(events, thread_id, live) => Err(failure(
+            thread_id,
+            format!("Failed while streaming orchestration V2 thread {thread_id}"),
+            json!(error.to_string()),
+        )),
+        sent = send => sent,
     }
 }
 

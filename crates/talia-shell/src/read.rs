@@ -80,21 +80,6 @@ pub(crate) fn pruned_through(conn: &Connection) -> Result<i64, ReadError> {
     )
 }
 
-/// Id and sequence of the project events in `(after, through]`.
-pub(crate) fn project_events(
-    conn: &Connection,
-    after: i64,
-    through: i64,
-) -> Result<Vec<(i64, String)>, ReadError> {
-    let mut statement = conn.prepare_cached(
-        "SELECT sequence, stream_id FROM orchestration_events
-         WHERE sequence > ? AND sequence <= ? AND aggregate_kind = 'project'
-         ORDER BY sequence",
-    )?;
-    let rows = statement.query_map([after, through], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<talia_store::rusqlite::Result<_>>()?)
-}
-
 fn sequence(conn: &Connection, sql: &str) -> Result<i64, ReadError> {
     let found = conn
         .prepare_cached(sql)?

@@ -1,8 +1,8 @@
 //! `GET /api/orchestration/shell` (`v2/http.ts`): authentication, then the
 //! protocol header, then the scope, as upstream refuses them.
 //!
-//! `resumeFrom` is not looked at: upstream's answer is then a snapshot, which
-//! a client that sent it takes as well.
+//! A client that holds rows sends their sequence as `resumeFrom`, and is told to
+//! keep them if the socket can send what it missed (`loadShellUnlessResumable`).
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -31,6 +31,13 @@ fn answer_json(status: StatusCode, body: &Value) -> Response {
 fn empty(status: StatusCode) -> Response {
     let nothing = futures_util::stream::empty::<Result<Bytes, Infallible>>();
     (status, Body::from_stream(nothing)).into_response()
+}
+
+fn sequence(text: &str) -> Option<i64> {
+    /// `Number.MAX_SAFE_INTEGER`.
+    const MAX: i64 = 9_007_199_254_740_991;
+    let sequence = text.trim().parse().ok()?;
+    (0..=MAX).contains(&sequence).then_some(sequence)
 }
 
 async fn shell(services: Services, parts: Parts) -> Response {
@@ -67,7 +74,17 @@ async fn shell(services: Services, parts: Parts) -> Response {
         compact_shell: flag("compactShell"),
         compact_ids: flag("compactIds"),
     };
-    match services.reader().http_snapshot(trims, form).await {
+    let resume_from = query.get("resumeFrom").and_then(|text| sequence(text));
+    let reader = services.reader();
+    let answer = async {
+        if let Some(after) = resume_from
+            && reader.can_resume(after).await?
+        {
+            return Ok(json!({ "resumable": true }));
+        }
+        reader.http_snapshot(trims, form).await
+    };
+    match answer.await {
         Ok(body) => answer_json(StatusCode::OK, &body),
         Err(error) => {
             tracing::error!(%error, %trace_id, "the shell snapshot failed");
