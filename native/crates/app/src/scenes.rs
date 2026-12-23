@@ -379,6 +379,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     main.environment = "This machine".into();
     main.open_thread(&thread.id);
     main.show_at_once(View {
+        retry_in: std::time::Duration::ZERO,
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),

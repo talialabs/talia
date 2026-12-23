@@ -470,6 +470,7 @@ impl App {
         let tasks = main.scheduled_changes_at(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
+            .chain(main.offline_changes_at(self.now))
             .min()
     }
 
@@ -511,6 +512,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
+    if let Some(main) = app.main_mut() {
+        main.offline_tick(now);
+    }
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
     {
@@ -549,6 +553,7 @@ impl Main {
             server,
             origin: String::new(),
             view: View {
+                retry_in: std::time::Duration::ZERO,
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
@@ -686,6 +691,7 @@ impl Main {
 
     /// [`Main::show`] before there is a window.
     pub fn show_at_once(&mut self, mut view: View) {
+        self.connection_changes(&view);
         // The catalog is the configuration's, not the client's.
         if view.catalog.providers.is_empty() {
             view.catalog = Arc::clone(&self.view.catalog);

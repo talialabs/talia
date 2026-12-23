@@ -9,6 +9,7 @@
 //!   the same server build.)
 //! - It is written as seldom as the web app writes its own, on a thread of its own.
 
+mod diagnosis;
 mod disk;
 mod list;
 mod record;
@@ -18,6 +19,7 @@ use std::time::Duration;
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
+pub use diagnosis::{SIGN_IN, countdown, headline};
 pub use disk::{sweep, sweep_later};
 
 use crate::shell::ShellFold;

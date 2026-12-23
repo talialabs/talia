@@ -59,6 +59,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .radius(18.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
+        .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
         .children(crate::sign_in_view::notice(look, main))
@@ -69,6 +70,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(notice)
         .child(
             row()
+                // The banner over it comes and goes.
+                .key("write-row")
                 .pl(6.0)
                 .pr(8.0)
                 .py(8.0)
@@ -275,6 +278,9 @@ fn action(look: &Look, main: &Main) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match held {
         Some(why) => send.help(why),
+        None if !connected => {
+            send.help("Reconnecting to the environment. Try again once it is connected.")
+        }
         None if main.is_running() => send.help("Ctrl or ⌘ with Return queues it instead"),
         None => send,
     };

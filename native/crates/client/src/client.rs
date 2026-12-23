@@ -186,6 +186,8 @@ pub enum Event {
 #[derive(Clone, Debug)]
 pub struct View {
     pub connection: State,
+    /// While it waits: how long from when this was said until it tries again.
+    pub retry_in: Duration,
     pub shell: Arc<ShellView>,
     /// The open thread.
     pub thread: Option<Arc<ThreadView>>,
@@ -259,6 +261,7 @@ impl Client {
         let (actions, inbox) = mpsc::unbounded_channel();
         let (publisher, view) = watch::channel(View {
             connection: State::START,
+            retry_in: Duration::ZERO,
             shell: Arc::default(),
             thread: None,
             changes: None,
@@ -478,7 +481,11 @@ impl Worker {
             };
             let mut effect = step(&mut self.state, event, fraction());
             loop {
-                self.publish_connection();
+                let wait = match effect {
+                    Some(Effect::Wait(delay)) => delay,
+                    _ => Duration::ZERO,
+                };
+                self.publish_connection(wait);
                 let event = match effect {
                     Some(Effect::Connect) => break,
                     Some(Effect::Wait(delay)) => self.pause(Some(Instant::now() + delay)).await,
@@ -597,7 +604,7 @@ impl Worker {
             Ok(opened) => opened,
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
             Err(Unopened::SignIn) => {
-                return Ok(refused("This server needs a new pairing link.", true));
+                return Ok(refused(crate::offline::SIGN_IN, true));
             }
             Err(Unopened::OtherServer) => {
                 return Ok(refused("Another server answers at this address now.", true));
@@ -608,7 +615,7 @@ impl Worker {
         };
         let since = Instant::now();
         step(&mut self.state, connection::Event::Opened, 0.0);
-        self.publish_connection();
+        self.publish_connection(Duration::ZERO);
         let (pages, mut incoming) = mpsc::unbounded_channel();
         let mut link = Link {
             socket,
@@ -827,10 +834,13 @@ impl Worker {
         (self.wake)();
     }
 
-    fn publish_connection(&self) {
+    fn publish_connection(&self, retry_in: Duration) {
         if self.publisher.borrow().connection != self.state {
             let state = self.state.clone();
-            self.publish(|view| view.connection = state);
+            self.publish(|view| {
+                view.connection = state;
+                view.retry_in = retry_in;
+            });
         }
     }
 
