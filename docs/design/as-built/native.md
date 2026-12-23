@@ -254,10 +254,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
 - The access question needs the session's scopes,
-  which only `GET /api/auth/session` says (`Source::Own`).
-- Not built: redeeming a reset credit (they are only counted), the filter of
-  providers, a model's dialog, model prices, several environments, keeping the
-  chosen period and metric across starts.
+  which only `GET /api/auth/session` says (`Source::Own`). A login's card in the
+  settings has the switch that changes the answer. Both give access, so: the
+  login is in the key of what is pressed, each entry is made when it is sent,
+  one write at a time, and no write is repeated after a broken connection.
+- A model's row opens its details (`app/src/usage_model_view.rs`); the list
+  "All providers" leaves providers out of every figure.
+- Not built: redeeming a reset credit (they are only counted; it spends a credit,
+  so ask first and send once), own model prices, several environments, keeping
+  the chosen period, metric and left-out providers across starts.
 
 ## Keys, notifications, "looked at"
 

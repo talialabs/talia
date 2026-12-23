@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use talia_native_client::attached::Source;
 use talia_native_client::time::Millis;
-use talia_native_client::usage::{self, Ask, Usage, Window};
+use talia_native_client::usage::{self, Ask, Provider, Usage, Window};
 use talia_native_client::{Call, settings};
 
 use super::Main;
@@ -47,6 +47,21 @@ enum Saving {
     Card(String),
 }
 
+/// Which of the two charts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChartOf {
+    Page,
+    Model,
+}
+
+/// The model whose details are open, and what counts of it alone.
+#[derive(Debug)]
+pub struct Picked {
+    pub provider: Provider,
+    pub name: String,
+    pub usage: Usage,
+}
+
 /// An answer and the window it is about.
 #[derive(Debug)]
 pub struct Shown {
@@ -62,6 +77,13 @@ pub struct State {
     days: u16,
     /// The column of the chart under the pointer.
     pub hovered: Option<usize>,
+    /// And of the chart of one model.
+    pub model_hovered: Option<usize>,
+    picked: Option<Picked>,
+    /// The providers left out of the page, in their fixed order.
+    hidden: Vec<Provider>,
+    /// The list of providers is open.
+    filtering: bool,
     /// Kept while another period is read.
     shown: Option<Shown>,
     /// Counts the reads, so that an old answer is dropped.
@@ -99,6 +121,10 @@ impl Default for State {
             breakdown: Breakdown::default(),
             days: 30,
             hovered: None,
+            model_hovered: None,
+            picked: None,
+            hidden: Vec::new(),
+            filtering: false,
             shown: None,
             asked: 0,
             loading: false,
@@ -128,6 +154,21 @@ impl State {
     #[must_use]
     pub fn shown(&self) -> Option<&Shown> {
         self.shown.as_ref()
+    }
+
+    #[must_use]
+    pub fn picked(&self) -> Option<&Picked> {
+        self.picked.as_ref()
+    }
+
+    #[must_use]
+    pub fn hidden(&self) -> &[Provider] {
+        &self.hidden
+    }
+
+    #[must_use]
+    pub fn filtering(&self) -> bool {
+        self.filtering
     }
 
     /// A read is under way.
@@ -187,6 +228,8 @@ impl Main {
         self.usage.hovered = None;
         self.usage.save_problem = None;
         self.usage.may_answer = None;
+        self.usage.picked = None;
+        self.usage.filtering = false;
         self.load_usage(now);
         if self.usage.metric == Metric::Limits {
             self.look_at_limits(now);
@@ -219,6 +262,38 @@ impl Main {
             self.look_at_limits(now);
         }
         self.usage.metric = metric;
+    }
+
+    /// Opens the details of one model of the figures that are shown.
+    pub fn pick_usage_model(&mut self, provider: Provider, name: &str) {
+        let Some(shown) = &self.usage.shown else {
+            return;
+        };
+        self.usage.model_hovered = None;
+        self.usage.picked = Some(Picked {
+            provider,
+            name: name.to_owned(),
+            usage: usage::read_model(&shown.summary, provider, name),
+        });
+    }
+
+    pub fn close_usage_model(&mut self) {
+        self.usage.picked = None;
+    }
+
+    pub fn filter_usage(&mut self, open: bool) {
+        self.usage.filtering = open;
+    }
+
+    /// Leaves these providers out of the figures and the limits.
+    pub fn hide_usage_providers(&mut self, mut hidden: Vec<Provider>) {
+        hidden.sort_unstable();
+        hidden.dedup();
+        self.usage.hovered = None;
+        self.usage.hidden = hidden;
+        if let Some(shown) = &mut self.usage.shown {
+            shown.usage = usage::read(&shown.summary, &self.usage.hidden);
+        }
     }
 
     fn look_at_limits(&mut self, now: Millis) {
@@ -271,7 +346,10 @@ impl Main {
             main.check_session();
             match answer {
                 Ok(summary) => {
-                    let usage = usage::read(&summary, &[]);
+                    let usage = usage::read(&summary, &main.usage.hidden);
+                    if let Some(picked) = &mut main.usage.picked {
+                        picked.usage = usage::read_model(&summary, picked.provider, &picked.name);
+                    }
                     main.usage.shown = Some(Shown {
                         window,
                         usage,

@@ -96,6 +96,7 @@ mod threads_scenes;
 pub mod turns_scenes;
 mod usage_chart;
 mod usage_limits_view;
+mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
 
