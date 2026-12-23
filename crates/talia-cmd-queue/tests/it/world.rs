@@ -340,7 +340,7 @@ impl Outbox for Log {
     async fn wait_settled(&self, effect_id: &str) -> Result<bool, SinkError> {
         let fails = |left: u32| left.checked_sub(1);
         let order = Ordering::Relaxed;
-        if self.unreadable.fetch_update(order, order, fails).is_ok() {
+        if self.unreadable.try_update(order, order, fails).is_ok() {
             return Err(SinkError::Write {
                 event_count: 0,
                 cause: Some(cause("the database is busy")),
