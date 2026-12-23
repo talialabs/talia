@@ -34,6 +34,9 @@ pub mod background_view;
 mod banners_view;
 mod browse_scenes;
 mod browse_view;
+mod browser_extras;
+mod browser_extras_more;
+pub mod browser_extras_scenes;
 pub mod browser_scenes;
 mod browser_view;
 pub mod choose;
@@ -362,6 +365,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    // The menus of the browser in the panel, whose presses are of the pane it belongs to.
+    let mut browser = Vec::new();
+    browser_extras_more::menus(app, main, dark, &mut browser);
+    let pane = main.pane();
+    menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);

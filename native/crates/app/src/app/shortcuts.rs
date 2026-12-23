@@ -16,10 +16,12 @@ use std::rc::Rc;
 
 use rune::{Key, KeyEvent, Tx};
 use serde_json::Value;
+use talia_native_client::browser::Input;
 use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
 use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
+use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
@@ -115,6 +117,38 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("filePicker.toggle", Reach::Thread, |main, tx| {
         browse_view::toggle_picker(main, tx);
         true
+    }),
+    // The preview's, while the page or its address has the keyboard. The web app has no find bar
+    // for a page the server draws.
+    ("preview.find", Reach::Thread, |main, _| {
+        let there = main.shown_browser_tab().is_some();
+        if there {
+            main.notify(Notice::info("Find on page isn't available for this page"));
+        }
+        there
+    }),
+    ("preview.focusUrl", Reach::Thread, |main, tx| {
+        let there = main.shown_browser_tab().is_some();
+        if there {
+            tx.focus(ADDRESS, true);
+        }
+        there
+    }),
+    ("preview.refresh", Reach::Thread, |main, _| {
+        let there = main.shown_browser_tab().is_some();
+        if there {
+            main.tell_browser(&Input::Reload);
+        }
+        there
+    }),
+    ("preview.resetZoom", Reach::Thread, |main, _| {
+        zoom(main, None)
+    }),
+    ("preview.zoomIn", Reach::Thread, |main, _| {
+        zoom(main, Some(true))
+    }),
+    ("preview.zoomOut", Reach::Thread, |main, _| {
+        zoom(main, Some(false))
     }),
     ("projectSearch.toggle", Reach::Thread, |main, tx| {
         browse_view::toggle_search(main, tx);
@@ -217,13 +251,7 @@ pub const WAITING: &[&str] = &[
     "modelPicker.nextProvider",
     "modelPicker.previousProvider",
     "modelPicker.toggle",
-    "preview.find",
-    "preview.focusUrl",
-    "preview.refresh",
-    "preview.resetZoom",
     "preview.toggle",
-    "preview.zoomIn",
-    "preview.zoomOut",
     "pullRequest.copyNumber",
     "pullRequests.toggle",
     "rightPanel.toggleMaximized",
@@ -248,6 +276,14 @@ pub const WAITING: &[&str] = &[
     "workspace.focusNext",
     "workspace.focusPrevious",
 ];
+
+fn zoom(main: &mut Main, inwards: Option<bool>) -> bool {
+    let Some(tab) = main.shown_browser_tab().map(str::to_owned) else {
+        return false;
+    };
+    main.browser_zoom(&tab, inwards);
+    true
+}
 
 fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     let went = main.step_thread(back);
@@ -280,11 +316,14 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return false;
     };
     // While a terminal or a web page has the keyboard its keys are the program's, but for the
-    // thread before and after; what it leaves comes back here. Escape is first for whatever is open.
+    // thread before and after and, as in the web app, the preview's own; what it leaves comes back
+    // here. Escape is first for whatever is open.
     let in_program = tx
         .focused()
         .is_some_and(|key| key == PAGE || key.starts_with(&terminal_view::key("")));
-    let kept = in_program && !matches!(command.as_str(), "thread.previous" | "thread.next");
+    let kept = in_program
+        && !matches!(command.as_str(), "thread.previous" | "thread.next")
+        && !command.starts_with("preview.");
     if first && (kept || command == "thread.stop") {
         return false;
     }
