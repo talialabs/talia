@@ -183,9 +183,12 @@ fn the_pairing_link_field_has_the_keyboard_when_a_press_opens_it() {
     assert_eq!(pairing.link.text, "a b");
 
     let mut runtime = shown("environments");
-    runtime.update(|app, tx| {
-        let link = "http://127.0.0.1:4773/pair#token=made-up";
-        app.open_link(link, tx).expect("a pairing link");
+    runtime.update(|app, _| {
+        app.add_machine();
+        let Screen::Pairing(form) = &mut app.screen else {
+            panic!("not the pairing screen");
+        };
+        form.filled = Some(("a link".to_owned(), scenes::NOW));
     });
     settle(&mut runtime);
     let focused = runtime.elements().into_iter().find(|one| one.focused);
