@@ -463,6 +463,9 @@ async fn a_turn_of_a_goal_is_tried_again_too() {
                 }
                 goes_on(&mut play, &turn, "follow-up").await;
                 turn = "follow-up".to_owned();
+                if index == 0 {
+                    works(&mut play, &turn).await;
+                }
             }
             if index > 0 && !(works_before && index == goal_after) {
                 works(&mut play, &turn).await;

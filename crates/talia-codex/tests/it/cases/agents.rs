@@ -109,13 +109,13 @@ async fn agents_are(play: &mut Play, id: &str, tool: &str, status: &str, more: V
     play.item(ROOT.0, ROOT.1, item).await;
 }
 
-async fn begins_child(play: &mut Play) {
+async fn begins_child(play: &mut Play, model: Option<&str>) {
     let item = json!({
         "type": "subAgentActivity", "id": "activity", "kind": "started",
         "agentThreadId": CHILD.0, "agentPath": "/root/child",
     });
     play.item(ROOT.0, ROOT.1, item).await;
-    let model = json!({ "thread": { "id": CHILD.0, "model": "gpt" } });
+    let model = json!({ "thread": { "id": CHILD.0, "model": model } });
     play.codex.serves(|_, _| Ok(model.clone())).await;
 }
 
@@ -131,7 +131,7 @@ async fn a_subagent_has_no_effort_of_its_parent() {
         }));
         play.start_with(turn, ROOT.1).await;
         if source != "spawn" {
-            begins_child(&mut play).await;
+            begins_child(&mut play, None).await;
         }
         if source != "activity" {
             let more = json!({ "model": "gpt-5.4", "reasoningEffort": "high" });
@@ -203,7 +203,7 @@ async fn an_old_state_of_a_subagent_changes_nothing() {
     for (states, expected) in cases {
         let mut play = Play::new().await;
         play.start("go", ROOT.1).await;
-        begins_child(&mut play).await;
+        begins_child(&mut play, Some("gpt")).await;
         for (index, state) in states.iter().enumerate() {
             let id = format!("list {index}");
             agents_are(&mut play, &id, "listAgents", state, json!({})).await;
@@ -252,7 +252,10 @@ async fn an_undo_interrupts_a_subagent_that_still_runs() {
     let served = play.codex.serves(|method, _| {
         Ok(match method {
             "thread/turns/list" => json!({ "data": [{ "id": ROOT.1 }], "nextCursor": null }),
-            _ => json!({ "thread": { "id": ROOT.0, "createdAt": 1, "updatedAt": 1 } }),
+            _ => json!({ "thread": {
+                "id": ROOT.0, "historyMode": "paginated", "status": { "type": "idle" },
+                "createdAt": 1, "updatedAt": 1,
+            } }),
         })
     });
     served.await;
@@ -281,7 +284,7 @@ async fn a_stop_counts_for_a_subagent_that_ends_by_itself() {
     assert_eq!(ends(&mut play).await, ["interrupted"]);
     let agents = play.subagents().await;
     assert_eq!(agents.last().unwrap()["status"], "interrupted");
-    let worked = |it: &Value| it["status"] == "running" && it["progress"].is_object();
+    let worked = |it: &Value| it["status"] == "running" && it["progress"].is_string();
     assert!(agents.iter().any(worked), "{agents:?}");
     assert!(!play.runtime.has_background_work(None).await);
 
