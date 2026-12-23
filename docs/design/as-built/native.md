@@ -161,6 +161,12 @@ as sent. Unlike the web app: a list whose numbers do not go up by one shows as
 typed lines (Rune cannot set an item's number); spaces before a line inside a
 list or a quote are dropped; the chip of a pasted key takes no press.
 
+A file link named by its file, and `$name` of a skill the thread's provider has,
+are chips (`client/src/sent/mentions.rs`); the words stay as typed otherwise. A
+file chip wears the file's sign and opens it; a skill chip shows what the skill is
+for. A message with a `$` asks for the folder's skills. Unlike the web app, two
+files of one name are not told apart by their folders.
+
 ## The terminal
 
 A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_terminal`
@@ -3385,6 +3391,15 @@ Missing, against the web:
 - Commenting on an excerpt's lines and asking about them.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.
+
+## A sign-in that asks in a terminal
+
+`ProviderAuthTerminal.tsx` and the queue of `ProviderAuthenticationSection.tsx`, in the sign-in's dialog
+(`app/sign_in/terminal.rs`, `sign_in_terminal_view.rs`); screen, keys and mouse are the other terminals'
+(`app/terminal.rs`: `meant`, `Hand`). Input goes one at a time, in parts of 4,096; `outputOffset` counts
+UTF-16 units. Unlike the web app: a waiting size still goes after a refused input, and the terminal's two
+sentences go when the attempt ends, so that they do not hide the attempt's own. No talia server offered
+such a sign-in when this was written: tried with the scripted server only.
 
 ## What is asked before the server is reached
 

@@ -14,6 +14,8 @@ use talia_native_client::{Call, Follow, News};
 use super::Main;
 use super::settings::Page;
 
+pub mod terminal;
+
 /// The open sign-in of one provider.
 #[derive(Debug)]
 pub struct Dialog {
@@ -62,6 +64,9 @@ pub struct State {
     dismissed: HashSet<String>,
     /// The app runs on the server's machine.
     local: bool,
+    /// Where a login asks in a terminal, and how many there have been.
+    terminal: Option<terminal::Terminal>,
+    terminals: u64,
 }
 
 fn secret() -> TextEdit {
@@ -172,6 +177,7 @@ impl Main {
         self.sign_in.auth = None;
         self.sign_in.lost = None;
         self.sign_in.error = None;
+        self.sign_in.terminal = None;
         self.sign_in.method = None;
         self.sign_in.methods_open = false;
         self.sign_in.picker = None;
@@ -187,6 +193,12 @@ impl Main {
         let heard = id.clone();
         let number = self.follow(follow, move |main, news| main.sign_in_news(&heard, news));
         self.sign_in.following = Some((id, number));
+    }
+
+    /// The provider whose sign-in is followed.
+    fn sign_in_followed(&self) -> Option<String> {
+        let followed = self.sign_in.following.as_ref();
+        followed.map(|(id, _)| id.clone())
     }
 
     fn follows(&self, id: &str) -> bool {
@@ -206,14 +218,17 @@ impl Main {
             News::Again => {
                 self.sign_in.auth = None;
                 self.sign_in.lost = None;
+                self.lose_sign_in_terminal();
             }
             News::Values(states) => {
                 if let Some(state) = states.last() {
                     self.sign_in.heard(Auth::read(state));
+                    self.hear_sign_in_terminal();
                 }
                 self.codex_go_on();
             }
             News::Ended(refusal) => {
+                self.sign_in.terminal = None;
                 self.sign_in.lost = refusal.map(|refusal| refusal.text);
             }
         }
@@ -222,6 +237,7 @@ impl Main {
     /// The state of the followed provider, for scenes and tests.
     pub fn signing(&mut self, state: &Value) {
         self.sign_in.heard(Auth::read(state));
+        self.hear_sign_in_terminal();
     }
 
     #[must_use]
@@ -345,6 +361,7 @@ impl Main {
     }
 
     pub fn close_sign_in(&mut self) {
+        self.close_sign_in_menu();
         self.sign_in.to_open = None;
         self.sign_in.dialog = None;
         self.sign_in.picker = None;
