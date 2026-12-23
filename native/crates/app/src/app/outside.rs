@@ -3,24 +3,26 @@
 //!
 //! What may be opened at all is decided in [`talia_native_client::outside`]. What the person
 //! named comes in through [`App::open_from_outside`]; what anyone may have written through
-//! [`App::open_link`], which asks before it does more than show what is here already.
+//! [`App::open_link`], which asks before it does more than show what is here already. `talia app`
+//! asks over a socket of its own ([`App::open_workspace`]) and waits to hear what became of it.
 
 use std::cmp::Reverse;
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{TextEdit, Tx, WakeKey};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::outside::control::{self, Answer, Code};
 use talia_native_client::outside::link::{NewThread, Prompt, choice, host_of};
 #[cfg(unix)]
 use talia_native_client::outside::socket::{self, Claim, Primary};
 use talia_native_client::outside::{self, Arguments, Link, Request, Target, ThreadLink};
 use talia_native_client::starts;
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, Refusal, Store};
+use talia_native_client::{Call, Machine, Refusal, Store};
 
 use super::notices::Notice;
 use super::right::Surface;
@@ -29,6 +31,8 @@ use super::{App, Main, Phase, Screen};
 const WAKE: WakeKey = WakeKey::new(69);
 /// How long a target waits for a server that is there, and a page for its folder to be listed.
 const PATIENCE: Millis = 30_000;
+/// How long `talia app` waits for a server: less than it is given to be answered at all.
+const COMMAND_PATIENCE: Millis = 12_000;
 /// How many targets wait at once.
 const MOST: usize = 8;
 /// How long after a link filled the pairing screen Connect takes no press: one that was under way
@@ -40,6 +44,9 @@ const LEFT_OUT: &str = " Another link arrived: answer this, then open that one a
 const SHOWN: usize = 300;
 const NOT_HERE: &str = "The app does not find the data of the server shown on this computer, \
                         so it cannot give it this computer's files.";
+const TOO_MUCH: &str = "The app has too much waiting to be opened already.";
+const NOT_CONNECTED: &str = "The desktop app's primary local environment is not connected.";
+const NO_THREAD: &str = "T3 Code could not open a new thread for the project.";
 
 /// What was asked for and is not opened yet, the oldest first. It outlives a change of the server
 /// shown.
@@ -48,12 +55,19 @@ pub struct Waiting {
     queue: VecDeque<Pending>,
     /// Set when the app begins to quit, for the thread that takes requests.
     quitting: Option<Arc<AtomicBool>>,
+    /// Where `talia app` asks, while this app listens there.
+    #[cfg(unix)]
+    control: Option<Arc<control::Socket>>,
 }
 
 impl Waiting {
     pub(super) fn leaving(&self) {
         if let Some(quitting) = &self.quitting {
             quitting.store(true, Ordering::SeqCst);
+        }
+        #[cfg(unix)]
+        if let Some(control) = &self.control {
+            control.close();
         }
     }
 }
@@ -63,6 +77,12 @@ enum What {
     Named(String),
     /// A link anyone may have written. `agreed`: the person said yes to the server it needs.
     Link { url: String, agreed: bool },
+    /// The `talia app` command named a folder.
+    Command {
+        root: String,
+        platform: &'static str,
+        answer: Answer,
+    },
 }
 
 impl What {
@@ -70,6 +90,7 @@ impl What {
         let noun = match self {
             Self::Named(target) => Target::noun(target),
             Self::Link { .. } => "link",
+            Self::Command { .. } => "folder",
         };
         format!("Could not open the {noun}")
     }
@@ -103,6 +124,8 @@ struct Awaited {
 }
 
 enum Then {
+    /// A new thread, and its ids for whoever asked with `talia app`.
+    Thread(Option<Answer>),
     Show(Page),
     Prompt(Linked),
 }
@@ -147,6 +170,24 @@ impl App {
         self.await_outside(What::Link { url, agreed: false }, tx)
     }
 
+    /// Opens the folder `talia app` asked for, as one the person named, and tells the command what
+    /// became of it.
+    pub fn open_workspace(&mut self, request: control::Request, answer: Answer, tx: &mut Tx) {
+        let what = What::Command {
+            root: request.workspace_root,
+            platform: request.platform,
+            answer,
+        };
+        if self.outside.queue.len() >= MOST {
+            if let What::Command { answer, .. } = what {
+                answer.refuse(Code::InternalError, TOO_MUCH);
+            }
+            return;
+        }
+        // Never refused: there is room.
+        drop(self.await_outside(what, tx));
+    }
+
     fn open_request(&mut self, request: Request, tx: &mut Tx) -> Result<(), String> {
         for target in request.targets {
             self.open_from_outside(target, tx)?;
@@ -159,7 +200,7 @@ impl App {
 
     fn await_outside(&mut self, what: What, tx: &mut Tx) -> Result<(), String> {
         if self.outside.queue.len() >= MOST {
-            return Err("The app has too much waiting to be opened already.".to_owned());
+            return Err(TOO_MUCH.to_owned());
         }
         self.outside.queue.push_back(Pending {
             what,
@@ -239,18 +280,12 @@ impl App {
                     (Opening::Thread(link, None), other)
                 }
                 Ok(target) if !main.has_these_files() => {
-                    // A paired server of this machine takes it.
-                    let mut all = machines.iter();
-                    let next = all.find(|machine| {
-                        current.as_ref() != Some(&machine.environment_id)
-                            && !pending.tried.contains(&machine.environment_id)
-                            && outside::on_this_machine(&machine.origin)
-                    });
+                    let next = next_here(&machines, current.as_deref(), &pending.tried);
                     let Some(next) = next else {
                         main.notify(Notice::error(title).text(NOT_HERE));
                         return;
                     };
-                    (Opening::of(target), Some(next.environment_id.clone()))
+                    (Opening::of(target), Some(next))
                 }
                 Ok(target) => (Opening::of(target), None),
                 Err(why) => {
@@ -280,6 +315,16 @@ impl App {
                     return;
                 }
             },
+            What::Command { .. } if main.has_these_files() => (Opening::Command, None),
+            What::Command { .. } => {
+                let next = next_here(&machines, current.as_deref(), &pending.tried);
+                let Some(next) = next else {
+                    main.notify(Notice::error(title).text(NOT_HERE));
+                    pending.refuse(Code::EnvironmentUnavailable, NOT_CONNECTED);
+                    return;
+                };
+                (Opening::Command, Some(next))
+            }
         };
         if let Some(other) = other {
             if !{ machines.iter() }.any(|machine| machine.environment_id == other) {
@@ -297,7 +342,17 @@ impl App {
             return;
         }
         match opening {
-            Opening::Folder(path) => main.open_folder_from_outside(&path),
+            Opening::Folder(path) => main.open_folder_from_outside(&path, None),
+            Opening::Command => {
+                if let What::Command {
+                    root,
+                    platform,
+                    answer,
+                } = pending.what
+                {
+                    main.open_for_command(&root, platform, answer);
+                }
+            }
             Opening::File(path) => main.open_in_browser(Page::File(path)),
             Opening::Thread(link, prompt) => main.open_linked(&link, prompt),
             Opening::New(new) => main.open_new(new),
@@ -309,6 +364,8 @@ impl App {
 /// What one of them comes to on the server that is shown.
 enum Opening {
     Folder(String),
+    /// The folder of [`What::Command`].
+    Command,
     File(String),
     Thread(ThreadLink, Option<Prompt>),
     New(NewThread),
@@ -323,6 +380,31 @@ impl Opening {
             Target::Thread(link) => Self::Thread(link, None),
         }
     }
+}
+
+impl Pending {
+    /// Whether nobody waits for it any more: the command was answered or went away.
+    fn gone(&self) -> bool {
+        matches!(&self.what, What::Command { answer, .. } if answer.gone())
+    }
+
+    /// Tells the command, if one asked, why nothing came of it.
+    fn refuse(self, code: Code, why: &str) {
+        if let What::Command { answer, .. } = self.what {
+            answer.refuse(code, why);
+        }
+    }
+}
+
+/// A paired server of this machine that was not tried: it takes what the one shown cannot.
+fn next_here(machines: &[Machine], current: Option<&str>, tried: &[String]) -> Option<String> {
+    let mut all = machines.iter();
+    let next = all.find(|machine| {
+        current != Some(machine.environment_id.as_str())
+            && !tried.contains(&machine.environment_id)
+            && outside::on_this_machine(&machine.origin)
+    });
+    next.map(|machine| machine.environment_id.clone())
 }
 
 /// The server a thread link needs, if it is not the one shown.
@@ -342,6 +424,8 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
             tried: Vec::new(),
         });
     }
+    // What the command no longer waits for is not opened later.
+    app.outside.queue.retain(|pending| !pending.gone());
     let (mut changed, awaited_due) = app
         .main_mut()
         .map_or((false, None), |main| main.awaited_tick(now));
@@ -363,9 +447,13 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         pending.until = None;
         return changed;
     };
+    let patience = match pending.what {
+        What::Command { .. } => COMMAND_PATIENCE,
+        _ => PATIENCE,
+    };
     let until = *pending
         .until
-        .get_or_insert_with(|| now.saturating_add(PATIENCE));
+        .get_or_insert_with(|| now.saturating_add(patience));
     let arrived = pending.switching.is_none() || pending.switching == current;
     let late = now >= until;
     // One at a time, so that what was asked for last is what shows.
@@ -394,6 +482,7 @@ pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
             main.notify(Notice::error(title).text(why));
             changed = true;
         }
+        pending.refuse(Code::EnvironmentUnavailable, NOT_CONNECTED);
     }
     wake(tx, (!app.outside.queue.is_empty()).then_some(now));
     changed
@@ -468,12 +557,36 @@ impl Main {
         });
     }
 
-    /// The new thread of the folder's project, which is added if it is not there.
-    fn open_folder_from_outside(&mut self, path: &str) {
+    /// What `talia app` asked for, if its path is one of the shown server's system.
+    fn open_for_command(&mut self, root: &str, platform: &str, answer: Answer) {
+        let config = self.server_config().value();
+        let os = config["environment"]["platform"]["os"]
+            .as_str()
+            .unwrap_or("unknown");
+        if platform != os {
+            let why = format!(
+                "The command path is for {platform}, but the desktop app's primary environment \
+                 uses {os}. Cross-platform path mapping is not supported."
+            );
+            answer.refuse(Code::PlatformMismatch, &why);
+            return;
+        }
+        // The server would look for another from where it runs.
+        if !Path::new(root).is_absolute() {
+            let why = "T3 Code could not add the project.";
+            answer.refuse(Code::ProjectCreateFailed, why);
+            return;
+        }
+        self.open_folder_from_outside(root, Some(answer));
+    }
+
+    /// The new thread of the folder's project, which is added if it is not there. Whoever asked
+    /// with `talia app` is told its ids.
+    fn open_folder_from_outside(&mut self, path: &str, asker: Option<Answer>) {
         self.close_settings();
         self.close_page();
         if let Some(project) = self.project_at(path) {
-            self.new_thread_in(&project);
+            self.new_thread_for(&project, asker);
             return;
         }
         let project = self.new_id("project");
@@ -484,14 +597,32 @@ impl Main {
             main.outside.calling = false;
             match answer {
                 Ok(_) => {
-                    main.places.added = Some(project);
-                    main.open_added_project();
+                    main.outside.awaited = Some(Awaited {
+                        project,
+                        then: Then::Thread(asker),
+                        until: None,
+                    });
+                    main.open_awaited();
                 }
                 Err(refusal) => {
+                    if let Some(asker) = asker {
+                        asker.refuse(Code::ProjectCreateFailed, &refusal.text);
+                    }
                     main.notify(Notice::error("Failed to add project").text(refusal.text));
                 }
             }
         });
+    }
+
+    /// A new thread in the project, and its ids for whoever asked.
+    fn new_thread_for(&mut self, project: &str, asker: Option<Answer>) {
+        self.new_thread_in(project);
+        let Some(asker) = asker else { return };
+        let new = self.new_draft();
+        match new.filter(|draft| draft.row.project_id == project) {
+            Some(draft) => asker.done(project, &draft.row.id),
+            None => asker.refuse(Code::ThreadOpenFailed, NO_THREAD),
+        }
     }
 
     fn open_linked(&mut self, link: &ThreadLink, prompt: Option<Prompt>) {
@@ -708,8 +839,14 @@ impl Main {
         if now < until {
             return (false, Some(until));
         }
-        self.outside.awaited = None;
         let why = "The server did not list the folder for it.";
+        if let Some(Awaited {
+            then: Then::Thread(Some(asker)),
+            ..
+        }) = self.outside.awaited.take()
+        {
+            asker.refuse(Code::ProjectCreateFailed, why);
+        }
         self.notify(Notice::error("Could not open it").text(why));
         (true, None)
     }
@@ -725,6 +862,11 @@ impl Main {
             return false;
         };
         match then {
+            Then::Thread(asker) => {
+                self.close_settings();
+                self.close_page();
+                self.new_thread_for(&project, asker);
+            }
             Then::Prompt(linked) => self.start_linked(&project, linked),
             Then::Show(page) => {
                 self.new_thread_in(&project);
@@ -868,6 +1010,37 @@ fn claim_in(_: &Store, request: Request) -> Result<Start, ExitCode> {
     Ok(Start::alone(request))
 }
 
+/// `talia app` asks on a socket of its own, which it works out from where the server of this
+/// computer keeps its state. Only the app that runs listens.
+#[cfg(unix)]
+fn listen_for_commands(host: &rune::App<App>) {
+    let state = crate::home().join(".talia").join("userdata");
+    let state = std::path::absolute(&state).unwrap_or(state);
+    let control = match control::listen(control::here(&state)) {
+        Ok(control) => control,
+        Err(error) => {
+            eprintln!("talia: `talia app` cannot reach this app: {error}");
+            return;
+        }
+    };
+    let socket = control.socket();
+    let handle = host.handle();
+    handle.update(move |app, _| app.outside.control = Some(socket));
+    std::thread::spawn(move || {
+        control.serve(move |request, answer| {
+            handle.update(move |app, tx| {
+                // Kept waiting too long, the command was told that nothing happens.
+                if answer.gone() {
+                    return;
+                }
+                app.open_workspace(request, answer, tx);
+                tx.unhide_app();
+                tx.focus_window("main");
+            });
+        });
+    });
+}
+
 impl Start {
     fn alone(request: Request) -> Self {
         Self {
@@ -890,6 +1063,7 @@ impl Start {
         handle.update(move |app, tx| drop(app.open_request(request, tx)));
         #[cfg(unix)]
         if let Some(primary) = self.primary {
+            listen_for_commands(&host);
             let handle = host.handle();
             let quitting = primary.quitting();
             handle.update(move |app, _| app.outside.quitting = Some(quitting));

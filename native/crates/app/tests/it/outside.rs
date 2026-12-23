@@ -1,14 +1,20 @@
-//! Opening from outside: a folder, a web page and links to threads, on the real server, and what a
-//! link from the system may do without being asked. The hand-over of a second start is tried in the
-//! client crate (`outside/socket.rs`).
+//! Opening from outside: a folder, a web page and links to threads, on the real server, what a
+//! link from the system may do without being asked, and `talia app`. The hand-over of a second start
+//! is tried in the client crate (`outside/socket.rs`), the command's socket there too
+//! (`outside/control.rs`).
 
 use std::cell::Cell;
+use std::io::{Read as _, Write as _};
+use std::os::unix::net::UnixStream;
+use std::sync::mpsc;
 
 use rune::{Env, Runtime};
+use serde_json::Value;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Phase, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
+use talia_native_client::outside::control::{self, Address};
 use talia_native_client::time::Millis;
 use talia_native_testing::{Home, PROJECT, Server};
 
@@ -357,4 +363,138 @@ fn a_link_from_the_system_shows_and_asks() {
     });
     assert_eq!(runtime.state.outside_waiting(), 0);
     drop((first, second));
+}
+
+/// What the command sends for a folder.
+fn command(root: &str, platform: &str, id: &str) -> String {
+    let request = serde_json::json!({
+        "version": 1,
+        "requestId": id,
+        "type": "open-workspace",
+        "workspaceRoot": root,
+        "platform": platform,
+    });
+    format!("{request}\n")
+}
+
+#[test]
+fn the_command_opens_a_folder_and_is_told_the_ids() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let folder = home.path().join("tower");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the server", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.view.shell.loaded)
+    });
+
+    let temp = tempfile::tempdir_in("/tmp").expect("a folder");
+    let directory = temp.path().join("d");
+    let address = Address {
+        socket: directory.join("a.sock"),
+        directory,
+    };
+    let control = control::listen(address.clone()).expect("a socket");
+    let (passed, asked) = mpsc::channel();
+    std::thread::spawn(move || {
+        control.serve(move |request, answer| drop(passed.send((request, answer))));
+    });
+    let send = |line: String| {
+        let mut stream = UnixStream::connect(&address.socket).expect("a socket");
+        stream.write_all(line.as_bytes()).expect("sent");
+        stream
+    };
+    let system = if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    };
+    // One command: what the app is told, and what the command reads.
+    let run = |runtime: &mut Runtime<App>, line: String| -> Value {
+        let mut stream = send(line);
+        let (request, answer) = asked.recv().expect("taken");
+        runtime.update(|app, tx| app.open_workspace(request, answer, tx));
+        let reply = std::thread::spawn(move || {
+            let mut reply = String::new();
+            stream.read_to_string(&mut reply).expect("a reply");
+            serde_json::from_str(&reply).expect("JSON")
+        });
+        until(runtime, "the command's answer", |_| reply.is_finished());
+        reply.join().expect("read")
+    };
+    let projects = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a server");
+        main.view.shell.projects.len()
+    };
+    let shown = |runtime: &Runtime<App>| {
+        let draft = runtime.state.main().and_then(|main| main.new_draft());
+        let draft = draft.expect("a new thread");
+        (draft.row.project_id.clone(), draft.row.id.clone())
+    };
+    let ids = |reply: &Value| {
+        assert_eq!(reply["ok"], true, "{reply}");
+        let text = |key: &str| reply[key].as_str().expect("an id").to_owned();
+        (text("projectId"), text("threadId"))
+    };
+
+    let path = folder.display().to_string();
+    let added = run(&mut runtime, command(&path, system, "one"));
+    assert_eq!(added["requestId"], "one");
+    assert_eq!(ids(&added), shown(&runtime));
+    assert_eq!(projects(&runtime), 2);
+
+    // The folder of a project there is: its new thread, and no second project.
+    let known = home.path().join("project").display().to_string();
+    let known = run(&mut runtime, command(&known, system, "two"));
+    assert_eq!(ids(&known).0, PROJECT);
+    assert_eq!(ids(&known), shown(&runtime));
+    assert_eq!(projects(&runtime), 2);
+    let again = run(&mut runtime, command(&path, system, "three"));
+    assert_eq!(ids(&again), ids(&added), "the thread not sent yet");
+
+    let refused = |reply: &Value, code: &str| {
+        assert_eq!(reply["ok"], false, "{reply}");
+        assert_eq!(reply["code"], code, "{reply}");
+    };
+    let nowhere = home.path().join("nowhere").display().to_string();
+    let gone = run(&mut runtime, command(&nowhere, system, "four"));
+    refused(&gone, "project-create-failed");
+    assert!(!home.path().join("nowhere").exists());
+    let relative = run(&mut runtime, command("tower", system, "five"));
+    refused(&relative, "project-create-failed");
+    let other = if system == "linux" { "darwin" } else { "linux" };
+    let foreign = run(&mut runtime, command(&path, other, "six"));
+    refused(&foreign, "platform-mismatch");
+    assert_eq!(projects(&runtime), 2);
+    assert_eq!(shown(&runtime), ids(&added));
+
+    // A command that went away is given nothing, also when the window only then comes to it.
+    let late = home.path().join("late");
+    std::fs::create_dir_all(&late).expect("a folder");
+    let stream = send(command(&late.display().to_string(), system, "seven"));
+    let (request, answer) = asked.recv().expect("taken");
+    drop(stream);
+    while !answer.gone() {
+        std::thread::yield_now();
+    }
+    runtime.update(|app, tx| app.open_workspace(request, answer, tx));
+    settle(&mut runtime);
+    assert_eq!(runtime.state.outside_waiting(), 0);
+    // What is asked next is done, so what went before it is not on the way.
+    let last = run(&mut runtime, command(&path, system, "eight"));
+    ids(&last);
+    assert_eq!(projects(&runtime), 2);
+    drop(server);
 }
