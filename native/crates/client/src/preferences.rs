@@ -35,6 +35,13 @@ use crate::store::Store;
 pub const BUILT: &[&str] = &[
     // Appearance
     "color-scheme",
+    "setting-appearance-contrast",
+    "chat-width",
+    "interface-font",
+    "prompt-font",
+    "code-font",
+    "terminal-font",
+    "separate-fonts",
     "word-wrap",
     // General
     "thread-notifications",

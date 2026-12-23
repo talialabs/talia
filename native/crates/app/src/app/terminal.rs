@@ -334,12 +334,18 @@ impl Main {
         )
     }
 
-    /// The view has measured a letter.
-    pub fn terminal_cell(&mut self, terminal: &str, wide: f32) {
+    /// The view has measured a letter; `line` is how high its font's lines are.
+    pub fn terminal_cell(&mut self, terminal: &str, wide: f32, line: f32) {
         if wide <= 0.0 {
             return;
         }
         self.terminal.cell = Some(wide);
+        // The font can change while the room stays as it is.
+        if let Some(id) = self.term_id(terminal)
+            && let Some(area) = self.terminal.areas.get_mut(&id)
+        {
+            area.2 = line;
+        }
         self.fit_terminal(terminal);
     }
 

@@ -241,7 +241,7 @@ pub const SIZE: (f32, f32) = (1360.0, 860.0);
 /// Sans and mono, as the web app's `--font-sans` and `--font-mono` resolve: on a Mac the system's
 /// fonts, elsewhere Inter (the one built into Rune has the widths of the web app's files) and what
 /// Linux has for code. Words of other widths move everything beside them (`native/looks`).
-const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
+pub(crate) const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
     ("system-ui", "ui-monospace")
 } else {
     ("Inter", "Liberation Mono, ui-monospace")
@@ -476,7 +476,10 @@ fn claims(pane: El, id: app::PaneId) -> El {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     // Before anything reads the window's size, which is in the app's points.
-    cx.zoom(app.window_frame.zoom());
+    // The interface's font size makes everything larger, as the web app's root size does.
+    let zoom = app.window_frame.zoom() * app.look(false).scale;
+    cx.zoom(zoom);
+    cx.titlebar_height(44.0 * zoom.max(1.0));
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     let look = app.look(dark);
     let main = match &app.screen {

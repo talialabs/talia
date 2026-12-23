@@ -1617,6 +1617,28 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
   an untracked file. "Pull request is merged" needs a forge and is not tried from this app.
 
+## Appearance: sizes, fonts, contrast, width (row 55, slice 1)
+
+What was chosen is kept on the device under the web app's client setting keys
+(`client/src/appearance.rs`), and applied in one place, `look.rs`:
+
+- **Interface size** is the window's zoom (`cx.zoom`, size / 16), times the
+  zoom of ⌘+ and ⌘−. The web app sets the root font size, and everything it
+  measures in `rem` grows with it; so sizes written in points need no change.
+- **Code and terminal sizes** are pixels in the web app, so they are divided by
+  that zoom. They are `look.code_font` and `look.terminal_font`; the message
+  field's font is in `look.field`. A new field one writes a prompt in is built
+  with `&look.field`, code with `look.code_font`.
+- **Interface and code families** fill Rune's sans and mono slots, so no text
+  style names a family.
+- **Width** is `look.column` (there is no `COLUMN` constant any more).
+- **Contrast** moves words and lines in `Look::styled`, by the web app's own
+  mixes.
+
+Missing: themes (their choice and import), the previews under the fonts, font
+smoothing (Mac), "Restore device defaults". The other rows of the web app's
+page (style, motion, app icon and so on) are not of row 55.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
