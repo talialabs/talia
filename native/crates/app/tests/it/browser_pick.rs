@@ -1,6 +1,8 @@
 //! Picking elements of a page: the button, what goes to the page's socket, and the chip.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
@@ -13,6 +15,29 @@ use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
 use crate::{FRAME, beside, enter, scene, scene_timed, settle};
+
+thread_local! {
+    static TIME: Cell<i64> = const { Cell::new(scenes::NOW) };
+}
+
+/// The page of the browser, at a time the test moves.
+pub(crate) fn marking_scene() -> Runtime<App> {
+    scene_timed("browser", || TIME.get())
+}
+
+/// Presses a button of the panel once it takes presses.
+pub(crate) fn press_panel(runtime: &mut Runtime<App>, key: &str) {
+    TIME.set(TIME.get() + 500);
+    press(runtime, key);
+}
+
+/// The same on a server's page, where the time is the real one.
+pub(crate) fn once_live(runtime: &mut Runtime<App>) {
+    let came = Instant::now();
+    until(runtime, "the panel's buttons", |_| {
+        came.elapsed() > Duration::from_millis(500)
+    });
+}
 
 /// What went to the page's socket about picking, in order.
 fn asked(runtime: &Runtime<App>) -> Vec<Value> {
@@ -107,7 +132,7 @@ fn element(id: &str, tag: &str, x: u32) -> Value {
 
 #[test]
 fn several_elements_go_into_one_chip_with_what_is_said_of_them() {
-    let mut runtime = scene("browser");
+    let mut runtime = marking_scene();
     settle(&mut runtime);
     start(&mut runtime);
     // Nothing is selected yet: nothing to add.
@@ -117,7 +142,7 @@ fn several_elements_go_into_one_chip_with_what_is_said_of_them() {
     press(&mut runtime, "browser-mark-comment");
     enter_comment(&mut runtime, "Bigger");
 
-    press(&mut runtime, "browser-mark-add");
+    press_panel(&mut runtime, "browser-mark-add");
     let sent = asked(&runtime);
     assert_eq!(sent.last().map(|one| one["op"] == "submit"), Some(true));
     let attempt = sent.last().map(|one| one["try"].clone());
@@ -177,7 +202,7 @@ fn last(runtime: &Runtime<App>) -> Value {
 
 #[test]
 fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
-    let mut runtime = scene("browser");
+    let mut runtime = marking_scene();
     settle(&mut runtime);
     start(&mut runtime);
     press(&mut runtime, "browser-mark-tool:Draw");
@@ -211,7 +236,7 @@ fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
     assert!(runtime.find("browser-mark-region:0").is_none());
 
     say(&mut runtime, selection(1));
-    press(&mut runtime, "browser-mark-add");
+    press_panel(&mut runtime, "browser-mark-add");
     let attempt = last(&runtime)["try"].clone();
     say(
         &mut runtime,
@@ -225,7 +250,7 @@ fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
 
 #[test]
 fn the_keys_take_the_tools_and_send_sends() {
-    let mut runtime = scene("browser");
+    let mut runtime = marking_scene();
     settle(&mut runtime);
     start(&mut runtime);
     let tool = |runtime: &Runtime<App>| runtime.state.main().and_then(|main| main.mark_tool());
@@ -241,7 +266,7 @@ fn the_keys_take_the_tools_and_send_sends() {
         assert_eq!(tool(&runtime), Some(taken), "{key}");
     }
     say(&mut runtime, selection(1));
-    press(&mut runtime, "browser-mark-send");
+    press_panel(&mut runtime, "browser-mark-send");
     let attempt = last(&runtime)["try"].clone();
     say(
         &mut runtime,
@@ -401,6 +426,7 @@ fn a_send_that_gets_no_answer_says_so_and_keeps_what_is_marked() {
     settle(&mut runtime);
     start(&mut runtime);
     say(&mut runtime, selection(1));
+    CLOCK.fetch_add(500, Ordering::SeqCst);
     press(&mut runtime, "browser-mark-add");
     CLOCK.fetch_add(6_000, Ordering::SeqCst);
     tick(&mut runtime);
@@ -455,6 +481,7 @@ fn an_element_is_picked_on_a_real_servers_page() {
     until(&mut runtime, "the selected element", |runtime| {
         runtime.find("browser-mark-add").is_some()
     });
+    once_live(&mut runtime);
     runtime.click("browser-mark-add");
     until(&mut runtime, "the chip", |runtime| {
         words(runtime).contains("preview-annotation")
@@ -509,4 +536,20 @@ fn nothing_is_pressed_while_the_server_was_asked_and_has_not_answered() {
             if message.contains("\"down\"") || message.contains("\"up\""))
     });
     assert!(!pressed);
+}
+
+/// The panel comes where the pointer may be: the second press of a double click sends nothing.
+#[test]
+fn a_press_as_the_panel_comes_does_nothing() {
+    let mut runtime = marking_scene();
+    settle(&mut runtime);
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    let before = asked(&runtime);
+    press(&mut runtime, "browser-mark-send");
+    press(&mut runtime, "browser-mark-cancel");
+    assert!(picking(&runtime));
+    assert_eq!(asked(&runtime), before);
+    press_panel(&mut runtime, "browser-mark-add");
+    assert_eq!(last(&runtime)["op"], "submit");
 }

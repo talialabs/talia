@@ -15,6 +15,8 @@ const FIELD: &str = "browser-mark-comment";
 /// was laid out.
 const PANEL_WIDTH: f32 = 360.0;
 const PANEL_HEIGHT: f32 = 104.0;
+/// How much of the top of the room the row of tools takes: the panel stays below it.
+const TOOLS: f32 = 48.0;
 
 /// The button beside the address. None where an annotation has nowhere to go or no page to be on.
 pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
@@ -198,8 +200,9 @@ fn beside(main: &Main, (wide, high): (f32, f32)) -> Option<(f32, f32)> {
     let room = main.page.area.map(|area| (area.width, area.height))?;
     let (left, top) = main.browser_place(x, y)?;
     let (right, bottom) = main.browser_place(x + width, y + height)?;
-    let marked = [left, top, right - left, bottom - top];
-    Some(place::beside(marked, (wide, high), room))
+    let marked = [left, top - TOOLS, right - left, bottom - top];
+    let (x, y) = place::beside(marked, (wide, high), (room.0, room.1 - TOOLS));
+    Some((x, y + TOOLS))
 }
 
 /// The panel: what is said of the marked parts.
@@ -225,8 +228,9 @@ fn panel(look: &Look, main: &Main, tab: &str) -> Option<El> {
         .fill(look.raised)
         .border(1.0, look.line)
         .on_layout_tx(|app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+            let now = app.time();
             if let Some(main) = app.main_mut()
-                && main.mark_panel_laid(rect[3])
+                && main.mark_panel_laid(rect[3], now)
             {
                 pane_view::focus_now(main, tx, FIELD, false);
             }
@@ -288,14 +292,25 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         Button::new(words)
             .variant(variant)
             .disabled(off)
-            .on_press(move |app: &mut App, tx: &mut Tx| submit(app, send, tx))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let now = app.time();
+                if app
+                    .main_mut()
+                    .is_some_and(|main| main.mark_buttons_live(now))
+                {
+                    submit(app, send, tx);
+                }
+            })
             .build(&look.kit)
             .key(key)
     };
     let cancel = Button::new("Cancel")
         .variant(ButtonVariant::Ghost)
         .on_press(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+            let now = app.time();
+            if let Some(main) = app.main_mut()
+                && main.mark_buttons_live(now)
+            {
                 main.discard_marking();
             }
         })
