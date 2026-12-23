@@ -674,6 +674,7 @@ impl Main {
             }
         });
         self.take_over_files(&mut old);
+        self.take_over_records(&mut old);
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
