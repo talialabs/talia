@@ -30,7 +30,7 @@ use talia_store::{HEAD, OwnerLock, StateDir, Store};
 pub use antigravity::Antigravity;
 pub use error::{Error, Result};
 pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
-pub use park::{Stopped, SwitchedOff};
+pub use park::{MovedThread, Stopped, SwitchedOff};
 pub use report::Report;
 pub use shared::ImportFeature;
 pub use sign_ins::SignIn;
@@ -283,6 +283,7 @@ impl Plan {
             stopped,
             mut switched_off,
             projects,
+            moves,
             unreadable,
         } = parked;
         let pull = &copied.settings.pull;
@@ -301,6 +302,8 @@ impl Plan {
             old_threads: old.listed,
             unreadable_old_threads: old.left_out,
             unreadable,
+            moves_stopped: moves.under_way,
+            moved_away: moves.done,
             only_older: older.as_ref().map_or(0, |count| *count),
             older_unread: older.is_err(),
             sign_ins,
