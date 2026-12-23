@@ -542,6 +542,18 @@ impl Main {
         &self.places.attached.files
     }
 
+    /// Attaches files the app already has, after what is there. Returns their numbers.
+    pub(super) fn add_files(&mut self, thread: &str, mut files: Vec<File>) -> Vec<u64> {
+        if files.is_empty() {
+            return Vec::new();
+        }
+        self.tag_files(&mut files);
+        let tags = files.iter().map(|file| file.tag).collect();
+        let kept = self.places.attached.files.entry(thread.to_owned());
+        kept.or_default().append(&mut files);
+        tags
+    }
+
     /// Gives files read from disk their numbers in this app.
     pub(super) fn tag_files(&mut self, files: &mut [File]) {
         let attached = &mut self.places.attached;

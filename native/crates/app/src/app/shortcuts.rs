@@ -16,11 +16,13 @@ use std::rc::Rc;
 
 use rune::{Key, KeyEvent, Tx};
 use serde_json::Value;
+use talia_native_client::preferences::Return;
 use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
 
 use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::pages::Page;
 use crate::app::right::Surface;
+use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{composer, quotes_view, right_panel, terminal_view};
@@ -57,6 +59,17 @@ const DONE: &[(&str, Reach, Run)] = &[
         composer::focus(tx);
         true
     }),
+    ("composer.sendAndNewThread", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::New)
+    }),
+    ("composer.sendAndNextThread", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::Next)
+    }),
+    // Of a new thread: it starts, and the window goes on to another new one.
+    ("composer.sendBackground", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::New)
+    }),
+    ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     // There is no command palette here; its key goes to what searches threads.
     ("commandPalette.toggle", Reach::List, |main, tx| {
         main.sidebar_hidden = false;
@@ -155,10 +168,6 @@ pub const WAITING: &[&str] = &[
     "composer.mode",
     "composer.previousWorktree",
     "composer.sendAlternate",
-    "composer.sendAndNewThread",
-    "composer.sendAndNextThread",
-    "composer.sendBackground",
-    "composer.stash",
     "composer.workspace",
     "filePicker.toggle",
     "layout.centerColumn",
@@ -240,6 +249,16 @@ fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     went
 }
 
+/// Sends the message and goes where `then` says.
+fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
+    let queue = main.follow_up_queues(false);
+    let taken = main.send_then(tx, queue, Some(then));
+    if taken {
+        composer::focus(tx);
+    }
+    taken
+}
+
 /// The name a command has in [`DONE`] and [`WAITING`], and its number: `thread.jump.3` is
 /// `thread.jump` and 3.
 fn numbered(command: &str) -> (&str, Option<usize>) {
@@ -258,6 +277,14 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let Some(main) = app.main_mut() else {
         return false;
     };
+    if event.key == Key::Enter {
+        let mac = cfg!(target_os = "macos");
+        let context = main.key_context(tx, mac);
+        eprintln!("DEBUG enter first={first} mods={:?} focused={:?} context={context:?} found={:?}", event.mods, tx.focused(), main.shortcut(event, tx));
+        for rule in main.rules().iter().filter(|rule| rule.shortcut.key == "enter") {
+            eprintln!("DEBUG rule {rule:?}");
+        }
+    }
     let Some(command) = main.shortcut(event, tx) else {
         return false;
     };
@@ -270,7 +297,14 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if first && (kept || command == "thread.stop") {
         return false;
     }
-    main.run_command(&command, tx)
+    eprintln!("DEBUG command {command} selected {:?}", main.thread_id());
+    let done = main.run_command(&command, tx);
+    eprintln!(
+        "DEBUG done {done} selected {:?} order {:?}",
+        main.thread_id(),
+        main.listed_order()
+    );
+    done
 }
 
 impl Main {
@@ -318,6 +352,8 @@ impl Main {
             terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
             editable_focus: tx.text_focused(),
             composer_focus: focused == Some("message"),
+            // The "Send shortcut" then moves the other ways of sending to Shift and Return.
+            composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
             composer_empty: self.draft.text.is_empty()
                 && self.pictures().is_empty()
                 && self.files().is_empty(),
@@ -327,7 +363,6 @@ impl Main {
             usage_page_open: self.page() == Some(Page::Usage),
             preview_focus: focused.is_some_and(|key| key == PAGE || key == ADDRESS),
             assistant_selection: self.citable().is_some(),
-            ..Context::default()
         }
     }
 

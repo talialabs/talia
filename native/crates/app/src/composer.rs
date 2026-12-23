@@ -6,6 +6,7 @@ use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::preferences::Return;
+use talia_native_client::ways::{self, Files};
 
 use talia_native_client::requests::Reply;
 
@@ -80,6 +81,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
         .children(ask::panel(look, main))
         .children(notice)
+        .children(crate::ways_view::held(look, main))
+        .children(crate::ways_view::menu(look, main, app.now))
         .child(
             row()
                 // The banner over it comes and goes.
@@ -119,7 +122,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                     }
                 })
                 .child(written)
-                .child(choose::line(look, main, details))
+                .child(
+                    choose::line(look, main, details).children(crate::ways_view::badge(look, main)),
+                )
                 .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
         )
@@ -138,7 +143,7 @@ fn typed(app: &mut App, _: &mut Tx) {
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && main.suggestion_key(event, tx)
+        && (main.suggestion_key(event, tx) || crate::ways_view::key(main, event))
     {
         return true;
     }
@@ -259,9 +264,11 @@ fn action(look: &Look, main: &Main) -> El {
             }
         });
     }
-    // A message waits until the server has its files, and the project its repository.
+    // A message waits until the project has its repository. While files are on their way it can be
+    // pressed all the same, and goes when they are up.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
-    let can = has_text && connected && main.files_ready() && held.is_none();
+    let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
+    let can = has_text && connected && !failed && held.is_none() && !main.sending_is_held();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {

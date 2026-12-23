@@ -19,6 +19,7 @@ use crate::places::files::{File, Upload};
 use crate::send::Picture;
 use crate::store::Store;
 use crate::threads::Ref;
+use crate::time::Millis;
 
 /// The most the pictures and files of one server's drafts take on disk. What is past it stays in
 /// the app and is not written.
@@ -39,6 +40,8 @@ pub struct Unsent {
     pub asked: Option<Message>,
     /// Messages on their way, which the server has not taken yet.
     pub sending: Vec<Message>,
+    /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
+    pub stashed: Option<Millis>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -327,6 +330,9 @@ impl Shelf {
             }
             value.insert("sending".into(), sending.into());
         }
+        if let Some(at) = draft.stashed {
+            value.insert("stashed".into(), at.into());
+        }
         Ok(value.into())
     }
 
@@ -395,6 +401,7 @@ impl Shelf {
             },
             asked,
             sending: sending.map(|one| self.read_message(one)).collect(),
+            stashed: value["stashed"].as_i64(),
         })
     }
 
@@ -568,12 +575,18 @@ mod tests {
             sending: vec![draft("", "on its way", Vec::new()).written],
             ..Unsent::default()
         };
-        let all = vec![one.clone(), two.clone(), draft("three", "", Vec::new())];
+        // Put aside, in no thread.
+        let aside = Unsent {
+            stashed: Some(1_000),
+            ..draft("stash-1", "later", vec![picture("b.png", 2)])
+        };
+        let empty = draft("three", "", Vec::new());
+        let all = vec![one.clone(), two.clone(), aside.clone(), empty];
         shelf.keep(&all).unwrap();
         shelf.keep(&all).unwrap();
 
         let (mut again, found) = Shelf::open(&store, "a server");
-        assert_eq!(found, [one.clone(), two.clone()]);
+        assert_eq!(found, [one.clone(), aside, two.clone()]);
         // Another server sees none of it, and no id leads out of the folder.
         assert_eq!(Shelf::open(&store, "another").1, []);
         let odd = server_folder(&store, "../..");
@@ -584,8 +597,8 @@ mod tests {
         );
 
         let folder = server_folder(&store, "a server");
-        assert_eq!(files(&folder, ".json").len(), 2);
-        assert_eq!(files(&folder, ".blob").len(), 2);
+        assert_eq!(files(&folder, ".json").len(), 3);
+        assert_eq!(files(&folder, ".blob").len(), 3);
         #[cfg(unix)]
         for path in files(&folder, "") {
             use std::os::unix::fs::PermissionsExt as _;

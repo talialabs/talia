@@ -569,6 +569,7 @@ impl Main {
             self.act(Action::Open(Some(id.to_owned())));
         }
         self.forget_started();
+        self.background_launched(id);
     }
 
     /// Nothing was started: the message is the field's again.
@@ -583,7 +584,9 @@ impl Main {
         self.field.give_back(id, launching.pictures);
         self.give_files_back(id, launching.files);
         self.put_back(id, launching.text);
-        self.notice = Some(format!("Not sent. {reason}"));
+        if !self.background_refused(id, reason) {
+            self.notice = Some(format!("Not sent. {reason}"));
+        }
     }
 
     /// The new threads that hold something, for the disk.
