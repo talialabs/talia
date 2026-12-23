@@ -1,6 +1,9 @@
 //! Made-up data for pictures of the workflows page.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
+use talia_native_client::workflows::tool::Workflow;
 
 use crate::app::pages::Page;
 use crate::app::workflows::Scope;
@@ -146,6 +149,44 @@ pub fn release() -> Value {
     let ask = step("ship", "ask", "running", "11:30:00", None);
     let run = list()["runs"][1].clone();
     json!({"run": run, "steps": [notes, ask], "references": []})
+}
+
+/// A workflow the open thread's agent runs, as its projection has it.
+#[must_use]
+pub fn thread_workflow() -> Value {
+    let since = |time: &str| talia_native_client::time::millis(&at(time));
+    json!({"id": "node:review", "status": "running", "driver": "claudeAgent",
+    "origin": "provider_native", "title": "Review the fog signal",
+    "childThreadId": "thread-review",
+    "workflow": {"name": "signal-review",
+        "phases": [{"index": 0, "title": "Read"}, {"index": 1, "title": "Judge"}],
+        "agents": [
+            {"index": 0, "label": "read the sources", "state": "completed", "phaseIndex": 0,
+             "childThreadId": "thread-sources", "startedAt": since("11:56:00"),
+             "durationMs": 42_000, "result": "The sources read well."},
+            {"index": 1, "label": "read the tests", "state": "running", "phaseIndex": 0,
+             "childThreadId": "thread-tests", "startedAt": since("11:56:00"),
+             "prompt": "Read the tests of the timing."},
+            {"index": 2, "label": "judge the change", "state": "queued", "phaseIndex": 1},
+        ]}})
+}
+
+/// The open thread with a workflow under way, unfolded.
+pub fn in_thread(app: &mut App, dark: bool) {
+    settings_scenes::limits(app, dark, 46);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let Some(thread) = &main.view.thread else {
+        return;
+    };
+    let mut thread = (**thread).clone();
+    thread.workflows = Workflow::read(&thread_workflow())
+        .into_iter()
+        .map(Arc::new)
+        .collect();
+    main.view.thread = Some(Arc::new(thread));
+    main.toggle_workflow("node:review");
 }
 
 /// The definition files, as `workflows.getDefinition` answers: one loads, one does not.

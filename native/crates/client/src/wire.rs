@@ -237,6 +237,9 @@ pub struct Projection {
     pub attempts: Vec<Attempt>,
     pub turn_items: Vec<TurnItem>,
     pub visible_turn_items: Vec<VisibleItem>,
+    /// Read where each kind is shown: workflows by [`crate::workflows::tool`].
+    #[serde(default)]
+    pub subagents: Vec<Value>,
     #[serde(default)]
     pub provider_threads: Vec<ProviderThread>,
     #[serde(default)]

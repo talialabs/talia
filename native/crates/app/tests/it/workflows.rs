@@ -541,3 +541,92 @@ fn a_real_servers_run_is_followed_to_where_it_pauses() {
     assert!(!home.path().join("base/workflows/tides.ts").exists());
     drop(server);
 }
+
+#[test]
+fn a_threads_own_workflow_unfolds_stops_and_opens_its_agents() {
+    let mut runtime = scene("workflows-thread");
+    let thread = main_of(&runtime).thread().expect("a thread").id.clone();
+    let words = said(&runtime);
+    for wanted in [
+        "signal-review",
+        "Read",
+        "read the tests",
+        "1/2 agents",
+        "Judge",
+    ] {
+        assert!(words.contains(wanted), "{wanted} not in {words}");
+    }
+    // A person closes a phase that is at work.
+    click(&mut runtime, "thread-workflow-phase-node:review-0");
+    assert!(!said(&runtime).contains("read the tests"));
+    click(&mut runtime, "thread-workflow-phase-node:review-0");
+
+    click(&mut runtime, "thread-workflow-stop-node:review");
+    let (number, payload) = calls(&runtime, "orchestration.stopWorkflow")
+        .pop()
+        .expect("asked");
+    assert_eq!(
+        payload,
+        json!({"threadId": thread, "subagentId": "node:review"})
+    );
+    refused(&mut runtime, number, "it is not running");
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("Could not stop workflow: it is not running")
+    );
+
+    click(&mut runtime, "thread-workflow-agent-node:review-0");
+    assert_eq!(main_of(&runtime).thread_id(), Some("thread-sources"));
+}
+
+#[test]
+fn a_real_agents_workflow_is_seen_and_stopped() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.thread().is_some())
+    });
+    runtime.click("message");
+    enter(&mut runtime, "PARITY WORKFLOW please");
+    let workflow = |runtime: &Runtime<App>| {
+        let thread = runtime.state.main()?.thread()?;
+        thread.workflows.first().cloned()
+    };
+    until(&mut runtime, "the workflow with its agents", |runtime| {
+        workflow(runtime).is_some_and(|one| one.stoppable() && one.members().count() == 2)
+    });
+    let id = workflow(&runtime).expect("just seen").id.clone();
+    let fold = format!("thread-workflow-fold-{id}");
+    until(&mut runtime, "its row", |runtime| {
+        runtime.find(&fold).is_some()
+    });
+    runtime.click(&fold);
+    until(&mut runtime, "the agents", |runtime| {
+        said(runtime).contains("read the sources")
+    });
+    runtime.click(&format!("thread-workflow-stop-{id}"));
+    until(&mut runtime, "the stop", |runtime| {
+        workflow(runtime).is_some_and(|one| one.state.is_over())
+            && runtime
+                .find(&format!("thread-workflow-stop-{id}"))
+                .is_none()
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

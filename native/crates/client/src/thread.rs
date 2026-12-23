@@ -15,6 +15,7 @@ use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
     RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
+use crate::workflows::tool::Workflow;
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
 #[derive(Clone, Debug)]
@@ -32,6 +33,8 @@ pub struct ThreadView {
     pub queued: Arc<[Queued]>,
     /// How full the agent's context is, once it has said.
     pub context: Option<ContextUsage>,
+    /// The workflows the agent runs itself, in the order they started.
+    pub workflows: Arc<[Arc<Workflow>]>,
     /// What the turns changed.
     pub turns: Arc<[changes::Turn]>,
     /// What a fork from an answer needs to know beside it. See [`crate::forks::point`].
@@ -531,6 +534,7 @@ pub struct ThreadFold {
     turns: Vec<ProviderTurn>,
     checkpoints: Vec<Checkpoint>,
     requests: HashMap<String, RuntimeRequest>,
+    workflows: Vec<Arc<Workflow>>,
     /// The user's messages: their text and how many pictures, by id.
     said: HashMap<String, (String, usize)>,
     cursor: Option<String>,
@@ -553,6 +557,7 @@ impl ThreadFold {
             turns: Vec::new(),
             checkpoints: Vec::new(),
             requests: HashMap::new(),
+            workflows: Vec::new(),
             cursor: None,
             older: Older::None,
             problem: None,
@@ -650,6 +655,10 @@ impl ThreadFold {
             self.learn(session);
         }
         self.turns = projection.provider_turns;
+        self.workflows = (projection.subagents.iter())
+            .filter_map(Workflow::read)
+            .map(Arc::new)
+            .collect();
         self.checkpoints = projection.checkpoints;
         self.requests = projection
             .runtime_requests
@@ -823,6 +832,16 @@ impl ThreadFold {
             "provider-session.detached" => {
                 let id = payload["providerSessionId"].as_str().unwrap_or_default();
                 Ok(self.sessions.remove(id).is_some())
+            }
+            "subagent.updated" => {
+                let Some(workflow) = Workflow::read(&payload).map(Arc::new) else {
+                    return Ok(false);
+                };
+                match self.workflows.iter_mut().find(|old| old.id == workflow.id) {
+                    Some(old) => *old = workflow,
+                    None => self.workflows.push(workflow),
+                }
+                Ok(true)
             }
             "provider-turn.updated" => {
                 let turn = read::<ProviderTurn>(payload)?;
@@ -1059,6 +1078,7 @@ impl ThreadFold {
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),
             context: self.context(),
+            workflows: self.workflows.clone().into(),
             turns: changes::turns(&self.checkpoints).into(),
             origins: Arc::new(self.origins()),
         }

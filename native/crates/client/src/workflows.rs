@@ -5,6 +5,7 @@
 pub mod definitions;
 pub mod feed;
 pub mod list;
+pub mod tool;
 
 use std::sync::Arc;
 

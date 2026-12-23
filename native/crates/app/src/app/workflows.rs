@@ -3,6 +3,7 @@
 
 mod doing;
 mod files;
+mod in_thread;
 
 pub use doing::Deciding;
 pub use files::{Deleted, Leave, Open};
@@ -49,6 +50,7 @@ pub struct State {
     reading: Option<(String, bool)>,
     doing: doing::State,
     files: files::State,
+    in_thread: in_thread::State,
 }
 
 impl Default for State {
@@ -68,6 +70,7 @@ impl Default for State {
             reading: None,
             doing: doing::State::default(),
             files: files::State::default(),
+            in_thread: in_thread::State::default(),
         }
     }
 }
@@ -338,6 +341,13 @@ impl Main {
     /// When a time on the shown page reads differently next.
     #[must_use]
     pub(super) fn workflows_changes_at(&self, now: Millis) -> Option<Millis> {
+        // An agent of a workflow in the open thread's details counts its seconds.
+        let counting = self.page().is_none()
+            && (self.thread())
+                .is_some_and(|thread| thread.workflows.iter().any(|one| !one.state.is_over()));
+        if counting {
+            return Some(now - now % 1_000 + 1_000);
+        }
         self.workflows.following?;
         // A run under way counts its seconds.
         if self

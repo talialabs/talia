@@ -98,6 +98,9 @@ pub const ALL: &[(&str, Scene)] = &[
     ("workflows-question-dark", |app| {
         workflows_scenes::question(app, true)
     }),
+    ("workflows-thread", |app| {
+        workflows_scenes::in_thread(app, false)
+    }),
     ("workflows-definitions", |app| {
         workflows_scenes::definitions(app, false, None);
     }),
@@ -503,6 +506,7 @@ fn shell(first: ThreadState) -> ShellView {
 
 pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
+        workflows: Arc::default(),
         context: Some(ContextUsage {
             used_tokens: 61_000,
             max_tokens: Some(200_000),

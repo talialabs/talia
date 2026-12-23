@@ -3,6 +3,7 @@
 
 mod asks;
 mod files;
+pub(crate) mod in_thread;
 mod run;
 
 use std::sync::Arc;

@@ -11,6 +11,9 @@ switched on.
   needs.
 - The definition files: list, a code editor, new, save, delete. Ctrl/⌘ S saves. A draft stays when
   the page is left.
+- In a thread whose agent runs a workflow of its own (Claude's `Workflow` tool), the details card
+  has its phases and agents, their threads open from there, and it can be stopped
+  (`client/src/workflows/tool.rs`, `workflows_view/in_thread.rs`).
 
 Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure rules),
 `app/src/app/workflows.rs` and `workflows/` (state), `app/src/workflows_view.rs` and
@@ -24,8 +27,7 @@ Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure ru
 - A question closed somewhere else does not stay with a word about it; the list moves on.
 - Runs of linked environments, and opening their threads.
 - Markers at the lines of a definition's problems; they are listed with their line numbers.
-- Workflows inside a thread (Claude's own `Workflow` tool): the phases in the details panel and the
-  opening block of a workflow's thread.
+- The opening block that stands in place of the script in a workflow's own thread.
 
 ## What surprised
 
