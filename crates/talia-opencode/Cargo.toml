@@ -24,7 +24,6 @@ indexmap.workspace = true
 regex.workspace = true
 rusqlite.workspace = true
 rustix = { workspace = true, features = ["process"] }
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

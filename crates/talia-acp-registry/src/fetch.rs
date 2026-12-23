@@ -3,7 +3,7 @@
 //! HTTPS only. Plain HTTP is taken from this computer alone, which is how a
 //! test stands in for the registry, and a redirect never leaves HTTPS for it.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use async_trait::async_trait;
 use http_body_util::{BodyExt as _, Empty};

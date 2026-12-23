@@ -1,6 +1,6 @@
 //! The one address the model manifest is downloaded from, asked over HTTPS.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use async_trait::async_trait;
 use http_body_util::{BodyExt as _, Empty, Limited};

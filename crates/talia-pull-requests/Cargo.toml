@@ -24,7 +24,6 @@ icu_properties.workspace = true
 indexmap.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["process"] }
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

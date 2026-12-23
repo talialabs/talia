@@ -1,6 +1,5 @@
 //! `probeTailscaleHttpsEndpoint`: whether an address answers as this server.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Empty, Limited};

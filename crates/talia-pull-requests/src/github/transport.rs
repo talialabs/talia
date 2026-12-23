@@ -2,7 +2,7 @@
 //! certificates, following redirects as `fetch` does.
 
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full};
