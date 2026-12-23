@@ -3027,6 +3027,11 @@ pub struct HookAnswer {
 #[async_trait]
 pub trait TaskHooks: Send + Sync {
     async fn deliver(&self, request: HookRequest) -> HookAnswer;
+
+    /// The answer to a request whose token does not open this hook, before its
+    /// body is read. `None` lets it go on to [`deliver`](Self::deliver), which
+    /// checks the token again.
+    async fn refused(&self, hook_id: &str, token: &str) -> Option<HookAnswer>;
 }
 
 /// A value the user entered for an agent, handed over once

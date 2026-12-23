@@ -73,6 +73,10 @@ pub async fn open(state: &Path, rows: &Value) -> anyhow::Result<Store> {
     Ok(store)
 }
 
+/// What talia says of a turn item beside the pinned upstream, as upstream's
+/// redesign does (talia-timeline compares the values with the redesign's).
+const OF_THE_REDESIGN: [&str; 3] = ["failedTestCount", "additions", "deletions"];
+
 /// Where two values first differ.
 pub fn difference(expected: &Value, actual: &Value, path: &str) -> Option<String> {
     match (expected, actual) {
@@ -86,13 +90,18 @@ pub fn difference(expected: &Value, actual: &Value, path: &str) -> Option<String
                     return Some(found);
                 }
             }
-            if let Some(extra) = right.keys().find(|key| !left.contains_key(*key)) {
+            let compared = || {
+                right.keys().filter(|key| {
+                    left.contains_key(*key) || !OF_THE_REDESIGN.contains(&key.as_str())
+                })
+            };
+            if let Some(extra) = compared().find(|key| !left.contains_key(*key)) {
                 return Some(format!(
                     "{path}.{extra}: unexpected {}",
                     short(&right[extra])
                 ));
             }
-            (!left.keys().eq(right.keys())).then(|| {
+            (!left.keys().eq(compared())).then(|| {
                 format!(
                     "{path}: key order {:?}, expected {:?}",
                     right.keys().collect::<Vec<_>>(),

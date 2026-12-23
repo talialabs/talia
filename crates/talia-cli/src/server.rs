@@ -23,6 +23,9 @@ pub(crate) struct Running {
     version: u8,
     pub pid: i32,
     pub origin: String,
+    /// `--dev-url`: the app is there.
+    #[serde(default)]
+    pub dev_url: Option<String>,
     // What `pair` tells another device. A server writes all three; a command
     // that only needs the origin does without them.
     pub host: Option<String>,

@@ -24,8 +24,11 @@ getrandom.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+icu_normalizer.workspace = true
+icu_properties.workspace = true
 jiff.workspace = true
 regex.workspace = true
+regress.workspace = true
 ring.workspace = true
 rune-markdown.workspace = true
 rustls.workspace = true
@@ -33,11 +36,15 @@ rustls-platform-verifier.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 talia-json.workspace = true
+talia-prims.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 tokio-tungstenite.workspace = true
 url.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework.workspace = true
 
 [dev-dependencies]
 talia-native-client = { path = ".", features = ["testing"] }
