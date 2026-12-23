@@ -806,6 +806,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("release-about-newer-dark", |app| {
         release_scenes::about(app, true, true)
     }),
+    ("release-fetched", |app| {
+        release_scenes::fetched(app, false, false)
+    }),
+    ("release-question", |app| {
+        release_scenes::fetched(app, false, true)
+    }),
+    ("release-question-dark", |app| {
+        release_scenes::fetched(app, true, true)
+    }),
     ("clone", |app| cloning(app, false, "running")),
     ("clone-dark", |app| cloning(app, true, "running")),
     ("clone-failed", |app| cloning(app, false, "failed")),
@@ -1205,6 +1214,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        resume: Default::default(),
     }
 }
 

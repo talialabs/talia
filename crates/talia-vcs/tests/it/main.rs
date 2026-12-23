@@ -17,6 +17,7 @@ mod repositories;
 mod rescan;
 mod restore;
 mod scan;
+mod submodules;
 mod task_launches;
 mod task_losses;
 mod tasks;

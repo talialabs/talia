@@ -1,5 +1,6 @@
-//! TanStack Source lists open and closed issues apart, newest first by
-//! creation (`tanStackSourceListing.ts`): the two are merged here. A row is
+//! TanStack Source lists what is open and what is closed apart, newest first
+//! by creation (`tanStackSourceListing.ts`), for issues and for pull requests:
+//! the two are merged here. A row is
 //! handed out only once every state with more pages has been read past it, and
 //! the cursor says the last row handed out and, per state, the page to read
 //! from next.
@@ -12,17 +13,15 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use futures_util::future::try_join_all;
 use indexmap::IndexMap;
 
-use crate::tracker::TrackerError;
-
 /// Where a row stands among the others: when it was made, then its number.
-pub(super) type Place = (i64, i64);
+pub type Place = (i64, i64);
 
-pub(super) trait Row {
+pub trait Row {
     fn place(&self) -> Place;
 }
 
 /// A page of one state: its rows and where the next one is.
-pub(super) struct Read<R> {
+pub struct Read<R> {
     pub items: Vec<R>,
     pub next: Option<String>,
 }
@@ -95,12 +94,12 @@ struct State<R> {
     oldest: Option<Place>,
 }
 
-pub(super) struct Merged<R> {
+pub struct Merged<R> {
     pub items: Vec<R>,
     pub next: Option<String>,
 }
 
-pub(super) struct Listing<'a> {
+pub struct Listing<'a> {
     pub states: &'a [&'static str],
     pub cursor: Option<&'a str>,
     pub limit: usize,
@@ -110,14 +109,14 @@ pub(super) struct Listing<'a> {
 impl Listing<'_> {
     /// `keep` drops rows a host-side filter could not; they still move the
     /// cursor.
-    pub(super) async fn read<R, F>(
+    pub async fn read<R, E, F>(
         self,
         read_page: impl Fn(&'static str, Option<String>) -> F,
         keep: impl Fn(&R) -> bool,
-    ) -> Result<Merged<R>, TrackerError>
+    ) -> Result<Merged<R>, E>
     where
         R: Row,
-        F: Future<Output = Result<Read<R>, TrackerError>>,
+        F: Future<Output = Result<Read<R>, E>>,
     {
         let resumed = self.cursor.and_then(Cursor::decode);
         let after = resumed.as_ref().and_then(|cursor| cursor.after);
@@ -151,7 +150,7 @@ impl Listing<'_> {
                         break;
                     }
                 }
-                Ok::<_, TrackerError>(state)
+                Ok::<_, E>(state)
             }
         };
         let wanted = self

@@ -5,7 +5,7 @@ use std::any::Any;
 use std::collections::VecDeque;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -27,6 +27,7 @@ const UNVERIFIED: &str =
     "Could not verify the latest provider version. Check the network connection and try again.";
 const INCOMPATIBLE: &str = "The latest provider version is incompatible with this T3 Code release. Review provider settings.";
 const QUEUED: &str = "Waiting for another provider update to finish.";
+const NOT_CHOSEN: &str = "This version is no longer recommended or this installer cannot install a specific version. Refresh provider settings.";
 
 const NPM: &str = r#"#!/bin/sh
 case "$1" in
@@ -52,7 +53,7 @@ install)
         wait
     fi
     echo "changed 1 package"
-    : > "$ROOT/updated" ;;
+    echo "$*" > "$ROOT/updated" ;;
 esac
 "#;
 
@@ -93,6 +94,10 @@ struct Machine {
     /// Instances that are off.
     off: Vec<&'static str>,
     working: AtomicBool,
+    /// The version that the manifest recommends.
+    recommended: Option<&'static str>,
+    /// How often a state was said to be about a chosen version.
+    kept: AtomicUsize,
     /// The newest release the instances' advisory names.
     advised: Option<&'static str>,
     /// What the server answers when asked whether it may update unasked; yes
@@ -129,12 +134,15 @@ impl Drop for Released {
 }
 
 impl Machine {
-    fn version(&self) -> &'static str {
-        if self.root.join("updated").exists() {
-            "2.0.0"
-        } else {
-            self.before
-        }
+    /// What is installed: what the installer was told, or else the newest.
+    fn version(&self) -> String {
+        let Ok(told) = std::fs::read_to_string(self.root.join("updated")) else {
+            return self.before.to_owned();
+        };
+        let chosen = self
+            .recommended
+            .filter(|version| told.contains(&format!("@{version}")));
+        chosen.unwrap_or("2.0.0").to_owned()
     }
 
     fn env(&self, bin: &str) -> talia_claude_cli::options::Env {
@@ -196,7 +204,7 @@ impl Instances for Machine {
             server: self.env(bin),
             home: self.root.join("home"),
             folder: self.root.join(self.read_in),
-            version: Some(self.version().to_owned()).filter(|it| !it.is_empty()),
+            version: Some(self.version()).filter(|it| !it.is_empty()),
             downloaded: self.download,
         })
     }
@@ -270,9 +278,22 @@ impl Instances for Machine {
         if let Some(server) = self.server {
             found["installedVersion"] = self.version().into();
             let restarted = self.restarted.load(Ordering::Relaxed);
-            found["version"] = if restarted { self.version() } else { server }.into();
+            found["version"] = if restarted {
+                self.version()
+            } else {
+                server.to_owned()
+            }
+            .into();
         }
         Some(found)
+    }
+
+    fn recommends(&self, driver: &str, version: &str) -> bool {
+        driver == self.driver && self.recommended == Some(version)
+    }
+
+    fn keep(&self, _instances: &[String]) {
+        self.kept.fetch_add(1, Ordering::Relaxed);
     }
 
     async fn working(&self, instances: &[String]) -> bool {
@@ -376,6 +397,73 @@ async fn an_update_runs_the_installer_and_checks_what_it_left() {
         last(&update(&machine).await),
         ("succeeded", "Already up to date.")
     );
+}
+
+/// What each state said, after an install of `version`.
+async fn choose(machine: &Arc<Machine>, version: &str) -> Vec<(String, String)> {
+    let runner = runner(machine, &ManualClock::at(0));
+    runner.update(machine.driver, Some(version)).await.unwrap();
+    machine.said()
+}
+
+#[tokio::test]
+async fn the_recommended_version_is_installed_and_no_other() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(Machine {
+        recommended: Some("1.5.0"),
+        ..machine(&root)
+    });
+    let states = choose(&machine, "1.4.0").await;
+    assert_eq!(last(&states), ("failed", NOT_CHOSEN));
+    assert!(!root.join("updated").exists());
+
+    let states = choose(&machine, "1.5.0").await;
+    assert_eq!(last(&states), ("succeeded", "Provider updated."));
+    let told = std::fs::read_to_string(root.join("updated")).unwrap();
+    assert!(told.ends_with(" @openai/codex@1.5.0\n"), "{told}");
+    assert!(
+        states
+            .iter()
+            .any(|(_, message)| message.ends_with("@openai/codex@1.5.0"))
+    );
+    assert!(machine.kept.load(Ordering::Relaxed) > 0);
+}
+
+/// The installer says that it did it, and another version is there.
+#[tokio::test]
+async fn a_chosen_version_that_is_not_there_afterwards_is_not_a_success() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(Machine {
+        recommended: Some("1.5.0"),
+        ..machine(&root)
+    });
+    std::fs::write(
+        root.join("node/bin/npm"),
+        NPM.replace("echo \"$*\" >", "echo something-else >"),
+    )
+    .unwrap();
+    let states = choose(&machine, "1.5.0").await;
+    let unverified = "Update command completed, but T3 Code could not verify the provider version.";
+    assert_eq!(last(&states), ("unchanged", unverified));
+}
+
+#[tokio::test]
+async fn homebrew_installs_no_chosen_version() {
+    let (_folder, root) = folder();
+    homebrew(&root);
+    let machine = Arc::new(Machine {
+        root: root.clone(),
+        driver: "codex",
+        bin: "brew/bin",
+        before: "1.0.0",
+        recommended: Some("1.5.0"),
+        ..Machine::default()
+    });
+    assert_eq!(
+        last(&choose(&machine, "1.5.0").await),
+        ("failed", NOT_CHOSEN)
+    );
+    assert!(!root.join("updated").exists());
 }
 
 #[tokio::test]

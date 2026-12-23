@@ -49,6 +49,9 @@ pub struct State {
     pinned: BTreeMap<String, Vec<Pinned>>,
     /// The list of those that can be added, while it is open.
     picker: Option<repositories::Picker>,
+    task: Option<repositories::Known>,
+    /// The repository a worktree is being made of.
+    adding: Option<String>,
     pub dialog: Option<Dialog>,
     pub question: Option<Question>,
     pub pulls: pulls::State,
