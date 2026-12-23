@@ -817,7 +817,7 @@ impl Shared {
                 state.skipped_servers.insert(native.clone(), skipped);
             }
             state.turn = Some(turn);
-            state.sync_children(out, now);
+            state.sync_children(&self.adapter.flavor, out, now);
             let started = match &prompt {
                 Some(prompt) => {
                     if !apps_own {

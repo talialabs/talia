@@ -554,6 +554,17 @@ impl Flavor for Plain {
     }
 
     /// A call whose input names a session of a subagent is that subagent.
+    /// A call titled "Tool" is named by its metadata.
+    fn normalize_call(&self, mut call: ToolCall) -> ToolCall {
+        let name = call.data.get("meta").and_then(|meta| meta["tool"].as_str());
+        if let Some(name) = name
+            && call.title.as_deref() == Some("Tool")
+        {
+            call.title = Some(name.to_owned());
+        }
+        call
+    }
+
     fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
         let input = call.data.get("rawInput")?;
         let session = input.get("subagentSession")?.as_str()?;

@@ -221,6 +221,45 @@ async fn a_launch_call_that_reports_later_makes_no_second_subagent() {
     assert!(!session.runtime.has_background_work(None).await);
 }
 
+/// Another call that names the session of a child that is over launches it
+/// anew, in the turn that runs (`carryoverSubagents` holds what still works).
+/// What the call before it says late is of the card it has.
+#[tokio::test]
+async fn a_new_launch_of_a_child_that_is_over_has_a_card_of_its_own() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    let call = |id: &str, status: &str| {
+        root(
+            &agent,
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": id, "title": "Review",
+                "status": status, "rawInput": {"subagentSession": "child-1"}}),
+        );
+    };
+    call("d1", "in_progress");
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    finished(&agent);
+    call("d1", "completed");
+    idle(&agent);
+    assert_eq!(states(&session.until(over).await), ["running", "completed"]);
+
+    go_on(&agent, &mut session).await;
+    call("d2", "in_progress");
+    call("d1", "completed");
+    settle().await;
+    let mut later = session.rest().await;
+    assert_eq!(states(&later), ["running"]);
+    call("d2", "completed");
+    call("d1", "completed");
+    idle(&agent);
+    let ended = session.until(over).await;
+    assert_eq!(states(&ended), ["completed"]);
+    later.extend(ended);
+    let threads = later.iter();
+    let threads = threads.filter(|it| matches!(it, AdapterEvent::AppThreadCreated { .. }));
+    assert_eq!(threads.count(), 1);
+}
+
 /// A child that is over while one below it works is shown at work, and ends
 /// with that one, also when its turn completed before.
 #[tokio::test]
@@ -320,6 +359,32 @@ async fn a_child_that_was_over_shows_what_it_does_in_a_later_turn() {
         states(&events)
     );
     assert_eq!(states(&events), ["running", "completed"]);
+}
+
+/// What a child calls is named as the thread's own calls are
+/// (`normalizeToolCall` in `projectNativeChildFrame`).
+#[tokio::test]
+async fn a_childs_call_is_named_as_the_agents_calls_are() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    child(
+        &agent,
+        json!({"sessionUpdate": "tool_call_update", "toolCallId": "k1", "title": "Tool",
+            "kind": "other", "status": "completed", "_meta": {"tool": "find_file"}}),
+    );
+    finished(&agent);
+    idle(&agent);
+    let events = session.until(over).await;
+    let mut titles = events.iter().filter_map(|event| match event {
+        AdapterEvent::TurnItemUpdated { item, .. } => {
+            let item = serde_json::to_value(item).unwrap();
+            (item["type"] == "dynamic_tool").then(|| item["title"].clone())
+        }
+        _ => None,
+    });
+    assert_eq!(titles.next_back(), Some(json!("find_file")));
 }
 
 /// Upstream ends what a child has open once the child is over

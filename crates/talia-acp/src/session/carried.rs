@@ -186,13 +186,22 @@ impl State {
         let Some(report) = self.reported(flavor, &call) else {
             return false;
         };
+        // What the running turn has a card of is that card's, unless an
+        // earlier one has the very task.
+        if let Some(turn) = self.turn.as_ref()
+            && turn.subagents.values().any(|it| it.is_of(&report))
+            && (turn.subagents.contains_key(&report.task) || !self.has_task(&report.task))
+        {
+            return false;
+        }
         let mut emit = Emit {
             names: &self.names,
             now,
             out,
         };
         let quiet = self.turn.is_none() && self.carried_quiet;
-        let carried = if let Some(known) = self.carried.iter_mut().find(|it| it.is_of(&report)) {
+        let mut cards = self.carried.iter_mut();
+        let carried = if let Some(known) = cards.find(|it| it.takes(&report, &call.id)) {
             if is_over(report.status) && known.is_working() {
                 if quiet {
                     known.over_later(report.status, report.result);
@@ -202,12 +211,17 @@ impl State {
             }
             true
         } else {
-            self.work.children.report(&mut emit, report)
+            self.work.children.report(&mut emit, report, &call.id)
         };
         if carried && let Some(turn) = self.turn.as_mut() {
             turn.keep_subagent_call(call);
         }
         carried
+    }
+
+    /// Whether an earlier turn has a card of this task.
+    fn has_task(&self, task: &str) -> bool {
+        self.carried.iter().any(|it| it.task() == task) || self.work.children.has_task(task)
     }
 
     /// The subagent a call tells of, if this agent's are read.

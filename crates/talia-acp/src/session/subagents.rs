@@ -81,6 +81,18 @@ impl Subagent {
         same || self.report.task == report.task
     }
 
+    /// Whether a card of an earlier turn takes in what `call` says of it. One
+    /// that is over is only told of its end again, or by the call that launched
+    /// it: another call that names its session launches it anew.
+    pub(super) fn takes(&self, report: &SubagentReport, call: &str) -> bool {
+        let launcher = self.report.task == report.task && report.task == call;
+        self.is_of(report) && (self.is_working() || is_over(report.status) || launcher)
+    }
+
+    pub(super) fn task(&self) -> &str {
+        &self.report.task
+    }
+
     pub(super) fn is_working(&self) -> bool {
         !is_over(self.report.status)
     }
