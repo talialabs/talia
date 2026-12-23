@@ -13,6 +13,7 @@ use talia_provider::AdapterEvent;
 use super::State;
 use super::background::Follow;
 use super::emit::Emit;
+use super::subagents::Subagent;
 use super::turn::Turn;
 use super::turns::unfinished;
 use crate::flavor::{SubagentReport, SubagentStatus};
@@ -73,6 +74,24 @@ pub(super) struct Children {
 impl Children {
     pub fn knows(&self, session: &str) -> bool {
         self.known.contains_key(session)
+    }
+
+    /// Whether `turn` shows this subagent as one of these children.
+    pub fn shows(&self, subagent: &Subagent, turn: &Turn) -> bool {
+        let child = subagent.session().and_then(|it| self.known.get(it));
+        child.is_some_and(|child| child.owner.as_ref() == Some(&turn.id))
+    }
+
+    pub fn keeps_turns(&self) -> bool {
+        !self.kept.is_empty()
+    }
+
+    /// Takes in what a call says of a child that a completed turn shows.
+    /// `false`: none does.
+    pub fn report(&mut self, emit: &mut Emit<'_>, report: SubagentReport) -> bool {
+        let mut kept = self.kept.iter_mut();
+        let turn = kept.find(|turn| turn.subagents.values().any(|it| it.is_of(&report)));
+        turn.map(|turn| turn.subagent(emit, report)).is_some()
     }
 
     /// The nearest of `session` and its parents that has a card.
@@ -494,8 +513,11 @@ impl State {
         let updates = parse(params);
         let running = self.turn.as_ref().is_some_and(|it| it.id == owner);
         self.with_owner(&owner, out, now, |turn, emit| {
-            for update in updates {
-                turn.subagent_update(emit, &at, update);
+            if let Some(known) = turn.subagent_of(&at) {
+                for update in updates {
+                    // This server runs no commands for an agent of version 2.
+                    known.hear(emit, update, None);
+                }
             }
             // Nothing else writes what a kept turn holds back.
             if !running {
@@ -648,8 +670,13 @@ impl State {
     /// A completed turn that shows a child at work is kept for it.
     pub(super) fn keep_for_children(&mut self, turn: Turn) {
         let children = &mut self.work.children;
+        // One that is over is shown at work as long as one below it works.
         let shows = children.known.values().any(|child| {
-            child.owner.as_ref() == Some(&turn.id) && child.status == SubagentStatus::Running
+            let task = child.task.as_ref();
+            let card = task.and_then(|task| turn.subagents.get(task));
+            child.owner.as_ref() == Some(&turn.id)
+                && (child.status == SubagentStatus::Running
+                    || card.is_some_and(Subagent::is_working))
         });
         if shows {
             children.left_working = true;
@@ -671,7 +698,14 @@ impl State {
             .collect();
         for session in working {
             self.set_child(&session, status, None);
-            self.publish_child(&session, status, out, now);
+        }
+        // Also the cards of those that waited only for one below them.
+        let shown: Vec<String> = self.work.children.known.keys().cloned().collect();
+        for session in shown {
+            if self.card_over(&session) == Some(false) {
+                self.set_child(&session, status, None);
+                self.publish_child(&session, status, out, now);
+            }
         }
         self.work.children = Children::default();
     }
