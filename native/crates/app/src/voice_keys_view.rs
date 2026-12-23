@@ -8,6 +8,7 @@ use talia_native_client::dictation::{OPENROUTER_MODEL, Provider};
 use crate::app::dictation::KeyForm;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::opened::opened;
 
 const FIELD: &str = "voice-key-field";
 
@@ -139,7 +140,7 @@ fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<El>) {
         )
     };
     let field = (!form.remove).then(|| {
-        TextInput::new(&form.field)
+        let typed = TextInput::new(&form.field)
             .secure()
             .disabled(busy)
             .label(format!("{company} API key"))
@@ -156,8 +157,9 @@ fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<El>) {
             })
             .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::save_key))
             .build(&look.kit)
-            .key(FIELD)
-            .autofocus()
+            .key(FIELD);
+        // Rune's `autofocus` did not reach this one: the dialog's "close" had the keyboard.
+        opened(typed, FIELD)
     });
     let note = |words: String| text(words).font(TINY).color(look.muted).wrap();
     let typed = !form.field.text.trim().is_empty();

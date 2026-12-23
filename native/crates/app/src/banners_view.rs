@@ -185,6 +185,8 @@ fn limit_strip(look: &Look, sign: &'static Icon, title: &str, more: &str, ends: 
     col().key("limit-line").role("group").label(title).child(
         row()
             .min_h(32.0)
+            // Room above the words once the buttons stand under them.
+            .py(4.0)
             .pl(13.0)
             .pr(8.0)
             .gap(8.0)
