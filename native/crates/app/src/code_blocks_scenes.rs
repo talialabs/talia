@@ -37,3 +37,27 @@ pub(crate) fn unwrapped(app: &mut App, dark: bool) {
         main.toggle_code_wrap("text:answer", 0);
     }
 }
+
+const TABLE: &str = "The readings of the night:
+
+| Reading | Depth | Signal |
+|---|---:|:---:|
+| first | 912 | no |
+| second | 884 | yes |
+| third | 861 | yes |
+
+The third one is the lowest.
+";
+
+/// A table with its button, and with `open` its menu.
+pub(crate) fn table(app: &mut App, dark: bool, open: bool) {
+    let items = vec![
+        user("ask", "r1", "What did the sounding say?"),
+        answer("answer", "r1", TABLE),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    if open && let Some(main) = app.main_mut() {
+        let source = TABLE.split("\n\n").nth(1).unwrap_or_default();
+        main.open_table_menu("table:answer:0", source);
+    }
+}

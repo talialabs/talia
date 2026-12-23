@@ -72,6 +72,13 @@ pub const ALL: &[(&str, Scene)] = &[
     ("code-unwrapped", |app| {
         code_blocks_scenes::unwrapped(app, true)
     }),
+    ("table", |app| code_blocks_scenes::table(app, false, false)),
+    ("table-menu", |app| {
+        code_blocks_scenes::table(app, false, true)
+    }),
+    ("table-menu-dark", |app| {
+        code_blocks_scenes::table(app, true, true)
+    }),
     ("plan", |app| turns_scenes::plan(app, false)),
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),

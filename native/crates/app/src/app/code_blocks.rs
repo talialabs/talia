@@ -2,7 +2,12 @@
 
 use std::collections::HashSet;
 
+use talia_native_client::time::Millis;
+
 use super::Main;
+
+/// How long a table's button says "Copied", as the web app's.
+const COPIED_FOR: Millis = 1_200;
 
 #[derive(Default)]
 pub struct State {
@@ -10,6 +15,10 @@ pub struct State {
     /// text and their place in it. Every other block wraps, as the web app's setting has it at
     /// the start, and like there a choice is not kept past this run.
     unwrapped: HashSet<(String, usize)>,
+    /// The table whose copy menu is open: the key of its button, and its source.
+    menu: Option<(String, String)>,
+    /// The table that was copied a moment ago, and until when its button says so.
+    copied: Option<(String, Millis)>,
     /// Moves with every change, so that rows are drawn again.
     version: u64,
 }
@@ -26,6 +35,29 @@ impl State {
         blocks
     }
 
+    /// The open menu: the key of the table's button and the table's source.
+    #[must_use]
+    pub fn table_menu(&self) -> Option<(&str, &str)> {
+        let (key, source) = self.menu.as_ref()?;
+        Some((key, source))
+    }
+
+    /// Whether the button keyed `key` still says that its table was copied.
+    #[must_use]
+    pub fn copied(&self, key: &str) -> bool {
+        self.copied.as_ref().is_some_and(|(of, _)| of == key)
+    }
+
+    /// Takes back a "Copied" whose time is over. True when there was one.
+    pub fn expire(&mut self, now: Millis) -> bool {
+        let over = self.copied.as_ref().is_some_and(|(_, until)| *until <= now);
+        if over {
+            self.copied = None;
+            self.version += 1;
+        }
+        over
+    }
+
     #[must_use]
     pub fn version(&self) -> u64 {
         self.version
@@ -40,5 +72,25 @@ impl Main {
             self.code_blocks.unwrapped.insert(entry);
         }
         self.code_blocks.version += 1;
+    }
+
+    pub fn open_table_menu(&mut self, key: &str, source: &str) {
+        self.code_blocks.menu = Some((key.to_owned(), source.to_owned()));
+        self.code_blocks.version += 1;
+    }
+
+    pub fn close_table_menu(&mut self) {
+        if self.code_blocks.menu.take().is_some() {
+            self.code_blocks.version += 1;
+        }
+    }
+
+    /// The table of the button keyed `key` went to the clipboard at `now`. When its button stops
+    /// saying so.
+    pub fn table_copied(&mut self, key: &str, now: Millis) -> Millis {
+        let until = now + COPIED_FOR;
+        self.code_blocks.copied = Some((key.to_owned(), until));
+        self.code_blocks.version += 1;
+        until
     }
 }

@@ -1,19 +1,97 @@
-//! The head of a code block: its language or file, the wrap switch and the copy button, as in the
-//! web app's `MarkdownCodeBlock.tsx`.
+//! What a code block and a table offer, as in the web app's `MarkdownCodeBlock.tsx` and
+//! `MarkdownTable.tsx`: the head of a block with its language or file, the wrap switch and the copy
+//! button, and the menu of the forms a table is copied in.
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::rc::Rc;
 
-use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::Markdown;
+use rune::{ClipboardContent, El, Tx, WakeKey, col, el, icon, row, text};
 use rune_kit::markdown::CodeFrame;
+use rune_kit::{Markdown, Menu, MenuItem, Placement};
+use talia_native_client::code_blocks::table::{self, Format};
 use talia_native_client::code_blocks::{self, Fence};
 
-use crate::app::App;
 use crate::app::code_blocks::State;
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, TINY};
 use crate::rows::copy_button;
+
+/// Wakes the window when a "Copied" is over.
+const COPIED: WakeKey = WakeKey::new(32);
+
+/// The forms a table is copied in, in the web app's order and words.
+const FORMS: [(&str, Format); 4] = [
+    ("Copy as Markdown", Format::Markdown),
+    ("Copy as CSV", Format::Csv),
+    ("Copy as HTML", Format::Html),
+    ("Copy for chat apps", Format::Chat),
+];
+
+/// The button under the table written in `source`, keyed `table`, which opens its menu.
+pub fn table_button(look: &Look, table: &str, source: &str, state: &State) -> El {
+    let copied = state.copied(table);
+    let label = if copied { "Copied" } else { "Copy table" };
+    let open = state.table_menu().is_some_and(|(of, _)| of == table);
+    let (key, source) = (table.to_owned(), source.to_owned());
+    let button = el()
+        .key("copy-table")
+        .size(24.0, 24.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .help(label)
+        .expanded(open)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_table_menu(&key, &source);
+            }
+        })
+        .child(icon(if copied { &icons::CHECK } else { &icons::COPY }, 12.0).color(look.muted));
+    Menu::new(table)
+        .trigger(button)
+        .open(open)
+        .build_trigger(&look.kit)
+}
+
+/// The open menu of a table, over everything else.
+pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let Some((table, source)) = main.code_blocks.table_menu() else {
+        return;
+    };
+    let mut menu = Menu::new(table)
+        .label("Copy table")
+        .open(true)
+        .placement(Placement::BottomEnd)
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_table_menu();
+            }
+        });
+    for (words, form) in FORMS {
+        let (table, source) = (table.to_owned(), source.to_owned());
+        menu = menu.item(
+            MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                let copied = table::copy(&source, form);
+                match copied.html {
+                    Some(html) => {
+                        tx.copy_rich(ClipboardContent::new(copied.text).with_html(html));
+                    }
+                    None => tx.copy(copied.text),
+                }
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    main.close_table_menu();
+                    tx.wake_at_unix_key(COPIED, main.table_copied(&table, now));
+                }
+            }),
+        );
+    }
+    menu.build_overlay(&app.look(dark).kit, layer);
+}
 
 /// Gives the code blocks of the Markdown text `words`, keyed `doc`, their heads and their wrapping.
 pub fn frames(markdown: Markdown, look: &Look, doc: &str, words: &str, state: &State) -> Markdown {
