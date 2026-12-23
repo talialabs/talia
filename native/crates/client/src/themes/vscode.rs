@@ -330,8 +330,12 @@ fn lookup<'a>(rules: &[Rule<'a>], scope: &str, key: &str) -> Option<&'a Value> {
             let under = scope
                 .strip_prefix(selector)
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
+            // First, for a stranger's theme may have very many long selectors.
+            if !under {
+                continue;
+            }
             let parts = selector.split('.').count();
-            if under && parts >= depth {
+            if parts >= depth {
                 depth = parts;
                 value = Some(set);
             }
