@@ -1,11 +1,13 @@
 //! The web app's themes: the built-in ones, a theme file in its format (`themeFile.ts`), and those
 //! this device installed.
 //!
-//! A theme file is a stranger's: its size is bounded, its form is checked, and nothing but its
-//! name, its appearance and its colours is taken. A file's style sheet and code colours are not.
+//! A theme file is a stranger's: its size and depth are bounded and its form is checked. Nothing in
+//! it is followed: no path and no address. A style sheet is text the app keeps and writes back, as
+//! the web app would, and never applies.
 
 pub mod color;
 mod derive;
+mod import;
 
 use std::sync::OnceLock;
 
@@ -18,6 +20,10 @@ use serde_json::{Map, Value, json};
 use crate::preferences::Device;
 
 pub use derive::{changed, contrast};
+pub use import::{
+    humanized, numbered_name, oversized, paired, parse_import, truncated_name, unclashed,
+    versioned_copy,
+};
 
 /// Where this device keeps the themes it installed, and which one each appearance has.
 pub const LIBRARY: &str = "themes";
@@ -144,6 +150,11 @@ pub struct Theme {
     pub variant: Option<Colors>,
     /// Made from two colours, so the editor opens on those two.
     pub managed: bool,
+    /// The id and the name of the package it came in.
+    pub collection: Option<(String, String)>,
+    pub css: Option<String>,
+    /// The colours of code, as a theme file has them (`syntax`).
+    pub syntax: Option<Value>,
 }
 
 impl Theme {
@@ -174,10 +185,20 @@ impl Theme {
             variants.insert(name.to_owned(), variant.object());
             object.insert("variants".to_owned(), Value::Object(variants));
         }
-        if self.managed
-            && let Some(object) = value.as_object_mut()
-        {
-            object.insert("managed".to_owned(), Value::Bool(true));
+        if let Some(object) = value.as_object_mut() {
+            if let Some((id, label)) = &self.collection {
+                let collection = json!({"id": id, "label": label});
+                object.insert("collection".to_owned(), collection);
+            }
+            if self.managed {
+                object.insert("managed".to_owned(), Value::Bool(true));
+            }
+            if let Some(css) = &self.css {
+                object.insert("css".to_owned(), json!(css));
+            }
+            if let Some(syntax) = &self.syntax {
+                object.insert("syntax".to_owned(), syntax.clone());
+            }
         }
         value
     }
@@ -203,6 +224,9 @@ pub fn built_in() -> &'static [Theme] {
                 colors: Colors(one.colors.clone()),
                 variant: variant.map(|colors| Colors(colors.clone())),
                 managed: false,
+                collection: None,
+                css: None,
+                syntax: None,
             })
         });
         all.collect()
@@ -341,9 +365,10 @@ fn overrides(value: &Value, into: &mut Colors) -> Result<(), Refused> {
     Ok(())
 }
 
-fn collection_is_valid(value: &Value) -> bool {
+/// `parseThemeCollection`.
+fn collection_of(value: &Value) -> Option<(String, String)> {
     let id = value.get("id").and_then(Value::as_str);
-    let id = id.is_some_and(|id| {
+    let id = id.filter(|id| {
         let bytes = id.as_bytes();
         bytes.first().is_some_and(u8::is_ascii_alphanumeric)
             && bytes.len() <= 128
@@ -352,7 +377,47 @@ fn collection_is_valid(value: &Value) -> bool {
                 .all(|one| one.is_ascii_alphanumeric() || b".:-".contains(one))
     });
     let label = value.get("label").and_then(Value::as_str);
-    id && label.is_some_and(is_label)
+    let label = label.filter(|label| is_label(label));
+    Some((id?.to_owned(), label?.trim().to_owned()))
+}
+
+/// `parseThemeSyntax`: the styles of a token it knows the form of; the rest is left out.
+fn syntax_of(value: &Value) -> Option<Value> {
+    let hex = |color: &str| {
+        color.strip_prefix('#').is_some_and(|digits| {
+            matches!(digits.len(), 6 | 8) && digits.bytes().all(|one| one.is_ascii_hexdigit())
+        })
+    };
+    let mut syntax = Map::new();
+    for mode in Mode::BOTH {
+        let Some(styles) = value.get(mode.name()).and_then(Value::as_object) else {
+            continue;
+        };
+        let mut parsed = Map::new();
+        for (token, style) in styles {
+            let mut kept = Map::new();
+            if let Some(color) = style["color"].as_str().filter(|color| hex(color)) {
+                kept.insert("color".to_owned(), json!(color));
+            }
+            if let Some(slant @ ("italic" | "normal")) = style["font_style"].as_str() {
+                kept.insert("font_style".to_owned(), json!(slant));
+            }
+            let weight = style["font_weight"].as_f64();
+            if let Some(weight) = [400_u16, 700]
+                .into_iter()
+                .find(|one| weight == Some(f64::from(*one)))
+            {
+                kept.insert("font_weight".to_owned(), json!(weight));
+            }
+            if !kept.is_empty() {
+                parsed.insert(token.clone(), Value::Object(kept));
+            }
+        }
+        if !parsed.is_empty() {
+            syntax.insert(mode.name().to_owned(), Value::Object(parsed));
+        }
+    }
+    (!syntax.is_empty()).then_some(Value::Object(syntax))
 }
 
 /// `parseThemeFile`.
@@ -387,10 +452,8 @@ pub fn parse_value(value: &Value) -> Result<Theme, Refused> {
     // Checked before the seeds, as upstream does; filled in after them.
     let mut given = stock(appearance);
     overrides(raw, &mut given)?;
-    if file
-        .get("collection")
-        .is_some_and(|one| !collection_is_valid(one))
-    {
+    let collection = file.get("collection").map(collection_of);
+    if collection == Some(None) {
         return refused("Theme collections need a valid id and label.");
     }
     let css_is_valid = |css: &Value| {
@@ -442,21 +505,14 @@ pub fn parse_value(value: &Value) -> Result<Theme, Refused> {
         colors,
         variant,
         managed: file.get("managed") == Some(&Value::Bool(true)),
+        collection: collection.flatten(),
+        css: file
+            .get("css")
+            .and_then(Value::as_str)
+            .filter(|css| !css.is_empty())
+            .map(str::to_owned),
+        syntax: file.get("syntax").and_then(syntax_of),
     })
-}
-
-/// A theme file's bytes.
-pub fn parse_file(bytes: &[u8]) -> Result<Theme, Refused> {
-    if bytes.len() > LARGEST_FILE {
-        return refused("Theme files are only a few KB, so this one was not read (limit 256 KB).");
-    }
-    let text = std::str::from_utf8(bytes).ok();
-    let text = text.map(|text| text.strip_prefix('\u{feff}').unwrap_or(text));
-    let value = text.and_then(|text| serde_json::from_str::<Value>(text).ok());
-    match value {
-        Some(value) => parse_value(&value),
-        None => refused("That theme file is invalid."),
-    }
 }
 
 /// The themes this device installed; what of them does not read is left out.
@@ -496,16 +552,11 @@ pub fn chosen(device: &Device, mode: Mode) -> Option<Theme> {
     theme.colors(mode).is_some().then_some(theme)
 }
 
-/// A name no other theme has: "Name (1)", "Name (2)" (`numberedThemeName`).
+/// A name no installed theme has: "Name (1)", "Name (2)".
 #[must_use]
 pub fn copy_name(label: &str, taken: &[Theme]) -> Option<String> {
     (1..100).find_map(|copy| {
-        let suffix = format!(" ({copy})");
-        let mut name = label.to_owned();
-        while name.encode_utf16().count() + suffix.len() > 48 {
-            name.pop();
-        }
-        let name = format!("{}{suffix}", name.trim_end());
+        let name = numbered_name(label, &format!(" ({copy})"));
         let id = id_from_name(&name);
         (!is_reserved(&id) && taken.iter().all(|one| one.id != id)).then_some(name)
     })

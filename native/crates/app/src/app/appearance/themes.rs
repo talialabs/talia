@@ -1,14 +1,15 @@
-//! Themes: choosing, copying, keeping and editing them. What is installed is kept with the other
+//! Themes: choosing, importing, keeping and editing them. What is installed is kept with the other
 //! settings of this device (`themePalette.ts` keeps it in the browser).
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
 
 use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::themes::{self, Colors, Mode, Theme, color};
 
-use crate::app::{App, Main, Notice};
+use crate::app::{App, Main, Notice, Screen};
 
 /// The two colours of a guided theme.
 pub const SIMPLE: [(&str, &str); 2] = [("canvas", "Background"), ("accent", "Accent")];
@@ -203,13 +204,50 @@ impl Editor {
     }
 }
 
-/// What the list of themes says and asks.
+/// The dialog "Add a theme" while it is open.
 #[derive(Default)]
-pub struct Shelf {
-    /// What became of the last copy.
-    pub said: Vec<(String, bool)>,
+pub struct Adding {
+    /// The field with the theme's text.
+    pub paste: TextEdit,
+    /// The name of the file whose text is in the field.
+    pub file: Option<String>,
+    /// Why the last attempt added nothing, or not everything.
+    pub error: Option<String>,
+    /// Themes whose ids are taken, until the person says which stays.
+    pub conflicts: Vec<Theme>,
+    conflicts_file: Option<String>,
+}
+
+#[derive(Default)]
+pub struct Imports {
+    pub adding: Option<Adding>,
     /// Whose removal is asked about.
     pub removing: Option<String>,
+}
+
+fn file_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
+/// The text of a theme file from disk, read only as far as one may be long.
+fn read(path: &Path) -> Result<String, String> {
+    let unread = || "Could not read that file. Paste the JSON below instead.".to_owned();
+    let about = std::fs::metadata(path).map_err(|_| unread())?;
+    // A folder has no text, and a pipe or a device never ends.
+    if !about.is_file() {
+        return Err(unread());
+    }
+    if let Some(words) = themes::oversized(about.len()) {
+        return Err(words);
+    }
+    let file = std::fs::File::open(path).map_err(|_| unread())?;
+    let mut bytes = Vec::new();
+    let most = u64::try_from(themes::LARGEST_FILE).unwrap_or(u64::MAX);
+    file.take(most + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| unread())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 impl Main {
@@ -252,8 +290,57 @@ impl Main {
         Ok(())
     }
 
-    fn say_of_themes(&mut self, words: String, failed: bool) {
-        self.appearance.themes.said.push((words, failed));
+    /// Says which themes were added or updated.
+    fn say_themes(&mut self, labels: &[String], updated: bool) {
+        let done = if updated { "updated" } else { "added" };
+        let title = match labels {
+            [] => return,
+            [one] => format!("{one} {done}"),
+            many => format!("{} themes {done}", many.len()),
+        };
+        self.notify(Notice::success(title).text(labels.join(", ")));
+    }
+
+    /// Reads and installs several files at once. Ones whose id is taken wait for an answer.
+    fn add_theme_files(&mut self, paths: &[PathBuf]) {
+        let mut failures = Vec::new();
+        if paths.len() > themes::MOST_THEMES {
+            let most = themes::MOST_THEMES;
+            failures.push(format!("Only the first {most} files were read."));
+        }
+        let mut parsed = Vec::new();
+        for path in paths.iter().take(themes::MOST_THEMES) {
+            let name = file_name(path);
+            let theme = read(path)
+                .and_then(|text| themes::parse_import(&text).map_err(|refused| refused.0));
+            match theme {
+                Ok(theme) => parsed.push((theme, Some(name))),
+                Err(words) => failures.push(format!("{name}: {words}")),
+            }
+        }
+        let paired = themes::paired(themes::unclashed(parsed));
+        let paired = paired.into_iter().map(|theme| (theme, None)).collect();
+        let (mut added, mut conflicts) = (Vec::new(), Vec::new());
+        for theme in themes::unclashed(paired) {
+            if self.is_taken(&theme.id) {
+                conflicts.push(theme);
+                continue;
+            }
+            match self.put_theme(&theme) {
+                Ok(()) => added.push(theme.label),
+                Err(words) => failures.push(format!("{}: {words}", theme.label)),
+            }
+        }
+        self.say_themes(&added, false);
+        let close = conflicts.is_empty() && failures.is_empty() && !added.is_empty();
+        if let Some(adding) = self.appearance.imports.adding.as_mut() {
+            adding.error = (!failures.is_empty()).then(|| failures.join("; "));
+            adding.conflicts_file = None;
+            adding.conflicts = conflicts;
+        }
+        if close {
+            self.appearance.imports.adding = None;
+        }
     }
 }
 
@@ -284,11 +371,157 @@ impl App {
         self.wear();
     }
 
+    /// "Add theme": opens the dialog that takes a theme's file or its text.
+    pub fn add_theme(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.appearance.imports.adding = Some(Adding::default());
+        }
+    }
+
+    pub fn close_add_theme(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.appearance.imports.adding = None;
+        }
+    }
+
+    fn adding(&mut self) -> Option<&mut Adding> {
+        self.main_mut()?.appearance.imports.adding.as_mut()
+    }
+
+    /// The text of the dialog was changed. One that is too long to read is not kept.
+    pub fn theme_paste_typed(&mut self) {
+        if let Some(adding) = self.adding() {
+            let length = u64::try_from(adding.paste.text.len()).unwrap_or(u64::MAX);
+            adding.error = themes::oversized(length);
+            if adding.error.is_some() {
+                adding.paste.replace_text(String::new());
+                adding.file = None;
+            }
+        }
+    }
+
+    /// Theme files that were chosen or dropped. One is put into the field, to be looked at and
+    /// added; several are added at once.
+    pub fn import_theme_files(&mut self, paths: &[PathBuf]) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some(adding) = main.appearance.imports.adding.as_mut() else {
+            return;
+        };
+        match paths {
+            [] => {}
+            [path] => match read(path) {
+                Ok(text) => {
+                    adding.paste.replace_text(text);
+                    adding.file = Some(file_name(path));
+                    adding.error = None;
+                    adding.conflicts.clear();
+                }
+                Err(words) => adding.error = Some(words),
+            },
+            _ => main.add_theme_files(paths),
+        }
+        self.wear();
+    }
+
+    /// "Add theme" of the dialog: installs the field's theme and wears it.
+    pub fn import_pasted_theme(&mut self) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some(adding) = main.appearance.imports.adding.as_ref() else {
+            return;
+        };
+        let parsed = themes::parse_import(&adding.paste.text);
+        let file = adding.file.clone();
+        let added = match parsed {
+            Ok(theme) if main.is_taken(&theme.id) => {
+                if let Some(adding) = main.appearance.imports.adding.as_mut() {
+                    adding.error = None;
+                    adding.conflicts_file = file;
+                    adding.conflicts = vec![theme];
+                }
+                return;
+            }
+            Ok(theme) => main.put_theme(&theme).map(|()| theme),
+            Err(refused) => Err(refused.0),
+        };
+        match added {
+            Ok(theme) => {
+                main.appearance.imports.adding = None;
+                let now = match (theme.variant.is_some(), theme.appearance) {
+                    (true, _) => "It's now active.",
+                    (false, Mode::Light) => "It's now your light theme.",
+                    (false, Mode::Dark) => "It's now your dark theme.",
+                };
+                let title = format!("{} added", theme.label);
+                main.notify(Notice::success(title).text(now));
+                self.choose_theme(&theme.id);
+            }
+            Err(words) => {
+                if let Some(adding) = self.adding() {
+                    adding.error = Some(words);
+                }
+            }
+        }
+    }
+
+    /// Themes whose ids are taken: they replace the installed ones, or both stay.
+    pub fn answer_import(&mut self, answer: Answer) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some(adding) = main.appearance.imports.adding.as_mut() else {
+            return;
+        };
+        let conflicts = std::mem::take(&mut adding.conflicts);
+        let file = adding.conflicts_file.take();
+        let file = file.filter(|_| conflicts.len() == 1);
+        let (mut done, mut failures) = (Vec::new(), Vec::new());
+        for theme in conflicts {
+            let installed = themes::installed(main.device());
+            let resolved = match answer {
+                Answer::Update => match installed.iter().find(|one| one.id == theme.id) {
+                    Some(held) => Ok(Theme {
+                        collection: held.collection.clone().or(theme.collection.clone()),
+                        ..theme.clone()
+                    }),
+                    None => Err(format!("The theme \"{}\" is not installed.", theme.label)),
+                },
+                Answer::Keep => themes::versioned_copy(&theme, file.as_deref(), &installed)
+                    .ok_or_else(|| format!("Too many copies of \"{}\".", theme.label)),
+            };
+            match resolved.and_then(|one| main.put_theme(&one).map(|()| one)) {
+                Ok(one) => done.push(one.label),
+                Err(words) => failures.push(format!("{}: {words}", theme.label)),
+            }
+        }
+        main.say_themes(&done, answer == Answer::Update);
+        if let Some(adding) = main.appearance.imports.adding.as_mut() {
+            if !failures.is_empty() {
+                let earlier = adding.error.take().into_iter();
+                let all: Vec<String> = earlier.chain(failures).collect();
+                adding.error = Some(all.join("; "));
+            } else if adding.error.is_none() {
+                main.appearance.imports.adding = None;
+            }
+        }
+        self.wear();
+    }
+
+    /// "Back": the themes that were asked about are not taken.
+    pub fn back_from_theme_conflicts(&mut self) {
+        if let Some(adding) = self.adding() {
+            adding.conflicts.clear();
+        }
+    }
+
     pub fn remove_theme(&mut self, id: &str) {
         let Some(main) = self.main_mut() else {
             return;
         };
-        main.appearance.themes.removing = None;
+        main.appearance.imports.removing = None;
         let gone = Value::from(id);
         let mut library = main.library();
         library.retain(|one| one.get("id") != Some(&gone));
@@ -314,12 +547,15 @@ impl App {
         let theme = Theme {
             id: themes::id_from_name(&name),
             label: name,
+            // Updating a package replaces every theme in it, so a copy is not of it.
+            collection: None,
             ..source
         };
-        main.appearance.themes.said.clear();
         match main.put_theme(&theme) {
-            Ok(()) => main.say_of_themes(format!("{} added", theme.label), false),
-            Err(words) => main.say_of_themes(words, true),
+            Ok(()) => main.say_themes(&[theme.label], false),
+            Err(words) => {
+                main.notify(Notice::error("Theme not copied").text(words));
+            }
         }
     }
 
@@ -400,6 +636,17 @@ impl App {
         }
     }
 
+    /// The field a theme's file is pasted into.
+    pub fn theme_paste_field(&mut self) -> &mut TextEdit {
+        match &mut self.screen {
+            Screen::Main(main) => match main.appearance.imports.adding.as_mut() {
+                Some(adding) => &mut adding.paste,
+                None => &mut self.nowhere,
+            },
+            Screen::Pairing(_) => &mut self.nowhere,
+        }
+    }
+
     /// The name's field of the editor.
     pub fn theme_name(&mut self) -> &mut TextEdit {
         match self.theme_editor.as_mut() {
@@ -461,6 +708,13 @@ impl App {
     }
 }
 
+/// What a person answers to an import whose id is taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Update,
+    Keep,
+}
+
 /// The app's own look as a theme.
 pub(crate) fn own_look() -> Theme {
     Theme {
@@ -470,6 +724,9 @@ pub(crate) fn own_look() -> Theme {
         colors: themes::stock(Mode::Light),
         variant: Some(themes::stock(Mode::Dark)),
         managed: false,
+        collection: None,
+        css: None,
+        syntax: None,
     }
 }
 
@@ -509,6 +766,9 @@ impl Main {
                     .contains(&held.appearance.other())
                     .then(|| colors[at(held.appearance.other())].clone()),
                 managed: false,
+                collection: held.collection.clone(),
+                css: held.css.clone(),
+                syntax: held.syntax.clone(),
             });
         }
         // A theme of the same name gets the appearance it lacks.
@@ -535,6 +795,9 @@ impl Main {
             colors: colors[at(mode)].clone(),
             variant: None,
             managed: false,
+            collection: None,
+            css: None,
+            syntax: None,
         })
     }
 }

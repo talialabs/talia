@@ -649,6 +649,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(git_actions::layers(app, main, dark))
         .children(questions)
         .children(themes_view::editor(app, dark, cx.window_size().1))
+        .children(
+            app.main()
+                .and_then(|main| themes_view::adding(app, main, dark)),
+        )
         .children(notices_view::view(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
         // Last, so that it renames nothing when it comes and goes.

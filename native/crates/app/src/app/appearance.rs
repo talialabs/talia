@@ -10,7 +10,7 @@ use super::{App, Main};
 mod themes;
 
 pub(crate) use themes::own_look;
-pub use themes::{Editor, GROUPS, SIMPLE, Shelf};
+pub use themes::{Adding, Answer, Editor, GROUPS, Imports, SIMPLE};
 
 /// A list of the page that can be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,18 +25,18 @@ pub struct State {
     open: Option<Open>,
     /// "Advanced" of Typography is unfolded.
     advanced: bool,
-    themes: Shelf,
+    pub imports: Imports,
 }
 
 impl Main {
     #[must_use]
-    pub fn theme_shelf(&self) -> &Shelf {
-        &self.appearance.themes
+    pub fn theme_imports(&self) -> &Imports {
+        &self.appearance.imports
     }
 
     /// Asks before a theme is removed; none takes the question back.
     pub fn ask_to_remove_theme(&mut self, id: Option<&str>) {
-        self.appearance.themes.removing = id.map(str::to_owned);
+        self.appearance.imports.removing = id.map(str::to_owned);
     }
 
     #[must_use]

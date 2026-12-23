@@ -1,13 +1,13 @@
-//! The themes of the page Appearance (`ThemeSettings.tsx`) and the theme
+//! The themes of the page Appearance (`ThemeSettings.tsx`, `ThemeImportDialog.tsx`) and the theme
 //! editor, which lies over the window so that what it changes is seen (`ThemeEditorPanel.tsx`).
 
-use rune::{El, FileDialogOptions, ScrollSpec, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune::{Color, El, FileDialogOptions, ScrollSpec, TextEdit, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
 use talia_native_client::themes::{self, Mode, Theme};
 
-use crate::app::appearance::{Editor, GROUPS, SIMPLE, own_look};
+use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, painted};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
 use crate::settings_page::{CONTENT, card, heading, switch};
 
 /// Cards side by side.
@@ -110,7 +110,7 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
                 .color(look.muted),
         )
         .on_press(move |app: &mut App| app.choose_theme(&chosen));
-    let removing = main.theme_shelf().removing.as_deref() == Some(id);
+    let removing = main.theme_imports().removing.as_deref() == Some(id);
     let actions = if removing {
         let gone = id.to_owned();
         vec![
@@ -191,32 +191,219 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
         )
 }
 
-/// What became of a copy.
-fn said(look: &Look, main: &Main) -> Vec<El> {
-    (main.theme_shelf().said.iter().enumerate())
-        .map(|(at, (words, failed))| {
+fn paste_field(app: &mut App) -> &mut TextEdit {
+    app.theme_paste_field()
+}
+
+/// The ways to get a theme of one's own.
+fn bring(look: &Look) -> El {
+    let new = act(look, "theme-new".to_owned(), "Create theme", |app| {
+        app.edit_theme(None);
+    });
+    let add = act(look, "theme-bring".to_owned(), "Add theme", App::add_theme);
+    row()
+        .key("theme-ways")
+        .px(16.0)
+        .py(12.0)
+        .gap(8.0)
+        .child(new)
+        .child(add)
+}
+
+/// Where a theme's file is dropped, or chosen.
+fn drop_box(look: &Look, file: Option<&str>) -> El {
+    let choose = button("Choose files", ButtonVariant::Neutral)
+        .on_press(|_: &mut App, tx: &mut Tx| {
+            let options = FileDialogOptions {
+                filters: vec![("Theme files".to_owned(), vec!["json".to_owned()])],
+                ..FileDialogOptions::default()
+            };
+            tx.open_files(options, |app: &mut App, chosen, _: &mut Tx| {
+                if let Ok(Some(paths)) = chosen {
+                    app.import_theme_files(&paths);
+                }
+            });
+        })
+        .build(&look.kit)
+        .key("theme-import");
+    let words = file
+        .unwrap_or("Drop theme .json files")
+        .to_owned();
+    row()
+        .key("theme-drop")
+        .px(12.0)
+        .py(12.0)
+        .gap(12.0)
+        .items_center()
+        .radius(12.0)
+        .border(1.0, look.line)
+        .on_drop_files(|app: &mut App, paths, _: &mut Tx| app.import_theme_files(&paths))
+        .child(
+            col()
+                .key("theme-drop-words")
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text("Theme file").font(SMALL_MEDIUM).color(look.text))
+                .child(text(words).font(TINY).color(look.muted).truncate()),
+        )
+        .child(choose)
+}
+
+/// The dialog "Add a theme".
+pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
+    let adding = main.theme_imports().adding.as_ref()?;
+    let look = app.look(dark);
+    let cancel = || {
+        act(
+            &look,
+            "theme-cancel".to_owned(),
+            "Cancel",
+            App::close_add_theme,
+        )
+    };
+    let answer = |key: &str, words: &str, variant: ButtonVariant, answer: Answer| {
+        button(words, variant)
+            .on_press(move |app: &mut App| app.answer_import(answer))
+            .build(&look.kit)
+            .key(key.to_owned())
+    };
+    let mut body = Vec::new();
+    if adding.conflicts.is_empty() {
+        let empty = adding.paste.text.trim().is_empty();
+        let field = TextArea::new(&adding.paste)
+            .label("Theme JSON")
+            .placeholder(
+                "{\n  \"version\": 1,\n  \"name\": \"Rosewood\",\n  \
+                 \"appearance\": \"light\",\n  \"colors\": { ... }\n}",
+            )
+            .width(None)
+            .rows(10)
+            .on_edit(paste_field)
+            .on_change(|app: &mut App, _: &mut Tx| app.theme_paste_typed())
+            .build(&look.kit)
+            .key("theme-pasted")
+            .autofocus();
+        body.push(drop_box(&look, adding.file.as_deref()));
+        body.push(
+            col()
+                .key("theme-json")
+                .gap(6.0)
+                .child(text("Theme JSON").font(SMALL_MEDIUM).color(look.text))
+                .child(field),
+        );
+        body.push(
             row()
-                .key(format!("theme-said-{at}"))
-                .role(if *failed { "alert" } else { "status" })
+                .key("theme-adding-buttons")
+                .gap(8.0)
+                .justify_end()
+                .child(cancel())
+                .child(
+                    button("Add theme", ButtonVariant::Contrast)
+                        .disabled(empty)
+                        .on_press(App::import_pasted_theme)
+                        .build(&look.kit)
+                        .key("theme-add"),
+                ),
+        );
+    } else {
+        let labels: Vec<&str> = adding.conflicts.iter().map(|one| &*one.label).collect();
+        let labels = labels.join(", ");
+        body.push(
+            col()
+                .key("theme-taken")
+                .role("alert")
+                .label(format!("Already installed: {labels}"))
+                .padding(12.0)
+                .gap(4.0)
+                .radius(12.0)
+                .border(1.0, look.line)
+                .child(
+                    text("Already installed")
+                        .font(SMALL_MEDIUM)
+                        .color(look.text),
+                )
+                .child(text(labels).font(TINY).color(look.muted).wrap()),
+        );
+        let update = "theme-replace";
+        body.push(
+            row()
+                .key("theme-taken-buttons")
+                .gap(8.0)
+                .flex_wrap()
+                .child(answer(
+                    update,
+                    "Update existing",
+                    ButtonVariant::Contrast,
+                    Answer::Update,
+                ))
+                .child(answer(
+                    "theme-keep-both",
+                    "Keep both",
+                    ButtonVariant::Neutral,
+                    Answer::Keep,
+                ))
+                .child(act(
+                    &look,
+                    "theme-back".to_owned(),
+                    "Back",
+                    App::back_from_theme_conflicts,
+                ))
+                .child(cancel()),
+        );
+    }
+    if let Some(words) = &adding.error {
+        body.push(
+            row()
+                .key("theme-refused")
+                .role("alert")
                 .label(words.clone())
-                .px(16.0)
-                .py(8.0)
                 .child(
                     text(words.clone())
                         .font(SMALL)
-                        .color(if *failed { look.failed } else { look.muted })
-                        .wrap(),
-                )
-        })
-        .collect()
-}
-
-/// The way to a theme of one's own.
-fn bring(look: &Look) -> El {
-    let new = act(look, "theme-new".to_owned(), "New theme", |app| {
-        app.edit_theme(None);
-    });
-    row().key("theme-bring").px(16.0).py(12.0).child(new)
+                        .color(look.failed)
+                        .wrap()
+                        .grow(1.0)
+                        .min_w(0.0),
+                ),
+        );
+    }
+    let card = col()
+        .key("add-theme")
+        .role("dialog")
+        .label("Add a theme")
+        .w(640.0)
+        .max_w_full()
+        .max_h_full()
+        .padding(20.0)
+        .gap(14.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal(true, App::close_add_theme)
+        .child(text("Add a theme").font(TITLE).color(look.text))
+        .child(
+            col()
+                .key("add-theme-body")
+                .scroll(ScrollSpec::default())
+                .min_h(0.0)
+                .gap(14.0)
+                .children(body),
+        );
+    Some(
+        col()
+            .key("add-theme-backdrop")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .px(24.0)
+            .py(48.0)
+            .fill(Color::BLACK.alpha(0.2))
+            .hit()
+            .child(card),
+    )
 }
 
 /// The themes of the page Appearance.
@@ -246,7 +433,6 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
     }
     let grid = col().key("themes").padding(16.0).gap(8.0).children(rows);
     let mut held = vec![grid];
-    held.extend(said(look, main));
     held.push(bring(look));
     col()
         .key("appearance-themes")

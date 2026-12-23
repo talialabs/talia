@@ -30,7 +30,7 @@ export function msg(first: any, ...values: Array<Record<string, unknown>>): any 
 }
 `,
   );
-  for (const name of ["themePalettes", "themeColors", "themeFile"]) {
+  for (const name of ["themePalettes", "themeColors", "themeFile", "vscodeThemeImport"]) {
     const text = read(`packages/shared/src/${name}.ts`)
       .replace('"@t3tools/contracts"', '"./contracts.ts"')
       .replaceAll('from "gt-i18n"', 'from "./i18n.ts"');
@@ -39,6 +39,7 @@ export function msg(first: any, ...values: Array<Record<string, unknown>>): any 
   const web = read("apps/web/src/themePalette.ts");
   writeFileSync(join(dir, "shell.ts"), `export ${constant(web, "STOCK_SHELL_COLORS")}`);
 
+  const imports = await import(join(dir, "vscodeThemeImport.ts"));
   const palettes = await import(join(dir, "themePalettes.ts"));
   const colors = await import(join(dir, "themeColors.ts"));
   const files = await import(join(dir, "themeFile.ts"));
@@ -140,25 +141,62 @@ export function msg(first: any, ...values: Array<Record<string, unknown>>): any 
     "7",
     "null",
   ];
+  // What `serializeThemeFile` writes.
+  const written = (parsed) => {
+    const one = colors.canonicalizeThemeDefinition(parsed);
+    const object = {
+      version: 1,
+      id: one.id,
+      name: one.label,
+      appearance: one.appearance,
+      colors: one.colors,
+      ...(one.variants ? { variants: one.variants } : {}),
+      ...(one.collection ? { collection: one.collection } : {}),
+      ...(one.managed ? { managed: true } : {}),
+      ...(one.css ? { css: one.css } : {}),
+      ...(one.syntax ? { syntax: one.syntax } : {}),
+    };
+    return `${JSON.stringify(object, null, 2)}\n`;
+  };
+  texts.push(
+    file({ css: "" }),
+    file({ collection: { id: "Pack.one:2", label: " Pack ", more: 1 } }),
+    file({ collection: { id: "no spaces", label: "Pack" } }),
+    file({ collection: null }),
+    file({ syntax: { light: { comment: { color: "#AABBCC", font_style: "italic", font_weight: 700 } } } }),
+    file({ syntax: { dark: { a: { color: "red", font_weight: 500 }, b: { color: "#11223344", font_style: "bold" }, c: 4 }, dim: {} } }),
+    file({ syntax: [] }),
+  );
   out.files = texts.map((text) => {
     try {
-      const parsed = files.parseThemeFile(JSON.parse(text));
-      // What `serializeThemeFile` writes, without what is not a colour.
-      const canonical = colors.canonicalizeThemeDefinition(parsed);
-      const written = {
-        version: 1,
-        id: canonical.id,
-        name: canonical.label,
-        appearance: canonical.appearance,
-        colors: canonical.colors,
-        ...(canonical.variants ? { variants: canonical.variants } : {}),
-        ...(canonical.managed ? { managed: true } : {}),
-      };
-      return [text, `${JSON.stringify(written, null, 2)}\n`, null];
+      return [text, written(files.parseThemeFile(JSON.parse(text))), null];
     } catch (error) {
       return [text, null, error.message];
     }
   });
+
+  // Several chosen at once, as the dialog takes them.
+  const one = (name, appearance, more = {}) => file({ name, appearance, ...more });
+  const batches = [
+    [["a.json", one("Solar Light", "light")], ["b.json", one("Solar Dark", "dark")]],
+    [["a.json", one("Solar (light)", "light")], ["b.json", one("Solar [Dark]", "dark")]],
+    [["a.json", one("Night - Dark", "dark")], ["b.json", one("night light", "light")]],
+    [["a.json", one("One Light", "light")], ["b.json", one("one Dark", "dark")], ["c.json", one("ONE dark", "dark")]],
+    [["a.json", one("Lighthouse", "light")], ["b.json", one("Darkroom", "dark")]],
+    [["a.json", one("Grove Light", "light")], ["b.json", one("Grove Dark", "dark")]],
+    [["a.json", one("Dune Light", "light", { css: "a{}" })], ["b.json", one("Dune Dark", "dark", { css: "b{}" })]],
+    [["a.json", one("Fern Light", "light", { css: "a{}", syntax: { light: { comment: { color: "#010203" } } } })], ["b.json", one("Fern Dark", "dark", { syntax: { dark: { string: { color: "#040506" } } } })]],
+    [["a.json", one("Moss Light", "light")], ["b.json", one("Moss Dark", "dark")], ["c.json", one("Moss Dark", "dark")]],
+    [["one.json", one("Same", "dark")], ["two_more.json", one("Same", "dark")], ["same.json", one("Same", "dark")], ["x.json", one("Same 2", "dark")]],
+  ];
+  out.batches = batches.map((batch) => {
+    const parsed = batch.map(([sourceName, text]) => ({ sourceName, theme: imports.parseThemeImport(text) }));
+    const paired = imports.pairVsCodeThemes(imports.resolveThemeLabelCollisions(parsed));
+    const resolved = imports.resolveThemeLabelCollisions(paired.map((theme) => ({ theme })));
+    return [batch, resolved.map(written)];
+  });
+  const numbered = ["Mine", "a".repeat(48), "東京の夜".repeat(12), `${"é".repeat(47)}x`, `${"a".repeat(45)}👩‍👩‍👧`, "Tokyo 東京 Night"];
+  out.numbered = numbered.flatMap((label) => [" (1)", " 12"].map((suffix) => [label, suffix, imports.numberedThemeName(label, suffix)]));
 
   const target = new URL("../../src/themes/", import.meta.url).pathname;
   mkdirSync(target, { recursive: true });

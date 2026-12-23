@@ -194,27 +194,114 @@ fn a_chosen_theme_colours_the_app_until_the_own_look_is_chosen_again() {
 }
 
 #[test]
-fn a_copied_theme_is_installed_exported_and_removed() {
+fn a_pasted_theme_is_installed_worn_asked_about_and_removed() {
     let mut runtime = scene("appearance");
-    click(&mut runtime, "theme-duplicate-grove");
-    let installed = themes::installed(main_of(&runtime).device());
-    assert_eq!(installed.len(), 1);
-    let id = installed[0].id.clone();
-    click(&mut runtime, &format!("theme-card-{id}"));
-    assert_eq!(worn(&runtime, Mode::Light), id);
-    // What is exported is a theme file.
-    let folder = tempfile::tempdir().expect("a folder");
-    let out = folder.path().join("out.json");
-    runtime.state.export_theme(&id, &out);
-    let written = std::fs::read(&out).expect("the file");
-    assert_eq!(themes::parse_file(&written).expect("a theme"), installed[0]);
-    click(&mut runtime, &format!("theme-remove-{id}"));
-    click(&mut runtime, &format!("theme-remove-no-{id}"));
-    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
-    click(&mut runtime, &format!("theme-remove-{id}"));
-    click(&mut runtime, &format!("theme-remove-yes-{id}"));
+    click(&mut runtime, "theme-bring");
+    write(&mut runtime, "theme-pasted", "not a theme");
+    click(&mut runtime, "theme-add");
+    assert!(runtime.find("theme-refused").is_some());
     assert!(themes::installed(main_of(&runtime).device()).is_empty());
+
+    let file = r##"{"version":1,"name":"Sea","appearance":"dark","colors":{"canvas":"#001020"}}"##;
+    write(&mut runtime, "theme-pasted", file);
+    assert!(runtime.find("theme-refused").is_none());
+    click(&mut runtime, "theme-add");
+    assert!(runtime.find("add-theme").is_none());
+    // Added is worn, by the appearance it is for.
+    assert_eq!(worn(&runtime, Mode::Dark), "sea");
     assert_eq!(worn(&runtime, Mode::Light), "");
+    assert_eq!(runtime.state.look(true).panel, rune::Color::srgb(0x00_1020));
+
+    click(&mut runtime, "theme-bring");
+    write(&mut runtime, "theme-pasted", file);
+    click(&mut runtime, "theme-add");
+    assert!(runtime.find("theme-taken").is_some());
+    click(&mut runtime, "theme-back");
+    assert!(runtime.find("theme-taken").is_none());
+    click(&mut runtime, "theme-add");
+    click(&mut runtime, "theme-keep-both");
+    let names: Vec<String> = (themes::installed(main_of(&runtime).device()).iter())
+        .map(|one| one.label.clone())
+        .collect();
+    assert_eq!(names, ["Sea", "Sea (1)"]);
+
+    // Replacing changes what is installed under the id.
+    click(&mut runtime, "theme-bring");
+    write(
+        &mut runtime,
+        "theme-pasted",
+        &file.replace("#001020", "#002040"),
+    );
+    click(&mut runtime, "theme-add");
+    click(&mut runtime, "theme-replace");
+    assert!(runtime.find("add-theme").is_none());
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 2);
+    assert_eq!(runtime.state.look(true).panel, rune::Color::srgb(0x00_2040));
+
+    click(&mut runtime, "theme-remove-sea");
+    click(&mut runtime, "theme-remove-yes-sea");
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+}
+
+#[test]
+fn theme_files_are_checked_before_they_are_taken() {
+    let mut runtime = scene("appearance");
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = |name: &str, content: &str| {
+        let path = folder.path().join(name);
+        std::fs::write(&path, content).expect("a file");
+        path
+    };
+    let good = file(
+        "good.json",
+        r##"{"version":1,"name":"Good","appearance":"light","colors":{"canvas":"#fafafa"},"css":"*{}"}"##,
+    );
+    let other = file(
+        "other.json",
+        r##"{"version":1,"name":"Other","appearance":"dark","colors":{"canvas":"#000000"}}"##,
+    );
+    let long = file("long.json", &" ".repeat(themes::LARGEST_FILE + 1));
+    let bad = file("bad.json", "{}");
+    let deep = file("deep.json", &"[".repeat(100_000));
+
+    // One file is shown, and added when asked for.
+    click(&mut runtime, "theme-bring");
+    runtime
+        .state
+        .import_theme_files(std::slice::from_ref(&long));
+    settle(&mut runtime);
+    assert!(runtime.find("theme-refused").is_some());
+    runtime
+        .state
+        .import_theme_files(std::slice::from_ref(&good));
+    settle(&mut runtime);
+    assert!(runtime.find("theme-refused").is_none());
+    assert!(themes::installed(main_of(&runtime).device()).is_empty());
+
+    // Several are added at once, and what was not is named.
+    let paths = [good, long, bad, deep, folder.path().to_path_buf(), other];
+    runtime.state.import_theme_files(&paths);
+    settle(&mut runtime);
+    let installed = themes::installed(main_of(&runtime).device());
+    let names: Vec<&str> = installed.iter().map(|one| &*one.label).collect();
+    assert_eq!(names, ["Good", "Other"]);
+    let adding = main_of(&runtime).theme_imports().adding.as_ref();
+    let error = adding.and_then(|adding| adding.error.as_deref());
+    let error = error.expect("what was not taken");
+    assert_eq!(error.split("; ").count(), 4, "{error}");
+    for name in ["long.json", "bad.json", "deep.json"] {
+        assert!(error.contains(name), "{error}");
+    }
+
+    // What is exported is what is read again.
+    let out = folder.path().join("out.json");
+    runtime.state.export_theme("good", &out);
+    let written = std::fs::read_to_string(&out).expect("the file");
+    assert_eq!(
+        themes::parse_import(&written).expect("a theme"),
+        installed[0]
+    );
 }
 
 #[test]

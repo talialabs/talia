@@ -13,6 +13,8 @@ struct Expected {
     family: Vec<(String, String, String, Vec<(String, String)>)>,
     ids: Vec<(String, String)>,
     files: Vec<(String, Option<String>, Option<String>)>,
+    batches: Vec<(Vec<(String, String)>, Vec<String>)>,
+    numbered: Vec<(String, String, String)>,
 }
 
 fn expected() -> Expected {
@@ -98,25 +100,56 @@ fn every_built_in_theme_has_both_appearances_and_every_colour() {
 }
 
 #[test]
-fn only_colours_are_taken_and_a_long_file_is_not_read() {
+fn several_at_once_are_paired_and_told_apart_as_upstream_does() {
+    for (files, written) in expected().batches {
+        let read = |(name, text): &(String, String)| {
+            (parse_import(text).expect("a theme"), Some(name.clone()))
+        };
+        let themes = files.iter().map(read).collect();
+        let paired = paired(unclashed(themes));
+        let resolved = unclashed(paired.into_iter().map(|one| (one, None)).collect());
+        let got: Vec<String> = resolved.iter().map(Theme::file).collect();
+        assert_eq!(got, written, "{files:?}");
+    }
+    for (label, suffix, name) in expected().numbered {
+        assert_eq!(numbered_name(&label, &suffix), name, "{label:?} {suffix:?}");
+    }
+}
+
+#[test]
+fn a_theme_comes_over_whole_and_a_broken_one_says_why() {
     let file = json!({
         "version": 1, "name": "Mine", "appearance": "dark",
         "colors": {"canvas": "#101010"},
-        "css": "body { display: none }", "managed": true,
+        "collection": {"id": "pack", "label": "Pack"},
+        "css": "body { background: url(https://example.invalid/a.png) }", "managed": true,
         "syntax": {"dark": {"comment": {"color": "#000000"}}},
         "secret": "kept nowhere",
     });
-    let theme = parse_file(file.to_string().as_bytes()).expect("a theme");
+    let theme = parse_import(&file.to_string()).expect("a theme");
     let kept = theme.value();
     let keys: Vec<&String> = kept.as_object().expect("an object").keys().collect();
-    assert_eq!(
-        keys,
-        ["version", "id", "name", "appearance", "colors", "managed"]
-    );
+    let all = [
+        "version",
+        "id",
+        "name",
+        "appearance",
+        "colors",
+        "collection",
+        "managed",
+        "css",
+        "syntax",
+    ];
+    assert_eq!(keys, all);
+    assert_eq!(parse_value(&kept).expect("read again"), theme);
+
     let mut long = file.to_string();
     long.push_str(&" ".repeat(LARGEST_FILE));
-    assert!(parse_file(long.as_bytes()).is_err());
-    assert!(parse_file(b"not json").is_err());
+    let why = |text: &str| parse_import(text).expect_err("refused").0;
+    assert!(why(&long).ends_with("so this one was not read (limit 256 KB)."));
+    assert_eq!(why("not json"), "That theme file is not valid JSON.");
+    let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+    assert_eq!(why(&deep), "That theme file is not valid JSON.");
 }
 
 #[test]
@@ -128,6 +161,9 @@ fn a_copy_gets_a_name_of_its_own() {
         colors: stock(Mode::Light),
         variant: None,
         managed: false,
+        collection: None,
+        css: None,
+        syntax: None,
     };
     let taken = [theme("mine-1")];
     assert_eq!(copy_name("Mine", &taken).as_deref(), Some("Mine (2)"));
