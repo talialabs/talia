@@ -6,6 +6,9 @@ impl Main {
     /// What the button beside the field does: the next question, or the message.
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
+        if self.put_back_side(thread, &text) {
+            return;
+        }
         // What was typed since stays.
         let before = |since: &str| match since {
             "" => text.clone(),
@@ -13,6 +16,9 @@ impl Main {
         };
         if self.thread_id() != Some(thread) {
             let kept = self.drafts.entry(thread.to_owned()).or_default();
+            *kept = before(kept);
+        } else if let Some(kept) = self.kept_while_editing() {
+            // The field holds a queued message's words: it goes back with the thread's own.
             *kept = before(kept);
         } else {
             let both = before(&self.draft_words());
@@ -29,6 +35,10 @@ impl Main {
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
         if self.asking.is_some() {
             self.advance();
+            return;
+        }
+        if self.editing_queued().is_some() {
+            self.save_queued_edit();
             return;
         }
         let text = self.draft_words().trim().to_owned();

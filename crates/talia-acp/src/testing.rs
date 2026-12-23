@@ -648,6 +648,8 @@ pub struct Session {
     pub thread: ProviderThread,
     /// The turn that last began.
     pub turn: Option<ProviderTurnId>,
+    /// What the server's own tools answered, as the MCP endpoint keeps it.
+    pub mcp: Arc<McpSessions>,
     events: AdapterEvents,
     wakes: UnboundedReceiver<ContinuationRequest>,
     turns: i64,
@@ -675,7 +677,8 @@ impl Session {
         let clock = ManualClock::default();
         let continuations = Arc::new(Continuations::default());
         let wakes = continuations.requests().expect("nobody has them yet");
-        let adapter = adapter_asking(Arc::new(flavor), agent, &clock, continuations, mcp);
+        let flavor = Arc::new(flavor);
+        let adapter = adapter_asking(flavor, agent, &clock, continuations, Arc::clone(&mcp));
         let opened: OpenAdapterSession =
             soon("the session", adapter.open_session(input.clone())).await?;
         let thread = match &input.initial_native_thread_id {
@@ -699,6 +702,7 @@ impl Session {
             runtime: opened.runtime,
             thread,
             turn: None,
+            mcp,
             events: opened.events,
             wakes,
             turns: 0,

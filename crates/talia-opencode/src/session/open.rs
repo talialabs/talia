@@ -60,6 +60,9 @@ async fn connect(
     cwd: &str,
 ) -> Result<(Server, Client, String), AdapterError> {
     let refuse = |detail: String| failed(instance, input, Refused(detail));
+    if let Some(second) = instance.second_refusal() {
+        return Err(failed(instance, input, UserFacing(second)));
+    }
     let clock = &*instance.host.env.clock;
     let configured = talia_prims::js::trim(&instance.settings.server_url);
     let mut env = instance.env.clone();

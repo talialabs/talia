@@ -100,8 +100,14 @@ draft is kept as the words (`Main::draft_words`).
 - Which of two equal texts is selected comes from Rune's keys on its path
   (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
   the first of them win again.
-- Missing: the chip's pencil (a press on the chip opens the comment), a press on
-  the card of another thread only opens that thread, and dictating a comment.
+- A press on a sent message's card goes to the quoted message, in this thread or
+  another.
+- A `t3-context://` link in the words is a chip too, whatever its kind.
+  `quotes::context_links` reads them; what a kind's record is belongs to whoever
+  writes it.
+- Missing: the pencil on a quote's chip (a press on the chip opens the comment;
+  "✎" is not in the font, and a pill has no second icon), and dictating a
+  comment.
 
 ## The terminal
 
@@ -137,7 +143,7 @@ with a real page in `app/tests/it/browser.rs`.
   control comes to you.
 - Missing: choosing files for the page, sound, input methods, the web app's
   floating small player, its zoom and device sizes, screenshots and picking an
-  element for the agent.
+  element for the agent, and the empty tab's list of pages used before.
 
 ## Devices
 
@@ -300,6 +306,15 @@ app runs.
   (a clone is only shown while its project is open), filtering the list by
   project.
 
+## An agent that waits for something else
+
+An item with no screen here (a card for a secret, a link, a hand-off or feedback, or a kind that is
+newer than the app) is a line that says so (`Kind::Unshown`), and one that waits is never folded. The
+rowless kinds are named in `thread.rs`; none of them asks the user anything. The list says "Input"
+for a waiting secret or link because the server lists those as questions; it lists a hand-off no
+more than the web app does. A card's `failure` is words where an error's is an object: reading it as
+an object made the whole thread unreadable.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
@@ -313,10 +328,15 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `client/src/usage/pools.rs`, recorded from the web's code by
   `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
 - The access question needs the session's scopes,
-  which only `GET /api/auth/session` says (`Source::Own`).
-- Not built: redeeming a reset credit (they are only counted), the filter of
-  providers, a model's dialog, model prices, several environments, keeping the
-  chosen period and metric across starts.
+  which only `GET /api/auth/session` says (`Source::Own`). A login's card in the
+  settings has the switch that changes the answer. Both give access, so: the
+  login is in the key of what is pressed, each entry is made when it is sent,
+  one write at a time, and no write is repeated after a broken connection.
+- A model's row opens its details (`app/src/usage_model_view.rs`); the list
+  "All providers" leaves providers out of every figure.
+- Not built: redeeming a reset credit (they are only counted; it spends a credit,
+  so ask first and send once), own model prices, several environments, keeping
+  the chosen period, metric and left-out providers across starts.
 
 ## Keys, notifications, "looked at"
 

@@ -220,8 +220,11 @@ async fn a_thread_that_comes_while_programs_end_keeps_the_folder() -> Result<()>
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_program_that_left_the_command_keeps_the_folder() -> Result<()> {
+    // The command ends only once the program has left: before that it is ended too.
     let command = "cd \"$T3_WORKTREE_PROJECT_PATH\" && \
-        { setsid sleep 60 </dev/null >/dev/null 2>&1 & echo $! > \"$T3_PROJECT_ROOT/../pid\"; }";
+        export OUT=\"$T3_PROJECT_ROOT/..\" && mkfifo \"$OUT/left\" && \
+        { setsid sh -c 'echo $$ > \"$OUT/pid\"; echo > \"$OUT/left\"; exec sleep 60' \
+            </dev/null >/dev/null 2>&1 & read -r _ < \"$OUT/left\"; }";
     let shop = shop(false, &[("remove", command)]).await?;
     let exit = shop.remove().await;
     let there = Path::new(&shop.made).join("api/.git").exists();
