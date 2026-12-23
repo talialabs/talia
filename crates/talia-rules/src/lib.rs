@@ -7,6 +7,7 @@
 
 mod assistant_citations;
 mod background;
+mod background_compaction;
 mod commands;
 mod compaction;
 mod composer_context;
@@ -17,6 +18,7 @@ mod graphemes;
 mod groups;
 pub mod handoff;
 pub mod history;
+mod image_dimensions;
 mod interrupt;
 mod mailbox;
 mod messages;
@@ -40,6 +42,7 @@ mod usage_windows;
 
 pub use assistant_citations::*;
 pub use background::*;
+pub use background_compaction::*;
 pub use commands::*;
 pub use compaction::*;
 pub use composer_context::*;
@@ -47,6 +50,7 @@ pub use context::*;
 pub use delegated::*;
 pub use errors::*;
 pub use groups::*;
+pub use image_dimensions::{IMAGE_HEADER_BYTES, image_dimensions};
 pub use interrupt::*;
 pub use mailbox::*;
 pub use messages::*;
