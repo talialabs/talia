@@ -78,7 +78,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
         button
     };
     // The button's name says what a click does; this says what is happening.
-    Some(row().child(button).child(status(said)))
+    Some(row().key("dictation").child(button).child(status(said)))
 }
 
 fn status(said: &str) -> El {

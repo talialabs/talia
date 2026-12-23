@@ -49,8 +49,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "icons",
     "jpeg",
     "layer-effects",
-    # The microphone, for dictation.
-    "media",
+    # The microphone, for dictation: macOS is asked for it through this.
     "macos-media",
     "macos-standard-menus",
     "metal-backend",

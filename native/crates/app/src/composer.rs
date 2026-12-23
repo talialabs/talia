@@ -68,6 +68,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(dictation_view::preview(look, main))
         .child(
             row()
+                // Panels come and go above it, and a press must find its button where it moved.
+                .key("message-row")
                 .pl(6.0)
                 .pr(8.0)
                 .py(8.0)
