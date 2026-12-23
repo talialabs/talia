@@ -4,7 +4,7 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::keyboard::{Context, Pressed, command, rules};
 
 use crate::app::{App, Main};
-use crate::{composer, field, find_view, keys, terminal_view};
+use crate::{composer, field, find_view, keys, tabs_view, terminal_view};
 
 /// The key of the sidebar's search field.
 const SEARCH: &str = "search";
@@ -32,6 +32,9 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(command) = resolve(app, event, tx) else {
         return false;
     };
+    if tabs_view::command(app, &command, tx) {
+        return true;
+    }
     let repeat = tx.key_repeat();
     let Some(main) = app.main_mut() else {
         return false;

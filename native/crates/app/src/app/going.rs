@@ -6,6 +6,7 @@ impl Main {
     pub fn open_thread(&mut self, id: &str) {
         self.close_page();
         if self.thread_id() == Some(id) {
+            self.show_tab_of(id);
             return;
         }
         self.actions_open = false;
@@ -58,7 +59,8 @@ impl Main {
         self.view.shell.thread(id).is_some() || self.threads.row(id).is_some()
     }
 
-    pub(super) fn switch(&mut self, id: &str) {
+    /// Leaves the open thread; what was being written stays with it.
+    pub(super) fn put_away(&mut self) {
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
         let draft = self.draft.text.to_string();
@@ -67,16 +69,22 @@ impl Main {
         {
             self.drafts.insert(old, draft);
         }
-        self.draft
-            .replace_text(self.drafts.remove(id).unwrap_or_default());
+        self.draft.replace_text(String::new());
         self.notice = None;
         self.open.clear();
         self.cards.clear();
         self.advance_at = None;
+        self.threads.menu = None;
+    }
+
+    pub(super) fn switch(&mut self, id: &str) {
+        self.put_away();
+        let kept = self.drafts.remove(id).unwrap_or_default();
+        self.draft.replace_text(kept);
         self.selected = Some(id.to_owned());
         self.settle_requests();
         self.refold();
-        self.threads.menu = None;
+        self.show_tab_of(id);
         self.act(Action::Open(self.streamed_thread(id)));
         self.watch_setup();
         self.load_shown_pull();

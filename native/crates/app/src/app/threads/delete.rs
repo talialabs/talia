@@ -220,17 +220,17 @@ impl Main {
             }
             // Unless the user has gone elsewhere since.
             let leaves = open && main.thread_id() == Some(&row.id);
-            let project = row.project_id.clone();
+            let (gone, project) = (row.id.clone(), row.project_id.clone());
             if let Some(along) = remove {
                 main.remove_worktree(row, along);
             }
             if !leaves {
                 return;
             }
-            match next {
+            main.close_thread_tab(&gone, |main| match next {
                 Some(next) => main.open_thread(&next),
                 None => main.new_thread_in(&project),
-            }
+            });
         });
     }
 

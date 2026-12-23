@@ -187,10 +187,15 @@ fn defaults() -> Vec<Rule> {
         when,
     };
     let mut rules = vec![
+        rule("mod+alt+w", "tab.close", None),
         rule("mod+n", "terminal.new", Some(is("terminalFocus"))),
+        rule("mod+w", "terminal.close", Some(is("terminalFocus"))),
+        rule("mod+w", "tab.close", Some(not("terminalFocus"))),
+        rule("mod+shift+t", "view.reopenClosed", None),
         rule("mod+k", "commandPalette.toggle", Some(not("terminalFocus"))),
         rule("mod+n", "chat.new", Some(not("terminalFocus"))),
         rule("mod+shift+o", "chat.new", Some(not("terminalFocus"))),
+        rule("mod+t", "tab.new", Some(not("terminalFocus"))),
         rule("ctrl+tab", "tab.next", None),
         rule("ctrl+shift+tab", "tab.previous", None),
         rule("mod+shift+[", "thread.previous", None),

@@ -8,10 +8,12 @@
 //! Every change goes by ids and does nothing for one that is not there. New ids come from [`Ids`].
 
 mod change;
+mod kept;
 mod place;
 mod saved;
 mod size;
 
+pub use kept::{Closed, ClosedTabs};
 pub use place::{Destination, NewTabAt, Open, Placement, Position};
 pub use size::{Companion, NoRoom, READABLE, Rect, Slot, Slots, companion_share};
 

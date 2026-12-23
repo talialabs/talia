@@ -5,7 +5,7 @@ use rune_kit::{Menu, MenuItem};
 use talia_native_client::threads::actions::{self, RowAction};
 
 use crate::app::{App, Main};
-use crate::{composer, sidebar};
+use crate::{composer, sidebar, tabs_view};
 
 pub const KEY: &str = "thread-menu";
 
@@ -23,8 +23,10 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 main.close_row_menu();
             }
         });
+    let mut first = main.tab_menu().is_some();
+    menu = tabs_view::entries(main, menu);
     for entry in actions::entries(row) {
-        if entry.separated {
+        if std::mem::take(&mut first) || entry.separated {
             menu = menu.separator();
         }
         let (id, action) = (row.id.clone(), entry.action);

@@ -40,6 +40,7 @@ impl Main {
         if self.open_clone().is_some() {
             return;
         }
+        self.keep_shown_tab();
         if self.new_draft().is_some() {
             self.launch(tx);
             return;

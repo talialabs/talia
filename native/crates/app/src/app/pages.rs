@@ -10,18 +10,20 @@ use super::*;
 pub enum Page {
     Usage,
     Issues,
+    /// What a new tab shows. It is not opened: it is there while that tab is.
+    NewTab,
 }
 
 #[derive(Default)]
 pub struct State {
-    open: Option<Page>,
+    pub(super) open: Option<Page>,
 }
 
 impl Main {
     /// The page that is open in the thread's place.
     #[must_use]
     pub fn page(&self) -> Option<Page> {
-        self.pages.open
+        { self.pages.open }.or_else(|| self.on_new_tab().then_some(Page::NewTab))
     }
 
     pub fn open_page(&mut self, page: Page) {
@@ -30,7 +32,7 @@ impl Main {
         self.pages.open = Some(page);
         match page {
             // `open_usage` asks for its numbers itself: it is told what time it is.
-            Page::Usage => {}
+            Page::Usage | Page::NewTab => {}
             Page::Issues => self.issues_opened(),
         }
     }

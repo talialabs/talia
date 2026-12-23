@@ -267,6 +267,7 @@ impl Main {
             self.threads.drafts.push(draft);
             id
         });
+        self.give_tab_to(&id);
         self.open_thread(&id);
         self.ask_refs(&id);
     }

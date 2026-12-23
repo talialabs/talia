@@ -404,6 +404,7 @@ impl App {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         let origin = session.origin.clone();
+        let server = session.environment_id.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -415,6 +416,7 @@ impl App {
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
                 main.load_scope(self.store.clone());
+                main.load_tabs(self.store.clone(), server);
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
@@ -676,12 +678,16 @@ impl Main {
         let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
+        if self.selected.is_none() && self.view.shell.loaded && self.resume_tabs() {
+            crate::composer::focus(tx);
+        }
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end.
             tx.settle();
             tx.scroll_to_bottom_instant(SCROLL);
         }
         if self.selected.is_none()
+            && !self.has_tabs()
             && let Some(first) = { self.view.shell.threads.iter() }
                 .find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id))
         {
@@ -698,7 +704,7 @@ impl Main {
         if view.catalog.providers.is_empty() {
             view.catalog = Arc::clone(&self.view.catalog);
         }
-        self.view = view;
+        let before = std::mem::replace(&mut self.view, view).shell;
         self.forget_started();
         self.launch_again();
         self.watch_setup();
@@ -714,6 +720,7 @@ impl Main {
         self.open_fork();
         self.name_relatives();
         self.follow_checkout();
+        self.close_gone_tabs(&before);
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.

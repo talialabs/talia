@@ -439,9 +439,18 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
                 }
             }
         })
+        .on_middle_press({
+            let id = id.clone();
+            move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_in_tab(&id);
+                    composer::focus(tx);
+                }
+            }
+        })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.open_thread(&id);
+                main.open_row(&id);
                 composer::focus(tx);
             }
         });

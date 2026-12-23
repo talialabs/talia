@@ -35,7 +35,7 @@ impl Target {
 }
 
 impl Content {
-    fn json(&self) -> Value {
+    pub(super) fn json(&self) -> Value {
         match self {
             Self::Chat(target) => json!({"kind": "chat", "target": target.json()}),
             Self::Page { kind, href } => match href {
@@ -53,7 +53,7 @@ impl Content {
     }
 
     /// None for what cannot be read, which makes the whole layout unreadable.
-    fn read(value: &Value, ids: Ids) -> Option<Self> {
+    pub(super) fn read(value: &Value, ids: Ids) -> Option<Self> {
         let kind = value.get("kind")?.as_str()?;
         if let Some(kind) = PageKind::ALL.into_iter().find(|page| page.name() == kind) {
             let href = value.get("href").map(Value::as_str);
