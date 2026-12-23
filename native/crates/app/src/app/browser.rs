@@ -46,8 +46,6 @@ pub enum Pressed {
     /// It is the app's.
     No,
     Done,
-    /// To the address field.
-    Address,
     /// Out of the page.
     Leave,
     /// The clipboard goes into the page.
@@ -877,19 +875,6 @@ impl Main {
                     // The app's own.
                     'w' | 'n' | 'j' if shortcut => return Pressed::No,
                     'b' if mods.alt => return Pressed::No,
-                    'l' if shortcut => {
-                        return if down {
-                            Pressed::Address
-                        } else {
-                            Pressed::Done
-                        };
-                    }
-                    'r' if shortcut => {
-                        if down {
-                            self.tell_browser(&Input::Reload);
-                        }
-                        return Pressed::Done;
-                    }
                     'v' if shortcut => return if down { Pressed::Paste } else { Pressed::Done },
                     _ => typed(&c.to_string(), false),
                 }

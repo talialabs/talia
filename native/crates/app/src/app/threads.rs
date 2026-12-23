@@ -574,6 +574,7 @@ impl Main {
     }
 
     fn launched(&mut self, id: &str) {
+        self.started_in_background(id);
         self.link_checkout(id);
         if let Some(draft) = self.threads.find_mut(id) {
             draft.stage = Stage::Started;
@@ -598,6 +599,9 @@ impl Main {
         self.field.give_back(id, launching.pictures);
         self.give_files_back(id, launching.files);
         self.put_back(id, launching.text);
+        if self.refused_in_background(id, reason) {
+            return;
+        }
         self.notice = Some(format!("Not sent. {reason}"));
     }
 
