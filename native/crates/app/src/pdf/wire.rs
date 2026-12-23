@@ -2,6 +2,7 @@
 //! a JSON head and, for bytes and pixels, a body, each with its length before it.
 
 use std::io::{self, Read, Write};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
@@ -24,12 +25,12 @@ pub struct Run {
 }
 
 /// What the app asks.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum Ask {
     /// The file, the first time; again without it when a password was wanted.
     Open {
         password: String,
-        bytes: Vec<u8>,
+        bytes: Arc<Vec<u8>>,
     },
     Draw {
         page: usize,
@@ -38,6 +39,24 @@ pub enum Ask {
     Text {
         page: usize,
     },
+}
+
+/// Without the password, and with only the length of the file.
+impl std::fmt::Debug for Ask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Open { bytes, .. } => f
+                .debug_struct("Open")
+                .field("bytes", &bytes.len())
+                .finish_non_exhaustive(),
+            Self::Draw { page, scale } => f
+                .debug_struct("Draw")
+                .field("page", page)
+                .field("scale", scale)
+                .finish(),
+            Self::Text { page } => f.debug_struct("Text").field("page", page).finish(),
+        }
+    }
 }
 
 /// What the worker answers, one to each question.
@@ -64,9 +83,10 @@ pub enum Said {
         page: usize,
         runs: Vec<Run>,
     },
-    /// This page could not be drawn or read.
+    /// This page could not be drawn, or with `text` not be read.
     Failed {
         page: usize,
+        text: bool,
     },
 }
 
@@ -100,7 +120,7 @@ fn receive(from: &mut impl Read) -> io::Result<(Value, Vec<u8>)> {
 fn number(value: &Value) -> f32 {
     #[expect(clippy::cast_possible_truncation, reason = "sizes on a page")]
     let number = value.as_f64().unwrap_or_default() as f32;
-    number
+    if number.is_finite() { number } else { 0.0 }
 }
 
 fn index(value: &Value) -> usize {
@@ -125,7 +145,7 @@ impl Ask {
         if let Some(password) = head["open"].as_str() {
             return Ok(Self::Open {
                 password: password.to_owned(),
-                bytes,
+                bytes: Arc::new(bytes),
             });
         }
         if head["draw"].is_u64() {
@@ -166,7 +186,7 @@ impl Said {
                     .collect();
                 send(to, &json!({"text": page, "runs": runs}), &[])
             }
-            Self::Failed { page } => send(to, &json!({"failed": page}), &[]),
+            Self::Failed { page, text } => send(to, &json!({"failed": page, "text_of": text}), &[]),
         }
     }
 
@@ -218,6 +238,7 @@ impl Said {
         if head["failed"].is_u64() {
             return Ok(Self::Failed {
                 page: index(&head["failed"]),
+                text: head["text_of"] == true,
             });
         }
         match (head["locked"] == true, head["broken"] == true) {
@@ -236,8 +257,10 @@ mod tests {
     fn what_is_sent_arrives_and_a_wrong_answer_is_refused() {
         let ask = Ask::Open {
             password: "p\"w".into(),
-            bytes: vec![1, 2, 3],
+            bytes: Arc::new(vec![1, 2, 3]),
         };
+        let said = format!("{ask:?}");
+        assert!(!said.contains("p\"w") && !said.contains("p\\\"w"), "{said}");
         let mut pipe = Vec::new();
         ask.send(&mut pipe).expect("writes");
         assert_eq!(Ask::receive(&mut pipe.as_slice()).expect("reads"), ask);
@@ -250,6 +273,14 @@ mod tests {
                 top: 10.0,
                 bottom: 22.0,
             }],
+        };
+        let mut pipe = Vec::new();
+        said.send(&mut pipe).expect("writes");
+        assert_eq!(Said::receive(&mut pipe.as_slice()).expect("reads"), said);
+
+        let said = Said::Failed {
+            page: 1,
+            text: true,
         };
         let mut pipe = Vec::new();
         said.send(&mut pipe).expect("writes");

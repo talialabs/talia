@@ -3132,6 +3132,7 @@ dependencies = [
  "rune-kit-core",
  "rune-notify",
  "rune-text-fonts",
+ "rustix",
  "serde_json",
  "talia-json",
  "talia-native-client",

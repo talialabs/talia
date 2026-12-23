@@ -1,12 +1,16 @@
 //! The app's side of a PDF's worker: one process for each open document, asked one thing at a
 //! time, and killed when it takes too long or the document is closed.
+//!
+//! The process protects the app against a crash, a hang and a file that wants all the memory. It
+//! is no sandbox: it runs as the person does, so a parser that a file had taken over could read
+//! what they can read and use the network.
 
 use std::io::{self, BufReader, BufWriter};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use rune::Waker;
 
@@ -17,14 +21,16 @@ use super::wire::{Ask, Said};
 pub enum Lost {
     /// The worker took too long, and was killed.
     Slow,
-    /// It ended, or said what no worker says.
+    /// It ended over a question, or said what no worker says.
     Crashed,
+    /// It had answered, and had ended before it was asked again.
+    Gone,
 }
 
 /// What a worker said, with the number of its document.
 pub type Heard = (u64, Result<Said, Lost>);
 
-/// How long the answer to each question may take.
+/// How long the answer to each question may take, the sending of the question with it.
 #[derive(Clone, Copy, Debug)]
 pub struct Patience {
     pub open: Duration,
@@ -39,6 +45,103 @@ impl Default for Patience {
             draw: Duration::from_secs(20),
             text: Duration::from_secs(10),
         }
+    }
+}
+
+/// When a program's file was written and how long it is.
+pub type Stamp = Option<(SystemTime, u64)>;
+
+#[must_use]
+pub fn stamp(path: &Path) -> Stamp {
+    let file = std::fs::metadata(path).ok()?;
+    Some((file.modified().ok()?, file.len()))
+}
+
+/// The stamp of this program, to be taken when the app begins.
+#[must_use]
+pub fn own_stamp() -> Stamp {
+    std::env::current_exe().ok().and_then(|path| stamp(&path))
+}
+
+/// This program, to start the worker from. A newer one in its place need not speak as this one
+/// does.
+///
+/// # Errors
+/// With words for the person, when it cannot be had.
+pub fn this_program(began: Stamp) -> Result<PathBuf, &'static str> {
+    if cfg!(target_os = "linux") {
+        // The program that runs, also when its file was replaced or removed.
+        return Ok("/proc/self/exe".into());
+    }
+    let path = std::env::current_exe().map_err(|_| "Unable to open PDF.")?;
+    unchanged(path, began)
+}
+
+fn unchanged(path: PathBuf, began: Stamp) -> Result<PathBuf, &'static str> {
+    if stamp(&path) == began {
+        Ok(path)
+    } else {
+        Err("The app was changed on disk. Restart it to show PDFs.")
+    }
+}
+
+/// `program --pdf-worker` with nothing of the app's environment, which may hold keys, and away
+/// from its folder.
+fn command(program: &Path) -> Command {
+    let mut command = Command::new(program);
+    command.arg("--pdf-worker").env_clear();
+    // What the system needs to start a program at all.
+    for name in ["LD_LIBRARY_PATH", "SystemRoot"] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.arg0("talia-native").current_dir("/");
+    }
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    command
+}
+
+/// Whether the answer is one to the question.
+fn fits(ask: &Ask, said: &Said) -> bool {
+    match (ask, said) {
+        (Ask::Open { .. }, Said::Pages { .. } | Said::Locked | Said::Broken) => true,
+        (
+            Ask::Draw { page, scale },
+            Said::Drawn {
+                page: of,
+                scale: at,
+                ..
+            },
+        ) => of == page && at.to_bits() == scale.to_bits(),
+        (Ask::Draw { page, .. }, Said::Failed { page: of, text })
+        | (Ask::Text { page }, Said::Failed { page: of, text }) => {
+            of == page && *text == matches!(ask, Ask::Text { .. })
+        }
+        (Ask::Text { page }, Said::Text { page: of, .. }) => of == page,
+        _ => false,
+    }
+}
+
+/// Asks one thing and waits for the answer to it.
+fn put(
+    ask: Ask,
+    write: &mpsc::SyncSender<Arc<Ask>>,
+    answered: &mpsc::Receiver<Said>,
+    limit: Duration,
+) -> Result<Said, Lost> {
+    let ask = Arc::new(ask);
+    write.send(Arc::clone(&ask)).map_err(|_| Lost::Crashed)?;
+    match answered.recv_timeout(limit) {
+        Ok(said) if fits(&ask, &said) => Ok(said),
+        Ok(_) | Err(RecvTimeoutError::Disconnected) => Err(Lost::Crashed),
+        Err(RecvTimeoutError::Timeout) => Err(Lost::Slow),
     }
 }
 
@@ -72,17 +175,14 @@ impl Worker {
         heard: mpsc::Sender<Heard>,
         waker: Option<Waker>,
     ) -> io::Result<Self> {
-        let mut child = Command::new(program)
-            .arg("--pdf-worker")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
+        let mut child = command(program).spawn()?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(io::ErrorKind::BrokenPipe.into());
         };
         let child = Arc::new(Mutex::new(child));
-        let (answers, answered) = mpsc::channel();
+        // One answer and no more waits here: a worker that says more than it is asked for is
+        // held back by its pipe, and does not fill the app's memory.
+        let (answers, answered) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
             let mut output = BufReader::new(output);
             while let Ok(said) = Said::receive(&mut output) {
@@ -91,23 +191,36 @@ impl Worker {
                 }
             }
         });
+        // Writing is a thread of its own, so that the time limit holds for a worker that does not
+        // read. It ends when the worker is killed or the questions end.
+        let (write, writes) = mpsc::sync_channel::<Arc<Ask>>(1);
+        std::thread::spawn(move || {
+            let mut input = BufWriter::new(input);
+            while let Ok(ask) = writes.recv() {
+                if ask.send(&mut input).is_err() {
+                    break;
+                }
+            }
+        });
         let (asks, asked) = mpsc::channel::<Ask>();
         let running = Arc::clone(&child);
         std::thread::spawn(move || {
-            let mut input = BufWriter::new(input);
+            let mut worked = false;
             while let Ok(ask) = asked.recv() {
                 let limit = match ask {
                     Ask::Open { .. } => patience.open,
                     Ask::Draw { .. } => patience.draw,
                     Ask::Text { .. } => patience.text,
                 };
-                let said = match ask.send(&mut input) {
-                    Ok(()) => answered.recv_timeout(limit).map_err(|error| match error {
-                        RecvTimeoutError::Timeout => Lost::Slow,
-                        RecvTimeoutError::Disconnected => Lost::Crashed,
-                    }),
-                    Err(_) => Err(Lost::Crashed),
+                let ended = lock(&running).try_wait().is_ok_and(|at| at.is_some());
+                let said = match answered.try_recv() {
+                    _ if worked && ended => Err(Lost::Gone),
+                    Err(TryRecvError::Disconnected) if worked => Err(Lost::Gone),
+                    // An answer to nothing.
+                    Ok(_) => Err(Lost::Crashed),
+                    Err(_) => put(ask, &write, &answered, limit),
                 };
+                worked = true;
                 let lost = said.is_err();
                 if lost {
                     end(&running);
@@ -141,5 +254,67 @@ impl Worker {
 impl Drop for Worker {
     fn drop(&mut self) {
         end(&self.child);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_to_something_else_is_no_answer() {
+        let draw = Ask::Draw {
+            page: 2,
+            scale: 1.5,
+        };
+        let drawn = |page, scale| Said::Drawn {
+            page,
+            scale,
+            width: 1,
+            height: 1,
+            rgba: vec![0; 4],
+        };
+        let failed = |page, text| Said::Failed { page, text };
+        let text = |page| Said::Text {
+            page,
+            runs: Vec::new(),
+        };
+        assert!(fits(&draw, &drawn(2, 1.5)) && fits(&draw, &failed(2, false)));
+        for said in [drawn(1, 1.5), drawn(2, 1.0), failed(2, true), text(2)] {
+            assert!(!fits(&draw, &said), "{said:?}");
+        }
+        let read = Ask::Text { page: 2 };
+        assert!(fits(&read, &text(2)) && fits(&read, &failed(2, true)));
+        for said in [text(1), failed(2, false), drawn(2, 1.5), Said::Locked] {
+            assert!(!fits(&read, &said), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn a_program_file_that_was_changed_is_not_started() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let path = folder.path().join("app");
+        std::fs::write(&path, "old").expect("a file");
+        let began = stamp(&path);
+        assert_eq!(unchanged(path.clone(), began), Ok(path.clone()));
+        std::fs::write(&path, "newer").expect("a file");
+        assert!(unchanged(path.clone(), began).is_err());
+        std::fs::remove_file(&path).expect("removes");
+        assert!(unchanged(path, began).is_err());
+    }
+
+    #[test]
+    fn the_worker_gets_none_of_the_apps_environment() {
+        let command = command(Path::new("/app"));
+        let kept: Vec<_> = command
+            .get_envs()
+            .filter(|(_, value)| value.is_some())
+            .collect();
+        assert!(
+            (kept.iter()).all(|(name, _)| *name == "LD_LIBRARY_PATH" || *name == "SystemRoot"),
+            "{kept:?}"
+        );
+        #[cfg(unix)]
+        assert_eq!(command.get_current_dir(), Some(Path::new("/")));
     }
 }

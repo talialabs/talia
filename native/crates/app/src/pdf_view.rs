@@ -8,7 +8,7 @@ use rune::{
 use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::pdf;
 
-use crate::app::pdf::{Find, Open, Spot, Status};
+use crate::app::pdf::{Find, Open, Spot, Status, WAKE};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
@@ -44,7 +44,7 @@ pub(crate) fn view(app: &App, main: &Main, path: &str, dark: bool) -> El {
             .children(open.find.as_ref().map(|find| find_bar(look, open, find)))
             .children(notes(look, open))
             .child(pages(open, path)),
-        Some(Status::Failed(why)) => said(look, why),
+        Some(Status::Failed { why, again }) => failed(look, why, *again),
         Some(Status::Locked { wrong, input, sent }) => locked(look, *wrong, input, *sent),
         _ => said(look, "Loading PDF\u{2026}"),
     }
@@ -63,6 +63,22 @@ fn said(look: &Look, words: &str) -> El {
         .center()
         .px(16.0)
         .child(text(words).font(SMALL).color(look.muted).wrap())
+}
+
+/// Why the document cannot be shown, with another go where one may help.
+fn failed(look: &Look, why: &str, again: bool) -> El {
+    let button = again.then(|| {
+        Button::new("Try again")
+            .variant(ButtonVariant::Neutral)
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.pdf_retry();
+                }
+            })
+            .build(&look.kit)
+            .key("pdf-retry")
+    });
+    said(look, why).gap(10.0).items_center().children(button)
 }
 
 fn password(app: &mut App) -> &mut TextEdit {
@@ -290,10 +306,11 @@ fn find_bar(look: &Look, open: &Open, find: &Find) -> El {
         .height(26.0)
         .text_style(SMALL)
         .on_change(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.pdf_find_changed();
+            let now = app.time();
+            let due = app.main_mut().and_then(|main| main.pdf_find_changed(now));
+            if let Some(due) = due {
+                tx.wake_at_unix_key(WAKE, due);
             }
-            act(app, tx, Main::pdf_jump);
         })
         .on_edit(finding)
         .build(&look.kit)
@@ -301,7 +318,7 @@ fn find_bar(look: &Look, open: &Open, find: &Find) -> El {
         .radius(7.0)
         .on_key_preview(keys);
     let count = find.pages.len();
-    let words = if find.query.trim().is_empty() || open.search_is_refused() {
+    let words = if find.input.text.trim().is_empty() || open.search_is_refused() {
         String::new()
     } else if count == 0 && !open.searched() {
         "Searching\u{2026}".to_owned()
@@ -395,16 +412,12 @@ fn marks(open: &Open, page: usize, scale: f32) -> Vec<El> {
     let Some(runs) = open.texts.get(&page) else {
         return marks;
     };
-    if let Some(find) = &open.find
-        && find.pages.binary_search(&page).is_ok()
-    {
-        let words: Vec<&str> = runs.iter().map(|run| run.text.as_str()).collect();
-        let hits = pdf::match_runs(&words, &find.query);
+    if let Some(hits) = open.find.as_ref().and_then(|find| find.hits.get(&page)) {
         let yellow = colour(FOUND).alpha(0.35);
         marks.extend(
             runs.iter()
                 .zip(hits)
-                .filter(|(_, hit)| *hit)
+                .filter(|(_, hit)| **hit)
                 .filter_map(|(run, _)| lit(run, 0, usize::MAX, scale, yellow)),
         );
     }
@@ -463,6 +476,8 @@ fn pages(open: &Open, path: &str) -> El {
     let (_, width) = open.width();
     #[expect(clippy::cast_possible_truncation, reason = "sizes of pages")]
     let width = width as f32;
+    // Only the pages in view are marked: a document has up to 2,000.
+    let shown = open.shown();
     let sheets = (open.sizes.iter().enumerate()).map(|(index, size)| {
         #[expect(clippy::cast_possible_truncation, reason = "sizes of pages")]
         let height = (f64::from(width) * open.ratios[index]) as f32;
@@ -497,10 +512,12 @@ fn pages(open: &Open, path: &str) -> El {
                     .wrap(),
             )
         });
-        sheet
-            .children(picture)
-            .children(failed)
-            .children(marks(open, index, scale))
+        sheet.children(picture).children(failed).children(
+            (shown.contains(&index))
+                .then(|| marks(open, index, scale))
+                .into_iter()
+                .flatten(),
+        )
     });
     #[expect(clippy::cast_possible_truncation, reason = "sizes of pages")]
     let gap = pdf::PAGE_GAP as f32;
@@ -516,7 +533,6 @@ fn pages(open: &Open, path: &str) -> El {
             act(app, tx, |main| {
                 main.pdf_viewed(at.viewport[0], at.viewport[1], at.offset[1])
             });
-            act(app, tx, Main::pdf_jump);
         })
         .child(
             col()

@@ -1430,21 +1430,32 @@ runs its code), `app/src/pdf/` (the process that reads it), `app/src/app/pdf.rs`
 - Drawn by `hayro` 0.10 (MIT or Apache-2.0, pure Rust, no system library; about 7 MB of a
   stripped binary, the standard fonts and CMaps in it).
 - A PDF is a file anyone may have made: the app runs itself as `--pdf-worker`, one for the open
-  document, and gives it the bytes and the password through its standard input. It is killed
-  when the view closes and when an answer takes too long (30 s to open, 20 s a page, 10 s for a
-  page's text); a crash, a stack overflow or its end for want of memory ends it and nothing
-  else. It ends itself when the app does.
+  document, and gives it the bytes and the password through its standard input. The worker gets
+  none of the app's environment and starts in `/` (Unix). It is killed when the view closes and
+  when an answer takes too long (30 s to open, 20 s a page, 10 s for a page's text), and it ends
+  itself when the app does.
+- A separate process protects the app against a crash, a hang and a file that wants all the
+  memory. It is no sandbox: it has the person's rights, so a parser that a file had taken over
+  could read their files and use the network.
+- Memory: on Linux the worker holds itself to 2 GB of address space (`setrlimit`, through
+  `rustix`) and puts itself first for the out-of-memory killer. On a Mac count on no limit:
+  Apple's `setrlimit` page does not list `RLIMIT_AS` (it lists `RLIMIT_RSS`, which XNU's header
+  makes the same number), and XNU refuses a limit below what is already mapped, which there is
+  often more than 2 GB. Not tried on a Mac. Windows has no limit.
+- A page over which the worker is lost is given up, and a new worker takes the rest; a document
+  that has lost 8 is given up, and so is one lost while opening, with "Try again".
+- The worker is started from `/proc/self/exe` on Linux, so a replaced program file does not
+  matter. Elsewhere a program file that changed since the app began is not started, with words.
 - Limits: 64 MB (the most the app reads of a server), 2,000 pages, 8 million pixels and 8,192 a
-  side for a page, 200,000 characters of a page's text, 4 MB of text searched.
+  side for a page, 200,000 characters and 20,000 pieces of a page's text, 4 MB of text searched.
 - The bytes come from `assets.createUrl` `media-file`, so another machine's file works.
 - Page number, previous and next, zoom and fit width, ⌘F by matching pages, text marked by
   dragging and copied with ⌘C, the password prompt, "Save file".
 - Different from the web app: links in a page do nothing; no double or triple click marks a word
   or a line; no pinch zoom; the zoom and the place are kept only while the app runs; a file that
   changes while shown is read again when it is opened again. No "Load anyway" above 50 MB: up to
-  the limit it is opened.
-- Not held: the worker has no memory limit of its own (that needs `unsafe` or a tool of the
-  system), so a file made to eat memory can make the computer swap until the time limit.
+  the limit it is opened. Text cannot be marked over a page break. A page whose text cannot be
+  read is left out of a search, where the web app says it could not search.
 - Surprise: `hayro` draws only a whole page, so a large zoom is a large picture.
 
 ## Letting other devices in

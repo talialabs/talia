@@ -1,28 +1,36 @@
 //! A PDF in the file view: the process that reads it, and what is done with its pages.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime, clipboard};
 use talia_native::app::App;
-use talia_native::app::pdf::Status;
+use talia_native::app::pdf::{Open, Status};
 use talia_native::pdf::host::{Heard, Lost, Patience, Worker};
 use talia_native::pdf::wire::{Ask, Said};
 use talia_native::pdf_scenes::{MANUAL, made, made_sized};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::window::main_of;
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, scene_timed, settle};
 
 /// The app, which is also the worker.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_talia-native");
 
 /// A PDF under the password "horn" (`data/locked_pdf.py`).
 const LOCKED: &[u8] = include_bytes!("../data/locked.pdf");
+
+/// A program that ends without a word.
+const ENDS: &str = if cfg!(target_os = "macos") {
+    "/usr/bin/false"
+} else {
+    "/bin/false"
+};
 
 /// Long enough for a busy machine; no test waits it out.
 fn patient() -> Patience {
@@ -49,7 +57,7 @@ fn answer(said: &mpsc::Receiver<Heard>) -> Result<Said, Lost> {
 fn open(bytes: &[u8], password: &str) -> Ask {
     Ask::Open {
         password: password.into(),
-        bytes: bytes.to_vec(),
+        bytes: bytes.to_vec().into(),
     }
 }
 
@@ -105,7 +113,34 @@ fn the_worker_opens_draws_and_reads_a_document() {
         page: 99,
         scale: 1.0,
     });
-    assert_eq!(answer(&said), Ok(Said::Failed { page: 99 }));
+    let beyond = Said::Failed {
+        page: 99,
+        text: false,
+    };
+    assert_eq!(answer(&said), Ok(beyond));
+
+    // What the process is held to.
+    if cfg!(target_os = "linux") {
+        let of = |file: &str| format!("/proc/{}/{file}", worker.id());
+        let limits = std::fs::read_to_string(of("limits")).expect("the limits");
+        let memory = (limits.lines())
+            .find(|line| line.starts_with("Max address space"))
+            .expect("a line");
+        assert!(memory.contains("2147483648"), "{memory}");
+        let score = std::fs::read_to_string(of("oom_score_adj")).expect("a score");
+        assert_eq!(score.trim(), "1000");
+        assert_eq!(
+            std::fs::read_link(of("cwd")).expect("a folder"),
+            Path::new("/")
+        );
+        let environment = std::fs::read(of("environ")).expect("the environment");
+        for one in environment
+            .split(|byte| *byte == 0)
+            .filter(|one| !one.is_empty())
+        {
+            assert!(one.starts_with(b"LD_LIBRARY_PATH="), "a value too many");
+        }
+    }
 }
 
 #[test]
@@ -154,8 +189,8 @@ fn a_worker_that_takes_too_long_or_ends_is_let_go() {
     slow.ask(open(&made(MANUAL), ""));
     assert_eq!(answer(&said), Err(Lost::Slow));
 
-    let (gone, said) = worker("false", patient());
-    gone.ask(open(&made(MANUAL), ""));
+    let (ended, said) = worker(ENDS, patient());
+    ended.ask(open(&made(MANUAL), ""));
     assert_eq!(answer(&said), Err(Lost::Crashed));
 
     let (running, said) = worker(PROGRAM, patient());
@@ -166,6 +201,55 @@ fn a_worker_that_takes_too_long_or_ends_is_let_go() {
     if cfg!(target_os = "linux") {
         assert!(!Path::new(&format!("/proc/{process}")).exists());
     }
+}
+
+/// Kills the process and returns once it has ended.
+fn kill(process: u32) {
+    let killed = std::process::Command::new("kill")
+        .args(["-9", &process.to_string()])
+        .status()
+        .expect("kill runs");
+    assert!(killed.success());
+    let start = Instant::now();
+    // A dead child waits to be asked after.
+    while std::fs::read_to_string(format!("/proc/{process}/stat"))
+        .is_ok_and(|stat| !stat.contains(") Z "))
+    {
+        assert!(start.elapsed() < Duration::from_secs(60));
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn a_worker_that_ended_between_two_questions_is_told_apart() {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let (worker, said) = worker(PROGRAM, patient());
+    worker.ask(open(&made(MANUAL), ""));
+    assert!(answer(&said).is_ok());
+    kill(worker.id());
+    worker.ask(Ask::Text { page: 0 });
+    assert_eq!(answer(&said), Err(Lost::Gone));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_time_limit_holds_for_a_worker_that_does_not_read() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = tempfile::tempdir().expect("a folder");
+    let program = folder.path().join("deaf");
+    std::fs::write(&program, "#!/bin/sh\nexec /bin/sleep 600\n").expect("a script");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).expect("runnable");
+    let none = Patience {
+        open: Duration::ZERO,
+        ..patient()
+    };
+    let (deaf, said) = worker(program.to_str().expect("a path"), none);
+    // More than a pipe holds.
+    deaf.ask(open(&vec![b' '; 4 * 1024 * 1024], ""));
+    assert_eq!(answer(&said), Err(Lost::Slow));
 }
 
 fn press(runtime: &mut Runtime<App>, key: Key) {
@@ -210,9 +294,20 @@ fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
     found.unwrap_or_else(|| panic!("no {key}")).rect
 }
 
+thread_local! {
+    /// How long after the scene's noon it is.
+    static LATER: Cell<i64> = const { Cell::new(0) };
+}
+
+/// The clock moves past the rest after typing.
+fn rest(runtime: &mut Runtime<App>) {
+    LATER.set(LATER.get() + 250);
+    settle(runtime);
+}
+
 #[test]
 fn pages_are_stepped_through_zoomed_and_searched_and_marked_words_copied() {
-    let mut runtime = scene("pdf");
+    let mut runtime = scene_timed("pdf", || scenes::NOW + LATER.get());
     assert!(shows(&runtime, "1 / 3 pages"), "{:?}", texts(&runtime));
     let drawn = main_of(&runtime).pdf_open("docs/manual.pdf");
     assert!(drawn.is_some_and(|open| open.pages.contains_key(&0)));
@@ -240,6 +335,9 @@ fn pages_are_stepped_through_zoomed_and_searched_and_marked_words_copied() {
     for letter in "lamp".chars() {
         press(&mut runtime, Key::Text(letter.to_string()));
     }
+    // Not until the typing has rested.
+    assert!(shows(&runtime, "0/0"), "{:?}", texts(&runtime));
+    rest(&mut runtime);
     assert!(shows(&runtime, "1/2"), "{:?}", texts(&runtime));
     press(&mut runtime, Key::Enter);
     assert!(shows(&runtime, "2/2"), "{:?}", texts(&runtime));
@@ -274,13 +372,21 @@ fn pages_are_stepped_through_zoomed_and_searched_and_marked_words_copied() {
     );
 }
 
-#[test]
-fn a_pdf_of_a_real_servers_project_is_shown_and_its_worker_ends_with_the_view() {
+/// The app paired with a real server, in a thread of a project that holds `manual` as
+/// `docs/manual.pdf`, with the worker it is to start.
+struct Served {
+    runtime: Runtime<App>,
+    server: Server,
+    tokio: tokio::runtime::Runtime,
+    _home: Home,
+}
+
+fn served(manual: &[u8]) -> Served {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let folder = home.path().join("project");
     std::fs::create_dir_all(folder.join("docs")).expect("folders");
-    std::fs::write(folder.join("docs/manual.pdf"), made(MANUAL)).expect("a file");
+    std::fs::write(folder.join("docs/manual.pdf"), manual).expect("a file");
     std::fs::write(folder.join("README.md"), "A lighthouse.\n").expect("a file");
     let (server, link) = tokio.block_on(async {
         let server = Server::start(&home, 0).await;
@@ -300,34 +406,126 @@ fn a_pdf_of_a_real_servers_project_is_shown_and_its_worker_ends_with_the_view() 
         let main = runtime.state.main();
         main.is_some_and(|main| main.thread().is_some())
     });
+    Served {
+        runtime,
+        server,
+        tokio,
+        _home: home,
+    }
+}
 
+impl Served {
+    fn end(self) {
+        drop(self.runtime);
+        self.tokio.block_on(self.server.kill());
+    }
+}
+
+fn show(runtime: &mut Runtime<App>, program: &str, patience: Patience, path: &str) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.set_pdf_program(PROGRAM.into(), patient());
-        main.open_project_file("docs/manual.pdf", None, true);
+        main.set_pdf_program(program.into(), patience);
+        main.open_project_file(path, None, true);
     });
-    until(&mut runtime, "the pages", |runtime| {
-        let main = runtime.state.main();
-        let open = main.and_then(|main| main.pdf_open("docs/manual.pdf"));
-        open.is_some_and(|open| open.pages.contains_key(&0) && open.texts.contains_key(&0))
-    });
-    assert!(shows(&runtime, "1 / 3 pages"), "{:?}", texts(&runtime));
-    let process = main_of(&runtime).pdf_worker().expect("a worker");
+    settle(runtime);
+}
+
+fn document(runtime: &Runtime<App>) -> Option<&Open> {
+    runtime.state.main()?.pdf_open("docs/manual.pdf")
+}
+
+/// The first page is drawn and read, and nothing more is asked.
+fn drawn(runtime: &Runtime<App>) -> bool {
+    let idle = runtime.state.main().is_some_and(|main| !main.pdf_busy());
+    idle && document(runtime)
+        .is_some_and(|open| open.pages.contains_key(&0) && open.texts.contains_key(&0))
+}
+
+#[test]
+fn a_pdf_of_a_real_servers_project_is_shown_and_its_worker_ends_with_the_view() {
+    let mut served = served(&made(MANUAL));
+    let runtime = &mut served.runtime;
+    show(runtime, PROGRAM, patient(), "docs/manual.pdf");
+    until(runtime, "the pages", drawn);
+    assert!(shows(runtime, "1 / 3 pages"), "{:?}", texts(runtime));
+    let process = main_of(runtime).pdf_worker().expect("a worker");
 
     // Another file in its place: the worker is gone.
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.open_project_file("README.md", None, true);
-    });
-    settle(&mut runtime);
-    assert!(main_of(&runtime).pdf_worker().is_none());
+    show(runtime, PROGRAM, patient(), "README.md");
+    assert!(main_of(runtime).pdf_worker().is_none());
     assert!(!matches!(
-        main_of(&runtime).pdf("docs/manual.pdf"),
+        main_of(runtime).pdf("docs/manual.pdf"),
         Some(Status::Open(_))
     ));
     if cfg!(target_os = "linux") {
         assert!(!Path::new(&format!("/proc/{process}")).exists());
     }
-    drop(runtime);
-    tokio.block_on(server.kill());
+    served.end();
+}
+
+#[test]
+fn a_search_goes_to_a_hit_whose_text_arrives_after_the_words_were_typed() {
+    let dark: &[&str] = &["Nothing here."];
+    let mut served = served(&made(&[dark, dark, dark, dark, dark, &["The beacon."]]));
+    let runtime = &mut served.runtime;
+    show(runtime, PROGRAM, patient(), "docs/manual.pdf");
+    until(runtime, "the pages", drawn);
+    assert!(document(runtime).is_some_and(|open| !open.texts.contains_key(&5)));
+
+    command(runtime, 'f');
+    for letter in "beacon".chars() {
+        press(runtime, Key::Text(letter.to_string()));
+    }
+    // No key and no scroll of ours from here on.
+    until(runtime, "the page that holds it", |runtime| {
+        shows(runtime, "6 / 6 pages")
+    });
+    assert!(shows(runtime, "1/1"), "{:?}", texts(runtime));
+    served.end();
+}
+
+#[test]
+fn a_lost_worker_costs_a_page_at_most_and_a_failed_document_can_be_tried_again() {
+    let mut served = served(&made(MANUAL));
+    let runtime = &mut served.runtime;
+    show(runtime, ENDS, patient(), "docs/manual.pdf");
+    until(runtime, "the failure", |runtime| {
+        shows(runtime, "Unable to open PDF.")
+    });
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_pdf_program(PROGRAM.into(), patient());
+    });
+    click(runtime, "pdf-retry");
+    until(runtime, "the pages, tried again", drawn);
+
+    // Ended while nothing was asked of it: another takes its place and no page is given up.
+    if cfg!(target_os = "linux") {
+        let process = main_of(runtime).pdf_worker().expect("a worker");
+        kill(process);
+        let scale = document(runtime).map(|open| open.pages[&0].scale);
+        click(runtime, "pdf-zoom-in");
+        until(runtime, "the page at the new size", |runtime| {
+            drawn(runtime) && document(runtime).map(|open| open.pages[&0].scale) != scale
+        });
+        assert_ne!(main_of(runtime).pdf_worker(), Some(process));
+        let whole = |open: &Open| open.failed.is_empty() && open.unread.is_empty();
+        assert!(document(runtime).is_some_and(whole));
+    }
+
+    // Too slow over a page: the page is given up, and the rest of the document is read.
+    show(runtime, PROGRAM, patient(), "README.md");
+    let hurried = Patience {
+        draw: Duration::ZERO,
+        ..patient()
+    };
+    show(runtime, PROGRAM, hurried, "docs/manual.pdf");
+    until(runtime, "a page given up and its text read", |runtime| {
+        document(runtime)
+            .is_some_and(|open| open.failed.contains(&0) && open.texts.contains_key(&0))
+    });
+    assert!(shows(runtime, "This PDF page could not render."));
+    assert!(shows(runtime, "1 / 3 pages"), "{:?}", texts(runtime));
+    served.end();
 }

@@ -116,6 +116,6 @@ fn find(app: &mut App, dark: bool) {
             *input = TextEdit::new("lamp");
             input.focused = true;
         }
-        main.pdf_find_changed();
+        main.pdf_search();
     }
 }

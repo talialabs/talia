@@ -7,20 +7,27 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc;
 
-use rune::{Pixels, TextEdit, Waker};
+use rune::{Pixels, TextEdit, WakeKey, Waker};
 use talia_native_client::Refusal;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::file_tools;
 use talia_native_client::pdf;
+use talia_native_client::time::Millis;
 
 use crate::app::Main;
-use crate::pdf::host::{Heard, Lost, Patience, Worker};
+use crate::pdf::host::{self, Heard, Lost, Patience, Stamp, Worker};
 use crate::pdf::wire::{Ask, Run, Said};
 
 /// The pixels of a page to one of the window.
 const DENSITY: f32 = 2.0;
 /// Where each document was, for as many as this.
 const KEPT: usize = 40;
+/// The wake of the wait before what is typed is searched for.
+pub(crate) const WAKE: WakeKey = WakeKey::new(72);
+/// How long the typing rests before the pages are searched, as in the web app.
+const PAUSE: Millis = 250;
+/// A document that has lost this many workers is given up.
+const MOST_LOST: u32 = 8;
 
 /// A file, as the file view knows it: the thread's folder and the path.
 type Key = (String, String);
@@ -36,6 +43,8 @@ pub struct State {
     /// Told apart from the documents before it.
     number: u64,
     waker: Option<Waker>,
+    /// This program's file when the app began.
+    began: Stamp,
 }
 
 impl Default for State {
@@ -48,6 +57,7 @@ impl Default for State {
             heard: mpsc::channel(),
             number: 0,
             waker: None,
+            began: host::own_stamp(),
         }
     }
 }
@@ -55,10 +65,37 @@ impl Default for State {
 struct Doc {
     key: Key,
     number: u64,
+    /// The file and its password, for a worker started in a lost one's place.
+    file: Arc<Vec<u8>>,
+    password: String,
     worker: Option<Worker>,
     status: Status,
-    /// A question is out.
-    waiting: bool,
+    /// What was asked and is not answered.
+    waiting: Option<Asked>,
+    /// How many workers it has lost.
+    lost: u32,
+}
+
+impl Doc {
+    fn new(key: Key, number: u64) -> Self {
+        Self {
+            key,
+            number,
+            file: Arc::default(),
+            password: String::new(),
+            worker: None,
+            status: Status::Loading,
+            waiting: None,
+            lost: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Asked {
+    Open,
+    Draw(usize),
+    Text(usize),
 }
 
 pub enum Status {
@@ -70,8 +107,11 @@ pub enum Status {
         sent: bool,
     },
     Open(Box<Open>),
-    /// Why it cannot be shown.
-    Failed(&'static str),
+    /// Why it cannot be shown, and whether trying again may help.
+    Failed {
+        why: &'static str,
+        again: bool,
+    },
 }
 
 pub struct Page {
@@ -91,8 +131,12 @@ pub struct Spot {
 pub struct Find {
     pub input: TextEdit,
     pub query: String,
+    /// When what is typed is searched for.
+    due: Option<Millis>,
     /// The pages that hold it, in order.
     pub pages: Vec<usize>,
+    /// Which runs of each of those pages are lit.
+    pub hits: HashMap<usize, Vec<bool>>,
     /// The pages before this one have been looked through.
     pub scanned: usize,
     /// Which of `pages` was gone to last.
@@ -113,7 +157,10 @@ pub struct Open {
     pub view: (f32, f32),
     pub top: f32,
     pub pages: HashMap<usize, Page>,
+    /// The pages that could not be drawn.
     pub failed: HashSet<usize>,
+    /// The pages whose text could not be read.
+    pub unread: HashSet<usize>,
     pub texts: HashMap<usize, Arc<[Run]>>,
     /// Characters read so far: with too many, the rest is not searched.
     read: usize,
@@ -141,7 +188,7 @@ impl Open {
         pdf::current_page(&self.offsets(), f64::from(self.top))
     }
 
-    fn shown(&self) -> std::ops::Range<usize> {
+    pub(crate) fn shown(&self) -> std::ops::Range<usize> {
         if self.view.1 <= 0.0 {
             return 0..0;
         }
@@ -183,7 +230,7 @@ impl Open {
         while find.scanned < self.sizes.len() {
             let page = find.scanned;
             let Some(runs) = self.texts.get(&page) else {
-                if self.failed.contains(&page) {
+                if self.unread.contains(&page) {
                     find.scanned += 1;
                     continue;
                 }
@@ -191,11 +238,13 @@ impl Open {
             };
             let text: String = runs.iter().map(|run| run.text.as_str()).collect();
             if pdf::includes(&text, &find.query) {
-                // The first hit at or after the page in view is gone to.
+                // The first page that holds the words is gone to.
                 if find.pages.is_empty() {
                     find.jump = true;
                 }
                 find.pages.push(page);
+                let words: Vec<&str> = runs.iter().map(|run| run.text.as_str()).collect();
+                find.hits.insert(page, pdf::match_runs(&words, &find.query));
             }
             find.scanned += 1;
         }
@@ -223,7 +272,7 @@ impl Open {
             }
         }
         for &page in &order {
-            if !self.texts.contains_key(&page) && !self.failed.contains(&page) {
+            if !self.texts.contains_key(&page) && !self.unread.contains(&page) {
                 return Some(Ask::Text { page });
             }
         }
@@ -342,6 +391,13 @@ impl Main {
         self.pdf.waker = waker;
     }
 
+    /// Whether the worker was asked something it has not answered, for a test.
+    #[must_use]
+    pub fn pdf_busy(&self) -> bool {
+        let doc = self.pdf.doc.as_ref();
+        doc.is_some_and(|doc| doc.waiting.is_some())
+    }
+
     /// The process that reads the shown document, for a test.
     #[must_use]
     pub fn pdf_worker(&self) -> Option<u32> {
@@ -370,13 +426,7 @@ impl Main {
         };
         self.pdf.number += 1;
         let number = self.pdf.number;
-        self.pdf.doc = Some(Doc {
-            key: key.clone(),
-            number,
-            worker: None,
-            status: Status::Loading,
-            waiting: false,
-        });
+        self.pdf.doc = Some(Doc::new(key.clone(), number));
         let call = pdf::address(&thread, &file_tools::absolute(&key.0, &key.1));
         self.call(call, move |main, answer| {
             let address = answer
@@ -399,14 +449,27 @@ impl Main {
     }
 
     fn close_pdf(&mut self) {
-        let Some(doc) = self.pdf.doc.take() else {
+        self.keep_pdf_place();
+        self.pdf.doc = None;
+    }
+
+    fn keep_pdf_place(&mut self) {
+        let Some(doc) = &self.pdf.doc else {
             return;
         };
-        if let Status::Open(open) = doc.status {
+        if let Status::Open(open) = &doc.status {
+            let place = (open.zoom, open.top);
             if self.pdf.places.len() >= KEPT {
                 self.pdf.places.clear();
             }
-            self.pdf.places.insert(doc.key, (open.zoom, open.top));
+            self.pdf.places.insert(doc.key.clone(), place);
+        }
+    }
+
+    /// Loads the shown document from the start, after it failed.
+    pub(crate) fn pdf_retry(&mut self) {
+        if let Some(doc) = self.pdf.doc.take() {
+            self.follow_pdf(Some(&doc.key));
         }
     }
 
@@ -415,48 +478,74 @@ impl Main {
     }
 
     fn pdf_failed(&mut self, number: u64, why: &'static str) {
-        if let Some(doc) = self.doc_of(number) {
-            doc.status = Status::Failed(why);
-            doc.worker = None;
+        self.pdf_give_up(number, why, true);
+    }
+
+    fn pdf_give_up(&mut self, number: u64, why: &'static str, again: bool) {
+        if self.doc_of(number).is_none() {
+            return;
         }
+        self.keep_pdf_place();
+        if let Some(doc) = self.doc_of(number) {
+            doc.status = Status::Failed { why, again };
+            doc.worker = None;
+            doc.file = Arc::default();
+            doc.waiting = None;
+        }
+    }
+
+    fn pdf_too_large(&mut self, number: u64) {
+        let why = "This PDF is too large to show here. Save it to read it in another app.";
+        self.pdf_give_up(number, why, false);
     }
 
     fn pdf_unreached(&mut self, number: u64, refusal: &Refusal) {
-        let too_large = refusal.text.contains("length limit");
-        self.pdf_failed(
-            number,
-            if too_large {
-                "This PDF is too large to show here. Save it to read it in another app."
-            } else {
-                "Unable to open PDF."
-            },
-        );
+        if refusal.text.contains("length limit") {
+            self.pdf_too_large(number);
+        } else {
+            self.pdf_failed(number, "Unable to open PDF.");
+        }
     }
 
     fn pdf_bytes(&mut self, number: u64, bytes: &[u8]) {
-        let program = (self.pdf.program.clone()).or_else(|| std::env::current_exe().ok());
+        if bytes.len() > pdf::MAX_BYTES {
+            self.pdf_too_large(number);
+            return;
+        }
+        if let Some(doc) = self.doc_of(number) {
+            doc.file = Arc::new(bytes.to_vec());
+            self.pdf_start(number);
+        }
+    }
+
+    /// Starts a worker for the document and has it open the file.
+    fn pdf_start(&mut self, number: u64) {
+        let program = match &self.pdf.program {
+            Some(program) => Ok(program.clone()),
+            None => host::this_program(self.pdf.began),
+        };
         let (patience, heard) = (self.pdf.patience, self.pdf.heard.0.clone());
         let waker = self.pdf.waker.clone();
+        let started = program.and_then(|program| {
+            Worker::start(&program, number, patience, heard, waker)
+                .map_err(|_| "Unable to open PDF.")
+        });
+        let worker = match started {
+            Ok(worker) => worker,
+            Err(why) => {
+                self.pdf_failed(number, why);
+                return;
+            }
+        };
         let Some(doc) = self.doc_of(number) else {
             return;
         };
-        if bytes.len() > pdf::MAX_BYTES {
-            let why = "This PDF is too large to show here. Save it to read it in another app.";
-            self.pdf_failed(number, why);
-            return;
-        }
-        let worker = program
-            .and_then(|program| Worker::start(&program, number, patience, heard, waker).ok());
-        let Some(worker) = worker else {
-            self.pdf_failed(number, "Unable to open PDF.");
-            return;
-        };
         worker.ask(Ask::Open {
-            password: String::new(),
-            bytes: bytes.to_vec(),
+            password: doc.password.clone(),
+            bytes: Arc::clone(&doc.file),
         });
         doc.worker = Some(worker);
-        doc.waiting = true;
+        doc.waiting = Some(Asked::Open);
     }
 
     /// Takes what the worker said. True when there is something new to draw.
@@ -464,7 +553,10 @@ impl Main {
         let heard: Vec<Heard> = self.pdf.heard.1.try_iter().collect();
         let changed = !heard.is_empty();
         for (number, said) in heard {
-            self.pdf_said(number, said);
+            match said {
+                Ok(said) => self.pdf_said(number, said),
+                Err(lost) => self.pdf_lost(number, lost),
+            }
         }
         if changed {
             self.pdf_next();
@@ -472,25 +564,50 @@ impl Main {
         changed
     }
 
-    fn pdf_said(&mut self, number: u64, said: Result<Said, Lost>) {
+    /// The worker is no more. A page it was lost over is given up and another worker takes the
+    /// rest; a document it was lost over while opening fails.
+    fn pdf_lost(&mut self, number: u64, lost: Lost) {
+        let Some(doc) = self.doc_of(number) else {
+            return;
+        };
+        doc.worker = None;
+        let asked = doc.waiting.take();
+        doc.lost += 1;
+        if doc.lost <= MOST_LOST {
+            // It had ended between two questions, which is no page's fault.
+            if lost == Lost::Gone {
+                self.pdf_start(number);
+                return;
+            }
+            if let (Status::Open(open), Some(asked)) = (&mut doc.status, asked) {
+                match asked {
+                    Asked::Draw(page) => open.failed.insert(page),
+                    Asked::Text(page) => open.unread.insert(page),
+                    Asked::Open => false,
+                };
+                if !matches!(asked, Asked::Open) {
+                    self.pdf_start(number);
+                    return;
+                }
+            }
+        }
+        let why = match (lost, &doc.status) {
+            (Lost::Slow, Status::Open(_)) => "This PDF took too long to show.",
+            (Lost::Slow, _) => "This PDF took too long to load. Try again.",
+            _ => "Unable to open PDF.",
+        };
+        self.pdf_failed(number, why);
+    }
+
+    fn pdf_said(&mut self, number: u64, said: Said) {
         let place = (self.pdf.doc.as_ref()).and_then(|doc| self.pdf.places.get(&doc.key).copied());
         let Some(doc) = self.doc_of(number) else {
             return;
         };
-        doc.waiting = false;
-        let said = match said {
-            Ok(said) => said,
-            Err(lost) => {
-                let why = match (lost, &doc.status) {
-                    (Lost::Slow, Status::Open(_)) => "This PDF took too long to show.",
-                    (Lost::Slow, _) => "This PDF took too long to load. Try again.",
-                    (Lost::Crashed, _) => "Unable to open PDF.",
-                };
-                self.pdf_failed(number, why);
-                return;
-            }
-        };
+        doc.waiting = None;
         match said {
+            // A worker in a lost one's place: what was read stays.
+            Said::Pages { .. } if matches!(doc.status, Status::Open(_)) => {}
             Said::Pages { sizes, total } => {
                 if sizes.is_empty() {
                     self.pdf_failed(number, "Unable to open PDF.");
@@ -516,6 +633,7 @@ impl Main {
                     top,
                     pages: HashMap::new(),
                     failed: HashSet::new(),
+                    unread: HashSet::new(),
                     texts: HashMap::new(),
                     read: 0,
                     find: None,
@@ -554,9 +672,13 @@ impl Main {
                     open.texts.insert(page, runs.into());
                 }
             }
-            Said::Failed { page } => {
+            Said::Failed { page, text } => {
                 if let Status::Open(open) = &mut doc.status {
-                    open.failed.insert(page);
+                    if text {
+                        open.unread.insert(page);
+                    } else {
+                        open.failed.insert(page);
+                    }
                 }
             }
         }
@@ -572,12 +694,16 @@ impl Main {
         };
         // Looks through what is here even while a question is out.
         let unread = open.scan();
-        if doc.waiting {
+        if doc.waiting.is_some() {
             return;
         }
         if let (Some(worker), Some(ask)) = (&doc.worker, open.next(unread)) {
+            doc.waiting = Some(match ask {
+                Ask::Open { .. } => Asked::Open,
+                Ask::Draw { page, .. } => Asked::Draw(page),
+                Ask::Text { page } => Asked::Text(page),
+            });
             worker.ask(ask);
-            doc.waiting = true;
         }
     }
 
@@ -642,7 +768,9 @@ impl Main {
             open.find = Some(Find {
                 input: TextEdit::new(""),
                 query: String::new(),
+                due: None,
                 pages: Vec::new(),
+                hits: HashMap::new(),
                 scanned: 0,
                 current: 0,
                 jump: false,
@@ -661,37 +789,59 @@ impl Main {
         Some(&mut self.pdf_open_mut()?.find.as_mut()?.input)
     }
 
-    /// The words searched for changed: looks through the pages again.
-    pub(crate) fn pdf_find_changed(&mut self) {
-        let Some(open) = self.pdf_open_mut() else {
+    /// The field of the search changed: it is searched for once the typing rests, and when this
+    /// gives a time, then.
+    pub(crate) fn pdf_find_changed(&mut self, now: Millis) -> Option<Millis> {
+        let find = self.pdf_open_mut()?.find.as_mut()?;
+        if find.input.text.trim().is_empty() {
+            self.pdf_search();
+            return None;
+        }
+        find.due = (find.input.text != find.query).then(|| now + PAUSE);
+        find.due
+    }
+
+    /// Searches for what is in the field, from the first page.
+    pub(crate) fn pdf_search(&mut self) {
+        let Some(find) = self.pdf_open_mut().and_then(|open| open.find.as_mut()) else {
             return;
         };
-        let Some(find) = open.find.as_mut() else {
-            return;
-        };
+        find.due = None;
         if find.input.text == find.query {
             return;
         }
         find.query = find.input.text.clone();
         find.pages.clear();
+        find.hits.clear();
         find.scanned = 0;
         find.current = 0;
         find.jump = false;
         self.pdf_next();
     }
 
-    /// The page a search that just found something is to show.
+    /// Searches when the typing has rested long enough. True when it did, and when to look again.
+    pub(crate) fn pdf_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let due = self
+            .pdf_open_mut()
+            .and_then(|open| open.find.as_ref())
+            .and_then(|find| find.due);
+        match due {
+            Some(due) if due <= now => {
+                self.pdf_search();
+                (true, None)
+            }
+            due => (false, due),
+        }
+    }
+
+    /// The place to scroll to when a search has just found its first page.
     pub(crate) fn pdf_jump(&mut self) -> Option<f32> {
-        let open = self.pdf_open_mut()?;
-        let top = open.current();
-        let find = open.find.as_mut()?;
+        let find = self.pdf_open_mut()?.find.as_mut()?;
         if !std::mem::take(&mut find.jump) {
             return None;
         }
-        // From the page in view on; what comes before it only when nothing does.
-        let at = find.pages.iter().position(|page| *page >= top).unwrap_or(0);
-        find.current = at;
-        let page = *find.pages.get(at)?;
+        find.current = 0;
+        let page = *find.pages.first()?;
         self.pdf_go(page)
     }
 
@@ -742,11 +892,12 @@ impl Main {
             return;
         }
         *sent = true;
+        doc.password = input.text.clone();
         worker.ask(Ask::Open {
             password: input.text.clone(),
-            bytes: Vec::new(),
+            bytes: Arc::default(),
         });
-        doc.waiting = true;
+        doc.waiting = Some(Asked::Open);
     }
 
     /// A scene has no server and no worker: the document is read here.
@@ -757,17 +908,11 @@ impl Main {
         };
         self.pdf.number += 1;
         let number = self.pdf.number;
-        self.pdf.doc = Some(Doc {
-            key: (cwd, path.to_owned()),
-            number,
-            worker: None,
-            status: Status::Loading,
-            waiting: false,
-        });
-        let pdf = match worker::open(bytes, "") {
+        self.pdf.doc = Some(Doc::new((cwd, path.to_owned()), number));
+        let pdf = match worker::open(Arc::new(bytes), "") {
             Ok(pdf) => pdf,
             Err(said) => {
-                self.pdf_said(number, Ok(said));
+                self.pdf_said(number, said);
                 return;
             }
         };
@@ -776,17 +921,17 @@ impl Main {
             .map(hayro::hayro_syntax::page::Page::render_dimensions)
             .collect();
         let total = sizes.len();
-        self.pdf_said(number, Ok(Said::Pages { sizes, total }));
+        self.pdf_said(number, Said::Pages { sizes, total });
         let cache = hayro::RenderCache::new();
         let read = hayro::hayro_interpret::InterpreterCache::new();
         for (page, shown) in pages.iter().enumerate().take(3) {
             let runs = worker::text(shown, &read);
-            self.pdf_said(number, Ok(Said::Text { page, runs }));
+            self.pdf_said(number, Said::Text { page, runs });
         }
         // The view's size is not known yet: enough for a panel of the usual width.
         for (page, shown) in pages.iter().enumerate().take(3) {
             let drawn = worker::draw(shown, &cache, page, 1.6);
-            self.pdf_said(number, Ok(drawn));
+            self.pdf_said(number, drawn);
         }
     }
 }

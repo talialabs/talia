@@ -1037,6 +1037,16 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.browse.file.expire(now);
         changed |= main.file_pictures_arrived();
         changed |= main.hear_pdf();
+        let (searched, due) = main.pdf_tick(now);
+        changed |= searched;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(pdf::WAKE, due);
+        }
+        // A search that found its first page goes there, whenever the page's text came.
+        if let Some(top) = main.pdf_jump() {
+            tx.scroll_to_y(crate::pdf_view::PAGES, top);
+            changed = true;
+        }
         main.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);

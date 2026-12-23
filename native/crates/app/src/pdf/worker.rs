@@ -5,7 +5,7 @@
 
 use std::io::{self, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use hayro::hayro_interpret::font::{Glyph, GlyphRun};
 use hayro::hayro_interpret::hayro_cmap::BfString;
@@ -28,9 +28,39 @@ const MAX_PIXELS: f32 = 8_000_000.0;
 const MAX_SIDE: f32 = 8_192.0;
 /// No page gives more text than this, in characters.
 const MAX_CHARS: usize = 200_000;
+/// Nor in more pieces, so that what says where they are stays well under a head's limit.
+const MAX_RUNS: usize = 20_000;
+/// The most address space the worker may have: a file can say its pictures are any size, and can
+/// unpack to any length. A worker that asks for more ends, and only it.
+#[cfg(all(unix, not(target_os = "openbsd")))]
+const MOST_MEMORY: u64 = 2 * 1024 * 1024 * 1024;
+
+/// Takes from this process what a file could use up. What a system refuses it goes without.
+#[cfg(all(unix, not(target_os = "openbsd")))]
+fn limit_memory() {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+
+    let had = getrlimit(Resource::As);
+    let most = [had.current, had.maximum]
+        .into_iter()
+        .flatten()
+        .fold(MOST_MEMORY, u64::min);
+    let most = Rlimit {
+        current: Some(most),
+        maximum: Some(most),
+    };
+    let _ = setrlimit(Resource::As, most);
+    // When the machine is short of memory all the same, this is the process to end.
+    #[cfg(target_os = "linux")]
+    let _ = std::fs::write("/proc/self/oom_score_adj", "1000");
+}
+
+#[cfg(not(all(unix, not(target_os = "openbsd"))))]
+fn limit_memory() {}
 
 /// Answers until the input ends, and then ends the process: also in the middle of a page.
 pub fn run() -> std::process::ExitCode {
+    limit_memory();
     let (asks, asked) = mpsc::channel();
     std::thread::spawn(move || {
         let mut input = io::stdin().lock();
@@ -52,7 +82,7 @@ pub fn run() -> std::process::ExitCode {
 
 /// Opens the file, asking again for as long as the password is not right, then draws and reads.
 fn serve(asked: &mpsc::Receiver<Ask>, to: &mut impl Write) -> io::Result<()> {
-    let mut file = Vec::new();
+    let mut file = Arc::default();
     let pdf = loop {
         let Ok(Ask::Open { password, bytes }) = asked.recv() else {
             return Ok(());
@@ -60,7 +90,7 @@ fn serve(asked: &mpsc::Receiver<Ask>, to: &mut impl Write) -> io::Result<()> {
         if !bytes.is_empty() {
             file = bytes;
         }
-        match open(file.clone(), &password) {
+        match open(Arc::clone(&file), &password) {
             Ok(pdf) => break pdf,
             Err(said) => said.send(to)?,
         }
@@ -76,15 +106,17 @@ fn serve(asked: &mpsc::Receiver<Ask>, to: &mut impl Write) -> io::Result<()> {
     let cache = RenderCache::new();
     let read = InterpreterCache::new();
     while let Ok(ask) = asked.recv() {
-        let (page, said) = match ask {
+        let (page, of_text, said) = match ask {
             Ask::Draw { page, scale } => (
                 page,
+                false,
                 pages.get(page).and_then(|shown| {
                     catch_unwind(AssertUnwindSafe(|| draw(shown, &cache, page, scale))).ok()
                 }),
             ),
             Ask::Text { page } => (
                 page,
+                true,
                 pages.get(page).and_then(|shown| {
                     let text = catch_unwind(AssertUnwindSafe(|| text(shown, &read)));
                     text.ok().map(|runs| Said::Text { page, runs })
@@ -92,13 +124,17 @@ fn serve(asked: &mpsc::Receiver<Ask>, to: &mut impl Write) -> io::Result<()> {
             ),
             Ask::Open { .. } => return Ok(()),
         };
-        said.unwrap_or(Said::Failed { page }).send(to)?;
+        let failed = Said::Failed {
+            page,
+            text: of_text,
+        };
+        said.unwrap_or(failed).send(to)?;
     }
     Ok(())
 }
 
 /// The document, or what to say instead.
-pub(crate) fn open(bytes: Vec<u8>, password: &str) -> Result<Pdf, Said> {
+pub(crate) fn open(bytes: Arc<Vec<u8>>, password: &str) -> Result<Pdf, Said> {
     let opened = catch_unwind(AssertUnwindSafe(|| {
         let pdf = Pdf::new_with_password(bytes, password)?;
         // A document without a page is no document to show.
@@ -130,7 +166,10 @@ pub(crate) fn draw<'a>(
     let (width, height) = page.render_dimensions();
     let scale = bounded(width, height, wanted);
     if width * scale < 1.0 || height * scale < 1.0 {
-        return Said::Failed { page: number };
+        return Said::Failed {
+            page: number,
+            text: false,
+        };
     }
     let map = render(
         page,
@@ -188,7 +227,8 @@ struct Read {
 
 impl Read {
     fn push(&mut self, said: &str, at: &Placed) {
-        if self.chars >= MAX_CHARS {
+        // A glyph that says nothing is no piece of the text.
+        if self.chars >= MAX_CHARS || said.is_empty() {
             return;
         }
         let mut gap = false;
@@ -214,6 +254,10 @@ impl Read {
         let top = narrow(at.start.y - at.size * 0.8);
         let bottom = narrow(at.start.y + at.size * 0.2);
         let (from, to) = (narrow(at.start.x), narrow(at.end.x));
+        if broke && self.runs.len() >= MAX_RUNS {
+            self.chars = MAX_CHARS;
+            return;
+        }
         if broke {
             if let Some(run) = self.runs.last_mut() {
                 run.text.push('\n');
@@ -235,14 +279,15 @@ impl Read {
             self.chars += 1;
         }
         // A ligature is several characters on one glyph.
+        let room = MAX_CHARS.saturating_sub(self.chars);
         #[expect(clippy::cast_precision_loss, reason = "characters of a glyph")]
-        let count = said.chars().count() as f32;
+        let count = said.chars().take(room).count() as f32;
         let mut x = from;
         if let Some(end) = run.xs.last_mut() {
             // The line goes on where this character begins.
             *end = from;
         }
-        for c in said.chars() {
+        for c in said.chars().take(room) {
             run.text.push(c);
             x += (to - from) / count;
             run.xs.push(x);
