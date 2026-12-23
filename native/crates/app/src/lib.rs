@@ -225,6 +225,7 @@ mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod themes_view;
 pub mod thread;
 mod thread_groups_scenes;
 mod thread_groups_view;
@@ -657,6 +658,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        .children(themes_view::editor(app, dark, cx.window_size().1))
+        .children(
+            app.main()
+                .and_then(|main| themes_view::adding(app, main, dark)),
+        )
         .children(notices_view::view(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
         .children(ssh_view::question(app, look, cx.window_size()))

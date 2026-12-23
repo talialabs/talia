@@ -28,6 +28,13 @@ pub fn toggle(main: &mut Main, now: Millis, tx: &mut Tx) {
     }
 }
 
+/// `theme.select`: the palette on its list of themes.
+pub fn open_themes(main: &mut Main, now: Millis, tx: &mut Tx) {
+    main.open_palette(now);
+    main.palette_enter(Page::Theme);
+    tx.focus_when_shown(FIELD, false);
+}
+
 fn close(main: &mut Main, tx: &mut Tx) {
     main.close_palette();
     composer::focus(main, tx);
@@ -81,6 +88,11 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     if let Command::Appearance(appearance) = command {
         app.set_appearance(appearance);
     }
+    match &command {
+        Command::Theme(id) => app.choose_theme(id),
+        Command::ThemeEditor => app.toggle_theme_editor(),
+        _ => {}
+    }
     if let Command::Ports(act) = command {
         return crate::app::forwards::run(app, tx, act);
     }
@@ -89,6 +101,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
         Command::ChooseAppearance => return main.palette_enter(Page::Appearance),
+        Command::ChooseTheme => return main.palette_enter(Page::Theme),
         Command::ChooseBeside => return main.palette_enter(Page::OpenBeside),
         Command::ChooseLayout => return main.palette_enter(Page::Layout),
         Command::ChooseSnooze => return main.palette_enter(Page::Snooze),
@@ -96,14 +109,18 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         _ => close(main, tx),
     }
     // The usage page lies over the whole window: what is chosen would be under it.
-    if !matches!(command, Command::Appearance(_)) && main.page() == Some(Shown::Usage) {
+    // How the app looks can be changed wherever one is.
+    let looks = matches!(
+        command,
+        Command::Appearance(_) | Command::Theme(_) | Command::ThemeEditor
+    );
+    if !looks && main.page() == Some(Shown::Usage) {
         main.close_page();
     }
     // What leads somewhere else leaves the settings behind; a dialog would be under them.
-    if !matches!(
-        command,
-        Command::Settings(_) | Command::Setting(_) | Command::Appearance(_)
-    ) && main.settings_page().is_some()
+    if !looks
+        && !matches!(command, Command::Settings(_) | Command::Setting(_))
+        && main.settings_page().is_some()
     {
         main.close_settings();
     }
@@ -170,8 +187,11 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::ChooseLayout
         | Command::ChooseSnooze
         | Command::ChooseCopy
+        | Command::Appearance(_)
         | Command::Ports(_)
-        | Command::Appearance(_) => {}
+        | Command::ChooseTheme
+        | Command::Theme(_)
+        | Command::ThemeEditor => {}
     }
 }
 
@@ -285,6 +305,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::Issues => &icons::CIRCLE_DOT,
         Command::Usage => &icons::CHART,
         Command::ChooseAppearance => &icons::MONITOR,
+        Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,
         Command::Appearance(appearance) => match appearance.dark() {
             None => &icons::MONITOR,
             Some(false) => &icons::SUN,

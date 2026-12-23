@@ -35,6 +35,7 @@ use crate::store::Store;
 pub const BUILT: &[&str] = &[
     // Appearance
     "color-scheme",
+    "theme",
     "setting-appearance-contrast",
     "chat-width",
     "interface-font",
