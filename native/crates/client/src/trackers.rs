@@ -254,8 +254,6 @@ pub struct Tool {
     /// The rest of what is said of it; empty when there is nothing besides the account.
     pub summary: String,
     pub logins: Vec<Found>,
-    /// Who the tool says is signed in.
-    pub account: Option<String>,
     /// The server can sign in here with its own app.
     pub app_sign_in: bool,
 }
@@ -340,7 +338,6 @@ impl Tool {
             account,
             summary,
             logins,
-            account: option(&auth["account"]),
             app_sign_in: item["appSignIn"] == true,
         }
     }
