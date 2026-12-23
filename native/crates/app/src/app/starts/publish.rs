@@ -137,12 +137,16 @@ impl Main {
         let machine = fixed.or_else(|| asked.and_then(|(_, answer)| answer.clone().flatten()));
         let running = state.running.contains(&dialog.cwd);
         let filled = !dialog.owner.text.trim().is_empty() && !dialog.name.text.trim().is_empty();
+        // After a push that failed the repository is made and is the folder's `origin`: the Git
+        // menu pushes, and another press here would make a second one.
+        let has_remote = self.status_folder() == Some(dialog.cwd.as_str())
+            && self.git().is_some_and(|status| status.has_primary_remote);
         Some(Shown {
             host,
             ready,
             machine,
             running,
-            can: ready && !waits && !running && filled,
+            can: ready && !waits && !running && filled && !has_remote,
         })
     }
 

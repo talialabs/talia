@@ -624,6 +624,7 @@ fn a_folder_with_no_origin_is_published_once_and_says_what_came_of_it() {
     press(&mut runtime, "publish-https");
     press(&mut runtime, "publish-go");
     let again = sent(&runtime, "sourceControl.publishRepository");
+    assert_eq!(again.len(), 2);
     assert_eq!(again[1].1["visibility"], "public");
     assert_eq!(again[1].1["protocol"], "https");
     // A lost answer is not a failure that is safe to try again.
@@ -639,6 +640,19 @@ fn a_folder_with_no_origin_is_published_once_and_says_what_came_of_it() {
              created: check GitHub before you publish again."
         )
     );
+    // Once the folder has its `origin`, there is no press that would make a second repository.
+    let folder_has_origin = |runtime: &mut Runtime<App>, yes: bool| {
+        let local = json!({"isRepo": true, "refName": "feat/fog-signal",
+            "hasPrimaryRemote": yes, "workingTree": {"files": []}});
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard_git(&json!({"_tag": "snapshot", "local": local, "remote": null}));
+        });
+        settle(runtime);
+    };
+    folder_has_origin(&mut runtime, true);
+    assert!(element(&runtime, "publish-go").expect("it").disabled);
+    folder_has_origin(&mut runtime, false);
     press(&mut runtime, "publish-go");
     let answer = json!({"repository": {"provider": "github",
             "nameWithOwner": "keeper/lighthouse",
