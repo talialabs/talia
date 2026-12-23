@@ -161,11 +161,48 @@ impl Shared {
         Ok(())
     }
 
+    /// Stops a turn of an earlier run that is still open here. The runs of a
+    /// thread follow each other, so nobody waits for that turn any more: a Stop
+    /// can end a run before the server has read that its turn began. Upstream
+    /// refuses the new turn then; here the thread goes on. The caller holds
+    /// `commands`.
+    async fn end_orphan(self: &Arc<Self>, input: &StartTurn) {
+        let orphan = {
+            let state = self.state.lock().await;
+            let earlier = state.running().filter(|turn| {
+                turn.thread == input.thread_id && turn.run != input.run_id && !state.broken
+            });
+            earlier.map(|turn| (turn.native.clone(), turn.id.clone(), turn.compact))
+        };
+        let Some((native, turn, compact)) = orphan else {
+            return;
+        };
+        tracing::warn!(%turn, "Muse still had the turn of an earlier run; it is stopped");
+        // A compaction can only be stopped with its host, which the new turn
+        // needs: Muse finishes it and takes the new turn after it.
+        if !compact {
+            let interrupt = InterruptTurn {
+                provider_thread: input.provider_thread.clone(),
+                provider_turn_id: turn,
+                request_runtime_restart: false,
+            };
+            if let Err(error) = self.interrupt(&interrupt).await {
+                tracing::warn!(%error, "the turn of an earlier run did not stop");
+            }
+        }
+        // Muse may never have got it, or not say that it ended.
+        let mut state = self.state.lock().await;
+        state.finish_native(&native, &End::new("interrupted", None));
+    }
+
     /// `start`. The caller holds `commands`.
     async fn start(self: &Arc<Self>, input: &StartTurn, compact: bool) -> Result<(), AdapterError> {
-        self.may_start(&*self.state.lock().await, input)?;
         let continuation =
             input.message.created_by == "agent" && input.message.creation_source == "provider";
+        if !continuation {
+            self.end_orphan(input).await;
+        }
+        self.may_start(&*self.state.lock().await, input)?;
         let wanted = if continuation {
             Wanted {
                 effort: None,

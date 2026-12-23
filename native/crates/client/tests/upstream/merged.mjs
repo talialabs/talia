@@ -1,13 +1,10 @@
 // Writes expected/merged.json: the one thread list the web app makes of the made-up threads of two
 // servers (`partitionThreadList`, with the "Working" shelf on), and of each server alone, run from
 // the web app's own code. Needs `. scripts/upstream-env.sh`, then `node merged.mjs`.
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { withPackages } from "./web.mjs";
 
-const WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e";
-const upstream = process.env.TALIA_UPSTREAM;
 const NOW = "2026-12-23T12:00:00.000Z";
 
 const at = (hour, minute) => `2026-12-21T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -64,12 +61,17 @@ const pinned = (id, key, rest = {}) =>
 const snoozed = (id, until, rest = {}) => thread(id, { snoozedUntil: until, snoozedAt: at(11, 0), ...rest });
 const settled = (id, when, rest = {}) =>
   thread(id, { settledOverride: "settled", settledAt: when, ...rest });
+// A place the user gave a thread, written at 11:00 unless said otherwise. A thread that returned
+// later is back where its return puts it, and so is one whose place has no time.
+const placed = (id, minute, key, stamped = at(11, 0), rest = {}) =>
+  returned(id, minute, { activeOrderKey: key, ...(stamped === null ? {} : { activeOrderAt: stamped }), ...rest });
 const departed = (environmentId, threadId) => ({
   handoff: { state: "departed", handoffId: "h", environmentId, label: "Elsewhere", threadId },
 });
 
-// One id on both servers, with times that are the same too, wherever a tie can be.
-const SERVERS = {
+// One id on both servers, with times that are the same too, wherever a tie can be. `keyAt` is
+// the web app's key of a thread that returned at a time.
+const servers = (keyAt) => ({
   "env-a": [
     pinned("pin-b", "b"),
     pinned("pin-tie", "m"),
@@ -95,6 +97,20 @@ const SERVERS = {
     returned("moved-to-nothing", 22, departed("env-b", "not-listed")),
     returned("moving", 11, { handoff: { state: "pending", handoffId: "h2", environmentId: "env-b", label: "Elsewhere" } }),
     returned("other-project", 25, { projectId: "q" }),
+    // Written lower than it returned, between two that nobody placed, and at the very end.
+    placed("by-hand-middle", 5, `${keyAt(Date.parse(at(10, 26)))}`),
+    placed("by-hand-end", 59, "m"),
+    // Out of date: it returned after it was placed, or nobody knows when that was.
+    placed("by-hand-returned", 38, "m", at(10, 15)),
+    placed("by-hand-unstamped", 36, "m", null),
+    // Written far above the first row: a later return still has to beat it.
+    placed("by-hand-top", 1, "0a"),
+    placed("by-hand-tie", 2, "n"),
+    // Its place says nothing while it works.
+    working("by-hand-working", 15, { activeOrderKey: "b", activeOrderAt: at(11, 0) }),
+    // Woken at 11:00: it is where it was, not on top.
+    snoozed("woke", at(11, 0).replace("21T", "23T")),
+    snoozed("woke-placed", at(11, 0).replace("21T", "23T"), { activeOrderKey: "m", activeOrderAt: at(11, 30) }),
   ],
   "env-b": [
     pinned("pin-a", "a"),
@@ -111,26 +127,13 @@ const SERVERS = {
     settled("done-tie", at(9, 0)),
     returned("moved-here", 34),
     returned("other-project", 26, { projectId: "q" }),
+    placed("by-hand-middle", 4, `${keyAt(Date.parse(at(10, 24)))}`),
+    placed("by-hand-tie", 2, "n"),
+    placed("by-hand-returned", 39, "0b", at(10, 39)),
   ],
-};
+});
 
-// The upstream packages as they are at the web app's commit, their dependencies as installed.
-const dir = mkdtempSync(join(tmpdir(), "merged-"));
-try {
-  execFileSync("tar", ["-x", "-C", dir], {
-    input: execFileSync("git", ["-C", upstream, "archive", WEB, "packages"], { maxBuffer: 1 << 29 }),
-  });
-  mkdirSync(join(dir, "node_modules/@t3tools"), { recursive: true });
-  for (const name of readdirSync(join(dir, "packages"))) {
-    symlinkSync(join(dir, "packages", name), join(dir, "node_modules/@t3tools", name));
-    const installed = join(upstream, "packages", name, "node_modules");
-    if (!existsSync(installed)) continue;
-    mkdirSync(join(dir, "packages", name, "node_modules"));
-    for (const dependency of readdirSync(installed)) {
-      if (dependency === "@t3tools") continue;
-      symlinkSync(join(installed, dependency), join(dir, "packages", name, "node_modules", dependency));
-    }
-  }
+await withPackages(async (dir) => {
   const program = join(dir, "packages/client-runtime/program.mjs");
   writeFileSync(
     program,
@@ -141,6 +144,7 @@ import { partitionThreadList } from "./src/state/threadList.ts";
 import { presentThreadShell } from "./src/state/models.ts";
 
 const decode = Schema.decodeUnknownSync(Schema.toCodecJson(OrchestrationV2ThreadShell));
+export { activeOrderKeyAt as keyAt } from "./src/state/threadSort.ts";
 export const list = (servers, scope, now) => {
   const threads = Object.entries(servers).flatMap(([server, wire]) =>
     wire.map((one) => presentThreadShell(server, decode(one))));
@@ -161,7 +165,8 @@ export const list = (servers, scope, now) => {
 };
 `,
   );
-  const { list } = await import(program);
+  const { list, keyAt } = await import(program);
+  const SERVERS = servers(keyAt);
   const only = (server) => ({ [server]: SERVERS[server] });
   const cases = [
     { name: "both", servers: ["env-a", "env-b"], scope: null },
@@ -180,6 +185,4 @@ export const list = (servers, scope, now) => {
   };
   writeFileSync(new URL("expected/merged.json", import.meta.url), `${JSON.stringify(answers, null, 1)}\n`);
   for (const one of answers.cases) console.log(one.name, JSON.stringify(one.expected));
-} finally {
-  rmSync(dir, { recursive: true, force: true });
-}
+});

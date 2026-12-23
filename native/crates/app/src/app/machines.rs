@@ -12,7 +12,6 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Machine, Session, Store};
 
 use super::{App, Main, Pairing, Phase, Screen, Server};
-use crate::thread::SCROLL;
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
 /// question.
@@ -80,6 +79,11 @@ impl State {
         self.parked.iter_mut().map(|(_, main)| &mut **main)
     }
 
+    /// The screens of the servers that are not shown.
+    pub(super) fn parked_screens(&self) -> impl Iterator<Item = &Main> {
+        self.parked.iter().map(|(_, main)| &**main)
+    }
+
     /// The servers that are not shown, each with its environment.
     pub(super) fn parked_mut(&mut self) -> impl Iterator<Item = (&str, &mut Main)> {
         self.parked
@@ -101,7 +105,7 @@ impl State {
     }
 
     /// Takes the screen of a server that is not shown: it was removed, or has another session now.
-    fn take(&mut self, environment_id: &str) -> Option<Box<Main>> {
+    pub(super) fn take(&mut self, environment_id: &str) -> Option<Box<Main>> {
         let at = self
             .parked
             .iter()
@@ -142,16 +146,21 @@ impl App {
     }
 
     /// Puts the shown server aside.
-    fn park(&mut self) {
+    pub(super) fn park(&mut self) {
         let Some(id) = self.machines.current.take() else {
             return;
         };
         if let Some(main) = self.main_mut() {
+            // A server put aside is not polled: its microphone would stay open, unseen.
+            main.dictation_leaves();
             main.keep_unsent();
+            main.drop_link_forms();
+            main.write_all_files();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
                 main.forget_runs();
+                main.drop_tracker_form();
                 self.machines.parked.push((id, main));
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
@@ -162,6 +171,7 @@ impl App {
     pub(super) fn show_machine(&mut self, session: Session, tx: Option<&mut Tx>) {
         if !self.show_parked(&session.environment_id, tx) {
             self.enter(session, true);
+            self.tell_trouble();
         }
     }
 
@@ -184,11 +194,14 @@ impl App {
         self.tell_menu_bar();
         self.machines.current = Some(environment_id.to_owned());
         // What came in meanwhile is at the end.
-        if let Some(tx) = tx {
+        if let Some(tx) = tx
+            && let Some(main) = self.main()
+        {
             tx.settle();
-            tx.scroll_to_bottom_instant(SCROLL);
-            crate::composer::focus(tx);
+            tx.scroll_to_bottom_instant(main.scroll_key());
+            crate::composer::focus(main, tx);
         }
+        self.tell_trouble();
         true
     }
 
@@ -329,11 +342,38 @@ impl App {
             }
             (_, None) => {}
         }
+        self.tell_trouble();
+        self.save(session);
+    }
+
+    /// [`App::take_session`] of a server that is not shown: its screen, where it has one, goes
+    /// over to a new one that is put aside as it was. What is shown stays.
+    pub(super) fn take_session_aside(&mut self, session: Session) {
+        let id = session.environment_id.clone();
+        *self.machines.paired.entry(id.clone()).or_default() += 1;
+        if let Some(mut old) = self.machines.take(&id) {
+            old.stop_keeping();
+            let screen = std::mem::replace(&mut self.screen, Screen::Pairing(Box::default()));
+            let shown = self.machines.current.clone();
+            self.enter(session.clone(), false);
+            match std::mem::replace(&mut self.screen, screen) {
+                Screen::Main(mut main) => {
+                    main.take_over(*old);
+                    self.machines.parked.push((id, main));
+                }
+                Screen::Pairing(_) => {
+                    old.keep_unsent_of(&self.store, &id, false);
+                    self.machines.parked.push((id, old));
+                }
+            }
+            self.machines.current = shown;
+            self.tell_menu_bar();
+        }
         self.save(session);
     }
 
     /// Keeps a session. One that is not taken is held, to be saved again.
-    fn save(&mut self, session: Session) {
+    pub(super) fn save(&mut self, session: Session) {
         let id = session.environment_id.clone();
         if { self.machines.unkept.as_ref() }.is_some_and(|held| held.session.environment_id == id) {
             self.let_go_unkept();
@@ -498,6 +538,8 @@ impl App {
             self.say(format!("Its drafts could not be removed: {error}"));
         }
         self.read_machines();
+        self.removed_here(environment_id);
+        self.start_here();
     }
 
     /// Where something went wrong: a message over the server's screen, or words on the pairing
@@ -537,19 +579,22 @@ impl Main {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
         old.hear_closing();
-        // An answer in the field stays with its question; the message comes back.
-        old.park();
-        // A queued message being edited gives the field back to the thread's own words.
-        old.end_queued_edit();
-        old.leave_quotes();
+        let open = old.selected.clone();
         old.stop_writing();
-        let open = old.selected.take();
-        if let Some(open) = &open
-            && !old.draft.text.is_empty()
-        {
-            let words = old.draft_words();
-            old.drafts.insert(open.clone(), words);
-        }
+        old.each_pane(|old| {
+            // An answer in the field stays with its question; the message comes back.
+            old.park();
+            // A queued message being edited gives the field back to the thread's own words.
+            old.end_queued_edit();
+            old.leave_quotes();
+            if let Some(open) = old.selected.take()
+                && !old.draft.text.is_empty()
+            {
+                let words = old.draft_words();
+                old.drafts.insert(open, words);
+            }
+        });
+        self.take_over_files(&mut old);
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
@@ -568,6 +613,7 @@ impl Main {
         if let Some(open) = open {
             self.switch(&open);
         }
+        self.trackers_taken_over(&old.trackers);
         self.return_launches();
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
@@ -677,6 +723,76 @@ mod tests {
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);
         assert_eq!(new.draft_words(), "my own words");
+    }
+
+    #[test]
+    fn unsaved_text_of_a_file_goes_over_to_the_screen_paired_again() {
+        use talia_native_client::{Action, Event};
+        let folder = std::env::temp_dir().join("talia-native-review-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        crate::scenes::tools(&mut app, false);
+        let Screen::Main(mut old) = app.screen else {
+            unreachable!("the main screen")
+        };
+        old.open_surface(crate::app::right::Surface::File("notes.txt".into()));
+        let Server::Scripted(actions) = &old.server else {
+            unreachable!("a script")
+        };
+        let number = actions.iter().rev().find_map(|action| match action {
+            Action::Call { number, call } if call.method == "projects.readFile" => Some(*number),
+            _ => None,
+        });
+        let answer = Ok(serde_json::json!({"contents": "one\n", "truncated": false}));
+        old.heard(Event::Answered {
+            number: number.expect("a read"),
+            answer,
+        });
+        old.file_editor_mut("notes.txt").expect("the editor").text = "one two\n".into();
+        old.write_file_now("notes.txt");
+        assert!(old.editing("notes.txt").expect("the editor").is_unsaved());
+        let view = old.view.clone();
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(*old);
+        new.show_at_once(view);
+        assert!(new.thread_row().is_some_and(|row| !row.cwd.is_empty()));
+        assert_eq!(
+            new.editing("notes.txt")
+                .map(|one| one.edit.text.clone())
+                .as_deref(),
+            Some("one two\n")
+        );
+    }
+
+    #[test]
+    fn a_server_that_is_put_aside_starts_its_writes() {
+        use talia_native_client::{Action, Event};
+        let folder = std::env::temp_dir().join("talia-native-review-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        crate::scenes::tools(&mut app, false);
+        app.machines.current = Some("one".into());
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(crate::app::right::Surface::File("notes.txt".into()));
+        let reads = |main: &Main| {
+            let Server::Scripted(actions) = &main.server else {
+                unreachable!("a script")
+            };
+            let read = |action: &Action| match action {
+                Action::Call { number, call } if call.method == "projects.readFile" => {
+                    Some(*number)
+                }
+                _ => None,
+            };
+            actions.iter().filter_map(read).collect::<Vec<_>>()
+        };
+        let number = *reads(main).last().expect("a read");
+        let answer = Ok(serde_json::json!({"contents": "one\n", "truncated": false}));
+        main.heard(Event::Answered { number, answer });
+        main.file_editor_mut("notes.txt").expect("the editor").text = "one two\n".into();
+        let before = reads(main).len();
+        app.add_machine();
+        let parked = app.machines.parked("one").expect("put aside");
+        assert_eq!(reads(parked).len(), before + 1);
+        assert_eq!(app.unsaved_files_of("one"), ["notes.txt"]);
     }
 
     #[test]

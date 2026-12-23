@@ -1,5 +1,6 @@
 //! Forking a thread: the requests, and what their answers mean.
 
+pub mod aside;
 pub mod lineage;
 
 use std::collections::{HashMap, HashSet};

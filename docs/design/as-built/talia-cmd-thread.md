@@ -34,10 +34,9 @@ threads, thread groups turned on, and a run held `waiting` for its checkpoint wh
 
 ## Not built
 
-- `thread.auto-settle`, pull request and issue links, guest shares. Of the groups,
+- `thread.auto-settle`, pull request and issue links. Of the groups,
   `thread.group.set` is built (`group.rs`, compared with upstream in `tests/expected/`).
-- `metadata.update` with `linkedPullRequest`, and archiving a thread with a guest share, are
-  refused as not available.
+- `metadata.update` with `linkedPullRequest` is refused as not available.
 
 ## Needs from others
 

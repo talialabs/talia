@@ -30,9 +30,10 @@ export const now = 1_700_000_000_000;
 /**
  * `answer(request)` gets `{method, path, body}` and returns `{status?, headers?,
  * body}`. Returns `{run, requests, dispose}`; `run` runs an effect over the
- * API client.
+ * API client. `login` names whose token `gh` hands out at each moment; without
+ * it, always `octo`'s.
  */
-export const layers = (answer) => {
+export const layers = (answer, { login } = {}) => {
   const requests = [];
   const http = Layer.succeed(
     HttpClient.HttpClient,
@@ -59,17 +60,19 @@ export const layers = (answer) => {
       }),
     ),
   );
+  const account = () => login?.() ?? "octo";
   const credentials = Layer.succeed(Credentials.GitHubCredentials, {
     get: () =>
-      Effect.succeed({
+      Effect.sync(() => ({
         host: "github.com",
-        token: Redacted.make("test-token"),
+        token: Redacted.make(login === undefined ? "test-token" : `token-${account()}`),
         source: "gh",
-        account: "octo",
-        fingerprint: "github.com:f",
-      }),
+        account: account(),
+        fingerprint: login === undefined ? "github.com:f" : `github.com:${account()}`,
+      })),
     saved: () => Effect.succeed(Option.none()),
-    fingerprint: () => Effect.succeed("github.com:f"),
+    fingerprint: (_host, token) =>
+      Effect.succeed(login === undefined ? "github.com:f" : `github.com:${token.replace("token-", "")}`),
     invalidate: () => Effect.void,
   });
   const signedOut = Layer.mock(AppSignIn.GitHubAppSignIn)({

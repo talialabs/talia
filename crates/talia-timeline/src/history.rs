@@ -3,14 +3,24 @@
 //! wire and bounded by what they cost there.
 //!
 //! As upstream, it reads an index of the rows first and in full only those of
-//! the page ([`records::item_index`], [`records::hydrate`]). Upstream also keeps
-//! a shortcut over the newest rows.
+//! the page ([`records::item_index`], [`records::hydrate`]). A page of a thread
+//! that is no fork reads the index of the rows near its cursor alone
+//! ([`window`]); what needs the whole index keeps it until the thread's next
+//! event ([`HistoryCache`]).
 //!
 //! A jump far up gets a page around its target alone (`readDetachedHistoryPage`),
 //! for a client that can hold a gap.
 
+mod cache;
+#[cfg(test)]
+mod tests;
+mod window;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+pub use cache::HistoryCache;
+use window::Below;
 
 use serde_json::{Map, Value};
 use talia_model::{MessageId, NodeId, RunId, Subagent, ThreadId, TurnItem};
@@ -22,11 +32,13 @@ use crate::error::{Error, Result};
 use crate::item::{self, Item};
 use crate::paging::{self, Cursor, Page, Prefix, encoded_bytes, is_human_user_message};
 use crate::policy::{self, PagePolicy};
+use crate::projection::Projection;
 use crate::projection::VisibleItem;
 use crate::read;
 use crate::records;
 use crate::response::{WireOptions, intern_top_ids};
 use crate::rows::{self, id_list};
+use crate::visibility;
 use crate::wire;
 
 /// What a client asked of `/history`.
@@ -266,24 +278,107 @@ pub fn history_page(
     request: &HistoryRequest,
     options: WireOptions,
 ) -> Result<Map<String, Value>> {
-    let projection = read::history_projection(conn, thread_id)?;
-    if projection.thread.deleted_at.is_some() {
+    read_page(conn, None, thread_id, request, options, FIRST_STEP)
+}
+
+/// [`history_page`] by a reader that keeps the whole indexes it read.
+pub fn history_page_cached(
+    conn: &Connection,
+    cache: &HistoryCache,
+    thread_id: &ThreadId,
+    request: &HistoryRequest,
+    options: WireOptions,
+) -> Result<Map<String, Value>> {
+    read_page(conn, Some(cache), thread_id, request, options, FIRST_STEP)
+}
+
+/// How many rows the first window below a cursor holds; each next one holds
+/// twice as many.
+const FIRST_STEP: Option<i64> = Some(policy::TURN_SNAPSHOT_ROW_LIMIT);
+
+/// Pages cut from a window, for the tests to see that there are some.
+#[cfg(test)]
+static WINDOWED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn read_page(
+    conn: &Connection,
+    cache: Option<&HistoryCache>,
+    thread_id: &ThreadId,
+    request: &HistoryRequest,
+    options: WireOptions,
+    // `None` reads the whole index.
+    first_step: Option<i64>,
+) -> Result<Map<String, Value>> {
+    let thread = records::thread(conn, thread_id)?;
+    if thread.deleted_at.is_some() {
         return Err(Error::NotFound(thread_id.clone()));
     }
+    let sequence = read::snapshot_sequence(conn, thread_id)?;
+    let kept = match cache {
+        Some(cache) => cache.current(conn, thread_id)?,
+        None => None,
+    };
+    let no_rows = Selection {
+        conn,
+        thread_id,
+        history: &[],
+        requests: &[],
+        below: None,
+        sequence,
+        conversation: request.conversation_only,
+        options,
+    };
+    // A jump looks for its target anywhere, a fork's page may reach the rows of
+    // other threads, and an index already held answers as fast.
+    let near = kept.is_none()
+        && request.through_entry_id.is_none()
+        && !request.through_start
+        && visibility::inherited_fork(&thread).is_none()
+        && request.cursor.source_thread_id == thread_id.as_str();
+    if near
+        && let Some(mut step) = first_step
+        && let Some(upper) = window::cursor_ordinal(conn, thread_id, &request.cursor)?
+    {
+        loop {
+            let window = window::read(conn, thread_id, upper, step)?;
+            // A cursor whose row is hidden falls back to its place in the
+            // whole.
+            if !window.holds(&request.cursor) {
+                break;
+            }
+            let selection = Selection {
+                history: &window.rows,
+                requests: &window.requests,
+                below: window.below.as_ref(),
+                ..no_rows
+            };
+            match selection.page(&request.cursor, &policy::OLDER_PAGE, None)? {
+                Cut::Page(fields) => {
+                    #[cfg(test)]
+                    WINDOWED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return Ok(fields);
+                }
+                Cut::Wider => step = step.saturating_mul(2),
+                Cut::Unreached => break,
+            }
+        }
+    }
+
+    let projection: Arc<Projection> = match (kept, cache) {
+        (Some(kept), _) => kept,
+        (None, Some(cache)) => cache.read(conn, thread_id)?,
+        (None, None) => Arc::new(read::history_projection(conn, thread_id)?),
+    };
     let history = &projection.visible_turn_items;
-    let conversation = request.conversation_only;
     let through = request
         .through_start
-        .then(|| first_entry(history, conversation))
+        .then(|| first_entry(history, request.conversation_only))
         .flatten()
         .or_else(|| request.through_entry_id.clone());
     let selection = Selection {
-        conn,
-        thread_id,
         history,
-        sequence: read::snapshot_sequence(conn, thread_id)?,
-        conversation,
-        options,
+        requests: history,
+        ..no_rows
     };
     // A fork shows rows of other threads, which a client cannot place beside a
     // gap.
@@ -299,8 +394,10 @@ pub fn history_page(
         return Ok(fields);
     }
     let policy = page_policy(history, &request.cursor, through.as_deref());
-    let page = selection.page(&request.cursor, &policy, None)?;
-    Ok(page.unwrap_or_default())
+    match selection.page(&request.cursor, &policy, None)? {
+        Cut::Page(fields) => Ok(fields),
+        Cut::Wider | Cut::Unreached => Ok(Map::new()),
+    }
 }
 
 /// The id a jump names a row by: its message's, or its own.
@@ -371,11 +468,24 @@ fn detached_ends<'a>(
     ends
 }
 
+/// What a selection came to.
+enum Cut {
+    Page(Map<String, Value>),
+    /// The page was to reach an entry, and did not.
+    Unreached,
+    /// The rows given do not reach far enough down.
+    Wider,
+}
+
 /// What every page of one read is cut from.
 struct Selection<'a> {
     conn: &'a Connection,
     thread_id: &'a ThreadId,
+    /// The history, or its rows from some place up, as `below` says.
     history: &'a [VisibleItem],
+    /// Rows among which every interrupt request of the history is.
+    requests: &'a [VisibleItem],
+    below: Option<&'a Below>,
     sequence: u64,
     conversation: bool,
     options: WireOptions,
@@ -401,7 +511,7 @@ impl Selection<'_> {
                 deferred_turn: false,
                 deferred_subagents: None,
             };
-            if let Some(page) = self.page(&cursor, &DETACHED_PAGE, Some(through))? {
+            if let Cut::Page(page) = self.page(&cursor, &DETACHED_PAGE, Some(through))? {
                 return Ok(Some(page));
             }
         }
@@ -410,28 +520,37 @@ impl Selection<'_> {
 
     /// The page before `cursor`. With `reach`, only a page that holds that
     /// entry, marked as one with a gap after it.
-    fn page(
-        &self,
-        cursor: &Cursor,
-        policy: &PagePolicy,
-        reach: Option<&str>,
-    ) -> Result<Option<Map<String, Value>>> {
+    fn page(&self, cursor: &Cursor, policy: &PagePolicy, reach: Option<&str>) -> Result<Cut> {
         let Self {
             conn,
             thread_id,
             history,
+            requests,
+            below,
             sequence,
             conversation,
             options,
         } = *self;
+        let under = below.map(Below::prefix);
         let page: Page = paging::select_older(
             history,
             cursor.end_index(history),
             sequence,
             policy,
             |_| 0,
-            None,
+            under.as_ref(),
         );
+        // The selection has to stop by itself above the lowest row given:
+        // what it would take below it is unknown.
+        if below.is_some()
+            && page.oldest_scanned.as_ref().is_none_or(|oldest| {
+                history
+                    .first()
+                    .is_some_and(|lowest| lowest.source_item_id == oldest.source_item_id)
+            })
+        {
+            return Ok(Cut::Wider);
+        }
         // The selection renumbers its rows; here they keep their place in history.
         let place: HashMap<(&ThreadId, &str), u64> = history
             .iter()
@@ -454,9 +573,10 @@ impl Selection<'_> {
         }
         let end = candidates.last().map_or(0, |row| row.position + 1);
         let has_user_turns = conversation
-            && history
-                .iter()
-                .any(|row| row.position < end && item::is_user_turn(&row.item));
+            && (below.is_some_and(|below| below.user_turn)
+                || history
+                    .iter()
+                    .any(|row| row.position < end && item::is_user_turn(&row.item)));
         let oldest = candidates.first().map(|row| row.position);
         if has_user_turns {
             candidates.retain(|row| is_conversation(&row.item));
@@ -468,7 +588,12 @@ impl Selection<'_> {
             Some(start) => &history[..history.partition_point(|row| row.position < start)],
             None => &[],
         };
-        let prefix = prefix_of(before);
+        let mut prefix = prefix_of(before);
+        if let Some(under) = under {
+            prefix.started_runs.extend(under.started_runs);
+            prefix.has_user_turn |= under.has_user_turn;
+            prefix.has_human_user_message |= under.has_human_user_message;
+        }
         let bounded = paging::select_older(
             &items,
             items.len(),
@@ -489,7 +614,7 @@ impl Selection<'_> {
             .iter()
             .any(|row| matches!(*row.item, TurnItem::RunInterruptResult(_)))
         {
-            let mut requests = missing_interrupt_requests(history, &bounded.items);
+            let mut requests = missing_interrupt_requests(requests, &bounded.items);
             for row in &mut requests {
                 row.item = wire::turn_item(&row.item, false);
             }
@@ -509,7 +634,7 @@ impl Selection<'_> {
                 .iter()
                 .any(|row| item::id(&row.item).as_str() == reach || entry_id(&row.item) == reach)
         {
-            return Ok(None);
+            return Ok(Cut::Unreached);
         }
 
         let ids = subagent_ids(&rows, thread_id);
@@ -576,6 +701,6 @@ impl Selection<'_> {
         if options.compact_ids {
             intern_top_ids(&mut fields);
         }
-        Ok(Some(fields))
+        Ok(Cut::Page(fields))
     }
 }

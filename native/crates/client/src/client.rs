@@ -8,11 +8,14 @@ mod act;
 mod calls;
 mod details;
 mod kept;
+mod opened;
 mod receive;
 mod run;
 
 use calls::Followed;
 pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News};
+pub use opened::Beside;
+use opened::Opened;
 use run::Run;
 pub use run::{RunView, Script};
 
@@ -35,6 +38,7 @@ use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
 use crate::devices::screen::{self, Screen};
+use crate::dictation;
 use crate::http::{self, HttpError, PROTOCOL};
 use crate::offline::Keeper;
 use crate::output::Detail;
@@ -57,6 +61,36 @@ const PING_TIMEOUT: Duration = Duration::from_secs(15);
 /// As long as upstream waits for a message to be taken.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// The words of an [`Action::Tell`]. They may be a sign-in: `Debug` never shows a password.
+#[derive(Clone)]
+pub struct Told(pub String);
+
+impl From<String> for Told {
+    fn from(words: String) -> Self {
+        Self(words)
+    }
+}
+
+impl std::ops::Deref for Told {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Told {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match serde_json::from_str::<serde_json::Value>(&self.0) {
+            Ok(mut said) if said.get("password").is_some() => {
+                said["password"] = "…".into();
+                said.to_string().fmt(f)
+            }
+            _ => self.0.fmt(f),
+        }
+    }
+}
+
 /// What the user does.
 #[derive(Clone, Debug)]
 pub enum Action {
@@ -64,6 +98,8 @@ pub enum Action {
     Keep(std::sync::mpsc::Sender<()>),
     /// Shows a thread, or none.
     Open(Option<String>),
+    /// All threads that are on the screen: they are followed too, in [`View::beside`].
+    OnScreen(Vec<String>),
     /// Sends a message to a thread.
     Send {
         thread: String,
@@ -95,6 +131,8 @@ pub enum Action {
     CloseRun,
     /// Loads the turns before those of the open thread.
     LoadOlder,
+    /// [`Action::LoadOlder`] of a thread that may be another one.
+    LoadOlderOf(String),
     /// The client ends. What it sent and the server did not confirm comes back as events.
     Close,
     /// Connects now instead of later.
@@ -102,6 +140,12 @@ pub enum Action {
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
     /// its item is in [`View::details`].
     Details {
+        item: String,
+        open: bool,
+    },
+    /// [`Action::Details`] of a thread that may be another one.
+    DetailsOf {
+        thread: String,
         item: String,
         open: bool,
     },
@@ -136,6 +180,11 @@ pub enum Action {
     Unfollow {
         number: u64,
     },
+    /// A file of a preview tab. Answered by an [`Event::Answered`].
+    BrowserFile {
+        number: u64,
+        job: crate::browser_files::Job,
+    },
     /// Gets a file and makes its pixels. Answered by an [`Event::Fetched`].
     Fetch {
         number: u64,
@@ -156,6 +205,8 @@ pub enum Action {
         name: String,
         bytes: Arc<[u8]>,
     },
+    /// Dictation. What it hears are [`Event::Voice`].
+    Voice(dictation::Ask),
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
     Watch {
         number: u64,
@@ -164,7 +215,7 @@ pub enum Action {
     /// Sends input to what an [`Action::Watch`] watches.
     Tell {
         number: u64,
-        message: String,
+        message: Told,
     },
     Unwatch {
         number: u64,
@@ -219,6 +270,11 @@ pub enum Event {
         number: u64,
         file: Result<File, Refusal>,
     },
+    /// Of an [`Action::Voice`].
+    Voice {
+        number: u64,
+        heard: dictation::Heard,
+    },
 }
 
 /// All there is to draw.
@@ -230,6 +286,8 @@ pub struct View {
     pub shell: Arc<ShellView>,
     /// The open thread.
     pub thread: Option<Arc<ThreadView>>,
+    /// The threads that are shown beside it, by id.
+    pub beside: Arc<HashMap<String, Beside>>,
     /// The lines changed in the open thread's checkout, when it is a repository.
     pub changes: Option<Changes>,
     /// The project action that was run last, and what its terminal shows.
@@ -303,6 +361,7 @@ impl Client {
             retry_in: Duration::ZERO,
             shell: Arc::default(),
             thread: None,
+            beside: Arc::default(),
             changes: None,
             run: None,
             details: Arc::default(),
@@ -319,8 +378,11 @@ impl Client {
             events: outbox,
             state: State::START,
             shell: ShellFold::default(),
-            thread: None,
-            details: Details::default(),
+            dictation: dictation::Desk::default(),
+            front: None,
+            watched: Vec::new(),
+            threads: Vec::new(),
+            checkouts: Vec::new(),
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
@@ -357,6 +419,11 @@ impl Client {
 
     pub fn event(&mut self) -> Option<Event> {
         self.events.try_recv().ok()
+    }
+
+    /// Waits for the next event. For tests and scripts.
+    pub async fn next_event(&mut self) -> Option<Event> {
+        self.events.recv().await
     }
 
     /// Writes what the copy on this computer waits to write, for the app that closes. The receiver
@@ -449,8 +516,14 @@ struct Worker {
     events: mpsc::UnboundedSender<Event>,
     state: State,
     shell: ShellFold,
-    thread: Option<ThreadFold>,
-    details: Details,
+    dictation: dictation::Desk,
+    /// The open thread.
+    front: Option<String>,
+    /// The threads that stay followed when another one is opened.
+    watched: Vec<String>,
+    threads: Vec<Opened>,
+    /// The folders of the threads that are followed.
+    checkouts: Vec<Checkout>,
     run: Option<Run>,
     commands: Vec<Command>,
     followed: Vec<Followed>,
@@ -467,8 +540,6 @@ struct Link {
     socket: Socket,
     conversation: Conversation,
     shell: RequestId,
-    thread: Option<RequestId>,
-    vcs: Option<Checkout>,
     heard: Instant,
     pinged: Option<Instant>,
     /// The server can stream what a command prints.
@@ -569,7 +640,11 @@ impl Worker {
                     Action::Keep(done) => self.keep_now(done),
                     Action::Open(thread) => {
                         self.open(thread);
-                        self.show_kept_thread().await;
+                        self.show_kept_threads().await;
+                    }
+                    Action::OnScreen(threads) => {
+                        self.watch(threads);
+                        self.show_kept_threads().await;
                     }
                     Action::Send { thread, message } => {
                         self.not_sent(thread, message, NOT_CONNECTED, false);
@@ -579,7 +654,8 @@ impl Worker {
                     | Action::Queued { .. }
                     | Action::Switch { .. }
                     | Action::Run(_)
-                    | Action::LoadOlder => {
+                    | Action::LoadOlder
+                    | Action::LoadOlderOf(_) => {
                         self.fail("Not connected.");
                     }
                     Action::CloseRun => self.drop_run(),
@@ -601,15 +677,18 @@ impl Worker {
                         mime,
                         bytes,
                     } => self.put(number, path, mime, bytes),
+                    Action::Voice(ask) => self.voice(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
                     }
-                    Action::Details { item, open } => self.want(item, open),
+                    Action::Details { item, open } => self.want(None, item, open),
+                    Action::DetailsOf { thread, item, open } => self.want(Some(&thread), item, open),
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
-                    | Action::Screen { .. }) => self.watching(action),
+                    | Action::Screen { .. }
+                    | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -637,7 +716,11 @@ impl Worker {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::Open(thread) => {
                         self.open(thread);
-                        self.show_kept_thread().await;
+                        self.show_kept_threads().await;
+                    }
+                    Action::OnScreen(threads) => {
+                        self.watch(threads);
+                        self.show_kept_threads().await;
                     }
                     Action::Send { thread, message } => {
                         self.not_sent(thread, message, NOT_CONNECTED, false);
@@ -646,7 +729,10 @@ impl Worker {
                     | Action::Queued { .. }
                     | Action::Switch { .. }
                     | Action::Run(_) => self.fail("Not connected."),
-                    Action::Branches { .. } | Action::LoadOlder | Action::RetryNow => {}
+                    Action::Branches { .. }
+                    | Action::LoadOlder
+                    | Action::LoadOlderOf(_)
+                    | Action::RetryNow => {}
                     Action::Close => {
                         self.give_up();
                         return Err(Closed);
@@ -671,15 +757,18 @@ impl Worker {
                         mime,
                         bytes,
                     } => self.put(number, path, mime, bytes),
+                    Action::Voice(ask) => self.voice(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
                     }
-                    Action::Details { item, open } => self.want(item, open),
+                    Action::Details { item, open } => self.want(None, item, open),
+                    Action::DetailsOf { thread, item, open } => self.want(Some(&thread), item, open),
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
-                    | Action::Screen { .. }) => self.watching(action),
+                    | Action::Screen { .. }
+                    | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -707,8 +796,6 @@ impl Worker {
             socket,
             conversation: Conversation::new(capabilities.ws_ack_window),
             shell: 0,
-            thread: None,
-            vcs: None,
             heard: since,
             pinged: None,
             follows_output: capabilities.command_output_streaming == Some(true),
@@ -720,7 +807,7 @@ impl Worker {
         }
         // Whatever was under way on this socket gets no answer any more.
         self.lose_calls();
-        self.details.forget_requests();
+        self.lose_threads();
         if let Some(run) = &mut self.run {
             run.request = None;
             // Its terminal was not opened, and is not asked for again.
@@ -728,11 +815,6 @@ impl Worker {
                 run.failed("The connection broke before the server answered.");
                 self.publish_run();
             }
-        }
-        if let Some(thread) = &mut self.thread
-            && thread.view().older == crate::thread::Older::Loading
-        {
-            thread.older_failed();
         }
         match ended {
             Ended::Closed => {
@@ -809,7 +891,7 @@ impl Worker {
 
     async fn begin(&mut self, link: &mut Link) -> Result<(), Ended> {
         self.subscribe_shell(link).await?;
-        self.subscribe_thread(link).await?;
+        self.subscribe_threads(link).await?;
         self.subscribe_vcs(link).await?;
         self.ask_details(link).await?;
         if let Some(run) = &mut self.run {
@@ -831,62 +913,6 @@ impl Worker {
         link.shell = link
             .request("orchestration.subscribeShell", &payload)
             .await?;
-        Ok(())
-    }
-
-    async fn subscribe_thread(&mut self, link: &mut Link) -> Result<(), Ended> {
-        if let Some(old) = link.thread.take()
-            && let Some(interrupt) = link.conversation.interrupt(old)
-        {
-            link.send(interrupt).await?;
-        }
-        let Some(thread) = &self.thread else {
-            return Ok(());
-        };
-        let mut payload = json!({
-            "threadId": thread.id(), "requestCompletionMarker": true,
-            // The last ten turns; the ones before come page by page.
-            "acceptBoundedSnapshot": true,
-            "acceptTextDeltas": true,
-        });
-        if let Some(sequence) = thread.sequence() {
-            payload["afterSequence"] = sequence.into();
-        }
-        let id = link
-            .request("orchestration.subscribeThread", &payload)
-            .await?;
-        link.thread = Some(id);
-        Ok(())
-    }
-
-    /// Follows the checkout of the open thread. Nothing happens while it stays the same.
-    async fn subscribe_vcs(&mut self, link: &mut Link) -> Result<(), Ended> {
-        let cwd = self.thread.as_ref().and_then(|thread| {
-            let view = self.publisher.borrow();
-            let row = view.shell.thread(thread.id())?;
-            (!row.cwd.is_empty()).then(|| row.cwd.clone())
-        });
-        if link.vcs.as_ref().map(|checkout| &checkout.cwd) == cwd.as_ref() {
-            return Ok(());
-        }
-        if let Some(old) = link.vcs.take().and_then(|checkout| checkout.request)
-            && let Some(interrupt) = link.conversation.interrupt(old)
-        {
-            link.send(interrupt).await?;
-        }
-        self.publish(|view| view.changes = None);
-        if let Some(cwd) = cwd {
-            // A passive reader: it does not keep the server asking the remote.
-            let payload = json!({"cwd": cwd, "includeRemote": false, "omitWorkingTreeFiles": true});
-            let request = link.request("subscribeVcsStatus", &payload).await?;
-            link.vcs = Some(Checkout {
-                request: Some(request),
-                cwd,
-                revision: String::new(),
-                preview: None,
-                status: None,
-            });
-        }
         Ok(())
     }
 
@@ -926,6 +952,17 @@ impl Worker {
         });
     }
 
+    /// Dictation, beside the socket.
+    fn voice(&mut self, ask: dictation::Ask) {
+        let wires = dictation::Wires {
+            session: self.session.clone(),
+            trust: self.trust.clone(),
+            events: self.events.clone(),
+            wake: Arc::clone(&self.wake),
+        };
+        self.dictation.take(ask, wires);
+    }
+
     /// Sends a file beside the socket.
     fn put(&self, number: u64, path: String, mime: &'static str, bytes: Arc<[u8]>) {
         let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
@@ -954,8 +991,18 @@ impl Worker {
                 let (session, trust) = (self.session.clone(), self.trust.clone());
                 tokio::spawn(screen::run(session, trust, screen, inbox, tell));
             }
-            Action::Tell { number, message } => self.watches.send(number, message),
+            Action::Tell { number, message } => self.watches.send(number, message.0),
             Action::Unwatch { number } => self.watches.stop(number),
+            Action::BrowserFile { number, job } => {
+                let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(async move {
+                    let answer = crate::browser_files::run(session, trust, job).await;
+                    // Nobody listens when the app is closing.
+                    let _ = events.send(Event::Answered { number, answer });
+                    wake();
+                });
+            }
             _ => {}
         }
     }
@@ -995,18 +1042,6 @@ impl Worker {
     fn drop_run(&mut self) {
         self.run = None;
         self.publish_run();
-    }
-
-    fn publish_details(&self) {
-        let details = self.details.published();
-        if self.publisher.borrow().details != details {
-            self.publish(|view| view.details = details);
-        }
-    }
-
-    fn publish_thread(&self) {
-        let thread = self.thread.as_ref().map(|thread| Arc::new(thread.view()));
-        self.publish(|view| view.thread = thread);
     }
 }
 
@@ -1166,4 +1201,23 @@ async fn fetch(
         bytes,
         decoded: decoded.ok().flatten(),
     })
+}
+
+#[cfg(test)]
+mod told_tests {
+    use super::*;
+
+    #[test]
+    fn a_password_is_not_printed() {
+        let message = crate::browser_extras::answer_sign_in("who", Some(("ann", "tide")));
+        let action = Action::Tell {
+            number: 1,
+            message: message.into(),
+        };
+        let printed = format!("{action:?}");
+        assert!(
+            printed.contains("ann") && !printed.contains("tide"),
+            "{printed}"
+        );
+    }
 }

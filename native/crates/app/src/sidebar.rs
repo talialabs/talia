@@ -15,6 +15,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
 
+use crate::app::glance::Marks;
 use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::environments;
@@ -40,6 +41,12 @@ const SLIM_PITCH: f32 = 40.0;
 const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Arc<ThreadRow>]>;
+
+/// What it takes of the window's width now.
+#[must_use]
+pub fn width(main: &Main) -> f32 {
+    if main.sidebar_hidden { RAIL } else { WIDTH }
+}
 
 pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
@@ -136,7 +143,7 @@ fn header(look: &Look, main: &Main) -> El {
         .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.go(true);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         }))
         .child(tool(
@@ -148,7 +155,7 @@ fn header(look: &Look, main: &Main) -> El {
             |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.go(false);
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             },
         ))
@@ -234,7 +241,7 @@ fn search(look: &Look, main: &Main) -> El {
         |app, tx| {
             if let Some(main) = app.main_mut() {
                 main.new_thread();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         },
     );
@@ -281,6 +288,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     when(thread, app.now)
                 };
                 let snoozable = thread.can_snooze(app.now);
+                let marks = main.row_marks(thread);
                 // While the times are open from the row's clock, its buttons stay.
                 let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
@@ -292,6 +300,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &when,
                         &counted,
                         &main.environment,
+                        (&marks, thread.glance.subagents),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
@@ -314,7 +323,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         col()
                             .h(SLIM_PITCH)
                             .py(2.0)
-                            .child(slim(look, thread, shown, &when, chosen, title))
+                            .child(slim(look, thread, shown, &when, &marks, chosen, title))
                     } else {
                         col().h(PITCH).pt(4.0).child(card(
                             look,
@@ -322,6 +331,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             thread,
                             shown,
                             &when,
+                            &marks,
                             app.now,
                             chosen,
                             title,
@@ -458,10 +468,19 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool)
                 }
             }
         })
+        .on_middle_press({
+            let id = id.clone();
+            move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_in_tab(&id);
+                    composer::focus(main, tx);
+                }
+            }
+        })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.open_thread(&id);
-                composer::focus(tx);
+                main.open_row(&id);
+                composer::focus(main, tx);
             }
         });
     if chosen {
@@ -491,14 +510,14 @@ fn title_field(look: &Look, title: &TextEdit) -> El {
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.commit_rename();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let escape = event.key == Key::Escape;
             if escape && let Some(main) = app.main_mut() {
                 main.cancel_rename();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
             escape
         })
@@ -529,6 +548,7 @@ fn card(
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
+    marks: &Marks,
     now: Millis,
     chosen: bool,
     field: Option<El>,
@@ -629,6 +649,12 @@ fn card(
                         .grow(1.0)
                         .truncate(),
                 )
+                .children(glance_view::marks(
+                    look,
+                    &thread.id,
+                    marks,
+                    thread.glance.subagents,
+                ))
                 .child(agent),
         );
     surface(look, body, thread, shown, chosen)
@@ -730,6 +756,7 @@ fn slim(
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
+    marks: &Marks,
     chosen: bool,
     field: Option<El>,
 ) -> El {
@@ -752,6 +779,7 @@ fn slim(
                 .grow(1.0)
                 .truncate(),
         })
+        .children(glance_view::marks(look, &thread.id, marks, 0))
         .child(
             match slim_action(look, thread).filter(|_| when != DELETING) {
                 Some(button) => el()

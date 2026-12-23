@@ -145,6 +145,14 @@ fn is_over(run: &Run) -> bool {
     rules::delegated_task_terminal_status(run.status).is_some()
 }
 
+/// The run that a person asks to stop with this item.
+fn asks_to_stop(item: &TurnItem) -> Option<&RunId> {
+    match item {
+        TurnItem::RunInterruptRequest(item) => item.run_id.as_ref(),
+        _ => None,
+    }
+}
+
 #[async_trait]
 impl Reactor for Queue {
     fn name(&self) -> &'static str {
@@ -155,12 +163,27 @@ impl Reactor for Queue {
         // What startup repairs is not news; it starts the queues itself.
         let repaired = { event.command_id.as_ref() }
             .is_some_and(|id| id.as_str().starts_with("command:runtime-reconcile:"));
-        matches!(&event.event.body, EventBody::RunUpdated(run) if is_over(run) && !repaired)
+        match &event.event.body {
+            EventBody::RunUpdated(run) => is_over(run) && !repaired,
+            EventBody::TurnItemUpdated(item) => asks_to_stop(item).is_some(),
+            _ => false,
+        }
     }
 
     async fn handle(&self, event: &StoredEvent) -> Result<(), Cause> {
-        let EventBody::RunUpdated(run) = &event.event.body else {
-            return Ok(());
+        let run = match &event.event.body {
+            EventBody::RunUpdated(run) => run,
+            // A failed continuation that a Stop reaches before its next try is
+            // not updated any more (`Orchestrator.ts:19669-19684`).
+            EventBody::TurnItemUpdated(item) => {
+                return match asks_to_stop(item) {
+                    Some(run) => {
+                        { self.end_stopped_load(&event.event.thread_id, run).await }.map_err(cause)
+                    }
+                    None => Ok(()),
+                };
+            }
+            _ => return Ok(()),
         };
         let queued = match self.awaits_capture(run).await.map_err(cause)? {
             true => {
@@ -516,6 +539,21 @@ impl Queue {
             session.end_restart_load(thread, &run.id).await;
         }
         Ok(())
+    }
+
+    async fn end_stopped_load(&self, thread: &ThreadId, run: &RunId) -> Result<(), DispatchError> {
+        let filter = RecordFilter {
+            run_ids: Some(vec![run.clone()]),
+            ..RecordFilter::default()
+        };
+        let records = self.read(thread, &[RecordField::Runs], filter).await?;
+        let ended = { records.runs.iter() }.find(|it| {
+            it.id == *run && matches!(it.status, RunStatus::Failed | RunStatus::Interrupted)
+        });
+        match ended.and_then(|run| Some((run, rules::continued_run(run)?))) {
+            Some((run, source)) => self.end_restart_load(run, source).await,
+            None => Ok(()),
+        }
     }
 
     /// A hold waits for a person to look at what they queued. Nobody looks at

@@ -7,6 +7,7 @@
 
 mod again;
 mod agent;
+mod apps;
 mod compaction;
 mod failure;
 mod finish;
@@ -101,6 +102,16 @@ pub(crate) enum Action {
     },
     /// Ask what the person may write next.
     Suggest(Box<Suggestion>),
+    /// Read the app of an MCP call, then call [`Events::app_captured`].
+    CaptureApp {
+        turn: String,
+        item: String,
+        thread: ThreadId,
+        native_thread: Option<String>,
+        server: String,
+        tool: String,
+        uri: String,
+    },
     /// Ask what a subagent runs on, then call [`Events::model_read`].
     ReadModel { native_thread: String },
     /// An MCP server of a thread started, or did not.
@@ -188,6 +199,9 @@ pub(crate) fn record<T: DeserializeOwned>(value: Value) -> Result<T, serde_json:
     talia_contracts::stored::as_written(|| serde_json::from_value(value))
 }
 
+/// The turns of other runs when a turn was asked for.
+pub(crate) type Earlier = HashSet<String>;
+
 /// A turn that was sent, or is about to be, and that Codex has not named.
 struct Pending {
     input: Arc<StartTurn>,
@@ -236,6 +250,8 @@ pub(crate) struct Events {
     /// Commands the user stopped, which ask for no turn.
     pub stopped_commands: Arc<StoppedCommands>,
     orphans: HashMap<String, Orphan>,
+    /// The native turns that a later run found open and stopped.
+    orphaned: Vec<String>,
     /// By native thread.
     subagents: IndexMap<String, Subagent>,
     /// Turns of threads nobody knows yet.
@@ -273,6 +289,7 @@ impl Events {
             runs: Vec::new(),
             stopped_commands: Arc::default(),
             orphans: HashMap::new(),
+            orphaned: Vec::new(),
             subagents: IndexMap::new(),
             early: HashMap::new(),
             ended: HashMap::new(),
@@ -386,13 +403,23 @@ impl Events {
     }
 
     /// A turn is about to be sent. Codex may start one of its own before.
-    pub fn prepare_turn(&mut self, native_thread: &str, input: &Arc<StartTurn>) {
+    /// Gives the turns other runs have by now: Codex can name one of them again
+    /// after it is over.
+    pub fn prepare_turn(&mut self, native_thread: &str, input: &Arc<StartTurn>) -> Earlier {
         let pending = Pending {
             input: Arc::clone(input),
             has_prompt: false,
             sent: false,
         };
         self.pending.insert(native_thread.to_owned(), pending);
+        let turns = self.turns.values().filter(|turn| turn.phase != Phase::Over);
+        let turns = turns.filter(|turn| turn.input.attempt_id != input.attempt_id);
+        // Those talia stopped itself are forgotten once they ended.
+        let stopped = self.orphaned.iter().cloned();
+        turns
+            .map(|turn| turn.native.clone())
+            .chain(stopped)
+            .collect()
     }
 
     /// `turn/start` goes out now, so the next turn that starts is the run's.
@@ -412,6 +439,12 @@ impl Events {
         {
             self.pending.remove(native_thread);
         }
+    }
+
+    /// Whether the turn Codex answers with is another run's.
+    pub fn is_of_earlier_run(&mut self, turn: &str, earlier: &Earlier, input: &StartTurn) -> bool {
+        earlier.contains(turn) || { self.active(turn) }
+            .is_some_and(|turn| turn.input.attempt_id != input.attempt_id)
     }
 
     /// The answer to `turn/start`: `turn/started` may have come before it, and

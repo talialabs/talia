@@ -16,7 +16,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use crate::server::{Log, PATIENCE, SECRET, Server};
 
 /// `appendOrchestrationProtocol` and `makeSession` of the client runtime.
-const QUERY: &str = "orchestrationProtocol=2\
+pub const QUERY: &str = "orchestrationProtocol=2\
     &clientCapabilities=settingsSecretReferences%2ChttpUsageLimitSources\
     &frameParts=1&ackWindow=4";
 

@@ -3,7 +3,7 @@
 use std::cell::Cell;
 
 use rune::clipboard;
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, QuitKeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::conversation::Opened;
@@ -254,6 +254,10 @@ fn command_p_finds_a_file_by_its_name_and_return_opens_it() {
             {"path": "tests/the_horn_sounds.rs", "kind": "file"},
         ], "truncated": false}),
     );
+    // As the command palette lays it out: under the project's name, with the keys at the foot.
+    assert!(runtime.find("picker-group").is_some());
+    assert!(shows(&runtime, "Navigate"));
+    assert!(shows(&runtime, "Open file"));
     press(&mut runtime, Key::Down);
     press(&mut runtime, Key::Enter);
     assert!(runtime.find("file-picker").is_none());
@@ -442,6 +446,11 @@ fn expanding_all_ends_at_a_link_to_a_folder_above() {
 
 /// The scene "files" with `src/lamp.rs` open and read.
 fn reading() -> Runtime<App> {
+    reading_of(true)
+}
+
+/// The same; a file that may be written is in the editor.
+fn reading_of(read_only: bool) -> Runtime<App> {
     let mut runtime = timed("project-files");
     runtime.update(|app, _| {
         app.main_mut()
@@ -452,7 +461,11 @@ fn reading() -> Runtime<App> {
     answer(
         &mut runtime,
         "projects.readFile",
-        json!({"contents": "fn lamp() {\n    let Lamp = lamps;\n}\n", "truncated": false}),
+        json!({
+            "contents": "fn lamp() {\n    let Lamp = lamps;\n}\n",
+            "truncated": false,
+            "readOnly": read_only,
+        }),
     );
     runtime
 }
@@ -479,6 +492,67 @@ fn the_find_field_counts_steps_and_takes_its_switches() {
     assert!(shows(&runtime, "1 of 1"), "{:?}", labels(&runtime));
     press(&mut runtime, Key::Escape);
     assert!(runtime.find("file-find").is_none());
+}
+
+#[test]
+fn a_file_in_the_editor_is_looked_through_as_it_is_typed_and_its_lines_wrap() {
+    let mut runtime = reading_of(false);
+    assert!(runtime.find("editor").is_some());
+    let selected = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let edit = &main.editing("src/lamp.rs").expect("the editor").edit;
+        (edit.anchor, edit.focus)
+    };
+    command(&mut runtime, 'f', false);
+    assert!(runtime.find("file-find").is_some());
+    enter_slowly(&mut runtime, "lamp");
+    assert!(shows(&runtime, "1 of 3"), "{:?}", labels(&runtime));
+    assert_eq!(selected(&runtime), (3, 7));
+    press(&mut runtime, Key::Enter);
+    assert_eq!(selected(&runtime), (20, 24));
+
+    // What is typed is looked through too, though it is not written yet.
+    runtime.update(|app, tx| {
+        let now = app.time();
+        let main = app.main_mut().expect("the main screen");
+        let edit = main.file_editor_mut("src/lamp.rs").expect("the editor");
+        edit.text.push_str("// lamp");
+        main.file_typed("src/lamp.rs", now, tx);
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "2 of 4"), "{:?}", labels(&runtime));
+
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    click(&mut runtime, "file-copy");
+    let copied = board.text().expect("a copy").to_string();
+    assert!(copied.ends_with("// lamp"));
+    click(&mut runtime, "file-wrap");
+    assert!(shows(&runtime, "Enable word wrap"));
+}
+
+#[test]
+fn holding_command_q_asks_about_a_file_that_is_not_written() {
+    let mut runtime = reading_of(false);
+    runtime.update(|app, tx| {
+        let now = app.time();
+        let main = app.main_mut().expect("the main screen");
+        let edit = main.file_editor_mut("src/lamp.rs").expect("the editor");
+        edit.text.push_str("typed");
+        main.file_typed("src/lamp.rs", now, tx);
+    });
+    runtime.quit_key(QuitKeyEvent::Pressed);
+    wait(&mut runtime);
+    wait(&mut runtime);
+    runtime.quit_key(QuitKeyEvent::Released);
+    settle(&mut runtime);
+    assert_eq!(runtime.take_shell_request(), None);
+    // No server answers the write, so in the end the person is asked.
+    for _ in 0..8 {
+        wait(&mut runtime);
+    }
+    assert_eq!(runtime.take_shell_request(), None);
+    assert!(runtime.find("quit-question").is_some());
 }
 
 #[test]

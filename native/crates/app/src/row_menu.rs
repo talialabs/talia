@@ -8,7 +8,7 @@ use talia_native_client::threads::snooze::Preset;
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
-use crate::{composer, sidebar};
+use crate::{composer, sidebar, tabs_view};
 
 pub const KEY: &str = "thread-menu";
 
@@ -31,6 +31,11 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 main.close_row_menu();
             }
         });
+    // A tab's menu begins with what is done to the tab.
+    let of_tab = !open.only_times && main.tab_menu().is_some();
+    if of_tab {
+        menu = tabs_view::entries(main, menu).separator();
+    }
     let entries = if open.only_times {
         for preset in &open.presets {
             menu = menu.item(time_item(&row.id, preset));
@@ -99,7 +104,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     RowAction::Rename => tx.focus_when_shown(sidebar::RENAME, false),
                     // The question takes the keyboard itself.
                     RowAction::Delete => {}
-                    _ => composer::focus(tx),
+                    _ => composer::focus(main, tx),
                 }
             }
         });
@@ -112,7 +117,7 @@ fn copy(main: &mut Main, tx: &mut Tx, thread: &str, what: Copied) {
     if let Some(text) = main.copied(thread, what) {
         tx.copy(text);
     }
-    composer::focus(tx);
+    composer::focus(main, tx);
 }
 
 /// What "Copy other" holds: the thread's name first, then where it works.
@@ -154,7 +159,7 @@ fn time_item(thread: &str, preset: &Preset) -> MenuItem {
         let now = app.now;
         if let Some(main) = app.main_mut() {
             main.snooze(&id, &preset, now);
-            composer::focus(tx);
+            composer::focus(main, tx);
         }
     });
     if !when.is_empty() {
