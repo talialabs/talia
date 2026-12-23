@@ -197,6 +197,17 @@ impl Main {
         true
     }
 
+    /// The same, for words that the links of the clipboard's HTML were written into: the side
+    /// field must not paste what the clipboard says instead.
+    pub(crate) fn paste_side_linked(&mut self, thread: &str, text: &str) {
+        if !self.paste_side_keys(thread, text)
+            && let Some(field) = self.side_field(thread)
+        {
+            field.insert(text);
+            links_to_chips(field);
+        }
+    }
+
     /// The keys of a paste wait at `place`; what else was pasted is returned.
     fn take_keys(&mut self, place: &Place, text: &str) -> Option<String> {
         if !self.holds_keys() {

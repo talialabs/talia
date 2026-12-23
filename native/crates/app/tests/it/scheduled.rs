@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::schedule_form::Field;
 use talia_native::app::settings::Page;
+use talia_native::app::webhook::Hook;
 use talia_native::scheduled_scenes::list;
 use talia_native::{SIZE, host_with};
 use talia_native_client::scheduled::Schedule;
@@ -285,8 +286,119 @@ fn a_task_that_is_gone_takes_its_question_with_it() {
 fn a_webhook_task_has_no_run_now() {
     let mut runtime = shown();
     click(&mut runtime, "task-menu-deploy-trigger");
+    assert!(runtime.find("task-edit").is_some());
     assert!(runtime.find("task-delete").is_some());
     assert!(runtime.find("task-run").is_none());
+}
+
+/// Scrolls the dialog's fields to one of them.
+fn show(runtime: &mut Runtime<App>, key: &'static str) {
+    runtime.update(move |_, tx| tx.scroll_into_view(key.to_owned()));
+    settle(runtime);
+}
+
+/// The dialog of the webhook's task.
+fn hooked() -> Runtime<App> {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-deploy-trigger");
+    click(&mut runtime, "task-edit");
+    runtime
+}
+
+#[test]
+fn a_new_webhook_task_has_a_prompt_and_its_address_after_the_save() {
+    let mut runtime = shown();
+    click(&mut runtime, "new-task");
+    write(&mut runtime, "task-form-title", "Triage hooks");
+    click(&mut runtime, "task-form-webhook");
+    assert!(said(&runtime).contains("The URL appears after you save."));
+    assert!(runtime.find("webhook-copy").is_none());
+    put(&mut runtime, Field::Hook(Hook::MaxAge), "0");
+    click(&mut runtime, "task-form-save");
+    assert!(said(&runtime).contains("Enter whole minutes from 1 to 1440, or leave it blank."));
+    put(&mut runtime, Field::Hook(Hook::MaxAge), "");
+    show(&mut runtime, "task-form-signature");
+    click(&mut runtime, "task-form-signature");
+    click(&mut runtime, "task-form-save");
+    assert!(said(&runtime).contains("Enter the signature header and secret."));
+    assert!(asked(&runtime).is_empty());
+    put(&mut runtime, Field::Hook(Hook::Secret), "made-up-secret");
+    show(&mut runtime, "task-form-add-filter");
+    click(&mut runtime, "task-form-add-filter");
+    put(&mut runtime, Field::Hook(Hook::Path(0)), "body.action");
+    put(&mut runtime, Field::Hook(Hook::Value(0)), "opened");
+    click(&mut runtime, "task-form-save");
+    let [(_, method, payload)] = &asked(&runtime)[..] else {
+        panic!("one call: {:?}", asked(&runtime));
+    };
+    assert_eq!(*method, "scheduledTasks.upsert");
+    assert_eq!(payload["prompt"], "Handle this webhook:\n{{body}}");
+    assert_eq!(
+        payload["schedule"],
+        json!({"type": "webhook", "maxDeliveryAgeMinutes": null,
+            "signature": {"header": "x-hub-signature-256", "encoding": "hex",
+                "prefix": "sha256=", "secret": "made-up-secret"},
+            "filters": [{"path": "body.action", "op": "equals", "value": "opened"}]})
+    );
+    // The secret is in no log of the call.
+    let logged = format!("{:?}", actions(&runtime));
+    assert!(!logged.contains("made-up-secret"), "{logged}");
+}
+
+#[test]
+fn the_address_is_copied_on_a_press_and_is_in_no_words_of_the_page() {
+    let mut runtime = hooked();
+    let board = rune::clipboard::memory();
+    runtime.use_clipboard(&board);
+    let url = "http://127.0.0.1:3773/api/webhooks/tasks/deploy/made-up-token";
+    runtime.state.main_mut().expect("main").origin = "http://127.0.0.1:3773".to_owned();
+    settle(&mut runtime);
+    assert!(said(&runtime).contains("Only this computer can call this address."));
+    assert!(
+        !said(&runtime).contains("made-up-token"),
+        "{}",
+        said(&runtime)
+    );
+    assert!(board.text().is_none());
+    click(&mut runtime, "webhook-copy");
+    assert_eq!(
+        board.text().map(|text| text.to_string()).as_deref(),
+        Some(url)
+    );
+    assert!(said(&runtime).contains("Copied"));
+}
+
+#[test]
+fn a_rotation_asks_first_and_says_a_refusal() {
+    let mut runtime = hooked();
+    click(&mut runtime, "webhook-rotate");
+    assert!(said(&runtime).contains("The current URL stops working."));
+    click(&mut runtime, "webhook-rotate-no");
+    assert!(asked(&runtime).is_empty());
+    click(&mut runtime, "webhook-rotate");
+    click(&mut runtime, "webhook-rotate-yes");
+    // Not twice while the first is under way.
+    click(&mut runtime, "webhook-rotate");
+    assert!(runtime.find("rotate-webhook").is_none());
+    let [(number, method, payload)] = &asked(&runtime)[..] else {
+        panic!("one call: {:?}", asked(&runtime));
+    };
+    assert_eq!(
+        (*method, payload),
+        (
+            "scheduledTasks.rotateWebhookToken",
+            &json!({"id": "deploy"})
+        )
+    );
+    let number = *number;
+    let answer = Err(Refusal {
+        tag: "ScheduledTaskError".to_owned(),
+        text: "The task is gone.".to_owned(),
+    });
+    heard(&mut runtime, Event::Answered { number, answer });
+    let said = toast("Could not rotate webhook URL", "The task is gone.");
+    assert_eq!(toasted(&runtime), said);
+    assert_eq!(disabled(&runtime, "webhook-rotate"), Some(false));
 }
 
 #[test]
@@ -314,7 +426,7 @@ fn write(runtime: &mut Runtime<App>, key: &str, words: &str) {
 fn put(runtime: &mut Runtime<App>, field: Field, words: &str) {
     let main = runtime.state.main_mut().expect("the main screen");
     let editor = main.task_editor_mut().expect("the dialog");
-    *editor.field_mut(field) = TextEdit::new(words);
+    *editor.field_mut(field).expect("the field") = TextEdit::new(words);
     settle(runtime);
 }
 
@@ -459,13 +571,6 @@ fn a_save_refused_after_the_dialog_closed_is_a_notice() {
         element.path.contains("task-form") && words.contains("The disk is full.")
     });
     assert!(!in_form);
-}
-
-#[test]
-fn a_webhook_task_is_not_edited_here() {
-    let mut runtime = shown();
-    click(&mut runtime, "task-menu-deploy-trigger");
-    assert!(runtime.find("task-edit").is_none());
 }
 
 #[test]
