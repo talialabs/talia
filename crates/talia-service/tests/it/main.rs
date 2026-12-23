@@ -1,10 +1,11 @@
-//! The commands against a scripted `systemctl` and `loginctl`, in a temporary
-//! home. The real systemd is tried by hand (`docs/design/as-built/talia-service.md`).
+//! The commands against a scripted `systemctl`, `loginctl` and `launchctl`, in a
+//! temporary home. The real systemd is tried by hand (`docs/design/as-built/talia-service.md`).
 
 // Helpers are not `#[test]` functions, where clippy allows `unwrap`.
 #![allow(clippy::unwrap_used)]
 #![cfg(target_os = "linux")]
 
+mod mac;
 mod machine;
 mod up;
 mod update;

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Written by `talia service install`, which writes all of it anew.
+     `talia service uninstall` removes it. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key> <string>dev.talialabs.talia.service</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>HOME/.local/share/talia-app/talia</string>
+    <string>serve</string>
+    <string>--service</string>
+    <string>--base-dir</string>
+    <string>HOME/.talia</string>
+    <string>--port</string>
+    <string>PORT</string>
+    <string>--host</string>
+    <string>127.0.0.1</string>
+  </array>
+  <key>WorkingDirectory</key> <string>HOME</string>
+  <key>RunAtLoad</key> <true/>
+  <key>KeepAlive</key> <true/>
+  <key>ThrottleInterval</key> <integer>5</integer>
+  <key>ExitTimeOut</key> <integer>90</integer>
+  <key>ProcessType</key> <string>Interactive</string>
+  <key>StandardOutPath</key> <string>HOME/.talia/userdata/logs/service.log</string>
+  <key>StandardErrorPath</key> <string>HOME/.talia/userdata/logs/service.log</string>
+</dict>
+</plist>
