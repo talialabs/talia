@@ -101,8 +101,10 @@ impl Main {
             .collect();
         let mut due = None;
         // A server that can is asked about GitLab's issues together, a tracker project at a time.
-        let batches = &self.server_config().value()["environment"]["capabilities"];
-        let batches = batches["gitLabIssueSummaries"] == true;
+        let config = self.server_config().value();
+        // Before the server has said, a GitLab issue waits: read by itself it is never read again.
+        let unsaid = config.is_null();
+        let batches = config["environment"]["capabilities"]["gitLabIssueSummaries"] == true;
         let mut together: BTreeMap<[String; 3], Vec<(issues::Reference, String)>> = BTreeMap::new();
         for row in rows {
             if let Some(branch) = &row.glance.pull.branch {
@@ -137,11 +139,12 @@ impl Main {
             }
             for link in row.issues.iter() {
                 let key = issue_key(link);
-                if self.glance.issues.contains_key(&key) {
+                let reference = link.reference();
+                let early = unsaid && reference.tracker == "gitlab";
+                if early || self.glance.issues.contains_key(&key) {
                     continue;
                 }
                 self.glance.issues.insert(key.clone(), None);
-                let reference = link.reference();
                 if batches && reference.tracker == "gitlab" {
                     let of = [
                         reference.project_id.clone(),

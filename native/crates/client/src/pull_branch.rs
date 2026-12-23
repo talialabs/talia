@@ -120,7 +120,7 @@ pub fn auto_merge_first(detail: &Detail) -> bool {
 }
 
 /// What `pullRequests.runAction` is sent, over the pull request's reference. `head`: the one a
-/// merge applies to (`mergeHeadPin`).
+/// merge applies to (`mergeHeadPin`), or whose workflow runs are approved.
 #[must_use]
 pub fn payload(
     mut reference: Value,
@@ -136,10 +136,56 @@ pub fn payload(
     if let Some(method) = update_method {
         reference["updateMethod"] = method.into();
     }
-    if let Some(head) = head.filter(|_| matches!(action, "merge" | "enable-auto-merge")) {
+    if let Some(head) =
+        head.filter(|_| matches!(action, "merge" | "enable-auto-merge" | "approve-workflows"))
+    {
         reference["expectedHeadSha"] = head.into();
     }
     reference
+}
+
+/// The command that checks it out in a clone, as each forge's client has it
+/// (`pullRequestCheckoutCommand`); the directory of a Bitbucket clone alone is talia's own.
+#[must_use]
+pub fn checkout_command(detail: &Detail, number: u64) -> Option<String> {
+    let simple = |words: &str| Some(format!("{words} {number}"));
+    match detail.provider.as_str() {
+        "github" => simple("gh pr checkout"),
+        "gitlab" => simple("glab mr checkout"),
+        "azure-devops" => simple("az repos pr checkout --id"),
+        "cursor-origin" => simple("origin pr checkout"),
+        "gitcafe" => simple("cafe pr checkout"),
+        "tanstack-source" => simple("src pr checkout"),
+        "bitbucket" => {
+            let repository = detail.head_repository_name_with_owner.as_deref()?;
+            let branch = detail.head_branch.as_str();
+            // Both go into a shell unquoted.
+            let plain = |words: &str, more: &str| {
+                !words.is_empty() && { words.chars() }.all(|one| {
+                    one.is_ascii_alphanumeric() || "._-".contains(one) || more.contains(one)
+                })
+            };
+            let named = repository
+                .split_once('/')
+                .is_some_and(|(owner, name)| plain(owner, "") && plain(name, ""));
+            (named && plain(branch, "/@+=,")).then(|| {
+                format!(
+                    "git clone --single-branch --branch {branch} \
+                     https://bitbucket.org/{repository}.git talia-pr-{number}"
+                )
+            })
+        }
+        // `fj` does not check out by number, so the command is one any clone can run.
+        "forgejo" => {
+            let (repository, _) = detail.url.rsplit_once("/pulls/")?;
+            let repository = repository.replace('\'', "'\\''");
+            Some(format!(
+                "git fetch '{repository}' refs/pull/{number}/head && git checkout -B \
+                 pulls/{number} FETCH_HEAD"
+            ))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -166,6 +212,31 @@ mod tests {
                 one["primary"] == "enable-auto-merge",
                 "{one}"
             );
+        }
+    }
+
+    #[test]
+    fn the_checkout_command_is_the_forge_clients() {
+        let recorded = include_str!("../tests/upstream/expected/pull_checkout.json");
+        let cases: Vec<Value> = serde_json::from_str(recorded).expect("the recorded answers");
+        for one in &cases {
+            let mut detail = Detail::default();
+            let text = |name: &str| one[name].as_str().map(str::to_owned);
+            detail.provider = text("provider").expect("a provider");
+            detail.url = text("url").expect("an address");
+            detail.head_branch = text("headBranch").expect("a branch");
+            detail.head_repository_name_with_owner = text("headRepository");
+            let number = one["number"].as_u64().expect("a number");
+            let command = checkout_command(&detail, number);
+            assert_eq!(command.as_deref(), one["command"].as_str(), "{one}");
+        }
+    }
+
+    #[test]
+    fn a_merge_and_an_approval_name_the_head() {
+        for action in ["merge", "enable-auto-merge", "approve-workflows"] {
+            let got = payload(json!({}), action, None, None, Some("abc"));
+            assert_eq!(got["expectedHeadSha"], "abc", "{action}");
         }
     }
 
