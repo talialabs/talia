@@ -341,6 +341,7 @@ impl Main {
 
     /// Throws away what was written for a thread that is gone.
     pub(super) fn forget_unsent(&mut self, thread: &str) {
+        self.each_pane(|main| main.forget_queued_edit(thread));
         if let Some(pane) = self.pane_of(thread) {
             self.in_pane(pane, |main| {
                 main.park();

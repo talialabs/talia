@@ -22,7 +22,7 @@ fn click(runtime: &mut Runtime<App>, key: &str) {
 }
 
 /// The server says something else about one item of the thread.
-fn change(runtime: &mut Runtime<App>, item: &str, change: impl Fn(&mut Kind)) {
+pub(crate) fn change(runtime: &mut Runtime<App>, item: &str, change: impl Fn(&mut Kind)) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();
@@ -47,7 +47,7 @@ fn change(runtime: &mut Runtime<App>, item: &str, change: impl Fn(&mut Kind)) {
     settle(runtime);
 }
 
-fn resolve(kind: &mut Kind) {
+pub(crate) fn resolve(kind: &mut Kind) {
     match kind {
         Kind::Approval(approval) => {
             approval.waiting.pending = false;
