@@ -699,6 +699,24 @@ mod tests {
         }
     }
 
+    /// `partitionThreadList` goes by `settledOverride` alone: a request takes no thread out.
+    #[test]
+    fn a_settled_parent_whose_subagent_asks_stays_settled_and_is_marked() {
+        let mut parent = thread("a", 2, "idle");
+        parent["settledOverride"] = json!("settled");
+        let mut child = thread("child", 1, "running");
+        child["lineage"] = json!({"parentThreadId": "a", "relationshipToParent": "subagent"});
+        child["pendingRuntimeRequest"] = json!({"kind": "command"});
+        let mut fold = ShellFold::default();
+        for one in [parent, child] {
+            fold.keep(serde_json::from_value(one).expect("a thread"));
+        }
+        let view = fold.view();
+        let parent = view.thread("a").expect("a row");
+        assert_eq!(parent.section, Section::Settled);
+        assert_eq!(parent.shown_state(), ThreadState::NeedsApproval);
+    }
+
     #[test]
     fn what_could_not_be_read_is_not_counted_as_seen() {
         let snapshot = |sequence| {

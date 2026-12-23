@@ -2,6 +2,8 @@
 
 use serde::Deserialize;
 
+use crate::wire::ModelSelection;
+
 /// How a subagent is doing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum State {
@@ -47,7 +49,9 @@ impl State {
         matches!(self, Self::Queued | Self::Running | Self::Waiting)
     }
 
-    fn is_over(self) -> bool {
+    /// It will not go on.
+    #[must_use]
+    pub fn is_over(self) -> bool {
         matches!(self, Self::Completed | Self::Failed | Self::Stopped)
     }
 }
@@ -66,6 +70,8 @@ pub struct Agent {
     pub driver: String,
     /// Empty while unknown.
     pub model: String,
+    /// What it was started with: its model and that model's options.
+    pub selection: Option<ModelSelection>,
     /// The provider's turn that started it: those of one turn are one batch.
     pub turn: Option<String>,
     pub state: State,
@@ -82,6 +88,7 @@ pub struct Record {
     pub result: Option<String>,
     pub model: Option<String>,
     pub executed_model: Option<String>,
+    pub model_selection: Option<ModelSelection>,
 }
 
 impl Agent {
@@ -101,6 +108,9 @@ impl Agent {
         }
         if let Some(model) = record.executed_model.as_ref().or(record.model.as_ref()) {
             self.model.clone_from(model);
+        }
+        if record.model_selection.is_some() {
+            self.selection.clone_from(&record.model_selection);
         }
     }
 
@@ -155,12 +165,7 @@ pub fn title(title: &str) -> String {
 /// `subagentCardDetail`: markdown as the words it stands for, in one line.
 #[must_use]
 pub fn card_detail(detail: &str) -> Option<String> {
-    let ended = "child task ended with status";
-    let start = detail.get(..ended.len());
-    let after = detail
-        .get(ended.len()..)
-        .and_then(|rest| rest.chars().next());
-    if start.is_some_and(|start| start.eq_ignore_ascii_case(ended)) && !after.is_some_and(word) {
+    if ended_note(detail) {
         return None;
     }
     let plain = plain(detail);
@@ -168,11 +173,19 @@ pub fn card_detail(detail: &str) -> Option<String> {
     (!line.is_empty()).then_some(line)
 }
 
+/// The server's own note that a task ended, which says nothing of what it did.
+pub(crate) fn ended_note(text: &str) -> bool {
+    let ended = "child task ended with status";
+    let start = text.get(..ended.len());
+    let after = text.get(ended.len()..).and_then(|rest| rest.chars().next());
+    start.is_some_and(|start| start.eq_ignore_ascii_case(ended)) && !after.is_some_and(word)
+}
+
 fn word(sign: char) -> bool {
     sign.is_ascii_alphanumeric() || sign == '_'
 }
 
-fn plain(markdown: &str) -> String {
+pub(crate) fn plain(markdown: &str) -> String {
     if !markdown.contains(['[', '#', '*', '`', '_', '-']) {
         return markdown.to_owned();
     }

@@ -1,6 +1,7 @@
 //! One thread: upstream's `state/orchestrationV2Projection.ts`, reduced to what is drawn.
 
 pub mod agent;
+pub mod agent_model;
 
 use std::collections::HashMap;
 use std::sync::Arc;
