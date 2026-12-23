@@ -8,12 +8,10 @@ use std::collections::HashMap;
 
 use rune::{TextEdit, Tx};
 use serde_json::Value;
-use talia_native_client::preferences::{
-    self, Control, Device, Held, Item, Return, SCOPED, Setting, TABLE,
-};
+use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
 use talia_native_client::settings::Config;
 use talia_native_client::thread_pulls::Sort;
-use talia_native_client::{Store, settings};
+use talia_native_client::{Store, limits, settings, time};
 
 use super::settings::Page;
 use super::{App, Main};
@@ -48,7 +46,7 @@ struct Draft {
 }
 
 /// The pages that have the picker of a project in their head.
-pub const SCOPED_PAGES: &[Page] = &[Page::Threads, Page::Browser];
+pub const SCOPED_PAGES: &[Page] = &[Page::Threads, Page::Browser, Page::SourceControl];
 
 /// What a typed setting's value says in its field.
 fn words(value: &Value) -> String {
@@ -112,6 +110,11 @@ impl App {
             self.restyle(&device);
         }
     }
+}
+
+/// The settings with a field: the table's, and the writing instructions, which are drawn apart.
+fn fields_of() -> impl Iterator<Item = &'static Setting> {
+    preferences::all().chain([&preferences::INSTRUCTIONS])
 }
 
 impl Main {
@@ -190,10 +193,12 @@ impl Main {
     #[must_use]
     pub fn value_of(&self, key: &str) -> Option<Value> {
         let settings = self.held_settings();
-        let own = self.settings_scope().filter(|_| SCOPED.contains(&key));
-        own.and_then(|project| settings["projectSettingsOverrides"][project].get(key))
-            .or_else(|| settings.get(key))
-            .cloned()
+        let own = self.settings_scope().filter(|_| preferences::scoped(key));
+        own.and_then(|project| {
+            preferences::read(&settings["projectSettingsOverrides"][project], key)
+        })
+        .or_else(|| preferences::read(&settings, key))
+        .cloned()
     }
 
     pub fn change_setting(&mut self, setting: &'static Setting, value: Value) {
@@ -211,16 +216,38 @@ impl Main {
 
     /// Changes a setting of the server for the page's scope.
     pub fn change_scoped(&mut self, key: &str, value: Value) {
-        if SCOPED.contains(&key) && self.settings_scope().is_some() {
-            self.change_project(key, Some(value));
+        let head = preferences::head(key);
+        // A field of an object: all projects' patch names it alone, a project's entry is whole.
+        let field = key
+            .strip_prefix(head)
+            .and_then(|rest| rest.strip_prefix('.'));
+        let scope = self.settings_scope().filter(|_| preferences::scoped(key));
+        if let Some(project) = scope {
+            let value = match field {
+                Some(field) => {
+                    let held = preferences::effective(&self.held_settings(), Some(project));
+                    let mut whole = held[head].clone();
+                    whole[field] = value;
+                    whole
+                }
+                None => value,
+            };
+            self.change_project(head, Some(value));
         } else {
-            self.change_settings(settings::patch(key, value));
+            let value = match field {
+                Some(field) => [(field.to_owned(), value)]
+                    .into_iter()
+                    .collect::<serde_json::Map<_, _>>()
+                    .into(),
+                None => value,
+            };
+            self.change_settings(settings::patch(head, value));
         }
     }
 
     /// Has the project of the page's scope take over `key` again.
     pub fn inherit(&mut self, key: &str) {
-        self.change_project(key, None);
+        self.change_project(preferences::head(key), None);
     }
 
     fn change_project(&mut self, key: &str, value: Option<Value>) {
@@ -294,7 +321,7 @@ impl Main {
         self.sync_snooze_options();
         let typed =
             |one: &&Setting| matches!(one.control, Control::Number { .. } | Control::Text { .. });
-        for one in TABLE.iter().filter(typed) {
+        for one in fields_of().filter(typed) {
             let said = words(&self.setting_value(one));
             let draft = self.preferences.fields.entry(one.id).or_default();
             if !draft.dirty && draft.edit.text != said {
@@ -309,7 +336,7 @@ impl Main {
             let draft = self.preferences.fields.get(one.id);
             draft.is_some_and(|draft| draft.dirty)
         };
-        let typed: Vec<&'static Setting> = TABLE.iter().filter(typed).collect();
+        let typed: Vec<&'static Setting> = fields_of().filter(typed).collect();
         for one in typed {
             self.commit_setting(one);
         }
@@ -388,6 +415,8 @@ impl Main {
     /// Gives the parts of the app what they keep of the choices.
     fn apply_preferences(&mut self) {
         let device = &self.preferences.device;
+        time::use_format(device.value("timestampFormat").as_str().unwrap_or_default());
+        limits::use_consumed(device.on("usageLimitsShowUsed"));
         let split = device.value("diffLayout") == "split";
         let spaces = !device.on("diffIgnoreWhitespace");
         let expanded = !device.on("diffFilesCollapsed");
@@ -400,6 +429,8 @@ impl Main {
             self.pull_code.tree_width = Some(width);
         }
         self.diff_defaults(split, spaces, expanded);
+        // What the rows are made of may have changed, in every pane.
+        self.each_pane(Self::refold);
     }
 
     /// Whether a message that is sent now waits for the running turn; `other` asks for the

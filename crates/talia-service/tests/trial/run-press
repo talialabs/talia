@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""Walks an update by a press with real servers, over the wire:
+
+  . scripts/upstream-env.sh
+  crates/talia-service/tests/trial/run-press --binary <talia> [--never-ready]
+
+The home, the data, the packages and GitHub are temporary and on this machine.
+talia itself is unchanged: it reaches this GitHub through the environment's
+proxy and a certificate of its own, and every other address is refused.
+`systemctl` and `systemd-run` are stand-ins that ask this program, which runs
+the unit's `ExecStart` and starts what ends again as the unit says. No systemd
+of this machine is asked anything.
+
+A server looks for a release one minute after its start, so this takes ten
+minutes, and `--never-ready` more than half an hour in all.
+"""
+import argparse, hashlib, http.client, io, json, os, re, shlex, shutil, signal, socket, sqlite3, ssl, subprocess, sys, tarfile, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+parser = argparse.ArgumentParser()
+parser.add_argument("--binary", required=True)
+parser.add_argument("--never-ready", action="store_true")
+arguments = parser.parse_args()
+work = os.path.realpath(tempfile.mkdtemp(prefix="talia-press."))
+home, bin = f"{work}/home", f"{work}/bin"
+app, apps, base = f"{home}/.local/share/talia-app", f"{home}/.local/share/talia-apps", f"{home}/.talia"
+for folder in [apps, bin, base]:
+    os.makedirs(folder)
+platform = {"x86_64": "linux-x64", "aarch64": "linux-arm64"}[os.uname().machine]
+started = time.monotonic()
+
+
+def check(what, ok, more=""):
+    print(f"{'ok  ' if ok else 'FAIL'} {time.monotonic() - started:5.0f}s {what}", flush=True)
+    if not ok:
+        print(more if isinstance(more, str) else json.dumps(more, indent=1))
+        raise SystemExit(1)
+
+
+def until(what, done, seconds=90):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        found = done()
+        if found:
+            return found
+        time.sleep(0.2)
+    check(what, False, f"not in {seconds} seconds")
+
+
+# ---- Packages, and a GitHub that has them ----
+
+# Answers what an update asks of a program before it starts it, and then does something else.
+OTHER = """#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+case "$1" in --version|--help|service) exec "$here/real" "$@" ;; esac
+%s
+"""
+
+
+def package(folder, commit, version, instead=None):
+    os.makedirs(f"{folder}/web")
+    program = f"{folder}/{'real' if instead else 'talia'}"
+    subprocess.run(["strip", "-o", program, arguments.binary], check=True)
+    if instead:
+        with open(f"{folder}/talia", "w") as file:
+            file.write(OTHER % instead)
+        os.chmod(f"{folder}/talia", 0o755)
+    files = {"VERSION": f"talia {commit}\nweb app 1234567\nrelease {version}\n", "web/index.html": f"<title>{version}</title>"}
+    for name in ["LICENSE", "LICENSE-upstream", "README.md", "THIRD-PARTY.txt"]:
+        files[name] = "text\n"
+    for name, text in files.items():
+        with open(f"{folder}/{name}", "w") as file:
+            file.write(text)
+
+
+class GitHub:
+    """`api.github.com` and its files behind the proxy that the servers are told of."""
+
+    def __init__(self):
+        self.releases, self.files, self.asked, self.others = [], {}, [], set()
+        run = lambda *words: subprocess.run(["openssl", *words], check=True, capture_output=True, cwd=work)
+        names = "subjectAltName=DNS:api.github.com,DNS:release-assets.githubusercontent.com"
+        run("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "2", "-subj", "/CN=a trial")
+        run("req", "-newkey", "rsa:2048", "-nodes", "-keyout", "tls.key", "-out", "tls.csr", "-subj", "/CN=api.github.com")
+        with open(f"{work}/names", "w") as file:
+            file.write(names)
+        run("x509", "-req", "-in", "tls.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", "tls.pem", "-days", "2", "-extfile", "names")
+        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.tls.load_cert_chain(f"{work}/tls.pem", f"{work}/tls.key")
+        self.listener = socket.create_server(("127.0.0.1", 0))
+        self.port = self.listener.getsockname()[1]
+        threading.Thread(target=self.listen, daemon=True).start()
+
+    def listen(self):
+        while True:
+            client, _ = self.listener.accept()
+            threading.Thread(target=self.serve, args=(client,), daemon=True).start()
+
+    def head(self, client):
+        text = b""
+        while not text.endswith(b"\r\n\r\n"):
+            more = client.recv(1)
+            if not more:
+                return None
+            text += more
+        return text.decode().split("\r\n")
+
+    def serve(self, client):
+        try:
+            lines = self.head(client)
+            if not lines:
+                return
+            method, target = lines[0].split(" ")[:2]
+            host = target.split(":")[0]
+            if method != "CONNECT" or host not in ["api.github.com", "release-assets.githubusercontent.com"]:
+                self.others.add(target)
+                client.sendall(b"HTTP/1.1 403 no\r\ncontent-length: 0\r\n\r\n")
+                return
+            client.sendall(b"HTTP/1.1 200 ok\r\n\r\n")
+            client = self.tls.wrap_socket(client, server_side=True)
+            while lines := self.head(client):
+                path = lines[0].split(" ")[1]
+                secrets = [line for line in lines if re.match("(authorization|cookie):", line, re.I)]
+                self.asked.append((host, path, secrets))
+                status, more, body = self.answer(host, path, lines)
+                client.sendall(f"HTTP/1.1 {status} x\r\ncontent-length: {len(body)}\r\n{more}\r\n".encode() + body)
+        except (OSError, ssl.SSLError):
+            pass
+        finally:
+            client.close()
+
+    def answer(self, host, path, lines):
+        number = int(re.sub(r"\?.*", "", path).rsplit("/", 1)[-1]) if re.search(r"/\d+(\?|$)", path) else None
+        if host != "api.github.com":
+            return 200, "", self.files[number]
+        if number is not None:
+            return 302, f"location: https://release-assets.githubusercontent.com/{number}?signature=x\r\n", b""
+        return 200, "content-type: application/json\r\n", json.dumps(self.releases).encode()
+
+    def release(self, commit, version, instead=None, spoil=None):
+        """Makes this the only one there is. `spoil`: what is wrong with it."""
+        name = f"talia-{platform}"
+        with tempfile.TemporaryDirectory(dir=work) as folder:
+            package(f"{folder}/{name}", commit, version, instead)
+            packed = io.BytesIO()
+            with tarfile.open(fileobj=packed, mode="w:gz", compresslevel=1) as tar:
+                tar.add(f"{folder}/{name}", name)
+        archive = packed.getvalue()
+        digest = lambda data: hashlib.sha256(data).hexdigest()
+        sums = f"{digest(b'another' if spoil == 'sums' else archive)}  {name}.tar.gz\n".encode()
+        listed = []
+        for number, file, data in [(1, f"{name}.tar.gz", archive), (2, "SHA256SUMS", sums)]:
+            listed.append({"id": number, "name": file, "size": len(data), "state": "uploaded", "digest": f"sha256:{digest(data)}", "url": "", "browser_download_url": ""})
+        if spoil == "archive":
+            archive = archive[:5000] + bytes([archive[5000] ^ 1]) + archive[5001:]
+        self.files = {1: archive, 2: sums}
+        self.releases = [{"tag_name": f"v{version}", "draft": False, "prerelease": False, "assets": listed}]
+
+
+# ---- What systemd does ----
+
+STAND_IN = """#!/usr/bin/python3 -I
+import json, os, socket, sys
+asked = socket.socket(socket.AF_UNIX)
+asked.connect(%r)
+asked.sendall(json.dumps([os.path.basename(sys.argv[0]), sys.argv[1:]]).encode() + b"\\n")
+said = json.loads(asked.makefile().read())
+print(said["out"])
+sys.exit(said["code"])
+"""
+
+
+class Systemd:
+    def __init__(self, env):
+        self.env, self.calls, self.lock = env, [], threading.RLock()
+        self.server = None
+        self.wanted = False
+        self.updater = None
+        self.kill_at = None
+        self.kills = 0
+        self.ended = []
+        address = f"{work}/s"
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(address)
+        self.listener.listen()
+        for name in ["systemctl", "systemd-run", "loginctl", "journalctl"]:
+            with open(f"{bin}/{name}", "w") as file:
+                file.write(STAND_IN % address)
+            os.chmod(f"{bin}/{name}", 0o755)
+        threading.Thread(target=self.listen, daemon=True).start()
+
+    def listen(self):
+        while True:
+            client, _ = self.listener.accept()
+            threading.Thread(target=self.serve, args=(client,), daemon=True).start()
+
+    def serve(self, client):
+        name, words = json.loads(client.makefile().readline())
+        out, code = self.answer(name, words)
+        try:
+            client.sendall(json.dumps({"out": out, "code": code}).encode())
+        except OSError:
+            pass
+        client.close()
+
+    def answer(self, name, words):
+        if name == "loginctl":
+            return "Linger=yes", 0
+        if name == "journalctl":
+            return "", 0
+        self.calls.append(" ".join([name, *words]))
+        if name == "systemd-run":
+            self.hand_over(words[words.index("--") + 1 :])
+            return "", 0
+        words = [word for word in words if word != "--user"]
+        if words[0] == "show" and words[1] == "talia-update.service":
+            return f"ActiveState={'active' if self.updater else 'inactive'}", 0
+        if words[0] == "show" and words[1] == "talia.service":
+            return self.state(), 0
+        if words[0] == "show":
+            return f"UnitPath={work}/units", 0
+        if words == ["restart", "talia.service"]:
+            self.stop()
+            self.start()
+        elif words == ["stop", "talia.service"]:
+            self.stop()
+        return "", 0
+
+    def state(self):
+        with self.lock:
+            running = self.server and self.server.poll() is None
+            pid = self.server.pid if running else 0
+            active, sub = ("active", "running") if running else ("activating", "auto-restart") if self.wanted else ("inactive", "dead")
+            return f"ActiveState={active}\nSubState={sub}\nMainPID={pid}\nUnitFileState=enabled\nNRestarts=0"
+
+    def start(self):
+        with self.lock:
+            with open(f"{home}/.config/systemd/user/talia.service") as file:
+                line = re.search("^ExecStart=(.*)$", file.read(), re.M)[1]
+            self.wanted = True
+            self.server = server = subprocess.Popen(shlex.split(line), env=self.env, cwd=home, stdin=subprocess.DEVNULL, stdout=open(f"{work}/output", "a"), stderr=subprocess.STDOUT, start_new_session=True)
+        threading.Thread(target=self.watch, args=(server,), daemon=True).start()
+
+    def watch(self, server):
+        server.wait()
+        time.sleep(5)
+        with self.lock:
+            if self.wanted and self.server is server:
+                self.start()
+
+    def stop(self):
+        with self.lock:
+            self.wanted, server = False, self.server
+        if server and server.poll() is None:
+            server.send_signal(signal.SIGTERM)
+            try:
+                server.wait(90)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+
+    def hand_over(self, words):
+        def go():
+            for _ in range(5):
+                self.updater = subprocess.Popen(words, env=self.env, cwd=home, stdin=subprocess.DEVNULL, stdout=open(f"{work}/updater", "a"), stderr=subprocess.STDOUT, start_new_session=True)
+                while self.updater.poll() is None:
+                    if self.kill_at and journal().get("status") == self.kill_at:
+                        self.kill_at = None
+                        self.kills += 1
+                        self.updater.kill()
+                    time.sleep(0.01)
+                self.ended.append(self.updater.returncode)
+                if self.updater.returncode == 0:
+                    break
+                time.sleep(2)
+            else:
+                self.start()
+            self.updater = None
+
+        self.updater = True
+        threading.Thread(target=go, daemon=True).start()
+
+
+def journal():
+    try:
+        with open(f"{base}/userdata/self-update.json") as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return {}
+
+
+# ---- The walk ----
+
+github = GitHub()
+env = {
+    "HOME": home, "PATH": f"{bin}:/usr/bin:/bin", "LANG": "C.UTF-8",
+    "NODE_USE_ENV_PROXY": "1", "HTTPS_PROXY": f"http://127.0.0.1:{github.port}", "HTTP_PROXY": f"http://127.0.0.1:{github.port}",
+    "SSL_CERT_FILE": f"{work}/ca.pem", "TALIA_MODEL_MANIFEST_URL": "",
+}
+systemd = Systemd(env)
+with socket.create_server(("127.0.0.1", 0)) as free:
+    port = free.getsockname()[1]
+
+
+def talia(*words):
+    ran = subprocess.run([f"{app}/talia", *words], env=env, cwd=home, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    return ran.returncode, ran.stdout + ran.stderr
+
+
+def cookie(*scopes):
+    code, said = talia("pair", "--base-dir", base, *[word for scope in scopes for word in ["--scope", scope]])
+    found = re.search("#token=(\\S+)", said)
+    check("a way in", bool(found), said)
+    client = http.client.HTTPConnection("127.0.0.1", port)
+    client.request("POST", "/api/auth/browser-session", json.dumps({"credential": found[1]}), {"content-type": "application/json"})
+    answer = client.getresponse()
+    return answer.getheader("set-cookie").split(";")[0]
+
+
+def client(jar, *words):
+    ran = subprocess.Popen(["node", "--no-warnings", f"{HERE}/press.mjs", str(port), jar, *words], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def said(seconds=300):
+        out, errors = ran.communicate(timeout=seconds)
+        return json.loads(out) if ran.returncode == 0 else {"broken": errors}
+
+    return said
+
+
+def installed():
+    return os.path.basename(os.path.realpath(app))
+
+
+def log():
+    with open(f"{base}/userdata/logs/talia.log") as file:
+        return file.read()
+
+
+def restart():
+    """The service anew, which looks for a release a minute later."""
+    code, said = talia("service", "restart")
+    check("the service restarts", code == 0, said)
+
+
+def looked(marks):
+    """Waits until the log has a new line with one of these."""
+    before = len(log())
+    return until(f"a line of {marks}", lambda: next((line for line in log()[before:].splitlines() if any(mark in line for mark in marks)), None), 150)
+
+
+def waits(jar, version):
+    until(f"{version} waits", lambda: f"talia {version} is ready to install" in log(), 180)
+    return client(jar, "offer")()
+
+
+def walk():
+    package(f"{apps}/1111111", "1111111", "0.1.0")
+    os.symlink("talia-apps/1111111", app)
+    code, said = talia("service", "install", "--port", str(port), "--base-dir", base)
+    check("0.1.0 runs as a service", code == 0 and "runs as a service now" in said, said)
+    owner = cookie("environment:maintain", "orchestration:read", "orchestration:operate", "access:write")
+    reader = cookie("orchestration:read")
+    offer = client(owner, "offer")()
+    check("it says upstream's version and offers nothing", offer.get("version") == "0.1.17" and offer["offer"] is None, offer)
+    database = sqlite3.connect(f"{base}/userdata/statev2.sqlite")
+    database.execute("CREATE TABLE of_the_trial (word TEXT)")
+    database.execute("INSERT INTO of_the_trial VALUES ('kept')")
+    database.commit()
+    database.close()
+
+    if arguments.never_ready:
+        github.release("2222222", "0.2.0", instead="exec sleep 100000")
+        waits(owner, "0.2.0")
+        done = client(owner, "press")(45 * 60)
+        check("one that never gets ready makes room", installed() == "1111111", done)
+        check("and the client reads why", "It was not ready in 27 minutes." in done.get("client", ""), done)
+        return
+
+    github.release("2222222", "0.2.0")
+    offer = waits(owner, "0.2.0")
+    check("a minute later it offers the newer release", offer.get("version") == "talia 0.1.0 (0.2.0 is ready)" and offer["offer"] == {"method": "boot-service", "target": "0.1.17"}, offer)
+    check("nothing is installed yet", installed() == "1111111" and not any("restart" in call for call in systemd.calls[-3:]))
+    check("no secret went to GitHub", not any(secrets for _, _, secrets in github.asked), github.asked)
+
+    refused = client(reader, "press")()
+    check("a client without the right is refused", "refused" in refused and "maintain" in json.dumps(refused), refused)
+    refused = client(owner, "press", "0.1.18")()
+    check("a version that a client names is refused", "talia 0.2.0 is what is ready here, not 0.1.18" in json.dumps(refused), refused)
+    staged = client(owner, "stage")()
+    check("fetching without installing is done at once", staged.get("staged") == {"targetVersion": "0.1.17", "method": "boot-service"}, staged)
+    check("none of these started anything", not any(call.startswith("systemd-run") for call in systemd.calls))
+
+    first = client(owner, "press")
+    until("the update begins", lambda: journal().get("status"))
+    second = client(owner, "press")()
+    done = first()
+    check("a second press meanwhile is refused", "already in progress" in json.dumps(second) or "lost" in json.dumps(second), second)
+    check("the client hears the stages", done.get("stages") == ["downloading", "installing"], done)
+    check("and upstream's client says that it is updated", done.get("client") == "updated" and done["version"] == "0.1.17", done)
+    check("0.2.0 is installed and runs", installed() == "2222222" and "0.2.0" in talia("service", "status")[1], talia("service", "status")[1])
+    offer = client(owner, "offer")()
+    check("it offers nothing, and the sign-in holds", offer.get("version") == "0.1.17" and offer["offer"] is None, offer)
+
+    github.release("3333333", "0.3.0", instead='echo "it is broken" >&2; exit 1')
+    offered = waits(owner, "0.3.0")
+    done = client(owner, "press")()
+    check("one that dies at its start makes room", installed() == "2222222" and done.get("outcome", {}).get("status") == "rolled-back", done)
+    check("the client reads why", "does not start" in done["client"] and "The version before runs again." in done["client"], done)
+    offer = client(owner, "offer")()
+    check("the offer is the same as before", offer == offered and offer["version"] == "talia 0.2.0 (0.3.0 is ready)", offer)
+
+    github.release("4444444", "0.4.0", spoil="archive")
+    restart()
+    line = looked(["could not prepare a newer talia"])
+    offer = client(owner, "offer")()
+    check("a changed archive is refused, and what waited stays", offer["version"] == offered["version"], [line, offer])
+    github.release("4444444", "0.4.0", spoil="sums")
+    restart()
+    line = looked(["could not prepare a newer talia"])
+    check("a wrong SHA256SUMS is refused", "SHA256SUMS" in line and installed() == "2222222", line)
+    github.release("0000000", "0.1.5")
+    asked = len(github.asked)
+    restart()
+    until("it looks", lambda: len(github.asked) > asked)
+    time.sleep(2)
+    check("an older release is not even fetched", len(github.asked) == asked + 1 and installed() == "2222222", github.asked[asked:])
+
+    github.release("5555555", "0.5.0")
+    restart()
+    waits(owner, "0.5.0")
+    systemd.kill_at = "installed"
+    done = client(owner, "press")()
+    check("a program outside that is killed half-way is started again and ends it", systemd.kills == 1 and done.get("client") == "updated" and installed() == "5555555", [systemd.ended, done])
+    check("no other address was asked for the update", {host for host, _, _ in github.asked} == {"api.github.com", "release-assets.githubusercontent.com"})
+
+
+try:
+    walk()
+    database = sqlite3.connect(f"{base}/userdata/statev2.sqlite")
+    check("the data is as before", database.execute("SELECT word FROM of_the_trial").fetchall() == [("kept",)])
+    database.close()
+    print("addresses that the servers asked for and that nobody answered:", sorted(github.others))
+    print("DONE")
+except BaseException:
+    print("---- the log\n" + "\n".join(log().splitlines()[-40:]) if os.path.exists(f"{base}/userdata/logs/talia.log") else "no log")
+    for name in ["output", "updater"]:
+        if os.path.exists(f"{work}/{name}"):
+            with open(f"{work}/{name}") as file:
+                print(f"---- {name}\n{file.read()[-3000:]}")
+    raise
+finally:
+    systemd.stop()
+    if isinstance(systemd.updater, subprocess.Popen):
+        systemd.updater.kill()
+    shutil.rmtree(work, ignore_errors=True)

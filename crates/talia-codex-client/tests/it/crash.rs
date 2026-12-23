@@ -133,9 +133,12 @@ fn until(what: &str, is: impl Fn() -> bool) {
 }
 
 fn is_running(pid: u32) -> bool {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-    let state = stat.rsplit(") ").next().and_then(|it| it.chars().next());
-    state.is_some_and(|state| state != 'Z')
+    let said = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps");
+    let state = String::from_utf8_lossy(&said.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
 
 /// A process of somebody else's, which the test ends.

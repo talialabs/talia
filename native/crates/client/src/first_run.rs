@@ -44,8 +44,11 @@ pub fn program(app: Option<&Path>, home: &Path) -> Option<PathBuf> {
         .and_then(Path::parent)
         .map(|folder| folder.join("talia"));
     let installed = home.join(".local/share/talia-app/talia");
+    // An app in `~/.local/bin` has the terminal's command beside it, which is followed.
+    let link = crate::command_link::link_of(home);
     beside
         .into_iter()
+        .map(|program| crate::command_link::behind(&link, &program))
         .chain([installed])
         .find(|program| program.is_file() && Some(program.as_path()) != app)
 }

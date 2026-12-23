@@ -183,6 +183,39 @@ impl Main {
         });
     }
 
+    /// Asks for the small picture of a row of the dialog that takes one.
+    pub(super) fn load_thumbnail(&mut self, cwd: String, path: String) {
+        let Some(files) = &mut self.project_setup.files else {
+            return;
+        };
+        files.thumbnails.insert(path.clone(), None);
+        let resource = json!({"_tag": "draft-workspace-file", "cwd": cwd, "path": path});
+        let call = Call::read("assets.createUrl", json!({ "resource": resource }));
+        self.call(call, move |main, answer| {
+            let Some(address) = answer.as_ref().ok().and_then(attached::address) else {
+                return;
+            };
+            let source = Source::Path(address.to_owned());
+            main.get_file(
+                source,
+                |file| drawn(file, SIDE),
+                move |main, file| {
+                    let decoded = file.as_ref().ok().and_then(|file| file.decoded.as_ref());
+                    let Some(decoded) = decoded else {
+                        return;
+                    };
+                    let (width, height) = decoded.size;
+                    let pixels = Pixels::from_rgba(width, height, decoded.rgba.clone());
+                    if let Some(files) = &mut main.project_setup.files
+                        && files.cwd == cwd
+                    {
+                        files.thumbnails.insert(path, Some(pixels));
+                    }
+                },
+            );
+        });
+    }
+
     /// Without an answer it is asked again when the list next changes.
     fn without_project_picture(&mut self, key: Key, unreached: bool) {
         let pictures = &mut self.project_setup.pictures;

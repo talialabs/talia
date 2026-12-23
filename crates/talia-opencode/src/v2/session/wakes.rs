@@ -16,7 +16,7 @@ use talia_provider::{AdapterError, ContinuationDelivery, ContinuationRequest, St
 
 use super::background::Reported;
 use super::shells::Ended;
-use super::turn::End;
+use super::turn::{End, Since};
 use super::{CONFIRM, Shared, State, encoded, gone};
 use crate::session::Out;
 
@@ -29,6 +29,8 @@ pub(super) struct Wake {
     pub running: bool,
     /// The message the history of its run begins with.
     first: Option<String>,
+    /// The last report it read: what it did comes after that.
+    after: Option<String>,
     /// The subagents it started, which nothing else names before it is
     /// replayed.
     children: Vec<String>,
@@ -221,6 +223,7 @@ impl State {
             events: Vec::new(),
             running: true,
             first: leading.or_else(|| reports.first().map(|it| it.inbox.clone())),
+            after: reports.last().map(|it| it.inbox.clone()),
             children: Vec::new(),
             shells: HeldShells::default(),
         });
@@ -314,6 +317,9 @@ impl Shared {
                 // Runs cannot change places: earlier ones never came.
                 let missed: Vec<Wake> = thread.wakes.drain(..at).collect();
                 let wake = thread.wakes.remove(0);
+                if let (Some(turn), Some(after)) = (thread.turn.as_mut(), &wake.after) {
+                    turn.began = Some(Since::After(after.clone()));
+                }
                 // Undo and fork cut where its history begins.
                 if let (Some(turn), Some(first)) = (thread.turn.as_mut(), &wake.first) {
                     let first = out.native_ref(first, "weak");

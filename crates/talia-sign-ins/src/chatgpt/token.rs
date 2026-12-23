@@ -118,9 +118,7 @@ pub async fn ask(args: &[String], clock: &dyn Clock) -> Option<String> {
 /// All that the program does as this command.
 pub fn run(args: impl Iterator<Item = std::ffi::OsString>) -> ExitCode {
     let args: Result<Vec<String>, _> = args.map(std::ffi::OsString::into_string).collect();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build();
+    let runtime = talia_prims::stack::runtime(tokio::runtime::Builder::new_current_thread());
     let token = match (args, runtime) {
         (Ok(args), Ok(runtime)) => runtime.block_on(ask(&args, &SystemClock::new())),
         _ => None,

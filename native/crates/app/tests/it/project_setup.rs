@@ -1,12 +1,14 @@
 //! Setting up a project, the settings page "Projects".
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::{host_with, scenes};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::settings::defaults;
 use talia_native_client::shell::Access;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
@@ -210,6 +212,144 @@ fn answer(runtime: &mut Runtime<App>, number: u64, answer: Value) {
     settle(runtime);
 }
 
+/// The server's list says that the first project is archived, or not.
+fn put_away(runtime: &mut Runtime<App>, archived: bool) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    Arc::make_mut(&mut shell.projects[0]).archived = archived;
+    settle(runtime);
+}
+
+fn offered(runtime: &Runtime<App>, project: &str) -> bool {
+    let all = main_of(runtime).pickable_projects();
+    all.iter().any(|one| one.id == project)
+}
+
+#[test]
+fn a_project_is_pinned_archived_and_brought_back() {
+    let mut runtime = page_of_p1();
+    runtime.click("pin-project");
+    settle(&mut runtime);
+    let (first, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["type"], "project.update");
+    assert_eq!(payload["projectId"], "p1");
+    assert_eq!(payload["pinned"], true);
+    assert!(payload.get("archived").is_none());
+    // Nothing else is sent while the pin is not answered.
+    runtime.click("archive-project");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate").0, first);
+    answer(&mut runtime, first, json!({}));
+
+    runtime.click("archive-project");
+    settle(&mut runtime);
+    let (second, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["archived"], true);
+    assert!(payload.get("pinned").is_none());
+    answer(&mut runtime, second, json!({}));
+    assert!(offered(&runtime, "p1"));
+    put_away(&mut runtime, true);
+    assert!(!offered(&runtime, "p1"), "no picker offers it");
+
+    runtime.click("archive-project");
+    settle(&mut runtime);
+    let (third, payload) = asked(&runtime, "projects.mutate");
+    assert_eq!(payload["archived"], false);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: third,
+        answer: Err(Refusal {
+            tag: "Refused".to_owned(),
+            text: "The list is read only.".to_owned(),
+        }),
+    });
+    settle(&mut runtime);
+    assert!(says(&runtime, "Failed to unarchive project"));
+}
+
+/// The actions of the list that the last save of p1 sends, its number, and the whole entry.
+fn saved_actions(runtime: &Runtime<App>) -> (u64, Value, Value) {
+    let (number, payload) = asked(runtime, "server.updateSettings");
+    let entry = entry(&payload).clone();
+    (number, entry["defaultProjectScripts"].clone(), entry)
+}
+
+fn took(runtime: &mut Runtime<App>, number: u64, entry: Value) {
+    let settings = json!({"projectSettingsOverrides": {"p1": entry}});
+    answer(runtime, number, settings);
+}
+
+#[test]
+fn an_action_is_added_changed_and_deleted_on_the_page() {
+    let mut runtime = page_of_p1();
+    assert!(runtime.find("page-action-0").is_none());
+    assert!(runtime.find("inherit-defaultProjectScripts").is_none());
+    runtime.click("add-page-action");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "Build");
+    runtime.click("action-command");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "make all");
+    runtime.click("save-action");
+    settle(&mut runtime);
+    let (number, list, entry) = saved_actions(&runtime);
+    assert_eq!(list[0]["name"], "Build");
+    assert_eq!(list[0]["command"], "make all");
+    // What the project set already goes with it.
+    assert_eq!(entry["defaultThreadEnvMode"], "worktree");
+    took(&mut runtime, number, entry);
+    assert!(runtime.find("action-form").is_none());
+    assert!(runtime.find("page-action-0").is_some());
+    assert!(runtime.find("inherit-defaultProjectScripts").is_some());
+
+    // Escape leaves the form, and only the form.
+    runtime.click("edit-page-action-0");
+    settle(&mut runtime);
+    assert!(runtime.find("action-form").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("action-form").is_none());
+    assert!(runtime.find("add-page-action").is_some());
+
+    runtime.click("edit-page-action-0");
+    settle(&mut runtime);
+    runtime.click("delete-action");
+    runtime.frame(1.0);
+    runtime.click("confirm-delete-action");
+    settle(&mut runtime);
+    let (number, list, entry) = saved_actions(&runtime);
+    assert_eq!(list, json!([]));
+    took(&mut runtime, number, entry);
+    assert!(runtime.find("page-action-0").is_none());
+}
+
+#[test]
+fn what_the_folders_file_offers_is_imported_on_the_page() {
+    let mut runtime = page_of_p1();
+    assert!(runtime.find("import-scripts").is_none());
+    let file = r#"{"scripts": [{"name": "Dev", "command": "npm run dev"}]}"#;
+    reply_to(
+        &mut runtime,
+        "projects.readFile",
+        json!({"contents": file, "truncated": false}),
+    );
+    runtime.click("import-scripts");
+    settle(&mut runtime);
+    runtime.click("import-action-0");
+    settle(&mut runtime);
+    let (_, list, _) = saved_actions(&runtime);
+    assert_eq!(list[0]["command"], "npm run dev");
+
+    // Read again when the list was opened: a file that cannot be read says so.
+    reply_to(
+        &mut runtime,
+        "projects.readFile",
+        json!({"contents": "{", "truncated": false}),
+    );
+    assert!(runtime.find("import-scripts").is_none());
+    assert!(main_of(&runtime).t3_file_invalid());
+}
+
 #[test]
 fn an_icon_of_each_kind_is_chosen_in_the_picker() {
     let mut runtime = page_of_p1();
@@ -283,6 +423,35 @@ fn a_picture_of_the_project_is_chosen_from_what_the_server_finds() {
 fn reply_to(runtime: &mut Runtime<App>, method: &str, with: Value) {
     let (number, _) = asked(runtime, method);
     answer(runtime, number, with);
+}
+
+#[test]
+fn the_pictures_of_the_drawn_rows_alone_are_asked_for() {
+    let mut runtime = page_of_p1();
+    runtime.click("upload-icon");
+    settle(&mut runtime);
+    let entries: Vec<Value> = (0..100)
+        .map(|number| json!({"path": format!("art/{number:03}.png"), "kind": "file"}))
+        .collect();
+    reply_to(
+        &mut runtime,
+        "projects.searchEntries",
+        json!({"entries": entries, "truncated": false}),
+    );
+    let wanted: Vec<String> = actions(&runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "assets.createUrl" => {
+                let resource = &call.payload["resource"];
+                (resource["_tag"] == "draft-workspace-file")
+                    .then(|| resource["path"].as_str().map(str::to_owned))
+                    .flatten()
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(wanted.first().map(String::as_str), Some("art/000.png"));
+    assert!(wanted.len() < 30, "{}", wanted.len());
 }
 
 #[test]
@@ -443,6 +612,48 @@ fn a_command_that_changed_under_the_press_is_not_approved() {
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "workspace.approveLayoutCommands");
     assert_eq!(payload["approvals"][0]["command"], "./lay.sh --wipe");
+}
+
+/// A read that failed is asked for again, and a new connection reads the open page anew, where
+/// an approval given elsewhere then shows.
+#[test]
+fn the_commands_are_read_again_after_a_failure_and_on_a_new_connection() {
+    let mut runtime = page_of_p1();
+    let (read, _) = asked(&runtime, "workspace.layoutCommands");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: read,
+        answer: Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The server did not answer.".to_owned(),
+        }),
+    });
+    settle(&mut runtime);
+    runtime.click("retry-commands");
+    settle(&mut runtime);
+    let (again, _) = asked(&runtime, "workspace.layoutCommands");
+    assert_ne!(again, read);
+    let commands = |approved| json!({"commands": [{"kind": "create", "command": "./lay.sh", "approved": approved}]});
+    answer(&mut runtime, again, commands(false));
+    assert!(runtime.find("approve-create").is_some());
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    view.connection = Connection::Connecting { failures: 1 };
+    main.show_at_once(view.clone());
+    view.connection = Connection::Connected { failures: 0 };
+    main.show_at_once(view);
+    settle(&mut runtime);
+    let (anew, _) = asked(&runtime, "workspace.layoutCommands");
+    assert_ne!(anew, again);
+    answer(&mut runtime, anew, commands(true));
+    let main = main_of(&runtime);
+    assert!(
+        main.project_places()
+            .commands
+            .iter()
+            .all(|one| one.approved)
+    );
 }
 
 /// With two servers the question before a removal says which one the project is on.
