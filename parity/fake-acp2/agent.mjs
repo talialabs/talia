@@ -8,12 +8,17 @@
 //   PARITY CHILD      a subagent in a session of its own, which works on after
 //                     the reply and asks for a turn again
 //   PARITY TASKS      Claude's own way with subagents: `Agent` and `Task` calls
+//   PARITY HELPER     a subagent that works on until the turn is cancelled
+//   PARITY CARRY      that subagent ends, with a call it leaves open
+//   PARITY MORE       that subagent, over by now, is given more
 import { createInterface } from "node:readline";
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const base64 = (text) => Buffer.from(text).toString("base64");
 let turns = 0;
+// The session whose turn waits for its cancel.
+let held;
 
 async function prompt(sessionId, content) {
   const turn = ++turns;
@@ -36,7 +41,49 @@ async function prompt(sessionId, content) {
   update({ sessionUpdate: "state_update", state: "running" });
   await later(100);
 
-  if (text.includes("PARITY TASKS")) {
+  const helper = "parity-helper";
+  const help = (value) => write(helper, value);
+  const words = (messageId, more) =>
+    help({ sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text: more } });
+  // Gives the helper work: its card, what it is asked, and the parent's mirror of that.
+  const give = (task) => {
+    const delegated = {
+      sessionUpdate: "session_message",
+      messageId: `h${turn}`,
+      senderSessionId: sessionId,
+      recipientSessionId: helper,
+      content: [{ type: "text", text: task }],
+    };
+    update({ sessionUpdate: "subagent_update", sessionId: helper, title: "Helper", state: { state: "running" } });
+    help(delegated);
+    update(delegated);
+  };
+  const helped = () => {
+    const over = { state: "idle", stopReason: "end_turn" };
+    help({ sessionUpdate: "state_update", ...over });
+    update({ sessionUpdate: "subagent_update", sessionId: helper, state: over });
+  };
+
+  if (text.includes("PARITY CARRY")) {
+    words("count", "Twelve.");
+    helped();
+    say("The helper is done.", `m${turn}`);
+    idle();
+  } else if (text.includes("PARITY MORE")) {
+    give("Count them again.");
+    // Under the id of its first words.
+    words("count", "Still twelve.");
+    helped();
+    say("It counted again.", `m${turn}`);
+    idle();
+  } else if (text.includes("PARITY HELPER")) {
+    give("Count the files.");
+    words("count", "Counting. ");
+    help({ sessionUpdate: "tool_call_update", toolCallId: "count", kind: "execute", title: "ls",
+      status: "in_progress" });
+    say("The helper counts.", `m${turn}`);
+    held = sessionId;
+  } else if (text.includes("PARITY TASKS")) {
     const call = (toolCallId, more) => update({ sessionUpdate: "tool_call_update", toolCallId, ...more });
     // The call is told of before its input is.
     call("task-1", { name: "Agent", kind: "think", title: "Task", status: "pending" });
@@ -184,6 +231,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   } else if (method === "session/prompt") {
     reply({});
     void prompt(params.sessionId, params.prompt);
+  } else if (method === "session/cancel" && held !== undefined) {
+    const update = { sessionUpdate: "state_update", state: "idle", stopReason: "cancelled" };
+    send({ method: "session/update", params: { sessionId: held, update } });
+    held = undefined;
   } else if (id !== undefined && method !== undefined) {
     reply({});
   }
