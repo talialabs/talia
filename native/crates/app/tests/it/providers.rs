@@ -1257,11 +1257,16 @@ fn a_typed_secret_is_not_lost_without_a_word_when_its_card_goes() {
 
 #[test]
 fn a_secret_typed_in_the_wizard_is_asked_about_at_a_quit() {
-    let mut runtime = tall("settings-providers");
+    let mut runtime = tall("providers-second");
+    // The card behind it has one too, which the missing name holds back: both are named.
+    press(&mut runtime, "provider-var-add");
+    let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+    let bad = rows.last().expect("the new row").id;
+    type_in(&mut runtime, &format!("provider-var-value-{bad}"), TYPED);
     press(&mut runtime, "add-provider");
     press(&mut runtime, "add-driver-opencode");
     press(&mut runtime, "add-next");
-    type_in(&mut runtime, "add-label", "Work");
+    type_in(&mut runtime, "add-label", "Night");
     press(&mut runtime, "add-next");
     type_in(&mut runtime, "add-config-serverPassword", TYPED);
     let mut quit = None;
@@ -1269,6 +1274,7 @@ fn a_secret_typed_in_the_wizard_is_asked_about_at_a_quit() {
     settle(&mut runtime);
     assert_eq!(quit, Some(QuitResponse::Defer));
     let said = format!("{:?}", runtime.elements());
+    assert!(said.contains("the typed secret of Night"), "{said}");
     assert!(said.contains("the typed secret of Work"), "{said}");
     assert!(!said.contains(TYPED));
 }

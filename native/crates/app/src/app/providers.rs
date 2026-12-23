@@ -1437,23 +1437,26 @@ impl Main {
         self.providers.not_kept.insert(name);
     }
 
-    /// The provider of whose card a typed secret would be lost to a quit: there is no connection
-    /// to send it over, or a variable's name holds its row back.
-    pub(super) fn unsendable_secret(&self) -> Option<String> {
-        // The wizard sends nothing by itself.
+    /// The providers whose typed secret would be lost to a quit: it stands in the wizard, which
+    /// sends nothing by itself, there is no connection to send it over, or a variable's name holds
+    /// its row back.
+    pub(super) fn unsendable_secrets(&self) -> Vec<String> {
         let adding = self.providers.adding.as_ref();
-        if let Some(adding) = adding.filter(|one| one.holds_typed_secret()) {
-            return Some(providers::instance_name(&adding.entry()));
-        }
-        let editor = self.providers.editor.as_ref()?;
+        let adding = adding.filter(|one| one.holds_typed_secret());
+        let mut named: Vec<String> = (adding.iter())
+            .map(|adding| providers::instance_name(&adding.entry()))
+            .collect();
+        let Some(editor) = self.providers.editor.as_ref() else {
+            return named;
+        };
         let connected = matches!(self.view.connection, Connection::Connected { .. });
         let held = (editor.rows.iter()).any(|row| row.sensitive && !row.value.text.is_empty())
             && editor.rows.iter().any(RowDraft::blocks);
-        if !held && (connected || !holds_typed_secret(editor)) {
-            return None;
+        if held || !connected && holds_typed_secret(editor) {
+            let entry = self.composing(&editor.instance, &editor.driver);
+            named.push(providers::instance_name(&entry));
         }
-        let entry = self.composing(&editor.instance, &editor.driver);
-        Some(providers::instance_name(&entry))
+        named
     }
 
     pub fn clear_env(&mut self, at: usize) {

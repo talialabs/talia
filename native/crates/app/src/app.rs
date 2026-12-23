@@ -1153,12 +1153,12 @@ impl App {
                     let file = main.definition_file().map_or("", |open| open.name.as_str());
                     file.to_owned()
                 });
-                let secret = main.unsendable_secret();
-                let secret = secret.map(|name| format!("the typed secret of {name}"));
+                let secrets = main.unsendable_secrets().into_iter();
+                let secrets = secrets.map(|name| format!("the typed secret of {name}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                (file.into_iter().chain(secret)).map(move |what| format!("{what} on {server}"))
+                (file.into_iter().chain(secrets)).map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();
