@@ -66,7 +66,7 @@ fn a_card_beside_answers_for_its_own_thread() {
     settle(&mut runtime);
     let main = main_of(&runtime);
     assert_eq!((main.pane(), main.thread_id()), (right, Some("t3")));
-    assert!(main.links.dialog().is_some());
+    assert!(main.link_cards.dialog().is_some());
     // And it goes when the keyboard does.
     runtime
         .state
@@ -76,5 +76,5 @@ fn a_card_beside_answers_for_its_own_thread() {
     settle(&mut runtime);
     let main = main_of(&runtime);
     let right = main.pane_ref(right).expect("the right pane");
-    assert!(right.links.dialog().is_none());
+    assert!(right.link_cards.dialog().is_none());
 }

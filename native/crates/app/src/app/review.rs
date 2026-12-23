@@ -95,6 +95,10 @@ impl Main {
                 let title = format!("Turn {}", turn.ordinal);
                 section(format!("turn:{}", turn.run), title)
             }
+            Scope::Call => {
+                let (thread, item) = self.diff_call()?;
+                section(format!("tool-call:{thread}:{item}"), "Tool call".to_owned())
+            }
         }
     }
 
@@ -204,6 +208,13 @@ impl Main {
                 records.push(comment);
             }
         }
+    }
+
+    /// Keeps a comment whose chip is put into the message, in the place of an earlier one.
+    pub(super) fn keep_line_comment(&mut self, thread: &str, record: Record) {
+        let records = self.review.records.entry(thread.to_owned()).or_default();
+        records.retain(|one| one.context_id != record.context_id);
+        records.push(record);
     }
 
     /// Those of a thread that is gone.

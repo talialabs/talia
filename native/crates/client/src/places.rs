@@ -196,6 +196,8 @@ pub enum Pick {
     Path(String),
     /// Opens the list of models.
     Model,
+    /// Forks the thread from its last answer.
+    Fork,
     /// Writes `/name `.
     Command(String),
     /// Writes `$name `.
@@ -237,6 +239,8 @@ pub struct Offer<'a> {
     pub compact: bool,
     /// The provider's `/clear` is left out: the web app has its own for a thread with messages.
     pub hide_clear: bool,
+    /// The last answer can be forked from, so `/fork` is offered.
+    pub fork: bool,
     /// The setting "Show skills in slash menu".
     pub skills_in_slash: bool,
     pub projects: &'a [Project<'a>],
@@ -310,6 +314,12 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         name: "model",
         description: "Switch response model for this thread",
     }];
+    if offer.fork {
+        all.push(search::Entry::Own {
+            name: "fork",
+            description: "Fork from the last response",
+        });
+    }
     // Claude Code lists each skill as a command too; those are the skills.
     let shadows = offer.driver == "antigravity";
     let commands = offer.abilities.commands.iter().filter(|command| {
@@ -350,12 +360,20 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         Some(match entry {
             search::Entry::Own { name, description } => Row {
                 id: format!("slash:{name}"),
-                sign: Sign::Model,
+                sign: if name == "fork" {
+                    Sign::Command
+                } else {
+                    Sign::Model
+                },
                 prefix: "",
                 label: format!("/{name}"),
                 description: description.to_owned(),
                 group: "talia".to_owned(),
-                pick: Pick::Model,
+                pick: if name == "fork" {
+                    Pick::Fork
+                } else {
+                    Pick::Model
+                },
             },
             search::Entry::Command(command, description) => Row {
                 id: format!("command:{}", command.name),
@@ -429,7 +447,7 @@ pub fn apply(text: &str, trigger: &Trigger, pick: &Pick) -> (String, usize) {
         Pick::Command(name) => format!("/{name} "),
         Pick::Skill(name) => format!("${name} "),
         // The word goes, and the list of models opens.
-        Pick::Model => String::new(),
+        Pick::Model | Pick::Fork => String::new(),
     };
     trigger::replace(text, trigger, &words)
 }

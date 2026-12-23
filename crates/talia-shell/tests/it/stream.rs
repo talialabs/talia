@@ -21,14 +21,15 @@ const METHOD: &str = "orchestration.subscribeShell";
 
 /// Projects whose changes the test makes.
 struct Changing {
-    listed: Vec<OrchestrationProjectShell>,
+    listed: Arc<Mutex<Vec<OrchestrationProjectShell>>>,
     changes: Mutex<Option<mpsc::UnboundedReceiver<ProjectChange>>>,
 }
 
 #[async_trait]
 impl ProjectShells for Changing {
     async fn list(&self) -> Result<Vec<OrchestrationProjectShell>, Cause> {
-        Ok(self.listed.clone())
+        let listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(listed.clone())
     }
 
     fn changes(&self, _: i64) -> BoxStream<'static, Result<ProjectChange, Cause>> {
@@ -59,6 +60,8 @@ struct Client {
     filled: Filled,
     sink: FakeSink,
     projects: mpsc::UnboundedSender<ProjectChange>,
+    /// What the database holds of the projects.
+    listed: Arc<Mutex<Vec<OrchestrationProjectShell>>>,
     items: mpsc::UnboundedReceiver<Value>,
     task: JoinHandle<Result<(), RpcError>>,
 }
@@ -96,8 +99,9 @@ impl Client {
         })
         .await?;
         let (projects_send, projects_receive) = mpsc::unbounded_channel();
+        let listed = Arc::new(Mutex::new(projects(&shell["projects"])?));
         let changing = Changing {
-            listed: projects(&shell["projects"])?,
+            listed: Arc::clone(&listed),
             changes: Mutex::new(Some(projects_receive)),
         };
         let app: App = filled.app(&sink, Arc::new(changing))?;
@@ -110,6 +114,7 @@ impl Client {
             filled,
             sink,
             projects: projects_send,
+            listed,
             items,
             task,
         })
@@ -128,8 +133,11 @@ impl Client {
                 ..Write::default()
             })
             .await?;
+        // Just after the last of them, where the next one written here will be: it
+        // sorts behind all of them and leaves none older than the client.
+        let last = self.sink.events().last().map_or(0, |event| event.sequence);
         self.projects.send(ProjectChange {
-            sequence: i64::MAX,
+            sequence: last + 1,
             project_id: "marker".to_owned(),
             project: None,
         })?;
@@ -360,5 +368,92 @@ async fn what_a_subagents_row_does_not_show_is_not_sent() -> Result<()> {
         missed(HEAD, &format!("{events}{PRUNED}")).await?,
         ["t-child"]
     );
+    Ok(())
+}
+
+/// The project feed reads the log after a commit, while the threads' events are
+/// handed over as they commit: either can be behind the other. The client
+/// ignores what is not newer than what it has (`shellReducer.ts`:
+/// `event.sequence <= snapshot.snapshotSequence`).
+#[tokio::test(start_paused = true)]
+async fn what_one_feed_reads_late_still_reaches_the_client() -> Result<()> {
+    let shell = shell_fixture()?;
+    let fixture: Value = serde_json::from_str(include_str!("../fixtures/stream.json"))?;
+    let any = &fixture["batches"][0]["events"][0];
+    let thread = any["threadId"].as_str().context("a thread")?;
+    for projects_late in [true, false] {
+        let payload = json!({ "requestCompletionMarker": true });
+        let head = usize::try_from(HEAD)?;
+        let mut client = Client::subscribe(&shell, payload, head, any).await?;
+        let mut cursor = 0;
+        let mut apply = |item: &Value| {
+            let identities = item.get("resolvedRepositoryIdentityRoots").is_some();
+            match item["kind"].as_str() {
+                Some("snapshot") if !identities => {
+                    cursor = item["snapshot"]["snapshotSequence"].as_u64().unwrap_or(0);
+                }
+                Some("snapshot" | "synchronized") => {}
+                _ => {
+                    let sequence = item["sequence"].as_u64().unwrap_or(0);
+                    assert!(sequence > cursor, "the client at {cursor} ignores {item}");
+                    cursor = sequence;
+                }
+            }
+        };
+        loop {
+            let item = client.next().await?;
+            apply(&item);
+            if item["kind"] == "synchronized" {
+                break;
+            }
+        }
+
+        // Two commits, the older one in the feed that is behind.
+        let of_thread = ("thread", thread, "thread.metadata-updated", "{}");
+        let of_project = ("project", "project:one", "project.updated", "{}");
+        let commits = match projects_late {
+            true => [of_project, of_thread],
+            false => [of_thread, of_project],
+        };
+        let sql = stored(&commits);
+        let write = client
+            .filled
+            .store
+            .write(move |tx| tx.execute_batch(&sql).map_err(talia_store::Error::from));
+        write.await?;
+        let renamed = {
+            let mut listed = client.listed.lock().unwrap_or_else(PoisonError::into_inner);
+            listed[0].title = "Renamed".to_owned().try_into()?;
+            listed[0].clone()
+        };
+        // Both events of a pair are of one thread: it is told of the later.
+        let thread_event: Event = serde_json::from_value(any.clone())?;
+        let thread_events = vec![thread_event; if projects_late { 2 } else { 1 }];
+        let thread_write = Write {
+            events: thread_events,
+            ..Write::default()
+        };
+        let change = ProjectChange {
+            sequence: i64::try_from(HEAD)? + if projects_late { 1 } else { 2 },
+            project_id: renamed.id.as_str().to_owned(),
+            project: Some(renamed),
+        };
+        if projects_late {
+            client.sink.write(thread_write).await?;
+            apply(&client.next().await?);
+            client.projects.send(change)?;
+        } else {
+            client.projects.send(change)?;
+            apply(&client.next().await?);
+            client.sink.write(thread_write).await?;
+        }
+        let then = client.next().await?;
+        apply(&then);
+        assert_eq!(then["kind"], "snapshot", "{then}");
+        let snapshot = &then["snapshot"];
+        assert_eq!(snapshot["snapshotSequence"], HEAD + 2, "{then}");
+        assert_eq!(snapshot["projects"][0]["title"], "Renamed", "{then}");
+        client.task.abort();
+    }
     Ok(())
 }

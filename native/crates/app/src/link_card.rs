@@ -4,7 +4,7 @@
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, Select, SelectOption, TextInput};
-use talia_native_client::link_request::{ACCESS, ACCESS_NOTE, Asked, State, destination};
+use talia_native_client::link_request::{ACCESS, ACCESS_LIMIT, Asked, State, destination};
 use talia_native_client::thread::Item;
 
 use crate::app::link::{Card, Dialog};
@@ -15,10 +15,14 @@ use crate::rows::Shown;
 use crate::sign_in_view::{alert, button, over_window, strong, words};
 
 pub fn view(item: &Item, asked: &Asked, shown: &Shown) -> El {
-    match shown.links.card(&item.id) {
-        Some(card) if asked.state == State::Pending => {
-            pending(&item.id, asked, card, shown.links.allowed(), shown.look)
-        }
+    match shown.link_cards.card(&item.id) {
+        Some(card) if asked.state == State::Pending => pending(
+            &item.id,
+            asked,
+            card,
+            shown.link_cards.allowed(),
+            shown.look,
+        ),
         _ => line(asked, shown.look),
     }
 }
@@ -133,7 +137,7 @@ fn pending(item: &str, asked: &Asked, card: &Card, allowed: bool, look: &Look) -
 
 /// The dialog, over everything else.
 pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let Some(open) = main.links.dialog() else {
+    let Some(open) = main.link_cards.dialog() else {
         return;
     };
     let look = app.look(dark);
@@ -321,5 +325,5 @@ fn access(open: &Dialog, look: &Look, layer: &mut Vec<El>) -> El {
         .gap(4.0)
         .child(words(look, "What agents here may do there"))
         .child(row().child(list))
-        .child(words(look, format!("{about} {ACCESS_NOTE}")))
+        .child(words(look, format!("{about} {ACCESS_LIMIT}")))
 }

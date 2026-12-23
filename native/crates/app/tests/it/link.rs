@@ -19,12 +19,12 @@ const UNANSWERED: &str = "Could not answer the request. Try again.";
 
 fn open(runtime: &Runtime<App>) -> bool {
     let main = runtime.state.main().expect("the main screen");
-    main.links.dialog().is_some()
+    main.link_cards.dialog().is_some()
 }
 
 fn typed(runtime: &Runtime<App>) -> String {
     let main = runtime.state.main().expect("the main screen");
-    let dialog = main.links.dialog().expect("a dialog");
+    let dialog = main.link_cards.dialog().expect("a dialog");
     dialog.code.text.clone()
 }
 

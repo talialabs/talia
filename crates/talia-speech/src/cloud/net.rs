@@ -30,7 +30,7 @@ type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 /// A connector that gives up after [`CONNECT_WAIT`].
 #[derive(Clone)]
-struct Bounded {
+pub(crate) struct Bounded {
     inner: Connector,
     clock: Arc<dyn Clock>,
 }
@@ -54,7 +54,7 @@ impl Service<Uri> for Bounded {
     }
 }
 
-type Pool = talia_net::Client<Full<Bytes>, Bounded>;
+pub(crate) type Pool = talia_net::Client<Full<Bytes>, Bounded>;
 
 /// The client, made at the first request.
 pub(crate) struct Net {
@@ -69,7 +69,7 @@ pub(crate) struct Net {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Unreachable;
 
-fn client(clock: Arc<dyn Clock>) -> Option<Pool> {
+pub(crate) fn client(clock: Arc<dyn Clock>) -> Option<Pool> {
     let connector = talia_net::connector(
         talia_tls::client_config()
             .map_err(|error| tracing::warn!(%error, "no TLS for requests"))

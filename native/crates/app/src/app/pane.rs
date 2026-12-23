@@ -44,7 +44,7 @@ pub struct Pane {
     pub secrets: secrets::Secrets,
     pub mcp: mcp_sign_in::McpSignIns,
     pub handoff_cards: handoff_request::Handoffs,
-    pub links: link::Links,
+    pub link_cards: link::Links,
     /// The request whose question the message field answers now.
     pub(super) asking: Option<Asking>,
     /// When a chosen answer goes on to the next question.
@@ -63,6 +63,8 @@ pub struct Pane {
     pub writing: writing::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
+    /// What that tab asks of the person, and the menus of its panel.
+    pub extras: browser_extras::State,
     pub device: devices::Shown,
 }
 
@@ -99,7 +101,7 @@ impl Pane {
             secrets: secrets::Secrets::default(),
             mcp: mcp_sign_in::McpSignIns::default(),
             handoff_cards: handoff_request::Handoffs::default(),
-            links: link::Links::default(),
+            link_cards: link::Links::default(),
             asking: None,
             advance_at: None,
             checkout: None,
@@ -111,6 +113,7 @@ impl Pane {
             turns: turns::State::default(),
             writing: writing::State::default(),
             page: browser::Shown::default(),
+            extras: browser_extras::State::default(),
             device: devices::Shown::default(),
         }
     }
@@ -131,6 +134,8 @@ pub(super) struct Panes {
     late: Option<Asker>,
     /// The threads the client was told are on the screen.
     told: Vec<String>,
+    /// The one under the pointer.
+    hovered: Option<PaneId>,
 }
 
 /// Who asked the server for something.
@@ -192,6 +197,7 @@ impl Default for Panes {
             behind: false,
             late: None,
             told: Vec::new(),
+            hovered: None,
         }
     }
 }
@@ -264,6 +270,41 @@ impl Main {
         Some(&self.panes.all[self.panes.find(id)?])
     }
 
+    /// The key of what a pane draws.
+    #[must_use]
+    pub fn pane_key(&self) -> String {
+        format!("pane:{}", self.place)
+    }
+
+    /// [`Main::pane_key`] of the one with the keyboard: also a handler that runs in another one
+    /// may have given it away just now.
+    #[must_use]
+    pub fn keyboard_key(&self) -> String {
+        format!("pane:{}", self.panes.all[self.panes.front].place)
+    }
+
+    /// The key of the pane's scrolled rows.
+    #[must_use]
+    pub fn scroll_key(&self) -> String {
+        format!("{}/panel/{}", self.pane_key(), crate::thread::SCROLL)
+    }
+
+    /// The pointer is over this pane and nothing that lies on it.
+    pub(crate) fn hover_pane(&mut self, id: PaneId, over: bool) {
+        if over {
+            self.panes.hovered = Some(id);
+        } else if self.panes.hovered == Some(id) {
+            self.panes.hovered = None;
+        }
+    }
+
+    /// A press somewhere: the pane it is in gets the keyboard, before the press does anything.
+    pub(crate) fn pressed_pane(&mut self, id: PaneId) {
+        if self.panes.hovered == Some(id) && !self.has_keyboard(id) {
+            self.focus_pane(id);
+        }
+    }
+
     /// Every pane on the screen.
     #[must_use]
     pub fn panes(&self) -> Vec<PaneId> {
@@ -321,6 +362,12 @@ impl Main {
         let at = self.panes.find(id)?;
         let _back = Back(&self.panes.at, self.panes.at.replace(at));
         Some(look(self))
+    }
+
+    /// The open panes but the one that is worked for.
+    pub(super) fn other_panes(&self) -> impl Iterator<Item = &Pane> {
+        let own = self.id;
+        self.panes.open().filter(move |pane| pane.id != own)
     }
 
     /// In every pane, one after another.
@@ -538,7 +585,7 @@ impl Main {
         self.terminal.closing = None;
         // Nor are a card's dialog and lists, and what is typed into a dialog is not kept unseen.
         self.mcp.close();
-        self.links.close();
+        self.link_cards.close();
         self.handoff_cards.close_lists();
         // Its terminals are not drawn now, so a shell for the line would open later.
         self.forget_runs();

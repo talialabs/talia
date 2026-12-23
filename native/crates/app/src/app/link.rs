@@ -136,13 +136,13 @@ impl Main {
             })
             .collect();
         let has = |item: &str| open.iter().any(|(one, _)| one == item);
-        (self.links.cards).retain(|item, _| has(item));
-        if (self.links.dialog.as_ref()).is_some_and(|dialog| !has(&dialog.item)) {
-            self.links.close();
+        (self.link_cards.cards).retain(|item, _| has(item));
+        if (self.link_cards.dialog.as_ref()).is_some_and(|dialog| !has(&dialog.item)) {
+            self.link_cards.close();
         }
         let mut new = false;
         for (item, asked) in open {
-            self.links.cards.entry(item).or_insert_with(|| {
+            self.link_cards.cards.entry(item).or_insert_with(|| {
                 new = true;
                 Card {
                     asked: Some(asked),
@@ -165,8 +165,8 @@ impl Main {
                     .ok()
                     .and_then(|file| serde_json::from_slice(&file.bytes).ok());
                 if let Some(session) = session {
-                    main.links.refused = !link::may_answer(&session);
-                    let cards: Vec<String> = main.links.cards.keys().cloned().collect();
+                    main.link_cards.refused = !link::may_answer(&session);
+                    let cards: Vec<String> = main.link_cards.cards.keys().cloned().collect();
                     for item in cards {
                         main.change_link(&item, |_| {});
                     }
@@ -179,23 +179,23 @@ impl Main {
     fn change_link(&mut self, item: &str, change: impl FnOnce(&mut Card)) {
         // Borrowed field by field, which through [`Main`] cannot be done.
         let pane: &mut Pane = self;
-        let Some(card) = pane.links.cards.get_mut(item) else {
+        let Some(card) = pane.link_cards.cards.get_mut(item) else {
             return;
         };
         change(card);
-        pane.links.changes += 1;
-        card.revision = pane.links.changes;
+        pane.link_cards.changes += 1;
+        card.revision = pane.link_cards.changes;
         pane.revision += 1;
         let drawn = { pane.rows.iter_mut() }.find(|entry| entry.row.key() == item);
         if let Some(entry) = drawn {
-            entry.aside.link = Some(pane.links.changes);
+            entry.aside.link = Some(pane.link_cards.changes);
             entry.version = pane.revision;
         }
     }
 
     /// "Review link…" of a card.
     pub fn open_peer_link(&mut self, item: &str) {
-        let Some(card) = self.links.cards.get(item) else {
+        let Some(card) = self.link_cards.cards.get(item) else {
             return;
         };
         let (false, Some(asked)) = (card.busy, card.asked.clone()) else {
@@ -203,8 +203,8 @@ impl Main {
         };
         // The dialog is drawn for the pane with the keyboard only.
         self.focus_pane(self.pane());
-        self.links.close();
-        self.links.dialog = Some(Dialog {
+        self.link_cards.close();
+        self.link_cards.dialog = Some(Dialog {
             item: item.to_owned(),
             access: asked.default_access().to_owned(),
             asked,
@@ -218,27 +218,32 @@ impl Main {
 
     /// Not while the link is being made: it would be made all the same.
     pub fn close_peer_link(&mut self) {
-        if !self.links.dialog.as_ref().is_some_and(|open| open.busy) {
-            self.links.close();
+        if !self
+            .link_cards
+            .dialog
+            .as_ref()
+            .is_some_and(|open| open.busy)
+        {
+            self.link_cards.close();
         }
     }
 
     pub fn link_code_mut(&mut self) -> Option<&mut TextEdit> {
-        self.links.dialog.as_mut().map(|open| &mut open.code)
+        self.link_cards.dialog.as_mut().map(|open| &mut open.code)
     }
 
     pub fn link_address_mut(&mut self) -> Option<&mut TextEdit> {
-        self.links.dialog.as_mut().map(|open| &mut open.typed)
+        self.link_cards.dialog.as_mut().map(|open| &mut open.typed)
     }
 
     pub fn toggle_link_access(&mut self) {
-        if let Some(open) = self.links.dialog.as_mut() {
+        if let Some(open) = self.link_cards.dialog.as_mut() {
             open.choosing = !open.choosing;
         }
     }
 
     pub fn choose_link_access(&mut self, access: Option<&str>) {
-        if let Some(open) = self.links.dialog.as_mut() {
+        if let Some(open) = self.link_cards.dialog.as_mut() {
             open.choosing = false;
             if let Some(access) = access {
                 access.clone_into(&mut open.access);
@@ -248,8 +253,8 @@ impl Main {
 
     /// "Link" of the dialog.
     pub fn link_machine(&mut self) {
-        let allowed = self.links.allowed();
-        let Some(open) = self.links.dialog.as_mut() else {
+        let allowed = self.link_cards.allowed();
+        let Some(open) = self.link_cards.dialog.as_mut() else {
             return;
         };
         if open.busy || !allowed {
@@ -266,16 +271,16 @@ impl Main {
         };
         open.busy = true;
         open.error = None;
-        let attempt = self.links.attempt;
+        let attempt = self.link_cards.attempt;
         self.call(call, move |main, answer| {
-            if main.links.attempt != attempt {
+            if main.link_cards.attempt != attempt {
                 return;
             }
             match answer {
                 // The card says how it went once the server does.
-                Ok(_) => main.links.close(),
+                Ok(_) => main.link_cards.close(),
                 Err(refusal) => {
-                    if let Some(open) = main.links.dialog.as_mut() {
+                    if let Some(open) = main.link_cards.dialog.as_mut() {
                         open.busy = false;
                         open.error = Some(told(refusal));
                     }
@@ -286,10 +291,10 @@ impl Main {
 
     /// "Decline".
     pub fn decline_link(&mut self, item: &str) {
-        let Some(card) = self.links.cards.get(item) else {
+        let Some(card) = self.link_cards.cards.get(item) else {
             return;
         };
-        let (false, true, Some(asked)) = (card.busy, self.links.allowed(), &card.asked) else {
+        let (false, true, Some(asked)) = (card.busy, self.link_cards.allowed(), &card.asked) else {
             return;
         };
         let call: Call = link::decline(&asked.thread, item);

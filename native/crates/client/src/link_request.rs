@@ -4,10 +4,9 @@
 //! A pairing code goes into one request, [`link`], and is not kept or printed.
 
 use serde_json::{Value, json};
-use url::Url;
 
-use crate::catalog::MODES;
 use crate::client::Call;
+pub use crate::linking::{ACCESS, ACCESS_LIMIT, DEFAULT_ACCESS, destination};
 use crate::wire::TurnItem;
 
 pub const METHOD: &str = "peerLinks.answerRequest";
@@ -15,52 +14,9 @@ pub const METHOD: &str = "peerLinks.answerRequest";
 /// The other machine is reached and asked while the server answers.
 const SLOW: std::time::Duration = std::time::Duration::from_secs(120);
 
-/// What an agent here may do on the linked machine, with the web app's words.
-pub const ACCESS: [(&str, &str, &str); 5] = [
-    (
-        "read-only",
-        "Read only",
-        "Read projects and threads. Cannot start, message or change anything.",
-    ),
-    (
-        MODES[0].0,
-        MODES[0].1,
-        "Ask before commands and file changes.",
-    ),
-    (
-        MODES[1].0,
-        MODES[1].1,
-        "Auto-approve edits, ask before other actions.",
-    ),
-    (
-        MODES[2].0,
-        MODES[2].1,
-        "Supported providers approve routine actions; others still ask.",
-    ),
-    (
-        MODES[3].0,
-        MODES[3].1,
-        "Allow commands and edits without prompts.",
-    ),
-];
-
-/// What the web app says under the access picker, after the line of the level.
-pub const ACCESS_NOTE: &str = "An agent never gets more access there than its own mode here. \
-    Below full access, it can change only threads this link started, not that machine's own \
-    threads, projects or settings.";
-
 fn access_label(access: &str) -> String {
     let named = ACCESS.iter().find(|(id, _, _)| *id == access);
     named.map_or_else(|| access.to_owned(), |(_, label, _)| (*label).to_owned())
-}
-
-/// Where a link to `address` sends its pairing code, which a username or path in it can hide.
-#[must_use]
-pub fn destination(address: &str) -> String {
-    match Url::parse(address.trim()) {
-        Ok(url) if matches!(url.scheme(), "http" | "https") => url.origin().ascii_serialization(),
-        _ => address.trim().to_owned(),
-    }
 }
 
 /// Whether the session, as `/api/auth/session` tells it, manages access and so may answer.
@@ -141,7 +97,7 @@ impl Asked {
     /// The access the dialog opens with.
     #[must_use]
     pub fn default_access(&self) -> &str {
-        self.access.as_deref().unwrap_or(MODES[0].0)
+        self.access.as_deref().unwrap_or(DEFAULT_ACCESS)
     }
 }
 

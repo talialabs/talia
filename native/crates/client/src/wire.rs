@@ -675,6 +675,13 @@ pub struct NativeRef {
 pub struct FileOperation {
     pub path: String,
     pub operation: Option<String>,
+    /// Where a moved file was.
+    #[serde(rename = "oldPath")]
+    pub old_path: Option<String>,
+    #[serde(rename = "fileType")]
+    pub file_type: Option<String>,
+    #[serde(rename = "mimeType")]
+    pub mime_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

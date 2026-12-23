@@ -73,6 +73,7 @@ impl Main {
 
     /// Leaves the open thread; what was being written stays with it.
     pub(super) fn put_away(&mut self) {
+        self.dictation_leaves();
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
         // A queued message being edited leaves the field with its thread.
@@ -97,7 +98,7 @@ impl Main {
         self.secrets.clear();
         self.mcp.leave();
         self.handoff_cards.clear();
-        self.links.clear();
+        self.link_cards.clear();
         self.advance_at = None;
         self.followed.clear();
         if self.is_front() {

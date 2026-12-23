@@ -83,12 +83,17 @@ impl Main {
             Kind::Secret(_) => aside.secret = self.secrets.revision(&item.id),
             Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
             Kind::Handoff(_) => aside.handoff = self.handoff_cards.revision(&item.id),
-            Kind::Link(_) => aside.link = self.links.revision(&item.id),
+            Kind::Link(_) => aside.link = self.link_cards.revision(&item.id),
             Kind::User { .. } => aside.rewind = self.rewind_button(&item.id),
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![detail(&item.id)];
+                let thread = self.thread();
+                aside.call = thread.map(|thread| {
+                    let other = thread.origins.inherited.get(&item.id);
+                    other.unwrap_or(&thread.id).clone()
+                });
                 aside.whole = { self.open.iter() }
                     .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
             }

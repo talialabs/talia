@@ -1,0 +1,1088 @@
+[
+ {
+  "name": "a bundle by its path, asked twice",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   },
+   {
+    "icon": true,
+    "commands": [],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "a path under home",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/home/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/home/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/home/Apps/Notes.app/Contents/Resources/Notes.png",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/home/Apps/Notes.app/Contents/Resources/Notes.png",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "a relative path",
+  "asks": [
+   {
+    "icon": false,
+    "commands": []
+   }
+  ]
+ },
+ {
+  "name": "a path that is no bundle",
+  "asks": [
+   {
+    "icon": false,
+    "commands": []
+   }
+  ]
+ },
+ {
+  "name": "the icon's other key and the short version",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconName",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleShortVersionString",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+    "version": "1.2"
+   }
+  ]
+ },
+ {
+  "name": "an icon name that is a path",
+  "asks": [
+   {
+    "icon": false,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "no named icon",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconName",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleShortVersionString",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/AppIcon.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/AppIcon.icns",
+    "version": ""
+   }
+  ]
+ },
+ {
+  "name": "the named icon is not there",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/AppIcon.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/AppIcon.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "the first icns by name",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconName",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleShortVersionString",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Z.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Z.icns",
+    "version": ""
+   }
+  ]
+ },
+ {
+  "name": "no icon at all",
+  "asks": [
+   {
+    "icon": false,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconName",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ]
+    ]
+   },
+   {
+    "icon": false,
+    "commands": []
+   }
+  ]
+ },
+ {
+  "name": "an icon that leads out of the bundle",
+  "asks": [
+   {
+    "icon": false,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "resources that lead elsewhere",
+  "asks": [
+   {
+    "icon": false,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a bundle that is a link",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "no such bundle",
+  "asks": [
+   {
+    "icon": false,
+    "commands": []
+   },
+   {
+    "icon": false,
+    "commands": []
+   }
+  ]
+ },
+ {
+  "name": "the cached picture is gone",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   },
+   {
+    "icon": true,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "a conversion that makes nothing",
+  "asks": [
+   {
+    "icon": false,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ]
+   },
+   {
+    "icon": false,
+    "commands": [
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "an app by its id",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemCFBundleIdentifier == 'com.example.notes'"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "the one used last",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemCFBundleIdentifier == 'com.example.many'"
+     ],
+     [
+      "mdls",
+      "-raw",
+      "-name",
+      "kMDItemLastUsedDate",
+      "$ROOT/Apps/Alpha.app"
+     ],
+     [
+      "mdls",
+      "-raw",
+      "-name",
+      "kMDItemLastUsedDate",
+      "$ROOT/Apps/Beta.app"
+     ],
+     [
+      "mdls",
+      "-raw",
+      "-name",
+      "kMDItemLastUsedDate",
+      "$ROOT/Apps/Gamma.app"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Beta.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Beta.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Beta.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Beta.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "never used, any of them",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemCFBundleIdentifier == 'com.example.many'"
+     ],
+     [
+      "mdls",
+      "-raw",
+      "-name",
+      "kMDItemLastUsedDate",
+      "$ROOT/Apps/Alpha.app"
+     ],
+     [
+      "mdls",
+      "-raw",
+      "-name",
+      "kMDItemLastUsedDate",
+      "$ROOT/Apps/Beta.app"
+     ],
+     [
+      "mdls",
+      "-raw",
+      "-name",
+      "kMDItemLastUsedDate",
+      "$ROOT/Apps/Gamma.app"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Alpha.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Alpha.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Alpha.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Alpha.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "an id Spotlight knows nothing of",
+  "asks": [
+   {
+    "icon": false,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemCFBundleIdentifier == 'com.example.none'"
+     ]
+    ]
+   },
+   {
+    "icon": false,
+    "commands": []
+   }
+  ]
+ },
+ {
+  "name": "a search that fails",
+  "asks": [
+   {
+    "icon": false,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemCFBundleIdentifier == 'com.example.notes'"
+     ]
+    ]
+   },
+   {
+    "icon": false,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemCFBundleIdentifier == 'com.example.notes'"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "lines that name no bundle",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemCFBundleIdentifier == 'com.example.notes'"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "a name, told apart by the file's",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemContentType == 'com.apple.application-bundle' && kMDItemDisplayName == 'Notes'"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "a name in other letters",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemContentType == 'com.apple.application-bundle' && kMDItemDisplayName == 'NOTES'"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Notes.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Notes.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "a name no file has",
+  "asks": [
+   {
+    "icon": true,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemContentType == 'com.apple.application-bundle' && kMDItemDisplayName == 'Memo'"
+     ],
+     [
+      "mdls",
+      "-raw",
+      "-name",
+      "kMDItemLastUsedDate",
+      "$ROOT/Apps/Alpha.app"
+     ],
+     [
+      "mdls",
+      "-raw",
+      "-name",
+      "kMDItemLastUsedDate",
+      "$ROOT/Apps/Beta.app"
+     ],
+     [
+      "mdls",
+      "-raw",
+      "-name",
+      "kMDItemLastUsedDate",
+      "$ROOT/Apps/Gamma.app"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleIconFile",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Gamma.app/Contents/Info.plist"
+     ],
+     [
+      "plutil",
+      "-extract",
+      "CFBundleVersion",
+      "raw",
+      "-o",
+      "-",
+      "$ROOT/Apps/Gamma.app/Contents/Info.plist"
+     ],
+     [
+      "sips",
+      "-z",
+      "128",
+      "128",
+      "-s",
+      "format",
+      "png",
+      "$ROOT/Apps/Gamma.app/Contents/Resources/Notes.icns",
+      "--out",
+      "$TMP"
+     ]
+    ],
+    "source": "$ROOT/Apps/Gamma.app/Contents/Resources/Notes.icns",
+    "version": "7"
+   }
+  ]
+ },
+ {
+  "name": "a name with quotes and stars",
+  "asks": [
+   {
+    "icon": false,
+    "commands": [
+     [
+      "mdfind",
+      "kMDItemContentType == 'com.apple.application-bundle' && kMDItemDisplayName == 'O\\'Brien \\*\\? \\\\x'"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a name with a control character",
+  "asks": [
+   {
+    "icon": false,
+    "commands": []
+   }
+  ]
+ },
+ {
+  "name": "not on a Mac",
+  "asks": [
+   {
+    "icon": false,
+    "commands": []
+   }
+  ]
+ }
+]
