@@ -5,7 +5,7 @@
 
 use serde::de::DeserializeOwned;
 use talia_contracts::{
-    OrchestrationV2ExecutionNodeStatus as NodeStatus,
+    ContextBreakdownEntry, ContextBreakdownKind, OrchestrationV2ExecutionNodeStatus as NodeStatus,
     OrchestrationV2RuntimeRequestKind as RequestKind,
     OrchestrationV2RuntimeRequestKindVariant1 as OtherKind,
     OrchestrationV2RuntimeRequestResponseCapability as Capability,
@@ -214,6 +214,63 @@ fn keep_newer_context_usage(
     Ok(())
 }
 
+/// Claude says what fills its window only when a turn ends; in between, the
+/// rest stays and the conversation grows (`carryProviderTurnContextUsage`).
+fn carry_context_breakdown(tx: &WriteTx<'_>, event: &mut Event) -> Result<(), Failure> {
+    if event.driver.as_ref().map(|driver| driver.as_str()) != Some("claudeAgent") {
+        return Ok(());
+    }
+    let thread_id = event.thread_id.clone();
+    let EventBody::ProviderTurnUpdated(turn) = &mut event.draft.body else {
+        return Ok(());
+    };
+    let provider_thread_id = turn.provider_thread_id.clone();
+    let Some(Some(usage)) = &mut turn.token_usage else {
+        return Ok(());
+    };
+    let last = match &usage.breakdown {
+        Some(Some(breakdown)) => breakdown.clone(),
+        _ => {
+            let stored: Option<Option<String>> = row(
+                tx,
+                "SELECT json_extract(payload_json, '$.tokenUsage.breakdown') \
+                 FROM orchestration_v2_projection_provider_turns \
+                 WHERE thread_id = ?1 AND provider_thread_id = ?2 \
+                 AND json_extract(payload_json, '$.tokenUsage') IS NOT NULL \
+                 ORDER BY (CASE \
+                   WHEN lower(json_extract(payload_json, '$.tokenUsage.updatedAt')) = 'now' THEN NULL \
+                   ELSE julianday(json_extract(payload_json, '$.tokenUsage.updatedAt')) \
+                 END) DESC, ordinal DESC LIMIT 1",
+                [thread_id.as_str(), provider_thread_id.as_str()],
+                |row| row.get(0),
+            )?;
+            let stored = stored.flatten();
+            stored
+                .map(|json| talia_json::from_str(&json))
+                .transpose()?
+                .unwrap_or_default()
+        }
+    };
+    if last.is_empty() {
+        return Ok(());
+    }
+    let mut breakdown: Vec<ContextBreakdownEntry> = last
+        .into_iter()
+        .filter(|entry| entry.kind != ContextBreakdownKind::Messages)
+        .collect();
+    let fixed: u64 = breakdown.iter().map(|entry| entry.tokens).sum();
+    if fixed > usage.used_tokens {
+        breakdown.clear();
+    } else {
+        breakdown.push(ContextBreakdownEntry {
+            kind: ContextBreakdownKind::Messages,
+            tokens: usage.used_tokens - fixed,
+        });
+    }
+    usage.breakdown = Some(Some(breakdown));
+    Ok(())
+}
+
 /// What every write and command does to its events before they get their
 /// positions.
 pub(crate) fn keep_recorded(
@@ -224,6 +281,7 @@ pub(crate) fn keep_recorded(
     for event in events {
         keep_recorded_answer(tx, event)?;
         keep_newer_context_usage(tx, event, keep_stored_context_usage)?;
+        carry_context_breakdown(tx, event)?;
     }
     Ok(())
 }
