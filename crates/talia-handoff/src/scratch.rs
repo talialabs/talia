@@ -8,6 +8,7 @@ use std::fs;
 use std::io::{Cursor, Read as _, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
@@ -143,6 +144,34 @@ fn header(kind: tar::EntryType, size: u64, mode: u32) -> tar::Header {
     header
 }
 
+/// The date of last change. One before 1970 is written by hand, in the base
+/// 256 the other side reads: the crate would write a huge number.
+fn stamp(header: &mut tar::Header, seconds: i64) {
+    match u64::try_from(seconds) {
+        Ok(seconds) => header.set_mtime(seconds),
+        Err(_) => {
+            let field = &mut header.as_old_mut().mtime;
+            field[..4].fill(0xff);
+            field[4..].copy_from_slice(&seconds.to_be_bytes());
+        }
+    }
+}
+
+/// Dates an unpacked file or folder. A date that cannot be set is no error.
+fn set_date(file: &fs::File, seconds: Option<i64>) {
+    let time: Option<SystemTime> = seconds.and_then(|seconds| {
+        let span = Duration::from_secs(seconds.unsigned_abs());
+        if seconds < 0 {
+            UNIX_EPOCH.checked_sub(span)
+        } else {
+            UNIX_EPOCH.checked_add(span)
+        }
+    });
+    if let Some(time) = time {
+        let _ = file.set_times(fs::FileTimes::new().set_modified(time));
+    }
+}
+
 fn archive(folder: &Path) -> Result<Vec<u8>, Refusal> {
     let entries = listed(folder)?;
     let mut builder = tar::Builder::new(Vec::new());
@@ -170,6 +199,7 @@ fn archive(folder: &Path) -> Result<Vec<u8>, Refusal> {
                 return Err(unsupported());
             }
             let mut header = header(tar::EntryType::Directory, 0, metadata.mode());
+            stamp(&mut header, metadata.mtime());
             builder
                 .append_data(&mut header, &entry.relative, std::io::empty())
                 .map_err(|_| unpackable())?;
@@ -188,6 +218,7 @@ fn archive(folder: &Path) -> Result<Vec<u8>, Refusal> {
         }
         let size = content.len() as u64;
         let mut header = header(tar::EntryType::Regular, size, metadata.mode());
+        stamp(&mut header, metadata.mtime());
         builder
             .append_data(&mut header, &entry.relative, content.as_slice())
             .map_err(|_| unpackable())?;
@@ -253,6 +284,7 @@ fn extract(bytes: &[u8], folder: &Path) -> Result<(), AgentToolFailure> {
     let mut archive = tar::Archive::new(Cursor::new(bytes));
     let mut paths: HashSet<String> = HashSet::new();
     let mut total = 0_u64;
+    let mut folders = Vec::new();
     for entry in archive.entries().map_err(|_| unsafe_archive())? {
         let mut entry = entry.map_err(|_| unsafe_archive())?;
         let kind = entry.header().entry_type();
@@ -264,6 +296,8 @@ fn extract(bytes: &[u8], folder: &Path) -> Result<(), AgentToolFailure> {
         let relative = name.strip_prefix("./").unwrap_or(&name);
         let relative = relative.strip_suffix('/').unwrap_or(relative).to_owned();
         let mode = entry.header().mode().map_err(|_| unsafe_archive())?;
+        // Upstream's folders carry none; a field that cannot be read sets none.
+        let modified = entry.header().mtime().ok().map(u64::cast_signed);
         total = total.saturating_add(entry.size());
         // `Regular` and `Directory` only: no link, device or sparse file.
         let plain = matches!(kind, tar::EntryType::Regular | tar::EntryType::Directory);
@@ -288,6 +322,7 @@ fn extract(bytes: &[u8], folder: &Path) -> Result<(), AgentToolFailure> {
                 .mode(mode & 0o777 | 0o700)
                 .create(&path)
                 .map_err(|_| unsafe_archive())?;
+            folders.push((path, modified));
         } else {
             let mut file = fs::OpenOptions::new()
                 .write(true)
@@ -300,6 +335,7 @@ fn extract(bytes: &[u8], folder: &Path) -> Result<(), AgentToolFailure> {
                 .read_to_end(&mut content)
                 .map_err(|_| unsafe_archive())?;
             file.write_all(&content).map_err(|_| unsafe_archive())?;
+            set_date(&file, modified);
         }
         paths.insert(relative);
     }
@@ -311,6 +347,16 @@ fn extract(bytes: &[u8], folder: &Path) -> Result<(), AgentToolFailure> {
             code: "invalid_request",
             message: "The destination cannot preserve all file names in this folder. Check for names that differ only by case.".to_owned(),
         });
+    }
+    // Last: what is put into a folder dates it anew.
+    for (path, modified) in folders {
+        let mut options = fs::OpenOptions::new();
+        options
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW);
+        if let Ok(folder) = options.open(path) {
+            set_date(&folder, modified);
+        }
     }
     Ok(())
 }
@@ -449,6 +495,94 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(refused.message, own);
+    }
+
+    fn date(folder: &Path, name: &str) -> i64 {
+        fs::symlink_metadata(folder.join(name)).unwrap().mtime()
+    }
+
+    #[tokio::test]
+    async fn files_and_folders_keep_their_dates() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("thread");
+        write(&source, "old", "old");
+        write(&source, "sub/before-1970", "older");
+        write(&source, "sub/far", "later");
+        fs::create_dir(source.join("sub/empty")).unwrap();
+        // Folders last, deepest first: what is put into one dates it anew.
+        let dates = [
+            ("old", 1_000_000_000),
+            ("sub/before-1970", -86_400),
+            ("sub/far", 10_000_000_000),
+            ("sub/empty", 1_100_000_000),
+            ("sub", 1_200_000_000),
+        ];
+        for (name, seconds) in dates {
+            let file = fs::File::open(source.join(name)).unwrap();
+            set_date(&file, Some(seconds));
+        }
+        // What the disk holds of each, which for the far one may be less.
+        let held = dates.map(|(name, _)| (name, date(&source, name)));
+        assert_eq!(held[1].1, -86_400);
+
+        let folder = source.to_str().unwrap().to_owned();
+        let packed = pack(root.path().to_str().unwrap().to_owned(), Some(folder))
+            .await
+            .unwrap();
+        let target = tempfile::tempdir().unwrap();
+        extract(&packed, target.path()).unwrap();
+        let arrived = dates.map(|(name, _)| (name, date(target.path(), name)));
+        assert_eq!(arrived, held);
+    }
+
+    /// Recorded from upstream's `pack` (`tests/upstream/scratch.mjs`).
+    #[test]
+    fn an_upstream_archive_keeps_the_dates_of_its_files() {
+        let archive = include_bytes!("../tests/upstream/expected/scratch.tar");
+        let target = tempfile::tempdir().unwrap();
+        extract(archive, target.path()).unwrap();
+        for (name, seconds) in [
+            ("old", 1_000_000_000),
+            ("sub/before-1970", -86_400),
+            ("sub/ünï", 1_100_000_000),
+        ] {
+            assert_eq!(date(target.path(), name), seconds, "{name}");
+        }
+        // Upstream writes no date for a folder, so it stays as made.
+        assert!(date(target.path(), "sub") > 1_300_000_000);
+    }
+
+    #[test]
+    fn odd_dates_fail_nothing() {
+        let fields: [[u8; 12]; 5] = [
+            [0; 12],
+            *b"00000000000\0",
+            *b"not a date!\0",
+            [0xff; 12],
+            [
+                0x80, 0, 0, 0, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            ],
+        ];
+        for field in fields {
+            let mut builder = tar::Builder::new(Vec::new());
+            let mut root = header(tar::EntryType::Directory, 0, 0o755);
+            root.as_old_mut().name[..2].copy_from_slice(ROOT);
+            root.set_cksum();
+            builder.append(&root, std::io::empty()).unwrap();
+            for (name, kind) in [
+                ("dir", tar::EntryType::Directory),
+                ("file", tar::EntryType::Regular),
+            ] {
+                let mut entry = header(kind, 0, 0o755);
+                entry.as_old_mut().mtime = field;
+                builder
+                    .append_data(&mut entry, name, std::io::empty())
+                    .unwrap();
+            }
+            let target = tempfile::tempdir().unwrap();
+            extract(&builder.into_inner().unwrap(), target.path()).unwrap();
+            assert_eq!(names(target.path()), ["dir", "file"], "{field:?}");
+        }
     }
 
     #[test]

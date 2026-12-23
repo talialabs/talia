@@ -4,14 +4,17 @@ use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
+use talia_native::app::browser::Area;
 use talia_native::app::right::Surface;
-use talia_native::app::{App, Main, PaneId};
+use talia_native::app::{App, Main, PaneId, Server};
 use talia_native::{SIZE, host_with, rewind_scenes};
+use talia_native_client::browser::stream::Seen;
+use talia_native_client::browser_files::Job;
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::ThreadView;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::{Action, Call, Event, Refusal, Store};
-use talia_native_testing::{Home, Server};
+use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
 use crate::tabs::answer_last;
@@ -326,7 +329,7 @@ fn both_threads_and_what_is_written_in_each_are_there_after_a_restart() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let (server, session) = tokio.block_on(async {
-        let server = Server::start(&home, 0).await;
+        let server = Talia::start(&home, 0).await;
         let session = server.pair().await;
         server.create_project(&home, &session).await;
         for (id, title) in [("one", "First"), ("two", "Second")] {
@@ -513,4 +516,141 @@ fn a_mark_in_the_list_opens_beside_the_thread_it_is_of() {
     assert_eq!(shown, (Some("t3"), Some("term-1")));
     let of = |pane| main.with_pane(pane, |main| main.thread_id().map(str::to_owned));
     assert_eq!(of(right).flatten().as_deref(), Some("t3"));
+}
+
+/// Both panes with a page of the server's browser in their panel, and each one's socket.
+fn with_pages(runtime: &mut Runtime<App>) -> [(PaneId, u64); 2] {
+    let (left, right) = both(runtime);
+    let main = main_mut(runtime);
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["serverBrowser"] = json!(true);
+    main.set_config(&config);
+    main.sync_browser();
+    let sockets = [(right, "t3"), (left, "t1")].map(|(pane, thread)| {
+        let main = main_mut(runtime);
+        let Server::Scripted(sent) = &main.server else {
+            panic!("a scripted server");
+        };
+        let listed = sent.iter().rev().find_map(|action| match action {
+            Action::Call { number, call }
+                if call.method == "preview.list" && call.payload["threadId"] == thread =>
+            {
+                Some(*number)
+            }
+            _ => None,
+        });
+        let number = listed.expect("the thread's tabs were asked for");
+        let status = json!({"_tag": "Success", "url": "http://localhost:5173/", "title": "Beacon"});
+        let answer = Ok(json!({"serverEpoch": "one", "revision": 1, "sessions": [{
+            "tabId": "tab-1", "runtime": "server", "navStatus": status,
+            "canGoBack": false, "canGoForward": false,
+        }]}));
+        main.heard(Event::Answered { number, answer });
+        main.in_pane(pane, |main| {
+            let area = Area {
+                width: 500.0,
+                height: 600.0,
+                scale: 1.0,
+            };
+            main.browser_area(area, 0);
+            main.open_surface(Surface::Browser("tab-1".to_owned()));
+        });
+        settle(runtime);
+        let watched = actions(runtime)
+            .iter()
+            .rev()
+            .find_map(|action| match action {
+                Action::Watch { number, .. } => Some(*number),
+                _ => None,
+            });
+        (pane, watched.expect("a socket"))
+    });
+    for (_, number) in sockets {
+        for seen in [
+            Seen::Open,
+            Seen::Said(json!({"type": "control", "controller": "you", "canOperate": true})),
+        ] {
+            main_mut(runtime).heard(Event::Seen { number, seen });
+        }
+    }
+    settle(runtime);
+    let [right, left] = sockets;
+    [left, right]
+}
+
+fn says(runtime: &mut Runtime<App>, number: u64, message: serde_json::Value) {
+    let seen = Seen::Said(message);
+    main_mut(runtime).heard(Event::Seen { number, seen });
+    settle(runtime);
+}
+
+#[test]
+fn files_chosen_for_a_pane_go_to_its_page_after_the_keyboard_left() {
+    let mut runtime = scene("beside-streaming");
+    let [(left, socket), (right, _)] = with_pages(&mut runtime);
+    says(
+        &mut runtime,
+        socket,
+        json!({"type": "fileChooser", "id": "left-pick", "multiple": false, "accept": ""}),
+    );
+    runtime.click("browser-files:choose");
+    main_mut(&mut runtime).focus_pane(right);
+    settle(&mut runtime);
+    runtime
+        .resolve_file_dialog_files(Some(vec!["/home/keeper/note.txt".into()]))
+        .expect("a dialog");
+    settle(&mut runtime);
+    let uploads: Vec<&Job> = actions(&runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::BrowserFile { job, .. } => Some(job),
+            _ => None,
+        })
+        .collect();
+    let [Job::Upload { path, .. }] = uploads[..] else {
+        panic!("{uploads:?}");
+    };
+    assert!(
+        path.contains("threadId=t1&") && path.ends_with("chooser=left-pick"),
+        "{path}"
+    );
+    assert_eq!(main_of(&runtime).pane(), right);
+    assert_ne!(left, right);
+}
+
+#[test]
+fn each_panes_sign_in_is_answered_on_its_own_socket() {
+    let mut runtime = scene("beside-streaming");
+    let [left, right] = with_pages(&mut runtime);
+    for ((_, socket), challenge) in [(left, "west"), (right, "east")] {
+        says(
+            &mut runtime,
+            socket,
+            json!({"type": "control", "controller": "you", "canOperate": true, "dialog": {
+                "type": "auth", "message": "Who", "authChallengeId": challenge,
+            }}),
+        );
+    }
+    for ((pane, socket), challenge) in [(left, "west"), (right, "east")] {
+        main_mut(&mut runtime).focus_pane(pane);
+        settle(&mut runtime);
+        runtime.click(&format!("browser-password:{challenge}"));
+        runtime.key(KeyEvent::from(Key::Text(challenge.to_owned())));
+        runtime.click("browser-sign-in:accept");
+        settle(&mut runtime);
+        let told = actions(&runtime)
+            .iter()
+            .rev()
+            .find_map(|action| match action {
+                Action::Tell { number, message } if message.contains("authChallengeId") => {
+                    Some((*number, message.to_string()))
+                }
+                _ => None,
+            });
+        let (number, message) = told.expect("an answer");
+        assert_eq!(number, socket);
+        let message: serde_json::Value = serde_json::from_str(&message).expect("json");
+        assert_eq!(message["authChallengeId"], challenge);
+        assert_eq!(message["password"], challenge);
+    }
 }

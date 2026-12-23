@@ -304,6 +304,51 @@ async fn replay(case: &Value, sink: Arc<dyn EventSink>, reads: Arc<dyn Reads>) -
     ))
 }
 
+/// `viewedIdlePolicy.invalidated`: after a login in a terminal a viewer holds
+/// nothing. The process of `idle, somebody looks at the thread` ends when that
+/// comes, past its own time of two minutes, instead of after eight.
+#[tokio::test]
+async fn a_viewer_keeps_nothing_that_is_out_of_date() {
+    let case = cases().into_iter();
+    let mut case = case.filter(|case| case["name"] == "idle, somebody looks at the thread");
+    let case = case.next().expect("the case is recorded");
+    let store = Arc::new(Store::default());
+    let busy = Arc::new(Busy::default());
+    let clock = ManualClock::at(0);
+    let sink = Noted::new(store.clone() as Arc<dyn EventSink>, &busy);
+    let reads = Noted::new(store as Arc<dyn Reads>, &busy);
+    let world = World::with(clock.clone(), sink.clone(), reads);
+    world.behave(|behaviour| {
+        behaviour.features.unload_thread = true;
+        behaviour.features.can_resume_after_restart = case["canResume"].as_bool();
+        behaviour.features.background_tasks_end_with_process = true;
+    });
+    for event in case["stored"].as_array().expect("events") {
+        let write = Write {
+            events: vec![serde_json::from_value(event.clone()).expect("an event")],
+            ..Write::default()
+        };
+        sink.inner.write(write).await.expect("the store takes it");
+    }
+    let mut opened = None;
+    for one in case["steps"].as_array().expect("steps") {
+        let one = one.as_object().expect("a step");
+        let done = step(&world, &mut opened, &case["stored"], one).await;
+        done.expect("the step is taken");
+        busy.done(&clock).await;
+        if one["do"] == "wait" {
+            break;
+        }
+    }
+    let closes = || world.agent(0).closes();
+    clock.advance(Duration::from_secs(60)).await;
+    busy.done(&clock).await;
+    assert_eq!(closes(), 0);
+    world.behave(|behaviour| behaviour.replaced.cancel());
+    busy.done(&clock).await;
+    assert_eq!(closes(), 1);
+}
+
 fn cases() -> Vec<Value> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream/expected.json");
     let text = std::fs::read_to_string(path).expect("the file is part of the tests");

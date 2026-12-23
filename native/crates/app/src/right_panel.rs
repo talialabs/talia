@@ -102,6 +102,12 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             None => el(),
         }
     };
+    let actions = match shown {
+        Some(Surface::Side(thread)) if !listing && main.side_chat(thread).is_some() => {
+            Some(crate::forks_view::side_actions(look, main, thread))
+        }
+        _ => None,
+    };
     col()
         .w(wide + GAP)
         .h_full()
@@ -113,7 +119,8 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .items_end()
                 .window_drag()
                 .children(tabs)
-                .child(adds),
+                .child(adds)
+                .children(actions),
         )
         .child(
             col()
@@ -239,7 +246,9 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Terminal(_) => el(),
         Surface::File(path) => crate::browse_view::file_tab(app, main, dark, path, wide),
         Surface::Files => crate::browse_view::panel(app, main, dark),
-        Surface::Browser(tab) => crate::browser_view::view(look, main, tab),
+        Surface::Browser(tab) => {
+            crate::browser_view::view(look, main, tab, app.downloads.is_some())
+        }
         Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
@@ -312,7 +321,13 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.right.adding = false;
         return true;
     }
-    let surface = match keys::letter(event) {
+    let letter = keys::letter(event);
+    letter.is_some_and(|letter| open_beside(main, letter, tx))
+}
+
+/// Opens what the letter of a launcher's row stands for. False where it cannot be opened now.
+pub(crate) fn open_beside(main: &mut Main, letter: char, tx: &mut Tx) -> bool {
+    let surface = match Some(letter) {
         Some('f') if main.project_folder().is_some() => Surface::Files,
         Some('b') if main.browser_supported() => Surface::Browser(String::new()),
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
@@ -330,6 +345,23 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     };
     open(main, &surface, tx);
     true
+}
+
+/// What can be opened beside the chat now, in the web app's order: the letter and the name.
+pub(crate) fn beside(main: &Main) -> Vec<(char, &'static str)> {
+    let side = main.side_chats_offered() && main.side_chat_unavailable().is_none();
+    let all = [
+        (main.browser_supported(), 'b', "Browser"),
+        (main.terminal_place().is_some(), 't', "Terminal"),
+        (main.project_folder().is_some(), 'f', "Files"),
+        (main.own_changes().is_some(), 'd', "Diff"),
+        (main.thread_pull().is_some(), 'p', "Pull request"),
+        (main.links_pulls(), 'l', "Linked items"),
+        (side, 's', "Side chat"),
+        (true, 'm', "Device"),
+    ];
+    let there = all.into_iter().filter(|one| one.0);
+    there.map(|(_, letter, name)| (letter, name)).collect()
 }
 
 /// "Open a surface": what can be opened here.
@@ -353,6 +385,7 @@ fn launcher(look: &Look, main: &Main) -> El {
     });
     let pull = main.thread_pull().map(|pull| Opens {
         surface: Surface::PullRequest {
+            project: None,
             host: pull.host,
             repository: pull.repository,
             number: pull.number,

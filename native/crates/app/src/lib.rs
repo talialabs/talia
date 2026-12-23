@@ -7,6 +7,7 @@
 //! - [`scenes`] fills the state with made-up data, for pictures.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
@@ -34,6 +35,9 @@ pub mod background_view;
 mod banners_view;
 mod browse_scenes;
 mod browse_view;
+mod browser_extras;
+mod browser_extras_more;
+pub mod browser_extras_scenes;
 pub mod browser_scenes;
 mod browser_view;
 pub mod choose;
@@ -47,7 +51,11 @@ mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
 pub mod devices_scenes;
+pub mod devices_tools_scenes;
+mod devices_tools_view;
 mod devices_view;
+pub mod dictation_scenes;
+mod dictation_view;
 mod diff_base;
 mod diff_comments;
 mod diff_panel;
@@ -68,7 +76,6 @@ pub mod find_view;
 mod first_run_scenes;
 mod first_run_view;
 mod forges_scenes;
-mod forges_view;
 mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
@@ -85,10 +92,14 @@ pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
+mod linking_view;
+mod links_scenes;
+mod links_view;
 pub mod look;
 mod media;
 pub mod mentions;
 pub mod menu;
+pub mod microphone;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;
@@ -111,8 +122,12 @@ mod project_setup_scenes;
 mod project_setup_view;
 mod providers_scenes;
 mod providers_view;
+pub mod pull_review_scenes;
+pub mod pull_review_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
+mod pullwork_scenes;
+mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
@@ -154,6 +169,8 @@ mod tidy_scenes;
 mod tidy_view;
 mod tools_scenes;
 mod tools_view;
+pub mod trackers_scenes;
+pub mod trackers_view;
 pub mod turns_scenes;
 mod updates_scenes;
 mod updates_view;
@@ -238,10 +255,18 @@ fn host_in(
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
+        // Only the app itself, the one that also notifies, records: a picture or a test is
+        // given no microphone.
+        app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app.here.config = here;
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_modifiers(|app: &mut App, mods, _| {
+        if let Some(main) = app.main_mut() {
+            main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
+        }
+    })
     .on_quit_request(app::quit_requested)
     .on_close_request(app::close_requested)
     .on_quit(app::quit)
@@ -445,9 +470,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    // The menus of the browser in the panel, whose presses are of the pane it belongs to.
+    let mut browser = Vec::new();
+    browser_extras_more::menus(app, main, dark, &mut browser);
+    let pane = main.pane();
+    menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
+    links_view::card(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);

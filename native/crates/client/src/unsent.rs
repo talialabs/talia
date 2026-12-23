@@ -42,6 +42,8 @@ pub struct Unsent {
     pub asked: Option<Message>,
     /// Messages on their way, which the server has not taken yet.
     pub sending: Vec<Message>,
+    /// The records of what any of these words have a link to.
+    pub records: Vec<Value>,
     /// The comments on a diff that the words of these messages link to.
     pub comments: Vec<Record>,
     /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
@@ -337,6 +339,9 @@ impl Shelf {
             }
             value.insert("sending".into(), sending.into());
         }
+        if !draft.records.is_empty() {
+            value.insert("records".into(), draft.records.clone().into());
+        }
         if !draft.comments.is_empty() {
             let comments = serde_json::to_value(&draft.comments)?;
             value.insert("comments".into(), comments);
@@ -413,6 +418,7 @@ impl Shelf {
             },
             asked,
             sending: sending.map(|one| self.read_message(one)).collect(),
+            records: value["records"].as_array().cloned().unwrap_or_default(),
             comments: { value["comments"].as_array().into_iter().flatten() }
                 .filter_map(|one| Record::deserialize(one).ok())
                 .collect(),
@@ -595,6 +601,7 @@ mod tests {
             }),
             asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],
+            records: vec![serde_json::json!({"contextId": "terminal_a", "text": "seen"})],
             ..Unsent::default()
         };
         // Put aside, in no thread.

@@ -26,6 +26,8 @@ pub enum Surface {
     Files,
     /// A pull request of the thread's project.
     PullRequest {
+        /// The project it is read through, where that is not the thread's.
+        project: Option<String>,
         /// Where it is, where that is known: one project may have repositories on several hosts.
         host: Option<String>,
         repository: String,
@@ -52,6 +54,7 @@ impl Surface {
             Self::File(path) => format!("file:{path}"),
             Self::Files => "files".to_owned(),
             Self::PullRequest {
+                project: _,
                 host,
                 repository,
                 number,
@@ -116,6 +119,11 @@ impl Main {
     fn tabs_mut(&mut self) -> Option<&mut Tabs> {
         let thread = self.thread_id()?.to_owned();
         Some(self.right.threads.entry(thread).or_default())
+    }
+
+    /// What the open thread has tabs for, also while the panel is put away.
+    pub(super) fn tabs_of_thread(&self) -> &[Surface] {
+        self.tabs().map_or(&[], |tabs| &tabs.surfaces)
     }
 
     /// The panel's tabs and which of them is shown, while the panel is there. None shown: the list
@@ -329,6 +337,9 @@ impl Main {
     fn closed_surface(&mut self, thread: &str, surface: &Surface) {
         if let Surface::File(path) = surface {
             self.forget_file(path);
+        }
+        if let Surface::Side(side) = surface {
+            self.delete_unused_side(thread, side);
         }
         if let Surface::Browser(tab) = surface {
             self.closed_browser(thread, tab);

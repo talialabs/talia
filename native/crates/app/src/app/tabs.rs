@@ -285,6 +285,22 @@ impl Main {
         self.rearrange(|layout, ids| layout.focus_pane(place, ids));
     }
 
+    /// What is open, with the keyboard where the next change would be made; none until it is shown.
+    pub(super) fn layout_as_it_is(&self) -> Option<Layout> {
+        let mut layout = self.tabs.layout.clone().filter(|_| !self.tabs.kept)?;
+        let mut count = 0;
+        focus(&mut layout, &self.place, &mut |kind| {
+            count += 1;
+            format!("{kind}-as-it-is-{count}")
+        });
+        Some(layout)
+    }
+
+    /// The thread the keyboard's pane would open a new tab from.
+    pub(super) fn tab_context(&self) -> Option<Target> {
+        self.thread_id().map(|id| self.target(id))
+    }
+
     /// [`Main::arrange`], after which the thread of the tab with the keyboard is shown.
     pub(super) fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         self.rearrange_with(|_, layout, ids| change(layout, ids));
@@ -350,6 +366,10 @@ impl Main {
     pub(super) fn follow_tab(&mut self) {
         let shown = self.shown_tab().map(|tab| tab.content.clone());
         match shown {
+            // A press in the conversation can have opened something in another pane, which has the
+            // keyboard now: opening the same thread again would take it back.
+            Some(Content::Chat(target))
+                if !self.is_front() && self.selected.as_deref() == Some(id_of(&target)) => {}
             Some(Content::Chat(target)) => self.open_thread(id_of(&target)),
             // What a new tab is opened from stays behind it, as long as it has a tab itself.
             Some(Content::Launcher { .. }) => {
@@ -445,7 +465,7 @@ impl Main {
         elsewhere
     }
 
-    fn tab_of(&self, thread: &str) -> Option<&Tab> {
+    pub(super) fn tab_of(&self, thread: &str) -> Option<&Tab> {
         let layout = self.tabs.layout.as_ref()?;
         let at = layout.find_content(&self.chat(thread))?;
         Some(layout.tab_at(at))

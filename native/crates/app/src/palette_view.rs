@@ -3,14 +3,16 @@
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::shortcuts::{Shortcut, rules};
+use talia_native_client::tabs::Direction;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
 
 use crate::app::pages::Page as Shown;
 use crate::app::palette::{Command, Entry, Page, Shape};
+use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, find_view, icons, sidebar};
+use crate::{browse_view, composer, find_view, icons, right_panel, sidebar, tabs_view};
 
 const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -69,6 +71,10 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     match command {
         Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
         Command::ChooseAppearance => return main.palette_enter(Page::Appearance),
+        Command::ChooseBeside => return main.palette_enter(Page::OpenBeside),
+        Command::ChooseLayout => return main.palette_enter(Page::Layout),
+        Command::ChooseSnooze => return main.palette_enter(Page::Snooze),
+        Command::ChooseCopy => return main.palette_enter(Page::CopyOther),
         _ => close(main, tx),
     }
     // The usage page lies over the whole window: what is chosen would be under it.
@@ -76,18 +82,34 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         main.close_page();
     }
     // What leads somewhere else leaves the settings behind; a dialog would be under them.
-    if !matches!(command, Command::Settings(_) | Command::Appearance(_))
-        && main.settings_page().is_some()
+    if !matches!(
+        command,
+        Command::Settings(_) | Command::Setting(_) | Command::Appearance(_)
+    ) && main.settings_page().is_some()
     {
         main.close_settings();
     }
     match command {
         Command::NewThread(project) => main.new_thread_in(&project),
         Command::AddProject => main.open_add_project(),
+        Command::WithoutProject => {
+            main.new_without_project();
+        }
+        Command::GoToFile => browse_view::toggle_picker(main, tx),
+        Command::SearchFiles => browse_view::toggle_search(main, tx),
+        Command::Pulls => main.open_page(Shown::Pulls),
+        Command::Workflows => main.open_page(Shown::Workflows),
         Command::Issues => main.open_page(Shown::Issues),
         Command::Usage => main.open_usage(now),
         Command::Settings(page) => main.open_settings(page),
         Command::ProjectSettings(project) => main.edit_project(&project),
+        Command::Copy { value, done } => {
+            tx.copy(value.clone());
+            main.copied_reference(done, &value);
+        }
+        Command::LinkPull => main.open_link_dialog(),
+        Command::LinkedItems => main.open_pulls(),
+        Command::RestartSession(thread) => main.restart_agent_session(&thread),
         Command::Act(thread, action) => main.row_action(&thread, action),
         Command::Thread(thread, message) => {
             main.open_at(&thread, message);
@@ -96,7 +118,35 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
             }
         }
         Command::Project(project) => main.open_project(&project),
-        Command::ChooseProject | Command::ChooseAppearance | Command::Appearance(_) => {}
+        Command::ChooseWorkspace => main.open_draft_menu(Menu::Mode),
+        Command::Beside(letter) => {
+            right_panel::open_beside(main, letter, tx);
+        }
+        Command::Layout("layout.splitRight") => {
+            tabs_view::split(main, tx, Direction::Right);
+        }
+        Command::Layout("layout.splitDown") => {
+            tabs_view::split(main, tx, Direction::Down);
+        }
+        Command::Layout(command) => {
+            main.lay_out(command);
+        }
+        Command::FocusArea(back) => {
+            main.focus_area(back, tx);
+        }
+        Command::Snooze(thread, preset) => main.snooze(&thread, &preset, now),
+        Command::SnoozeForm(thread) => main.open_snooze_form(&thread, now),
+        Command::ContinueElsewhere(thread) => main.ask_move(&thread),
+        Command::CopyOf(thread, what) => main.copy_of_thread(&thread, what, tx),
+        Command::PinProject(project, pinned) => main.pin_project(&project, pinned),
+        Command::Setting(id) => main.open_setting(id, tx),
+        Command::ChooseProject
+        | Command::ChooseAppearance
+        | Command::ChooseBeside
+        | Command::ChooseLayout
+        | Command::ChooseSnooze
+        | Command::ChooseCopy
+        | Command::Appearance(_) => {}
     }
 }
 
@@ -180,6 +230,11 @@ fn keys_of(main: &Main, command: &str) -> Option<String> {
 fn sign_of(command: &Command) -> &'static Icon {
     match command {
         Command::NewThread(_) | Command::ChooseProject => &icons::SQUARE_PEN,
+        Command::WithoutProject => &icons::MESSAGE_SQUARE,
+        Command::GoToFile => &icons::FILE,
+        Command::SearchFiles => &icons::SEARCH,
+        Command::Pulls => &icons::PULL_REQUEST,
+        Command::Workflows => &icons::WORKFLOW,
         Command::AddProject => &icons::FOLDER_PLUS,
         Command::Issues => &icons::CIRCLE_DOT,
         Command::Usage => &icons::CHART,
@@ -191,6 +246,9 @@ fn sign_of(command: &Command) -> &'static Icon {
         },
         Command::Settings(_) => &icons::SETTINGS,
         Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
+        Command::Copy { .. } => &icons::LINK,
+        Command::LinkPull | Command::LinkedItems => &icons::PULL_REQUEST,
+        Command::RestartSession(_) => &icons::RESET,
         Command::Act(_, action) => match action {
             RowAction::Pin => &icons::PIN,
             RowAction::Unpin => &icons::PIN_OFF,
@@ -206,6 +264,16 @@ fn sign_of(command: &Command) -> &'static Icon {
             RowAction::CopyOther => &icons::COPY,
         },
         Command::Thread(..) => &icons::MESSAGE_SQUARE,
+        Command::ChooseWorkspace => &icons::FOLDER,
+        Command::ChooseBeside | Command::Beside(_) => &icons::COLUMNS,
+        Command::ChooseLayout | Command::Layout(_) => &icons::COLUMNS,
+        Command::FocusArea(_) => &icons::MONITOR,
+        Command::ChooseSnooze | Command::Snooze(..) | Command::SnoozeForm(_) => &icons::ALARM,
+        Command::ContinueElsewhere(_) => &icons::MONITOR,
+        Command::ChooseCopy | Command::CopyOf(..) => &icons::COPY,
+        Command::PinProject(_, true) => &icons::PIN,
+        Command::PinProject(_, false) => &icons::PIN_OFF,
+        Command::Setting(_) => &icons::SETTINGS,
     }
 }
 

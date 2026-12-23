@@ -62,3 +62,33 @@ fn a_guide_is_asked_of_whom_upstream_asks() {
         assert_eq!(error, case["error"], "{}", case["name"]);
     }
 }
+
+/// The one chosen for source control, not the one for titles, decides whether
+/// `CLAUDE.md` goes along.
+#[test]
+fn claude_writes_where_the_chosen_writer_is_claude() {
+    let claude = |instance: &str, set: Value| {
+        let mut settings = json!({
+            "providerInstances": { "work": { "driver": "claudeAgent" } },
+            "textGenerationModelSelection": { "instanceId": "codex", "model": "m" },
+            "sourceControlWriterModelSelection": { "instanceId": instance, "model": "m" },
+        });
+        for (key, value) in set.as_object().into_iter().flatten() {
+            settings[key] = value.clone();
+        }
+        let typed: ServerSettings = serde_json::from_value(settings.clone()).unwrap();
+        let own = Some("sourceControlWriterModelSelection");
+        choose(&typed, &settings, "p", own, &|_| true)
+            .unwrap_or_else(|error| panic!("{}", error.0))
+            .is_claude()
+    };
+    assert!(claude("claudeAgent", json!({})));
+    assert!(claude("work", json!({})));
+    assert!(!claude("codex", json!({})));
+    assert!(!claude("opencode", json!({})));
+    // Turned off, it is not the one that writes.
+    let off = json!({ "providerInstances": {
+        "claudeAgent": { "driver": "claudeAgent", "enabled": false },
+    } });
+    assert!(!claude("claudeAgent", off));
+}

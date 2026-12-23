@@ -22,7 +22,9 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 talia-git = { path = "../talia-git" }
+talia-model = { path = "../talia-model" }
 tempfile.workspace = true
 
 [[test]]

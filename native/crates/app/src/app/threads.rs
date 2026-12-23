@@ -51,6 +51,7 @@ pub struct State {
 pub enum Menu {
     Mode,
     Base,
+    Repositories,
 }
 
 impl State {
@@ -83,6 +84,9 @@ pub struct Draft {
     prepares: bool,
     /// The address and the branch of the pull request that was checked out for it.
     pub(super) checkout: Option<(String, String)>,
+    /// The project tracks a repository in one of its folders, so a new worktree can be asked
+    /// for where its own folder is none.
+    pub(super) tracks: bool,
 }
 
 #[derive(Clone)]
@@ -110,7 +114,8 @@ impl Draft {
     #[must_use]
     pub fn mode(&self) -> Mode {
         // A folder without git can only work in itself, and so can a thread that took a worktree.
-        if self.worktree.is_some() || self.refs.as_ref().is_some_and(|refs| !refs.is_repo) {
+        let plain = self.refs.as_ref().is_some_and(|refs| !refs.is_repo);
+        if self.worktree.is_some() || (plain && !self.tracks) {
             return Mode::Checkout;
         }
         self.mode.unwrap_or(self.defaults.mode)
@@ -311,6 +316,7 @@ impl Main {
                 unconfirmed: None,
                 prepares: false,
                 checkout: None,
+                tracks: false,
             };
             draft.aim(
                 &project,
@@ -392,6 +398,7 @@ impl Main {
     }
 
     fn ask_refs(&mut self, id: &str) {
+        self.ask_repositories(id);
         let Some(draft) = self.threads.find(id) else {
             return;
         };
@@ -454,11 +461,25 @@ impl Main {
             draft.refs.as_ref().is_none_or(|refs| refs.is_repo),
             draft.from_origin(),
         );
+        let several = draft.tracks && worktree && draft.held().is_none();
+        let plain = draft.refs.as_ref().is_some_and(|refs| !refs.is_repo);
+        let from_origin = draft.from_origin();
         let (id, project) = (draft.row.id.clone(), draft.row.project_id.clone());
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.notice = Some("Not sent. Not connected.".into());
             return;
         }
+        let workspace = if several {
+            talia_native_client::starts::repositories::workspace(
+                workspace,
+                plain,
+                &self.repository_base(&project),
+                from_origin,
+                self.sent_repositories(&project),
+            )
+        } else {
+            workspace
+        };
         let Some(workspace) = workspace else {
             self.notice = Some("Select a base branch before sending in New worktree mode.".into());
             return;
@@ -472,7 +493,7 @@ impl Main {
             return;
         };
         let text = self.draft_words().trim().to_owned();
-        let context = self.review_context(&id, &text);
+        let context = self.message_context(&id, &text);
         let launch = Launch {
             context,
             thread: id.clone(),
@@ -491,7 +512,10 @@ impl Main {
         };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
-            draft.prepares = matches!(launch.workspace, Workspace::Worktree { .. });
+            draft.prepares = matches!(
+                launch.workspace,
+                Workspace::Worktree { .. } | Workspace::Tracked { .. }
+            );
             draft.launching = Some(Launching {
                 text: launch.text.clone(),
                 pictures: pictures.clone(),
@@ -799,6 +823,7 @@ impl Main {
             unconfirmed: None,
             prepares: false,
             checkout: new.checkout.clone(),
+            tracks: false,
         };
         draft.aim(
             &project,
