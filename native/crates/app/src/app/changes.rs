@@ -16,6 +16,7 @@ use talia_native_client::changes::repositories::Section;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
 use talia_native_client::changes::{base, commits, tool, tree};
 use talia_native_client::commits::refusal_words;
+use talia_native_client::pull_code::is_test;
 use talia_native_client::thread::{RunStatus, Status};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
@@ -131,6 +132,8 @@ pub struct File {
     pub failed: Option<String>,
     /// Its patch is only the start of it.
     pub cut: bool,
+    /// It names a test or what tests are made of.
+    test: bool,
     patch: Option<FileDiff>,
     /// The patch is of before the files changed again.
     stale: bool,
@@ -142,6 +145,7 @@ pub struct File {
 impl File {
     fn new(entry: Changed) -> Self {
         Self {
+            test: is_test(&entry.path),
             entry,
             open: false,
             failed: None,
@@ -176,6 +180,10 @@ struct Shown {
     files: Vec<File>,
     /// The list is asked for and not answered.
     asking: bool,
+    /// The test files while they are hidden, each with its place among all of them.
+    hidden: Vec<(usize, File)>,
+    /// Whether they are.
+    hides: bool,
     /// The patches of a turn that changed a tracked repository; none of another diff.
     sections: Vec<Section>,
 }
@@ -226,6 +234,8 @@ pub struct Open {
     pub picked: Option<String>,
     /// A file to bring into view once the diff it is in has been read.
     jump: Option<String>,
+    /// A file that was asked for by name, which is shown even if it is a test.
+    requested: Option<String>,
     shown: Option<Shown>,
     /// What the view draws the files from.
     pub view: DiffState,
@@ -393,7 +403,38 @@ impl Main {
             self.changes.sections.remove(&thread);
         }
         self.changes.scopes.insert(thread, scope);
+        self.diff_mut().requested = None;
         self.follow_diff();
+    }
+
+    /// How many of the files are tests, shown or not.
+    #[must_use]
+    pub fn diff_tests(&self) -> usize {
+        let shown = self.diff().shown.as_ref();
+        shown.map_or(0, |shown| {
+            shown.hidden.len() + shown.files.iter().filter(|file| file.test).count()
+        })
+    }
+
+    #[must_use]
+    pub fn hides_test_files(&self) -> bool {
+        self.pull_code.hide_tests
+    }
+
+    /// Hides the test files of the shown diff, or brings them back, as the setting says now.
+    fn sort_out_tests(&mut self) {
+        let hide = self.pull_code.hide_tests;
+        let open = self.diff_mut();
+        let wanted = open.requested.clone();
+        let Some(shown) = &mut open.shown else {
+            return;
+        };
+        let hidden = shown.hidden.len();
+        shown.sort_out(hide, wanted.as_deref());
+        if hidden != shown.hidden.len() {
+            self.draw_diff();
+            self.ask_patches();
+        }
     }
 
     /// Whether the list of scopes is open, or one of the lists behind it.
@@ -741,7 +782,9 @@ impl Main {
         if self.diff_section().is_some() {
             self.choose_section(None);
         }
-        self.diff_mut().jump = Some(path);
+        let open = self.diff_mut();
+        (open.jump, open.requested) = (Some(path.clone()), Some(path));
+        self.sort_out_tests();
         self.every_pane(|main| main.take_diff_jump(tx));
     }
 
@@ -900,6 +943,10 @@ impl Main {
             self.diff_mut().shown = None;
             return;
         };
+        let hide = self.pull_code.hide_tests;
+        if { self.diff().shown.as_ref() }.is_some_and(|shown| shown.hides != hide) {
+            self.sort_out_tests();
+        }
         let open = self.diff();
         if open.shown.as_ref().is_none_or(|shown| shown.of != of) {
             self.ask_diff(of);
@@ -944,7 +991,10 @@ impl Main {
                 && shown.what.same_changes(of.what)
         });
         let (mut phase, preview, mut files, sections) = match before {
-            Some(shown) => (shown.phase, shown.preview, shown.files, shown.sections),
+            Some(mut shown) => {
+                shown.sort_out(false, None);
+                (shown.phase, shown.preview, shown.files, shown.sections)
+            }
             None => (Phase::Loading, Preview::default(), Vec::new(), Vec::new()),
         };
         if matches!(phase, Phase::Failed(_)) {
@@ -992,20 +1042,25 @@ impl Main {
             preview,
             files,
             asking: call.is_some(),
+            hidden: Vec::new(),
+            hides: false,
             sections,
         });
+        self.sort_out_tests();
         self.draw_diff();
         let Some(call) = call else { return };
         let folder = self.diff_folder_name();
         self.call(call, move |main, answer| {
             let expanded = main.changes.expanded;
             let narrowed = main.changes.sections.get(&thread).cloned();
+            let hide = main.pull_code.hide_tests;
             let take = |open: &mut Open| {
                 let shown = open.shown.as_mut().filter(|one| one.number == number);
                 shown
                     .map(|shown| {
                         let of = (folder.as_str(), narrowed.as_deref());
                         shown.take(what, answer, expanded, of);
+                        shown.sort_out(hide, open.requested.as_deref());
                     })
                     .is_some()
             };
@@ -1086,7 +1141,10 @@ impl Main {
             self.call(call, move |main, answer| {
                 let take = |open: &mut Open| {
                     let shown = open.shown.as_mut().filter(|one| one.number == number);
-                    let mut files = shown.into_iter().flat_map(|shown| &mut shown.files);
+                    let mut files = shown.into_iter().flat_map(|shown| {
+                        let hidden = shown.hidden.iter_mut().map(|(_, file)| file);
+                        shown.files.iter_mut().chain(hidden)
+                    });
                     let file = files.find(|file| file.entry.path == path);
                     file.map(|file| file.take(against, answer)).is_some()
                 };
@@ -1126,6 +1184,8 @@ impl Shown {
         (folder, narrowed): (&str, Option<&str>),
     ) {
         self.asking = false;
+        // All of them again, to be told from the new ones.
+        self.sort_out(false, None);
         self.sections.clear();
         if let (What::Turn(_), Ok(answer)) = (what, &answer) {
             let sections = changes::repositories::sections(answer, folder);
@@ -1164,9 +1224,28 @@ impl Shown {
         }
     }
 
+    /// Takes the test files out of the list, or puts them back where they were.
+    fn sort_out(&mut self, hide: bool, wanted: Option<&str>) {
+        for (at, file) in self.hidden.drain(..) {
+            self.files.insert(at.min(self.files.len()), file);
+        }
+        self.hides = hide;
+        if !hide {
+            return;
+        }
+        for (at, file) in std::mem::take(&mut self.files).into_iter().enumerate() {
+            if file.test && wanted != Some(file.entry.path.as_str()) {
+                self.hidden.push((at, file));
+            } else {
+                self.files.push(file);
+            }
+        }
+    }
+
     /// The files that are shown from now on. Those of a turn come with their patches; which are
     /// open stays.
     fn show(&mut self, preview: Preview, mut files: Vec<File>, expanded: bool) {
+        self.sort_out(false, None);
         for file in &mut files {
             let before = { self.files.iter() }.find(|before| before.entry.path == file.entry.path);
             file.open |= before.map_or(expanded, |before| before.open);

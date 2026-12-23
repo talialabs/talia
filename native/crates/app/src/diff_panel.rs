@@ -382,6 +382,32 @@ fn content(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .child(el().h(4.0))
                 .child(again)
         }
+        Phase::Ready if main.diff_files().is_empty() && main.diff_tests() > 0 => {
+            let tests = main.diff_tests();
+            let words = if tests == 1 {
+                "1 test file hidden".to_owned()
+            } else {
+                format!("{tests} test files hidden")
+            };
+            let show = el()
+                .key("diff-show-tests")
+                .role("button")
+                .focusable(true)
+                .label("Show test files")
+                .h(28.0)
+                .px(12.0)
+                .radius(8.0)
+                .border(1.0, look.edge)
+                .center()
+                .hover_fill(look.hover)
+                .on_press(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.toggle_hide_tests();
+                    }
+                })
+                .child(text("Show test files").font(TINY_MEDIUM).color(look.text));
+            says(look, &words, None).child(el().h(4.0)).child(show)
+        }
         Phase::Ready if main.diff_files().is_empty() => {
             let words = match scope {
                 Scope::Branch => "This branch has no changes against its base.",
@@ -880,6 +906,21 @@ fn more(look: &Look, main: &Main) -> Vec<El> {
         )
         .role("menuitemcheckbox"),
     );
+    let tests = main.diff_tests();
+    if tests > 0 {
+        rows.push(
+            act(
+                "diff-hide-tests",
+                &format!("Hide test files ({tests})"),
+                main.hides_test_files(),
+                |main| {
+                    main.diff_mut().menu = None;
+                    main.toggle_hide_tests();
+                },
+            )
+            .role("menuitemcheckbox"),
+        );
+    }
     rows
 }
 

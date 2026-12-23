@@ -815,6 +815,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-repository-dark", |app| {
         diff(app, true, diff_scenes::several_to_read)
     }),
+    ("diff-tests", |app| {
+        diff(app, false, diff_scenes::tests_hidden)
+    }),
+    ("diff-tests-dark", |app| {
+        diff(app, true, diff_scenes::tests_hidden)
+    }),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),

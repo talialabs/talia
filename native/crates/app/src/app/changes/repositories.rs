@@ -186,6 +186,7 @@ impl Main {
         }
         let (preview, files) = of_sections(&shown.sections, key.as_deref());
         shown.show(preview, files, expanded);
+        self.sort_out_tests();
         self.draw_diff();
     }
 

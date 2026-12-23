@@ -100,6 +100,23 @@ pub fn branch(app: &mut App) {
     }
 }
 
+/// A branch with two test files among its files, which are hidden, with the panel's menu.
+pub fn tests_hidden(app: &mut App) {
+    let file = |path: &str| {
+        json!({"path": path, "previousPath": null, "changeType": "change",
+               "additions": 3, "deletions": 1})
+    };
+    let listed = json!({"sources": [{"kind": "branch-range", "baseRef": "main",
+        "truncated": false, "diff": "",
+        "files": [file("README.md"), file("src/signal.rs"), file("src/signal_test.rs"),
+            file("tests/fog.rs")]}]});
+    let Some(main) = app.main_mut() else { return };
+    main.open_surface(Surface::Diff);
+    answer(main, "review.getDiffPreview", listed);
+    main.toggle_hide_tests();
+    main.open_diff_menu(Menu::More);
+}
+
 /// Two of them open.
 pub fn opened(app: &mut App) {
     branch(app);

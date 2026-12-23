@@ -312,6 +312,32 @@ fn the_changes_of_a_repository_are_read_in_its_folder() {
 }
 
 #[test]
+fn test_files_are_hidden_counted_and_brought_back() {
+    let mut runtime = scene("diff-tests");
+    let shown = ["README.md", "src/signal.rs"];
+    assert_eq!(paths(&runtime), shown);
+    assert_eq!(main_of(&runtime).diff_tests(), 2);
+    // The switch of the menu is the pull requests' own setting.
+    press(&mut runtime, "Hide test files (2)");
+    assert_eq!(paths(&runtime).len(), 4);
+    press(&mut runtime, "More diff actions");
+    press(&mut runtime, "Hide test files (2)");
+    assert_eq!(paths(&runtime), shown);
+
+    // Of a diff of tests alone, only that they are hidden is said.
+    let only = json!({"sources": [{"kind": "branch-range", "baseRef": "main", "files": [
+        {"path": "tests/fog.rs", "changeType": "new", "additions": 1, "deletions": 0}]}]});
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").refresh_diff();
+    });
+    answer(&mut runtime, PREVIEW, only);
+    assert!(paths(&runtime).is_empty());
+    assert!(says(&runtime, "1 test file hidden"));
+    press(&mut runtime, "Show test files");
+    assert_eq!(paths(&runtime), ["tests/fog.rs"]);
+}
+
+#[test]
 fn a_turn_is_read_as_one_patch() {
     let mut runtime = scene("tools");
     runtime.update(|app, _| {
