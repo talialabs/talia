@@ -3542,3 +3542,13 @@ a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`).
 the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
 so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
 row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
+
+## A usage limit is said once
+
+While a thread stands at a usage limit the strip over the field is the one place that says so, as in
+the web app: the run's limit error, Claude's pause notice and the provider's own words of the limit
+are left out of the thread (`client/src/thread/limit.rs`, compared with upstream's own
+`deriveUsageLimitNoticeRows` in `tests/upstream/limit_rows.mjs`), and there is no "Run failed"
+strip. The rows are back once another run executes, and putting the limit's strip away brings none of
+them back. Where the strip is narrow its buttons take a second line. Missing: the web app's folded
+turn says "Limited at" (and "Failed after") where this app says "Worked for".

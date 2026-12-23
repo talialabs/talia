@@ -122,6 +122,10 @@ impl Main {
     #[must_use]
     pub fn failure(&self) -> Option<Failure> {
         let row = self.thread_row()?;
+        // A usage limit has a notice of its own, which says it once (`timelineThreadError`).
+        if row.limited.is_some() {
+            return None;
+        }
         let error = row.error.as_ref()?;
         let put_away = (row.id.clone(), error.clone());
         if self.conversation.dismissed.contains(&put_away) {
