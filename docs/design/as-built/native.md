@@ -1862,9 +1862,12 @@ are picked in the page's header. Details are in
   presses with the pointer.
 - "Woke" is put away from the alarm that the row's clock becomes. "Discard draft"
   is not built: the sidebar lists no drafts.
-- Find's words are marked in answers and plans where their Markdown is made, and
-  in the other rows' plain text. Not marked: a question card's Markdown, and a
-  part that is folded inside its row, such as a long message's hidden rest.
+- Find's words are marked in what the server searches: answers and plans where
+  their Markdown is made, the words of a message and the answers of a question
+  card as plain text. A row whose hit may be folded inside it (a long message,
+  what an agent or a task sent, an answered question) is opened for the hit and
+  stays open; a long plan shows whole while there are words in the field. The
+  script at the head of a workflow's thread is not opened for a hit.
 
 ## The connection after a wake, a lost stream, a large write
 
