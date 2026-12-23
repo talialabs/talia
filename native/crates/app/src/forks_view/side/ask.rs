@@ -4,6 +4,7 @@ use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::requests::{self, Reply};
 
+use crate::app::pasted::Place;
 use crate::app::{App, Main};
 use crate::ask::option;
 use crate::look::{Look, TINY};
@@ -41,12 +42,16 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             }
         })
     });
+    let place = Place::side(thread);
+    let (saving, blocked) = (main.is_saving_at(&place), main.keys_block_at(&place));
     let button = |label: &str, key: &str, what: fn(&mut Main, &str), variant: ButtonVariant| {
         let thread = thread.to_owned();
+        // While a key waits in the field, the answer does not go and the field stays.
+        let held = key == "side-answer" && blocked.is_some() || key == "side-previous" && saving;
         Button::new(label)
             .variant(variant)
             .control_size(ControlSize::Small)
-            .disabled(off)
+            .disabled(off || held)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     what(main, &thread);

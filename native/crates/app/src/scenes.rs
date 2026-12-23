@@ -10,6 +10,7 @@ use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
+use talia_native_client::link_request;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
 use talia_native_client::send::Picture;
@@ -45,12 +46,16 @@ use crate::events_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
+use crate::handoff_request_scenes;
 use crate::handoff_scenes;
 use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::link_scenes;
 use crate::links_scenes;
+use crate::mcp_sign_in_scenes;
 use crate::palette_scenes;
+use crate::pasted_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
 use crate::quotes_scenes;
@@ -59,6 +64,7 @@ use crate::release_scenes;
 use crate::rest_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
+use crate::secret_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::subagent_scenes;
@@ -471,6 +477,28 @@ const FIRST: &[(&str, Scene)] = &[
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("secret", |app| secret_scenes::asked(app, false)),
+    ("secret-dark", |app| secret_scenes::asked(app, true)),
+    ("secret-fields", |app| secret_scenes::fields(app, false)),
+    ("handoff-card", |app| {
+        handoff_request_scenes::asked(app, false)
+    }),
+    ("handoff-card-dark", |app| {
+        handoff_request_scenes::asked(app, true)
+    }),
+    ("handoff-card-projects", |app| {
+        handoff_request_scenes::projects(app, false)
+    }),
+    ("link", |app| link_scenes::asked(app, false)),
+    ("link-dialog", |app| link_scenes::dialog(app, false)),
+    ("link-dialog-dark", |app| link_scenes::dialog(app, true)),
+    ("mcp-sign-in", |app| mcp_sign_in_scenes::asked(app, false)),
+    ("mcp-sign-in-dialog", |app| {
+        mcp_sign_in_scenes::dialog(app, false)
+    }),
+    ("mcp-sign-in-dialog-dark", |app| {
+        mcp_sign_in_scenes::dialog(app, true)
+    }),
     ("unshown", |app| waits_scenes::unshown(app, false)),
     ("unshown-dark", |app| waits_scenes::unshown(app, true)),
     ("lineage", |app| forks_scenes::lineage(app, false)),
@@ -496,6 +524,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
     }),
+    ("jump-keys", |app| rest_scenes::jump_keys(app, false)),
+    ("jump-keys-dark", |app| rest_scenes::jump_keys(app, true)),
     ("sent-comment", |app| rest_scenes::sent(app, false)),
     ("sent-comment-dark", |app| rest_scenes::sent(app, true)),
     ("comment-peek", |app| diff(app, false, rest_scenes::peek)),
@@ -605,6 +635,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
+    ("subagent-panel", |app| subagent_scenes::panel(app, false)),
+    ("subagent-panel-dark", |app| {
+        subagent_scenes::panel(app, true)
+    }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {
         subagent_scenes::approvals(app, false)
@@ -644,6 +678,14 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
+    ("pasted-keys", |app| pasted_scenes::keys(app, false)),
+    ("pasted-keys-dark", |app| pasted_scenes::keys(app, true)),
+    ("pasted-keys-side", |app| pasted_scenes::side(app, false)),
+    ("pasted-keys-side-dark", |app| {
+        pasted_scenes::side(app, true)
+    }),
+    ("add-secret", |app| pasted_scenes::add(app, false)),
+    ("add-secret-dark", |app| pasted_scenes::add(app, true)),
     ("palette-actions", |app| {
         palette_scenes::open(app, false, ">")
     }),
@@ -714,8 +756,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),
     ("files-dark", |app| mentions(app, true, "Look at @sig")),
-    ("at", |app| mentions(app, false, "Look at @")),
-    ("at-dark", |app| mentions(app, true, "Look at @")),
+    ("at", |app| mentions(app, false, "Look at @la")),
+    ("at-dark", |app| mentions(app, true, "Look at @la")),
     ("references", |app| references(app, false)),
     ("references-dark", |app| references(app, true)),
     ("commands", |app| mentions(app, false, "/")),
@@ -827,6 +869,10 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         Kind::Question(asked) if asked.waiting.pending => Some(ThreadState::NeedsInput),
         // The server lists a waiting card as a question.
         Kind::Unshown if item.status == Status::Running => Some(ThreadState::NeedsInput),
+        Kind::Secret(asked) if asked.open() => Some(ThreadState::NeedsInput),
+        Kind::Link(asked) if asked.state == link_request::State::Pending => {
+            Some(ThreadState::NeedsInput)
+        }
         _ => None,
     });
     let first = asks.unwrap_or(if running {
@@ -1037,6 +1083,7 @@ fn shell(first: ThreadState) -> ShellView {
 pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
         workflows: Arc::default(),
+        subagents: Arc::default(),
         context: Some(ContextUsage {
             used_tokens: 61_000,
             max_tokens: Some(200_000),
@@ -1277,14 +1324,22 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
     let Some(main) = app.main_mut() else {
         return;
     };
+    // A server that links machines, and one paired with this device for `@` to offer.
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["peerLinks"] = serde_json::json!(true);
+    main.set_config(&config);
+    main.places.mentions.paired = vec![("laptop".into(), "Harbour laptop".into())];
     main.draft = TextEdit::new(written);
     main.draft.focused = true;
     main.typed(NOW);
     if let Server::Scripted(actions) = &main.server
-        && let Some(Action::Call { number, call }) = actions.last()
-        && call.method == "projects.searchEntries"
+        && let Some(number) = actions.iter().rev().find_map(|action| match action {
+            Action::Call { number, call } if call.method == "projects.searchEntries" => {
+                Some(*number)
+            }
+            _ => None,
+        })
     {
-        let number = *number;
         let entry = |path: &str, kind: &str| serde_json::json!({"path": path, "kind": kind});
         let answer = Ok(serde_json::json!({"entries": [
             entry("src/signal.rs", "file"),

@@ -7,7 +7,15 @@ use talia_native_client::{Action, Event, Refusal};
 
 use crate::threads::{asked, choose, right_click};
 use crate::window::{actions, toast, toasted};
-use crate::{enter, scene, settle};
+use crate::{enter, scene, scene_in, settle};
+use talia_native::scenes;
+
+/// A scene with groups and files of its own: a heading that is turned is kept on the device.
+fn apart(name: &str) -> (Runtime<App>, tempfile::TempDir) {
+    let folder = tempfile::tempdir().expect("a folder");
+    let runtime = scene_in(folder.path().to_owned(), name, || scenes::NOW);
+    (runtime, folder)
+}
 
 /// The commands that were sent, without their ids.
 fn sent(runtime: &Runtime<App>) -> Vec<Value> {
@@ -68,7 +76,7 @@ fn a_server_with_groups_off_offers_none() {
 
 #[test]
 fn a_thread_is_put_into_a_new_group_from_its_menu() {
-    let mut runtime = scene("thread-groups");
+    let (mut runtime, _folder) = apart("thread-groups");
     right_click(&mut runtime, "t1");
     choose(&mut runtime, "Add to group…");
     assert!(dialog_open(&runtime));
@@ -96,7 +104,7 @@ fn a_thread_is_put_into_a_new_group_from_its_menu() {
 
 #[test]
 fn a_thread_joins_a_group_there_is_and_leaves_it() {
-    let mut runtime = scene("thread-group-add");
+    let (mut runtime, _folder) = apart("thread-group-add");
     // The name as it is typed is that group's, so it is that one and not another of its name.
     enter(&mut runtime, "harbour");
     settle(&mut runtime);
@@ -122,7 +130,7 @@ fn a_thread_joins_a_group_there_is_and_leaves_it() {
 
 #[test]
 fn a_group_is_renamed_for_every_thread_in_it() {
-    let mut runtime = scene("thread-group-edit");
+    let (mut runtime, _folder) = apart("thread-group-edit");
     // The old name is there to be written over.
     for _ in 0.."Lamps".len() {
         runtime.key(KeyEvent::from(Key::Backspace));
@@ -136,4 +144,84 @@ fn a_group_is_renamed_for_every_thread_in_it() {
         assert_eq!(command["group"], json!({"id": "g-lamps", "name": "Wicks"}));
         assert_eq!(command["expectedGroup"]["name"], "Lamps");
     }
+}
+
+/// The headings of the list, as they are said.
+fn headings(runtime: &Runtime<App>) -> Vec<String> {
+    (runtime.elements().iter())
+        .filter(|one| one.role == "button")
+        .filter_map(|one| one.accessible_name.clone())
+        .filter(|name| name.starts_with("Lamps") || name.starts_with("Harbour,"))
+        .collect()
+}
+
+fn drawn(runtime: &Runtime<App>, thread: &str) -> Option<[f32; 4]> {
+    let card = format!("{thread}/card");
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(&card));
+    found.map(|one| one.rect)
+}
+
+#[test]
+fn a_group_stands_under_its_heading_and_closes() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    assert_eq!(headings(&runtime), ["Lamps, 2", "Harbour, 1"]);
+    // Its threads stand in from the edge, one below the other.
+    let [outside, ..] = drawn(&runtime, "t1").expect("the thread in no group");
+    let [x, first, ..] = drawn(&runtime, "t2").expect("the first of the group");
+    let [_, second, ..] = drawn(&runtime, "t3").expect("the second of the group");
+    assert!(
+        x > outside && second > first,
+        "{x} {outside} {first} {second}"
+    );
+
+    runtime.click("group-active-g-lamps");
+    settle(&mut runtime);
+    assert_eq!(drawn(&runtime, "t2"), None);
+    assert_eq!(drawn(&runtime, "t3"), None);
+    // Closed, it says what of its threads is the most urgent.
+    assert_eq!(headings(&runtime)[0], "Lamps, 2, Approval");
+
+    runtime.click("group-active-g-lamps");
+    settle(&mut runtime);
+    assert!(drawn(&runtime, "t2").is_some());
+    assert_eq!(headings(&runtime)[0], "Lamps, 2");
+}
+
+#[test]
+fn the_keys_pass_over_the_threads_of_a_closed_group() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    let shown = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.thread_id().map(str::to_owned)
+    };
+    assert_eq!(shown(&runtime).as_deref(), Some("t1"));
+    runtime.click("group-active-g-lamps");
+    settle(&mut runtime);
+    crate::keyboard::step(&mut runtime, false);
+    // The list is t1, the closed "Lamps", t4, then "Harbour" with t5.
+    assert_eq!(shown(&runtime).as_deref(), Some("t4"));
+}
+
+#[test]
+fn a_group_is_taken_apart_from_its_heading() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    let [x, y, w, h] = runtime
+        .elements()
+        .iter()
+        .find(|one| one.accessible_name.as_deref() == Some("Lamps, 2"))
+        .expect("the heading")
+        .rect;
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert_eq!(entries(&runtime), ["Edit group", "Ungroup threads"]);
+    choose(&mut runtime, "Ungroup threads");
+    assert!(dialog_open(&runtime));
+    runtime.click("thread-group-confirm");
+    settle(&mut runtime);
+    let commands = sent(&runtime);
+    let threads: Vec<&Value> = commands.iter().map(|one| &one["threadId"]).collect();
+    assert_eq!(threads, ["t2", "t3"]);
+    assert!(commands.iter().all(|one| one["group"] == Value::Null));
 }

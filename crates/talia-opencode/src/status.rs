@@ -591,6 +591,10 @@ impl ProviderStatus for Status {
         Some(self.usage(now, false).await)
     }
 
+    fn workspace_usage(&self, whole: &Value) -> Option<Value> {
+        self.0.workspaces.beside(whole)
+    }
+
     fn checks_on_interval(&self, shown: &Value) -> bool {
         checks_on_interval(shown)
     }

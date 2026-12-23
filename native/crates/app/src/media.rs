@@ -500,7 +500,7 @@ fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
 /// Its sign, name and facts: what of a card is pressed to open it.
 fn face(look: &Look, file: &Attached) -> El {
     row()
-        .key("preview")
+        .key("open-file")
         .role("button")
         .focusable(true)
         .grow(1.0)
