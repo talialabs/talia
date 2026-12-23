@@ -27,6 +27,7 @@ pub mod connection;
 pub mod details_card;
 pub mod devices;
 pub mod dictation;
+pub mod events;
 pub mod file_icons;
 pub mod file_link;
 pub mod file_look;
@@ -108,6 +109,7 @@ pub mod window_frame;
 pub mod wire;
 pub mod work;
 pub mod workflows;
+pub mod writing;
 
 pub use client::{
     Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script,
