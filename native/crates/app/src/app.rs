@@ -20,6 +20,8 @@ pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_float;
 pub mod browser_record;
+pub mod browser_settings;
+pub mod browser_settings_profiles;
 mod calls;
 pub mod carry;
 pub mod changes;
@@ -33,6 +35,7 @@ pub mod conversation;
 pub mod details_card;
 mod device;
 pub mod devices;
+pub mod devices_fold;
 pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
@@ -188,6 +191,8 @@ const MARKS: WakeKey = WakeKey::new(90);
 const REWIND: WakeKey = WakeKey::new(91);
 /// The load of the server's machine is asked again.
 const LOAD: WakeKey = WakeKey::new(94);
+/// A command of the iPhone Duo's hinge that is not answered.
+const HINGE: WakeKey = WakeKey::new(180);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -235,6 +240,7 @@ pub struct App {
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    profile_deletions: Vec<browser_settings_profiles::Deletion>,
     /// What this device does about notifications.
     pub notices: alerts::Device,
     /// The keys that open the rows, while their modifiers are held.
@@ -436,6 +442,7 @@ pub struct Main {
     pub publish: publish::State,
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
+    pub browser_settings: browser_settings::State,
     pub snooze_options: snooze_options::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
@@ -611,6 +618,7 @@ impl App {
             keeper: None,
             waker: None,
             machines: machines::State::default(),
+            profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
             jump_keys: shortcuts::JumpKeys::default(),
             here: first_run::Here::default(),
@@ -1084,6 +1092,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
@@ -1152,6 +1161,15 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         && let Some(due) = main.preview_tick(now)
     {
         tx.wake_at_unix_key(pullwork::WAKE, due);
+    }
+    if let Some(main) = app.main_mut() {
+        let mut due: Option<Millis> = None;
+        main.each_pane(|main| {
+            due = due.into_iter().chain(main.duo_tick(now)).min();
+        });
+        if let Some(due) = due {
+            tx.wake_at_unix_key(HINGE, due);
+        }
     }
     if let Some(due) = visit {
         tx.wake_at_unix_key(VISIT, due);
@@ -1387,6 +1405,7 @@ impl Main {
             publish: publish::State::default(),
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
+            browser_settings: browser_settings::State::default(),
             snooze_options: snooze_options::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
@@ -1542,6 +1561,7 @@ impl Main {
             self.trackers_reconnected();
             self.handoff.connections += 1;
         }
+        self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
         self.each_pane(|main| {

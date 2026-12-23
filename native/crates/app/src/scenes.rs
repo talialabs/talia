@@ -118,6 +118,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
+    crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
     crate::codex_setup_scenes::ALL,
     crate::model_picker_scenes::ALL,
@@ -664,6 +665,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("devices-none", |app| devices_scenes::none(app, false)),
     ("device", |app| devices_scenes::screen(app, false)),
     ("device-dark", |app| devices_scenes::screen(app, true)),
+    ("device-floating", |app| {
+        devices_scenes::floating(app, false)
+    }),
+    ("device-floating-dark", |app| {
+        devices_scenes::floating(app, true)
+    }),
     ("device-tools", |app| {
         devices_tools_scenes::tools(app, false)
     }),
