@@ -1291,14 +1291,79 @@ async fn retries_past_the_budget_end_a_turn_whose_cli_hangs() {
     assert_eq!(end["failure"]["code"], "api_error_503", "{end}");
 }
 
-/// A CLI that was restarted says only what changed; the rest of the list comes
-/// from the files Claude keeps, without its internal tasks and what cannot be
-/// read (upstream's "stored tasks on the first TaskUpdate").
+/// A CLI that marks task 2 done.
+fn updates_a_task() -> Script {
+    let call = json!({"type": "tool_use", "id": "toolu_1", "name": "TaskUpdate",
+        "input": {"taskId": "2", "status": "completed"}});
+    let call = json!({"type": "assistant", "uuid": "a", "parent_tool_use_id": null,
+        "message": {"id": "m", "role": "assistant", "content": [call]}});
+    let output = json!({"success": true, "taskId": "2", "updatedFields": ["status"]});
+    let done = json!({"type": "tool_result", "tool_use_id": "toolu_1", "content": "Updated"});
+    let done = json!({"type": "user", "uuid": "u2", "parent_tool_use_id": null,
+        "message": {"role": "user", "content": [done]}, "tool_use_result": output});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "Updated.", "num_turns": 1});
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let script = Script::new().initialize().expect_user().send(init);
+    script.send(call).send(done).send(result)
+}
+
+/// The tasks of the newest plan: id, text and state.
+fn planned(session: &Session) -> Vec<[String; 3]> {
+    let plan = session.events.iter().rev();
+    let plan = plan
+        .filter(|event| event["type"] == "plan.updated")
+        .find_map(|event| event["plan"]["steps"].as_array());
+    plan.into_iter()
+        .flatten()
+        .map(|step| {
+            [&step["id"], &step["text"], &step["status"]].map(|v| v.as_str().unwrap().to_owned())
+        })
+        .collect()
+}
+
+const DONE: [[&str; 3]; 2] = [
+    ["task-1", "Inspect", "completed"],
+    ["task-2", "Implement", "completed"],
+];
+
+/// Upstream's "recovers persisted tasks from the %s store": the list is under
+/// the thread's name, or, of a session from before that, under the session's.
 #[tokio::test]
-async fn a_task_update_shows_the_stored_list() {
-    let temp = tempfile::tempdir().unwrap();
-    let config = temp.path().join("claude-config");
-    let tasks = config.join("tasks").join("mine");
+async fn stored_tasks_come_back_from_either_store_after_a_restart() {
+    for of_thread in [true, false] {
+        let temp = tempfile::tempdir().unwrap();
+        let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+        let hello = json!({"type": "result", "subtype": "success", "is_error": false,
+            "uuid": "h", "result": "Hi.", "num_turns": 1});
+        let scripts = Scripts::default();
+        scripts.push(
+            Script::new()
+                .initialize()
+                .expect_user()
+                .send(init)
+                .send(hello),
+        );
+        scripts.push(updates_a_task());
+        let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+        session.start(&json!({"text": "Hello"})).await;
+        session.terminal().await;
+        let row = json!({"type": "user", "uuid": "u1", "parentUuid": null, "isSidechain": false,
+            "message": {"role": "user", "content": "Hello"}});
+        let mut session = session.restart(Some(&[row])).await.unwrap();
+        let name = if of_thread {
+            "thread-1".to_owned()
+        } else {
+            session.native_thread()
+        };
+        store_tasks(&temp.path().join("home/.claude/tasks").join(name));
+        session.start(&json!({"text": "Update."})).await;
+        session.terminal().await;
+        assert_eq!(planned(&session), DONE, "of the thread: {of_thread}");
+    }
+}
+
+fn store_tasks(tasks: &Path) {
     std::fs::create_dir_all(tasks.join("5.json")).unwrap();
     for (id, task) in [
         ("1", json!({"subject": "Inspect", "status": "completed"})),
@@ -1313,24 +1378,25 @@ async fn a_task_update_shows_the_stored_list() {
         std::fs::write(tasks.join(format!("{id}.json")), task.to_string()).unwrap();
     }
     std::fs::write(tasks.join("4.json"), "{").unwrap();
+}
 
-    let call = json!({"type": "tool_use", "id": "toolu_1", "name": "TaskUpdate",
-        "input": {"taskId": "2", "status": "completed"}});
-    let call = json!({"type": "assistant", "uuid": "a", "parent_tool_use_id": null,
-        "message": {"id": "m", "role": "assistant", "content": [call]}});
-    let output = json!({"success": true, "taskId": "2", "updatedFields": ["status"]});
-    let done = json!({"type": "tool_result", "tool_use_id": "toolu_1", "content": "Updated"});
-    let done = json!({"type": "user", "uuid": "u2", "parent_tool_use_id": null,
-        "message": {"role": "user", "content": [done]}, "tool_use_result": output});
-    let result = json!({"type": "result", "subtype": "success", "is_error": false,
-        "uuid": "r", "result": "Updated.", "num_turns": 1});
-    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
-    let script = Script::new().initialize().expect_user().send(init);
+/// A CLI that was restarted says only what changed; the rest of the list comes
+/// from the files Claude keeps, without its internal tasks and what cannot be
+/// read (upstream's "stored tasks on the first TaskUpdate").
+#[tokio::test]
+async fn a_task_update_shows_the_stored_list() {
+    let temp = tempfile::tempdir().unwrap();
+    // Relative, as upstream's case gives it: from the workspace.
+    let config = temp.path().join("claude-config");
+    store_tasks(&config.join("tasks").join("mine"));
     let scripts = Scripts::default();
-    scripts.push(script.send(call).send(done).send(result));
+    scripts.push(updates_a_task());
     let setup = Setup {
         environment: [
-            ("CLAUDE_CONFIG_DIR".to_owned(), config.display().to_string()),
+            (
+                "CLAUDE_CONFIG_DIR".to_owned(),
+                "../claude-config".to_owned(),
+            ),
             ("CLAUDE_CODE_TASK_LIST_ID".to_owned(), "mine".to_owned()),
         ]
         .into(),
@@ -1339,22 +1405,7 @@ async fn a_task_update_shows_the_stored_list() {
     let mut session = Session::open(temp.path(), setup, scripts).await;
     session.start(&json!({"text": "Update."})).await;
     session.terminal().await;
-    let plan = session.events.iter().rev();
-    let plan = plan
-        .filter(|event| event["type"] == "plan.updated")
-        .find_map(|event| event["plan"]["steps"].as_array());
-    let steps: Vec<_> = plan
-        .into_iter()
-        .flatten()
-        .map(|step| [&step["id"], &step["text"], &step["status"]].map(|v| v.as_str().unwrap()))
-        .collect();
-    assert_eq!(
-        steps,
-        [
-            ["task-1", "Inspect", "completed"],
-            ["task-2", "Implement", "completed"]
-        ]
-    );
+    assert_eq!(planned(&session), DONE);
 }
 
 /// After `/clear` Claude goes on under another session id, also for the next
