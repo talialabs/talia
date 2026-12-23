@@ -249,7 +249,7 @@ impl App {
         machines
     }
 
-    fn screen_of(&self, environment: &str) -> Option<&Main> {
+    pub(super) fn screen_of(&self, environment: &str) -> Option<&Main> {
         let mut screens = self.all_screens();
         screens
             .find(|(id, _)| *id == environment)

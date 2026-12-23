@@ -152,12 +152,28 @@ fn came(said: &Said, expected: &Value) -> bool {
     }
 }
 
+/// With its fields in one order: the server reads them by name.
+fn sorted(value: &Value) -> Value {
+    match value {
+        Value::Object(fields) => {
+            let mut fields: Vec<_> = fields.iter().collect();
+            fields.sort_by_key(|field| field.0);
+            let fields = fields
+                .into_iter()
+                .map(|(name, value)| (name.clone(), sorted(value)));
+            Value::Object(fields.collect())
+        }
+        Value::Array(items) => items.iter().map(sorted).collect(),
+        other => other.clone(),
+    }
+}
+
 /// The web app asks some machines to forget at once, in no set order.
 fn ordered(calls: &[(String, String, Value)]) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     let mut forgetting: Vec<String> = Vec::new();
     for (machine, method, input) in calls {
-        let line = format!("{machine} {method} {input}");
+        let line = format!("{machine} {method} {}", sorted(input));
         if method == "pullRequests.invalidate" {
             forgetting.push(line);
         } else {
