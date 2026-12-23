@@ -4,6 +4,8 @@
 //! A typed token lives in the form's hidden field. It leaves it for the server's call and nowhere
 //! else, and goes with the form.
 
+use std::collections::BTreeSet;
+
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::providers::{self, Reference};
@@ -149,6 +151,8 @@ pub struct State {
     stale: bool,
     /// The list of the account rules or of a project's scopes that is open.
     chooser: Option<String>,
+    /// Which hidden logins were asked for; forgotten with the page.
+    revealed: BTreeSet<String>,
     /// The settings may miss a change: the account rules wait for them.
     unread: bool,
     /// The last asking for them was refused.
@@ -169,6 +173,7 @@ impl Main {
         self.trackers.shown = shown;
         // What was typed or asked goes with the page.
         self.trackers.chooser = None;
+        self.trackers.revealed.clear();
         self.trackers.form = None;
         self.trackers.asked = None;
         self.trackers.may_write = None;
@@ -181,6 +186,18 @@ impl Main {
             if self.trackers.unread {
                 self.read_settings_again();
             }
+        }
+    }
+
+    /// Whether the logins hidden behind `what` are shown.
+    #[must_use]
+    pub fn login_shown(&self, what: &str) -> bool {
+        self.trackers.revealed.contains(what)
+    }
+
+    pub fn toggle_login(&mut self, what: &str) {
+        if !self.trackers.revealed.remove(what) {
+            self.trackers.revealed.insert(what.to_owned());
         }
     }
 

@@ -635,7 +635,11 @@ fn a_try_that_was_given_up_still_gives_its_message_back() {
     };
     ask(&mut runtime);
     let (number, _) = urls(&runtime).pop().expect("asked");
-    answer(&mut runtime, number, Ok(json!({"relativeUrl": "/api/assets/t/1.png"})));
+    answer(
+        &mut runtime,
+        number,
+        Ok(json!({"relativeUrl": "/api/assets/t/1.png"})),
+    );
     arrives(&mut runtime, Ok(PNG));
     let (number, _) = rollbacks(&runtime).pop().expect("a command");
     answer(&mut runtime, number, Ok(json!({"sequence": 1})));
