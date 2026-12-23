@@ -316,6 +316,21 @@ impl Main {
         }
     }
 
+    /// Whether the dialog of a page's sign-in holds something typed.
+    pub(super) fn signs_in(&self) -> bool {
+        self.extras.sign_in.as_ref().is_some_and(|asked| {
+            !(asked.username.text.is_empty() && asked.password.text.is_empty())
+        })
+    }
+
+    /// Empties that dialog's fields.
+    pub(super) fn wipe_sign_in(&mut self) {
+        if let Some(asked) = &mut self.extras.sign_in {
+            asked.username = TextEdit::new("");
+            asked.password = secret();
+        }
+    }
+
     /// The socket broke or is over: the server offers a picker that is still open again.
     pub(super) fn browser_extras_lost(&mut self) {
         let state = &mut self.extras;

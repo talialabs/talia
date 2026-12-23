@@ -94,6 +94,12 @@ impl Secrets {
         self.forms.get(item).map(|form| form.revision)
     }
 
+    /// Whether a card holds something typed that has not been sent.
+    pub(super) fn typed(&self) -> bool {
+        let mut open = self.forms.values().filter(|form| !form.busy);
+        open.any(|form| form.typed().any(|words| !words.is_empty()))
+    }
+
     /// Wipes all that is typed.
     pub(super) fn clear(&mut self) {
         self.forms.clear();
@@ -102,6 +108,14 @@ impl Secrets {
 }
 
 impl Pane {
+    /// Empties the fields of every card. The cards stay.
+    pub(super) fn wipe_secrets(&mut self) {
+        let items: Vec<String> = self.secrets.forms.keys().cloned().collect();
+        for item in items {
+            self.change_secret(&item, Form::empty);
+        }
+    }
+
     /// Changes a form and has its row drawn again.
     fn change_secret(&mut self, item: &str, change: impl FnOnce(&mut Form)) {
         let Some(form) = self.secrets.forms.get_mut(item) else {
