@@ -8,6 +8,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
 use talia_app::{Feature, Need, Phase, Registry, ServerOptions, Want};
+use talia_claude::ClaudeModels;
 use talia_claude_cli::process_env;
 use talia_kernel::{
     Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus, Reads, TextGenerator,
@@ -53,6 +54,7 @@ impl Feature for AntigravityFeature {
             host: OnceLock::new(),
             catalogs: Arc::clone(&catalogs),
             runtimes: Arc::default(),
+            manifest: app.wants::<ClaudeModels>(),
             readings: Arc::default(),
         };
         let options = app.needs::<ServerOptions>();
@@ -97,6 +99,7 @@ struct Driver {
     host: OnceLock<Host>,
     catalogs: Arc<Catalogs>,
     runtimes: Arc<Runtimes>,
+    manifest: Want<ClaudeModels>,
     readings: Arc<Readings>,
 }
 
@@ -244,6 +247,10 @@ impl DriverFactory for Driver {
             clock: Arc::clone(&host.env.clock),
             runtimes: Arc::clone(&self.runtimes),
             found: Mutex::default(),
+            manifest: self
+                .manifest
+                .get()
+                .map_or_else(|| Arc::new(ClaudeModels::bundled()), Arc::clone),
         })))
     }
 
