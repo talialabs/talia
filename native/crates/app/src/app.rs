@@ -63,6 +63,7 @@ pub mod right;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
 pub mod sign_in;
@@ -314,6 +315,7 @@ pub struct Main {
     pub access: access::State,
     pub tools: tools::State,
     pub trackers: trackers::State,
+    pub secrets_page: secrets_page::State,
     pub upkeep: upkeep::State,
 }
 
@@ -1045,6 +1047,7 @@ impl Main {
             access: access::State::default(),
             tools: tools::State::default(),
             trackers: trackers::State::default(),
+            secrets_page: secrets_page::State::default(),
             upkeep: upkeep::State::default(),
         }
     }

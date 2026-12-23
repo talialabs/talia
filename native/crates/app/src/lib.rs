@@ -141,6 +141,8 @@ pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
 mod scheduled_view;
+mod secrets_page_scenes;
+mod secrets_page_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;

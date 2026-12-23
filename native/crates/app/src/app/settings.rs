@@ -43,7 +43,6 @@ const NOT_BUILT: &[Page] = &[
     Page::Keybindings,
     Page::Projects,
     Page::Worktrees,
-    Page::Secrets,
     Page::Maintenance,
     Page::Diagnostics,
     Page::About,
@@ -217,6 +216,7 @@ impl Main {
         }
         self.sync_providers();
         self.sync_tools();
+        self.sync_secrets_page();
         self.sync_archive();
         self.sync_trackers();
         self.sync_access();
@@ -232,6 +232,7 @@ impl Main {
         self.sync_scheduled();
         self.sync_providers();
         self.sync_tools();
+        self.sync_secrets_page();
         self.sync_archive();
         self.sync_trackers();
         self.sync_access();
@@ -306,6 +307,7 @@ impl Main {
             }
             self.aim_drafts();
             self.sync_tools();
+            self.sync_secrets_page();
             self.follow_action_form();
         }
     }
@@ -367,6 +369,7 @@ impl Main {
             self.sync_browser();
             self.usage_settings_arrived();
             self.sync_tools();
+            self.sync_secrets_page();
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 // A new connection: an open page of links asks again.

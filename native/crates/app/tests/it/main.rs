@@ -63,6 +63,7 @@ mod read_aloud;
 mod requests;
 mod rewind;
 mod scheduled;
+mod secrets_page;
 mod server;
 mod settings;
 mod shortcuts;
