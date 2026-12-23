@@ -40,7 +40,7 @@ pub(crate) fn once_live(runtime: &mut Runtime<App>) {
 }
 
 /// What went to the page's socket about picking, in order.
-fn asked(runtime: &Runtime<App>) -> Vec<Value> {
+pub(crate) fn asked(runtime: &Runtime<App>) -> Vec<Value> {
     let main = runtime.state.main().expect("the main screen");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
