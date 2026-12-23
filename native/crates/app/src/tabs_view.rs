@@ -56,6 +56,9 @@ pub fn top(app: &App, main: &Main, dark: bool) -> El {
         .children(strip(app, main, dark))
 }
 
+/// What the details card's button takes of the window's corner.
+const BUTTON: f32 = 40.0;
+
 /// The tabs over the thread, and "+".
 fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
     let look = app.look(dark);
@@ -93,6 +96,11 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         .grow(1.0)
         .min_w(0.0)
         .items_end()
+        .pr(if main.under_card_button() {
+            BUTTON
+        } else {
+            0.0
+        })
         .child(strip_view::row_of(look, main, tabs.collect()))
         .child(drag_view::plus(main, add))
         .children(actions);
