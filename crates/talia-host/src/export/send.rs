@@ -13,13 +13,13 @@ use http_body_util::Full;
 use hyper::body::Bytes;
 use hyper::header::{CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER, USER_AGENT};
 use serde_json::Value;
-use talia_prims::{Clock, timeout};
-use tokio::sync::Notify;
+use talia_prims::{Clock, meter, timeout};
+use tokio::sync::{Notify, Semaphore};
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use super::environment::{Endpoint, Protocol};
-use super::metrics::{FAILURES, Metrics};
+use super::metrics::Metrics;
 use super::proto;
 
 const BATCH: usize = 1000;
@@ -29,6 +29,9 @@ const PAUSE: Duration = Duration::from_secs(60);
 const ATTEMPT: Duration = Duration::from_secs(30);
 /// For what is still queued when the server stops.
 const LAST: Duration = Duration::from_secs(3);
+/// Batches of the web app's spans on their way at once; more are not passed on,
+/// so that a collector that does not answer keeps no more than these.
+const FORWARDS: usize = 4;
 
 type Pool = talia_net::Client<Full<Bytes>>;
 
@@ -161,6 +164,7 @@ pub(super) struct Exporter {
     queue: Mutex<Queue>,
     some: Notify,
     full: Notify,
+    forwards: Arc<Semaphore>,
 }
 
 impl Exporter {
@@ -191,6 +195,7 @@ impl Exporter {
             }),
             some: Notify::new(),
             full: Notify::new(),
+            forwards: Arc::new(Semaphore::new(FORWARDS)),
         }))
     }
 
@@ -300,6 +305,33 @@ impl Exporter {
         }
     }
 
+    /// Passes on spans somebody else made, once and without waiting: they are
+    /// in the trace file whatever the collector says, and upstream neither
+    /// tries again nor pauses for them.
+    /// How many batches of the web app's spans are on their way.
+    #[cfg(test)]
+    pub(super) fn forwarding(&self) -> usize {
+        FORWARDS - self.forwards.available_permits()
+    }
+
+    pub(super) fn forward(self: &Arc<Self>, data: &Value) {
+        let Ok(turn) = Arc::clone(&self.forwards).try_acquire_owned() else {
+            tracing::warn!("Failed to export browser OTLP traces: the collector is not keeping up");
+            return;
+        };
+        let body = self.target.body(data);
+        let exporter = Arc::clone(self);
+        tokio::spawn(async move {
+            if let Err(failed) = exporter.attempt(body).await {
+                tracing::warn!(
+                    reason = failed.reason(),
+                    "Failed to export browser OTLP traces"
+                );
+            }
+            drop(turn);
+        });
+    }
+
     async fn send(&self, body: Bytes) -> Result<(), Failed> {
         let mut tries = 0;
         loop {
@@ -311,11 +343,8 @@ impl Exporter {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .count(
-                    FAILURES,
-                    vec![
-                        ("signal", self.signal.to_owned()),
-                        ("reason", failed.reason()),
-                    ],
+                    &meter::EXPORT_FAILURES,
+                    &[("signal", self.signal), ("reason", &failed.reason())],
                 );
             match failed.again() {
                 Some(wait) if tries < RETRIES => self.clock.sleep(wait).await,
