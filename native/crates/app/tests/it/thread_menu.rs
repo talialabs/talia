@@ -138,6 +138,8 @@ fn the_menu_under_the_title_has_the_web_apps_entries() {
         [
             // What is done with the tab comes first.
             "Keep open",
+            "Split right",
+            "Split down",
             "Close",
             "New thread on feat/fog-signal",
             "Pin thread",
@@ -196,7 +198,14 @@ fn the_menu_of_another_tab_acts_on_its_thread() {
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
     settle(&mut runtime);
     let shown = entries(&runtime);
-    assert_eq!(shown[..2], ["Close", "Close others"], "{shown:?}");
+    let of_the_tab = [
+        "Split right",
+        "Split down",
+        "Move to a new column",
+        "Close",
+        "Close others",
+    ];
+    assert_eq!(shown[..5], of_the_tab, "{shown:?}");
     assert!(shown.contains(&"Settle thread".to_owned()), "{shown:?}");
     choose(&mut runtime, "Rename thread");
     // Its tab is shown, and the field stands in it.
