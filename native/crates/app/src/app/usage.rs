@@ -256,6 +256,18 @@ impl Main {
         self.check_session();
     }
 
+    /// The session has `providers:manage`, as far as the server has said.
+    #[must_use]
+    pub fn may_manage_providers(&self) -> bool {
+        self.usage.may_answer == Some(true)
+    }
+
+    /// The session has `settings:write`, as far as the server has said.
+    #[must_use]
+    pub fn may_write_settings(&self) -> bool {
+        self.usage.may_write == Some(true)
+    }
+
     /// Asks what this session may do, unless that is known or being asked.
     pub(super) fn check_session(&mut self) {
         if self.usage.may_answer.is_some() || self.usage.checking {

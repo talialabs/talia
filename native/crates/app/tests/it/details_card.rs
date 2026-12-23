@@ -1005,6 +1005,54 @@ fn a_repositorys_git_action_runs_in_its_folder_and_says_which() {
 }
 
 #[test]
+fn a_repository_is_added_by_hand_and_removed_from_the_thread() {
+    let mut runtime = scene("details-repositories-add");
+    // Neither what is listed already nor a folder without a history is offered.
+    let offered: Vec<String> = { runtime.elements().into_iter() }
+        .filter(|element| {
+            element.path.contains("repositories-picker/") && element.role == "menuitem"
+        })
+        .filter_map(|element| element.accessible_name)
+        .collect();
+    assert_eq!(offered, ["lantern", "quay"]);
+    let asked = calls(&runtime, "workspace.listFolders").len();
+    press(
+        &mut runtime,
+        "repositories-picker/add-repository:|work|lantern",
+    );
+    assert!(runtime.find("repositories-picker").is_none());
+    assert!(has(&runtime, "Repository lantern"), "{:?}", names(&runtime));
+    assert_eq!(status_follows(&runtime, "/work/lantern").len(), 1);
+    // Added ones come first, and are kept with the thread.
+    let listed = runtime.state.main().expect("a screen").repositories();
+    assert_eq!(listed[0].name, "lantern");
+
+    // It has a list to remove it from, with or without the Git actions on the card.
+    press(&mut runtime, "repository:|work|lantern/repository-head");
+    assert!(runtime.find("git-menu").is_none());
+    let before = actions(&runtime).len();
+    press(
+        &mut runtime,
+        "repository:|work|lantern/repository-footer/repository-remove",
+    );
+    assert!(
+        !has(&runtime, "Repository lantern"),
+        "{:?}",
+        names(&runtime)
+    );
+    // It only leaves the app's list: the server is asked to do nothing.
+    let since = &actions(&runtime)[before..];
+    assert!(
+        since.iter().all(|one| !matches!(one, Action::Call { .. })),
+        "{since:?}"
+    );
+    assert_eq!(calls(&runtime, "workspace.listFolders").len(), asked);
+    // One that the thread changed cannot be removed.
+    press(&mut runtime, "repository:|work|api/repository-head");
+    assert!(!has(&runtime, "Remove from this thread"));
+}
+
+#[test]
 fn a_real_servers_tracked_repository_is_committed_alone() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();

@@ -1,31 +1,21 @@
 //! The rows of the repositories the thread changed (`ThreadRepositorySections.tsx`): each one's
 //! branch and changed lines, and, where the card has the Git actions, its own list of them.
 
-use rune::{El, col, icon, row, text};
-use talia_native_client::details_card::repositories::{Repository, VISIBLE, subtitle};
+use rune::{El, Key, KeyEvent, Side, Tx, col, el, icon, row, text};
+use talia_native_client::details_card::repositories::{
+    Origin, Pinned, Repository, VISIBLE, subtitle,
+};
 use talia_native_client::time::Millis;
 
 use super::{menu, outcome};
 use crate::app::{App, Main};
 use crate::details_card_view::more;
 use crate::icons;
-use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::issues_view::scrolls;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 pub fn rows(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let listed = main.repositories();
-    if listed.is_empty() {
-        let words = "Repositories appear here once this thread changes them.";
-        let why = row()
-            .key("repositories-none")
-            .px(10.0)
-            .py(6.0)
-            .child(text(words).font(TINY).color(look.muted).wrap());
-        return main
-            .repositories_explained()
-            .then_some(why)
-            .into_iter()
-            .collect();
-    }
     let shown = main.repositories_shown();
     let mut rows: Vec<El> = { shown.iter() }
         .map(|one| repository(look, main, one, now))
@@ -41,7 +31,137 @@ pub fn rows(look: &Look, main: &Main, now: Millis) -> Vec<El> {
             Main::toggle_repositories,
         ));
     }
+    if main.repositories_explained() {
+        let words = "Repositories appear here once this thread changes them.";
+        rows.push(
+            row()
+                .key("repositories-none")
+                .px(10.0)
+                .py(6.0)
+                .child(text(words).font(TINY).color(look.muted).wrap()),
+        );
+    }
+    if main.offers_repositories() {
+        rows.push(other(look, main));
+    }
     rows
+}
+
+/// The key of the row under the list, which its own list opens under.
+const OTHER: &str = "repositories-other";
+
+/// "Other repositories...", which opens the list of those that can be added.
+fn other(look: &Look, main: &Main) -> El {
+    let words = "Other repositories...";
+    row()
+        .key(OTHER)
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .expanded(main.repository_picker_open())
+        .h(28.0)
+        .px(10.0)
+        .gap(10.0)
+        .radius(7.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::PLUS, 14.0).color(look.muted))
+        .child(text(words).font(TINY).color(look.muted))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_repository_picker();
+            }
+        })
+}
+
+/// The list under that row, and what closes it on a press beside it.
+pub(super) fn picker(look: &Look, main: &Main, layers: &mut Vec<El>) {
+    if !main.repository_picker_open() {
+        return;
+    }
+    let close = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.close_git_menus();
+        }
+    };
+    let scrim = el()
+        .key("repositories-scrim")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .anchored_backdrop(OTHER)
+        .on_press(close);
+    let said = |words: &str| {
+        row()
+            .key("repositories-said")
+            .role("menuitem")
+            .label(words.to_owned())
+            .aria_disabled(true)
+            .px(8.0)
+            .py(6.0)
+            .child(text(words.to_owned()).font(SMALL).color(look.muted).wrap())
+    };
+    let entries: Vec<El> = match main.pinnable_repositories() {
+        None => vec![said("Loading repositories...")],
+        Some(Err(why)) => vec![said(why)],
+        Some(Ok(all)) if all.is_empty() => vec![said("No other repositories")],
+        Some(Ok(all)) => all.into_iter().map(|one| offered(look, one)).collect(),
+    };
+    let list = col()
+        .key("repositories-picker")
+        .role("menu")
+        .label("Other repositories")
+        .w(250.0)
+        .max_h(420.0)
+        .scroll(scrolls())
+        .padding(4.0)
+        .radius(10.0)
+        .fill(look.raised)
+        .border(1.0, look.edge)
+        .box_shadow(look.raised_shadow)
+        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let Some(main) = app.main_mut().filter(|_| event.key == Key::Escape) else {
+                return false;
+            };
+            main.close_git_menus();
+            true
+        })
+        .children(entries)
+        .anchored(OTHER, Side::Bottom, rune::Align::Start, 4.0);
+    layers.extend([scrim, list]);
+}
+
+/// A repository that can be added.
+fn offered(look: &Look, one: Pinned) -> El {
+    let name = one.name.clone();
+    let row_key = key(&one.path);
+    row()
+        .key(format!("add-{row_key}"))
+        .role("menuitem")
+        .focusable(true)
+        .label(name.clone())
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::FOLDER, 14.0).color(look.muted))
+        .child(
+            text(name)
+                .font(SMALL)
+                .color(look.text)
+                .truncate()
+                .min_w(0.0)
+                .grow(1.0),
+        )
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.pin_repository(one.clone());
+                // Its row is where the eyes and the keys go next.
+                tx.focus_when_shown(format!("{row_key}/repository-head"), false);
+            }
+        })
 }
 
 /// The key of a repository's row: a path has slashes, which a key is divided by.
@@ -119,7 +239,9 @@ fn repository(look: &Look, main: &Main, one: &Repository, now: Millis) -> El {
         .radius(7.0)
         .child(icon(&icons::FOLDER, 16.0).color(look.muted))
         .child(words);
-    if main.card_shows("gitActions") && repository.is_some() {
+    let git = main.card_shows("gitActions") && repository.is_some();
+    let removable = one.origin == Origin::Pinned;
+    if git || removable {
         let folder = cwd.to_owned();
         head = head
             .role("button")
@@ -136,8 +258,9 @@ fn repository(look: &Look, main: &Main, one: &Repository, now: Millis) -> El {
     let progress = main.git_progress_in(cwd);
     let outcome = outcome(look, progress, main.git_success_in(cwd), now);
     let actions = repository
-        .filter(|_| open)
+        .filter(|_| open && git)
         .map(|status| menu(look, main, status, cwd));
+    let remove = (open && removable).then(|| remove_row(look, &one.path, git));
     col()
         .key(key(&one.path))
         .role("group")
@@ -145,4 +268,32 @@ fn repository(look: &Look, main: &Main, one: &Repository, now: Millis) -> El {
         .child(head)
         .children(outcome)
         .children(actions)
+        .children(remove)
+}
+
+/// The last row of the list of one that was added by hand.
+fn remove_row(look: &Look, path: &str, under_actions: bool) -> El {
+    let words = "Remove from this thread";
+    let path = path.to_owned();
+    let line = row()
+        .key("repository-remove")
+        .role("menuitem")
+        .focusable(true)
+        .label(words)
+        .h(28.0)
+        .mx(8.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::PIN_OFF, 14.0).color(look.muted))
+        .child(text(words).font(TINY_MEDIUM).color(look.text).grow(1.0))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.unpin_repository(&path);
+            }
+        });
+    let rule = under_actions.then(|| el().h(1.0).w_full().fill(look.line));
+    col().key("repository-footer").children(rule).child(line)
 }
