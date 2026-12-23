@@ -29,6 +29,9 @@ pub struct State {
     revision: u64,
     /// A thread of another machine that a link names, until it is followed.
     pub(super) wanted: Option<(String, String)>,
+    /// Moved threads that were followed, and the machines a pairing was tried with by itself.
+    followed: HashSet<(String, String)>,
+    tried: HashSet<String>,
 }
 
 /// The rows of a pane and the open ones they were made with.
@@ -73,6 +76,8 @@ pub struct Read {
     view: Option<ThreadView>,
     renamed: Renamed,
     connect: Connect,
+    /// The attempt that runs was not pressed for.
+    unasked: bool,
     dialing: Latest<Dialled>,
     /// Its rows in each pane that shows it: what is open differs between them.
     drawn: HashMap<PaneId, Drawn>,
@@ -97,6 +102,7 @@ impl Read {
             view: None,
             renamed: Renamed::default(),
             connect: Connect::Idle,
+            unasked: false,
             dialing: Latest::default(),
             drawn: HashMap::new(),
             stream: Stream::No,
@@ -562,6 +568,11 @@ impl App {
     /// "Connect to interact": the shown server is asked for a pairing of this app with the
     /// thread's machine.
     pub fn connect_linked(&mut self, machine: &str, thread: &str) {
+        self.dial_linked(machine, thread, false);
+    }
+
+    /// `unasked` leaves a pairing code to the notice's button and says nothing when it worked.
+    fn dial_linked(&mut self, machine: &str, thread: &str, unasked: bool) {
         let waker = self.waker.clone();
         let Some(main) = self.main_mut() else {
             return;
@@ -574,6 +585,7 @@ impl App {
             return;
         }
         read.connect = Connect::Connecting;
+        read.unasked = unasked;
         if let Some(waker) = waker {
             read.dialing.set_waker(waker);
         }
@@ -606,6 +618,7 @@ impl App {
     /// aside, and follows a link to a thread of another machine. True if there was one.
     pub(crate) fn tend_linked(&mut self, tx: &mut Tx) -> bool {
         let followed = self.follow_elsewhere(tx);
+        let followed = self.follow_moved() || followed;
         let shown = self.main_mut().and_then(|main| {
             let ended = main.ended_dial()?;
             // Pairing takes a moment: one who has gone elsewhere is not moved.
@@ -625,7 +638,7 @@ impl App {
         let session = match ended.dialled {
             Dialled::Paired(session) => *session,
             Dialled::Code(host) => {
-                if stayed {
+                if stayed && !ended.unasked {
                     self.pair_by_hand(host.as_deref());
                 }
                 return true;
@@ -637,7 +650,7 @@ impl App {
             main.close_surface(&format!("linked:{}/{}", ended.machine, ended.thread));
         }
         let thread = stayed.then_some(ended.thread.as_str());
-        if !self.take_linked(session, thread) {
+        if !self.take_linked(session, thread) || ended.unasked {
             return true;
         }
         tx.instant();
@@ -645,6 +658,36 @@ impl App {
             let title = format!("Connected to {}", ended.label);
             let words = "This device is paired with it and can use its threads.";
             main.notify(Notice::success(title).text(words));
+        }
+        true
+    }
+
+    /// `ThreadHandoffFollower`: a thread that moved to a machine this app is not paired with is
+    /// followed there, read through this server, and a pairing is tried once by itself.
+    fn follow_moved(&mut self) -> bool {
+        let Some(main) = self.main() else {
+            return false;
+        };
+        let handoff = main.open_handoff().filter(|one| one.state == "departed");
+        let Some((machine, thread, label)) = handoff.and_then(|one| {
+            let thread = one.thread_id.clone()?;
+            Some((one.environment_id.clone(), thread, one.label.clone()))
+        }) else {
+            return false;
+        };
+        let at = (machine.clone(), thread.clone());
+        if main.linked_threads.followed.contains(&at) || self.paired_with(&machine) {
+            return false;
+        }
+        let title = main.thread_row().map(|row| row.title.clone());
+        let Some(main) = self.main_mut() else {
+            return false;
+        };
+        main.linked_threads.followed.insert(at);
+        let first = main.linked_threads.tried.insert(machine.clone());
+        main.open_linked_thread(&machine, &thread, &label, title.as_deref());
+        if first {
+            self.dial_linked(&machine, &thread, true);
         }
         true
     }
@@ -698,6 +741,7 @@ struct Ended {
     machine: String,
     thread: String,
     label: String,
+    unasked: bool,
     dialled: Dialled,
 }
 
@@ -721,6 +765,7 @@ impl Main {
                 machine: read.machine.clone(),
                 thread: read.thread.clone(),
                 label: read.label.clone(),
+                unasked: read.unasked,
                 dialled,
             })
         })

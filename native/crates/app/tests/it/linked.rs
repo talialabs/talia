@@ -612,3 +612,31 @@ fn a_link_that_nothing_reaches_is_said_so() {
     );
     assert!(says(&runtime, "that machine is not connected"));
 }
+
+#[test]
+fn a_thread_that_moved_to_a_linked_machine_is_followed_and_paired_with_by_itself() {
+    let mut runtime = scene("handoff-moved");
+    settle(&mut runtime);
+    until(&mut runtime, "the pairing asked for", |runtime| {
+        !calls(runtime, "peerLinks.pairClient").is_empty()
+    });
+    assert_eq!(follows(&runtime).len(), 1);
+    assert!(says(&runtime, "Connecting to "));
+    let (number, _) = calls(&runtime, "peerLinks.pairClient")[0].clone();
+    let refused = Refusal {
+        tag: "EnvironmentScopeRequiredError".to_owned(),
+        text: "access:write is required".to_owned(),
+    };
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number,
+            answer: Err(refused),
+        },
+    );
+    until(&mut runtime, "what it ended with", |runtime| {
+        says(runtime, "needs a pairing code")
+    });
+    // Nobody pressed, so the form does not open over the person.
+    assert!(runtime.find("link").is_none());
+}
