@@ -1,0 +1,2344 @@
+{
+ "now": "2026-12-23T12:00:00.000Z",
+ "servers": {
+  "env-a": [
+   {
+    "id": "pin-lone",
+    "projectId": "p",
+    "title": "pin-lone",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "pin-lone"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": "2026-12-21T09:00:00.000Z",
+    "pinOrderKey": "b"
+   },
+   {
+    "id": "pin-of-group",
+    "projectId": "p",
+    "title": "pin-of-group",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "pin-of-group"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": "2026-12-21T09:00:00.000Z",
+    "pinOrderKey": "d",
+    "group": {
+     "id": "g-pins",
+     "name": "Kept"
+    }
+   },
+   {
+    "id": "pin-after",
+    "projectId": "p",
+    "title": "pin-after",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "pin-after"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": "2026-12-21T09:00:00.000Z",
+    "pinOrderKey": "f"
+   },
+   {
+    "id": "kept-active",
+    "projectId": "p",
+    "title": "kept-active",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "kept-active"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:02:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:02:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-pins",
+     "name": "Kept"
+    }
+   },
+   {
+    "id": "kept-working",
+    "projectId": "p",
+    "title": "kept-working",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "running",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "kept-working"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": "r",
+    "latestRunRequestedAt": "2026-12-21T10:03:00.000Z",
+    "latestRunCompletedAt": null,
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "latestUserAuthoredMessageAt": "2026-12-21T10:03:00.000Z",
+    "group": {
+     "id": "g-pins",
+     "name": "Kept"
+    }
+   },
+   {
+    "id": "loose-new",
+    "projectId": "p",
+    "title": "loose-new",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "loose-new"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:50:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:50:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   {
+    "id": "ui-old",
+    "projectId": "p",
+    "title": "ui-old",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "ui-old"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:10:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:10:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-ui",
+     "name": "UI work"
+    }
+   },
+   {
+    "id": "loose-mid",
+    "projectId": "p",
+    "title": "loose-mid",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "loose-mid"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:30:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:30:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   {
+    "id": "api-mid",
+    "projectId": "p",
+    "title": "api-mid",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "api-mid"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:25:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:25:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-api",
+     "name": "api"
+    }
+   },
+   {
+    "id": "ui-working",
+    "projectId": "p",
+    "title": "ui-working",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "running",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "ui-working"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": "r",
+    "latestRunRequestedAt": "2026-12-21T10:45:00.000Z",
+    "latestRunCompletedAt": null,
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "latestUserAuthoredMessageAt": "2026-12-21T10:45:00.000Z",
+    "group": {
+     "id": "g-ui",
+     "name": "UI work"
+    }
+   },
+   {
+    "id": "loose-working",
+    "projectId": "p",
+    "title": "loose-working",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "running",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "loose-working"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": "r",
+    "latestRunRequestedAt": "2026-12-21T10:40:00.000Z",
+    "latestRunCompletedAt": null,
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "latestUserAuthoredMessageAt": "2026-12-21T10:40:00.000Z"
+   },
+   {
+    "id": "snooze-loose",
+    "projectId": "p",
+    "title": "snooze-loose",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "snooze-loose"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "snoozedUntil": "2026-12-24T01:00:00.000Z",
+    "snoozedAt": "2026-12-21T11:00:00.000Z"
+   },
+   {
+    "id": "snooze-ui",
+    "projectId": "p",
+    "title": "snooze-ui",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "snooze-ui"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "snoozedUntil": "2026-12-25T09:00:00.000Z",
+    "snoozedAt": "2026-12-21T11:00:00.000Z",
+    "group": {
+     "id": "g-ui",
+     "name": "UI work"
+    }
+   },
+   {
+    "id": "snooze-late",
+    "projectId": "p",
+    "title": "snooze-late",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "snooze-late"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "snoozedUntil": "2026-12-24T09:00:00.000Z",
+    "snoozedAt": "2026-12-21T11:00:00.000Z",
+    "group": {
+     "id": "g-late",
+     "name": "apart"
+    }
+   },
+   {
+    "id": "snooze-late-too",
+    "projectId": "p",
+    "title": "snooze-late-too",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "snooze-late-too"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "snoozedUntil": "2026-12-24T09:00:00.000Z",
+    "snoozedAt": "2026-12-21T11:00:00.000Z",
+    "group": {
+     "id": "g-late",
+     "name": "apart"
+    }
+   },
+   {
+    "id": "done-loose",
+    "projectId": "p",
+    "title": "done-loose",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "done-loose"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": "settled",
+    "settledAt": "2026-12-21T09:50:00.000Z",
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   {
+    "id": "done-first",
+    "projectId": "p",
+    "title": "done-first",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "done-first"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": "settled",
+    "settledAt": "2026-12-21T09:40:00.000Z",
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-done",
+     "name": "Done with"
+    }
+   },
+   {
+    "id": "done-between",
+    "projectId": "p",
+    "title": "done-between",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "done-between"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": "settled",
+    "settledAt": "2026-12-21T09:30:00.000Z",
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   {
+    "id": "done-second",
+    "projectId": "p",
+    "title": "done-second",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "done-second"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": "settled",
+    "settledAt": "2026-12-21T09:20:00.000Z",
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-done",
+     "name": "Done with"
+    }
+   },
+   {
+    "id": "done-ui",
+    "projectId": "p",
+    "title": "done-ui",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "done-ui"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": "settled",
+    "settledAt": "2026-12-21T09:10:00.000Z",
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-ui",
+     "name": "UI work"
+    }
+   },
+   {
+    "id": "held-first",
+    "projectId": "p",
+    "title": "held-first",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "held-first"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": "settled",
+    "settledAt": "2026-12-21T09:05:00.000Z",
+    "createdAt": "2026-12-21T06:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-held",
+     "name": "Held"
+    }
+   },
+   {
+    "id": "held-new",
+    "projectId": "p",
+    "title": "held-new",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "held-new"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:58:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:58:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T07:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-held",
+     "name": "Held"
+    }
+   },
+   {
+    "id": "moved-old",
+    "projectId": "p",
+    "title": "moved-old",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "moved-old"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:12:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:12:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T05:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-moved",
+     "name": "Moved"
+    }
+   },
+   {
+    "id": "moved-young",
+    "projectId": "p",
+    "title": "moved-young",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "moved-young"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:13:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:13:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-moved",
+     "name": "Moved"
+    },
+    "activeOrderKey": "mmm",
+    "activeOrderAt": "2026-12-21T10:30:00.000Z"
+   },
+   {
+    "id": "moved-youngest",
+    "projectId": "p",
+    "title": "moved-youngest",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "moved-youngest"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:57:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:57:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T09:30:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-moved",
+     "name": "Moved"
+    }
+   },
+   {
+    "id": "set-young",
+    "projectId": "p",
+    "title": "set-young",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "set-young"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:59:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:59:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T09:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-set",
+     "name": "Set"
+    }
+   },
+   {
+    "id": "set-old",
+    "projectId": "p",
+    "title": "set-old",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "set-old"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:14:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:14:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T05:30:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-set",
+     "name": "Set"
+    },
+    "activeOrderKey": "ccc",
+    "activeOrderAt": "2026-12-21T10:30:00.000Z"
+   },
+   {
+    "id": "lone-set",
+    "projectId": "p",
+    "title": "lone-set",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "lone-set"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:15:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:15:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "activeOrderKey": "ggg",
+    "activeOrderAt": "2026-12-21T10:30:00.000Z"
+   },
+   {
+    "id": "keyed-late",
+    "projectId": "p",
+    "title": "keyed-late",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "keyed-late"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:30:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": "2026-12-21T09:00:00.000Z",
+    "pinOrderKey": "h",
+    "group": {
+     "id": "g-keyed",
+     "name": "Keyed"
+    }
+   },
+   {
+    "id": "keyed-mid",
+    "projectId": "p",
+    "title": "keyed-mid",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "keyed-mid"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": "2026-12-21T09:00:00.000Z",
+    "pinOrderKey": "g"
+   },
+   {
+    "id": "keyed-early",
+    "projectId": "p",
+    "title": "keyed-early",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "keyed-early"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:10:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": "2026-12-21T09:00:00.000Z",
+    "pinOrderKey": "c",
+    "group": {
+     "id": "g-keyed",
+     "name": "Keyed"
+    }
+   },
+   {
+    "id": "free-new",
+    "projectId": "p",
+    "title": "free-new",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "free-new"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T09:45:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": "2026-12-21T09:00:00.000Z"
+   },
+   {
+    "id": "free-of-group-young",
+    "projectId": "p",
+    "title": "free-of-group-young",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "free-of-group-young"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T09:50:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": "2026-12-21T09:00:00.000Z",
+    "group": {
+     "id": "g-free",
+     "name": "Free"
+    }
+   },
+   {
+    "id": "free-of-group-old",
+    "projectId": "p",
+    "title": "free-of-group-old",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "free-of-group-old"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T04:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": "2026-12-21T09:00:00.000Z",
+    "group": {
+     "id": "g-free",
+     "name": "Free"
+    }
+   },
+   {
+    "id": "free-old",
+    "projectId": "p",
+    "title": "free-old",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "free-old"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T04:30:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": "2026-12-21T09:00:00.000Z"
+   }
+  ],
+  "env-b": [
+   {
+    "id": "api-far",
+    "projectId": "p",
+    "title": "api-far",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "api-far"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:55:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:55:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-api",
+     "name": "api",
+     "icon": {
+      "kind": "lucide",
+      "name": "bug",
+      "color": "teal"
+     }
+    }
+   },
+   {
+    "id": "far-loose",
+    "projectId": "p",
+    "title": "far-loose",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "far-loose"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:05:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:05:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   {
+    "id": "kept-far",
+    "projectId": "p",
+    "title": "kept-far",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "kept-far"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:01:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:01:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": null,
+    "settledAt": null,
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-pins",
+     "name": "Kept"
+    }
+   },
+   {
+    "id": "done-far",
+    "projectId": "p",
+    "title": "done-far",
+    "createdBy": "user",
+    "creationSource": "web",
+    "status": "completed",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "done-far"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "r",
+    "activeRunId": null,
+    "latestRunRequestedAt": "2026-12-21T10:00:00.000Z",
+    "latestRunCompletedAt": "2026-12-21T10:00:00.000Z",
+    "pendingRuntimeRequest": null,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": "2026-12-21T10:00:00.000Z",
+    "hasActionableProposedPlan": false,
+    "itemCount": 1,
+    "visibleItemCount": 1,
+    "settledOverride": "settled",
+    "settledAt": "2026-12-21T09:45:00.000Z",
+    "createdAt": "2026-12-21T08:00:00.000Z",
+    "updatedAt": "2026-12-21T08:00:00.000Z",
+    "archivedAt": null,
+    "deletedAt": null,
+    "group": {
+     "id": "g-done",
+     "name": "Done with"
+    }
+   }
+  ]
+ },
+ "names": [
+  [
+   "  Release\t\nwork  ",
+   "Release  work"
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   " \u0007 ",
+   null
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  [
+   "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy😀z",
+   "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+  ],
+  [
+   "﻿ bom  ",
+   "bom"
+  ]
+ ],
+ "listed": [
+  {
+   "id": "g-late",
+   "name": "apart"
+  },
+  {
+   "id": "g-api",
+   "name": "api",
+   "icon": {
+    "kind": "lucide",
+    "name": "bug",
+    "color": "teal"
+   }
+  },
+  {
+   "id": "g-free",
+   "name": "Free"
+  },
+  {
+   "id": "g-held",
+   "name": "Held"
+  },
+  {
+   "id": "g-pins",
+   "name": "Kept"
+  },
+  {
+   "id": "g-keyed",
+   "name": "Keyed"
+  },
+  {
+   "id": "g-moved",
+   "name": "Moved"
+  },
+  {
+   "id": "g-set",
+   "name": "Set"
+  },
+  {
+   "id": "g-ui",
+   "name": "UI work"
+  }
+ ],
+ "parts": {
+  "pinned": [
+   "env-a pin-lone",
+   "env-a keyed-early",
+   "env-a keyed-late",
+   "env-a pin-of-group",
+   "env-a kept-active",
+   "env-b kept-far",
+   "env-a kept-working",
+   "env-a pin-after",
+   "env-a keyed-mid",
+   "env-a free-new",
+   "env-a free-old",
+   "env-a free-of-group-old",
+   "env-a free-of-group-young"
+  ],
+  "active": [
+   "env-a moved-old",
+   "env-a moved-youngest",
+   "env-a moved-young",
+   "env-b api-far",
+   "env-a api-mid",
+   "env-a ui-old",
+   "env-a ui-working",
+   "env-a held-new",
+   "env-a set-old",
+   "env-a set-young",
+   "env-a loose-new",
+   "env-a loose-mid",
+   "env-b far-loose",
+   "env-a lone-set"
+  ],
+  "working": [
+   "env-a loose-working"
+  ],
+  "snoozed": [
+   "env-a snooze-late",
+   "env-a snooze-late-too",
+   "env-a snooze-ui",
+   "env-a snooze-loose"
+  ],
+  "settled": [
+   "env-a done-loose",
+   "env-b done-far",
+   "env-a done-first",
+   "env-a done-second",
+   "env-a done-between",
+   "env-a done-ui",
+   "env-a held-first"
+  ]
+ },
+ "seen": [
+  {
+   "name": "as it starts",
+   "toggled": [],
+   "open": null,
+   "lines": {
+    "pinned": [
+     "env-a pin-lone",
+     {
+      "group": "g-keyed",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a keyed-early",
+     "env-a keyed-late",
+     {
+      "group": "g-pins",
+      "count": 4,
+      "closed": false,
+      "open": false
+     },
+     "env-a pin-of-group",
+     "env-a kept-active",
+     "env-b kept-far",
+     "env-a kept-working",
+     "env-a pin-after",
+     "env-a keyed-mid",
+     "env-a free-new",
+     "env-a free-old",
+     {
+      "group": "g-free",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a free-of-group-old",
+     "env-a free-of-group-young"
+    ],
+    "active": [
+     {
+      "group": "g-moved",
+      "count": 3,
+      "closed": false,
+      "open": false
+     },
+     "env-a moved-old",
+     "env-a moved-youngest",
+     "env-a moved-young",
+     {
+      "group": "g-api",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-b api-far",
+     "env-a api-mid",
+     {
+      "group": "g-ui",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a ui-old",
+     "env-a ui-working",
+     {
+      "group": "g-held",
+      "count": 1,
+      "closed": false,
+      "open": false
+     },
+     "env-a held-new",
+     {
+      "group": "g-set",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a set-old",
+     "env-a set-young",
+     "env-a loose-new",
+     "env-a loose-mid",
+     "env-b far-loose",
+     "env-a lone-set"
+    ],
+    "working": [
+     "env-a loose-working"
+    ],
+    "snoozed": [
+     {
+      "group": "g-late",
+      "count": 2,
+      "closed": true,
+      "open": false
+     },
+     {
+      "group": "g-ui",
+      "count": 1,
+      "closed": true,
+      "open": false
+     },
+     "env-a snooze-loose"
+    ],
+    "settled": [
+     "env-a done-loose",
+     {
+      "group": "g-done",
+      "count": 3,
+      "closed": true,
+      "open": false
+     },
+     "env-a done-between",
+     {
+      "group": "g-ui",
+      "count": 1,
+      "closed": true,
+      "open": false
+     },
+     {
+      "group": "g-held",
+      "count": 1,
+      "closed": true,
+      "open": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "closed",
+   "toggled": [
+    "g-ui",
+    "g-pins",
+    "g-api"
+   ],
+   "open": "env-a ui-old",
+   "lines": {
+    "pinned": [
+     "env-a pin-lone",
+     {
+      "group": "g-keyed",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a keyed-early",
+     "env-a keyed-late",
+     {
+      "group": "g-pins",
+      "count": 4,
+      "closed": true,
+      "open": false
+     },
+     "env-a pin-after",
+     "env-a keyed-mid",
+     "env-a free-new",
+     "env-a free-old",
+     {
+      "group": "g-free",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a free-of-group-old",
+     "env-a free-of-group-young"
+    ],
+    "active": [
+     {
+      "group": "g-moved",
+      "count": 3,
+      "closed": false,
+      "open": false
+     },
+     "env-a moved-old",
+     "env-a moved-youngest",
+     "env-a moved-young",
+     {
+      "group": "g-api",
+      "count": 2,
+      "closed": true,
+      "open": false
+     },
+     {
+      "group": "g-ui",
+      "count": 2,
+      "closed": true,
+      "open": true
+     },
+     "env-a ui-old",
+     {
+      "group": "g-held",
+      "count": 1,
+      "closed": false,
+      "open": false
+     },
+     "env-a held-new",
+     {
+      "group": "g-set",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a set-old",
+     "env-a set-young",
+     "env-a loose-new",
+     "env-a loose-mid",
+     "env-b far-loose",
+     "env-a lone-set"
+    ],
+    "working": [
+     "env-a loose-working"
+    ],
+    "snoozed": [
+     {
+      "group": "g-late",
+      "count": 2,
+      "closed": true,
+      "open": false
+     },
+     {
+      "group": "g-ui",
+      "count": 1,
+      "closed": true,
+      "open": false
+     },
+     "env-a snooze-loose"
+    ],
+    "settled": [
+     "env-a done-loose",
+     {
+      "group": "g-done",
+      "count": 3,
+      "closed": true,
+      "open": false
+     },
+     "env-a done-between",
+     {
+      "group": "g-ui",
+      "count": 1,
+      "closed": true,
+      "open": false
+     },
+     {
+      "group": "g-held",
+      "count": 1,
+      "closed": true,
+      "open": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "opened shelves",
+   "toggled": [
+    "snoozed:g-late",
+    "settled:g-done",
+    "g-late"
+   ],
+   "open": null,
+   "lines": {
+    "pinned": [
+     "env-a pin-lone",
+     {
+      "group": "g-keyed",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a keyed-early",
+     "env-a keyed-late",
+     {
+      "group": "g-pins",
+      "count": 4,
+      "closed": false,
+      "open": false
+     },
+     "env-a pin-of-group",
+     "env-a kept-active",
+     "env-b kept-far",
+     "env-a kept-working",
+     "env-a pin-after",
+     "env-a keyed-mid",
+     "env-a free-new",
+     "env-a free-old",
+     {
+      "group": "g-free",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a free-of-group-old",
+     "env-a free-of-group-young"
+    ],
+    "active": [
+     {
+      "group": "g-moved",
+      "count": 3,
+      "closed": false,
+      "open": false
+     },
+     "env-a moved-old",
+     "env-a moved-youngest",
+     "env-a moved-young",
+     {
+      "group": "g-api",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-b api-far",
+     "env-a api-mid",
+     {
+      "group": "g-ui",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a ui-old",
+     "env-a ui-working",
+     {
+      "group": "g-held",
+      "count": 1,
+      "closed": false,
+      "open": false
+     },
+     "env-a held-new",
+     {
+      "group": "g-set",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a set-old",
+     "env-a set-young",
+     "env-a loose-new",
+     "env-a loose-mid",
+     "env-b far-loose",
+     "env-a lone-set"
+    ],
+    "working": [
+     "env-a loose-working"
+    ],
+    "snoozed": [
+     {
+      "group": "g-late",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a snooze-late",
+     "env-a snooze-late-too",
+     {
+      "group": "g-ui",
+      "count": 1,
+      "closed": true,
+      "open": false
+     },
+     "env-a snooze-loose"
+    ],
+    "settled": [
+     "env-a done-loose",
+     {
+      "group": "g-done",
+      "count": 3,
+      "closed": false,
+      "open": false
+     },
+     "env-b done-far",
+     "env-a done-first",
+     "env-a done-second",
+     "env-a done-between",
+     {
+      "group": "g-ui",
+      "count": 1,
+      "closed": true,
+      "open": false
+     },
+     {
+      "group": "g-held",
+      "count": 1,
+      "closed": true,
+      "open": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "open in a closed shelf",
+   "toggled": [],
+   "open": "env-a done-second",
+   "lines": {
+    "pinned": [
+     "env-a pin-lone",
+     {
+      "group": "g-keyed",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a keyed-early",
+     "env-a keyed-late",
+     {
+      "group": "g-pins",
+      "count": 4,
+      "closed": false,
+      "open": false
+     },
+     "env-a pin-of-group",
+     "env-a kept-active",
+     "env-b kept-far",
+     "env-a kept-working",
+     "env-a pin-after",
+     "env-a keyed-mid",
+     "env-a free-new",
+     "env-a free-old",
+     {
+      "group": "g-free",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a free-of-group-old",
+     "env-a free-of-group-young"
+    ],
+    "active": [
+     {
+      "group": "g-moved",
+      "count": 3,
+      "closed": false,
+      "open": false
+     },
+     "env-a moved-old",
+     "env-a moved-youngest",
+     "env-a moved-young",
+     {
+      "group": "g-api",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-b api-far",
+     "env-a api-mid",
+     {
+      "group": "g-ui",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a ui-old",
+     "env-a ui-working",
+     {
+      "group": "g-held",
+      "count": 1,
+      "closed": false,
+      "open": false
+     },
+     "env-a held-new",
+     {
+      "group": "g-set",
+      "count": 2,
+      "closed": false,
+      "open": false
+     },
+     "env-a set-old",
+     "env-a set-young",
+     "env-a loose-new",
+     "env-a loose-mid",
+     "env-b far-loose",
+     "env-a lone-set"
+    ],
+    "working": [
+     "env-a loose-working"
+    ],
+    "snoozed": [
+     {
+      "group": "g-late",
+      "count": 2,
+      "closed": true,
+      "open": false
+     },
+     {
+      "group": "g-ui",
+      "count": 1,
+      "closed": true,
+      "open": false
+     },
+     "env-a snooze-loose"
+    ],
+    "settled": [
+     "env-a done-loose",
+     {
+      "group": "g-done",
+      "count": 3,
+      "closed": true,
+      "open": true
+     },
+     "env-a done-second",
+     "env-a done-between",
+     {
+      "group": "g-ui",
+      "count": 1,
+      "closed": true,
+      "open": false
+     },
+     {
+      "group": "g-held",
+      "count": 1,
+      "closed": true,
+      "open": false
+     }
+    ]
+   }
+  }
+ ]
+}

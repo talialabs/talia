@@ -45,6 +45,7 @@ pub const BUILT: &[&str] = &[
     "send-shortcut",
     "skills-in-slash-menu",
     "follow-up-behavior",
+    "side-thread-open-target",
     // Threads
     "add-project-starts-in",
     "new-threads",
@@ -503,6 +504,23 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "side-thread-open-target",
+        page: "chat",
+        section: "Subagents and side chats",
+        key: "sideThreadOpenTarget",
+        held: Held::Device,
+        // Said for what is chosen: `about`.
+        about: "",
+        label: "Open subagents and side chats in",
+        reset: "Reset where subagents and side chats open to default",
+        control: Control::Select(choices![
+            Val::Text("panel") => "Side panel",
+            Val::Text("main") => "Main view",
+        ]),
+        default: Val::Text("panel"),
+        with: None,
+    },
+    Setting {
         id: "diff-layout",
         page: "diffs",
         section: "Diffs",
@@ -757,10 +775,11 @@ pub fn is_default(setting: &Setting, value: &Value) -> bool {
 /// What the line under a title says. Most say one thing.
 #[must_use]
 pub fn about(setting: &Setting, device: &Device) -> String {
-    if setting.key != "followUpBehavior" {
-        return setting.about.to_owned();
+    match setting.key {
+        "followUpBehavior" => follow_up(device),
+        "sideThreadOpenTarget" => side_target(device),
+        _ => setting.about.to_owned(),
     }
-    follow_up(device)
 }
 
 /// The same for a setting of the server, whose words may say what its value does.
@@ -774,6 +793,25 @@ pub fn about_value(setting: &Setting, value: &Value, device: &Device) -> String 
     } else {
         "Each paragraph or code block appears as soon as it is complete.".to_owned()
     }
+}
+
+/// Without the web app's words for the middle button and linked environments, which do nothing
+/// here.
+fn side_target(device: &Device) -> String {
+    let key = if cfg!(target_os = "macos") {
+        "⌘"
+    } else {
+        "Ctrl"
+    };
+    let other = if device.is("sideThreadOpenTarget", Val::Text("main")) {
+        "side panel"
+    } else {
+        "main view"
+    };
+    format!(
+        "Where a click opens a subagent or a side chat. {key}-click opens it in the {other} \
+         instead."
+    )
 }
 
 fn follow_up(device: &Device) -> String {
