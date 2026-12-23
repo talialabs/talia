@@ -90,8 +90,9 @@ with the machine and again after a crash. It needs Linux with systemd; on a Mac 
        ~/.local/share/talia-app/talia service install --port 4773
 
    For the redesigned web app add `--static-dir ~/.local/share/talia-app/web-redesign`. It says what is
-   missing before it changes anything. If it names `sudo loginctl enable-linger`, run that once (it lets
-   your services run while you are not signed in) and then this again. With `--host` or `--lan` it shows
+   missing before it changes anything. It turns lingering on, which lets your services run while you are
+   not signed in; where that needs your password it names `sudo loginctl enable-linger`: run that once and
+   then this again. With `--host` or `--lan` it shows
    the address for other devices and says what plain HTTP means.
 
 3. **Reload the page.** The browser stays signed in. For another one, this prints a link and a QR code
@@ -149,8 +150,13 @@ new version is installed:
     ~/.local/share/talia-app/talia service update target/package
 
 It installs the package as `scripts/install` below does, restarts talia with it, and waits until it is
-ready, with a large database up to half an hour. If the new version does not start, it says why, installs
-the one from before again and starts that. Afterwards it prints the command to go back, which is the same
+ready, with a large database up to half an hour (it says before the restart when that is to be expected). If the new version does not start, it says why, installs
+the one from before again and starts that. If the new version had changed the database by then, the database
+from before is put back too, and the changed one is kept beside it as `statev2.sqlite.failed-update`: talia
+does not use it, and you delete it when you miss nothing. That happens only within this command, never
+later. A package that is older than your data, or a disk without room for the copy of the database, is
+refused before anything stops. `service status` shows the copies that are kept, their size and age.
+Afterwards it prints the command to go back, which is the same
 one with the folder of the version before. Run it in a terminal of your own, not inside talia: the restart
 would end it. talia cannot fetch new versions by itself yet. The first version that has `service update` is
 installed the way that follows.
@@ -176,21 +182,27 @@ stop it first.)
 
 **How to go back:** run the command that `scripts/install` printed, and restart. (A version from before
 `talia service` cannot run as one: `scripts/install` then asks for `service uninstall` first.) The version
-before stays; older ones are removed unless something runs from them.
+before stays. Older ones are removed by the next install, but never one that something runs from, that a
+service, a link or script of yours on the `PATH` or your shell's profile names, or that was installed or
+in use less than an hour ago.
 
 If the newer version changed the database, the older one does not start: "This talia build does
 not support database migration …". Before talia changes the database, it copies it to
-`~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps the newest two. That
-needs one and a half times the database's size free, or it does not start. To go back to the
-copy, with talia stopped:
+`~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps those from before the last two
+updates. That needs one and a half times the database's size free, or it does not start. To go back to
+the copy, with talia stopped:
 
     cd ~/.talia/userdata
     mkdir newer
     mv statev2.sqlite* newer/
     cp newer/statev2.sqlite.before-<number> statev2.sqlite
 
-The higher number is from the last update. What was done since that update is not in the copy;
-it stays in `newer/`. Sessions you revoked since are good again in the copy: revoke them again.
+`service status` names the copies with their folder and age; they are elsewhere if `statev2.sqlite` is a
+link, and then these commands belong into that folder, with the name the file has there. If the last update
+was started several times and did not finish, there can be several from that time: the lowest number of
+these is the one from before it. What was
+done since that update is not in the copy; it stays in `newer/`. Sessions you revoked since are good again
+in the copy: revoke them again.
 
 ## When something goes wrong
 
