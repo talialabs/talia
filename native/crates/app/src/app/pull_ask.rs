@@ -1,0 +1,124 @@
+//! From a pull request's page into a thread: a question or an explanation, its checkout, and one
+//! remark of its conversation.
+
+use talia_native_client::pull_ask;
+use talia_native_client::pullwork;
+use talia_native_client::review::Record;
+
+use super::Main;
+use super::notices::Notice;
+
+/// What the thread is asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Question,
+    Explain,
+}
+
+impl Main {
+    /// The shown page's project, number and pull request.
+    fn pull_asked(&self, page: &str) -> Option<(String, u64)> {
+        let shown = self.shown_pull().filter(|shown| shown.key == page)?;
+        let project = shown.payload["projectId"].as_str()?.to_owned();
+        Some((project, shown.number))
+    }
+
+    /// Writes `prompt` and the chips of `records` into the message of the thread on the screen.
+    fn write_for_thread(&mut self, thread: &str, prompt: &str, records: Vec<Record>) {
+        self.in_message_of(thread, |main| {
+            let mut words = main.own_draft_words();
+            words = pullwork::handed(&words, prompt, None);
+            for record in &records {
+                words = pullwork::handed(&words, "", Some(record));
+            }
+            main.in_own_draft(|draft| crate::app::quotes::put(draft, &words));
+        });
+        for record in records {
+            self.keep_line_comment(thread, record);
+        }
+    }
+
+    /// A new thread in the project, and its id.
+    fn asked_thread(&mut self, project: &str) -> Option<String> {
+        self.new_thread_in(project);
+        let draft = self.new_draft().filter(|one| one.row.project_id == project);
+        let id = draft.map(|draft| draft.row.id.clone());
+        if id.is_none() {
+            self.notify(Notice::error("Could not open a thread"));
+        }
+        id
+    }
+
+    /// "Ask a question" and "Explain this PR": into the thread beside the page, else a new one
+    /// in the project.
+    pub fn ask_about_pull(&mut self, page: &str, ask: Ask) {
+        let Some((project, number)) = self.pull_asked(page) else {
+            return;
+        };
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        let (prompt, record) = match ask {
+            Ask::Question => pull_ask::question(detail, number),
+            Ask::Explain => pull_ask::explain(detail, number),
+        };
+        let thread = if self.hands_off() {
+            self.thread_id().map(str::to_owned)
+        } else {
+            self.asked_thread(&project)
+        };
+        let Some(thread) = thread else { return };
+        let what = if prompt.is_empty() {
+            "The pull request is in the composer. Type your question, then send."
+        } else {
+            "The question is in the composer. Read it over, then send."
+        };
+        self.write_for_thread(&thread, &prompt, vec![record]);
+        self.notify(Notice::success("Added to the composer").text(what));
+    }
+
+    /// A new thread on the pull request: the checkout dialog, with its address, asks where.
+    pub fn check_out_pull(&mut self, page: &str) {
+        let Some((project, _)) = self.pull_asked(page) else {
+            return;
+        };
+        let detail = self.pull_page().and_then(|page| page.detail.as_ref());
+        let Some(url) = detail.map(|detail| detail.url.clone()) else {
+            return;
+        };
+        if self.asked_thread(&project).is_some() {
+            self.open_checkout(&url);
+        }
+    }
+
+    /// "Add to chat" on a remark: the pull request's chip once, then the remark's.
+    pub fn add_remark_to_chat(&mut self, page: &str, remark: Record) {
+        if !self.hands_off() {
+            return;
+        }
+        let Some((_, number)) = self.pull_asked(page) else {
+            return;
+        };
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        let reference = pull_ask::reference(detail, number);
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        // One that is there already keeps what was asked with it.
+        let there = self.own_draft_words_of(&thread);
+        let mut records = vec![remark];
+        if !there.contains(&format!("]({})", reference.href())) {
+            records.insert(0, reference);
+        }
+        self.write_for_thread(&thread, "", records);
+        self.notify(Notice::success("Added to the composer"));
+    }
+
+    fn own_draft_words_of(&mut self, thread: &str) -> String {
+        let mut words = String::new();
+        self.in_message_of(thread, |main| words = main.own_draft_words());
+        words
+    }
+}
