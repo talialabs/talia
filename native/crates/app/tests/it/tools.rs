@@ -1057,3 +1057,45 @@ fn signing_in_at_a_server_that_asks_for_it() {
     });
     live.stop();
 }
+
+// ---- what Codex was told to always allow ----
+
+#[test]
+fn a_remembered_approval_is_taken_back_alone_or_all_at_once() {
+    const LAUNCH: &str = "approval-p1-codex-t3-code-thread_launch";
+    const PREVIEW: &str = "approval-p2-codex_work-t3-code-direct-preview_open";
+    let mut runtime = scene("settings-tools-approvals");
+    let words = said(&runtime);
+    assert!(words.contains("2 always allowed"), "{words}");
+    assert!(
+        words.contains("Revoke approval for preview_open, "),
+        "{words}"
+    );
+    assert!(words.contains(", Work"), "{words}");
+    click(&mut runtime, "approvals-head");
+    assert!(!there(&runtime, LAUNCH) && !there(&runtime, "approvals-reset"));
+    click(&mut runtime, "approvals-head");
+    let held = settings_now(&runtime)["codexMcpToolApprovals"].clone();
+
+    click(&mut runtime, &format!("{PREVIEW}/approval-revoke"));
+    let call = sent(&runtime).pop().expect("a call").1;
+    assert_eq!(call.method, "server.updateSettings");
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"revokeCodexMcpToolApprovals": [held[1]]}})
+    );
+    let mut settings = settings_now(&runtime);
+    settings["codexMcpToolApprovals"] = json!([held[0]]);
+    answer(&mut runtime, Ok(settings.clone()));
+    assert!(there(&runtime, LAUNCH) && !there(&runtime, PREVIEW));
+
+    click(&mut runtime, "approvals-reset");
+    let call = sent(&runtime).pop().expect("a call").1;
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"revokeCodexMcpToolApprovals": [held[0]]}})
+    );
+    settings["codexMcpToolApprovals"] = json!([]);
+    answer(&mut runtime, Ok(settings));
+    assert!(!there(&runtime, "approvals-head"));
+}

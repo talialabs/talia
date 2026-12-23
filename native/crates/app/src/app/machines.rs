@@ -701,6 +701,7 @@ impl Main {
         self.take_over_undos(&mut old);
         self.take_over_records(&mut old);
         self.drafts = old.drafts;
+        self.take_over_keys(std::mem::take(&mut old.pasted));
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
         self.doubts = old.doubts;

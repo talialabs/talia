@@ -109,6 +109,7 @@ impl Main {
         self.leave_quotes();
         let draft = self.draft_words();
         let old = self.selected.take();
+        self.leave_keys(old.as_deref());
         if let Some(confirm) = &self.rewind.confirm
             && Some(&confirm.thread) == old.as_ref()
         {

@@ -201,7 +201,8 @@ impl Main {
         let Some(contents) = self.file_as_shown(path).filter(|_| shown) else {
             return;
         };
-        let Some(writing) = self.review.writing.as_mut() else {
+        let writing = { self.shown_writing() }.and_then(|at| self.review.writing.get_mut(at));
+        let Some(writing) = writing else {
             return;
         };
         let number = |at: usize| u32::try_from(at + 1).unwrap_or(u32::MAX);

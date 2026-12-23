@@ -672,6 +672,33 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   seen. Tab does not indent an item. Return on a line that opens a block only
   starts a new line. No bigger field: the web's desktop app has no such control.
 
+## A pasted key
+
+`client/src/pasted.rs` recognises a key as the web app does
+(`tests/upstream/pasted.mjs`). `app/src/app/pasted.rs` holds the ones that wait,
+`app/src/pasted_view.rs` shows them and "Add a secret" (the attach menu and
+`/secret`).
+
+- A recognised key is taken out at the paste (`Main::paste_text`), before it can
+  be in the field, so no draft, undo step or file of the message holds it. It is
+  in memory only, in `Key::value`, which nothing prints. What the server says of
+  a refusal to save it is not shown.
+- "Paste as plain text" and "Paste as is" put the key into the words, as in the
+  web app. A dropped or dragged text is not looked at.
+- A key belongs to the field it was pasted into (`Place`): a thread's message,
+  or the field of its side chat or subagent, where it is offered in the same way.
+  While one waits, neither a message nor an answer goes, and the prompt is not
+  stashed. "Add a secret" and `/secret` are the thread's field only.
+- While keys are being saved, the field they go into is not swapped by editing a
+  queued message or going back a question. A question that arrives or is
+  withdrawn meanwhile still swaps it, and the reference lands in what is shown.
+- The reference goes in as an edit: the caret and undo stay. In a sent message it
+  shows as a chip with the key's name (without the web app's key icon).
+- Different: while the server's settings are not loaded, a pasted key is held
+  aside; the web app pastes it.
+- Missing: one pasted key does not fill an agent's open secret request, and the
+  secret providers and their references are not offered.
+
 ## Places: the message field's menus, attachments and projects
 
 `client/src/places/` (the rules, checked against upstream's answers from
@@ -831,9 +858,6 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   with what is still on its way; an own model is part of the instance's entry.
   Not built: an own model's name and options (the web app's pencil), moving a
   legacy browser's favourites into the settings.
-- Not built here: models for titles, install and update, the ACP Registry,
-  choosing a secret provider (a reference is shown and kept), per-project
-  overrides.
 - A Codex the server installs (`config.setupMode` `managed`, `client/src/codex_setup.rs`, compared with the web
   app's code; `app/codex_setup.rs`, `codex_setup_view.rs`). Its "ChatGPT account" card installs before it signs in,
   shows the download, cancels it, offers "Update Codex" and "Use existing CLI"; "Runtime" shows the three paths the
@@ -841,6 +865,23 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   As in the web app, an instance on the existing CLI has no switch back: an account is added instead.
   Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers),
   and hiding the buttons from a session without `providers:manage` (the server refuses it).
+- "Text generators" under the providers: add and edit in two steps (check the
+  service's model list, then pick it for titles, commit messages or voice
+  cleanup and test it), switch, remove after a question, list and refresh the
+  models (`client/src/text_generators.rs`, compared with the web app's code;
+  `app/text_generators.rs`, `text_generators_view.rs`). Unlike the web app, the
+  second step opens only once the server has saved the generator, a form that is
+  cancelled during the check saves nothing, and a sent key leaves its field.
+  The model pickers there are plain lists by provider, without the model
+  picker's favourites and search. A key read from a secret provider is kept but
+  cannot be chosen.
+- "Or choose from ACP Registry" in "Add provider": search, have the server
+  prepare the picked agent, add it under its name and open its sign-in on its
+  card (`client/src/acp_registry.rs`, compared with the web app's code;
+  `app/acp_registry.rs`, `acp_registry_view.rs`). The web app's sign-in is a
+  step of the dialog instead. Not built: "Enter manually", "Local ACP command",
+  the agents' icons and their sessions on the card.
+- Not built here: install and update, per-project overrides.
 
 ## Keys, notifications, "looked at"
 
@@ -1359,7 +1400,10 @@ runs their logic.
   every project that has servers is listed, with its folder. They are signed in,
   signed out and removed, not added or edited, as in the web app.
 - "Added", "Saved", "Removed", "Signed in" and "Signed out" are toasts.
-- Missing: remembered Codex approvals, what a managed policy locks.
+- What Codex was told to always allow is folded away at the end: the tool, the
+  project and the provider of each, "Revoke" and "Reset all".
+- Missing: what a managed policy locks, and the page does not ask whether this
+  connection may write the settings (a refused change says so).
 
 ## The list of models
 

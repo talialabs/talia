@@ -19,6 +19,7 @@ use talia_native_client::{Action, Call, Follow, NOT_REACHED, News};
 use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
+use crate::app::pasted::Place;
 use crate::app::quotes::{links_to_chips, put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main, WHOLE};
@@ -371,6 +372,11 @@ impl Main {
 
     /// What was written goes: as a message, or as the answer while a question waits.
     pub fn send_side(&mut self, thread: &str) {
+        // Nothing goes while a pasted key waits.
+        if let Some(why) = self.keys_block_at(&Place::side(thread)) {
+            self.notify(Notice::error(why));
+            return;
+        }
         if self.side_asked(thread).is_some() {
             self.side_advance(thread);
             return;
@@ -564,6 +570,8 @@ impl Main {
         });
         let followed = { self.forks.side.following.as_ref() }.map(|(_, thread)| thread.clone());
         if followed != shown {
+            // Out of sight, a key is not left in the clear.
+            self.hide_keys();
             if let Some((number, _)) = self.forks.side.following.take() {
                 self.unfollow(number);
             }

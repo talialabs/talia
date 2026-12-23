@@ -1,17 +1,21 @@
 //! Side chats: the card's list of those the open thread has, and one of them in the right panel
 //! with its own field (`SideThreadPane`), which also shows a subagent.
 
-use rune::{Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
+use rune::{
+    ClipboardContent, Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo,
+    row, text,
+};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::forks::{Chat, SideLine};
+use crate::app::pasted::Place;
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{icons, pane_view, thread};
+use crate::{icons, pane_view, pasted_view, thread};
 
 mod agent;
 mod ask;
@@ -213,6 +217,8 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .child(read)
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
         .children(ask::card(look, main, thread))
+        // Keys that were pasted into the field wait above it.
+        .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))
         .children(under)
 }
 
@@ -441,7 +447,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
 
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
-    let typed = thread.to_owned();
+    let (typed, pasted) = (thread.to_owned(), thread.to_owned());
     let label = match main.side_is_agent(thread) {
         true => "Subagent message",
         false => "Side chat message",
@@ -467,6 +473,13 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 main.side_typed(&typed);
             }
         })
+        // A key is kept out of this field too.
+        .on_input_paste(
+            move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
+                let main = app.main_mut();
+                main.is_some_and(|main| main.paste_side_keys(&pasted, content.text()))
+            },
+        )
         .on_submit(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send_side(&sent);
@@ -497,8 +510,9 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let written = !chat.field.text.trim().is_empty();
     let stops = !written && main.side_running(thread);
     let open = !main.side_deleting(thread);
-    let can =
-        stops || open && written && matches!(main.view.connection, Connection::Connected { .. });
+    let blocked = main.keys_block_at(&Place::side(thread));
+    let connected = matches!(main.view.connection, Connection::Connected { .. });
+    let can = stops || open && written && connected && blocked.is_none();
     let (stop_words, send_words) = match main.side_is_agent(thread) {
         true => ("Stop generation", "Send to subagent"),
         false => ("Stop side chat", "Send to side chat"),
@@ -523,6 +537,10 @@ fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .center()
         .fill(fill)
         .child(icon(sign, 16.0).color(ink));
+    let button = match blocked.filter(|_| !stops) {
+        Some(why) => button.help(why),
+        None => button,
+    };
     if !can {
         return button;
     }
