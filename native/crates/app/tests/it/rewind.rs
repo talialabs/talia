@@ -1014,6 +1014,22 @@ fn pairing_the_same_server_again_takes_along_what_a_rewind_holds() {
     });
     settle(&mut runtime);
     assert_eq!(draft(&runtime), AGAIN);
+    // It was done after all, so nothing is left to say.
+    assert_eq!(notice(&runtime), None);
+
+    // One whose answer had not come says so, while the thread is as it was.
+    let mut runtime = saving_scene(&home);
+    rewind_second(&mut runtime);
+    pair_the_same_again(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut view = main.view.clone();
+        view.thread = Some(Arc::new(rewind_scenes::thread()));
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert_eq!(notice(&runtime), Some(rewind::NO_ANSWER));
+    assert!(!runtime.state.main().expect("main").rewinding());
 
     // One that still gets its attachments has thrown nothing away, and says that it stopped.
     let mut runtime = saving_scene(&home);

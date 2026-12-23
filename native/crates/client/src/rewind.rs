@@ -20,6 +20,9 @@ pub const KEEP: &str = "Revert and keep changes";
 
 pub const CHANGED: &str = "The thread has changed. Select a message to rewind again.";
 pub const TIMED_OUT: &str = "Timed out waiting for the thread to rewind.";
+/// For one that was still waiting when its connection was put away.
+pub const NO_ANSWER: &str =
+    "No answer came for the rewind. The thread may or may not have gone back.";
 pub const PREPARING: &str = "Wait for attachments to finish preparing before rewinding.";
 pub const NO_ROOM: &str =
     "Make room for this message's attachments in the composer before rewinding.";

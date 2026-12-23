@@ -98,6 +98,11 @@ impl State {
             }
             for sent in tries.iter_mut().filter_map(|one| one.sent.as_mut()) {
                 // Unanswered for good: the thread says whether it was done.
+                if !sent.accepted && !sent.given_up {
+                    sent.told = Some(rewind::NO_ANSWER.to_owned());
+                    self.errors
+                        .insert(thread.clone(), rewind::NO_ANSWER.to_owned());
+                }
                 sent.given_up |= !sent.accepted;
                 sent.accepted = true;
             }
