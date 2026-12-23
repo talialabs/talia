@@ -14,8 +14,10 @@ use talia_git::fold_latin_diacritics;
 use talia_prims::collate::locale_compare_base;
 
 use crate::detail::{nodes, trimmed};
+use crate::gitcafe::GitCafe;
+use crate::gitcafe_options;
 use crate::github::{Context, GitHubError, GraphQlRequest};
-use crate::list::{Listing, Repository};
+use crate::list::{Listing, Repository, partition};
 
 const LIMIT: usize = 100;
 const CONCURRENCY: usize = 12;
@@ -155,17 +157,17 @@ fn candidate(node: &Value) -> Option<Value> {
 impl Listing {
     /// Upstream's `pullRequests.filterOptions`, or its error.
     pub async fn filter_options(&self, input: &Value) -> Result<Value, Value> {
-        let (repositories, _) = self.repositories(input).await?;
+        let found = self.found(input).await?;
         let kind = input["kind"].as_str().unwrap_or_default();
         let query = input["query"].as_str();
         // One repository that cannot be read leaves the others' options.
-        let reads: Vec<_> = repositories
-            .iter()
-            .map(|repository| self.offered(repository, kind, query).boxed())
+        let reads: Vec<_> = found
+            .into_iter()
+            .map(|(forge, repository)| self.offered_by(forge, repository, kind, query).boxed())
             .collect();
         let pages: Vec<Offered> = stream::iter(reads)
             .buffered(CONCURRENCY)
-            .filter_map(|page| async { page.ok() })
+            .filter_map(|page| async { page })
             .collect()
             .await;
         let query = talia_prims::js::trim(query.unwrap_or_default());
@@ -209,6 +211,26 @@ impl Listing {
             "references": references,
             "truncated": truncated,
         }))
+    }
+
+    /// What a repository offers; none where it cannot be read or its forge
+    /// offers nothing here.
+    async fn offered_by(
+        &self,
+        forge: String,
+        repository: Repository,
+        kind: &str,
+        query: Option<&str>,
+    ) -> Option<Offered> {
+        if forge == "gitcafe" {
+            let api = self.gitcafe.as_ref();
+            let api = api.filter(|_| GitCafe::serves(&repository.host))?;
+            let read = gitcafe_options::offered(api, &repository, kind, query).await;
+            let (items, truncated) = read.ok()?;
+            return Some(Offered { items, truncated });
+        }
+        let (github, _) = partition(vec![(forge, repository)]);
+        self.offered(github.first()?, kind, query).await.ok()
     }
 
     async fn offered(
