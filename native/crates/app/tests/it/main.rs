@@ -19,6 +19,7 @@ mod browser_extras;
 mod calls;
 mod changes;
 mod code_blocks;
+mod codex_setup;
 mod commits;
 mod companions;
 mod conversation;
@@ -41,6 +42,7 @@ mod handoff;
 mod html;
 mod issue_links;
 mod issues;
+mod kept_words;
 mod keyboard;
 mod keychain;
 mod keys;
@@ -62,6 +64,7 @@ mod preferences;
 mod project_setup;
 mod provider_models;
 mod providers;
+mod publish;
 mod pull_review;
 mod pulls;
 mod pullwork;
@@ -83,6 +86,7 @@ mod subagent;
 mod tabs;
 mod terminal;
 mod text;
+mod thread_groups;
 mod thread_menu;
 mod thread_pulls;
 mod threads;
@@ -93,6 +97,7 @@ mod turns;
 mod updates;
 mod upkeep;
 mod usage;
+mod usage_rest;
 mod viewer;
 mod waits;
 mod walk;
@@ -110,9 +115,14 @@ fn scene(name: &str) -> Runtime<App> {
 
 /// A scene whose clock the test moves.
 fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
+    scene_in(name, SIZE, clock)
+}
+
+/// A scene in a window of a given size.
+fn scene_in(name: &str, size: (f32, f32), clock: fn() -> i64) -> Runtime<App> {
     let folder = std::env::temp_dir().join("talia-native-no-session-here");
     let host = host_with(Store::new(folder), clock);
-    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
         .find(|(scene, _)| *scene == name)
         .expect("a scene");

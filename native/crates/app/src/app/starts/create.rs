@@ -3,13 +3,16 @@
 //! open them (`useNewProject.ts` and `CommandPalette.tsx` of the web app).
 
 use rune::TextEdit;
-use serde_json::Value;
+use serde_json::{Value, json};
+use talia_native_client::Call;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::places::projects as folders;
 use talia_native_client::starts::projects::{self, Host, Repository, Target};
 
 use crate::app::Main;
 use crate::app::notices::Notice;
 use crate::app::places::Step;
+use crate::app::publish::{PUBLISHES_WITHIN, publish_said};
 use crate::app::settings::Page;
 
 #[derive(Default)]
@@ -18,7 +21,7 @@ pub struct Making {
     /// A new project is being made, whether or not its form still shows.
     pub busy: bool,
     /// What `server.discoverSourceControl` last answered.
-    hosts: Option<Value>,
+    pub(crate) hosts: Option<Value>,
     /// How many lookup forms there were: an answer for a closed one is let go.
     opened: u64,
 }
@@ -246,22 +249,67 @@ impl Main {
     fn publish_new(&mut self, root: &str, target: &Target) {
         let host = target.host;
         let repository = projects::repository_name(target.owner.as_deref(), root);
-        let call = projects::publish(root, host, &repository);
+        // One request per folder, whether it is asked here or in "Publish repository".
+        let Some(number) = self.publish_begin(root, &repository) else {
+            return;
+        };
+        let call = projects::publish(root, host, &repository).within(PUBLISHES_WITHIN);
         let (root, target) = (root.to_owned(), target.clone());
-        self.call(call, move |main, answer| match answer {
-            Ok(answer) => {
-                let name = answer["repository"]["nameWithOwner"].as_str();
-                let notice = Notice::success(format!("Published to {}", host.label));
-                main.notify(notice.text(name.unwrap_or(&repository)));
+        self.call(call, move |main, answer| {
+            if !main.publish_end(&root, number) {
+                return;
             }
-            Err(refusal) => {
-                let title = format!("Could not create the {} repository", host.label);
-                // Nothing else here publishes a repository, so the notice offers it again.
-                let notice = Notice::error(title).text(refusal.text);
-                main.notify(notice.action("Try again", move |main| {
-                    main.publish_new(&root, &target);
-                }));
+            let said = publish_said(answer, &repository);
+            main.publish_reread(&root);
+            let shown = main.publish_show(&root, &said);
+            match said {
+                Ok(published) => {
+                    main.publish_made(&root);
+                    if !shown {
+                        let name = published.repository.name_with_owner;
+                        let notice = Notice::success(format!("Published to {}", host.label));
+                        main.notify(notice.text(name));
+                    }
+                }
+                Err(why) => {
+                    let title = format!("Could not create the {} repository", host.label);
+                    let again = root.clone();
+                    // The dialog is not offered for a project without a thread, so the message
+                    // offers it again.
+                    let notice = Notice::error(title).text(why);
+                    let id = main.notify(notice.action("Try again", move |main| {
+                        main.publish_new_again(&again, &target);
+                    }));
+                    main.publish_retry_offered(&root, id);
+                }
             }
+        });
+    }
+
+    /// "Try again": the first try may have left the folder a remote, and then there is nothing
+    /// to create.
+    fn publish_new_again(&mut self, root: &str, target: &Target) {
+        let call = Call::read("vcs.refreshStatus", json!({ "cwd": root }));
+        let (root, target) = (root.to_owned(), target.clone());
+        self.call(call, move |main, answer| {
+            let remote = answer.map(|status| status["hasPrimaryRemote"].as_bool());
+            let why = match remote {
+                Ok(Some(false)) => return main.publish_new(&root, &target),
+                Ok(Some(true)) => {
+                    let words = "Push to it instead of publishing again.";
+                    let notice = Notice::warning("This folder now has a remote");
+                    main.notify(notice.text(words));
+                    return;
+                }
+                Ok(None) => "The folder's state could not be read.".to_owned(),
+                Err(refusal) => refusal_words(&refusal),
+            };
+            let again = root.clone();
+            let notice = Notice::error("Could not check the folder").text(why);
+            let id = main.notify(notice.action("Try again", move |main| {
+                main.publish_new_again(&again, &target);
+            }));
+            main.publish_retry_offered(&root, id);
         });
     }
 

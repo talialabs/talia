@@ -10,6 +10,7 @@ use talia_native_client::preferences::{
     self, Control, Device, Held, Item, Return, SCOPED, Setting, TABLE,
 };
 use talia_native_client::settings::Config;
+use talia_native_client::thread_pulls::Sort;
 use talia_native_client::{Store, settings};
 
 use super::settings::Page;
@@ -45,7 +46,7 @@ struct Draft {
 }
 
 /// The pages that have the picker of a project in their head.
-pub const SCOPED_PAGES: &[Page] = &[Page::Threads];
+pub const SCOPED_PAGES: &[Page] = &[Page::Threads, Page::Browser];
 
 /// What a typed setting's value says in its field.
 fn words(value: &Value) -> String {
@@ -79,6 +80,8 @@ pub fn page_of(web: &str) -> Option<Page> {
         "providers" => Page::Providers,
         "tools" => Page::Tools,
         "threads" => Page::Threads,
+        "browser" => Page::Browser,
+        "labs" => Page::Labs,
         "scheduled-tasks" => Page::Scheduled,
         "projects" => Page::Projects,
         "source-control" => Page::SourceControl,
@@ -194,6 +197,12 @@ impl Main {
             Held::Server => self.change_scoped(setting.key, value),
             Held::Device => self.keep_preference(setting.key, value),
         }
+    }
+
+    /// A choice of this device as the file has it now; none where nothing is kept.
+    pub(crate) fn kept_choice(&self, key: &str) -> Option<Value> {
+        let store = self.preferences.store.as_ref()?;
+        Some(store.device().value(key))
     }
 
     /// Changes a setting of the server for the page's scope.
@@ -338,6 +347,10 @@ impl Main {
 
     /// Keeps a choice of this device, by its key in the web app's client settings.
     pub fn keep_preference(&mut self, key: &str, value: Value) {
+        // Another server's screen may have kept a choice since this one read the file.
+        if let Some(store) = &self.preferences.store {
+            self.preferences.device = store.device();
+        }
         self.preferences.device.set(key, value);
         if let Some(store) = &self.preferences.store
             && let Err(error) = store.keep_device(&self.preferences.device)
@@ -353,6 +366,7 @@ impl Main {
         let split = device.value("diffLayout") == "split";
         let spaces = !device.on("diffIgnoreWhitespace");
         let expanded = !device.on("diffFilesCollapsed");
+        self.thread_pulls.sort = Sort::of_id(device.value(Sort::KEPT).as_str());
         self.diff_defaults(split, spaces, expanded);
     }
 

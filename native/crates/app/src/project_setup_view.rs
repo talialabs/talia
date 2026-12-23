@@ -19,6 +19,7 @@ use talia_native_client::wire::{self, ModelSelection};
 use crate::app::settings::Choice;
 use crate::app::{App, Main, Screen};
 use crate::choose::access_sign;
+use crate::first_run_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::{
@@ -27,14 +28,22 @@ use crate::settings_page::{
 use crate::sign_in_view::button;
 use crate::threads_page::mode_about;
 
-pub(crate) fn page(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    if !main.server_config().loaded() {
-        return text("Loading…").font(SMALL).color(look.muted);
+pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    let loaded = main.server_config().loaded();
+    if let Some((open, project)) = main.project_page().filter(|_| loaded) {
+        return detail(look, main, layer, open, project);
     }
-    match main.project_page() {
-        Some((open, project)) => detail(look, main, layer, open, project),
-        None => chooser(look, main),
-    }
+    let list = if loaded {
+        chooser(look, main)
+    } else {
+        text("Loading…").font(SMALL).color(look.muted)
+    };
+    // Under the list, the way back to the welcome, at its projects.
+    let import = first_run_view::import_entry(app, look);
+    col()
+        .gap(12.0)
+        .child(col().key("projects-list").child(list))
+        .child(col().key("projects-import").child(import))
 }
 
 /// Words in the middle of the page, over the list.

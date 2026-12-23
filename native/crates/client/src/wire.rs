@@ -160,6 +160,8 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    /// Who handed this work to the thread, for one that another delegated.
+    pub delegated_from: Value,
     pub latest_user_authored_message_at: Option<String>,
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
@@ -187,6 +189,8 @@ pub struct Thread {
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// The group of threads it is in.
+    pub group: Option<crate::thread_groups::Group>,
     /// Where the user put it among the active ones, and when.
     pub active_order_key: Option<String>,
     pub active_order_at: Option<String>,
@@ -359,6 +363,8 @@ pub struct Projection {
     pub checkpoints: Vec<crate::changes::Checkpoint>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
+    #[serde(default)]
+    pub plans: Vec<crate::details_card::tasks::Plan>,
 }
 
 /// A message of the conversation, as far as the queue needs it.
@@ -437,6 +443,17 @@ pub struct ContextUsage {
     pub used_tokens: u64,
     #[serde(default)]
     pub max_tokens: Option<u64>,
+    /// The parts of it, for an agent that says them.
+    #[serde(default)]
+    pub input_tokens: Option<u64>,
+    #[serde(default)]
+    pub cached_input_tokens: Option<u64>,
+    #[serde(default)]
+    pub output_tokens: Option<u64>,
+    #[serde(default)]
+    pub reasoning_output_tokens: Option<u64>,
+    #[serde(default)]
+    pub breakdown: crate::details_card::Breakdown,
 }
 
 /// Something the agent waits for: an approval or an answer.

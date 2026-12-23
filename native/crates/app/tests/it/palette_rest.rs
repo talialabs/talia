@@ -328,6 +328,12 @@ fn linked_items_are_listed_only_where_there_are_some() {
     pick(&mut runtime, "Show linked items");
     let shown = main_of(&runtime).surface().map(|one| one.id());
     assert_eq!(shown.as_deref(), Some("pull-requests"));
+    // A thread that has only an issue has something to show too.
+    let mut issues = scene("marks");
+    issues.update(|app, _| app.main_mut().expect("main").open_thread("m0"));
+    settle(&mut issues);
+    chord(&mut issues, 'k', false);
+    assert!(place(&issues, "Show linked items").is_some());
 }
 
 #[test]
@@ -638,4 +644,28 @@ fn the_two_lists_hold_what_the_web_apps_hold() {
     for (name, _) in rows(&runtime) {
         assert!(beside.iter().any(|one| one["title"] == *name), "{name}");
     }
+}
+
+/// A rule of the Mac's desktop app must not name the keys elsewhere.
+#[test]
+fn the_keys_shown_are_the_ones_of_this_platform() {
+    let mut runtime = opened();
+    pick(&mut runtime, "Layout\u{2026}");
+    pick(&mut runtime, "New pane to the right");
+    chord(&mut runtime, 'k', false);
+    pick(&mut runtime, "Layout\u{2026}");
+    let (focus, pane) = if cfg!(target_os = "macos") {
+        ("\u{2325}\u{2318}H", "\u{2303}\u{2325}\u{2318}H")
+    } else {
+        ("Alt+Shift+Left", "Ctrl+Alt+Shift+Left")
+    };
+    let words = |title: &str| {
+        let row = place(&runtime, title).expect("a row");
+        let elements = runtime.elements();
+        let key = format!("palette-{row}");
+        let within = elements.iter().filter(|one| one.path.contains(&key));
+        within.map(|one| format!("{one:?}")).collect::<String>()
+    };
+    assert!(words("Focus pane on the left").contains(focus));
+    assert!(words("Move pane left").contains(pane));
 }

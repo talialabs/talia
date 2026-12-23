@@ -10,6 +10,7 @@ use talia_native_client::wire::ModelSelection;
 use crate::access_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
+use crate::appearance_view;
 use crate::archive_view;
 use crate::dictation_view;
 use crate::icons;
@@ -53,6 +54,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Providers, &icons::AGENT),
             (Page::Tools, &icons::PLUG),
             (Page::Threads, &icons::THREADS),
+            (Page::Browser, &icons::GLOBE),
             (Page::Scheduled, &icons::TIMER),
         ],
     ),
@@ -77,6 +79,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::Maintenance, &icons::HAMMER),
             (Page::Diagnostics, &icons::CHART),
+            (Page::Labs, &icons::FLASK),
             (Page::About, &icons::INFO),
             (Page::Archived, &icons::ARCHIVE),
         ],
@@ -130,8 +133,17 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let mut layer = Vec::new();
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
-        Page::Appearance => appearance(look, app, main),
-        Page::Voice => dictation_view::page(look, main, &mut layer),
+        Page::Appearance => appearance(look, app, main, &mut layer),
+        Page::Voice => col()
+            .gap(24.0)
+            .children(
+                main.has_microphone()
+                    .then(|| dictation_view::page(look, main, &mut layer)),
+            )
+            .children(
+                main.has_speaker()
+                    .then(|| crate::read_aloud_view::settings(look, main, &mut layer)),
+            ),
         Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads_page::threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
@@ -144,7 +156,18 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
-        Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
+        Page::Maintenance => col()
+            .key("settings-maintenance-pages")
+            .gap(16.0)
+            .child(upkeep_view::maintenance(look, app, main, &mut layer))
+            .child(preferences_view::page(
+                look,
+                main,
+                &mut layer,
+                "maintenance",
+            )),
+        Page::Browser => preferences_view::page(look, main, &mut layer, "browser"),
+        Page::Labs => preferences_view::page(look, main, &mut layer, "labs"),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::About => {
             let rest = updates_view::page(look, app, main, &mut layer);
@@ -221,6 +244,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .child(sheet)
             .children(layer)
             .children(providers_view::dialogs(look, main, window))
+            .children(crate::codex_setup_view::dialog(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
             .children(trackers_view::question(look, main, window))
             .children(access_view::dialogs(look, main, window))
@@ -310,7 +334,7 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
             // that has secret providers turned on.
             let offered = |one: Page| match one {
                 Page::Links => main.links_offered(),
-                Page::Voice => main.has_microphone(),
+                Page::Voice => main.has_microphone() || main.has_speaker(),
                 Page::Secrets => one == page || main.offers_secrets(),
                 _ => true,
             };
@@ -527,7 +551,7 @@ fn sketch(dark: bool, width: f32) -> El {
         )
 }
 
-fn appearance(look: &Look, app: &App, main: &Main) -> El {
+fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
     let width = (CONTENT - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
@@ -591,37 +615,10 @@ fn appearance(look: &Look, app: &App, main: &Main) -> El {
                 .child(choice(Appearance::Dark, "Dark")),
         );
     let modes = preferences_view::marked(look, main, "color-scheme", modes);
-    let wrap = word_wrap(look, app.word_wrap());
     col()
-        .gap(10.0)
-        .child(modes)
-        .child(preferences_view::marked(look, main, "word-wrap", wrap))
-}
-
-fn word_wrap(look: &Look, on: bool) -> El {
-    let words = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(text("Word wrap").font(SMALL_MEDIUM).color(look.text))
-        .child(
-            text("Wrap long lines in code blocks and diffs by default.")
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-        );
-    let switch = switch(look, on)
-        .key("word-wrap")
-        .focusable(true)
-        .label("Wrap code and diffs by default")
-        .on_press(move |app: &mut App| app.set_word_wrap(!on));
-    row()
-        .mt(14.0)
         .gap(16.0)
-        .items_center()
-        .justify_between()
-        .child(words)
-        .child(switch)
+        .child(modes)
+        .child(appearance_view::page(look, app, main, layer))
 }
 
 fn sign(driver: &str) -> &'static Icon {

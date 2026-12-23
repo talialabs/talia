@@ -126,6 +126,11 @@ impl Main {
         });
     }
 
+    /// The tab's part of the menu is gone: the rest goes with it.
+    pub(super) fn drop_title_menu(&mut self) {
+        self.thread_menu.menu = None;
+    }
+
     pub fn close_title_menu(&mut self) {
         if self.thread_menu.menu.take().is_some() {
             self.close_tab_menu();

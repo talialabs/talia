@@ -5,19 +5,22 @@
 use std::sync::Arc;
 
 use rune::{
-    Drag, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el,
-    icon, memo, row, text,
+    El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit, Tx, col,
+    el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::glance::{self, Link, Mark, Shown};
-use talia_native_client::shell::{self, Section, ThreadRow};
+use talia_native_client::settings::Machine;
+use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
+use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 
-use crate::app::drag::{DISTANCE, Line};
+use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
 use crate::app::one_list::Listed;
+use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::drafts_view;
@@ -28,16 +31,17 @@ use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
+use crate::palette_view::keycap;
 use crate::project_setup_view::icon;
 use crate::release_view;
+use crate::tidy_view;
 use crate::updates_view;
 
-pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
 pub const RENAME: &str = "rename";
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
-const CARD: f32 = 78.0;
+pub(crate) const CARD: f32 = 78.0;
 /// A card and the space around it.
 pub(crate) const PITCH: f32 = 83.0;
 /// The part of that space above the card.
@@ -50,13 +54,17 @@ const SHELF: f32 = 4.0 * PITCH;
 
 type Threads = Arc<[Listed]>;
 
-/// What it takes of the window's width now.
+/// What it takes of the width of a window this wide.
 #[must_use]
-pub fn width(main: &Main) -> f32 {
-    if main.sidebar_hidden { RAIL } else { WIDTH }
+pub fn width(main: &Main, window: f32) -> f32 {
+    if main.sidebar_hidden {
+        RAIL
+    } else {
+        tidy::list_width(main.list_wanted(), window)
+    }
 }
 
-pub fn view(app: &App, main: &Main, dark: bool) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
         return rail(main, look);
@@ -66,14 +74,8 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         all.iter().filter(|it| keep(&it.row)).cloned().collect()
     };
     let searching = !main.thread_query().is_empty();
-    let shelved = main.device().on("sidebarWorkingShelfEnabled");
-    let listed = if shelved {
-        these(&|row| row.section == Section::Active)
-    } else {
-        let mut both = these(&|row| row.section == Section::Active).to_vec();
-        both.extend_from_slice(&these(&|row| row.section == Section::Working));
-        shell::without_shelf(both).into()
-    };
+    let shelved = app_tidy::working_shelf(main);
+    let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     // What is written and not sent stands above the threads, and is not searched.
     let drafts = if searching {
         Vec::new()
@@ -90,7 +92,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     } else if none {
         find_view::no_threads(app, look, main)
     } else {
-        cards("threads", listed, dark)
+        cards("threads", listed, 0, dark)
     };
     let shelves = (!searching).then(|| {
         col().key("shelves").px(8.0).children(
@@ -108,9 +110,10 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
             .flatten(),
         )
     });
+    let wide = width(main, window);
     col()
         .key("sidebar")
-        .w(WIDTH)
+        .w(wide)
         .h_full()
         .role("navigation")
         .label("Threads")
@@ -137,6 +140,10 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .key("footer")
                 .children(release_view::sign(app, main, look)),
         )
+        .on_drop_files(tidy_view::dropped)
+        .on_drop_hover(tidy_view::held_over)
+        .children(tidy_view::drop_cover(look, main, wide))
+        .child(tidy_view::handle(wide, window))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -280,7 +287,8 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         .child(new)
 }
 
-fn cards(key: &str, threads: Threads, dark: bool) -> El {
+/// `hidden`: how many the list leaves out, which a last row offers to show.
+fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
     // The shelves of those that rest have a line for each.
     let one_line = threads
         .iter()
@@ -291,15 +299,16 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
         .role("list")
         .growth(GrowthSpec::default())
         .virtual_rows(
-            threads.len(),
+            threads.len() + usize::from(hidden > 0),
             if one_line { SLIM_PITCH } else { PITCH },
             move |_: &App, index| {
                 let key = keys.get(index).map(|it| it.key.clone());
-                key.unwrap_or_default().into()
+                key.unwrap_or_else(|| "more".into()).into()
             },
             move |app: &App, index| {
                 let Some(it) = threads.get(index) else {
-                    return el();
+                    let more = tidy_view::show_more(app.look(dark), hidden);
+                    return more.unwrap_or_else(el);
                 };
                 let Some(main) = app.server_screen(&it.server) else {
                     return el();
@@ -331,10 +340,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 } else {
                     (false, None)
                 };
-                let arranges = active
-                    && app.can_drag()
-                    && main.can_arrange()
-                    && main.renaming().is_none_or(|it| it.thread != thread.id);
+                let hint = main.jump_hint(&thread.id);
                 let version = (
                     (
                         &thread.title,
@@ -342,8 +348,8 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &thread.provider,
                         &when,
                         &counted,
-                        &main.environment,
-                        (&marks, thread.glance.subagents),
+                        (&main.environment, main.server_config().machine()),
+                        (&marks, thread.glance.subagents, hint),
                         icon::version(main, &thread.project_id),
                     ),
                     (
@@ -359,10 +365,14 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         ),
                         it.server.as_ref(),
                         (one_line, draft),
+                        (
+                            main.is_picked(&it.server, &thread.id),
+                            main.files_over_row() == Some(&thread.id),
+                        ),
                         chosen,
                         dark,
                     ),
-                    (lifted, line.map(|line| (line.after, line.verb)), arranges),
+                    (lifted, line.map(|line| (line.after, line.verb))),
                 );
                 // A title that is being written is drawn anew with each letter.
                 let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
@@ -372,29 +382,30 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 };
                 let draw = |title: Option<El>| {
                     let sign = icon::of(look, main, &thread.project_id, 16.0);
+                    let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
                     if one_line {
                         let row = Row {
                             thread,
                             server,
                             shown,
                             chosen,
+                            hint,
                             draft,
                         };
-                        col()
-                            .h(SLIM_PITCH)
-                            .py(2.0)
-                            .child(slim(look, sign, row, &when, &marks, title))
+                        let slim = slim(look, sign, row, &when, &marks, title);
+                        col().h(SLIM_PITCH).py(2.0).child(marked(slim))
                     } else {
                         let row = Row {
                             thread,
                             server,
                             shown,
                             chosen,
+                            hint,
                             draft,
                         };
                         let card = card(
                             look,
-                            &main.environment,
+                            (&main.environment, main.server_config().machine()),
                             sign,
                             row,
                             &when,
@@ -403,18 +414,19 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             title,
                             Buttons { snoozable, held },
                         );
-                        // A card being dragged keeps what hears the drag, and is fainter.
-                        let card = if arranges || lifted {
-                            dragged(card, server, &thread.id)
-                        } else {
-                            card
-                        };
+                        let card = marked(card);
+                        // The card being dragged is fainter where it was.
                         let card = if lifted { card.opacity(0.5) } else { card };
-                        col()
+                        let place = col()
                             .h(PITCH)
                             .pt(CARD_TOP)
                             .child(card)
-                            .children(line.map(|line| drop_line(look, line)))
+                            .children(line.map(|line| drop_line(look, line)));
+                        if active {
+                            takes_row(place, server, &thread.id)
+                        } else {
+                            place
+                        }
                     }
                 };
                 match renaming {
@@ -425,12 +437,25 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
         )
 }
 
-/// The card, which the pointer can take to another place.
-fn dragged(card: El, server: &Arc<str>, thread: &str) -> El {
+/// A card's place in the list, where a dragged row can be let go.
+fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
+    let (over_server, over_thread) = (Arc::clone(server), thread.to_owned());
     let (server, thread) = (Arc::clone(server), thread.to_owned());
-    card.click_slop(DISTANCE)
-        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
-            app.drag_row(&server, &thread, drag);
+    place
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
+            let over = hover.point().map(|point| Over {
+                server: &over_server,
+                thread: &over_thread,
+                y: point.y,
+            });
+            app.aim_row(over);
+        })
+        .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
+            app.drop_row(Over {
+                server: &server,
+                thread: &thread,
+                y: point.y,
+            });
         })
 }
 
@@ -487,11 +512,14 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
         Shelf::Snoozed => ("Snoozed", main.snoozed_open),
         Shelf::Settled => ("Settled", main.settled_open),
     };
-    let chosen = threads
-        .iter()
-        .any(|it| !it.there && main.thread_id() == Some(it.row.id.as_str()));
-    let open = asked.unwrap_or(chosen);
+    let open = app_tidy::shelf_open(main, &threads, asked);
     let count = threads.len();
+    // The settled ones come a page at a time.
+    let threads = match which {
+        Shelf::Settled => main.settled_listed(threads.to_vec()).into(),
+        Shelf::Working | Shelf::Snoozed => threads,
+    };
+    let hidden = count - threads.len();
     let press: fn(&mut App, &mut Tx) = match (which, open) {
         (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
         (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
@@ -525,14 +553,15 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
             Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
         };
         #[expect(clippy::cast_precision_loss, reason = "a height in points")]
-        let height = (count as f32 * pitch).min(SHELF);
+        let height = threads.len() as f32 * pitch + if hidden > 0 { SLIM_PITCH } else { 0.0 };
+        let height = height.min(SHELF);
         col()
             .key(format!("{name}-threads"))
             .h(height)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
-            .child(cards(name, threads, dark))
+            .child(cards(name, threads, hidden, dark))
     } else {
         el()
     };
@@ -557,6 +586,8 @@ struct Row<'a> {
     server: &'a Arc<str>,
     shown: Shown,
     chosen: bool,
+    /// The keys that open it, while they are shown.
+    hint: Option<&'a str>,
     /// Something of it is written and not sent.
     draft: bool,
 }
@@ -568,6 +599,7 @@ fn surface(look: &Look, row: El, it: Row) -> El {
         shown,
         chosen,
         draft,
+        ..
     } = it;
     let (fill, hover) = if chosen {
         (look.card, look.card)
@@ -598,6 +630,12 @@ fn surface(look: &Look, row: El, it: Row) -> El {
     }
 }
 
+/// What a row that is dragged carries: the thread it stands for, and its server.
+pub(crate) struct ThreadDrag {
+    pub(crate) server: Arc<str>,
+    pub(crate) thread: String,
+}
+
 /// What a press does on a row, on the screen of its server.
 fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
@@ -610,8 +648,26 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         app.open_there(&of, tx, |main| main.open_in_tab(&id));
         composer::focus_shown(app, tx);
     });
+    // One drag for both: over the list the row moves, over a message field it is added there.
+    let carried = ThreadDrag {
+        server: Arc::clone(server),
+        thread: thread.to_owned(),
+    };
+    let row = row
+        .drag_payload(carried)
+        .drag_threshold(DISTANCE)
+        .click_slop(DISTANCE)
+        .on_payload_drag_start(|app: &mut App, payload, _: &mut Tx| {
+            if let Some(row) = payload.downcast_ref::<ThreadDrag>() {
+                app.lift_row(row);
+            }
+        })
+        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag());
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
+        if tidy_view::pressed(app, &of, &id, tx.mods()) {
+            return;
+        }
         app.open_there(&of, tx, |main| main.open_row(&id));
         composer::focus_shown(app, tx);
     })
@@ -648,6 +704,7 @@ fn title_field(look: &Look, server: &Arc<str>, title: &TextEdit) -> El {
             }
             escape
         })
+        // The field's own handler: one on the box around it never hears.
         .on_blur(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.server_mut(&left) {
                 main.commit_rename();
@@ -671,7 +728,7 @@ struct Buttons {
 #[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
 fn card(
     look: &Look,
-    environment: &str,
+    (environment, machine): (&str, Machine),
     sign: El,
     it: Row,
     when: &str,
@@ -685,6 +742,7 @@ fn card(
         server,
         shown,
         chosen,
+        hint,
         draft,
     } = it;
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
@@ -724,10 +782,10 @@ fn card(
                 when,
                 now,
             );
-            if held {
-                corner.opacity(0.0)
-            } else {
-                corner.group_opacity(1.0, 0.0)
+            match hint {
+                Some(keys) => jump_hint(look, corner, keys),
+                None if held => corner.opacity(0.0),
+                None => corner.group_opacity(1.0, 0.0),
             }
         });
     // Over the corner, and as much of the line as they need, under the pointer and while the
@@ -742,7 +800,9 @@ fn card(
                 .h(20.0)
                 .justify_end()
                 .child(actions(look, server, thread, snoozable, draft));
-            if held {
+            if hint.is_some() {
+                buttons.opacity(0.0)
+            } else if held {
                 buttons
             } else {
                 buttons.group_opacity(0.0, 1.0)
@@ -780,7 +840,7 @@ fn card(
                 .h(16.0)
                 .gap(6.0)
                 .items_center()
-                .child(icon(&icons::CLOUD, 14.0).color(look.muted))
+                .child(glance_view::machine(look, machine))
                 .child(
                     text(environment)
                         .font(TINY)
@@ -790,7 +850,7 @@ fn card(
                 )
                 .children(glance_view::marks(
                     look,
-                    &thread.id,
+                    (server, &thread.id),
                     marks,
                     thread.glance.subagents,
                 ))
@@ -917,6 +977,7 @@ fn slim(look: &Look, sign: El, it: Row, when: &str, marks: &Marks, field: Option
         server,
         shown,
         chosen,
+        hint,
         draft,
     } = it;
     // One that asks for an answer keeps its title bright, also where a subagent asks.
@@ -946,9 +1007,9 @@ fn slim(look: &Look, sign: El, it: Row, when: &str, marks: &Marks, field: Option
                 .grow(1.0)
                 .truncate(),
         })
-        .children(glance_view::marks(look, &thread.id, marks, 0))
+        .children(glance_view::marks(look, (server, &thread.id), marks, 0))
         .child(
-            match slim_action(look, server, thread).filter(|_| when != DELETING) {
+            match slim_action(look, server, thread).filter(|_| when != DELETING && hint.is_none()) {
                 Some(button) => el()
                     .min_w(20.0)
                     .child(
@@ -970,10 +1031,30 @@ fn slim(look: &Look, sign: El, it: Row, when: &str, marks: &Marks, field: Option
                             )
                             .child(button),
                     ),
-                None => text(when).font(TINY).color(look.faint),
+                None => {
+                    let words = text(when).font(TINY).color(look.faint);
+                    match hint {
+                        Some(keys) => jump_hint(look, words, keys),
+                        None => words,
+                    }
+                }
             },
         );
     surface(look, line, it)
+}
+
+/// The keys that open the row, over what the slot holds, which keeps its width
+/// (`JumpHintBadge`).
+fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
+    el().min_w(20.0).child(slot.opacity(0.0)).child(
+        row()
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_end()
+            .child(keycap(look, keys).key("jump-hint")),
+    )
 }
 
 /// A plain button of this app.

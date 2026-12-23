@@ -12,11 +12,13 @@ use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked, offered, told};
 use talia_native::microphone::{Opened, Recording};
 use talia_native::{SIZE, host_with, scenes};
-use talia_native_client::dictation::{Ask, Chosen, Failure, Heard, Provider, Way};
+use talia_native_client::dictation::{
+    Ask, Chosen, Failure, Heard, ModelChange, Offer, Provider, Way,
+};
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event, Session, Store};
 
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toasted};
 use crate::{scene, settle};
 
 /// How many recordings are open now, and how many there were.
@@ -585,6 +587,35 @@ fn a_waiting_send_does_not_decline_what_came_after_it() {
     assert!(sent(&runtime).is_empty());
     assert_eq!(decided(&runtime), Vec::<String>::new());
     assert_eq!(draft(&runtime), "Go on.");
+    let (said, _) = toasted(&runtime).expect("a notice");
+    assert!(said.starts_with("Not sent:"), "{said}");
+}
+
+#[test]
+fn what_the_person_saw_when_they_pressed_return_does_not_stop_the_send() {
+    let (mut runtime, _) = ready();
+    runtime.click("message");
+    click(&mut runtime, "dictate");
+    arrives(&mut runtime, "approval", "delete");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    written(&mut runtime, "Go on.");
+    woken(&mut runtime);
+    // It goes, and as a message does, it declines what waits.
+    assert_eq!(draft(&runtime), "");
+    assert_eq!(toasted(&runtime), None);
+}
+
+#[test]
+fn a_send_that_waited_for_silence_says_it_was_not_sent() {
+    let (mut runtime, _) = ready();
+    runtime.click("message");
+    click(&mut runtime, "dictate");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    written(&mut runtime, "  ");
+    let (said, _) = toasted(&runtime).expect("a notice");
+    assert_eq!(said, "Not sent: no speech was heard.");
 }
 
 #[test]
@@ -706,4 +737,66 @@ fn the_consent_names_the_model() {
         .filter_map(|one| one.text)
         .any(|text| text.contains("openai/whisper-large-v3-turbo"));
     assert!(named);
+}
+
+/// What the app asked to change, of which model.
+fn changes(runtime: &Runtime<App>) -> Vec<(ModelChange, String)> {
+    asked(main_of(runtime))
+        .iter()
+        .filter_map(|ask| match ask {
+            Ask::Model { change, id, .. } => Some((*change, id.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_model_is_downloaded_used_and_deleted_only_after_a_question() {
+    let mut runtime = scene("speech-models");
+    assert!(runtime.find("model-cancel").is_some());
+    click(&mut runtime, "model-download");
+    click(&mut runtime, "model-cancel");
+    click(&mut runtime, "model-delete");
+    assert_eq!(changes(&runtime).len(), 2);
+    click(&mut runtime, "model-keep");
+    assert!(runtime.find("model-delete-yes").is_none());
+    click(&mut runtime, "model-delete");
+    click(&mut runtime, "model-delete-yes");
+    let expected = [
+        (ModelChange::Download, "large".to_owned()),
+        (ModelChange::Cancel, "parakeet".to_owned()),
+        (ModelChange::Delete, "small".to_owned()),
+    ];
+    assert_eq!(changes(&runtime), expected);
+    heard(
+        &mut runtime,
+        Heard::Changed(Err("The server is busy with another model.".to_owned())),
+    );
+}
+
+#[test]
+fn without_a_model_the_microphone_leads_to_the_settings() {
+    let (mut runtime, mic) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.dictation
+        .set_up(Some(mic.microphone()), true, Chosen::Nothing);
+    let number = asked(main)
+        .iter()
+        .rev()
+        .find_map(|ask| match ask {
+            Ask::Offer { number, .. } => Some(*number),
+            _ => None,
+        })
+        .expect("asked");
+    let offer = Offer {
+        no_model: true,
+        ..Offer::default()
+    };
+    let heard = Heard::Offer(Ok(offer));
+    main.heard(Event::Voice { number, heard });
+    settle(&mut runtime);
+    assert_eq!(button(&runtime).as_deref(), Some("Set up voice input"));
+    click(&mut runtime, "dictate");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Voice));
+    assert_eq!(mic.opened.get(), 0);
 }

@@ -14,6 +14,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::project_setup_view::icon;
+use crate::tidy_view;
 
 /// The button of the project filter.
 pub const SCOPE: &str = "project-list";
@@ -212,6 +213,7 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
         Some(screen) => icon::of(look, screen, &id, 16.0),
         None => el().size(16.0, 16.0),
     };
+    let (name_of_pin, pins) = (name.clone(), members.clone());
     // The keys of the shown server's lines are the plain ones.
     let key = if *server == *app.shown_server() {
         id.clone()
@@ -243,7 +245,10 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
                 .truncate(),
         );
     }
+    let pin = tidy_view::project_pin(app, look, &name_of_pin, &pins);
     choice
+        .hover_group()
+        .children(pin)
         .child(settings)
         .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &members, on))
 }
@@ -301,7 +306,9 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
             ),
         );
     }
-    let found: Vec<El> = project_lines(app, main)
+    let mut listed = project_lines(app, main);
+    listed.sort_by_key(|line| !tidy_view::pinned(app, &line.members));
+    let found: Vec<El> = listed
         .into_iter()
         .filter(|line| find::fold(&line.name).contains(&query))
         .map(|line| project_line(app, look, line))

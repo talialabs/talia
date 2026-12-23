@@ -25,6 +25,30 @@ const RateLimit = await file("packages/source-control-core/src/server/SourceCont
 const TestHost = await file("packages/source-control-testing/src/TestSourceControlHost.ts");
 
 export { Effect, Layer, ManagedRuntime, Option, RateLimit };
+
+/**
+ * Upstream's store of files ticked as viewed, as a list of rows, which the
+ * scripts record as it is left.
+ */
+export const tickStore = (rows) => {
+  const fields = ["provider", "host", "repository", "number", "viewer"];
+  const same = (scope) => (row) => fields.every((field) => row[field] === scope[field]);
+  return {
+    list: (scope) =>
+      Effect.sync(() => ({
+        files: rows.filter(same(scope)).map(({ path, revision }) => ({ path, revision })).sort((a, b) => (a.path < b.path ? -1 : 1)),
+        truncated: false,
+      })),
+    set: ({ files, viewedAt: _at, ...scope }) =>
+      Effect.sync(() => {
+        for (const file of files) {
+          const at = rows.findIndex((row) => same(scope)(row) && row.path === file.path);
+          if (at !== -1) rows.splice(at, 1);
+          if (file.viewed) rows.push({ ...scope, path: file.path, revision: file.revision });
+        }
+      }),
+  };
+};
 export const now = 1_700_000_000_000;
 
 /**

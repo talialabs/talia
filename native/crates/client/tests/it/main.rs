@@ -2,11 +2,13 @@
 
 mod dictation;
 mod first_run;
+mod forward;
 mod glance;
 mod groups;
 mod merged;
 mod order;
 mod returns;
+mod thread_groups;
 mod tls;
 
 use std::cell::Cell;

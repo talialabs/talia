@@ -149,6 +149,7 @@ impl BranchPullRequests for PullRequests {
             shipped: unread || head.branch.starts_with("merged/"),
             head_sha: None,
             failed: unread,
+            failure: None,
         }
     }
 

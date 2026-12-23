@@ -5,7 +5,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main};
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL};
+use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
 use crate::{composer, find_view, navigate_view, pane_view, setup_card, subagent, tabs_view};
 
@@ -34,7 +34,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark))
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
-                .children(navigate_view::overlays(app, main, dark))
+                .children(navigate_view::overlays(app, main, dark, details))
                 .children(
                     { main.thread_row() }
                         .and_then(|row| row.asking.as_ref())
@@ -86,7 +86,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .role("log")
         .label("Conversation")
         .w_full()
-        .max_w(COLUMN + 2.0 * COLUMN_PAD)
+        .max_w(look.column + 2.0 * COLUMN_PAD)
         .px(COLUMN_PAD)
         .pb(16.0)
         // One selection across messages, as on a page.
@@ -154,6 +154,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         code: &main.code_blocks,
         machines: &app.machines.known,
         links: main,
+        beside: None,
         html: &main.html,
         dark,
         place: crate::app::html::Place::Conversation,
@@ -166,6 +167,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         main.code_blocks.version(),
         main.viewer_version(),
         main.links.stamp(entry.row.key()),
+        main.details.get(entry.row.key()).copied(),
         main.html.version,
         // What a row asks for is named by its pane.
         main.pane(),
@@ -197,9 +199,12 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         } else {
             row
         };
+        // An answer and a plan are marked where their Markdown is made (`rows::said`).
+        let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
+            if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
         let row = match words {
-            Some(words) => navigate_view::mark(shown.look, row, words, at),
-            None => row,
+            Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
+            _ => row,
         };
         // With and without the card: its coming must not move the message's buttons.
         let card =
@@ -218,6 +223,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
     };
     match row {
         Row::Member(_) => 28.0,
+        Row::Viewed { .. } => 176.0,
         Row::Group { .. } => 32.0,
         Row::Item(item) => match &item.kind {
             Kind::User {

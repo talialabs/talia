@@ -49,6 +49,8 @@ pub(crate) fn capabilities() -> Value {
             "searchCandidates": true,
         },
         "edit": { "changeRequest": true, "comment": true },
+        // Bitbucket keeps none, so this server does.
+        "viewedFiles": "environment",
     })
 }
 

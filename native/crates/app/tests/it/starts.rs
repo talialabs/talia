@@ -6,6 +6,7 @@ use std::process::Command;
 use rune::{ElementInfo, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
+use talia_native_client::attached::File;
 use talia_native_client::threads::{Mode, Ref};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use talia_native_testing::{Home, PROJECT, call};
@@ -14,7 +15,7 @@ use crate::issues::scripted_gh;
 use crate::server::until;
 use crate::threads::{asked, on_a_real_server};
 use crate::window::actions;
-use crate::{enter, scene, settle};
+use crate::{enter, scene, scene_in, settle};
 
 fn git(folder: &Path, args: &[&str]) -> String {
     let done = Command::new("git")
@@ -509,7 +510,7 @@ fn a_new_project_is_made_once_and_published() {
     let published = sent(&runtime, "sourceControl.publishRepository");
     assert_eq!(
         published.last().expect("a publish").1,
-        json!({"cwd": root, "provider": "github", "repository": "keeper/the-lamp-room",
+        json!({"cwd": root, "provider": "github", "repository": "github.com/keeper/the-lamp-room",
             "visibility": "private"})
     );
     let main = runtime.state.main().expect("the main screen");
@@ -521,9 +522,23 @@ fn a_new_project_is_made_once_and_published() {
         Err(refused("The name is taken.")),
     );
     assert_eq!(said(&runtime, "Could not create the GitHub repository"), 1);
+    let words = "The name is taken. keeper/the-lamp-room may have been created";
+    assert!(
+        runtime
+            .elements()
+            .into_iter()
+            .any(|one| { one.accessible_name.is_some_and(|name| name.contains(words)) })
+    );
     // The notice is the one place to publish it again.
     let before = sent(&runtime, "sourceControl.publishRepository").len();
     press(&mut runtime, "action");
+    // It looks first: a folder with a remote by now is not published again.
+    assert_eq!(
+        sent(&runtime, "sourceControl.publishRepository").len(),
+        before
+    );
+    let status = json!({"isRepo": true, "hasPrimaryRemote": false});
+    heard(&mut runtime, "vcs.refreshStatus", Ok(status));
     let again = sent(&runtime, "sourceControl.publishRepository");
     assert_eq!(again.len(), before + 1);
     assert_eq!(again[before].1, again[before - 1].1);
@@ -610,6 +625,8 @@ fn a_new_worktree_takes_the_chosen_repositories_of_a_project_of_several() {
     type_in(&mut runtime, "Trim the wick");
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
+    let none = json!({"commands": []});
+    heard(&mut runtime, "workspace.layoutCommands", Ok(none));
     let launches = sent(&runtime, "orchestration.launchThread");
     assert_eq!(
         launches.last().expect("a launch").1["workspaceStrategy"],
@@ -617,6 +634,190 @@ fn a_new_worktree_takes_the_chosen_repositories_of_a_project_of_several() {
             "repositories": [{"path": "/home/keeper/code/lighthouse/apps/web"}],
             "startFromOrigin": true})
     );
+}
+
+/// The answer about what this session may do, to the newest request for it.
+pub(crate) fn session(runtime: &mut Runtime<App>, scope: &str) {
+    let number = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Fetch { number, .. } => Some(*number),
+            _ => None,
+        });
+    let number = number.expect("the session was asked for");
+    let session = json!({"authenticated": true, "scopes": [scope]});
+    runtime.update(move |app, _| {
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        let main = app.main_mut().expect("the screen");
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(runtime);
+}
+
+fn launches(runtime: &Runtime<App>) -> usize {
+    sent(runtime, "orchestration.launchThread").len()
+}
+
+#[test]
+fn a_new_worktree_waits_until_the_project_s_commands_are_approved() {
+    const CREATE: &str = "make-trees \"$1\" &&  touch done";
+    const APPROVE: &str = "workspace.approveLayoutCommands";
+    let commands = || {
+        Ok(json!({"commands": [
+            {"kind": "create", "command": CREATE, "approved": false},
+            {"kind": "remove", "command": "rm-trees", "approved": true},
+        ]}))
+    };
+    let mut runtime = scene("new-thread");
+    runtime.click("message");
+    enter(&mut runtime, "Trim the wick");
+    settle(&mut runtime);
+    // Nothing is sent but the question what the project's commands are, and only once.
+    assert!(element(&runtime, "send").expect("it").disabled);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime, "workspace.layoutCommands").len(), 1);
+    assert_eq!(launches(&runtime), 0);
+    heard(&mut runtime, "workspace.layoutCommands", commands());
+    session(&mut runtime, "terminal:operate");
+    let shown = |runtime: &Runtime<App>, words: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.accessible_name.as_deref() == Some(words))
+    };
+    assert!(shown(&runtime, CREATE), "the command, as it is written");
+    assert!(!shown(&runtime, "rm-trees"), "what is approved already");
+    // The Return that sent the message approves nothing.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(sent(&runtime, APPROVE).is_empty());
+
+    // Cancelled: nothing was sent, and the words are still there.
+    if element(&runtime, "layout-dialog").is_some() {
+        press(&mut runtime, "layout-cancel:1");
+    }
+    assert!(element(&runtime, "layout-dialog").is_none());
+    assert_eq!(launches(&runtime), 0);
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.draft_words(), "Trim the wick");
+
+    press(&mut runtime, "send");
+    heard(&mut runtime, "workspace.layoutCommands", commands());
+    session(&mut runtime, "terminal:operate");
+    press(&mut runtime, "layout-approve:2");
+    let approved = sent(&runtime, APPROVE);
+    assert_eq!(approved.len(), 1);
+    assert_eq!(
+        approved[0].1["approvals"],
+        json!([{"kind": "create", "command": CREATE}])
+    );
+    assert_eq!(launches(&runtime), 0, "not before the yes is recorded");
+    heard(&mut runtime, APPROVE, Ok(json!({})));
+    assert_eq!(launches(&runtime), 1);
+}
+
+#[test]
+fn a_command_that_runs_past_its_box_says_so_outside_it() {
+    let runtime = scene("start-commands-long");
+    let well = element(&runtime, "layout-command:create").expect("the box");
+    let note = element(&runtime, "layout-length:create").expect("how long it is");
+    let [_, top, _, height] = note.rect;
+    assert!(
+        top + height <= well.rect[1],
+        "{:?} {:?}",
+        note.rect,
+        well.rect
+    );
+    let said = "17 lines. Scroll to read all of them.";
+    let mut all = runtime.elements().into_iter();
+    assert!(all.any(|one| one.accessible_name.as_deref() == Some(said)));
+}
+
+#[test]
+fn the_buttons_of_the_dialog_of_commands_stay_in_the_smallest_window() {
+    let small = (640.0, 420.0);
+    let runtime = scene_in("start-commands-long", small, || talia_native::scenes::NOW);
+    for key in ["layout-title", "layout-buttons"] {
+        let [_, y, _, h] = element(&runtime, key).expect(key).rect;
+        assert!(y >= 0.0 && y + h <= small.1, "{key}: {y} + {h}");
+    }
+}
+
+#[test]
+fn a_second_start_does_not_drop_the_first_one_that_waits() {
+    let mut runtime = scene("new-thread");
+    let commands = || Ok(json!({"commands": [{"kind": "create", "command": "make-trees"}]}));
+    let open = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.thread_id().expect("a new thread").to_owned()
+    };
+    runtime.click("message");
+    enter(&mut runtime, "Trim the wick");
+    settle(&mut runtime);
+    let first = open(&runtime);
+    // Another new thread is written and sent while the first one's commands are being read.
+    press(&mut runtime, "new-thread");
+    assert_ne!(open(&runtime), first);
+    let refs = json!({"isRepo": true, "refs": [{"name": "main", "current": true}]});
+    heard(&mut runtime, "vcs.listRefs", Ok(refs));
+    runtime.click("message");
+    enter(&mut runtime, "Oil the lamp");
+    settle(&mut runtime);
+    let reads = sent(&runtime, "workspace.layoutCommands");
+    assert_eq!(reads.len(), 2);
+    for (number, _) in reads {
+        runtime.update(|app, _| {
+            if let Some(main) = app.main_mut() {
+                main.heard(Event::Answered {
+                    number,
+                    answer: commands(),
+                });
+            }
+        });
+        settle(&mut runtime);
+        session(&mut runtime, "terminal:operate");
+    }
+
+    press(&mut runtime, "layout-approve:2");
+    heard(
+        &mut runtime,
+        "workspace.approveLayoutCommands",
+        Ok(json!({})),
+    );
+    assert_eq!(launches(&runtime), 1);
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.open_thread(&first);
+        }
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "layout-approve:1");
+    heard(
+        &mut runtime,
+        "workspace.approveLayoutCommands",
+        Ok(json!({})),
+    );
+    assert_eq!(launches(&runtime), 2);
+}
+
+#[test]
+fn a_session_that_may_not_approve_is_told_and_starts_nothing() {
+    let mut runtime = scene("new-thread");
+    runtime.click("message");
+    enter(&mut runtime, "Trim the wick");
+    settle(&mut runtime);
+    let commands = json!({"commands": [{"kind": "create", "command": "make-trees"}]});
+    heard(&mut runtime, "workspace.layoutCommands", Ok(commands));
+    session(&mut runtime, "orchestration:operate");
+    assert!(element(&runtime, "layout-dialog").is_none());
+    assert_eq!(launches(&runtime), 0);
+    let main = runtime.state.main().expect("the main screen");
+    let notice = main.notice.as_deref().unwrap_or_default();
+    assert!(notice.contains("cannot approve it"), "{notice}");
+    assert_eq!(main.draft_words(), "Trim the wick");
 }
 
 #[test]
@@ -648,4 +849,108 @@ fn a_key_opens_a_new_thread_without_a_project() {
     let main = runtime.state.main().expect("the main screen");
     let draft = main.new_draft().expect("a new thread");
     assert_eq!(draft.row.project_id, project);
+}
+
+/// Writes the `t3.json` that has the project's own command make its new worktrees, and returns
+/// the command. Every run leaves a line of `mark` beside the project.
+fn commands_file(project: &Path, mark: &str) -> String {
+    let create = format!(
+        "git worktree add -q -b \"$T3_WORKTREE_BRANCH\" \"$T3_WORKTREE_PROJECT_PATH\" \
+         \"$T3_WORKTREE_BASE\" && echo {mark} >> ../layout-ran"
+    );
+    let file = json!({"worktreeLayout": {"create": create}});
+    std::fs::write(project.join("t3.json"), file.to_string()).expect("the file");
+    create
+}
+
+/// A new thread that is to work in a new worktree, its message sent.
+fn send_in_a_new_worktree(runtime: &mut Runtime<App>, key: KeyEvent) -> String {
+    let thread = new_thread(runtime);
+    press(runtime, "env-mode");
+    press(runtime, "mode:New worktree");
+    until(runtime, "the base branch", |runtime| {
+        label(runtime, "base-branch").is_some_and(|words| words.contains("main"))
+    });
+    runtime.click("message");
+    for letter in "Trim the wick".chars() {
+        runtime.key(Key::Text(letter.to_string()).into());
+    }
+    runtime.key(key);
+    settle(runtime);
+    thread
+}
+
+fn started(runtime: &mut Runtime<App>, thread: &str) {
+    until(runtime, "the thread in its worktree", |runtime| {
+        let row = main_of(runtime).view.shell.thread(thread);
+        row.is_some_and(|row| row.worktree)
+    });
+}
+
+#[test]
+fn a_project_s_commands_run_only_after_a_yes_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let project = home.path().join("project");
+    let ran = home.path().join("layout-ran");
+    let ran = || std::fs::read_to_string(&ran).unwrap_or_default();
+    let worktrees = || git(&project, &["worktree", "list"]).lines().count();
+    git(&project, &["init", "-q", "-b", "main"]);
+    let create = commands_file(&project, "one");
+    git(&project, &["add", "t3.json"]);
+    git(&project, &["commit", "-q", "-m", "first"]);
+    let (mut runtime, server, _) = on_a_real_server(&tokio, &home);
+    let shows = |runtime: &Runtime<App>, words: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.accessible_name.as_deref() == Some(words))
+    };
+
+    // The question shows the command as the file has it, and Cancel sends nothing.
+    let first = send_in_a_new_worktree(&mut runtime, Key::Enter.into());
+    until(&mut runtime, "the question", |runtime| {
+        element(runtime, "layout-dialog").is_some()
+    });
+    assert!(shows(&runtime, &create));
+    press(&mut runtime, "layout-cancel:1");
+    assert!(element(&runtime, "layout-dialog").is_none());
+    assert_eq!(main_of(&runtime).draft_words(), "Trim the wick");
+    assert!(main_of(&runtime).view.shell.thread(&first).is_none());
+    assert_eq!((ran(), worktrees()), (String::new(), 1));
+
+    // Sent again, it is asked again; after the yes the command makes the worktree.
+    press(&mut runtime, "send");
+    press(&mut runtime, "layout-approve:2");
+    started(&mut runtime, &first);
+    assert_eq!((ran().as_str(), worktrees()), ("one\n", 2));
+
+    // What is approved is not asked about again.
+    let second = send_in_a_new_worktree(&mut runtime, Key::Enter.into());
+    started(&mut runtime, &second);
+    assert_eq!((ran().as_str(), worktrees()), ("one\none\n", 3));
+
+    // Another command is, also when the message was sent in the background.
+    let create = commands_file(&project, "two");
+    let mac = cfg!(target_os = "macos");
+    let background = KeyEvent {
+        key: Key::Enter,
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            alt: true,
+            ..Mods::default()
+        },
+    };
+    let third = send_in_a_new_worktree(&mut runtime, background);
+    until(&mut runtime, "the question", |runtime| {
+        element(runtime, "layout-dialog").is_some()
+    });
+    assert!(shows(&runtime, &create));
+    assert_eq!(worktrees(), 3);
+    press(&mut runtime, "layout-approve:3");
+    started(&mut runtime, &third);
+    assert_eq!((ran().as_str(), worktrees()), ("one\none\ntwo\n", 4));
+    assert_ne!(main_of(&runtime).thread_id(), Some(third.as_str()));
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

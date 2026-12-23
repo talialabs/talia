@@ -37,7 +37,7 @@ pub struct State {
     /// Runs whose suggestion Escape put away.
     dismissed: HashSet<String>,
     /// The time of the last wake-up, for what is put aside.
-    now: Millis,
+    pub(super) now: Millis,
 }
 
 /// What is heard about one thread's next prompt. Each pane has its thread's.
@@ -65,7 +65,7 @@ struct Held {
 }
 
 #[derive(PartialEq)]
-struct Written {
+pub(super) struct Written {
     words: String,
     pictures: Vec<Picture>,
     /// The files' numbers: how far they are is not a change.
@@ -78,7 +78,7 @@ impl Main {
     }
 
     /// What would be sent for a thread now.
-    fn written_for(&self, thread: &str) -> Written {
+    pub(super) fn written_for(&self, thread: &str) -> Written {
         let words = if self.thread_id() == Some(thread) {
             self.draft_words()
         } else {
@@ -190,7 +190,7 @@ impl Main {
         let (model, access) = self.take_changes(Some(&row));
         let text = writing::as_sent(&text).trim().to_owned();
         let message = Outgoing {
-            context: self.message_context(thread, &text),
+            context: self.with_thread_context(self.message_context(thread, &text), &text),
             leave_plan: row.plan_mode,
             text,
             queue,
