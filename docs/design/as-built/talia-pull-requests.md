@@ -79,7 +79,8 @@ checkout's pull requests and pages that read and change labels.
 
 Proof: `tests/upstream/record.sh` runs upstream's service on invented replies and records what
 it asked GitHub and answered; `cargo test` replays that against a fake GitHub. The walk has
-`the pull requests page` and `the parts of a pull request page`, in both looks.
+`the pull requests page`, `the parts of a pull request page` and `a stack of pull requests rebased`,
+in both looks.
 
 `check_logs.rs` reads the logs of failed checks and re-runs them (`checkLogs`, `rerunChecks`), and `merge_message.rs` takes coding agents' credits out of a merge commit's message (`removeAgentCredits`, compared with upstream's own on `tests/upstream/expected/merge_message.json`). Only the agents' tools and the web app's `runAction` reach them.
 
@@ -95,9 +96,10 @@ not leave readers with what was held before.
 
 `LinkReader` is the kernel's `LinkSubjects`, upstream's `resolveLink`: of an address out of a message, a pull request or issue of github.com (one `GET repos/o/r/issues/n` under the repository's login) or gitlab.com (`glab api`, the environment's token kept from another host). No other host is asked. `tests/upstream/link-subjects.mjs` records upstream's providers.
 
-## Pictures and films (`media.rs`)
+## Pictures and films (`media.rs`, `media/`)
 
-`gitHubMediaFetch.ts`, behind `talia_kernel::HostMedia`. A login goes only to
+`gitHubMediaFetch.ts` and `gitLabMediaFetch.ts`, behind `talia_kernel::HostMedia`.
+GitHub's login goes only to
 `https` addresses of `github.com` and its `www`, `raw` and `media` hosts, without
 a port; a redirect is followed by hand, at most three times, and each hop is
 decided for itself. A private attachment is asked for through GitHub's markdown
@@ -105,8 +107,30 @@ renderer, a file kept by Git LFS from `media.githubusercontent.com/media/…`. A
 host has ten seconds to connect, five minutes to begin its answer and as long
 between two pieces of it; the whole has no limit. Proof:
 `tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
-compares talia's, the `authorization` header included. **Not tried against
-GitHub itself.**
+compares talia's, the `authorization` header included.
+
+A GitLab upload (`/uploads/<secret>/<name>` below a project) is read through the
+API with the token `glab` stores for its host (`media/glab.rs`), and at its own
+address without one where that fails. The token goes to the upload's origin and
+to no other; only a host `glab` is signed in to, or gitlab.com, is asked at all;
+`glab` runs with the token variables of the environment emptied, and its top
+level token is not taken for a host it does not know: a `glab` that was killed,
+timed out or is not there is no answer, and unlike upstream, one that exits
+non-zero when asked for the top level token proves nothing, so only a host
+`glab` lists gets a token then. Each host is asked about in a task of its own
+(at most four at once), so a cached token waits for nobody and a client that
+leaves does not kill a `glab` that may be refreshing a login. Proof:
+`tests/upstream/media-gitlab.mjs` and `media/gitlab_tests.rs`, the `glab` there
+a script.
+
+Left as upstream has them:
+
+- An escaped `/` in an upload's name reaches the API path, which a proxy that decodes it could resolve elsewhere.
+- Only `image/svg+xml` gets the policy against scripts, not every `+xml` picture type (`talia-web`).
+- The token and the API path are at the origin's root, also for a GitLab in a subfolder.
+- A redirect may lead to any `https` address, private ones too (without the token), and an answer has no size limit.
+
+**Not tried against GitHub or GitLab itself.**
 
 ## Review guides (`guides/`)
 
@@ -124,20 +148,80 @@ and a reviewer candidate's `suggestion` and `requestedAt`. Their questions and a
 from the merged tree, not the pin (`record.sh`, `$TALIA_REDESIGN`). Not copied: the redesign's retry
 of a shared lookup whose first reader gave up.
 
+## Held answers
+
+- Every answer is held under the login that read it, named by the token's fingerprint as
+  upstream's `credentialScope` is: pages, listings, line counts, the viewer, summaries. A routed
+  read names the login it is kept to. A change of the source control accounts in Settings drops
+  everything and publishes an `invalidate` refresh. A token `gh` changes on its own is seen when
+  the five minutes its token is held are over, as upstream's is.
+- Without `allowStale: false` an earlier detail is given at once and a new one read behind it,
+  under the same login; its state is told to the sync of linked pull requests like any read's.
+  A patch of the last ten minutes is given the same way. The agents' tools, the watch and the
+  workflows are never given an earlier detail, and neither is the check of which files a diff
+  lists.
+- Summaries and stacks outlive a restart for a minute, a file each in `caches/pull-requests/`
+  of the state (0700, files 0600), named by a hash of what was asked, the login among it.
+  Upstream keeps the same there; there is no table.
+- A manual refresh of one pull request forgets that one's answers, for every project.
+
+`record.sh answers` records upstream's service through a switch of account, a change of the
+settings, old answers, a restart and a refresh of one; `answers.rs` replays it request for
+request. Its settings step is played on `Listing`: that the server notices the change is not
+tested.
+
+## Rebasing a stack
+
+`rebase.rs` is `githubStackRebase.ts`: every open layer is rebased onto the one below it in a
+repository made for it, and pushed with a lease on the head the caller read. A person's checkouts,
+their local branches and their uncommitted changes are never touched. It stops at the first layer
+that fails. `it::rebase` builds the repositories of `upstream/rebase-cases.json` and compares each
+branch, commit for commit, with what upstream's rebase left of the same ones (`upstream/rebase.mjs`);
+it also stops the rebase halfway, races a push and loses a push's answer. The walk's `a stack of
+pull requests rebased` presses the button.
+
+Unlike upstream:
+
+- No hook runs in that repository (a relative `core.hooksPath` of the person's configuration would
+  take hooks from the branch that is checked out). Those the configuration defines are listed after
+  `remote add`, since some may hold for that remote alone (`includeIf "hasconfig:…"`).
+- Only `fetch`, `push` and `ls-remote` are given the token, and they run in `.git`, away from the
+  branch's files (with `GIT_DIR`, because the driver sets `safe.bareRepository`). A merge driver
+  that the configuration names by a relative path still runs the branch's file, without the token.
+- `insteadOf` and `pushInsteadOf` of the configuration are switched off by a rule for the whole
+  address. When `git remote get-url` still gives another one (`remote.origin.pushurl`,
+  `remote.origin.url`, a rule as long) nothing is fetched. The tests and the walk therefore put a
+  `git` in front of the real one that goes to a folder instead.
+- A layer whose head is a fork's, or whose branch is the default one or the stack's base, is refused
+  before anything is fetched.
+- The checks and the push are one login's (`kept_credential`, `keeping`): the one Settings choose
+  for the repository, and the app's sign-in only where it reaches it.
+- Before a layer is pushed, the rebased tree is compared with a three-way merge of the same
+  (`keeps_everything`), and a difference stops the rebase there. `git rebase` drops what was changed
+  in a merge commit, and each commit whose patch the layer below has, also one that makes a change
+  again after it was taken back; upstream pushes the result. The base of that merge is where the
+  layer left the old one below it, not that one's head: "a lower layer that got more commits" would
+  be refused. When the merge conflicts, or Git is older than 2.40, it stops only when a merge commit
+  has changes of its own or more commits are dropped than the layer below has of them.
+- After upstream's words the message names the branches that moved ("Pushed: #1."), or says that none
+  did: upstream counts the layers, also those that needed no push.
+- After a push that failed the branch is looked up. When it arrived all the same the rebase goes on;
+  otherwise the message says that someone else changed the branch, or, unless the remote refused the
+  push, that nobody can tell (it may still land), and then not that no branch moved.
+
+A rebase that the server stopped in leaves the layers below moved and the others as they were. Asked
+again it goes on, or stops at the layer that would lose a commit now; that one is for the person to
+rebase. The clone is readable to its user alone. One that a killed server left is removed when the
+next rebase begins, an hour after it was last used. Not seen against GitHub itself.
+
 ## Missing, against `PullRequestService.ts`
 
-- Rebasing a stack (`update-branch` with `stackNumber`, upstream's `cascadeRebaseStack`) is
-  refused.
-
-- A held detail is not answered at once while a new one is read behind it (`allowStale`): talia
-  waits for the read, and gives the last one seen only when it fails or meets a rate limit.
-  Diffs have no such fallback.
-- Nothing read is kept across a restart (summaries, stacks).
-- Answers are not kept per credential, and a change of the login Settings choose does not drop
-  them: after an account switch the old answers stand until their time is up.
-- A read routed to a second account can be answered from what was read under the first.
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
-- A manual refresh of one pull request forgets every held answer, not that one's alone.
+- The pull request of a branch (a thread's status) is held per checkout, not per login, and a
+  change of the accounts does not drop it; it lasts as long as before.
+- A summary is not answered from a detail read a moment before (upstream's `lastGoodSummary`
+  is fed by both), so it asks GitHub once more.
+- GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
 - GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
   pipeline jobs, review threads or reactions, list one page of each project without line

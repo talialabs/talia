@@ -377,6 +377,7 @@ async fn a_merge_request_of_a_repository_without_a_checkout() -> anyhow::Result<
             Arc::new(SystemClock::new()),
         )
         .with_gitlab(env);
+        let listing = Arc::new(listing);
         input["projectId"] = json!("app");
         let said = listing.detail(&input).await;
         let asked = std::fs::read_to_string(home.join("glab-calls")).unwrap_or_default();
@@ -443,6 +444,7 @@ async fn the_pages_of_a_gitlab_project_answer_as_upstream_does() -> anyhow::Resu
         Arc::new(SystemClock::new()),
     )
     .with_gitlab(env);
+    let listing = Arc::new(listing);
 
     for case in &cases {
         let method = case["method"].as_str().unwrap();

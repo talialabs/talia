@@ -63,6 +63,11 @@ does a method the contract does not have, or has as the other kind.
   reading, as a paused video does, and so may one that reads a signed address or
   speech as it comes from a file or a provider (`BodyDeadline::allow_pauses_for`). hyper keeps at most 64 KiB each way of a
   connection; a longer head gets a 431 (Node: over 16 KiB).
+- **A guest's connection** (`BodyDeadline::vouch_for_guest`) takes none of the
+  strangers' places: whoever let the guest in counts it, by a pass the connection
+  holds until its next request or its end. It may not stop reading, like a
+  stranger's, and is closed when the pass is cancelled, whether anybody reads or not
+  and when it is idle.
 - **What strangers can still do**: hold all of their 896 places for as long as they
   go on, by reading 64 KB a minute, or by asking for something small every 100 s,
   which is as cheap; a limit on the speed of reading would not change it. Until they
@@ -110,6 +115,28 @@ does a method the contract does not have, or has as the other kind.
   by `TALIA_LOGIN_PATH_READ` so it asks once. A shell that says nothing in 5 s
   is asked once more for 20 s. Not compared with upstream by a run, and macOS
   (`launchctl`) is not tried.
+- **`PATH` read again** (`path_reread.rs`, upstream's
+  `refreshPathFromLoginShell`): a provider refresh and source control discovery
+  ask the user's own shell once more (`PATH` and `FNM_MULTISHELL_PATH`, 5 s),
+  each keeping its answer for 10 s; calls at once share one shell. A shell that
+  fails, is late or names no `PATH` changes nothing. Compared with upstream's
+  function on `tests/login_path/cases.json` (`record.sh`).
+  - *How.* Every part of the server took its copy of the environment at the
+    start and the program cannot change its own, so `PATH` is taken up with 32
+    names that lead nowhere, `<state>/talia-login-path/<pid>/0`-`31`, and a
+    folder found later is linked at one. Nothing that looks a program up or
+    starts one had to change. The first 16 are ahead of all folders, the rest
+    after those the shell named at the start. A state directory with `:` in its
+    path gets none.
+  - *Unlike upstream.* Folders that were there at the start keep their order, and
+    a new one the profile puts between two of them comes after the shell's; the
+    start's own fnm folder stays, behind the new one. At most 16 new folders a
+    side. Relative entries are not taken. A program found there is reported by
+    the path through the link. Programs already running find the new folders
+    too, installed agents included.
+  - *Keeps the start's value:* `__MISE_DIFF`, `FNM_MULTISHELL_PATH`,
+    `JAVA_HOME` and `T3CODE_FEATURE_FLAGS` (the variables of a running program
+    stay). macOS is not tried.
 
 ## A packaged server
 

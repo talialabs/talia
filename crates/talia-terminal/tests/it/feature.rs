@@ -2,6 +2,7 @@
 //! thread and the reaction to a settled one.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
@@ -9,10 +10,10 @@ use serde_json::{Value, json};
 use talia_app::{App, Feature, Need, Registry, RpcRequest, ServerOptions, assemble};
 use talia_contracts::ServerSettings;
 use talia_kernel::{
-    EffectTable, Env, PendingEffect, ReactorList, ScriptTerminal, ScriptTerminals, SettingsReader,
-    ShellEvent,
+    Cause, EffectTable, Env, PendingEffect, ReactorList, ScriptTerminal, ScriptTerminals,
+    SettingsReader, ShellEvent, ThreadDeviceClaims, cause,
 };
-use talia_model::{Event, EventBody, EventDraft, StoredEvent};
+use talia_model::{Event, EventBody, EventDraft, StoredEvent, ThreadId};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
 use talia_terminal::TerminalFeature;
 use tokio_util::sync::CancellationToken;
@@ -79,6 +80,11 @@ struct Assembled {
 }
 
 fn assembled() -> anyhow::Result<Assembled> {
+    assembled_with(None)
+}
+
+/// With one more feature beside the terminals.
+fn assembled_with(extra: Option<&dyn Feature>) -> anyhow::Result<Assembled> {
     let home = tempfile::tempdir()?;
     let around = Around {
         options: ServerOptions {
@@ -96,8 +102,9 @@ fn assembled() -> anyhow::Result<Assembled> {
     };
     let environment = config(home.path()).base_env.into_iter().collect();
     let terminal = TerminalFeature { environment };
-    let app =
-        assemble(&[&around, &terminal]).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
+    let mut features: Vec<&dyn Feature> = vec![&around, &terminal];
+    features.extend(extra);
+    let app = assemble(&features).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
     let tables = around.tables.lock().ok().and_then(|mut taken| taken.take());
     Ok(Assembled {
         app,
@@ -159,6 +166,71 @@ async fn a_deleted_threads_effect_takes_its_terminals_and_history() -> anyhow::R
     assert!(server.histories()? <= 1);
     server.stop().await?;
     gone(&[kept])
+}
+
+/// The devices of a made-up thread: whether they can be released, and who was
+/// asked for.
+#[derive(Clone, Default)]
+struct Claimed {
+    held: Arc<AtomicBool>,
+    asked: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+#[async_trait::async_trait]
+impl ThreadDeviceClaims for Claimed {
+    async fn release(&self, thread_id: &ThreadId) -> Result<(), Cause> {
+        if let Ok(mut asked) = self.asked.lock() {
+            asked.push(thread_id.to_string());
+        }
+        match self.held.load(Ordering::Relaxed) {
+            true => Err(cause("the device host does not answer")),
+            false => Ok(()),
+        }
+    }
+}
+
+impl Feature for Claimed {
+    fn name(&self) -> &'static str {
+        "claimed devices"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn ThreadDeviceClaims>(Arc::new(self.clone()));
+    }
+}
+
+#[tokio::test]
+async fn a_claim_that_is_not_released_keeps_the_cleanup_to_be_tried_again() -> anyhow::Result<()> {
+    let claimed = Claimed::default();
+    claimed.held.store(true, Ordering::Relaxed);
+    let server = assembled_with(Some(&claimed))?;
+    let pid = server.open("t1").await?;
+    let effect = PendingEffect {
+        id: "effect:c1:terminal.cleanup".into(),
+        command_id: serde_json::from_value(json!("c1"))?,
+        thread_id: serde_json::from_value(json!("t1"))?,
+        request: talia_kernel::EffectRequest::TerminalCleanup,
+        available_at: None,
+    };
+    let effects = server.tables.0.get();
+    let cleanup = effects.get("terminal.cleanup");
+    let cleanup = cleanup.ok_or_else(|| anyhow::anyhow!("no handler"))?;
+    let error = cleanup
+        .execute(&effect, true, CancellationToken::new())
+        .await
+        .expect_err("a claim is still held");
+    assert!(error.retry);
+    assert_eq!(error.message, "the device host does not answer");
+    // The terminals are closed whatever the devices say.
+    gone(&[pid])?;
+
+    claimed.held.store(false, Ordering::Relaxed);
+    cleanup
+        .execute(&effect, true, CancellationToken::new())
+        .await?;
+    let asked = claimed.asked.lock().map(|asked| asked.clone());
+    assert_eq!(asked.ok(), Some(vec!["t1".to_owned(), "t1".to_owned()]));
+    server.stop().await
 }
 
 fn settled(thread: &str, how: Value) -> anyhow::Result<StoredEvent> {

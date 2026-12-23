@@ -7,6 +7,7 @@ use talia_native_client::thread::{Tool, ToolKind};
 
 use crate::app::{App, Aside};
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::rows;
 
 /// The lines of a command before "Show more".
 const COMMAND_LINES: usize = 4;
@@ -80,7 +81,7 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
                 .font(TINY_MEDIUM)
                 .color(look.muted)
                 .on_press(move |app: &mut App, tx: &mut Tx| {
-                    tx.release_stick_bottom(crate::thread::SCROLL);
+                    rows::hold(app, tx);
                     if let Some(main) = app.main_mut() {
                         main.toggle(&key);
                     }
