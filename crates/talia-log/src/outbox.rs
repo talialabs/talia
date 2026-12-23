@@ -78,6 +78,10 @@ impl Cancellations {
         self.tokens().remove(effect_id);
     }
 
+    pub fn count(&self) -> usize {
+        self.tokens().len()
+    }
+
     pub fn signal(&self, effect_ids: &[String]) {
         let tokens = self.tokens();
         for effect_id in effect_ids {
@@ -618,6 +622,10 @@ impl Outbox for Log {
     async fn fail(&self, effect_id: &str, worker: &str, error: &str) -> Result<bool, SinkError> {
         let ending = Ending::Failed(error.to_owned());
         self.end("fail", effect_id, worker, ending).await
+    }
+
+    fn clear_cancellation(&self, effect_id: &str) {
+        self.0.cancellations.forget(effect_id);
     }
 
     async fn wait_settled(&self, effect_id: &str) -> Result<bool, SinkError> {

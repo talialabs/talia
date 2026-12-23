@@ -863,6 +863,8 @@ pub struct VcsRef {
     pub current: bool,
     #[serde(rename = "isDefault")]
     pub is_default: bool,
+    #[serde(rename = "lastCommitAt", default, skip_serializing_if = "talia_contracts::stored::skip_undefined", with = "talia_contracts::serde_util::double_option")]
+    pub last_commit_at: Option<Option<NonNegativeInt>>,
     #[serde(rename = "worktreePath")]
     pub worktree_path: Option<NonBlankString>,
 }
@@ -988,6 +990,8 @@ pub struct VcsStatusLocalResultWorkingTreeFilesItem {
     pub path: String,
     pub insertions: NonNegativeInt,
     pub deletions: NonNegativeInt,
+    #[serde(default, skip_serializing_if = "talia_contracts::stored::skip_undefined", with = "talia_contracts::serde_util::double_option")]
+    pub status: Option<Option<String>>,
 }
 
 /// Upstream `VcsStatusRemoteResult`, `packages/contracts/src/git.ts`.

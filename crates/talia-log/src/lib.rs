@@ -83,6 +83,13 @@ impl Log {
         }))
     }
 
+    /// The effects whose cancellation token is held: those claimed and not yet
+    /// over.
+    #[must_use]
+    pub fn armed_cancellations(&self) -> usize {
+        self.0.cancellations.count()
+    }
+
     fn store(&self) -> &Store {
         self.0.store.get()
     }

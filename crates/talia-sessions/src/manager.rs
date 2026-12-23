@@ -25,6 +25,7 @@ use async_trait::async_trait;
 use futures_util::FutureExt as _;
 use futures_util::future::join_all;
 use indexmap::{IndexMap, IndexSet};
+use talia_agent_scope::AgentScopes;
 use talia_app::{Need, Streaming, Want};
 use talia_kernel::*;
 use talia_model::*;
@@ -62,7 +63,10 @@ pub struct SessionDeps {
     pub mcp: Want<dyn McpCredentials>,
     pub command_output: Want<dyn CommandOutput>,
     pub sign_ins: Want<dyn SignInGate>,
+    pub broken: Want<dyn BrokenRuntimes>,
     pub attachment_texts: Want<dyn AttachmentTexts>,
+    /// Without it agents run without a limit on their memory.
+    pub scopes: Want<AgentScopes>,
     pub agent_servers: Want<dyn AgentServers>,
     pub viewers: Want<dyn ThreadViewers>,
 }
@@ -469,6 +473,14 @@ impl Inner {
         Ok(())
     }
 
+    /// The scope of the agent that the thread had says nothing about the next
+    /// one, which may have none.
+    async fn forget_scope(&self, thread_id: &ThreadId) {
+        if let Some(scopes) = self.deps.scopes.get() {
+            scopes.clear(thread_id.as_str()).await;
+        }
+    }
+
     async fn open(
         self: Arc<Self>,
         input: OpenSession,
@@ -523,6 +535,9 @@ impl Inner {
                     "Provider {driver} does not support attaching multiple app threads to one session."
                 )));
             }
+            if !attached {
+                self.forget_scope(&input.thread_id).await;
+            }
             let attached = self.attach(&live, &input.thread_id).await;
             attached.map_err(|error| failed("open", &id, error))?;
             self.touch(&live);
@@ -548,6 +563,11 @@ impl Inner {
             requires_sign_in: false,
             cause: Some(cause),
         };
+        if let Some(broken) = self.deps.broken.get()
+            && let Some(why) = broken.refusal(&instance).await
+        {
+            return Err(refused(cause(UserFacing(why))).into());
+        }
         let pass = match self.deps.sign_ins.get() {
             Some(sign_ins) => sign_ins.admit(&instance).map_err(refused)?,
             None => SignInPass::default(),
@@ -563,6 +583,7 @@ impl Inner {
                 settings.is_some_and(|settings| settings.current().background_compaction_enabled);
         }
         let thread_id = input.thread_id.clone();
+        self.forget_scope(&thread_id).await;
         // The adapter may read the credential as soon as it opens.
         let opening = async {
             let lease = self.mcp_lease(&thread_id, &instance).await;

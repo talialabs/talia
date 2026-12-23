@@ -68,6 +68,14 @@ pub(crate) struct Trigger {
     /// A time trigger's `ScheduledTaskSchedule`.
     #[serde(default)]
     pub(crate) schedule: Option<Value>,
+    /// What an `opened` trigger watches: a project by path or id, and which of
+    /// its issues or pull requests.
+    #[serde(default)]
+    pub(crate) project: Option<String>,
+    #[serde(default)]
+    pub(crate) labels: Option<Vec<String>>,
+    #[serde(default)]
+    pub(crate) query: Option<String>,
 }
 
 impl Definition {

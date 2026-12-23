@@ -294,6 +294,7 @@ impl Worker {
         let kind = request.kind();
         let ending = if self.services.effects.get().get(kind).is_some() {
             let Some(result) = self.execute(&claimed, slot).await else {
+                self.clear_cancellation(&claimed);
                 return;
             };
             if let Err(error) = &result {
@@ -307,6 +308,13 @@ impl Worker {
             Ending::Fail(format!("{kind} is not available on this server yet"))
         };
         self.settle(&claimed, &ending).await;
+    }
+
+    /// The outbox forgets the token of an effect that is settled; this is for
+    /// the others.
+    fn clear_cancellation(&self, claimed: &ClaimedEffect) {
+        let outbox = self.services.outbox.get();
+        outbox.clear_cancellation(&claimed.effect.id);
     }
 
     /// `None` when it was cancelled or the server stops.
@@ -376,6 +384,7 @@ impl Worker {
                     if !claimed.cancelled.is_cancelled() {
                         tracing::warn!(id, kind, "the worker no longer owns the effect");
                     }
+                    self.clear_cancellation(claimed);
                     return;
                 }
                 Ok(Err(error)) => chain(&error),

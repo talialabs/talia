@@ -1,0 +1,1799 @@
+[
+ {
+  "name": "quota at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "ErwCRXJyb3IgNDI5LCBNZXNzYWdlOiBRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuLCBTdGF0dXM6IFJFU09VUkNFX0VYSEFVU1RFRCwgRGV0YWlsczogW21hcFtAdHlwZTp0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuUmV0cnlJbmZvIHJldHJ5RGVsYXk6NDJzXSBtYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyBkb21haW46Z29vZ2xlYXBpcy5jb20gbWV0YWRhdGE6bWFwW3F1b3RhUmVzZXREZWxheTozNjAwcyBxdW90YVJlc2V0VGltZVN0YW1wOnNvb25dIHJlYXNvbjpRVU9UQV9FWEhBVVNURURdXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T01:00:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "quota after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "ErwCRXJyb3IgNDI5LCBNZXNzYWdlOiBRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuLCBTdGF0dXM6IFJFU09VUkNFX0VYSEFVU1RFRCwgRGV0YWlsczogW21hcFtAdHlwZTp0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuUmV0cnlJbmZvIHJldHJ5RGVsYXk6NDJzXSBtYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyBkb21haW46Z29vZ2xlYXBpcy5jb20gbWV0YWRhdGE6bWFwW3F1b3RhUmVzZXREZWxheTozNjAwcyBxdW90YVJlc2V0VGltZVN0YW1wOnNvb25dIHJlYXNvbjpRVU9UQV9FWEhBVVNURURdXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T01:00:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "rate at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EqQCRXJyb3IgNDI5LCBNZXNzYWdlOiBSZXNvdXJjZSBoYXMgYmVlbiBleGhhdXN0ZWQgKGUuZy4gY2hlY2sgcXVvdGEpLiwgU3RhdHVzOiBSRVNPVVJDRV9FWEhBVVNURUQsIERldGFpbHM6IFttYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyBkb21haW46Y2xvdWRjb2RlLXBhLmdvb2dsZWFwaXMuY29tIHJlYXNvbjpSQVRFX0xJTUlUX0VYQ0VFREVEXSBtYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLlJldHJ5SW5mbyByZXRyeURlbGF5OjEuNWgzMG1dXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "Resource has been exhausted (e.g. check quota).",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T02:00:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "rate after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EqQCRXJyb3IgNDI5LCBNZXNzYWdlOiBSZXNvdXJjZSBoYXMgYmVlbiBleGhhdXN0ZWQgKGUuZy4gY2hlY2sgcXVvdGEpLiwgU3RhdHVzOiBSRVNPVVJDRV9FWEhBVVNURUQsIERldGFpbHM6IFttYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyBkb21haW46Y2xvdWRjb2RlLXBhLmdvb2dsZWFwaXMuY29tIHJlYXNvbjpSQVRFX0xJTUlUX0VYQ0VFREVEXSBtYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLlJldHJ5SW5mbyByZXRyeURlbGF5OjEuNWgzMG1dXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "Resource has been exhausted (e.g. check quota).",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T02:00:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "absolute at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EokCRXJyb3IgNDI5LCBNZXNzYWdlOiBRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuLCBTdGF0dXM6IFJFU09VUkNFX0VYSEFVU1RFRCwgRGV0YWlsczogW21hcFtAdHlwZTp0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuRXJyb3JJbmZvIGRvbWFpbjpnb29nbGVhcGlzLmNvbSBtZXRhZGF0YTptYXBbcXVvdGFSZXNldERlbGF5OjM2MDBzIHF1b3RhUmVzZXRUaW1lU3RhbXA6MjAyNi0xMS0wOVQwMTowNTowMFpdIHJlYXNvbjpRVU9UQV9FWEhBVVNURURdXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "2026-11-09T01:05:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "absolute after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EokCRXJyb3IgNDI5LCBNZXNzYWdlOiBRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuLCBTdGF0dXM6IFJFU09VUkNFX0VYSEFVU1RFRCwgRGV0YWlsczogW21hcFtAdHlwZTp0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuRXJyb3JJbmZvIGRvbWFpbjpnb29nbGVhcGlzLmNvbSBtZXRhZGF0YTptYXBbcXVvdGFSZXNldERlbGF5OjM2MDBzIHF1b3RhUmVzZXRUaW1lU3RhbXA6MjAyNi0xMS0wOVQwMTowNTowMFpdIHJlYXNvbjpRVU9UQV9FWEhBVVNURURdXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "2026-11-09T01:05:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "argument at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EmBFcnJvciA0MDAsIE1lc3NhZ2U6IFJlcXVlc3QgY29udGFpbnMgYW4gaW52YWxpZCBhcmd1bWVudC4sIFN0YXR1czogSU5WQUxJRF9BUkdVTUVOVCwgRGV0YWlsczogW10="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Request contains an invalid argument.",
+    "code": "INVALID_ARGUMENT",
+    "retryable": false
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "argument after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EmBFcnJvciA0MDAsIE1lc3NhZ2U6IFJlcXVlc3QgY29udGFpbnMgYW4gaW52YWxpZCBhcmd1bWVudC4sIFN0YXR1czogSU5WQUxJRF9BUkdVTUVOVCwgRGV0YWlsczogW10="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Request contains an invalid argument.",
+    "code": "INVALID_ARGUMENT",
+    "retryable": false
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "gateway at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EmdFcnJvciA1MDIsIE1lc3NhZ2U6IEJhZCBHYXRld2F5OiBGYWlsZWQgdG8gY29ubmVjdCB0byBiYWNrZW5kIEFQSSwgU3RhdHVzOiA1MDIgQmFkIEdhdGV3YXksIERldGFpbHM6IFtdClRoZSBtb2RlbCBpcyBjdXJyZW50bHkgdW5yZWFjaGFibGUu"
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Bad Gateway: Failed to connect to backend API",
+    "code": "502 Bad Gateway",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "gateway after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EmdFcnJvciA1MDIsIE1lc3NhZ2U6IEJhZCBHYXRld2F5OiBGYWlsZWQgdG8gY29ubmVjdCB0byBiYWNrZW5kIEFQSSwgU3RhdHVzOiA1MDIgQmFkIEdhdGV3YXksIERldGFpbHM6IFtdClRoZSBtb2RlbCBpcyBjdXJyZW50bHkgdW5yZWFjaGFibGUu"
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Bad Gateway: Failed to connect to backend API",
+    "code": "502 Bad Gateway",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "two at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EldFcnJvciA1MDAsIE1lc3NhZ2U6IGZpcnN0IEVycm9yIDUwMywgTWVzc2FnZTogc2Vjb25kICwgU3RhdHVzOiBVTkFWQUlMQUJMRSwgRGV0YWlsczogW10="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "second",
+    "code": "UNAVAILABLE",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "two after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EldFcnJvciA1MDAsIE1lc3NhZ2U6IGZpcnN0IEVycm9yIDUwMywgTWVzc2FnZTogc2Vjb25kICwgU3RhdHVzOiBVTkFWQUlMQUJMRSwgRGV0YWlsczogW10="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "second",
+    "code": "UNAVAILABLE",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "empty at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EiZFcnJvciA1MDAsIE1lc3NhZ2U6ICwgU3RhdHVzOiBJTlRFUk5BTA=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity stopped this turn because of an error.",
+    "code": null,
+    "retryable": null
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "empty after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EiZFcnJvciA1MDAsIE1lc3NhZ2U6ICwgU3RhdHVzOiBJTlRFUk5BTA=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity stopped this turn because of an error.",
+    "code": null,
+    "retryable": null
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "notFound at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "ElNFcnJvciA0MDQsIE1lc3NhZ2U6IFJlcXVlc3RlZCBlbnRpdHkgd2FzIG5vdCBmb3VuZC4sIFN0YXR1czogTk9UX0ZPVU5ELCBEZXRhaWxzOiBbXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Requested entity was not found.",
+    "code": "NOT_FOUND",
+    "retryable": false
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "notFound after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "ElNFcnJvciA0MDQsIE1lc3NhZ2U6IFJlcXVlc3RlZCBlbnRpdHkgd2FzIG5vdCBmb3VuZC4sIFN0YXR1czogTk9UX0ZPVU5ELCBEZXRhaWxzOiBbXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Requested entity was not found.",
+    "code": "NOT_FOUND",
+    "retryable": true
+   },
+   "threadDisposition": "reusable",
+   "resumeWith": "continue"
+  }
+ },
+ {
+  "name": "statusNotFound at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EjdOT1RfRk9VTkQgKGNvZGUgNDA0KTogUmVxdWVzdGVkIGVudGl0eSB3YXMgbm90IGZvdW5kLhrCgAFIVFRQIDQwNCBOb3QgRm91bmQKCnsiZXJyb3IiOnsiY29kZSI6NDA0LCJtZXNzYWdlIjoiUmVxdWVzdGVkIGVudGl0eSB3YXMgbm90IGZvdW5kLiIsInN0YXR1cyI6Ik5PVF9GT1VORCJ9fQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Requested entity was not found.",
+    "code": "NOT_FOUND",
+    "retryable": false
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "statusNotFound after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EjdOT1RfRk9VTkQgKGNvZGUgNDA0KTogUmVxdWVzdGVkIGVudGl0eSB3YXMgbm90IGZvdW5kLhrCgAFIVFRQIDQwNCBOb3QgRm91bmQKCnsiZXJyb3IiOnsiY29kZSI6NDA0LCJtZXNzYWdlIjoiUmVxdWVzdGVkIGVudGl0eSB3YXMgbm90IGZvdW5kLiIsInN0YXR1cyI6Ik5PVF9GT1VORCJ9fQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Requested entity was not found.",
+    "code": "NOT_FOUND",
+    "retryable": true
+   },
+   "threadDisposition": "reusable",
+   "resumeWith": "continue"
+  }
+ },
+ {
+  "name": "statusQuota at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "Em5SRVNPVVJDRV9FWEhBVVNURUQgKGNvZGUgNDI5KTogSW5kaXZpZHVhbCBxdW90YSByZWFjaGVkLiBQbGVhc2UgdXBncmFkZSB5b3VyIHN1YnNjcmlwdGlvbiB0byBpbmNyZWFzZSB5b3VyIGxpbWl0cy4gUmVzZXRzIGluIDRtNDJzLg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 4m42s.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T00:04:42.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "statusQuota after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "Em5SRVNPVVJDRV9FWEhBVVNURUQgKGNvZGUgNDI5KTogSW5kaXZpZHVhbCBxdW90YSByZWFjaGVkLiBQbGVhc2UgdXBncmFkZSB5b3VyIHN1YnNjcmlwdGlvbiB0byBpbmNyZWFzZSB5b3VyIGxpbWl0cy4gUmVzZXRzIGluIDRtNDJzLg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 4m42s.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T00:04:42.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "jsonQuota at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EvkEUkVTT1VSQ0VfRVhIQVVTVEVEIChjb2RlIDQyOSk6IFF1b3RhIGV4aGF1c3RlZCBmb3IgdGVzdCBtb2RlbC4aSFRUUCA0MjkgVG9vIE1hbnkgUmVxdWVzdHMKCnsKICAiZXJyb3IiOiB7CiAgICAiY29kZSI6IDQyOSwKICAgICJkZXRhaWxzIjogWwogICAgICB7CiAgICAgICAgIkB0eXBlIjogInR5cGUuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLnJwYy5FcnJvckluZm8iLAogICAgICAgICJkb21haW4iOiAiY2xvdWRjb2RlLXBhLmdvb2dsZWFwaXMuY29tIiwKICAgICAgICAibWV0YWRhdGEiOiB7CiAgICAgICAgICAicXVvdGFSZXNldERlbGF5IjogIjM2MDBzIiwKICAgICAgICAgICJxdW90YVJlc2V0VGltZVN0YW1wIjogIjIwMjYtMTEtMDlUMDE6MDU6MDBaIgogICAgICAgIH0sCiAgICAgICAgInJlYXNvbiI6ICJRVU9UQV9FWEhBVVNURUQiCiAgICAgIH0sCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLlJldHJ5SW5mbyIsCiAgICAgICAgInJldHJ5RGVsYXkiOiAiNDJzIgogICAgICB9CiAgICBdLAogICAgIm1lc3NhZ2UiOiAiUXVvdGEgZXhoYXVzdGVkIGZvciB0ZXN0IG1vZGVsLiIsCiAgICAic3RhdHVzIjogIlJFU09VUkNFX0VYSEFVU1RFRCIKICB9Cn0K"
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "2026-11-09T01:05:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "jsonQuota after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EvkEUkVTT1VSQ0VfRVhIQVVTVEVEIChjb2RlIDQyOSk6IFF1b3RhIGV4aGF1c3RlZCBmb3IgdGVzdCBtb2RlbC4aSFRUUCA0MjkgVG9vIE1hbnkgUmVxdWVzdHMKCnsKICAiZXJyb3IiOiB7CiAgICAiY29kZSI6IDQyOSwKICAgICJkZXRhaWxzIjogWwogICAgICB7CiAgICAgICAgIkB0eXBlIjogInR5cGUuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLnJwYy5FcnJvckluZm8iLAogICAgICAgICJkb21haW4iOiAiY2xvdWRjb2RlLXBhLmdvb2dsZWFwaXMuY29tIiwKICAgICAgICAibWV0YWRhdGEiOiB7CiAgICAgICAgICAicXVvdGFSZXNldERlbGF5IjogIjM2MDBzIiwKICAgICAgICAgICJxdW90YVJlc2V0VGltZVN0YW1wIjogIjIwMjYtMTEtMDlUMDE6MDU6MDBaIgogICAgICAgIH0sCiAgICAgICAgInJlYXNvbiI6ICJRVU9UQV9FWEhBVVNURUQiCiAgICAgIH0sCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLlJldHJ5SW5mbyIsCiAgICAgICAgInJldHJ5RGVsYXkiOiAiNDJzIgogICAgICB9CiAgICBdLAogICAgIm1lc3NhZ2UiOiAiUXVvdGEgZXhoYXVzdGVkIGZvciB0ZXN0IG1vZGVsLiIsCiAgICAic3RhdHVzIjogIlJFU09VUkNFX0VYSEFVU1RFRCIKICB9Cn0K"
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "2026-11-09T01:05:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "jsonDelay at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "Eq4DUkVTT1VSQ0VfRVhIQVVTVEVEIChjb2RlIDQyOSk6IFF1b3RhIGV4aGF1c3RlZCBmb3IgdGVzdCBtb2RlbC4aSFRUUCA0MjkgVG9vIE1hbnkgUmVxdWVzdHMKCnsiZXJyb3IiOnsiY29kZSI6NDI5LCJkZXRhaWxzIjpbeyJAdHlwZSI6InR5cGUuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLnJwYy5FcnJvckluZm8iLCJkb21haW4iOiJjbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20iLCJtZXRhZGF0YSI6eyJxdW90YVJlc2V0RGVsYXkiOiIzNjAwcyJ9LCJyZWFzb24iOiJRVU9UQV9FWEhBVVNURUQifSx7IkB0eXBlIjoidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLlJldHJ5SW5mbyIsInJldHJ5RGVsYXkiOiI0MnMifV0sIm1lc3NhZ2UiOiJRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuIiwic3RhdHVzIjoiUkVTT1VSQ0VfRVhIQVVTVEVEIn19Cg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T01:00:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "jsonDelay after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "Eq4DUkVTT1VSQ0VfRVhIQVVTVEVEIChjb2RlIDQyOSk6IFF1b3RhIGV4aGF1c3RlZCBmb3IgdGVzdCBtb2RlbC4aSFRUUCA0MjkgVG9vIE1hbnkgUmVxdWVzdHMKCnsiZXJyb3IiOnsiY29kZSI6NDI5LCJkZXRhaWxzIjpbeyJAdHlwZSI6InR5cGUuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLnJwYy5FcnJvckluZm8iLCJkb21haW4iOiJjbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20iLCJtZXRhZGF0YSI6eyJxdW90YVJlc2V0RGVsYXkiOiIzNjAwcyJ9LCJyZWFzb24iOiJRVU9UQV9FWEhBVVNURUQifSx7IkB0eXBlIjoidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLlJldHJ5SW5mbyIsInJldHJ5RGVsYXkiOiI0MnMifV0sIm1lc3NhZ2UiOiJRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuIiwic3RhdHVzIjoiUkVTT1VSQ0VfRVhIQVVTVEVEIn19Cg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T01:00:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "jsonRetry at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EpIEUkVTT1VSQ0VfRVhIQVVTVEVEIChjb2RlIDQyOSk6IFF1b3RhIGV4aGF1c3RlZCBmb3IgdGVzdCBtb2RlbC4aSFRUUCA0MjkgVG9vIE1hbnkgUmVxdWVzdHMKCnsKICAiZXJyb3IiOiB7CiAgICAiY29kZSI6IDQyOSwKICAgICJkZXRhaWxzIjogWwogICAgICB7CiAgICAgICAgIkB0eXBlIjogInR5cGUuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLnJwYy5FcnJvckluZm8iLAogICAgICAgICJkb21haW4iOiAiY2xvdWRjb2RlLXBhLmdvb2dsZWFwaXMuY29tIiwKICAgICAgICAibWV0YWRhdGEiOiB7fSwKICAgICAgICAicmVhc29uIjogIlFVT1RBX0VYSEFVU1RFRCIKICAgICAgfSwKICAgICAgewogICAgICAgICJAdHlwZSI6ICJ0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuUmV0cnlJbmZvIiwKICAgICAgICAicmV0cnlEZWxheSI6ICI0MnMiCiAgICAgIH0KICAgIF0sCiAgICAibWVzc2FnZSI6ICJRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuIiwKICAgICJzdGF0dXMiOiAiUkVTT1VSQ0VfRVhIQVVTVEVEIgogIH0KfQo="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T00:00:42.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "jsonRetry after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EpIEUkVTT1VSQ0VfRVhIQVVTVEVEIChjb2RlIDQyOSk6IFF1b3RhIGV4aGF1c3RlZCBmb3IgdGVzdCBtb2RlbC4aSFRUUCA0MjkgVG9vIE1hbnkgUmVxdWVzdHMKCnsKICAiZXJyb3IiOiB7CiAgICAiY29kZSI6IDQyOSwKICAgICJkZXRhaWxzIjogWwogICAgICB7CiAgICAgICAgIkB0eXBlIjogInR5cGUuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLnJwYy5FcnJvckluZm8iLAogICAgICAgICJkb21haW4iOiAiY2xvdWRjb2RlLXBhLmdvb2dsZWFwaXMuY29tIiwKICAgICAgICAibWV0YWRhdGEiOiB7fSwKICAgICAgICAicmVhc29uIjogIlFVT1RBX0VYSEFVU1RFRCIKICAgICAgfSwKICAgICAgewogICAgICAgICJAdHlwZSI6ICJ0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuUmV0cnlJbmZvIiwKICAgICAgICAicmV0cnlEZWxheSI6ICI0MnMiCiAgICAgIH0KICAgIF0sCiAgICAibWVzc2FnZSI6ICJRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuIiwKICAgICJzdGF0dXMiOiAiUkVTT1VSQ0VfRVhIQVVTVEVEIgogIH0KfQo="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T00:00:42.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "signature at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EtUBRXJyb3IgNDAwLCBNZXNzYWdlOiB7InR5cGUiOiJlcnJvciIsImVycm9yIjp7InR5cGUiOiJpbnZhbGlkX3JlcXVlc3RfZXJyb3IiLCJtZXNzYWdlIjoibWVzc2FnZXMuMS5jb250ZW50LjAudGhpbmtpbmcuc2lnbmF0dXJlOiBGaWVsZCByZXF1aXJlZCJ9LCJyZXF1ZXN0X2lkIjoicmVxX3ZydHhfdGVzdCJ9LCBTdGF0dXM6IElOVkFMSURfQVJHVU1FTlQsIERldGFpbHM6IFtd"
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity's saved conversation can no longer be sent to the model. The next message starts a fresh Antigravity session with this thread's context.",
+    "code": "INVALID_THINKING_SIGNATURE",
+    "retryable": true
+   },
+   "threadDisposition": "broken"
+  }
+ },
+ {
+  "name": "signature after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EtUBRXJyb3IgNDAwLCBNZXNzYWdlOiB7InR5cGUiOiJlcnJvciIsImVycm9yIjp7InR5cGUiOiJpbnZhbGlkX3JlcXVlc3RfZXJyb3IiLCJtZXNzYWdlIjoibWVzc2FnZXMuMS5jb250ZW50LjAudGhpbmtpbmcuc2lnbmF0dXJlOiBGaWVsZCByZXF1aXJlZCJ9LCJyZXF1ZXN0X2lkIjoicmVxX3ZydHhfdGVzdCJ9LCBTdGF0dXM6IElOVkFMSURfQVJHVU1FTlQsIERldGFpbHM6IFtd"
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity's saved conversation can no longer be sent to the model. The next message starts a fresh Antigravity session with this thread's context.",
+    "code": "INVALID_THINKING_SIGNATURE",
+    "retryable": true
+   },
+   "threadDisposition": "broken"
+  }
+ },
+ {
+  "name": "invalidSignature at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "Er4BRXJyb3IgNDAwLCBNZXNzYWdlOiB7InR5cGUiOiJlcnJvciIsImVycm9yIjp7InR5cGUiOiJpbnZhbGlkX3JlcXVlc3RfZXJyb3IiLCJtZXNzYWdlIjoibWVzc2FnZXMuMy5jb250ZW50LjA6IEludmFsaWQgYHNpZ25hdHVyZWAgaW4gYHRoaW5raW5nYCBibG9jayJ9fSwgU3RhdHVzOiBJTlZBTElEX0FSR1VNRU5ULCBEZXRhaWxzOiBbXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity's saved conversation can no longer be sent to the model. The next message starts a fresh Antigravity session with this thread's context.",
+    "code": "INVALID_THINKING_SIGNATURE",
+    "retryable": true
+   },
+   "threadDisposition": "broken"
+  }
+ },
+ {
+  "name": "invalidSignature after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "Er4BRXJyb3IgNDAwLCBNZXNzYWdlOiB7InR5cGUiOiJlcnJvciIsImVycm9yIjp7InR5cGUiOiJpbnZhbGlkX3JlcXVlc3RfZXJyb3IiLCJtZXNzYWdlIjoibWVzc2FnZXMuMy5jb250ZW50LjA6IEludmFsaWQgYHNpZ25hdHVyZWAgaW4gYHRoaW5raW5nYCBibG9jayJ9fSwgU3RhdHVzOiBJTlZBTElEX0FSR1VNRU5ULCBEZXRhaWxzOiBbXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity's saved conversation can no longer be sent to the model. The next message starts a fresh Antigravity session with this thread's context.",
+    "code": "INVALID_THINKING_SIGNATURE",
+    "retryable": true
+   },
+   "threadDisposition": "broken"
+  }
+ },
+ {
+  "name": "media at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "Eo8BZ2VuZXJhdGluZyBhbmQgZXhlY3V0aW5nOiByZXNvbHZpbmcgbWVzc2FnZVs0N10gbWVkaWE6IG1lZGlhcmVzb2x2ZTogcmVxdWVzdCBpbmxpbmUgbWVkaWEgYnVkZ2V0IGV4Y2VlZGVkOiByZXF1ZXN0IG1lZGlhIGV4Y2VlZHMgbGltaXQgMjUxNjU4MjQ="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity's saved conversation holds more images, audio or video than it can send to the model. The next message starts a fresh Antigravity session with this thread's context.",
+    "code": "INLINE_MEDIA_BUDGET_EXCEEDED",
+    "retryable": true
+   },
+   "threadDisposition": "broken"
+  }
+ },
+ {
+  "name": "media after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "Eo8BZ2VuZXJhdGluZyBhbmQgZXhlY3V0aW5nOiByZXNvbHZpbmcgbWVzc2FnZVs0N10gbWVkaWE6IG1lZGlhcmVzb2x2ZTogcmVxdWVzdCBpbmxpbmUgbWVkaWEgYnVkZ2V0IGV4Y2VlZGVkOiByZXF1ZXN0IG1lZGlhIGV4Y2VlZHMgbGltaXQgMjUxNjU4MjQ="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity's saved conversation holds more images, audio or video than it can send to the model. The next message starts a fresh Antigravity session with this thread's context.",
+    "code": "INLINE_MEDIA_BUDGET_EXCEEDED",
+    "retryable": true
+   },
+   "threadDisposition": "broken"
+  }
+ },
+ {
+  "name": "banner at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "VGhlcmUgd2FzIGEgbmV0d29yayBpc3N1ZSBjb25uZWN0aW5nIHRvIHRoZSBzZXJ2ZXIsIHBsZWFzZSB0cnkgYWdhaW4uEmFnZW50IGV4ZWN1dG9yIGVycm9yOiBnZW5lcmF0aW5nIGFuZCBleGVjdXRpbmc6IHJlcXVlc3QgZmFpbGVkOiBQb3N0ICJodHRwczovL2RhaWx5LWNsb3VkY29kZS1wYS5nb29nbGVhcGlzLmNvbS92MWludGVybmFsOnN0cmVhbUdlbmVyYXRlQ29udGVudD9hbHQ9c3NlIjogRU9G"
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "transport_error",
+    "message": "There was a network issue connecting to Antigravity. Retry this turn.",
+    "code": "NETWORK_ERROR",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "banner after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "VGhlcmUgd2FzIGEgbmV0d29yayBpc3N1ZSBjb25uZWN0aW5nIHRvIHRoZSBzZXJ2ZXIsIHBsZWFzZSB0cnkgYWdhaW4uEmFnZW50IGV4ZWN1dG9yIGVycm9yOiBnZW5lcmF0aW5nIGFuZCBleGVjdXRpbmc6IHJlcXVlc3QgZmFpbGVkOiBQb3N0ICJodHRwczovL2RhaWx5LWNsb3VkY29kZS1wYS5nb29nbGVhcGlzLmNvbS92MWludGVybmFsOnN0cmVhbUdlbmVyYXRlQ29udGVudD9hbHQ9c3NlIjogRU9G"
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "transport_error",
+    "message": "There was a network issue connecting to Antigravity. Retry this turn.",
+    "code": "NETWORK_ERROR",
+    "retryable": true
+   },
+   "threadDisposition": "reusable",
+   "resumeWith": "continue"
+  }
+ },
+ {
+  "name": "requestEof at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "QVBJIGVycm9yIChhdHRlbXB0IDEpOiByZXF1ZXN0IGZhaWxlZDogUG9zdCAiaHR0cHM6Ly9kYWlseS1jbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20vdjFpbnRlcm5hbDpzdHJlYW1HZW5lcmF0ZUNvbnRlbnQ/YWx0PXNzZSI6IEVPRjImNDE5YzcyZTYtNTg1NC00ZDAxLTg2OTEtYTE4MWJjMzdhOGUwLTE="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "transport_error",
+    "message": "There was a network issue connecting to Antigravity. Retry this turn.",
+    "code": "NETWORK_ERROR",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "requestEof after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "QVBJIGVycm9yIChhdHRlbXB0IDEpOiByZXF1ZXN0IGZhaWxlZDogUG9zdCAiaHR0cHM6Ly9kYWlseS1jbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20vdjFpbnRlcm5hbDpzdHJlYW1HZW5lcmF0ZUNvbnRlbnQ/YWx0PXNzZSI6IEVPRjImNDE5YzcyZTYtNTg1NC00ZDAxLTg2OTEtYTE4MWJjMzdhOGUwLTE="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "transport_error",
+    "message": "There was a network issue connecting to Antigravity. Retry this turn.",
+    "code": "NETWORK_ERROR",
+    "retryable": true
+   },
+   "threadDisposition": "reusable",
+   "resumeWith": "continue"
+  }
+ },
+ {
+  "name": "streamEof at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "QVBJIGVycm9yIChhdHRlbXB0IDEpOiBzdHJlYW0gcmVhZGluZyBlcnJvcjogdW5leHBlY3RlZCBFT0YyJzc3OGIwMjk1LTZiNGUtNGIwMy1iNjVmLTkzMmYzZDEwZGM0My03Mg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "transport_error",
+    "message": "There was a network issue connecting to Antigravity. Retry this turn.",
+    "code": "NETWORK_ERROR",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "streamEof after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "QVBJIGVycm9yIChhdHRlbXB0IDEpOiBzdHJlYW0gcmVhZGluZyBlcnJvcjogdW5leHBlY3RlZCBFT0YyJzc3OGIwMjk1LTZiNGUtNGIwMy1iNjVmLTkzMmYzZDEwZGM0My03Mg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "transport_error",
+    "message": "There was a network issue connecting to Antigravity. Retry this turn.",
+    "code": "NETWORK_ERROR",
+    "retryable": true
+   },
+   "threadDisposition": "reusable",
+   "resumeWith": "continue"
+  }
+ },
+ {
+  "name": "idle at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "QVBJIGVycm9yIChhdHRlbXB0IDEpOiByZXF1ZXN0IGZhaWxlZDogc3RyZWFtIGlkbGUgdGltZW91dCAoNW0wcyk6IGNvbnRleHQgZGVhZGxpbmUgZXhjZWVkZWQyKDVhNzNiNDE1LTRhOTktNDg4ZS04MTM0LTZmOWJiYzU1NmQ2Zi0yMTM="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "transport_error",
+    "message": "Antigravity timed out waiting for a response from the server. Retry this turn.",
+    "code": "STREAM_IDLE_TIMEOUT",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "idle after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "QVBJIGVycm9yIChhdHRlbXB0IDEpOiByZXF1ZXN0IGZhaWxlZDogc3RyZWFtIGlkbGUgdGltZW91dCAoNW0wcyk6IGNvbnRleHQgZGVhZGxpbmUgZXhjZWVkZWQyKDVhNzNiNDE1LTRhOTktNDg4ZS04MTM0LTZmOWJiYzU1NmQ2Zi0yMTM="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "transport_error",
+    "message": "Antigravity timed out waiting for a response from the server. Retry this turn.",
+    "code": "STREAM_IDLE_TIMEOUT",
+    "retryable": true
+   },
+   "threadDisposition": "reusable",
+   "resumeWith": "continue"
+  }
+ },
+ {
+  "name": "notEof at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "QVBJIGVycm9yIChhdHRlbXB0IDEpOiBzdHJlYW0gcmVhZGluZyBlcnJvcjogeEVPRg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity stopped this turn because of an error.",
+    "code": null,
+    "retryable": null
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "notEof after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "QVBJIGVycm9yIChhdHRlbXB0IDEpOiBzdHJlYW0gcmVhZGluZyBlcnJvcjogeEVPRg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity stopped this turn because of an error.",
+    "code": null,
+    "retryable": null
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "unknown at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EiN1bmV4cGVjdGVkIHBsYW5uZXIgc3RhdGUgdHJhbnNpdGlvbg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity stopped this turn because of an error.",
+    "code": null,
+    "retryable": null
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "unknown after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EiN1bmV4cGVjdGVkIHBsYW5uZXIgc3RhdGUgdHJhbnNpdGlvbg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity stopped this turn because of an error.",
+    "code": null,
+    "retryable": null
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "notice at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "VXNhZ2UgTGltaXQgUmVhY2hlZAoKWW91IGhhdmUgcmVhY2hlZCB5b3VyIGN1cnJlbnQgcXVvdGEgZm9yIHRoaXMgcGVyaW9kLiBZb3VyIGxpbWl0IHdpbGwgcmVzZXQgaW4gMSBob3VyLg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity stopped this turn because of an error.",
+    "code": null,
+    "retryable": null
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "notice after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "VXNhZ2UgTGltaXQgUmVhY2hlZAoKWW91IGhhdmUgcmVhY2hlZCB5b3VyIGN1cnJlbnQgcXVvdGEgZm9yIHRoaXMgcGVyaW9kLiBZb3VyIGxpbWl0IHdpbGwgcmVzZXQgaW4gMSBob3VyLg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Antigravity stopped this turn because of an error.",
+    "code": null,
+    "retryable": null
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "verify at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EpAFVmVyaWZpY2F0aW9uIFJlcXVpcmVkElBFUk1JU1NJT05fREVOSUVEIChjb2RlIDQwMyk6IFZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuGkhUVFAgNDAzIEZvcmJpZGRlbgoKewogICJlcnJvciI6IHsKICAgICJjb2RlIjogNDAzLAogICAgImRldGFpbHMiOiBbCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkhlbHAiLAogICAgICAgICJsaW5rcyI6IFtdCiAgICAgIH0sCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyIsCiAgICAgICAgImRvbWFpbiI6ICJjbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20iLAogICAgICAgICJtZXRhZGF0YSI6IHsKICAgICAgICAgICJ2YWxpZGF0aW9uX3VybCI6ICJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20vdjMvc2lnbmluL2NvbnRpbnVlP3BsdD1maXh0dXJlJmZsb3dOYW1lPUdsaWZXZWJTaWduSW4iCiAgICAgICAgfSwKICAgICAgICAicmVhc29uIjogIlZBTElEQVRJT05fUkVRVUlSRUQiCiAgICAgIH0KICAgIF0sCiAgICAibWVzc2FnZSI6ICJWZXJpZnkgeW91ciBhY2NvdW50IHRvIGNvbnRpbnVlLiIsCiAgICAic3RhdHVzIjogIlBFUk1JU1NJT05fREVOSUVEIgogIH0KfQo="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "permission_error",
+    "message": "Verify your Google account, then retry this turn.",
+    "code": "VALIDATION_REQUIRED",
+    "retryable": false,
+    "verificationUrl": "https://accounts.google.com/v3/signin/continue?plt=fixture&flowName=GlifWebSignIn"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "verify after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EpAFVmVyaWZpY2F0aW9uIFJlcXVpcmVkElBFUk1JU1NJT05fREVOSUVEIChjb2RlIDQwMyk6IFZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuGkhUVFAgNDAzIEZvcmJpZGRlbgoKewogICJlcnJvciI6IHsKICAgICJjb2RlIjogNDAzLAogICAgImRldGFpbHMiOiBbCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkhlbHAiLAogICAgICAgICJsaW5rcyI6IFtdCiAgICAgIH0sCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyIsCiAgICAgICAgImRvbWFpbiI6ICJjbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20iLAogICAgICAgICJtZXRhZGF0YSI6IHsKICAgICAgICAgICJ2YWxpZGF0aW9uX3VybCI6ICJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20vdjMvc2lnbmluL2NvbnRpbnVlP3BsdD1maXh0dXJlJmZsb3dOYW1lPUdsaWZXZWJTaWduSW4iCiAgICAgICAgfSwKICAgICAgICAicmVhc29uIjogIlZBTElEQVRJT05fUkVRVUlSRUQiCiAgICAgIH0KICAgIF0sCiAgICAibWVzc2FnZSI6ICJWZXJpZnkgeW91ciBhY2NvdW50IHRvIGNvbnRpbnVlLiIsCiAgICAic3RhdHVzIjogIlBFUk1JU1NJT05fREVOSUVEIgogIH0KfQo="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "permission_error",
+    "message": "Verify your Google account, then retry this turn.",
+    "code": "VALIDATION_REQUIRED",
+    "retryable": false,
+    "verificationUrl": "https://accounts.google.com/v3/signin/continue?plt=fixture&flowName=GlifWebSignIn"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "verifyClassic at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EvEDVmVyaWZpY2F0aW9uIFJlcXVpcmVkElBFUk1JU1NJT05fREVOSUVEIChjb2RlIDQwMyk6IFZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuGkhUVFAgNDAzIEZvcmJpZGRlbgoKeyJlcnJvciI6eyJjb2RlIjo0MDMsImRldGFpbHMiOlt7IkB0eXBlIjoidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkhlbHAiLCJsaW5rcyI6W119LHsiQHR5cGUiOiJ0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuRXJyb3JJbmZvIiwiZG9tYWluIjoiY2xvdWRjb2RlLXBhLmdvb2dsZWFwaXMuY29tIiwibWV0YWRhdGEiOnsidmFsaWRhdGlvbl91cmwiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20vc2lnbmluL2NvbnRpbnVlP3NhcnA9MSZzY2M9MSZwbHQ9Zml4dHVyZSJ9LCJyZWFzb24iOiJWQUxJREFUSU9OX1JFUVVJUkVEIn1dLCJtZXNzYWdlIjoiVmVyaWZ5IHlvdXIgYWNjb3VudCB0byBjb250aW51ZS4iLCJzdGF0dXMiOiJQRVJNSVNTSU9OX0RFTklFRCJ9fQo="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "permission_error",
+    "message": "Verify your Google account, then retry this turn.",
+    "code": "VALIDATION_REQUIRED",
+    "retryable": false,
+    "verificationUrl": "https://accounts.google.com/signin/continue?sarp=1&scc=1&plt=fixture"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "verifyClassic after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EvEDVmVyaWZpY2F0aW9uIFJlcXVpcmVkElBFUk1JU1NJT05fREVOSUVEIChjb2RlIDQwMyk6IFZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuGkhUVFAgNDAzIEZvcmJpZGRlbgoKeyJlcnJvciI6eyJjb2RlIjo0MDMsImRldGFpbHMiOlt7IkB0eXBlIjoidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkhlbHAiLCJsaW5rcyI6W119LHsiQHR5cGUiOiJ0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuRXJyb3JJbmZvIiwiZG9tYWluIjoiY2xvdWRjb2RlLXBhLmdvb2dsZWFwaXMuY29tIiwibWV0YWRhdGEiOnsidmFsaWRhdGlvbl91cmwiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20vc2lnbmluL2NvbnRpbnVlP3NhcnA9MSZzY2M9MSZwbHQ9Zml4dHVyZSJ9LCJyZWFzb24iOiJWQUxJREFUSU9OX1JFUVVJUkVEIn1dLCJtZXNzYWdlIjoiVmVyaWZ5IHlvdXIgYWNjb3VudCB0byBjb250aW51ZS4iLCJzdGF0dXMiOiJQRVJNSVNTSU9OX0RFTklFRCJ9fQo="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "permission_error",
+    "message": "Verify your Google account, then retry this turn.",
+    "code": "VALIDATION_REQUIRED",
+    "retryable": false,
+    "verificationUrl": "https://accounts.google.com/signin/continue?sarp=1&scc=1&plt=fixture"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "verifyNoUrl at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EpcEVmVyaWZpY2F0aW9uIFJlcXVpcmVkElBFUk1JU1NJT05fREVOSUVEIChjb2RlIDQwMyk6IFZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuGkhUVFAgNDAzIEZvcmJpZGRlbgoKewogICJlcnJvciI6IHsKICAgICJjb2RlIjogNDAzLAogICAgImRldGFpbHMiOiBbCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkhlbHAiLAogICAgICAgICJsaW5rcyI6IFtdCiAgICAgIH0sCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyIsCiAgICAgICAgImRvbWFpbiI6ICJjbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20iLAogICAgICAgICJtZXRhZGF0YSI6IHt9LAogICAgICAgICJyZWFzb24iOiAiVkFMSURBVElPTl9SRVFVSVJFRCIKICAgICAgfQogICAgXSwKICAgICJtZXNzYWdlIjogIlZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuIiwKICAgICJzdGF0dXMiOiAiUEVSTUlTU0lPTl9ERU5JRUQiCiAgfQp9Cg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "permission_error",
+    "message": "Verify your Google account, then retry this turn.",
+    "code": "VALIDATION_REQUIRED",
+    "retryable": false
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "verifyNoUrl after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EpcEVmVyaWZpY2F0aW9uIFJlcXVpcmVkElBFUk1JU1NJT05fREVOSUVEIChjb2RlIDQwMyk6IFZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuGkhUVFAgNDAzIEZvcmJpZGRlbgoKewogICJlcnJvciI6IHsKICAgICJjb2RlIjogNDAzLAogICAgImRldGFpbHMiOiBbCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkhlbHAiLAogICAgICAgICJsaW5rcyI6IFtdCiAgICAgIH0sCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyIsCiAgICAgICAgImRvbWFpbiI6ICJjbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20iLAogICAgICAgICJtZXRhZGF0YSI6IHt9LAogICAgICAgICJyZWFzb24iOiAiVkFMSURBVElPTl9SRVFVSVJFRCIKICAgICAgfQogICAgXSwKICAgICJtZXNzYWdlIjogIlZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuIiwKICAgICJzdGF0dXMiOiAiUEVSTUlTU0lPTl9ERU5JRUQiCiAgfQp9Cg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "permission_error",
+    "message": "Verify your Google account, then retry this turn.",
+    "code": "VALIDATION_REQUIRED",
+    "retryable": false
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "verifyElsewhere at once",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EokFVmVyaWZpY2F0aW9uIFJlcXVpcmVkElBFUk1JU1NJT05fREVOSUVEIChjb2RlIDQwMyk6IFZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuGkhUVFAgNDAzIEZvcmJpZGRlbgoKewogICJlcnJvciI6IHsKICAgICJjb2RlIjogNDAzLAogICAgImRldGFpbHMiOiBbCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkhlbHAiLAogICAgICAgICJsaW5rcyI6IFtdCiAgICAgIH0sCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyIsCiAgICAgICAgImRvbWFpbiI6ICJjbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20iLAogICAgICAgICJtZXRhZGF0YSI6IHsKICAgICAgICAgICJ2YWxpZGF0aW9uX3VybCI6ICJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20uZXhhbXBsZS5pbnZhbGlkL3YzL3NpZ25pbi9jb250aW51ZT9wbHQ9Zml4dHVyZSIKICAgICAgICB9LAogICAgICAgICJyZWFzb24iOiAiVkFMSURBVElPTl9SRVFVSVJFRCIKICAgICAgfQogICAgXSwKICAgICJtZXNzYWdlIjogIlZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuIiwKICAgICJzdGF0dXMiOiAiUEVSTUlTU0lPTl9ERU5JRUQiCiAgfQp9Cg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "permission_error",
+    "message": "Verify your Google account, then retry this turn.",
+    "code": "VALIDATION_REQUIRED",
+    "retryable": false
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "verifyElsewhere after a reply",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    9,
+    "eA=="
+   ],
+   [
+    17,
+    "EokFVmVyaWZpY2F0aW9uIFJlcXVpcmVkElBFUk1JU1NJT05fREVOSUVEIChjb2RlIDQwMyk6IFZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuGkhUVFAgNDAzIEZvcmJpZGRlbgoKewogICJlcnJvciI6IHsKICAgICJjb2RlIjogNDAzLAogICAgImRldGFpbHMiOiBbCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkhlbHAiLAogICAgICAgICJsaW5rcyI6IFtdCiAgICAgIH0sCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyIsCiAgICAgICAgImRvbWFpbiI6ICJjbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20iLAogICAgICAgICJtZXRhZGF0YSI6IHsKICAgICAgICAgICJ2YWxpZGF0aW9uX3VybCI6ICJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20uZXhhbXBsZS5pbnZhbGlkL3YzL3NpZ25pbi9jb250aW51ZT9wbHQ9Zml4dHVyZSIKICAgICAgICB9LAogICAgICAgICJyZWFzb24iOiAiVkFMSURBVElPTl9SRVFVSVJFRCIKICAgICAgfQogICAgXSwKICAgICJtZXNzYWdlIjogIlZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuIiwKICAgICJzdGF0dXMiOiAiUEVSTUlTU0lPTl9ERU5JRUQiCiAgfQp9Cg=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "permission_error",
+    "message": "Verify your Google account, then retry this turn.",
+    "code": "VALIDATION_REQUIRED",
+    "retryable": false
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "retired relative",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EqQCRXJyb3IgNDI5LCBNZXNzYWdlOiBSZXNvdXJjZSBoYXMgYmVlbiBleGhhdXN0ZWQgKGUuZy4gY2hlY2sgcXVvdGEpLiwgU3RhdHVzOiBSRVNPVVJDRV9FWEhBVVNURUQsIERldGFpbHM6IFttYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyBkb21haW46Y2xvdWRjb2RlLXBhLmdvb2dsZWFwaXMuY29tIHJlYXNvbjpSQVRFX0xJTUlUX0VYQ0VFREVEXSBtYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLlJldHJ5SW5mbyByZXRyeURlbGF5OjEuNWgzMG1dXQ=="
+   ]
+  ],
+  "retired": true,
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "Resource has been exhausted (e.g. check quota).",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "retired absolute",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EokCRXJyb3IgNDI5LCBNZXNzYWdlOiBRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuLCBTdGF0dXM6IFJFU09VUkNFX0VYSEFVU1RFRCwgRGV0YWlsczogW21hcFtAdHlwZTp0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuRXJyb3JJbmZvIGRvbWFpbjpnb29nbGVhcGlzLmNvbSBtZXRhZGF0YTptYXBbcXVvdGFSZXNldERlbGF5OjM2MDBzIHF1b3RhUmVzZXRUaW1lU3RhbXA6MjAyNi0xMS0wOVQwMTowNTowMFpdIHJlYXNvbjpRVU9UQV9FWEhBVVNURURdXQ=="
+   ]
+  ],
+  "retired": true,
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "2026-11-09T01:05:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "an earlier error",
+  "before": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "ErwCRXJyb3IgNDI5LCBNZXNzYWdlOiBRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuLCBTdGF0dXM6IFJFU09VUkNFX0VYSEFVU1RFRCwgRGV0YWlsczogW21hcFtAdHlwZTp0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuUmV0cnlJbmZvIHJldHJ5RGVsYXk6NDJzXSBtYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyBkb21haW46Z29vZ2xlYXBpcy5jb20gbWV0YWRhdGE6bWFwW3F1b3RhUmVzZXREZWxheTozNjAwcyBxdW90YVJlc2V0VGltZVN0YW1wOnNvb25dIHJlYXNvbjpRVU9UQV9FWEhBVVNURURdXQ=="
+   ]
+  ],
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ]
+  ],
+  "outcome": null
+ },
+ {
+  "name": "nothing new",
+  "before": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "ErwCRXJyb3IgNDI5LCBNZXNzYWdlOiBRdW90YSBleGhhdXN0ZWQgZm9yIHRlc3QgbW9kZWwuLCBTdGF0dXM6IFJFU09VUkNFX0VYSEFVU1RFRCwgRGV0YWlsczogW21hcFtAdHlwZTp0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuUmV0cnlJbmZvIHJldHJ5RGVsYXk6NDJzXSBtYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyBkb21haW46Z29vZ2xlYXBpcy5jb20gbWV0YWRhdGE6bWFwW3F1b3RhUmVzZXREZWxheTozNjAwcyBxdW90YVJlc2V0VGltZVN0YW1wOnNvb25dIHJlYXNvbjpRVU9UQV9FWEhBVVNURURdXQ=="
+   ]
+  ],
+  "after": [],
+  "outcome": null
+ },
+ {
+  "name": "refused",
+  "after": [],
+  "stopReason": "refusal",
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "QUOTA_EXHAUSTED",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "refused with an error",
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EmBFcnJvciA0MDAsIE1lc3NhZ2U6IFJlcXVlc3QgY29udGFpbnMgYW4gaW52YWxpZCBhcmd1bWVudC4sIFN0YXR1czogSU5WQUxJRF9BUkdVTUVOVCwgRGV0YWlsczogW10="
+   ]
+  ],
+  "stopReason": "refusal",
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "You have reached your Antigravity quota for this period.",
+    "code": "INVALID_ARGUMENT",
+    "retryable": true
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "a reply that is an error's words",
+  "after": [
+   [
+    15,
+    "EpAFVmVyaWZpY2F0aW9uIFJlcXVpcmVkElBFUk1JU1NJT05fREVOSUVEIChjb2RlIDQwMyk6IFZlcmlmeSB5b3VyIGFjY291bnQgdG8gY29udGludWUuGkhUVFAgNDAzIEZvcmJpZGRlbgoKewogICJlcnJvciI6IHsKICAgICJjb2RlIjogNDAzLAogICAgImRldGFpbHMiOiBbCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkhlbHAiLAogICAgICAgICJsaW5rcyI6IFtdCiAgICAgIH0sCiAgICAgIHsKICAgICAgICAiQHR5cGUiOiAidHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyIsCiAgICAgICAgImRvbWFpbiI6ICJjbG91ZGNvZGUtcGEuZ29vZ2xlYXBpcy5jb20iLAogICAgICAgICJtZXRhZGF0YSI6IHsKICAgICAgICAgICJ2YWxpZGF0aW9uX3VybCI6ICJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20vdjMvc2lnbmluL2NvbnRpbnVlP3BsdD1maXh0dXJlJmZsb3dOYW1lPUdsaWZXZWJTaWduSW4iCiAgICAgICAgfSwKICAgICAgICAicmVhc29uIjogIlZBTElEQVRJT05fUkVRVUlSRUQiCiAgICAgIH0KICAgIF0sCiAgICAibWVzc2FnZSI6ICJWZXJpZnkgeW91ciBhY2NvdW50IHRvIGNvbnRpbnVlLiIsCiAgICAic3RhdHVzIjogIlBFUk1JU1NJT05fREVOSUVEIgogIH0KfQo="
+   ]
+  ],
+  "outcome": null
+ },
+ {
+  "name": "the first prompt",
+  "fresh": true,
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "EqQCRXJyb3IgNDI5LCBNZXNzYWdlOiBSZXNvdXJjZSBoYXMgYmVlbiBleGhhdXN0ZWQgKGUuZy4gY2hlY2sgcXVvdGEpLiwgU3RhdHVzOiBSRVNPVVJDRV9FWEhBVVNURUQsIERldGFpbHM6IFttYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkVycm9ySW5mbyBkb21haW46Y2xvdWRjb2RlLXBhLmdvb2dsZWFwaXMuY29tIHJlYXNvbjpSQVRFX0xJTUlUX0VYQ0VFREVEXSBtYXBbQHR5cGU6dHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLlJldHJ5SW5mbyByZXRyeURlbGF5OjEuNWgzMG1dXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "usage_limit",
+    "message": "Resource has been exhausted (e.g. check quota).",
+    "code": "RESOURCE_EXHAUSTED",
+    "retryable": true,
+    "resetAt": "1970-01-01T02:00:00.000Z"
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "steered",
+  "steer": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ]
+  ],
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "ElNFcnJvciA0MDQsIE1lc3NhZ2U6IFJlcXVlc3RlZCBlbnRpdHkgd2FzIG5vdCBmb3VuZC4sIFN0YXR1czogTk9UX0ZPVU5ELCBEZXRhaWxzOiBbXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Requested entity was not found.",
+    "code": "NOT_FOUND",
+    "retryable": true
+   },
+   "threadDisposition": "reusable",
+   "resumeWith": "continue"
+  }
+ },
+ {
+  "name": "steered before any reply",
+  "steer": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ]
+  ],
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    17,
+    "ElNFcnJvciA0MDQsIE1lc3NhZ2U6IFJlcXVlc3RlZCBlbnRpdHkgd2FzIG5vdCBmb3VuZC4sIFN0YXR1czogTk9UX0ZPVU5ELCBEZXRhaWxzOiBbXQ=="
+   ]
+  ],
+  "outcome": {
+   "failure": {
+    "class": "provider_error",
+    "message": "Requested entity was not found.",
+    "code": "NOT_FOUND",
+    "retryable": false
+   },
+   "threadDisposition": "reusable"
+  }
+ },
+ {
+  "name": "steered past an error",
+  "steer": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ],
+   [
+    17,
+    "ElNFcnJvciA0MDQsIE1lc3NhZ2U6IFJlcXVlc3RlZCBlbnRpdHkgd2FzIG5vdCBmb3VuZC4sIFN0YXR1czogTk9UX0ZPVU5ELCBEZXRhaWxzOiBbXQ=="
+   ]
+  ],
+  "after": [
+   [
+    14,
+    "UnVuIHRoZSBmaXh0dXJlLg=="
+   ],
+   [
+    15,
+    "RklYVFVSRV9PSw=="
+   ]
+  ],
+  "outcome": null
+ },
+ {
+  "name": "a complete reply",
+  "status": true,
+  "after": [
+   [
+    14,
+    "Z28=",
+    3,
+    0
+   ],
+   [
+    15,
+    "ogEDCgFB",
+    3,
+    0
+   ]
+  ],
+  "retired": true,
+  "outcome": "completed"
+ },
+ {
+  "name": "a reply with calls",
+  "status": true,
+  "after": [
+   [
+    14,
+    "Z28=",
+    3,
+    0
+   ],
+   [
+    15,
+    "ogEJCgFBOgQKAmMx",
+    3,
+    0
+   ]
+  ],
+  "retired": true,
+  "outcome": null
+ },
+ {
+  "name": "a reply not done",
+  "status": true,
+  "after": [
+   [
+    14,
+    "Z28=",
+    3,
+    0
+   ],
+   [
+    15,
+    "ogEDCgFB",
+    2,
+    0
+   ]
+  ],
+  "retired": true,
+  "outcome": null
+ },
+ {
+  "name": "another format",
+  "status": true,
+  "after": [
+   [
+    15,
+    "ogEDCgFB",
+    3,
+    1
+   ]
+  ],
+  "retired": true,
+  "outcome": null
+ },
+ {
+  "name": "a steer not read",
+  "status": true,
+  "steer": [],
+  "after": [
+   [
+    15,
+    "ogEDCgFB",
+    3,
+    0
+   ]
+  ],
+  "retired": true,
+  "outcome": null
+ },
+ {
+  "name": "a steer read",
+  "status": true,
+  "steer": [],
+  "after": [
+   [
+    14,
+    "Z28=",
+    3,
+    0
+   ],
+   [
+    15,
+    "ogEDCgFB",
+    3,
+    0
+   ]
+  ],
+  "retired": true,
+  "outcome": "completed"
+ },
+ {
+  "name": "a complete reply in time",
+  "status": true,
+  "after": [
+   [
+    15,
+    "ogEDCgFB",
+    3,
+    0
+   ]
+  ],
+  "outcome": null
+ }
+]
