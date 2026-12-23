@@ -24,6 +24,7 @@ mod theme;
 mod thread;
 mod trace;
 mod usage;
+mod workflow;
 
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -120,6 +121,7 @@ async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
         Some("auth") => auth::run(line, around).await,
         Some("pair") => pair::run(line, around).await,
         Some("thread") => thread::run(line, around).await,
+        Some("workflow") => workflow::run(line, around).await,
         Some("project") => project::run(line, around).await,
         Some("browser") => browser::run(line, around).await,
         Some("trace") => trace::run(line, around),
