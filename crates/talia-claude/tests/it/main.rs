@@ -10,6 +10,8 @@ mod encode;
 mod imported;
 mod launch;
 mod manifest;
+mod own_questions;
+mod ratings;
 mod routes;
 mod scope;
 mod selections;

@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::attached::{self, Attached};
+use talia_native_client::background::Wake;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
@@ -233,6 +234,15 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        Kind::Wake(wake) => {
+            let line = Line {
+                icon: wake_icon(wake),
+                words: &wake.words,
+                failed: wake.failed,
+            };
+            let detail = shown.open.then(|| prose(look, &wake.body));
+            worked(item, shown, &line, Some(detail.unwrap_or_else(el)))
+        }
         Kind::Compaction { words, failure, .. } => {
             compaction::line(look, words, failure.as_deref())
         }
@@ -387,6 +397,18 @@ pub fn is_step(item: &Item) -> bool {
         | Kind::Question(_) => true,
         Kind::Approval(approval) => !approval.waiting.pending,
         _ => false,
+    }
+}
+
+/// What a finished piece of work was (`workEntryIconName`).
+fn wake_icon(wake: &Wake) -> &'static Icon {
+    match wake.source.as_str() {
+        _ if wake.failed => &icons::ERROR,
+        "subagent" | "delegated_task" => &icons::AGENT,
+        "command" => &icons::TERMINAL,
+        "monitor" => &icons::EYE,
+        "system" => &icons::NOTICE,
+        _ => &icons::TOOL,
     }
 }
 

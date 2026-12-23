@@ -14,7 +14,7 @@ The configured provider instances: the `AdapterCatalog` built from the driver li
 - **The periodic check** (`registry/periodic.rs`, upstream's `makeManagedServerProvider`): each instance has a timer of its own, by `providerHealthRefreshInterval` as upstream resolves it from the profiles, and runs while a client watches the list. A driver says whether it wants the whole check (`ProviderStatus::checks_on_interval`: Codex only one that is not ready or whose limits could not be read and is not signed out; OpenCode only a list that failed or still loads; every other driver each time) and whether its limits are read alone instead (`rereads_limits`: OpenCode Go's windows, or a failed reading, of a ready signed-in account). A failure over a ready entry is not shown: the next look comes after 30 s and shows what it finds. What a driver records of a discarded failure it does not (`check_deferring`: Codex's and Kiro's model lists).
 - **Folders**: `server.refreshProviders` with an `instanceId` and a `cwd` asks the instance what it offers in that folder (skills from `talia_claude`, slash commands from the CLI run there) and puts it into that instance's `workspaceSnapshots`. The composer's `$` list needs it. Up to 16 folders an instance, good for five minutes; simultaneous requests share one scan. A client that asks on demand gets only the folder it named, and its config stream carries none. A thread's worktree that is gone is scanned as its project's folder, kept under the worktree's path with `fallbackCwd` until the folder is back (`WorktreeRestore::scan_directory`). After a setup script every instance that has read the folder, or is reading it, reads it again; if its skills, models or commands differ then, `workspaceRescannedAt` says so.
 - A client that asks on demand, may operate and does not ask for a fresh scan also has the folder's next checkpoint made ready (`CheckpointScopes`), without waiting for it.
-- **Kept status** (`cache.rs`, `providerStatusCache.ts`): after a check or a reading of the limits an instance's entry is written to `<base_dir>/caches/<instance>.json`, and the server's next start shows it until the first check ends.
+- **Kept status** (`cache.rs`, `providerStatusCache.ts`): after a check or a reading of the limits an instance's entry is written to `<base_dir>/caches/<instance>.json`, and the server's next start shows it until the first check ends. An instance that names secrets is not kept, as what its agent says may repeat one; upstream writes its file too, and shows nothing from it at a start.
 - **MCP servers that failed to start**: `mcpStartupFailures` of an instance, from `talia_provider::McpSessions`, for clients with `providers:manage`. A change is sent as `providerStatuses`.
 
 ## Proof
@@ -45,6 +45,23 @@ is kept there for the ids a cloud backend's turns are sent.
 five minutes old and checks everything again when it is another one;
 `refreshModels` downloads at once, and asks each instance that learns its models
 in a session of its own (Antigravity) for them again (`ProviderStatus::refresh_models`).
+A download that a check started publishes the list
+again, as upstream's `refreshCompatibility`.
+
+Every `compatibilityAdvisory` is written here (`applyProviderCompatibility`);
+the drivers write none. A session of an instance rated broken is not opened
+(`BrokenRuntimes`, asked by `talia-sessions`): the instance is checked again
+first.
+
+Open of the model manifest:
+
+- Upstream rates Codex at its handshake; here the last check does.
+- The versions that `talia-pi` and `talia-opencode` refuse themselves are the
+  bundled manifest's and do not follow a download.
+- `talia-install` asks the bundled manifest whether it may keep or install a
+  Codex (`talia_codex::managed::is_supported_version`), so a download that
+  withdraws one is not heeded there.
+- The warnings and the "new" badge were not seen in a browser.
 
 ## What surprised us
 

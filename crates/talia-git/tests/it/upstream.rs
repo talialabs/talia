@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use talia_git::{
-    Capture, CheckpointDiff, DiffFormat, Env, Error, GitDriver, Restore, checkpoint_ref,
+    Capture, CheckpointDiff, DiffFormat, Env, Error, GitDriver, PushHooks, Restore, checkpoint_ref,
     collapse_binary_format_patches, is_git_import, parse_numstat,
 };
 
@@ -50,6 +51,40 @@ fn list(input: &Value, key: &str) -> Vec<String> {
         .get(key)
         .map(|v| lines(v).into_iter().map(str::to_owned).collect())
         .unwrap_or_default()
+}
+
+fn sha256(data: &[u8]) -> String {
+    let digest = Sha256::digest(data);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The lines the digest of the push hooks is taken over, found by putting
+/// together what was found and checked against the digest itself, as
+/// `record.mjs` does for upstream's; `None` when nothing put together that way
+/// gives it.
+fn hook_parts(found: &PushHooks) -> Option<Vec<String>> {
+    fn find(
+        digest: &str,
+        parts: Vec<String>,
+        commands: &[(String, String)],
+    ) -> Option<Vec<String>> {
+        let Some(((name, command), rest)) = commands.split_first() else {
+            return (sha256(parts.join("\n").as_bytes()) == digest).then_some(parts);
+        };
+        let events = [
+            "pre-push",
+            "reference-transaction",
+            "pre-push,reference-transaction",
+        ];
+        events.iter().find_map(|at| {
+            let mut parts = parts.clone();
+            parts.push(format!("hook\0{name}\0{command}\0{at}"));
+            find(digest, parts, rest)
+        })
+    }
+    let files = found.files.iter();
+    let files = files.map(|file| format!("{file}\0{}", sha256(&std::fs::read(file).unwrap())));
+    find(&found.digest, files.collect(), &found.commands)
 }
 
 fn diff_of(cwd: &Path, input: &Value) -> CheckpointDiff {
@@ -96,6 +131,16 @@ async fn answer(
             Some(found) => json!({
                 "rootPath": found.root_path,
                 "metadataPath": found.metadata_path,
+            }),
+        },
+        "pushHooks" => match git.push_hooks(cwd).await? {
+            None => Value::Null,
+            Some(found) => json!({
+                "files": found.files,
+                "commands": found.commands.iter()
+                    .map(|(name, command)| json!({ "name": name, "command": command }))
+                    .collect::<Vec<_>>(),
+                "parts": hook_parts(&found),
             }),
         },
         "initRepository" => {
@@ -394,6 +439,8 @@ cases!(
     list_refs_missing_folder,
     switch_ref,
     create_ref,
+    push_hook_files,
+    push_hook_configuration,
 );
 
 #[test]

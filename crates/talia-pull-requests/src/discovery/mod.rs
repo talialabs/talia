@@ -18,6 +18,7 @@ use talia_prims::Clock;
 
 use self::probe::{Auth, Cli, Probed, Ran, Runner, TIMEOUT, describe, option};
 use crate::github::{APP_NAME, Context, GitHub, GitHubError, HostSettings, RestRequest};
+use talia_kernel::{read_secret, secret_reference};
 
 /// The hosting providers, in upstream's order.
 pub struct Discovery {
@@ -397,9 +398,16 @@ impl Discovery {
         let mut item = self.probe("github", "GitHub", &tool, &self.cwd, auth).await;
         let enabled = settings["hosts"][HOST]["enabled"] != Value::Bool(false);
         let saved = &settings["tokens"][HOST];
-        // A reference still in place is a secret that could not be read.
-        if let Some(provider) = saved.get("provider").and_then(Value::as_str)
-            && enabled
+        // A saved token may name a secret, which has to be readable.
+        let named = saved.get("provider").and_then(Value::as_str);
+        let named = named.filter(|_| enabled);
+        let mut referenced = false;
+        if let Some(reference) = named.and_then(|_| secret_reference(saved)) {
+            let secrets = self.settings.secrets();
+            referenced = read_secret(secrets.as_deref(), &reference).await.is_ok();
+        }
+        if let Some(provider) = named
+            && !referenced
         {
             let label = providers[provider]["label"].as_str().map(str::trim);
             let label = label.filter(|label| !label.is_empty()).unwrap_or(provider);
@@ -409,7 +417,7 @@ impl Discovery {
             ));
             return item;
         }
-        let saved = saved.as_str().is_some_and(|token| !token.trim().is_empty());
+        let saved = referenced || saved.as_str().is_some_and(|token| !token.trim().is_empty());
         let variable = ["GH_TOKEN", "GITHUB_TOKEN"].into_iter().find(|name| {
             self.runner
                 .variable(name)
