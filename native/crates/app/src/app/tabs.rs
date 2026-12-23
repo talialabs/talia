@@ -480,6 +480,7 @@ impl Main {
                 }
                 .into(),
                 project: row.map(|row| &*row.project),
+                project_id: row.map(|row| &*row.project_id),
                 draft: false,
             };
         }

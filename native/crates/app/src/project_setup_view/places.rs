@@ -2,7 +2,7 @@
 //! `t3.json` sets up worktrees with, and its removal.
 
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{ButtonVariant, ScrollBarStyle, TextInput};
+use rune_kit::{ButtonVariant, ScrollBar, ScrollBarStyle, TextInput};
 use talia_native_client::places::projects;
 use talia_native_client::project_setup::folders::{self, Declared, MAX_FOLDERS};
 use talia_native_client::starts::approval;
