@@ -252,16 +252,18 @@ impl State {
     /// Whether work runs beside the turns of `session` or of a subagent below
     /// it (`hasBackground`).
     pub(super) fn has_background(&self, session: &str) -> bool {
-        { self.threads.iter() }.any(|(id, it)| it.owes_work() && self.is_under(id, session))
-            || { self.calls.iter() }.any(|((caller, _), call)| {
-                call.status == "running" && call.background && self.is_under(caller, session)
-            })
+        { self.threads.iter() }.any(|(id, it)| it.owes_work() && self.is_under(id, session)) || {
+            self.calls.iter()
+        }
+        .any(|((caller, _), call)| {
+            call.status == "running" && call.background && self.is_under(caller, session)
+        })
     }
 
     /// The same for all sessions.
     pub(super) fn has_any_background(&self) -> bool {
-        self.threads.values().any(Thread::owes_work)
-            || { self.calls.values() }.any(|it| it.status == "running" && it.background)
+        self.threads.values().any(Thread::owes_work) || { self.calls.values() }
+            .any(|it| it.status == "running" && it.background)
     }
 
     pub(super) fn running_calls(&self) -> Vec<CallKey> {
@@ -293,7 +295,10 @@ impl State {
     /// Whether a subagent runs although its call is over.
     pub(super) fn answers_reports(&self, session: &str) -> bool {
         self.threads.get(session).is_some_and(|thread| {
-            let call = thread.child.as_ref().and_then(|it| self.calls.get(&it.call));
+            let call = thread
+                .child
+                .as_ref()
+                .and_then(|it| self.calls.get(&it.call));
             thread.busy && call.is_some_and(|it| it.status != "running")
         })
     }
@@ -321,7 +326,9 @@ impl State {
         started.sort_by_key(|(_, run, _)| *run);
         let says = |answer: &Option<String>| answer.as_deref() == Some(output);
         let next = { started.iter() }.find(|(_, _, answer)| answer.is_none() || says(answer));
-        let written = next.filter(|(_, _, answer)| says(answer)).and_then(|it| it.1);
+        let written = next
+            .filter(|(_, _, answer)| says(answer))
+            .and_then(|it| it.1);
         let mut settled = Vec::new();
         for (key, run, answer) in &started {
             if written.is_some() && *run < written {

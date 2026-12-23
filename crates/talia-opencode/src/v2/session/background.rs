@@ -194,7 +194,10 @@ impl Shared {
         }
         let clock = &*self.instance.host.env.clock;
         let jobs = |query: String| async move {
-            let path = format!("/api/experimental/job?sessionID={}&{query}", encoded(native));
+            let path = format!(
+                "/api/experimental/job?sessionID={}&{query}",
+                encoded(native)
+            );
             let read = timeout(clock, INVENTORY, self.api().list(&path, None)).await;
             read.and_then(Result::ok)
         };
@@ -212,7 +215,10 @@ impl Shared {
         let shells = match listed {
             Some(listed) => running(listed, "shellID"),
             None => {
-                let directory = { self.lock().threads.get(native) }.map(|it| it.directory.clone());
+                let directory = {
+                    let state = self.lock();
+                    state.threads.get(native).map(|it| it.directory.clone())
+                };
                 let read = self.api().list("/api/shell", directory.as_deref());
                 let read = timeout(clock, INVENTORY, read).await;
                 let mut found = read.and_then(Result::ok).unwrap_or_default();
@@ -262,7 +268,12 @@ impl Shared {
             for session in &below {
                 let thread = &state.threads[*session];
                 for (id, job) in &thread.jobs {
-                    jobs.push(((*session).clone(), id.clone(), *job, thread.directory.clone()));
+                    jobs.push((
+                        (*session).clone(),
+                        id.clone(),
+                        *job,
+                        thread.directory.clone(),
+                    ));
                 }
             }
             let calls = state.background_calls(native);
