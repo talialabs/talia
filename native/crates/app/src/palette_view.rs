@@ -2,22 +2,21 @@
 
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
-use talia_native_client::keyboard::{Shortcut, rules};
+use talia_native_client::shortcuts::{Shortcut, rules};
 use talia_native_client::threads::actions::RowAction;
+use talia_native_client::time::Millis;
 
 use crate::app::pages::Page as Shown;
 use crate::app::palette::{Command, Entry, Page, Shape};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, find_view, icons, keyboard_view, sidebar};
+use crate::{composer, find_view, icons, sidebar};
 
 const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
 
 /// `commandPalette.toggle`: opens the palette, and closes it.
-pub fn toggle(app: &mut App, tx: &mut Tx) {
-    let now = app.time();
-    let Some(main) = app.main_mut() else { return };
+pub fn toggle(main: &mut Main, now: Millis, tx: &mut Tx) {
     if main.palette().is_some() {
         close(main, tx);
     } else {
@@ -107,10 +106,6 @@ fn row_key(index: usize) -> String {
 
 /// The keys of the field.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if keyboard_view::resolve(app, event, tx).as_deref() == Some("commandPalette.toggle") {
-        toggle(app, tx);
-        return true;
-    }
     if event.mods.cmd || event.mods.ctrl || event.mods.alt || event.mods.shift {
         return false;
     }

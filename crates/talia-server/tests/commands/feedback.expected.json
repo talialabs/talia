@@ -1,0 +1,145 @@
+[
+ {
+  "args": [
+   "feedback",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "feedback",
+   "list",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[]\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "feedback",
+   "--kind",
+   "bug",
+   "--subject",
+   "t3 thread send",
+   "--expected",
+   "The message is queued.",
+   "--actual",
+   "It was sent at once.",
+   "--workaround",
+   "Waited first."
+  ],
+  "code": 0,
+  "stdout": "{\"kind\":\"bug\",\"subject\":\"t3 thread send\",\"expected\":\"The message is queued.\",\"actual\":\"It was sent at once.\",\"workaround\":\"Waited first.\",\"userRequested\":false,\"id\":\"<uuid>\",\"threadId\":null,\"createdAt\":\"<time>\",\"source\":\"cli\",\"sent\":false,\"note\":\"Saved locally. Nothing was sent.\",\"trace\":null}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "feedback",
+   "--kind",
+   "confusing",
+   "--subject",
+   "no such thing",
+   "--expected",
+   "A flag named --wait.",
+   "--actual",
+   "None."
+  ],
+  "code": 0,
+  "stdout": "{\"kind\":\"confusing\",\"subject\":\"general\",\"expected\":\"A flag named --wait.\",\"actual\":\"None.\",\"workaround\":\"\",\"userRequested\":false,\"id\":\"<uuid>\",\"threadId\":null,\"createdAt\":\"<time>\",\"source\":\"cli\",\"sent\":false,\"note\":\"Saved locally. Nothing was sent.\",\"trace\":null}\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "feedback",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "<time>  -  confusing  general  unprompted  local\n  expected: A flag named --wait.\n  actual: None.\n<time>  -  bug  t3 thread send  unprompted  local\n  expected: The message is queued.\n  actual: It was sent at once.\n  workaround: Waited first.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "feedback",
+   "list",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[{\"id\":\"<uuid>\",\"threadId\":null,\"createdAt\":\"<time>\",\"kind\":\"confusing\",\"subject\":\"general\",\"expected\":\"A flag named --wait.\",\"actual\":\"None.\",\"workaround\":\"\",\"userRequested\":false,\"trace\":null,\"source\":\"cli\",\"sent\":false},{\"id\":\"<uuid>\",\"threadId\":null,\"createdAt\":\"<time>\",\"kind\":\"bug\",\"subject\":\"t3 thread send\",\"expected\":\"The message is queued.\",\"actual\":\"It was sent at once.\",\"workaround\":\"Waited first.\",\"userRequested\":false,\"trace\":null,\"source\":\"cli\",\"sent\":false}]\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "feedback",
+   "--kind",
+   "nope",
+   "--subject",
+   "general",
+   "--expected",
+   "a",
+   "--actual",
+   "b"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --kind: \"nope\". Expected: \"bug\" | \"confusing\" | \"missing_capability\" | \"wrong_docs\" | \"other\"\n"
+ },
+ {
+  "args": [
+   "feedback",
+   "--subject",
+   "general",
+   "--expected",
+   "a",
+   "--actual",
+   "b"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Missing required flag: --kind\n"
+ },
+ {
+  "args": [
+   "feedback",
+   "--kind",
+   "bug",
+   "--subject",
+   "general",
+   "--expected",
+   "a"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Missing required flag: --actual\n"
+ },
+ {
+  "args": [
+   "feedback",
+   "--kind",
+   "bug",
+   "--kind",
+   "other",
+   "--subject",
+   "general",
+   "--expected",
+   "a",
+   "--actual",
+   "b"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --kind: \"2 occurrences\". Expected: at most 1 value\n"
+ },
+ {
+  "args": [
+   "feedback",
+   "lsit"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Unknown subcommand \"lsit\" for \"talia feedback\"\n\n  Did you mean this?\n    list\n"
+ }
+]

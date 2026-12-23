@@ -139,7 +139,9 @@ pub fn goes_along(status: &Value) -> Vec<String> {
         said.push(format!("Branch {branch}"));
     }
     if let Some(changes) = status["hasWorkingTreeChanges"].as_bool() {
-        let files = status["workingTree"]["files"].as_array().map_or(0, Vec::len);
+        let files = status["workingTree"]["files"]
+            .as_array()
+            .map_or(0, Vec::len);
         said.push(match (changes, files) {
             (false, _) => "No uncommitted changes".to_owned(),
             (true, 1) => "1 file with uncommitted changes".to_owned(),
@@ -287,7 +289,10 @@ mod tests {
         let now = millis("2026-12-20T00:00:00.000Z").expect("a time");
         let far = "2027-03-01T00:00:00.000Z";
         let health = |link: Link| link.health(now);
-        assert_eq!(health(link("reachable", None, far)), Health::Reachable(None));
+        assert_eq!(
+            health(link("reachable", None, far)),
+            Health::Reachable(None)
+        );
         assert_eq!(
             health(link("reachable", Some("revoked"), far)),
             Health::Failing("revoked".into())

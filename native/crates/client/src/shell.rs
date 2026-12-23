@@ -29,6 +29,10 @@ pub struct ShellView {
     pub loaded: bool,
     /// How far into the server's events this is.
     pub sequence: Option<i64>,
+    /// The list is the copy on this computer: the server has not sent its own.
+    pub copied: bool,
+    /// How many threads have left the list, archived or deleted: the archive has changed then.
+    pub removals: u64,
 }
 
 impl ShellView {
@@ -436,7 +440,7 @@ fn state(thread: &Thread) -> ThreadState {
     }
 }
 
-fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
+pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let project = projects
         .iter()
         .find(|project| project.id == thread.project_id);
@@ -621,9 +625,12 @@ pub struct ShellFold {
     sequence: Option<i64>,
     /// The sequence before the first item that could not be read, since the last snapshot.
     unread: Option<i64>,
+    /// What is here came from the copy on this computer: no stream goes on from it.
+    copied: bool,
     projects: Vec<Arc<Project>>,
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
+    removals: u64,
 }
 
 impl ShellFold {
@@ -683,13 +690,13 @@ impl ShellFold {
                 self.is_new(sequence)
                     && match location {
                         Location::Active => self.keep(*thread),
-                        Location::Archive => self.remove(&thread.id),
+                        Location::Archive => self.left(&thread.id),
                     }
             }
             ShellItem::ThreadRemoved {
                 sequence,
                 thread_id,
-            } => self.is_new(sequence) && self.remove(&thread_id),
+            } => self.is_new(sequence) && self.left(&thread_id),
         }
     }
 
@@ -697,6 +704,14 @@ impl ShellFold {
     /// the first one since the last snapshot, on which the list is asked for anew.
     pub fn unread(&mut self) -> bool {
         let first = self.unread.is_none();
+        // What came from the copy cannot be mended by what follows: a row of it would stay.
+        if self.copied {
+            let unread = self.unread;
+            *self = Self {
+                unread,
+                ..Self::default()
+            };
+        }
         self.unread.get_or_insert(self.sequence.unwrap_or(0));
         first
     }
@@ -705,7 +720,17 @@ impl ShellFold {
     /// that a snapshot mends it.
     #[must_use]
     pub fn resume_after(&self) -> Option<i64> {
-        self.sequence.filter(|_| self.unread.is_none())
+        { self.sequence }.filter(|_| self.unread.is_none() && !self.copied)
+    }
+
+    /// After a kept list was put in: it is shown, and the next subscription asks for all of it.
+    pub(crate) fn set_copied(&mut self) {
+        self.copied = true;
+    }
+
+    /// Whether what is here came from the copy and the server has not sent its list.
+    pub(crate) fn is_copied(&self) -> bool {
+        self.copied
     }
 
     fn is_new(&mut self, sequence: i64) -> bool {
@@ -725,6 +750,7 @@ impl ShellFold {
             Arc::new(project)
         });
         self.projects = projects.collect();
+        self.copied = false;
         self.threads = snapshot
             .threads
             .into_iter()
@@ -760,6 +786,13 @@ impl ShellFold {
         changed
     }
 
+    /// The server says that a thread is archived or deleted, which may be one the list never had.
+    fn left(&mut self, id: &str) -> bool {
+        self.removals += 1;
+        self.remove(id);
+        true
+    }
+
     fn remove(&mut self, id: &str) -> bool {
         self.threads.remove(id);
         self.rows.remove(id).is_some()
@@ -782,8 +815,10 @@ impl ShellFold {
             projects: self.projects.clone(),
             threads,
             loaded: self.sequence.is_some(),
+            copied: self.copied,
             // As far as everything is known: the server then refuses to delete what was not.
             sequence: self.unread.or(self.sequence),
+            removals: self.removals,
         }
     }
 }

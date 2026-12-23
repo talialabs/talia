@@ -14,6 +14,7 @@ use talia_native_client::{Action, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{has_answer, now, until};
+use crate::threads::right_click;
 use crate::window::actions;
 use crate::{FRAME, enter, scene, settle};
 
@@ -29,10 +30,7 @@ fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value, bool)> {
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let mut elements = runtime.elements().into_iter();
-    elements.any(|one| {
-        one.accessible_name
-            .is_some_and(|name| name.contains(words))
-    })
+    elements.any(|one| one.accessible_name.is_some_and(|name| name.contains(words)))
 }
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
@@ -52,7 +50,10 @@ fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal
 #[test]
 fn a_move_names_what_was_asked_and_goes_out_once() {
     let mut runtime = scene("handoff");
-    assert!(says(&runtime, "Branch horn/clock · 2 files with uncommitted changes"));
+    assert!(says(
+        &runtime,
+        "Branch horn/clock · 2 files with uncommitted changes"
+    ));
     assert!(says(&runtime, "Buoy. Not answering right now."));
     let thread = runtime.state.main().and_then(|main| main.thread_id());
     let thread = thread.expect("an open thread").to_owned();
@@ -63,7 +64,10 @@ fn a_move_names_what_was_asked_and_goes_out_once() {
     let [(number, payload, again)] = sent.as_slice() else {
         panic!("{sent:?}");
     };
-    assert_eq!(*payload, json!({"threadId": thread, "environmentId": "env-tower"}));
+    assert_eq!(
+        *payload,
+        json!({"threadId": thread, "environmentId": "env-tower"})
+    );
     assert!(!again, "a move must not be sent again by itself");
     let refusal = Refusal {
         tag: String::new(),
@@ -81,10 +85,7 @@ fn the_menu_of_a_row_opens_the_question() {
     press(&mut runtime, "handoff-cancel");
     let thread = runtime.state.main().and_then(|main| main.thread_id());
     let thread = thread.expect("an open thread").to_owned();
-    let (x, y, w, h) = runtime.find(&format!("thread:{thread}")).expect("its row").rect;
-    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
-    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
-    settle(&mut runtime);
+    right_click(&mut runtime, &thread);
     assert!(says(&runtime, "Continue on another machine…"));
 }
 
@@ -122,7 +123,12 @@ fn repository(home: &Home) {
     let folder = home.path().join("project");
     let git = |arguments: &[&str]| {
         let done = Command::new("git")
-            .args(["-c", "user.name=Keeper", "-c", "user.email=keeper@example.test"])
+            .args([
+                "-c",
+                "user.name=Keeper",
+                "-c",
+                "user.email=keeper@example.test",
+            ])
             .args(arguments)
             .current_dir(&folder)
             .env("HOME", home.path().join("home"))
@@ -153,9 +159,7 @@ fn named(home: &Home, name: &str) {
 fn paired(runtime: &mut Runtime<App>, link: &str) {
     runtime.click("link");
     enter(runtime, link);
-    until(runtime, "pairing", |runtime| {
-        runtime.state.main().is_some()
-    });
+    until(runtime, "pairing", |runtime| runtime.state.main().is_some());
 }
 
 fn on_the_open_thread(runtime: &Runtime<App>) -> Option<&Handoff> {
@@ -218,8 +222,13 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
         dialog.is_some_and(|dialog| dialog.ready().is_some() && !dialog.along.is_empty())
     });
     assert!(says(&runtime, "1 file with uncommitted changes"));
-    let dialog = runtime.state.main().and_then(|main| main.handoff.dialog.as_ref());
-    let machine = dialog.and_then(|dialog| dialog.chosen()).expect("a machine");
+    let dialog = runtime
+        .state
+        .main()
+        .and_then(|main| main.handoff.dialog.as_ref());
+    let machine = dialog
+        .and_then(|dialog| dialog.chosen())
+        .expect("a machine");
     assert_eq!(machine.label, "Tower");
     let key = format!("handoff-move:one:{}:", machine.environment_id);
     press(&mut runtime, &key);
@@ -233,7 +242,10 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
     });
     let handoff = on_the_open_thread(&runtime).expect("the move").clone();
     let moved = handoff.thread_id.clone().expect("its id there");
-    press(&mut runtime, &format!("handoff-open:{}", handoff.handoff_id));
+    press(
+        &mut runtime,
+        &format!("handoff-open:{}", handoff.handoff_id),
+    );
     until(&mut runtime, "the thread over there", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.thread_id() == Some(moved.as_str()))

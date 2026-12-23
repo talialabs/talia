@@ -89,9 +89,9 @@ fn machine(look: &Look, dialog: &Dialog, target: &Target) -> El {
         &target.label,
         target.reason.as_deref(),
         on,
-        target.open().then(|| {
-            Box::new(move |main: &mut Main| main.pick_machine(&id)) as Press
-        }),
+        target
+            .open()
+            .then(|| Box::new(move |main: &mut Main| main.pick_machine(&id)) as Press),
     )
 }
 

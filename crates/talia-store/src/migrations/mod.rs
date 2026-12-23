@@ -3,7 +3,7 @@
 
 mod data;
 mod manifest;
-mod preflight;
+mod repairs;
 
 use std::collections::BTreeMap;
 
@@ -214,7 +214,6 @@ pub(crate) fn run(
     progress: &mut dyn FnMut(MigrationProgress),
 ) -> Result<Vec<Applied>> {
     let History { latest, preview } = check_through(conn, through)?;
-    preflight::refuse_unported(conn, latest, through)?;
     if preview || latest < through {
         tracing::info!("Running database migrations");
     }
@@ -312,6 +311,9 @@ fn execute(tx: &Transaction, migration: &Migration) -> Result<()> {
         }
     }
     match id {
+        50 => repairs::link_legacy_pull_requests(tx),
+        64 => repairs::canonicalize_pull_request_links(tx),
+        66 => repairs::repair_client_settlements(tx),
         81 => data::backfill_search_text(tx),
         133 => data::strip_image_bytes(tx),
         134 => data::refresh_link_search_text(tx),
