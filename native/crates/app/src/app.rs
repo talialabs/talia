@@ -126,6 +126,8 @@ pub struct App {
     pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
+    /// A quit that waits for files to be written.
+    quitting: Option<file_tools::Quitting>,
 }
 
 pub enum Screen {
@@ -370,6 +372,7 @@ impl App {
     #[must_use]
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         Self {
+            quitting: None,
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
@@ -624,7 +627,6 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.file_pictures_arrived();
-        main.files_tick(now, tx);
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
@@ -632,6 +634,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             tx.wake_at_unix_key(browse::WAKE, due);
         }
     }
+    changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     activity::tick(app, now, tx);

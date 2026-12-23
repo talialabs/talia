@@ -1,6 +1,6 @@
 //! A file in the panel: pictures and rendered Markdown.
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, QuitReason, QuitResponse, Runtime};
 use talia_native::app::file_tools::Picture;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
@@ -335,6 +335,19 @@ fn a_file_is_edited_on_the_disk_and_a_change_made_meanwhile_is_asked_about() {
     let server = tokio.block_on(Server::start(&home, port));
     until(&mut runtime, "the write after all", |_| {
         disk() == "QWagent again\n"
+    });
+
+    // A quit writes what was just typed before it goes.
+    until(&mut runtime, "the mark going", |runtime| {
+        !says(runtime, "Not saved yet")
+    });
+    runtime.click("editor");
+    caret(&mut runtime, 0);
+    typed(&mut runtime, "K");
+    let asked = runtime.request_quit(QuitReason::User);
+    assert!(matches!(asked, QuitResponse::Defer));
+    until(&mut runtime, "the write on quitting", |_| {
+        disk() == "KQWagent again\n"
     });
     drop(runtime);
     tokio.block_on(server.kill());

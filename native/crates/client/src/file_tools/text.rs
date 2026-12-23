@@ -25,15 +25,15 @@ pub fn for_editor(contents: &str) -> Cow<'_, str> {
 }
 
 /// What is written for the editor's `text` of a file that read `base`. Text that is as it was
-/// read is the file as it was, mixed line breaks included; other text gets the file's first line
-/// break everywhere, as the web app writes it.
+/// read is the file as it was, mixed line breaks included; other text gets `line_end` everywhere:
+/// the [`line_break`] the file had when it last had one, so that emptying it loses nothing.
 #[must_use]
-pub fn for_disk(text: &str, base: &str) -> String {
+pub fn for_disk(text: &str, base: &str, line_end: &str) -> String {
     let text = for_editor(text);
     if text == for_editor(base) {
         return base.to_owned();
     }
-    match line_break(base) {
+    match line_end {
         "\n" => text.into_owned(),
         other => text.replace('\n', other),
     }
@@ -55,7 +55,12 @@ mod tests {
             // Pasted with other breaks.
             ("a\nb", "a\r\nb\r\nc", "a\nb\nc"),
         ] {
-            assert_eq!(for_disk(typed, base), written, "{base:?} {typed:?}");
+            let line_end = line_break(base);
+            assert_eq!(
+                for_disk(typed, base, line_end),
+                written,
+                "{base:?} {typed:?}"
+            );
         }
     }
 
@@ -63,7 +68,8 @@ mod tests {
     fn text_typed_back_to_what_was_read_is_the_file_as_it_was() {
         let mixed = "a\r\nb\nc\r\n";
         assert_eq!(for_editor(mixed), "a\nb\nc\n");
-        assert_eq!(for_disk("a\nb\nc\n", mixed), mixed);
-        assert_eq!(for_disk("a\nB\nc\n", mixed), "a\r\nB\r\nc\r\n");
+        assert_eq!(for_disk("a\nb\nc\n", mixed, "\r\n"), mixed);
+        assert_eq!(for_disk("a\nB\nc\n", mixed, "\r\n"), "a\r\nB\r\nc\r\n");
+        assert_eq!(for_disk("a\nb\n", "", "\r\n"), "a\r\nb\r\n");
     }
 }

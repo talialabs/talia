@@ -1,6 +1,7 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the state, and what changes it.
 
 mod edit;
+mod quit;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -17,6 +18,7 @@ use super::notices::Notice;
 use super::right::Surface;
 
 pub use edit::{Disk, Editing};
+pub use quit::{Quitting, Unsaved};
 
 /// The longest side a picture's pixels are kept at.
 const LARGEST: u32 = 4096;
@@ -38,6 +40,8 @@ pub struct State {
     store: Option<Store>,
     /// The file of the tab that is shown.
     shown: Option<Key>,
+    /// How many times each file was written to, counted at the send and at the answer.
+    written: HashMap<Key, u64>,
     pictures: HashMap<Key, Picture>,
     /// The line a file was opened at when its rendered form was asked for all the same.
     handled: Option<(String, u32)>,
@@ -126,6 +130,14 @@ fn drawing(file: &[u8]) -> Option<Decoded> {
 }
 
 impl Main {
+    pub(super) fn writes_of(&self, key: &Key) -> u64 {
+        self.file_tools.written.get(key).copied().unwrap_or(0)
+    }
+
+    fn count_write(&mut self, key: &Key) {
+        *self.file_tools.written.entry(key.clone()).or_insert(0) += 1;
+    }
+
     /// Keeps up with the tab that is shown. True when its file is not read as text.
     pub(super) fn follow_file_tools(&mut self) -> bool {
         let cwd = self.thread_row().map(|row| row.cwd.clone());

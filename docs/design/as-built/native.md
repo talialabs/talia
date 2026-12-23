@@ -463,8 +463,17 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   agent's change is never overwritten silently. `projects.writeFile` takes no
   expected version, so a change between that read and the write (one round
   trip) is not seen.
-- Unsaved text stays in memory through a closed tab, another thread and a lost
-  connection; it is lost if the app quits or the window goes to another server.
+- Unsaved text stays in memory through a closed tab, another thread, a lost
+  connection, another server and pairing again (`app/file_tools/edit.rs`,
+  `take_over_files`). A server that is put aside is still written to
+  (`files_tick_all`). A write the server did not answer is sent again after 5 s
+  and said.
+- A quit with something unsaved is put off for up to 4 s while it is written;
+  what is then left is named, with "Stay" and "Quit and lose the changes"
+  (`app/file_tools/quit.rs`, Rune's `on_quit_request`). Unsaved text is not kept
+  on the device: a crash or a forced quit loses it. Removing a server says which
+  of its files are lost.
+- Tab types a tab in a file that has lines indented with one, else four spaces.
 - An open file is read again when its tab is shown, not while it stays open.
 - Not built yet: CSV and TSV as a table (100,000 rows: `virtual_rows`, a pure
   parser in `client/`), PDF (the decoder's name, licence and size go to the lead

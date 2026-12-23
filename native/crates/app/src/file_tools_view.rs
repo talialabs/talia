@@ -1,16 +1,18 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: what is drawn.
 
-use rune::{El, KeyEvent, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
-use rune_kit::{CodeEditor, Markdown};
+use rune::{
+    Color, El, KeyEvent, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
+};
+use rune_kit::{Button, ButtonVariant, CodeEditor, Markdown};
 use talia_native_client::file_tools::{self, Form, markdown};
 
 use crate::app::conversation::Opened;
-use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown};
+use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
-use crate::look::{Look, SMALL, TINY};
+use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::{code_blocks_view, icons, keys};
 
 /// The room a picture is fitted into.
@@ -110,6 +112,75 @@ pub fn mark(look: &Look, main: &Main, surface: &Surface) -> Option<El> {
     )
 }
 
+/// Asked when the app is to quit and something typed could not be written.
+pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
+    let files = app.quit_question()?;
+    let look = &app.look(dark);
+    let names: Vec<String> = files.iter().map(named).collect();
+    let said = format!("Not saved yet:\n{}", names.join("\n"));
+    let title = "Quit and lose changes?";
+    let button = |key: &'static str, words: &str, variant, press: fn(&mut App, &mut Tx)| {
+        Button::new(words)
+            .variant(variant)
+            .on_press(press)
+            .build(&look.kit)
+            .key(key)
+            .press_on_return()
+    };
+    let card = col()
+        .key("quit-files")
+        .role("alertdialog")
+        .label(title)
+        .w(420.0)
+        .padding(20.0)
+        .gap(6.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal(false, |app: &mut App| app.stay())
+        .child(text(title).font(TITLE).color(look.text).wrap())
+        .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
+        .child(
+            row()
+                .gap(8.0)
+                .pt(10.0)
+                .child(el().grow(1.0))
+                .child(
+                    button("quit-stay", "Stay", ButtonVariant::Neutral, |app, _| {
+                        app.stay();
+                    })
+                    .autofocus(),
+                )
+                .child(button(
+                    "quit-lose",
+                    "Quit and lose the changes",
+                    ButtonVariant::Danger,
+                    App::quit_anyway,
+                )),
+        );
+    Some(
+        col()
+            .key("quit-question")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .fill(Color::BLACK.alpha(0.35))
+            .hit()
+            .child(card),
+    )
+}
+
+/// A file as a question names it.
+pub(crate) fn named(file: &Unsaved) -> String {
+    match &file.elsewhere {
+        Some(server) if !server.is_empty() => format!("{} (on {server})", file.path),
+        _ => file.path.clone(),
+    }
+}
+
 /// The text, to be changed.
 fn editor(look: &Look, path: &str, editing: &Editing) -> El {
     let (of, typed, saved) = (path.to_owned(), path.to_owned(), path.to_owned());
@@ -122,6 +193,7 @@ fn editor(look: &Look, path: &str, editing: &Editing) -> El {
         .style(SMALL.mono().lh(LINE))
         .plain()
         .internal_scroll(false)
+        .use_tabs(editing.indents_with_tabs())
         .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.editor_mut(&of)))
         .on_change(move |app: &mut App, tx: &mut Tx| {
             let now = app.time();

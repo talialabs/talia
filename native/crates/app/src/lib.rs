@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
+use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, el, row};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
@@ -201,6 +201,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_quit_request(|app: &mut App, tx: &mut Tx| app.quit_asked(tx))
     .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
@@ -263,7 +264,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     let look = app.look(dark);
     let main = match &app.screen {
-        Screen::Pairing(form) => return pairing::view(app, form, dark),
+        Screen::Pairing(form) => {
+            let page = pairing::view(app, form, dark);
+            return match file_tools_view::quit_dialog(app, dark) {
+                Some(dialog) => el().w_full().h_full().child(page).child(dialog),
+                None => page,
+            };
+        }
         Screen::Main(main) => main,
     };
     let width = cx.window_size().0;
@@ -289,6 +296,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
+    questions.extend(file_tools_view::quit_dialog(app, dark));
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();

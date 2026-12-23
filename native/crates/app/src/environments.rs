@@ -165,7 +165,7 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine) -> El {
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| app.ask_to_remove(Some(&ask)))
         .child(icon(&icons::CLOSE, 14.0).color(look.muted));
-    let asked = (app.machines.removing.as_deref() == Some(id)).then(|| confirm(look, machine));
+    let asked = (app.machines.removing.as_deref() == Some(id)).then(|| confirm(app, look, machine));
     col()
         .role("listitem")
         .child(row().items_center().gap(2.0).child(choice).child(remove))
@@ -173,8 +173,15 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine) -> El {
 }
 
 /// Asked before a server and its token are forgotten, in the web app's words.
-fn confirm(look: &Look, machine: &Machine) -> El {
+fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
     let id = machine.environment_id.clone();
+    let unsaved = app.unsaved_files_of(&id);
+    let lost = (!unsaved.is_empty()).then(|| {
+        text(format!("Not saved yet, and lost: {}", unsaved.join(", ")))
+            .font(TINY)
+            .color(look.failed)
+            .wrap()
+    });
     col()
         .key("remove-question")
         .role("alertdialog")
@@ -196,6 +203,7 @@ fn confirm(look: &Look, machine: &Machine) -> El {
                 .color(look.muted)
                 .wrap(),
         )
+        .children(lost)
         .child(
             row()
                 .gap(6.0)
