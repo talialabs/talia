@@ -6,7 +6,7 @@
 //   node crates/talia-settlement/tests/upstream/idle.mjs
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { Contracts, DateTime, Effect, Layer, load, Queue, run, Schema, Stream, TestClock } from "./lib.mjs";
+import { Contracts, DateTime, Deferred, Effect, Layer, load, Queue, run, Schema, Stream, TestClock } from "./lib.mjs";
 
 const IdleCompactionService = await load("src/orchestration-v2/IdleCompactionService.ts");
 const { OrchestratorV2 } = await load("src/orchestration-v2/Orchestrator.ts");
@@ -223,6 +223,19 @@ const cases = [
     settings: before,
     steps: [complete(), advance(3), complete(), advance(10), advance(30)],
   },
+  // A copy compacted in the background answers this /compact: it waits for one being made.
+  {
+    name: "waits-for-a-copy",
+    settings: before,
+    copy: true,
+    steps: [complete(), advance(8), advance(1), { copyReady: true }, advance(60)],
+  },
+  {
+    name: "copy-not-ready-when-the-cache-expires",
+    settings: before,
+    copy: true,
+    steps: [complete(), advance(8), advance(3), { copyReady: true }, advance(60)],
+  },
   {
     name: "settled-while-waiting",
     settings: before,
@@ -257,7 +270,7 @@ const decodeSettings = codec(Contracts.ServerSettings);
 
 const settle = Effect.forEach(Array.from({ length: 100 }), () => Effect.yieldNow, { discard: true });
 
-async function record({ name, settings, records: given = records(), task: found, capture, steps = waited }) {
+async function record({ name, settings, records: given = records(), task: found, capture, copy, steps = waited }) {
   const sent = [];
   const reads = [];
   let current = decoded(given);
@@ -265,6 +278,8 @@ async function record({ name, settings, records: given = records(), task: found,
   await run(
     Effect.gen(function* () {
       const events = yield* Queue.unbounded();
+      // A copy that is still being made, until a step says it is ready.
+      let held = copy === true ? yield* Deferred.make() : undefined;
       const elapsed = Effect.map(DateTime.now, (now) => DateTime.toEpochMillis(now) - NOW);
       const stubs = Layer.mergeAll(
         Layer.succeed(OrchestratorV2, {
@@ -289,7 +304,12 @@ async function record({ name, settings, records: given = records(), task: found,
           getSettings: Effect.succeed(decodeSettings(settings)),
         }),
         Layer.succeed(ScheduledTaskService, { findSettled: () => Effect.succeed(found ?? null) }),
-        Layer.succeed(BackgroundCompactions, { settled: () => Effect.succeed(false) }),
+        Layer.succeed(BackgroundCompactions, {
+          settled: () =>
+            Effect.suspend(() =>
+              held === undefined ? Effect.succeed(false) : Deferred.await(held).pipe(Effect.as(true)),
+            ),
+        }),
       );
       yield* Effect.gen(function* () {
         yield* TestClock.setTime(NOW);
@@ -301,6 +321,10 @@ async function record({ name, settings, records: given = records(), task: found,
             yield* Queue.offer(events, { type: "run.updated", threadId: current.thread.id, payload: completed });
           } else if (step.records !== undefined) {
             current = decoded(step.records);
+          } else if (step.copyReady !== undefined) {
+            const ready = held;
+            held = undefined;
+            yield* Deferred.succeed(ready, undefined);
           } else {
             yield* settle;
             yield* TestClock.adjust(step.advance * MINUTE);
@@ -310,7 +334,7 @@ async function record({ name, settings, records: given = records(), task: found,
       }).pipe(Effect.scoped, Effect.provide(stubs));
     }).pipe(Effect.provide(TestClock.layer())),
   );
-  return { name, settings, task: found ?? null, capture: capture === true, ...json, sent, reads };
+  return { name, settings, task: found ?? null, capture: capture === true, copy: copy === true, ...json, sent, reads };
 }
 
 const recorded = [];

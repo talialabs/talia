@@ -343,7 +343,7 @@ fn a_thread_that_no_list_shows_is_not_found() {
     let mut runtime = searching("lamp");
     assert_eq!(listed(&runtime), ["t4"]);
     let main = runtime.state.main_mut().expect("the main screen");
-    for row in &mut main.view.shell.threads {
+    for row in &mut Arc::make_mut(&mut main.view.shell).threads {
         if row.id == "t4" || row.id == "t6" {
             Arc::make_mut(row).section = Section::Unlisted;
         }
