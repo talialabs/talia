@@ -571,7 +571,24 @@ impl App {
         if themes::is_reserved(&theme.id) {
             theme.id = format!("{}-copy", theme.id);
         }
-        match std::fs::write(path, theme.file()) {
+        // Written beside the file and then put in its place, so that a file that was there stays
+        // whole when this does not work. A link to a file stays a link.
+        let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+        let mut beside = path.clone().into_os_string();
+        beside.push(".new");
+        let file = theme.file();
+        let written = match std::fs::write(&beside, &file) {
+            // The folder takes no new file: the one of the person's choice is written as it is.
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                std::fs::write(&path, &file)
+            }
+            new => new
+                .and_then(|()| std::fs::rename(&beside, &path))
+                .inspect_err(|_| {
+                    let _ = std::fs::remove_file(&beside);
+                }),
+        };
+        match written {
             Ok(()) => main.notify(Notice::success("Theme exported").lasting(2500)),
             Err(error) => main.notify(Notice::error("Theme not exported").text(error.to_string())),
         };
