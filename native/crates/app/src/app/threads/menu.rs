@@ -49,7 +49,7 @@ pub struct Rename {
 }
 
 impl Main {
-    pub(super) fn listed(&self, id: &str) -> Option<&Arc<ThreadRow>> {
+    pub(in crate::app) fn listed(&self, id: &str) -> Option<&Arc<ThreadRow>> {
         self.view.shell.threads.iter().find(|row| row.id == id)
     }
 

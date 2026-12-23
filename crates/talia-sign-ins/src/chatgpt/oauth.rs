@@ -214,16 +214,13 @@ pub struct OAuth {
     keys: Mutex<Option<Arc<Keys>>>,
 }
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn pool() -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for the ChatGPT sign-in"))
-        .ok()?
+        .with_tls_config(
+            talia_tls::client_config()
+                .map_err(|error| tracing::warn!(%error, "no TLS for the ChatGPT sign-in"))
+                .ok()?,
+        )
         .https_or_http()
         .enable_http1()
         .build();

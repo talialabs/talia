@@ -199,6 +199,8 @@ fn main() -> ExitCode {
     // it had been started with it, and before it starts any other.
     let open_files = descriptors::raise(DESCRIPTORS);
     start_log(&options, &version);
+    // As Node does: the certificates are those of the start.
+    talia_tls::load();
     if let Some(open_files) = open_files {
         tracing::info!("up to {open_files} files and connections may be open");
     }

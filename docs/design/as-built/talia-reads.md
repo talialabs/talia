@@ -17,9 +17,8 @@ Each call is one snapshot.
   `tests/it/attachments.rs` on the rows that `talia-log`'s
   `tests/upstream/purge.mjs` records.
 
-- `orchestration.getNativeChildWork` (`native_children.rs`). Upstream reads
-  children only for Antigravity; every other thread has none, and Claude's
-  subagents are threads of their own. Antigravity's reading is missing.
+`orchestration.getNativeChildWork` is answered by `talia-antigravity`, the only
+provider whose helpers are not threads.
 
 SQL is upstream's, with its `INDEXED BY` hints. The partial indexes need the
 same expressions, so do not tidy them.

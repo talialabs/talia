@@ -7,12 +7,15 @@ pub use self::asking::Asking;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::alerts::Facts;
 use crate::background::{self, Task};
 use crate::forks::lineage::Kin;
 use crate::glance::Glance;
+use crate::palette::{Opens, Used};
+use crate::thread_pulls::identity;
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
 use crate::turns::banners::{Goal, Limited};
@@ -146,12 +149,16 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// What it has been used for, for the command palette's order.
+    pub used: Used,
     /// What decides whether it is worth telling (`alerts.rs`).
     pub facts: Facts,
     /// What the row says of it (`glance.rs`).
     pub glance: Glance,
     /// The pull request its card names.
     pub pull: Option<crate::commits::pulls::PullRef>,
+    /// Its linked pull requests, the dismissed ones among them.
+    pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
@@ -215,9 +222,11 @@ impl ThreadRow {
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            used: Used::default(),
             facts: Facts::default(),
             glance: Glance::default(),
             pull: None,
+            pulls: Arc::default(),
             pinned: false,
             background: None,
             settled: false,
@@ -511,8 +520,9 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         awake: (awake, if pinned { order } else { order.max(until) }),
     });
     let order = snooze.as_ref().map_or(order, |snooze| -snooze.until);
+    let links: Vec<_> = thread.pull_requests.iter().map(Into::into).collect();
     let pull = crate::commits::pulls::of_thread(
-        &thread.pull_requests,
+        &links,
         thread.linked_pull_request.as_ref(),
         thread.branch_pull_request.as_ref(),
     );
@@ -538,6 +548,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         goal: thread.goal.clone().map(Arc::new),
         limited,
         pull,
+        pulls: Arc::new(thread.pull_requests.clone()),
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
@@ -579,6 +590,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             visited: thread.last_visited_at.clone(),
             completed: thread.latest_run_completed_at.clone(),
         },
+        used: used(thread),
         facts,
         glance,
         pinned,
@@ -601,6 +613,23 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         snooze,
         may_be_snoozed: snooze::may_be_snoozed(thread),
         unadopted: snooze::unadopted(thread),
+    }
+}
+
+fn used(thread: &Thread) -> Used {
+    // A record this client cannot read ranks nothing.
+    let opens = thread.opens.as_ref();
+    let opens = opens.and_then(|one| Opens::deserialize(one).ok());
+    let wrote = optional(thread.latest_user_authored_message_at.as_ref());
+    Used {
+        // Agents write in the user's role too; only what the user wrote counts.
+        activity_at: wrote
+            .or_else(|| crate::time::millis(&thread.created_at))
+            .or_else(|| crate::time::millis(&thread.updated_at)),
+        automated: opens.is_none()
+            && thread.latest_user_message_at.is_some()
+            && thread.latest_user_authored_message_at.is_none(),
+        opens,
     }
 }
 
@@ -645,13 +674,12 @@ impl ShellFold {
     /// Whether the view changed.
     pub fn apply(&mut self, item: ShellItem) -> bool {
         match item {
-            // It only says which repositories the projects are, which nothing shows yet.
+            // It only says which repositories the projects are.
             ShellItem::Snapshot {
-                resolved_roots: Some(_),
-                ..
-            }
-            | ShellItem::Synchronized
-            | ShellItem::Other => false,
+                snapshot,
+                resolved_roots: Some(roots),
+            } => identity::resolve(&mut self.projects, &snapshot.projects, &roots),
+            ShellItem::Synchronized | ShellItem::Other => false,
             ShellItem::Snapshot { snapshot, .. } => {
                 self.restore(snapshot);
                 true
@@ -660,8 +688,12 @@ impl ShellFold {
                 self.is_new(sequence);
                 false
             }
-            ShellItem::ProjectUpdated { sequence, project } => {
+            ShellItem::ProjectUpdated {
+                sequence,
+                mut project,
+            } => {
                 self.is_new(sequence) && {
+                    identity::retain(&self.projects, &mut project);
                     let known = self.projects.iter().position(|old| old.id == project.id);
                     match known {
                         Some(index) => self.projects[index] = Arc::new(project),
@@ -743,8 +775,13 @@ impl ShellFold {
     fn restore(&mut self, snapshot: ShellSnapshot) {
         self.sequence = Some(snapshot.snapshot_sequence);
         self.unread = None;
+        let known = std::mem::take(&mut self.projects);
+        let projects = snapshot.projects.into_iter().map(|mut project| {
+            identity::retain(&known, &mut project);
+            Arc::new(project)
+        });
+        self.projects = projects.collect();
         self.copied = false;
-        self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
         self.threads = snapshot
             .threads
             .into_iter()
