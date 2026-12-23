@@ -231,8 +231,10 @@ task).
   offered without asking for the server's `threadForceStop`.
 - An ended command opens to its output only when the message that woke the
   agent carries it (codex), as in the web app.
-- Missing: "Open subagent" on the row that tells of an ended one, and coloured
-  shell words in the details.
+- A command's words are coloured (`printed::shell_words`), in its open row and
+  here. A script inside one, such as a heredoc's, keeps the shell's colours, and
+  PowerShell is told only by how a command starts. The row that tells of an
+  ended subagent has "Open subagent" (`events_view::woken`).
 
 - A subagent's row says its model and effort, and more under the pointer
   (`client/src/thread/agent_model.rs`, compared with the web app's code,
