@@ -35,9 +35,9 @@ fn envelope() -> String {
 /// neither the server nor the shell may still hold what `given` was.
 async fn started_with(home: &Home, given: OwnedFd) {
     let fd = given.as_raw_fd();
-    let held = std::fs::read_link(format!("/proc/self/fd/{fd}")).unwrap();
+    let held = std::fs::read_link(format!("/proc/self/fd/{fd}")).expect("the test can set this up");
     let tools = home.path().join("tools");
-    std::fs::create_dir(&tools).unwrap();
+    std::fs::create_dir(&tools).expect("the test can set this up");
     let seen = home.path().join("seen");
     let shell = home.path().join("bash");
     let body = format!(
@@ -46,11 +46,12 @@ async fn started_with(home: &Home, given: OwnedFd) {
         seen.display(),
         tools.display()
     );
-    std::fs::write(&shell, body).unwrap();
-    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(&shell, body).expect("the test can set this up");
+    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755))
+        .expect("the test can set this up");
 
     // Inherited, as what a parent hands over is.
-    fcntl_setfd(&given, FdFlags::empty()).unwrap();
+    fcntl_setfd(&given, FdFlags::empty()).expect("the test can set this up");
     let mut command = command(home);
     command
         .arg(format!("--bootstrap-fd={fd}"))
@@ -60,7 +61,8 @@ async fn started_with(home: &Home, given: OwnedFd) {
     let server = Server::spawn(command).await;
     drop(given);
 
-    let environ = std::fs::read(format!("/proc/{}/environ", server.pid())).unwrap();
+    let environ =
+        std::fs::read(format!("/proc/{}/environ", server.pid())).expect("the test can set this up");
     let environ = String::from_utf8_lossy(&environ);
     let added = format!("PATH={}:", tools.display());
     assert!(environ.split('\0').any(|entry| entry.starts_with(&added)));
@@ -75,11 +77,14 @@ async fn started_with(home: &Home, given: OwnedFd) {
     .await;
     assert_eq!(answer.status, 200, "{}", server.log.text());
 
-    let seen = std::fs::read_to_string(&seen).unwrap();
+    let seen = std::fs::read_to_string(&seen).expect("the test can set this up");
     assert!(seen.contains("->"), "{seen}");
-    assert!(!seen.contains(held.to_str().unwrap()), "{seen}");
+    assert!(
+        !seen.contains(held.to_str().expect("the test can set this up")),
+        "{seen}"
+    );
     let own: Vec<PathBuf> = std::fs::read_dir(format!("/proc/{}/fd", server.pid()))
-        .unwrap()
+        .expect("the test can set this up")
         .filter_map(|entry| std::fs::read_link(entry.ok()?.path()).ok())
         .collect();
     assert!(!own.contains(&held), "{own:?}");
@@ -91,8 +96,8 @@ async fn started_with(home: &Home, given: OwnedFd) {
 #[tokio::test]
 async fn an_app_hands_it_over_on_a_socket() {
     let home = Home::new();
-    let (theirs, mut ours) = UnixStream::pair().unwrap();
-    writeln!(ours, "{}", envelope()).unwrap();
+    let (theirs, mut ours) = UnixStream::pair().expect("the test can set this up");
+    writeln!(ours, "{}", envelope()).expect("the test can set this up");
     started_with(&home, theirs.into()).await;
 }
 
@@ -100,6 +105,12 @@ async fn an_app_hands_it_over_on_a_socket() {
 async fn a_file_is_not_left_for_others_to_read_again() {
     let home = Home::new();
     let file = home.path().join("envelope");
-    std::fs::write(&file, envelope()).unwrap();
-    started_with(&home, std::fs::File::open(&file).unwrap().into()).await;
+    std::fs::write(&file, envelope()).expect("the test can set this up");
+    started_with(
+        &home,
+        std::fs::File::open(&file)
+            .expect("the test can set this up")
+            .into(),
+    )
+    .await;
 }
