@@ -142,6 +142,7 @@ struct MergeCommit {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Version {
+    number: Option<Int>,
     head_sha: Option<String>,
     base_sha: Option<String>,
     potential_merge_commit: Option<MergeCommit>,
@@ -169,6 +170,18 @@ pub(crate) struct Pull {
     labels: Option<Vec<Label>>,
     pub web_url: String,
     version: Option<Version>,
+    stack: Option<Stack>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Stack {
+    parent_pull_request: Option<Parent>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Parent {
+    number: Int,
 }
 
 fn count(number: Option<Int>) -> i64 {
@@ -183,6 +196,12 @@ fn there(text: Option<&String>) -> Option<&str> {
 impl Pull {
     pub(crate) fn number(&self) -> u64 {
         u64::try_from(self.number.0).unwrap_or_default()
+    }
+
+    /// The pull request below it in its stack.
+    pub(crate) fn stacked_on(&self) -> Option<u64> {
+        let parent = self.stack.as_ref()?.parent_pull_request.as_ref()?;
+        Some(u64::try_from(parent.number.0).unwrap_or_default())
     }
 
     pub(crate) fn state(&self) -> &'static str {
@@ -203,6 +222,17 @@ impl Pull {
 
     pub(crate) fn head_sha(&self) -> Option<&str> {
         there(self.head.sha.as_ref())
+    }
+
+    /// The number of its latest version, as Origin writes it.
+    pub(crate) fn version_number(&self) -> Option<String> {
+        let number = self.version.as_ref()?.number?;
+        Some(number.0.to_string())
+    }
+
+    /// The head of its latest version.
+    pub(crate) fn version_head(&self) -> Option<&str> {
+        there(self.version.as_ref()?.head_sha.as_ref())
     }
 
     pub(crate) fn changed_files(&self) -> i64 {
