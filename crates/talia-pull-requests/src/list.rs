@@ -1455,6 +1455,25 @@ impl Listing {
         Ok(found)
     }
 
+    /// The project the input names as a place to read github.com from, also where
+    /// its folder names no repository.
+    pub(crate) async fn selected(&self, input: &Value) -> Option<Repository> {
+        let wanted = text(input, "projectId")?;
+        let shells = self.projects.get()?.list().await.ok()?;
+        shells.into_iter().find_map(|shell| {
+            let shell = serde_json::to_value(&shell).ok()?;
+            (text(&shell, "id") == Some(wanted)).then(|| Repository {
+                project_id: wanted.to_owned(),
+                title: text(&shell, "title").unwrap_or_default().to_owned(),
+                root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
+                host: "github.com".to_owned(),
+                name: String::new(),
+                keyed: None,
+                login: String::new(),
+            })
+        })
+    }
+
     /// The kind of forge, the host and the name of a project's repository.
     async fn repository_of(&self, shell: &Value) -> Option<(String, String, String)> {
         let identity = &shell["repositoryIdentity"];

@@ -669,8 +669,12 @@ impl Listing {
     pub(crate) async fn unread(&self, input: &Value) -> Result<Repository, Value> {
         let of_project = json!({ "projectId": input["projectId"] });
         let found = self.found(&of_project).await?;
-        // The project as this machine knows it, on whatever forge it is.
-        let known = found.first().map(|(_, repository)| repository.clone());
+        // The project as this machine knows it, on whatever forge it is, or with no
+        // remote at all (upstream's `getShell`).
+        let known = match found.first() {
+            Some((_, repository)) => Some(repository.clone()),
+            None => self.selected(&of_project).await,
+        };
         let (supported, unimplemented) = partition(found);
         let wanted = talia_prims::js::trim(input["repository"].as_str().unwrap_or_default());
         let host = input["host"].as_str().map(str::to_lowercase);

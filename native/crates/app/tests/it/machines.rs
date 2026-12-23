@@ -962,7 +962,7 @@ fn a_refused_name_stays_in_the_dialog_and_cancel_closes_it() {
     let number = asked.last().expect("asked").0;
     runtime.update(|app, _| {
         let refusal = Refusal {
-            tag: "Error".to_owned(),
+            tag: "ServerSettingsError".to_owned(),
             text: "No.".to_owned(),
         };
         let answer = Err(refusal);

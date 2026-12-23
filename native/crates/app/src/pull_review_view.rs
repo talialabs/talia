@@ -121,8 +121,7 @@ pub(crate) fn host_button(look: &Look, main: &Main) -> El {
         .child(icon(&icons::PLUG, 14.0).color(look.muted))
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
         .child(chevron(look));
-    let button = dropper(button, Dropdown::Host, main.pulls.menu());
-    crate::pane_view::opens(main, "pull-host", button)
+    dropper(button, Dropdown::Host, "pull-host", main)
 }
 
 /// The forges, and one that could not be read with why.
