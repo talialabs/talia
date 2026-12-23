@@ -49,6 +49,8 @@ use crate::updates_view;
 /// The head of the list, to go back to.
 pub(crate) const LIST_TOP: &str = "thread-list-top";
 pub const RENAME: &str = "rename";
+/// So wide the list has room for the name beside the window's buttons and the arrows.
+const NAMED: f32 = 236.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
 pub(crate) const CARD: f32 = 78.0;
@@ -143,7 +145,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .h_full()
         .role("navigation")
         .label("Threads")
-        .child(header(look, main))
+        .child(header(look, main, width(main, window)))
         // The place to pin lies over the search field: nothing under the pointer moves.
         .child(
             col()
@@ -185,7 +187,9 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
-fn header(look: &Look, main: &Main) -> El {
+fn header(look: &Look, main: &Main, wide: f32) -> El {
+    // Not in the way of the arrows where the list is at its narrowest.
+    let name = (wide >= NAMED).then(|| text("talia").font(TITLE).color(look.text).px(4.0));
     let back = main.can_go(true);
     let forward = main.can_go(false);
     row()
@@ -207,7 +211,7 @@ fn header(look: &Look, main: &Main) -> El {
                 }
             },
         ))
-        .child(text("talia").font(TITLE).color(look.text).px(4.0))
+        .children(name)
         .child(el().grow(1.0))
         .child(tool(look, "back", &icons::BACK, "Back", back, |app, tx| {
             if let Some(main) = app.main_mut() {
@@ -803,7 +807,7 @@ fn surface(look: &Look, row: El, it: Row) -> El {
         .radius(8.0)
         .fill(fill)
         .hover_fill(hover);
-    let row = presses(row, server, &thread.id);
+    let row = presses(look, row, server, &thread.id);
     if chosen {
         row.box_shadow(look.raised_shadow)
     } else {
@@ -820,7 +824,7 @@ pub(crate) struct ThreadDrag {
 }
 
 /// What a press does on a row, on the screen of its server.
-fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
+fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
     let (of, id) = one();
     let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
@@ -838,7 +842,9 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         thread: thread.to_owned(),
         heading: None,
     };
-    let row = draggable(row, carried);
+    let (of, id) = one();
+    let dark = look.kit.dark;
+    let row = draggable(row, carried).drag_preview(move |app: &App| lifted(app, &of, &id, dark));
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
         if tidy_view::pressed(app, &of, &id, tx.mods()) {
@@ -847,6 +853,47 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         app.open_there(&of, tx, |main| main.open_row(&id));
         composer::focus_shown(app, tx);
     })
+}
+
+/// The row that hangs on the pointer (`ThreadContextDragGhost`): on a ground of its own, so that it
+/// is read over a conversation, and askew once it has left the list.
+fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
+    let main = app.server_screen(server);
+    let Some((main, thread)) = main.and_then(|main| Some((main, main.view.shell.thread(thread)?)))
+    else {
+        return el();
+    };
+    let look = app.look(dark);
+    let row = Row {
+        thread,
+        server,
+        shown: glance::shown(thread, Link::of(&main.view.connection)),
+        chosen: false,
+        hint: None,
+        draft: false,
+    };
+    let sign = icon::of(look, main, &thread.project_id, 16.0);
+    let (when, marks) = (when(thread, app.now), main.row_marks(thread));
+    let drawn = if matches!(thread.section, Section::Snoozed | Section::Settled) {
+        slim(look, sign, row, &when, &marks, None)
+    } else {
+        let machine = (&*main.environment, main.server_config().machine());
+        let buttons = Buttons {
+            snoozable: false,
+            held: false,
+        };
+        card(
+            look, machine, sign, row, &when, &marks, app.now, None, buttons,
+        )
+    };
+    let out = app.main().is_some_and(Main::has_thread_out);
+    drawn
+        .key("lifted")
+        .w_full()
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .rotate(if out { (-2.0_f32).to_radians() } else { 0.0 })
 }
 
 /// A row or a heading that can be taken to another place.

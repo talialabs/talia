@@ -5,6 +5,7 @@
 //! changes the tabs goes through [`Main::rearrange`], after which the thread follows.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::HashSet;
 
 use rune::PointerPress;
@@ -48,6 +49,8 @@ pub struct State {
     /// shows every pane again.
     filled: HashSet<String>,
     side_fill: Option<SideFill>,
+    /// The window was last drawn too narrow for panes beside each other.
+    narrow: Cell<bool>,
     companions: companions::State,
     /// Counts the ids of a scene.
     ids: u64,
@@ -58,6 +61,9 @@ impl State {
         self.layout.as_ref()
     }
 }
+
+/// In a narrower window the panes are shown one at a time.
+const NARROW: f32 = 768.0;
 
 /// A column of the shown panes. Widths and heights are shares.
 pub struct PaneColumn {
@@ -173,7 +179,7 @@ impl Main {
                 .collect(),
         });
         let mut columns: Vec<_> = columns.filter(|column| !column.panes.is_empty()).collect();
-        if self.is_filled() {
+        if self.shows_one_pane() {
             let front = layout.and_then(Layout::pane);
             let front = front.and_then(|pane| shown.get(&pane.id));
             for column in &mut columns {
@@ -196,7 +202,7 @@ impl Main {
     /// Nothing is above the pane but the window's edge.
     #[must_use]
     pub fn is_at_top(&self) -> bool {
-        if self.is_filled() {
+        if self.shows_one_pane() {
             return true;
         }
         let layout = self.tabs.layout.as_ref();
@@ -216,6 +222,18 @@ impl Main {
     #[must_use]
     pub fn is_filled(&self) -> bool {
         { self.focused_tab() }.is_some_and(|tab| self.tabs.filled.contains(&tab.content.key()))
+    }
+
+    /// Only the pane with the keyboard is drawn: it fills the window, or the window is narrow
+    /// (`selectShownSlots`, below `md`).
+    #[must_use]
+    pub fn shows_one_pane(&self) -> bool {
+        self.is_filled() || self.tabs.narrow.get() && self.focused_tab().is_some()
+    }
+
+    /// Before anything is drawn in a window this wide.
+    pub(crate) fn drawn_in(&self, window: f32) {
+        self.tabs.narrow.set(window < NARROW);
     }
 
     /// "Fill the window" and "Show every pane", for the tab with the keyboard. It fills again when

@@ -24,6 +24,8 @@ use crate::{icons, tabs_view};
 const SLOP: f32 = 6.0;
 /// The drop zones stand off the pane, and half that much off its middle.
 const INSET: f64 = 8.0;
+/// How far above a message field its words stand.
+const PILL_LIFT: f64 = 24.0;
 /// The marks at the sides of a pane, and the bars beside all of them.
 const GRIP: (f64, f64) = (40.0, 4.0);
 const BAR: f64 = 6.0;
@@ -388,6 +390,11 @@ fn zones(look: &Look, main: &Main, drawn: &mut Vec<El>) -> Option<()> {
             let (sign, words) = landing(main, &panes, over);
             drawn.push(pill(look, middle, sign, words.to_owned(), "drop-pill"));
         }
+    }
+    if let Some(field) = main.taking_field() {
+        let above = [(field.left + field.right) / 2.0, field.top - PILL_LIFT];
+        let words = "Mention thread".to_owned();
+        drawn.push(pill(look, above, &icons::AT, words, "mention-pill"));
     }
     // The row of a thread hangs on the pointer itself.
     if !matches!(carried.load, Load::Thread(_)) {

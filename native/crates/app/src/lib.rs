@@ -593,6 +593,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .children(window_frame_view::quit_hint(app, dark));
     }
     let width = cx.window_size().0;
+    main.drawn_in(width);
     let new = main.new_draft();
     let page = pages_view::view(app, main, dark, width);
     let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
