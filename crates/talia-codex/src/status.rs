@@ -4,7 +4,7 @@
 //! version is not looked up.
 
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -16,6 +16,7 @@ use talia_model::ProviderInstanceId;
 use talia_prims::clock::timeout;
 use talia_prims::js;
 use tokio::sync::mpsc;
+use tokio::task::JoinSet;
 
 use crate::adapter::DRIVER;
 use crate::helper::Helper;
@@ -45,6 +46,9 @@ const CATALOG_LIMIT: Duration = Duration::from_secs(3);
 /// `DEFAULT_TIMEOUT_MS` of a probe.
 const VERSION_LIMIT: Duration = Duration::from_secs(4);
 const CATALOG_POLL: Duration = Duration::from_millis(100);
+/// `CODEX_STARTUP_WORK_GRACE`
+const STARTUP_GRACE: Duration = Duration::from_secs(60);
+const STARTUP_POLL: Duration = Duration::from_millis(500);
 
 /// What the last check of an instance found and others read: its adapter for
 /// the defaults of the models, and whoever writes short texts.
@@ -69,6 +73,18 @@ pub(crate) struct Status {
     pub logins: Logins,
     /// Of `auth.json` in the home, once somebody has asked to be told.
     pub watch: OnceLock<Watch>,
+    /// The app-servers of checks that are left to finish their own work. They
+    /// end with the provider.
+    pub lingering: Mutex<JoinSet<()>>,
+}
+
+/// Killed if nobody gets to close it.
+struct Lingering(Client);
+
+impl Drop for Lingering {
+    fn drop(&mut self) {
+        self.0.control().kill();
+    }
 }
 
 struct Found {
@@ -421,7 +437,7 @@ impl Status {
             checked_at,
         };
         let asked = timeout(&**clock, LIMIT, self.ask(&client, &check)).await;
-        client.close().await;
+        self.stop_after_startup_work(client).await;
         match asked {
             None => {
                 let message = "Timed out while checking Codex app-server provider status.";
@@ -435,6 +451,30 @@ impl Status {
             }
             Some(Ok(found)) => found,
         }
+    }
+
+    /// `stopCodexAfterStartupWork`: Codex runs git, and ssh below it, for
+    /// plugin marketplaces as it starts, and exits without waiting. Stopping it
+    /// then can strand ssh in a request to the SSH agent. The answer does not
+    /// wait for this.
+    async fn stop_after_startup_work(&self, client: Client) {
+        if !client.control().busy().await {
+            client.close().await;
+            return;
+        }
+        let clock = Arc::clone(&self.host.env.clock);
+        let left = Lingering(client);
+        let mut lingering = self.lingering.lock().unwrap_or_else(PoisonError::into_inner);
+        while lingering.try_join_next().is_some() {}
+        lingering.spawn(async move {
+            let quiet = async {
+                while left.0.control().busy().await {
+                    clock.sleep(STARTUP_POLL).await;
+                }
+            };
+            timeout(&*clock, STARTUP_GRACE, quiet).await;
+            left.0.close().await;
+        });
     }
 
     /// `probeCodexCliVersion`: an old Codex can exit before it says which one

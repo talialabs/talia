@@ -150,6 +150,7 @@ impl DriverFactory for CodexFactory {
             helper: Arc::new(Helper::new(Arc::clone(&self.host.env.clock))),
             logins: self.logins(instance),
             watch: OnceLock::new(),
+            lingering: Mutex::default(),
             host: self.host.clone(),
             id: instance.clone(),
             instance: self.instance(instance, config)?,
