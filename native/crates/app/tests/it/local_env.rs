@@ -67,3 +67,32 @@ fn turned_off_it_runs_no_server_also_after_a_restart_and_turned_on_again_it_does
     assert!(runtime.state.runs_here());
     assert!(runtime.state.local_environment_on());
 }
+
+/// The order of the web app: this app's own first, then the machine under one heading.
+#[test]
+fn this_app_is_above_the_machine_and_the_machine_is_named_once() {
+    let home = tempfile::tempdir().expect("a home");
+    let runtime = app(&home.path().join("home"));
+    let elements = runtime.elements();
+    let top = |key: &str| {
+        let one = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        one.unwrap_or_else(|| panic!("no {key}")).rect[1]
+    };
+    assert!(top("local-environment-row") < top("this-machine"));
+    // Only the page: the composer behind it and the dialog's own head name the machine too.
+    let row = top("local-environment-row");
+    let page = elements.iter().find(|one| {
+        let [_, above, _, height] = one.rect;
+        one.key.as_deref() == Some("access") && above <= row && row < above + height
+    });
+    let [left, above, width, height] = page.expect("the page").rect;
+    let named = elements
+        .iter()
+        .filter(|one| one.text.as_deref() == Some("This machine"))
+        .filter(|one| {
+            let [x, y, ..] = one.rect;
+            x >= left && x < left + width && y >= above && y < above + height
+        })
+        .count();
+    assert_eq!(named, 1);
+}

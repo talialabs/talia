@@ -117,11 +117,8 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
         if main.tunnel_offered() {
             rows.push(tunnel_row(look, main));
         }
-        col()
-            .key("this-machine")
-            .gap(10.0)
-            .child(heading(look, "This machine"))
-            .child(card(look, rows))
+        // The page's heading already names the machine.
+        card(look, rows).key("this-machine")
     })
 }
 
