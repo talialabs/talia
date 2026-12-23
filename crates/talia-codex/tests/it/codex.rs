@@ -70,6 +70,11 @@ impl Codex {
                     .await;
                 continue;
             }
+            let is_usual = message["method"] == "thread/name/set" && method != "thread/name/set";
+            if is_usual || message["method"] == "thread/sample" {
+                self.say(json!({ "id": message["id"], "result": {} })).await;
+                continue;
+            }
             assert_eq!(message["method"], method);
             return message["id"].clone();
         }
@@ -89,7 +94,8 @@ impl Codex {
                 true => result.clone(),
                 false => {
                     let other = message["method"].as_str().unwrap();
-                    let is_usual = matches!(other, "config/read" | "thread/name/set");
+                    let is_usual =
+                        matches!(other, "config/read" | "thread/name/set" | "thread/sample");
                     assert!(is_usual, "{other} instead of {method}");
                     json!({ "config": {} })
                 }
@@ -123,7 +129,7 @@ impl Codex {
                 return asked["params"].clone();
             }
             let other = asked["method"].as_str().unwrap();
-            let is_usual = matches!(other, "config/read" | "thread/name/set");
+            let is_usual = matches!(other, "config/read" | "thread/name/set" | "thread/sample");
             assert!(is_usual, "{other} instead of {method}");
             let nothing = json!({ "id": id, "result": { "config": {} } });
             self.say(nothing).await;

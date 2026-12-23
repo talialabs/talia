@@ -1,6 +1,6 @@
 //! What Codex asks while it works: approvals and questions.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Map, Value, json};
 use talia_codex_client::{Error, RequestError};
@@ -21,6 +21,10 @@ pub(super) enum Waiting {
     },
     Questions(oneshot::Sender<Value>),
 }
+
+/// The kinds of request a person allowed. Whoever asks holds on to the one of
+/// then: a late yes does not count once the mode was another.
+pub(super) type Allowed = Arc<Mutex<Vec<&'static str>>>;
 
 /// Forgets the request when nobody waits for it any more, which is also when
 /// Codex settled it itself.
@@ -138,13 +142,9 @@ impl Shared {
         prompt: Option<String>,
         params: &Value,
     ) -> Result<ProviderApprovalDecision, Error> {
-        let mode = self.lock().events.runtime_mode(turn);
-        let is_allowed = self
-            .lock()
-            .allowed
-            .get(thread)
-            .is_some_and(|(of, kinds)| Some(*of) == mode && kinds.contains(&kind));
-        if is_allowed {
+        let allowed = self.allowed(thread, turn);
+        let kinds = || allowed.lock().unwrap_or_else(PoisonError::into_inner);
+        if kinds().contains(&kind) {
             return Ok(ProviderApprovalDecision::AcceptForSession);
         }
         let decision = self.decide(turn, kind, ids, prompt, params).await?;
@@ -152,18 +152,24 @@ impl Shared {
             decision,
             ProviderApprovalDecision::AcceptForSession | ProviderApprovalDecision::AcceptAlways
         );
-        if let Some(mode) = mode.filter(|_| for_session) {
-            let mut state = self.lock();
-            let (of, kinds) = state
-                .allowed
-                .entry(thread.to_owned())
-                .or_insert_with(|| (mode, Vec::new()));
-            // Another turn may have changed the mode meanwhile.
-            if *of == mode {
-                kinds.push(kind);
-            }
+        if for_session {
+            kinds().push(kind);
         }
         Ok(decision)
+    }
+
+    /// `sessionAllowance`.
+    fn allowed(&self, thread: &str, turn: &str) -> Allowed {
+        let mut state = self.lock();
+        let Some(mode) = state.events.runtime_mode(turn) else {
+            return Allowed::default();
+        };
+        let allowed = state.allowed.entry(thread.to_owned());
+        let (of, kinds) = allowed.or_insert_with(|| (mode, Allowed::default()));
+        match *of == mode {
+            true => Arc::clone(kinds),
+            false => Allowed::default(),
+        }
     }
 
     /// The approvals of the older protocol, which name the thread only.

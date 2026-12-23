@@ -27,7 +27,7 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 | 1469 | a steer is pending until Codex records it (…) | same (turns.rs) |
 | 1569 | a plan cut off by a Stop | same (turns.rs) |
 | 1611 | a turn id of an earlier run (2) | **repaired** (turns.rs): the run went on in the old turn |
-| 1885 | a Stop of a queued turn waits for its start | same (turns.rs) |
+| 1885 | a Stop of a queued turn waits for its start | **repaired** (turns.rs): with a goal that Codex did not pause, the person waited eleven seconds instead of ten |
 | 1974 | a Stop while the start is given up | same (turns.rs) |
 | 3738 | retries after overload and late interrupts (16) | same (`it/again.rs`) |
 | 4013 | a Stop during a retry (2) | same (`it/again.rs`) |
@@ -66,7 +66,7 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 | 1271 | what full access still asks | same (approvals.rs) |
 | 2142 | a question Codex does not wait for | same (settings.rs) |
 | 2219 | an answer has the id of the question | same (approvals.rs) |
-| 2372 | a yes for the session | same (approvals.rs) |
+| 2372 | a yes for the session | **repaired** (approvals.rs): a yes that came after the mode had changed counted once the mode was back |
 | 7514 | files of an approval, out of order | same (approvals.rs) |
 | 7584 | all files of a change | same (approvals.rs) |
 | 7663 | what an approval grants beside the reason | same (approvals.rs) |
@@ -94,7 +94,7 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 | 5282 | …but not of one the user stopped (…) | same (commands.rs) |
 | 5378 | a command whose end Codex did not tell | same (commands.rs) |
 | 5433 | commands end with their thread | same (commands.rs) |
-| 5506 | a command is stopped after its turn (…) | same (commands.rs) |
+| 5506 | a command is stopped after its turn (…) | **repaired** (commands.rs): a command that Codex did not end counted as stopped, and could not be stopped again |
 | 5927 | tools that wait and monitors | same (commands.rs) |
 
 ## Loading, archiving, undo, fork

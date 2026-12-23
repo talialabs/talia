@@ -662,7 +662,8 @@ async fn a_thread_is_loaded_anew_when_a_server_is_gone_or_the_compaction_another
             }
         }
         soon(started).await.unwrap().unwrap();
-        methods.retain(|method| method != "thread/name/set" && method != "config/read");
+        let usual = ["thread/name/set", "config/read", "thread/sample"];
+        methods.retain(|method| !usual.contains(&method.as_str()));
         let expected = match is_anew {
             true => &["thread/unsubscribe", "thread/resume", "turn/start"][..],
             false => &["turn/start"],

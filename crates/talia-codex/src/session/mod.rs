@@ -130,7 +130,7 @@ struct State {
     requests: HashMap<RuntimeRequestId, Waiting>,
     /// What a person allowed for the rest of the session, by native thread and
     /// for the mode it was allowed in.
-    allowed: HashMap<String, (RuntimeMode, Vec<&'static str>)>,
+    allowed: HashMap<String, (RuntimeMode, requests::Allowed)>,
     /// Native threads Codex is unloading; cancelled when it has.
     closings: HashMap<String, CancellationToken>,
 }
