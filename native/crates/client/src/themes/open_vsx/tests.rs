@@ -328,3 +328,26 @@ async fn an_import_ends_after_two_minutes_or_with_whoever_waits_for_it() {
     assert!(ended.is_err());
     assert_eq!(began.elapsed().as_secs(), 3);
 }
+
+#[test]
+fn the_registrys_words_are_one_short_line_each() {
+    let file = "https://open-vsx.org/x";
+    let detail = serde_json::json!({
+        "namespace": "pub", "name": "good", "version": "1", "license": "MIT",
+        "displayName": "W".repeat(200_000),
+        "description": format!("a\nb\u{202e}c\u{7} \u{2066}d {}", "e ".repeat(100_000)),
+        "downloadCount": 1e300,
+        "repository": "https://github.com@evil.example/night",
+        "homepage": "https://xn--gthub-n4a.example/night",
+        "files": {"manifest": file, "sha256": file, "download": file},
+    });
+    let found = extension(&detail).expect("read").expect("offered");
+    assert_eq!(found.name, "W".repeat(100));
+    assert_eq!(found.publisher, "pub");
+    assert!(found.description.starts_with("a bc d e e"));
+    assert!(found.description.chars().count() <= 300);
+    assert_eq!(downloads_words(found.downloads), "999B");
+    // An address with a name before its host is none; the next is taken.
+    let source = found.source.as_deref();
+    assert_eq!(source, Some("https://xn--gthub-n4a.example/night"));
+}

@@ -28,6 +28,9 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// For all of an import: a server that sends a little at a time never passes the limit of one piece.
 const LONGEST_IMPORT: Duration = Duration::from_secs(120);
 const ASKED_FOR: usize = 16;
+/// How long a name or a publisher may be, and a description, as they are shown.
+const LONGEST_NAME: usize = 100;
+const LONGEST_DESCRIPTION: usize = 300;
 const SHOWN: usize = 8;
 const LICENSES: [&str; 9] = [
     "0BSD",
@@ -183,6 +186,24 @@ fn public(value: Option<&Value>) -> Option<String> {
     plain.then(|| url.to_string())
 }
 
+/// Words of the registry's as they are shown: one line of at most `most` letters, with nothing that
+/// rings or turns the writing around.
+fn shown_words(raw: &str, most: usize) -> String {
+    let turns = |one: char| {
+        matches!(
+            one,
+            '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+    };
+    let words = raw.split_whitespace().map(|word| {
+        let kept = word.chars().filter(|one| !one.is_control() && !turns(*one));
+        kept.take(most).collect::<String>()
+    });
+    let words: Vec<String> = words.filter(|word| !word.is_empty()).take(most).collect();
+    let line: String = words.join(" ").chars().take(most).collect();
+    line.trim_end().to_owned()
+}
+
 /// `extensionFromDetail`: none where its licence is not one of the open ones.
 fn extension(detail: &Value) -> Result<Option<Extension>, Failure> {
     let malformed = || said("Open VSX returned malformed theme details.");
@@ -194,7 +215,8 @@ fn extension(detail: &Value) -> Result<Option<Extension>, Failure> {
         held.unwrap_or_default().trim().to_owned()
     };
     let (publisher, name, version) = (text("namespace"), text("name"), text("version"));
-    let shown = Some(text("displayName")).filter(|one| !one.is_empty());
+    let shown = Some(shown_words(&text("displayName"), LONGEST_NAME));
+    let shown = shown.filter(|one| !one.is_empty());
     let urls = own(files.get("manifest"))
         .zip(own(files.get("sha256")))
         .zip(own(files.get("download")));
@@ -214,9 +236,10 @@ fn extension(detail: &Value) -> Result<Option<Extension>, Failure> {
     Ok(Some(Extension {
         collection_id: package::collection_id(&id),
         id,
-        name: shown.unwrap_or(name),
-        publisher,
-        description: description.unwrap_or_default().to_owned(),
+        name: shown.unwrap_or_else(|| shown_words(&name, LONGEST_NAME)),
+        // A publisher of the registry's is never changed by this: its manifest has to say the same.
+        publisher: shown_words(&publisher, LONGEST_NAME),
+        description: shown_words(description.unwrap_or_default(), LONGEST_DESCRIPTION),
         downloads: downloads.unwrap_or(0.0),
         source: ["repository", "homepage", "url"]
             .iter()
@@ -407,10 +430,10 @@ async fn downloaded(web: &impl Web, extension: &Extension) -> Result<Vec<u8>, Fa
     Ok(bytes)
 }
 
-/// How often something was downloaded, short: `950`, `1.2K`, `3M`.
+/// How often something was downloaded, short: `950`, `1.2K`, `3M`, and no higher than `999B`.
 #[must_use]
 pub fn downloads_words(count: f64) -> String {
-    let count = count.max(0.0);
+    let count = count.clamp(0.0, 999e9);
     for (unit, word) in [(1e9, "B"), (1e6, "M"), (1e3, "K")] {
         if count >= unit * 0.999_95 {
             let tenths = (count / unit * 10.0).round() / 10.0;
