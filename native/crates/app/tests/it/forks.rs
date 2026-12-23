@@ -16,12 +16,16 @@ mod lineage;
 mod side;
 mod side_faults;
 
-/// The newest request of the app, by its number.
+/// The newest request of the app, by its number. What it follows is none.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
-    let Some(Action::Call { number, call }) = actions(runtime).last() else {
-        panic!("{:?}", actions(runtime).last());
-    };
-    (*number, call.payload.clone())
+    let asked = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { number, call } => Some((*number, call.payload.clone())),
+            _ => None,
+        });
+    asked.unwrap_or_else(|| panic!("{:?}", actions(runtime).last()))
 }
 
 fn answered(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {

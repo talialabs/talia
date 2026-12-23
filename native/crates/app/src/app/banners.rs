@@ -131,7 +131,7 @@ impl Main {
     fn branches(&self) -> Option<(String, String)> {
         let row = self.thread_row()?;
         // Without the folder's own status there is nothing to say and nothing to record.
-        let changes = self.view.changes.as_ref();
+        let changes = self.own_changes();
         let checkout = changes.filter(|checkout| checkout.cwd == row.cwd)?;
         let (was, now) = banners::branch_mismatch(
             row.branch.as_deref(),
@@ -182,7 +182,7 @@ impl Main {
         let Some((was, now)) = self.branches() else {
             return;
         };
-        let dirty = self.view.changes.as_ref().is_some_and(|one| one.dirty);
+        let dirty = self.own_changes().is_some_and(|one| one.dirty);
         if dirty && !confirmed {
             self.turns.banners.restoring = Some(self.branch_key(&was, &now));
             return;

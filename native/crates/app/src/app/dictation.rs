@@ -135,6 +135,12 @@ impl State {
         }
     }
 
+    /// The thread of the recording, or of the message its words are about to go in.
+    fn thread(&self) -> Option<&str> {
+        let run = self.run.as_ref().map(|run| run.thread.as_str());
+        run.or_else(|| self.send_now.as_ref().map(|send| send.thread.as_str()))
+    }
+
     fn number(&mut self) -> u64 {
         self.next += 1;
         self.next
@@ -233,11 +239,14 @@ impl Main {
         })
     }
 
-    /// The recording of another thread is still being written down.
+    /// Another thread is recorded, or its recording is still being written down.
     #[must_use]
     pub fn dictating_elsewhere(&self) -> bool {
         self.dictation.run.as_ref().is_some_and(|run| {
-            run.phase == Phase::Transcribing && Some(run.thread.as_str()) != self.thread_id()
+            matches!(
+                run.phase,
+                Phase::Preparing | Phase::Recording | Phase::Transcribing
+            ) && Some(run.thread.as_str()) != self.thread_id()
         })
     }
 
@@ -504,11 +513,11 @@ impl Main {
         {
             self.cancel_dictation();
         }
-        let thread = self.selected.as_deref();
+        let thread = self.selected.clone();
         let Some(run) = &mut self.dictation.run else {
             return false;
         };
-        if Some(run.thread.as_str()) != thread
+        if Some(&run.thread) != thread.as_ref()
             || !matches!(run.phase, Phase::Recording | Phase::Transcribing)
         {
             return false;
@@ -532,6 +541,10 @@ impl Main {
 
     /// Another thread is opened: the recording ends, and its words are for the thread it began in.
     pub(super) fn dictation_leaves(&mut self) {
+        // One in another pane goes on.
+        if self.dictation.thread() != self.thread_id() {
+            return;
+        }
         if let Some(run) = &mut self.dictation.run {
             run.send = None;
         }
@@ -539,7 +552,20 @@ impl Main {
         self.finish_dictation();
     }
 
+    /// Runs in the pane whose thread the recording is of, if one shows it.
+    fn where_dictated<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let thread = self.dictation.thread();
+        let pane = thread.and_then(|thread| self.pane_of(thread));
+        // The pane that is worked for is always there.
+        let pane = pane.unwrap_or_else(|| self.pane());
+        self.in_pane(pane, run)
+    }
+
     pub(super) fn voice_heard(&mut self, number: u64, heard: Heard) {
+        self.where_dictated(|main| main.heard_voice(number, heard));
+    }
+
+    fn heard_voice(&mut self, number: u64, heard: Heard) {
         if let Heard::Offer(offer) = heard {
             if (self.dictation.asked.as_ref()).is_some_and(|(asked, ..)| *asked == number) {
                 match offer {
@@ -670,6 +696,11 @@ impl Main {
     /// What happens by itself: sound is taken, the microphone closes when its button is out of
     /// sight, a dictated message goes, a note leaves. True when something changed.
     pub fn tick_dictation(&mut self, now: Millis, tx: &mut Tx) -> bool {
+        let changed = self.where_dictated(|main| main.dictation_tick(now, tx));
+        changed.unwrap_or(false)
+    }
+
+    fn dictation_tick(&mut self, now: Millis, tx: &mut Tx) -> bool {
         let mut changed = self.hear_permission();
         changed |= self.hear_microphone();
         // Nothing records that the open screen does not show.
