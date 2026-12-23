@@ -8,6 +8,7 @@ mod broker;
 mod calls;
 mod download_limits;
 mod downloads;
+mod frames;
 mod host_setup;
 mod install;
 mod lifetimes;

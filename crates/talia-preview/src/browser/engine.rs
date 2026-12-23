@@ -3,9 +3,11 @@
 //! cannot reach it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use super::frames::Apart;
 use super::tab::Tab;
 use crate::cdp::CdpError;
 
@@ -15,6 +17,8 @@ const WORLD: &str = "talia-preview-engine";
 /// The engine of one frame's document.
 #[derive(Clone, Debug)]
 pub(crate) struct Engine {
+    /// The session of its frame, which its world and objects are of.
+    pub session: Arc<str>,
     /// The world it runs in.
     pub context: i64,
     object: String,
@@ -27,6 +31,8 @@ pub(crate) struct Frames {
     /// The frames by the order they were seen in; the first is the main one.
     seen: Vec<String>,
     engines: HashMap<String, Engine>,
+    /// The frames kept apart, in the order they came.
+    pub(super) apart: Vec<Apart>,
 }
 
 impl Frames {
@@ -46,8 +52,15 @@ impl Frames {
     }
 
     /// The document the engine was made for is gone.
-    fn drop_engine(&mut self, context: i64) {
-        self.engines.retain(|_, engine| engine.context != context);
+    fn drop_engine(&mut self, session: &str, context: i64) {
+        self.engines
+            .retain(|_, engine| engine.context != context || &*engine.session != session);
+    }
+
+    /// The session is gone, with every world in it.
+    pub(super) fn drop_session(&mut self, session: &str) {
+        self.engines
+            .retain(|_, engine| &*engine.session != session);
     }
 }
 
@@ -66,6 +79,7 @@ pub(crate) fn gone(error: &CdpError) -> bool {
         "No frame for given id",
         "No frame with given id",
         "same JavaScript world",
+        "Session with given id not found",
     ]
     .iter()
     .any(|sign| message.contains(sign))
@@ -98,15 +112,30 @@ impl Tab {
     /// The engine of a frame, made when first asked for and again for a new
     /// document.
     pub(crate) async fn engine(&self, frame: &str) -> Result<Engine, CdpError> {
+        let held = self.frames().engines.get(frame).cloned();
+        if let Some(engine) = held {
+            return Ok(engine);
+        }
+        let session = self.session_of_frame(frame).await?;
+        self.engine_in(frame, session).await
+    }
+
+    /// `engine`, of a frame known to be in `session`.
+    pub(crate) async fn engine_in(
+        &self,
+        frame: &str,
+        session: Arc<str>,
+    ) -> Result<Engine, CdpError> {
         let (seq, held) = {
             let mut frames = self.frames();
             (frames.seq(frame), frames.engines.get(frame).cloned())
         };
-        if let Some(engine) = held {
+        if let Some(engine) = held.filter(|engine| engine.session == session) {
             return Ok(engine);
         }
         let world = self
-            .call(
+            .call_in(
+                &session,
                 "Page.createIsolatedWorld",
                 json!({ "frameId": frame, "worldName": WORLD }),
             )
@@ -128,13 +157,15 @@ impl Tab {
              return new (module.exports.InjectedScript())(globalThis, {options}); }})()"
         );
         let made = self
-            .call(
+            .call_in(
+                &session,
                 "Runtime.evaluate",
                 json!({ "contextId": context, "expression": expression }),
             )
             .await?;
         thrown("Runtime.evaluate", &made)?;
         let engine = Engine {
+            session,
             context,
             object: made["result"]["objectId"]
                 .as_str()
@@ -155,7 +186,8 @@ impl Tab {
         by_value: bool,
     ) -> Result<Value, CdpError> {
         let answer = self
-            .call(
+            .call_in(
+                &engine.session,
                 "Runtime.callFunctionOn",
                 json!({
                     "objectId": engine.object,
@@ -168,7 +200,8 @@ impl Tab {
             .await;
         // An engine cached for a document that has gone would fail every call.
         if answer.as_ref().is_err_and(gone) {
-            self.frames().drop_engine(engine.context);
+            self.frames()
+                .drop_engine(&engine.session, engine.context);
         }
         let answer = answer?;
         thrown("Runtime.callFunctionOn", &answer)?;
@@ -230,10 +263,22 @@ impl Tab {
         Ok(result["objectId"].as_str().map(str::to_owned))
     }
 
-    /// What an expression is worth in a world of its own in a frame.
+    /// What an expression is worth in a world of its own in a frame of the
+    /// tab's own session.
     pub(crate) async fn read_in(&self, context: i64, expression: &str) -> Result<Value, CdpError> {
+        self.read_at(&self.session, context, expression).await
+    }
+
+    /// `read_in`, of a world in any of the tab's sessions.
+    pub(crate) async fn read_at(
+        &self,
+        session: &str,
+        context: i64,
+        expression: &str,
+    ) -> Result<Value, CdpError> {
         let mut answer = self
-            .call(
+            .call_in(
+                session,
                 "Runtime.evaluate",
                 json!({
                     "contextId": context,

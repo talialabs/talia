@@ -9,6 +9,7 @@ mod clipboard;
 pub mod control;
 mod downloads;
 mod engine;
+mod frames;
 mod keys;
 mod masking;
 mod motion;
@@ -1087,6 +1088,14 @@ impl ServerBrowser {
             .drain()
             .map(|(_, held)| async move { held.browser.close().await });
         futures_util::future::join_all(closing).await;
+    }
+
+    /// How many frames of the tabs run in a process of their own, for tests.
+    #[doc(hidden)]
+    pub async fn frames_apart(&self) -> usize {
+        let tabs = self.tabs();
+        let tabs = tabs.values().filter_map(|slot| slot.tab.get());
+        tabs.map(|(tab, _)| tab.frames_apart().len()).sum()
     }
 
     /// Whether no browser runs.

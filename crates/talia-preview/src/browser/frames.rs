@@ -1,0 +1,198 @@
+//! The frames that run in a process of their own, each with a session of its
+//! own (Playwright attaches to each for upstream). Chromium keeps a frame apart
+//! when it asks to be, as with `Origin-Agent-Cluster`; the headless shell runs
+//! other sites' frames in the page's process, whose session reaches them.
+//!
+//! Such a frame's id is its target's, and stays when it moves between
+//! processes. What is added to these sessions goes in `frame_came`, what is
+//! heard of them in `heard_apart` and what ends with them in `frame_gone`.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use talia_prims::timeout;
+
+use super::tab::Tab;
+use crate::cdp::{CdpError, Event};
+use crate::chrome;
+
+/// How long such a frame may take to answer (`FRAME_ANSWER_MS`).
+pub(crate) const FRAME_ANSWER: Duration = Duration::from_secs(1);
+
+/// A frame kept apart.
+#[derive(Clone, Debug)]
+pub(crate) struct Apart {
+    pub frame: String,
+    pub session: Arc<str>,
+    /// The session of the frame above it that is kept apart, or the tab's.
+    pub parent: Arc<str>,
+}
+
+/// The frames of a `Page.getFrameTree`, each before the frames in it.
+pub(crate) fn frames_in(tree: &Value) -> Vec<&Value> {
+    let mut found = Vec::new();
+    let mut nodes = vec![&tree["frameTree"]];
+    while let Some(node) = nodes.pop() {
+        if !node["frame"].is_null() {
+            found.push(&node["frame"]);
+        }
+        if let Some(children) = node["childFrames"].as_array() {
+            nodes.extend(children.iter().rev());
+        }
+    }
+    found
+}
+
+impl Tab {
+    /// A call to one of the tab's sessions.
+    pub(crate) async fn call_in(
+        &self,
+        session: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, CdpError> {
+        self.browser.connection.send(session, method, params).await
+    }
+
+    /// `tell`, of one of the tab's sessions.
+    pub(super) fn tell_in(&self, session: &str, method: &str, params: Value) {
+        drop(self.browser.connection.send(session, method, params));
+    }
+
+    /// The frames kept apart, outer ones before the frames in them.
+    pub(crate) fn frames_apart(&self) -> Vec<Apart> {
+        self.frames().apart.clone()
+    }
+
+    /// Asks for a session of each frame below `session` that is kept apart,
+    /// and that it waits until it was set up.
+    pub(super) fn follow_apart(&self, session: &str) {
+        self.tell_in(
+            session,
+            "Target.setAutoAttach",
+            json!({
+                "autoAttach": true,
+                "waitForDebuggerOnStart": true,
+                "flatten": true,
+                "filter": [{ "type": "iframe" }],
+            }),
+        );
+    }
+
+    async fn holds(&self, session: &str, frame: &str) -> Result<bool, CdpError> {
+        let tree = self
+            .call_in(session, "Page.getFrameTree", json!({}))
+            .await?;
+        Ok(frames_in(&tree).iter().any(|node| node["id"] == frame))
+    }
+
+    /// The session that holds the frame's document: the tab's, or that of the
+    /// frame kept apart that the frame is or is in.
+    pub(crate) async fn session_of_frame(&self, frame: &str) -> Result<Arc<str>, CdpError> {
+        let own: Arc<str> = self.session.as_str().into();
+        let apart = self.frames_apart();
+        // The page's own session first: a frame on its way to another process
+        // is still here while it shows its old document.
+        if apart.is_empty() || self.holds(&own, frame).await? {
+            return Ok(own);
+        }
+        if let Some(apart) = apart.iter().find(|apart| apart.frame == frame) {
+            return Ok(Arc::clone(&apart.session));
+        }
+        for apart in apart {
+            let holds = self.holds(&apart.session, frame);
+            if let Some(Ok(true)) = timeout(&*self.clock, FRAME_ANSWER, holds).await {
+                return Ok(apart.session);
+            }
+        }
+        // Gone: what is asked about it will say so.
+        Ok(own)
+    }
+
+    /// An event of a frame kept apart, or of one coming or going.
+    pub(super) fn heard_apart(self: &Arc<Self>, event: &Event) {
+        let params = &event.params;
+        match event.method.as_str() {
+            "Target.attachedToTarget" => {
+                let target = &params["targetInfo"];
+                if target["type"] != "iframe" {
+                    return;
+                }
+                if let (Some(frame), Some(session)) =
+                    (target["targetId"].as_str(), params["sessionId"].as_str())
+                {
+                    self.frame_came(Apart {
+                        frame: frame.to_owned(),
+                        session: session.into(),
+                        parent: event.session.as_str().into(),
+                    });
+                }
+            }
+            "Target.detachedFromTarget" => {
+                if let Some(session) = params["sessionId"].as_str() {
+                    self.frame_gone(session);
+                }
+            }
+            "Page.frameNavigated" => self.document_changed(&params["frame"]["id"]),
+            "Page.frameDetached" => self.document_changed(&params["frameId"]),
+            _ => {}
+        }
+    }
+
+    /// Sets a new session up, and lets the frame load.
+    fn frame_came(&self, apart: Apart) {
+        let session = Arc::clone(&apart.session);
+        self.browser
+            .connection
+            .join_events(&session, &self.session);
+        {
+            let mut frames = self.frames();
+            frames.forget(&apart.frame);
+            frames.apart.push(apart);
+        }
+        self.refs().end();
+        self.tell_in(&session, "Page.enable", json!({}));
+        self.follow_apart(&session);
+        if let Some(identity) = chrome::identity(&self.browser.product, &self.browser.user_agent) {
+            self.tell_in(&session, "Emulation.setUserAgentOverride", identity);
+        }
+        if let Some(media) = super::tab::emulated_media(self.color_scheme()) {
+            self.tell_in(&session, "Emulation.setEmulatedMedia", media);
+        }
+        self.tell_in(&session, "Runtime.runIfWaitingForDebugger", json!({}));
+    }
+
+    /// A frame is not apart any more, nor are the ones that were in it.
+    fn frame_gone(&self, session: &str) {
+        let gone = {
+            let mut frames = self.frames();
+            let mut gone: Vec<Apart> = Vec::new();
+            frames.apart.retain(|apart| {
+                let left = &*apart.session == session
+                    || gone.iter().any(|above| above.session == apart.parent);
+                if left {
+                    gone.push(apart.clone());
+                }
+                !left
+            });
+            for apart in &gone {
+                frames.drop_session(&apart.session);
+            }
+            gone
+        };
+        for apart in gone {
+            // Nothing sent to it is answered any more.
+            self.browser.connection.end_session(&apart.session);
+            self.refs().end();
+            self.close_chooser(Some(&apart.frame));
+        }
+    }
+
+    /// The tab is closing: its sessions are not listened to any more.
+    pub(super) fn forget_apart(&self) {
+        for apart in self.frames_apart() {
+            self.browser.connection.end_session(&apart.session);
+        }
+    }
+}
