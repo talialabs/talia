@@ -465,8 +465,9 @@ them:
       ~/.local/share/talia-app/talia serve ~/some/project
 
 Nothing starts by itself unless you ran `talia service install`. To remove talia, run
-`~/.local/share/talia-app/talia service uninstall` if you did, and delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
-installs of the development tools.)
+`~/.local/share/talia-app/talia uninstall` ([below](#as-a-service)), which keeps your data. `~/.talia` holds the
+worktrees that talia made: before you delete it, save what is not committed and pushed in them. (`~/.local/share/talia`
+holds the Node installs of the development tools.)
 
 ## Where talia does it differently
 
