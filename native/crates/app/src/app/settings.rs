@@ -323,6 +323,9 @@ impl Main {
             self.sync_sign_in();
             self.sync_browser();
             self.usage_settings_arrived();
+            if event["type"] == "snapshot" {
+                self.check_move_session();
+            }
             self.follow_action_form();
         }
     }

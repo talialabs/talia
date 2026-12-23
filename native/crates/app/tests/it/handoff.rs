@@ -7,10 +7,11 @@ use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
+use talia_native_client::attached::File;
 use talia_native_client::client::Event;
 use talia_native_client::handoff::Handoff;
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, Refusal, Store};
+use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{has_answer, now, until};
@@ -57,7 +58,7 @@ fn a_move_names_what_was_asked_and_goes_out_once() {
     assert!(says(&runtime, "Buoy. Not answering right now."));
     let thread = runtime.state.main().and_then(|main| main.thread_id());
     let thread = thread.expect("an open thread").to_owned();
-    let key = format!("handoff-move:{thread}:env-tower:");
+    let key = format!("handoff-move:{thread}:env-tower:p");
     press(&mut runtime, &key);
     assert!(runtime.find("handoff-dialog").is_none());
     let sent = calls(&runtime, "threadHandoff.start");
@@ -66,7 +67,7 @@ fn a_move_names_what_was_asked_and_goes_out_once() {
     };
     assert_eq!(
         *payload,
-        json!({"threadId": thread, "environmentId": "env-tower"})
+        json!({"threadId": thread, "environmentId": "env-tower", "projectId": "p"})
     );
     assert!(!again, "a move must not be sent again by itself");
     let refusal = Refusal {
@@ -74,9 +75,140 @@ fn a_move_names_what_was_asked_and_goes_out_once() {
         text: "Tower has no room.".into(),
     };
     answer(&mut runtime, *number, Err(refusal));
-    let notice = runtime.state.main().and_then(|main| main.notice.clone());
-    let notice = notice.expect("why it failed");
-    assert!(notice.contains("to Tower: Tower has no room."), "{notice}");
+    let said = notices(&runtime);
+    assert!(
+        said.iter()
+            .any(|one| one.contains("to Tower") && one.contains("Tower has no room.")),
+        "{said:?}"
+    );
+}
+
+fn notices(runtime: &Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main().expect("the main screen");
+    let said = main.notices_said().into_iter();
+    said.map(|(_, title, text)| format!("{title} {}", text.unwrap_or_default()))
+        .collect()
+}
+
+fn open_thread(runtime: &Runtime<App>) -> String {
+    let thread = runtime.state.main().and_then(|main| main.thread_id());
+    thread.expect("an open thread").to_owned()
+}
+
+/// The newest request of this name.
+fn newest(runtime: &Runtime<App>, method: &str) -> u64 {
+    calls(runtime, method).last().expect("a request").0
+}
+
+fn machines(runtime: &mut Runtime<App>) {
+    let number = newest(runtime, "threadHandoff.options");
+    let options = json!({"options": [
+        {"environmentId": "env-tower", "label": "Tower", "projectId": "p", "reason": null},
+    ]});
+    answer(runtime, number, Ok(options));
+}
+
+fn refused(tag: &str, text: &str) -> Result<Value, Refusal> {
+    Err(Refusal {
+        tag: tag.into(),
+        text: text.into(),
+    })
+}
+
+/// Sends the move of the open thread to Tower; the number of the request.
+fn sent_move(runtime: &mut Runtime<App>) -> u64 {
+    let thread = open_thread(runtime);
+    press(runtime, &format!("handoff-move:{thread}:env-tower:p"));
+    newest(runtime, "threadHandoff.start")
+}
+
+#[test]
+fn a_move_with_no_answer_is_not_said_to_have_failed() {
+    let mut runtime = scene("handoff");
+    let number = sent_move(&mut runtime);
+    assert!(says(&runtime, "Asking Tower…"));
+    answer(
+        &mut runtime,
+        number,
+        refused(NOT_REACHED, "The connection broke."),
+    );
+    let said = notices(&runtime);
+    assert!(
+        said.iter().any(|one| one.contains("Not known yet")),
+        "{said:?}"
+    );
+    assert!(
+        !said.iter().any(|one| one.contains("Could not move")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_try_again_that_is_refused_says_why() {
+    let mut runtime = scene("handoff-failed");
+    press(&mut runtime, "handoff-retry:h1");
+    machines(&mut runtime);
+    let number = newest(&runtime, "vcs.refreshStatus");
+    answer(&mut runtime, number, Ok(json!({"refName": "main"})));
+    let number = sent_move(&mut runtime);
+    answer(
+        &mut runtime,
+        number,
+        refused("", "Background subagents are still working."),
+    );
+    let said = notices(&runtime);
+    assert!(
+        said.iter().any(|one| one.contains("Background subagents")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_move_waits_for_what_goes_along_and_its_line_keeps_its_place() {
+    let mut runtime = scene("handoff");
+    press(&mut runtime, "handoff-cancel");
+    let thread = open_thread(&runtime);
+    runtime.update(move |app, _| app.main_mut().expect("the screen").ask_move(&thread));
+    settle(&mut runtime);
+    machines(&mut runtime);
+    assert!(says(&runtime, "Reading the branch and changes…"));
+    let thread = open_thread(&runtime);
+    let key = format!("handoff-move:{thread}:env-tower:p");
+    assert!(
+        runtime.find(&key).is_none(),
+        "Move before the files are known"
+    );
+    let number = newest(&runtime, "vcs.refreshStatus");
+    answer(&mut runtime, number, refused("", "git is not there"));
+    assert!(says(&runtime, "Could not read the branch and changes"));
+    assert!(runtime.find(&key).is_some());
+}
+
+#[test]
+fn a_session_that_may_not_move_threads_is_not_offered_it() {
+    let mut runtime = scene("handoff");
+    press(&mut runtime, "handoff-cancel");
+    let asked = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Fetch { number, .. } => Some(*number),
+            _ => None,
+        });
+    let number = asked.expect("the session was asked for");
+    let session = json!({"authenticated": true, "scopes": ["orchestration:read"]});
+    runtime.update(move |app, _| {
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        let main = app.main_mut().expect("the screen");
+        main.heard(Event::Fetched { number, file });
+    });
+    settle(&mut runtime);
+    let thread = open_thread(&runtime);
+    right_click(&mut runtime, &thread);
+    assert!(!says(&runtime, "Continue on another machine…"));
 }
 
 #[test]
@@ -99,6 +231,11 @@ fn a_thread_that_left_takes_no_message() {
         let main = app.main_mut().expect("the main screen");
         assert!(main.handoff_closes_composer());
     });
+    runtime.click("message");
+    enter(&mut runtime, "Still there?");
+    let mut elements = runtime.elements().into_iter();
+    let send = elements.find(|one| one.accessible_name.as_deref() == Some("Send"));
+    assert!(send.expect("a send button").disabled, "it looks usable");
 }
 
 #[test]
@@ -219,7 +356,7 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
     until(&mut runtime, "the other machine's answer", |runtime| {
         let main = runtime.state.main();
         let dialog = main.and_then(|main| main.handoff.dialog.as_ref());
-        dialog.is_some_and(|dialog| dialog.ready().is_some() && !dialog.along.is_empty())
+        dialog.is_some_and(|dialog| dialog.ready().is_some())
     });
     assert!(says(&runtime, "1 file with uncommitted changes"));
     let dialog = runtime
@@ -230,11 +367,11 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
         .and_then(|dialog| dialog.chosen())
         .expect("a machine");
     assert_eq!(machine.label, "Tower");
-    let key = format!("handoff-move:one:{}:", machine.environment_id);
+    let project = machine.project_id.clone().expect("the project there");
+    let key = format!("handoff-move:one:{}:{project}", machine.environment_id);
     press(&mut runtime, &key);
     until(&mut runtime, "the move", |runtime| {
-        let notice = runtime.state.main().and_then(|main| main.notice.as_deref());
-        assert_eq!(notice, None);
+        assert_eq!(notices(runtime), Vec::<String>::new());
         on_the_open_thread(runtime).is_some_and(|handoff| {
             assert_ne!(handoff.state, "failed", "{:?}", handoff.last_error);
             handoff.state == "departed"
