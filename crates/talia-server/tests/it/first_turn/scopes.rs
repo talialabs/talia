@@ -242,6 +242,8 @@ async fn a_terminal_outlives_a_force_stop() {
 #[tokio::test]
 async fn a_command_without_a_server_leaves_systemd_alone() {
     let home = Home::new();
+    // Its environment is the server's, with `TALIA_AGENT_SCOPES=1` and the
+    // scripted systemd.
     let (server, systemd) = command_with_scopes(&home);
     let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_talia"));
     command.env_clear().kill_on_drop(true);
