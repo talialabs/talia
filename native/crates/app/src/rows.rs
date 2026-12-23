@@ -557,7 +557,7 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
         .then(|| {
             shown
                 .open
-                .then(|| printed::body(look, &item.id, tool, shown.aside))
+                .then(|| printed::body(look, item, tool, shown.root, shown.aside))
         })
         .map(|body| body.unwrap_or_else(el));
     let mut row = worked(item, shown, &line, detail);

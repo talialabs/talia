@@ -69,6 +69,12 @@ pub struct Chat {
 }
 
 impl Chat {
+    /// The thread a row of the side chat is one of, where that is another one.
+    pub(crate) fn source(&self, item: &str) -> Option<&str> {
+        let view = self.view.as_ref()?;
+        view.origins.inherited.get(item).map(String::as_str)
+    }
+
     fn new(thread: &str) -> Self {
         Self {
             fold: ThreadFold::new(thread),
