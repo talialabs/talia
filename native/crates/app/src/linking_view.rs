@@ -75,7 +75,7 @@ fn link(look: &Look, link: &Link, health: &Health, forgetting: Option<bool>) -> 
         Button::new(if busy { "Forgetting…" } else { "Forget" })
             .variant(ButtonVariant::Danger)
             .disabled(busy)
-            .on_press(move |app: &mut App| act(app, |main| main.ask_forget(&id)))
+            .on_press(move |app: &mut App| act(app, |main| main.ask_forget_machine(&id)))
             .build(&look.kit)
             .key(format!("link-forget:{}", link.environment_id))
     });

@@ -160,7 +160,7 @@ impl Main {
             if self.fork_latest() {
                 self.draft.replace_text("");
             }
-            return;
+            return true;
         }
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
