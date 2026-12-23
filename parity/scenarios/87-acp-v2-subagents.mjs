@@ -21,7 +21,8 @@ export default {
   model: { instanceId: "second", model: "default" },
   settings: { promptSuggestionsEnabled: false, providerInstances: { second: AGENT } },
   // Both adapters report the session's `launch` after the last event of the turn
-  // that was stopped; upstream's own stream has it before some of them.
+  // that was stopped (upstream: `reportRuntimeGone`, adapter.ts:11819); upstream's
+  // own stream has it before some of them.
   racing: {
     "provider-session.updated": "written by the session's own writer beside the events of the turn",
   },
