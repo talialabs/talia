@@ -12,18 +12,34 @@ use crate::app::usage::Metric;
 
 const CONSUME: &str = "provider.consumeResetCredit";
 
+/// How long after sending a person's refresh can say that nothing was used: the server's
+/// redemption takes at most 20 s, its confirmation some 10 s more.
+const SETTLED: Millis = 60_000;
+
+/// A credit that may have been used: nothing more is redeemed for its login until it is known.
+#[derive(Clone)]
+struct Lock {
+    input: Value,
+    login: String,
+    /// The credits the login had when it was sent.
+    count: u64,
+    /// When the limits it was sent over were read.
+    read: Millis,
+    sent: Millis,
+}
+
+/// What a person's refresh may open: the lock, and when its limits were last read before it.
+type Due = Vec<(String, Millis, Millis)>;
+
 #[derive(Default)]
 pub struct State {
     asked: Option<Offer>,
-    /// The newest sending or reading; an older answer is nobody's.
+    /// The newest sending; an older answer is nobody's.
     number: u64,
     running: bool,
-    /// What the limits are may miss a credit that was used: what was sent, and when the
-    /// limits it was sent over were read.
-    unsure: Option<(Value, Millis)>,
-    /// What is on its way, in the same words.
-    sent: Option<(Value, Millis)>,
-    reading: bool,
+    /// What is on its way.
+    sent: Option<Lock>,
+    locks: Vec<Lock>,
     said: Option<String>,
 }
 
@@ -52,15 +68,17 @@ impl Main {
 
     #[must_use]
     pub fn credit_unsure(&self) -> bool {
-        self.limits_miss_a_credit() && !self.credit.reading
+        !self.credit.locks.is_empty() && !self.usage.limits_refreshing()
     }
 
-    /// Until the account's limits have been read again since the credit was sent.
-    fn limits_miss_a_credit(&self) -> bool {
-        self.credit.unsure.as_ref().is_some_and(|(input, before)| {
-            let read = pools::checked_at(self.server_config().value(), input);
-            read.is_none_or(|read| read <= *before)
-        })
+    /// Why this login's credits wait.
+    #[must_use]
+    pub fn credit_held(&self, offer: &Offer) -> Option<&'static str> {
+        let held = self.credit.locks.iter().any(|one| one.login == offer.login);
+        held.then_some(
+            "A credit may have been used. Refresh reads the limits again; a minute after \
+             sending, that opens it.",
+        )
     }
 
     /// Why no credit can be used now.
@@ -71,9 +89,6 @@ impl Main {
             Some(Err(())) => "Could not be checked.",
             Some(Ok(false)) => "This session may not manage the providers.",
             Some(Ok(true)) if self.credit.running => "Using…",
-            Some(Ok(true)) if self.limits_miss_a_credit() => {
-                "The limits have to be read again first."
-            }
             Some(Ok(true)) => return None,
         };
         Some(why.to_owned())
@@ -91,7 +106,8 @@ impl Main {
     }
 
     pub fn ask_credit(&mut self, offer: Offer) {
-        if self.credit_locked().is_none() && self.credit_managed(&offer).is_none() {
+        let held = self.credit_held(&offer).is_some();
+        if !held && self.credit_locked().is_none() && self.credit_managed(&offer).is_none() {
             self.credit.said = None;
             self.credit.asked = Some(offer);
         }
@@ -102,14 +118,18 @@ impl Main {
     }
 
     /// Uses the credit that was asked about, if it is still offered as it was.
-    pub fn use_credit(&mut self) {
+    pub fn use_credit(&mut self, now: Millis) {
         let Some(asked) = self.credit.asked.take() else {
             return;
         };
         let left = self.settings_page().is_some()
             || self.page() != Some(Page::Usage)
             || self.usage.metric != Metric::Limits;
-        if left || self.credit_locked().is_some() || self.credit_managed(&asked).is_some() {
+        if left
+            || self.credit_locked().is_some()
+            || self.credit_held(&asked).is_some()
+            || self.credit_managed(&asked).is_some()
+        {
             return;
         }
         if !self.credit_offers().contains(&asked) {
@@ -119,8 +139,13 @@ impl Main {
         self.credit.number += 1;
         self.credit.running = true;
         let config = self.server_config().value();
-        let before = pools::checked_at(config, &asked.input).unwrap_or(Millis::MIN);
-        self.credit.sent = Some((asked.input.clone(), before));
+        self.credit.sent = Some(Lock {
+            read: pools::checked_at(config, &asked.input).unwrap_or(Millis::MIN),
+            count: pools::credits_left(config, &asked.login).unwrap_or(0),
+            input: asked.input.clone(),
+            login: asked.login,
+            sent: now,
+        });
         let number = self.credit.number;
         let call = Call::change(CONSUME, asked.input);
         self.call(call, move |main, answer| {
@@ -167,23 +192,61 @@ impl Main {
     }
 
     fn lock_credits(&mut self) {
-        self.credit.unsure = self.credit.sent.clone();
-        self.read_after_credit();
+        if let Some(lock) = self.credit.sent.clone() {
+            self.credit.locks.retain(|one| one.login != lock.login);
+            self.credit.locks.push(lock);
+        }
+        self.open_credit_locks();
+        // What it reads may show the credit as gone; reading alone opens nothing.
+        let payload = json!({"limitsOnly": true, "fresh": true});
+        self.call(Call::read(pools::REFRESH, payload), |_, _| {});
     }
 
-    pub fn read_after_credit(&mut self) {
-        self.credit.number += 1;
-        self.credit.reading = true;
-        let number = self.credit.number;
-        let payload = json!({"limitsOnly": true, "fresh": true});
-        self.call(Call::read(pools::REFRESH, payload), move |main, _| {
-            if main.credit.number != number {
-                return;
-            }
-            // The server answers `Ok` also where it could not read them: the limits
-            // themselves say, when they arrive.
-            main.credit.reading = false;
+    /// Opens what a reading with fewer credits than at sending accounts for.
+    pub(super) fn open_credit_locks(&mut self) {
+        let mut locks = std::mem::take(&mut self.credit.locks);
+        let config = self.server_config().value();
+        locks.retain(|one| {
+            pools::credits_left(config, &one.login).is_none_or(|left| left >= one.count)
         });
+        self.credit.locks = locks;
+    }
+
+    /// The locks that a person's refresh, begun `now`, may open.
+    pub(super) fn credit_refresh_begins(&self, now: Millis) -> Due {
+        let config = self.server_config().value();
+        let due = self
+            .credit
+            .locks
+            .iter()
+            .filter(|one| now - one.sent >= SETTLED);
+        due.map(|one| {
+            let read = pools::checked_at(config, &one.input).unwrap_or(one.read);
+            (one.login.clone(), one.sent, read.max(one.read))
+        })
+        .collect()
+    }
+
+    /// The person's refresh answered: opens what it has read since.
+    pub(super) fn credit_refreshed(&mut self, due: &Due, answer: &Value) {
+        let mut locks = std::mem::take(&mut self.credit.locks);
+        let config = self.server_config().value();
+        locks.retain(|one| {
+            let Some((.., before)) =
+                (due.iter()).find(|(login, sent, _)| *login == one.login && *sent == one.sent)
+            else {
+                return true;
+            };
+            // The answer lists the instances; a source's accounts are in the configuration.
+            let mut listed = answer["providers"].as_array().into_iter().flatten();
+            let from = if listed.any(|it| it["instanceId"] == one.input["instanceId"]) {
+                answer
+            } else {
+                config
+            };
+            pools::checked_at(from, &one.input).is_none_or(|read| read <= *before)
+        });
+        self.credit.locks = locks;
     }
 
     /// A question is not left waiting on a page or a tab that was left, or on a connection
@@ -194,13 +257,16 @@ impl Main {
 }
 
 impl State {
-    /// The server was paired again: the lock goes over to its new screen, and what was on its
+    /// The server was paired again: the locks go over to its new screen, and what was on its
     /// way cannot be answered any more.
     pub(crate) fn take_over(&mut self, old: Self) {
         self.said = old.said;
-        self.unsure = old.unsure;
-        if old.running {
-            self.unsure = old.sent;
+        self.locks = old.locks;
+        if old.running
+            && let Some(lock) = old.sent
+        {
+            self.locks.retain(|one| one.login != lock.login);
+            self.locks.push(lock);
             self.said = Some("No answer came: the credit may have been used.".to_owned());
         }
     }
@@ -215,18 +281,22 @@ mod tests {
     fn a_credit_that_may_be_used_stays_locked_after_pairing_again() {
         let mut old = Main::new(Server::Scripted(Vec::new()));
         old.credit.running = true;
-        old.credit.sent = Some((serde_json::json!({"instanceId": "claudeAgent"}), 5));
+        old.credit.sent = Some(Lock {
+            input: json!({"instanceId": "claudeAgent"}),
+            login: "someone".to_owned(),
+            count: 1,
+            read: 5,
+            sent: 7,
+        });
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);
         let lost = Some("No answer came: the credit may have been used.");
-        assert!(new.credit_unsure());
-        assert!(new.credit_locked().is_some());
+        assert_eq!(new.credit.locks.len(), 1);
         assert_eq!(new.credit_said(), lost);
         // And once more, when nothing is on its way any more.
         let mut newer = Main::new(Server::Scripted(Vec::new()));
         newer.take_over(new);
-        assert!(newer.credit_unsure());
-        assert!(newer.credit_locked().is_some());
+        assert_eq!(newer.credit.locks.len(), 1);
         assert_eq!(newer.credit_said(), lost);
     }
 }

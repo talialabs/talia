@@ -1,14 +1,17 @@
 //! Using a banked reset credit, with scripted answers only.
 
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+
 use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::usage::Metric;
+use talia_native::scenes;
 use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{scene, scene_timed, settle};
 
 const CONSUME: &str = "provider.consumeResetCredit";
 
@@ -74,31 +77,125 @@ fn a_credit_is_asked_about_first_and_sent_once() {
     assert_eq!(sent(&runtime, CONSUME).len(), 1);
 }
 
-#[test]
-fn after_a_lost_answer_the_limits_are_read_before_another_credit() {
-    let mut runtime = scene("usage-limits");
-    use_the_first(&mut runtime);
+/// The first credit is sent and no answer comes. The scene's own read is answered first, so that
+/// the person can refresh.
+fn lose_the_first(runtime: &mut Runtime<App>, meanwhile: impl Fn(&mut Runtime<App>)) {
+    answer_reads(runtime);
+    use_the_first(runtime);
+    meanwhile(runtime);
     let lost = Refusal {
         tag: NOT_REACHED.to_owned(),
         text: "gone".to_owned(),
     };
-    answer(&mut runtime, CONSUME, Err(lost.clone()));
-    let said = main_of(&runtime).credit_said().expect("words");
+    answer(runtime, CONSUME, Err(lost));
+    let said = main_of(runtime).credit_said().expect("words");
     assert!(said.contains("may have been used"), "{said}");
-    press(&mut runtime, "use-credit:0");
-    assert!(main_of(&runtime).credit_asked().is_none());
-    // The server answers `Ok` also where it read nothing: the limits have not moved.
-    answer(&mut runtime, REFRESH, Ok(json!({"providers": []})));
-    press(&mut runtime, "use-credit:0");
-    assert!(main_of(&runtime).credit_asked().is_none());
-    press(&mut runtime, "read-limits-again");
-    reported(&mut runtime, |provider| {
-        provider["usageLimits"]["checkedAt"] = json!("2099-01-01T00:00:00.000Z");
+    answer_reads(runtime);
+}
+
+fn answer_reads(runtime: &mut Runtime<App>) {
+    if !sent(runtime, REFRESH).is_empty() {
+        answer(runtime, REFRESH, Ok(json!({"providers": []})));
+    }
+}
+
+fn checked(runtime: &mut Runtime<App>, at: &'static str) {
+    reported(runtime, |provider| {
+        provider["usageLimits"]["checkedAt"] = json!(at);
     });
-    answer(&mut runtime, REFRESH, Ok(json!({"providers": []})));
-    press(&mut runtime, "use-credit:0");
-    assert!(main_of(&runtime).credit_asked().is_some());
+}
+
+fn held(runtime: &mut Runtime<App>) -> bool {
+    press(runtime, "use-credit:0");
+    let held = main_of(runtime).credit_asked().is_none();
+    main_of_mut(runtime).keep_credit();
+    settle(runtime);
+    held
+}
+
+/// The person refreshes; `read` is what arrives before the answer.
+fn refresh(runtime: &mut Runtime<App>, read: impl Fn(&mut Runtime<App>)) {
+    press(runtime, "read-limits-again");
+    read(runtime);
+    answer(runtime, REFRESH, Ok(json!({"providers": []})));
+}
+
+#[test]
+fn a_turns_report_opens_nothing_and_a_late_refresh_does() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    lose_the_first(&mut runtime, |_| ());
+    assert!(runtime.find("credit-held:0").is_some());
+    // A running turn's report: a newer time over the same count.
+    checked(&mut runtime, "2099-01-01T00:00:00.000Z");
+    assert!(held(&mut runtime));
+    // A refresh so soon may have read before the redemption was done.
+    refresh(&mut runtime, |runtime| {
+        checked(runtime, "2099-01-02T00:00:00.000Z");
+    });
+    assert!(held(&mut runtime));
+    PASSED.store(61_000, SeqCst);
+    refresh(&mut runtime, |runtime| {
+        checked(runtime, "2099-01-03T00:00:00.000Z");
+    });
+    assert!(!held(&mut runtime));
     assert_eq!(sent(&runtime, CONSUME).len(), 1);
+}
+
+#[test]
+fn a_read_that_ends_during_the_redemption_opens_nothing() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    lose_the_first(&mut runtime, |runtime| {
+        checked(runtime, "2099-01-01T00:00:00.000Z");
+    });
+    assert!(held(&mut runtime));
+    PASSED.store(61_000, SeqCst);
+    // `Ok` where nothing was read, and `Ok` where the reading failed.
+    refresh(&mut runtime, |_| ());
+    assert!(held(&mut runtime));
+    refresh(&mut runtime, |runtime| {
+        reported(runtime, |provider| {
+            provider["usageLimits"]["checkedAt"] = json!("2099-01-02T00:00:00.000Z");
+            provider["usageLimits"]["unavailable"] = json!({"reason": "probeFailed"});
+        });
+    });
+    assert!(main_of(&runtime).credit_unsure());
+}
+
+#[test]
+fn a_reading_with_a_credit_less_opens_the_lock_for_good() {
+    let mut runtime = scene("usage-limits");
+    lose_the_first(&mut runtime, |_| ());
+    let count = |count: u64| {
+        move |provider: &mut Value| {
+            if provider["driver"] == "codex" {
+                provider["usageLimits"]["resetCredits"]["availableCount"] = json!(count);
+            }
+        }
+    };
+    reported(&mut runtime, count(0));
+    assert!(!main_of(&runtime).credit_unsure());
+    // One that is granted later is not held.
+    reported(&mut runtime, count(1));
+    assert!(!held(&mut runtime));
+}
+
+#[test]
+fn a_lock_holds_its_own_login_alone() {
+    let mut runtime = scene("usage-limits");
+    reported(&mut runtime, |provider| {
+        if provider["instanceId"] == "claudeAgent" {
+            provider["usageLimits"]["resetCredits"] = json!({"availableCount": 1});
+        }
+    });
+    lose_the_first(&mut runtime, |_| ());
+    assert!(held(&mut runtime));
+    press(&mut runtime, "use-credit:1");
+    let key = confirm_key(&runtime);
+    press(&mut runtime, &key);
+    assert_eq!(sent(&runtime, CONSUME).len(), 2);
+    assert_ne!(sent(&runtime, CONSUME)[0].1, sent(&runtime, CONSUME)[1].1);
 }
 
 /// The server's word on the providers, each changed by `change`.
@@ -123,7 +220,7 @@ fn a_question_is_not_answered_for_another_login() {
     reported(&mut runtime, |provider| {
         provider["auth"]["email"] = json!("other@example.org");
     });
-    main_of_mut(&mut runtime).use_credit();
+    main_of_mut(&mut runtime).use_credit(scenes::NOW);
     settle(&mut runtime);
     assert!(sent(&runtime, CONSUME).is_empty(), "{asked:?}");
     assert_eq!(
@@ -147,7 +244,7 @@ fn a_question_about_limits_that_changed_sends_nothing() {
         .configured(&json!({"type": "providerStatuses", "payload": {"providers": []}}));
     settle(&mut runtime);
     assert!(runtime.find(&key).is_none());
-    main_of_mut(&mut runtime).use_credit();
+    main_of_mut(&mut runtime).use_credit(scenes::NOW);
     settle(&mut runtime);
     assert!(sent(&runtime, CONSUME).is_empty());
 }

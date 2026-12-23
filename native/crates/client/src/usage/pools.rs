@@ -1328,6 +1328,14 @@ pub fn offers(config: &Value, hidden: &[&str], now: Millis) -> Vec<Offer> {
     found
 }
 
+/// The reset credits `login` has, where a report says.
+#[must_use]
+pub fn credits_left(config: &Value, login: &str) -> Option<u64> {
+    let mut all = accounts(config, &[]).into_iter();
+    let (credits, _) = all.find(|one| one.login == login)?.redeem?;
+    credits["availableCount"].as_u64()
+}
+
 /// When the limits of what `input` redeems for were last read; none where that reading failed.
 #[must_use]
 pub fn checked_at(config: &Value, input: &Value) -> Option<Millis> {

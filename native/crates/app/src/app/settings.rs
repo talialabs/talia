@@ -438,6 +438,7 @@ impl Main {
             self.fill_upkeep();
             self.reseed_forge_source();
             self.usage_settings_arrived();
+            self.open_credit_locks();
             self.sync_tools();
             self.sync_secrets_page();
             self.trackers_follow_settings();

@@ -1,9 +1,9 @@
 //! The banked reset credits under the limits, and the question before one is used.
 
 use rune::{El, col, row, text};
-use rune_kit::ButtonVariant;
+use rune_kit::{Button, ButtonVariant};
 
-use crate::app::Main;
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM};
 use crate::sign_in_view::{button, words};
 
@@ -19,7 +19,8 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
         let asked = main.credit_asked() == Some(&offer);
         let id = offer.input.to_string();
         let managed = main.credit_managed(&offer);
-        let off = off || managed.is_some();
+        let held = main.credit_held(&offer);
+        let off = off || managed.is_some() || held.is_some();
         let line = col().key(format!("credit:{id}")).gap(6.0).child(
             row()
                 .gap(12.0)
@@ -30,7 +31,10 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
                         .min_w(0.0)
                         .child(text(offer.who.clone()).font(SMALL_MEDIUM).color(look.title))
                         .child(words(look, offer.summary.clone()))
-                        .children(managed.map(|why| words(look, why))),
+                        .children(managed.map(|why| words(look, why)))
+                        .children(held.map(|why| {
+                            words(look, why.to_owned()).key(format!("credit-held:{at}"))
+                        })),
                 )
                 .children((!asked).then(|| {
                     let offer = offer.clone();
@@ -59,14 +63,19 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
                 .child(
                     row()
                         .gap(8.0)
-                        .child(button(
-                            look,
-                            &format!("confirm-credit:{id}"),
-                            "Use credit",
-                            ButtonVariant::Submit,
-                            off,
-                            Main::use_credit,
-                        ))
+                        .child(
+                            Button::new("Use credit")
+                                .variant(ButtonVariant::Submit)
+                                .disabled(off)
+                                .on_press(|app: &mut App| {
+                                    let now = app.time();
+                                    if let Some(main) = app.main_mut() {
+                                        main.use_credit(now);
+                                    }
+                                })
+                                .build(&look.kit)
+                                .key(format!("confirm-credit:{id}")),
+                        )
                         .child(button(
                             look,
                             "keep-credit",
@@ -79,14 +88,18 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
         }))
     });
     let again = main.credit_unsure().then(|| {
-        row().child(button(
-            look,
-            "read-limits-again",
-            "Read the limits again",
-            ButtonVariant::Outline,
-            false,
-            Main::read_after_credit,
-        ))
+        row().child(
+            Button::new("Read the limits again")
+                .variant(ButtonVariant::Outline)
+                .on_press(|app: &mut App| {
+                    let now = app.time();
+                    if let Some(main) = app.main_mut() {
+                        main.refresh_limits(now, false);
+                    }
+                })
+                .build(&look.kit)
+                .key("read-limits-again"),
+        )
     });
     Some(
         col()

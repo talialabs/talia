@@ -357,9 +357,18 @@ impl Main {
         }
         self.usage.limits_refreshing = true;
         self.usage.limits_now = now;
+        // Only what the person asked for says anything about a credit that may be used.
+        let due = if automatic {
+            Vec::new()
+        } else {
+            self.credit_refresh_begins(now)
+        };
         let payload = json!({"limitsOnly": true, "fresh": !automatic});
         let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
-        self.call(call, move |main, _| {
+        self.call(call, move |main, answer| {
+            if let Ok(answer) = answer {
+                main.credit_refreshed(&due, &answer);
+            }
             // What it read arrives with the configuration.
             main.usage.limits_refreshing = false;
             main.usage.limits_rest = now + LIMITS_AGAIN;
