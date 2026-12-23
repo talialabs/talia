@@ -183,13 +183,13 @@ impl Editing {
 }
 
 impl Main {
-    fn editing(&mut self) -> Option<&mut Editing> {
+    fn model_editing(&mut self) -> Option<&mut Editing> {
         self.providers.editor.as_mut()?.models.editing.as_mut()
     }
 
     /// A change of anything but the name: what was said to be wrong may be mended.
     fn change_option(&mut self, change: impl FnOnce(&mut Editing)) {
-        if let Some(editing) = self.editing() {
+        if let Some(editing) = self.model_editing() {
             editing.error = None;
             editing.saving = None;
             editing.open = None;
@@ -221,20 +221,20 @@ impl Main {
     }
 
     pub fn toggle_model_select(&mut self, which: Open) {
-        if let Some(editing) = self.editing() {
+        if let Some(editing) = self.model_editing() {
             editing.open = (editing.open != Some(which)).then_some(which);
         }
     }
 
     pub fn close_model_select(&mut self) {
-        if let Some(editing) = self.editing() {
+        if let Some(editing) = self.model_editing() {
             editing.open = None;
         }
     }
 
     /// A field of the editor was typed into.
     pub fn typed_model_option(&mut self, part: Part) {
-        if let Some(editing) = self.editing() {
+        if let Some(editing) = self.model_editing() {
             editing.saving = None;
             if part != Part::Name {
                 editing.error = None;
@@ -352,7 +352,7 @@ impl Main {
         };
         let draft = editing.draft();
         if let Some(problem) = draft.wrong() {
-            if let Some(editing) = self.editing() {
+            if let Some(editing) = self.model_editing() {
                 editing.error = Some(problem);
             }
             return;

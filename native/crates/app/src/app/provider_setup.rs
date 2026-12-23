@@ -236,12 +236,4 @@ impl Main {
     pub(super) fn remove_provider_runtime(&mut self, id: &str) {
         self.install_call(id, provider_setup::REMOVE, json!({"instanceId": id}));
     }
-
-    /// Turns the instance on, so that it can be installed and signed in to.
-    pub fn enable_provider(&mut self, id: &str, driver: &str) {
-        let mut entry = self.provider_entry(id, driver);
-        entry.insert("enabled".to_owned(), true.into());
-        self.save_provider(id, entry);
-        self.sync_provider_setup();
-    }
 }

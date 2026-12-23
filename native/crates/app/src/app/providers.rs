@@ -232,10 +232,11 @@ impl Editor {
         if self.seen == entry && self.theirs == theirs {
             return;
         }
+        // A field that changes stays the same field: a new one would lose the caret.
         if self.name.text == text_of(&self.seen, "displayName") {
             let name = text_of(&entry, "displayName");
             if self.name.text != name {
-                self.name = TextEdit::new(name);
+                self.name.replace_text(name);
             }
         }
         let colour = text_of(&entry, "accentColor");
@@ -251,7 +252,7 @@ impl Editor {
                 && edit.text == before
                 && before != now
             {
-                *edit = TextEdit::new(now);
+                edit.replace_text(now);
             }
         }
         for (field, source) in env_of(&self.driver).iter().zip(&mut self.env_sources) {
@@ -279,19 +280,27 @@ impl Editor {
             };
             let before = old.remove(at);
             let mut row = RowDraft::saved(before.id, variable, &theirs);
-            // What is being typed stays.
+            // What is being typed stays. So do the fields themselves, also the empty ones: the
+            // caret may be in one while the answer to the field left before it arrives.
             let sent_as = before.saved.as_ref().map(|one| one.name.as_str());
-            if sent_as.is_some_and(|name| before.name.text.trim() != name) {
-                row.name = before.name;
+            let typed = sent_as.is_some_and(|name| before.name.text.trim() != name);
+            let name = std::mem::replace(&mut row.name, before.name);
+            if !typed && row.name.text != name.text {
+                row.name.replace_text(name.text.clone());
             }
             let was = before.saved.as_ref().map(|one| one.value.as_str());
             let typed = if row.sensitive {
-                before.sensitive && !before.value.text.is_empty()
+                before.sensitive
             } else {
                 was.is_some_and(|was| was != before.value.text)
             };
             if typed {
                 row.value = before.value;
+            } else if !row.sensitive && !before.sensitive {
+                let value = std::mem::replace(&mut row.value, before.value);
+                if row.value.text != value.text {
+                    row.value.replace_text(value.text.clone());
+                }
             }
             // So does a reference that could not be sent, and a path that is being typed.
             let committed = before.saved.as_ref().and_then(|one| one.from.as_ref());
@@ -1023,8 +1032,8 @@ impl Main {
                 return;
             }
             for row in &mut editor.rows {
-                if row.sensitive {
-                    row.value = secret();
+                if row.sensitive && !row.value.text.is_empty() {
+                    row.value.replace_text("");
                 }
             }
         });

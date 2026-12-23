@@ -44,7 +44,7 @@ fn turn_on(look: &Look, main: &Main, id: &str, driver: &str, name: &str) -> El {
             &format!("Enable {name}"),
             ButtonVariant::Neutral,
             false,
-            move |main| main.enable_provider(&id, &driver),
+            move |main| main.enable_provider(&id, &driver, true),
         )))
 }
 

@@ -20,7 +20,7 @@ fn press(app: &mut App, run: impl FnOnce(&mut Main)) {
 }
 
 /// A field of the editor: Enter saves all of it and Escape leaves it.
-fn field(look: &Look, edit: &rune::TextEdit, part: Part, label: &str, hint: &str) -> TextInput {
+fn field(edit: &rune::TextEdit, part: Part, label: &str, hint: &str) -> TextInput {
     TextInput::new(edit)
         .label(label.to_owned())
         .placeholder(hint.to_owned())
@@ -102,10 +102,10 @@ fn add(look: &Look, key: String, words: &str, run: impl Fn(&mut Main) + 'static)
 fn choice(look: &Look, one: &ChoiceRow) -> El {
     let key = one.key;
     let on = one.default;
-    let value = field(look, &one.id, Part::ChoiceId(key), "Choice value", "value")
+    let value = field(&one.id, Part::ChoiceId(key), "Choice value", "value")
         .build(&look.kit)
         .key(format!("model-choice-id-{key}"));
-    let label = field(look, &one.label, Part::ChoiceLabel(key), "Choice label", "Label")
+    let label = field(&one.label, Part::ChoiceLabel(key), "Choice label", "Label")
         .build(&look.kit)
         .key(format!("model-choice-label-{key}"));
     let default = switch(look, on)
@@ -158,7 +158,7 @@ fn option_id(
         col().w(150.0).child(picker.build(&look.kit, layer))
     });
     let typed = (!ready).then(|| {
-        let input = field(look, &one.id, Part::OptionId(key), "Option id", "optionId")
+        let input = field(&one.id, Part::OptionId(key), "Option id", "optionId")
             .build(&look.kit)
             .key(format!("model-option-id-{key}"));
         col().w(130.0).child(input)
@@ -175,7 +175,7 @@ fn option(
 ) -> El {
     let key = one.key;
     let number = at + 1;
-    let label = field(look, &one.label, Part::OptionLabel(key), "Option label", "Label")
+    let label = field(&one.label, Part::OptionLabel(key), "Option label", "Label")
         .build(&look.kit)
         .key(format!("model-option-label-{key}"));
     let kinds = vec![
@@ -255,7 +255,7 @@ pub(crate) fn editor(look: &Look, main: &Main, layer: &mut Vec<El>, slug: &str) 
         .placeholder("Copy from…");
         col().w(176.0).child(picker.build(&look.kit, layer))
     });
-    let name = field(look, &editing.name, Part::Name, "Display name", &editing.slug)
+    let name = field(&editing.name, Part::Name, "Display name", &editing.slug)
         .build(&look.kit)
         .key("model-edit-name")
         .autofocus();
