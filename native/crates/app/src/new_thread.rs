@@ -15,7 +15,12 @@ const PROJECTS: f32 = 440.0;
 pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
     let look = app.look(dark);
     let above = match &draft.stage {
-        Stage::Sending(words) => sending(look, words),
+        Stage::Sending(words) => sending(look, words, "Starting…"),
+        Stage::Asked(words) => sending(
+            look,
+            words,
+            "Waiting for the server to say whether this was started.",
+        ),
         _ => projects(look, main, draft),
     };
     col()
@@ -49,7 +54,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
 }
 
 /// The first message, until the server has the thread.
-fn sending(look: &Look, words: &str) -> El {
+fn sending(look: &Look, words: &str, status: &'static str) -> El {
     let message = row().justify_end().child(
         col()
             .key("sent-message")
@@ -69,7 +74,7 @@ fn sending(look: &Look, words: &str) -> El {
             .pb(8.0)
             .child(message)
             .child(
-                text("Starting…")
+                text(status)
                     .key("starting")
                     .role("status")
                     .font(TINY)

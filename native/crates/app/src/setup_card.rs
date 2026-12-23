@@ -9,6 +9,7 @@ use talia_native_client::time::{Millis, duration, working};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::rows;
 
 const OUTPUT: TextStyle = TextStyle::new(12.5, 400.0).mono().lh(17.5);
 
@@ -34,7 +35,7 @@ pub fn view(look: &Look, setup: &Setup, open: &HashSet<String>, now: Millis) -> 
             .children(body)
     });
     let cancel = setup.cancellable().then(|| {
-        row().child(
+        row().key("setup-foot").child(
             row()
                 .key("setup-cancel")
                 .role("button")
@@ -129,7 +130,7 @@ fn head(look: &Look, setup: &Setup, line: &Line, opened: bool, now: Millis) -> E
         .expanded(opened)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            tx.release_stick_bottom(&main.scroll_key());
+            rows::hold(app, tx);
             if let Some(main) = app.main_mut() {
                 Main::toggle_setup(main, &id);
             }

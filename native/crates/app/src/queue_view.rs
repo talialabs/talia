@@ -1,7 +1,7 @@
 //! The messages that wait for their turn, over the message field, as the web app's
 //! `QueuedRunsControl`.
 
-use rune::{El, Icon, ScrollSpec, col, el, icon, row, text};
+use rune::{Cursor, Drag, El, Icon, Phase, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::quotes;
 use talia_native_client::thread::Queued;
 use talia_native_client::turns::queue::{self, VISIBLE_ROWS};
@@ -9,6 +9,10 @@ use talia_native_client::turns::queue::{self, VISIBLE_ROWS};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, TINY, TINY_MEDIUM};
+
+/// From one row to the next.
+const ROW: f32 = 26.0 + GAP;
+const GAP: f32 = 2.0;
 
 pub fn view(look: &Look, main: &Main) -> Option<El> {
     let thread = main.thread().filter(|thread| !thread.queued.is_empty())?;
@@ -20,9 +24,17 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     } else {
         count
     };
-    let runs: Vec<&str> = thread.queued.iter().map(|one| one.run.as_str()).collect();
-    let rows = thread.queued.iter().take(shown).enumerate();
-    let rows = rows.map(|(index, one)| queued(look, main, &runs, index, one));
+    // While one is dragged they stand as they would after the drop.
+    let mut order: Vec<&Queued> = thread.queued.iter().collect();
+    if let Some((run, to)) = main.dragged_queued()
+        && let Some(from) = order.iter().position(|one| one.run == run)
+    {
+        let dragged = order.remove(from);
+        order.insert(to.min(order.len()), dragged);
+    }
+    let runs: Vec<&str> = order.iter().map(|one| one.run.as_str()).collect();
+    let rows = order.iter().take(shown).enumerate();
+    let rows = rows.map(|(index, one)| queued(look, main, &runs, index, shown, one));
     let more = long.then(|| {
         let words = if all {
             "Show fewer".to_owned()
@@ -52,7 +64,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
             .label(format!("{count} queued {plural}"))
             .px(14.0)
             .pt(8.0)
-            .gap(2.0)
+            .gap(GAP)
             // A long queue scrolls; the conversation above keeps its room.
             .child(
                 col()
@@ -65,7 +77,34 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, one: &Queued) -> El {
+/// Takes a queued message to another of the `shown` places. Escape puts it back.
+fn grip(look: &Look, run: &str, index: usize, shown: usize) -> El {
+    let run = run.to_owned();
+    el().key("grip")
+        .size(13.0, 26.0)
+        .center()
+        .role("button")
+        .label("Reorder queued message")
+        .help("Drag to reorder")
+        .cursor(Cursor::Grab)
+        .child(icon(&icons::GRIP, 13.0).color(look.muted))
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            match drag.phase {
+                Phase::Down => drag.data = index as f32,
+                Phase::Move => {
+                    let last = shown.saturating_sub(1) as f32;
+                    let to = (drag.data + (drag.dy / ROW).round()).clamp(0.0, last);
+                    main.drag_queued(&run, to as usize);
+                }
+                Phase::Up => main.drop_queued(!drag.cancelled()),
+            }
+        })
+}
+
+fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, shown: usize, one: &Queued) -> El {
     let words = quotes::labelled(&one.text);
     let words = words.lines().next().unwrap_or_default();
     let words = match (words, one.attachments) {
@@ -74,6 +113,11 @@ fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, one: &Queued) -
         (words, _) => words.to_owned(),
     };
     let editing = main.editing_queued() == Some(one.run.as_str());
+    let mark = if runs.len() > 1 && !editing {
+        grip(look, &one.run, index, shown)
+    } else {
+        icon(&icons::QUEUE, 13.0).color(look.muted)
+    };
     let line = row()
         .key(one.run.clone())
         .role("listitem")
@@ -85,7 +129,7 @@ fn queued(look: &Look, main: &Main, runs: &[&str], index: usize, one: &Queued) -
         .h(26.0)
         .gap(8.0)
         .items_center()
-        .child(icon(&icons::QUEUE, 13.0).color(look.muted));
+        .child(mark);
     let line = line.child(text(words).font(TINY).color(look.text).truncate().grow(1.0));
     if editing {
         let cancel = word(look, "cancel-edit", "Cancel")

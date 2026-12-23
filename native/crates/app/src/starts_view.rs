@@ -1,6 +1,10 @@
 //! Other ways to start a thread: without a project, from a pull request, in an earlier worktree:
 //! what is drawn.
 
+mod pull;
+
+pub(crate) use pull::dialog;
+
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::starts::{self, Previous};
@@ -262,7 +266,9 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
     let refs = list.and_then(|list| list.refs.as_ref());
     let loading = list.is_some_and(|list| list.loading);
     let now = app.time();
+    let root = &draft.row.root;
     let mut lines = Vec::new();
+    lines.extend(pull::typed_line(look, main, root));
     if let Some(refs) = refs {
         for (group, refs) in starts::grouped(&refs.refs) {
             lines.push(heading(look, format!("group:{group}"), group));
@@ -272,6 +278,7 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             );
         }
     }
+    lines.extend(pull::open_lines(look, main, root));
     let typed = &main.starts.search.text;
     let name = starts::new_ref_name(typed);
     let taken = refs.is_some_and(|refs| refs.refs.iter().any(|one| one.name == name));
@@ -346,10 +353,12 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             .child(switch(look, draft.from_origin()).focusable(false))
             .child(words(look, "Start from remote"))
             .child(dim(look, "fetches first"))
-            .on_press(|app: &mut App| {
+            .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_from_origin();
                 }
+                // The search keeps the keyboard, as in the web app.
+                tx.focus("ref-search", false);
             })
     });
     let scroller = col()

@@ -15,12 +15,9 @@ async-trait.workspace = true
 futures-util.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
-hyper-rustls.workspace = true
-hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 jsonc-parser.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["fs", "param", "process", "system"] }
-rustls.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
@@ -29,11 +26,13 @@ talia-codex-client = { path = "../talia-codex-client" }
 talia-contracts = { path = "../talia-contracts" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-providers = { path = "../talia-providers" }
 talia-json = { path = "../talia-json" }
 talia-settings = { path = "../talia-settings" }
 talia-store = { path = "../talia-store" }
+talia-tls = { path = "../talia-tls" }
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }
 toml.workspace = true

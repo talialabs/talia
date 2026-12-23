@@ -21,8 +21,8 @@ use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_stat, forks_view, icons, plan, printed,
-    quotes_view, subagent, tables,
+    approval, ask, code_blocks_view, compaction, diff_comments, diff_stat, forks_view, icons, plan,
+    printed, quotes_view, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -178,9 +178,16 @@ fn chevron(look: &Look, open: bool) -> El {
     icon(way, 14.0).color(look.muted)
 }
 
+/// The pane's rows stay where they are, also while an answer streams.
+pub fn hold(app: &App, tx: &mut Tx) {
+    if let Some(main) = app.main() {
+        tx.release_stick_bottom(main.scroll_key());
+    }
+}
+
 /// The row stays where it is; what it shows comes under it.
 pub fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
-    tx.release_stick_bottom(&main.scroll_key());
+    hold(app, tx);
     if let Some(main) = app.main_mut() {
         main.toggle(key);
     }
@@ -190,11 +197,20 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     let look = shown.look;
     match &item.kind {
         Kind::User {
-            text, attachments, ..
-        } => user(look, text, &attached::attached(attachments), shown.pictures),
-        Kind::Assistant { text, streaming } => {
-            said(look, &item.id, text, *streaming, shown.code).pb(10.0)
+            text,
+            attachments,
+            context,
+            ..
+        } => {
+            let words = diff_comments::labelled(text);
+            let attached = attached::attached(attachments);
+            user(look, &words, &attached, shown.pictures)
+                .children(diff_comments::sent(look, context))
         }
+        // As deep as under an answer with its copy button, which it becomes when the turn ends.
+        Kind::Assistant { text, streaming } => col()
+            .pb(10.0)
+            .child(said(look, &item.id, text, *streaming, shown.code)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -382,7 +398,7 @@ fn markdown(
                 main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         });
-    code_blocks_view::frames(markdown, look, &key, words, code)
+    code_blocks_view::frames(markdown, look, &key, words, streaming, code)
         .build(&look.kit)
         // It makes itself a group, and a selection would end with the message.
         .selection_group(false)

@@ -32,7 +32,7 @@ fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
 /// The keyboard goes where the shown tab wants it.
 fn focus(main: &Main, tx: &mut Tx) {
     if main.on_new_tab() {
-        tx.focus_when_shown(NEW_TAB, false);
+        tx.focus_when_shown_in(main.keyboard_key(), NEW_TAB, false);
     } else {
         composer::focus(main, tx);
     }
@@ -264,8 +264,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
             .child(sidebar::badge(look, &project.title))
             .child(words(look, &project.title))
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                act(app, |main| main.new_thread_in(&id));
-                composer::focus(main, tx);
+                act_there(app, tx, |main| main.new_thread_in(&id));
             })
     });
     let add = line(look, "start-add".to_owned(), "Add project")

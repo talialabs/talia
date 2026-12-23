@@ -766,7 +766,15 @@ fn the_menu_of_a_row_works_on_the_real_server() {
 
     // The window knows the server's address, and the server says that it writes titles.
     right_click(&mut runtime, &id);
-    assert!(said(&runtime, "Regenerate title"));
+    let entries: Vec<_> = { runtime.elements().into_iter() }
+        .filter(|one| one.role == "menuitem")
+        .filter_map(|one| one.accessible_name)
+        .collect();
+    assert!(
+        said(&runtime, "Regenerate title"),
+        "{entries:?} {:?}",
+        row(&runtime)
+    );
     choose(&mut runtime, "Copy link");
     let link = runtime.take_copy_request().map(|write| write.to_string());
     let link = link.expect("a link");

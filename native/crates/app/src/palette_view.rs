@@ -1,0 +1,505 @@
+//! The command palette's dialog over the window, its keys, and what running a row does.
+
+use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune_kit::TextInput;
+use talia_native_client::shortcuts::{Shortcut, rules};
+use talia_native_client::threads::actions::RowAction;
+use talia_native_client::time::Millis;
+
+use crate::app::pages::Page as Shown;
+use crate::app::palette::{Command, Entry, Page, Shape};
+use crate::app::{App, Main, Screen};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::{composer, find_view, icons, sidebar};
+
+const FIELD: &str = "palette-input";
+const WIDTH: f32 = 576.0;
+
+/// `commandPalette.toggle`: opens the palette, and closes it.
+pub fn toggle(main: &mut Main, now: Millis, tx: &mut Tx) {
+    if main.palette().is_some() {
+        close(main, tx);
+    } else {
+        main.open_palette(now);
+        tx.focus_when_shown(FIELD, false);
+    }
+}
+
+fn close(main: &mut Main, tx: &mut Tx) {
+    main.close_palette();
+    composer::focus(main, tx);
+}
+
+fn input(app: &mut App) -> &mut TextEdit {
+    match &mut app.screen {
+        Screen::Main(main) => match main.palette_input() {
+            Some(input) => input,
+            None => &mut app.nowhere,
+        },
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+fn changed(app: &mut App, tx: &mut Tx) {
+    let now = app.time();
+    if let Some(due) = app.main_mut().and_then(|main| main.palette_changed(now)) {
+        tx.wake_at_unix_key(crate::app::palette::WAKE, due);
+    }
+    tx.scroll_into_view(row_key(0));
+}
+
+/// The rows' commands, in the order shown.
+fn commands(app: &App) -> Vec<Command> {
+    let appearance = app.appearance();
+    let Some(main) = app.main() else {
+        return Vec::new();
+    };
+    let listed = main.palette_listed(appearance, app.now);
+    let entries = listed.groups.into_iter().flat_map(|group| group.entries);
+    entries.map(|entry| entry.command).collect()
+}
+
+/// Does what a row says.
+pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
+    if let Command::Appearance(appearance) = command {
+        app.set_appearance(appearance);
+    }
+    let now = app.now;
+    let Some(main) = app.main_mut() else { return };
+    match command {
+        Command::ChooseProject => return main.palette_enter(Page::NewThreadIn),
+        Command::ChooseAppearance => return main.palette_enter(Page::Appearance),
+        _ => close(main, tx),
+    }
+    // The usage page lies over the whole window: what is chosen would be under it.
+    if !matches!(command, Command::Appearance(_)) && main.page() == Some(Shown::Usage) {
+        main.close_page();
+    }
+    // What leads somewhere else leaves the settings behind; a dialog would be under them.
+    if !matches!(command, Command::Settings(_) | Command::Appearance(_))
+        && main.settings_page().is_some()
+    {
+        main.close_settings();
+    }
+    match command {
+        Command::NewThread(project) => main.new_thread_in(&project),
+        Command::AddProject => main.open_add_project(),
+        Command::Issues => main.open_page(Shown::Issues),
+        Command::Usage => main.open_usage(now),
+        Command::Settings(page) => main.open_settings(page),
+        Command::ProjectSettings(project) => main.edit_project(&project),
+        Command::Act(thread, action) => main.row_action(&thread, action),
+        Command::Thread(thread, message) => {
+            main.open_at(&thread, message);
+            if let Some(found) = main.take_found() {
+                tx.scroll_center(found);
+            }
+        }
+        Command::Project(project) => main.open_project(&project),
+        Command::ChooseProject | Command::ChooseAppearance | Command::Appearance(_) => {}
+    }
+}
+
+fn row_key(index: usize) -> String {
+    format!("palette-{index}")
+}
+
+/// The keys of the field.
+fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if event.mods.cmd || event.mods.ctrl || event.mods.alt || event.mods.shift {
+        return false;
+    }
+    match event.key {
+        Key::Up | Key::Down => {
+            let count = commands(app).len();
+            if let Some(main) = app.main_mut() {
+                let next = main.palette_move(event.key == Key::Down, count);
+                tx.scroll_into_view(row_key(next));
+            }
+            true
+        }
+        Key::Enter => {
+            let mut commands = commands(app);
+            let at = app
+                .main()
+                .map_or(0, |main| main.palette_highlighted(commands.len()));
+            if at < commands.len() && !tx.key_repeat() {
+                run(app, tx, commands.swap_remove(at));
+            }
+            true
+        }
+        Key::Escape => {
+            if let Some(main) = app.main_mut()
+                && !main.palette_back()
+            {
+                close(main, tx);
+            }
+            true
+        }
+        Key::Backspace if !tx.key_repeat() => {
+            let main = app.main_mut();
+            main.is_some_and(|main| {
+                let empty = main.palette().is_some_and(|one| one.input.text.is_empty());
+                empty && main.palette_back()
+            })
+        }
+        _ => false,
+    }
+}
+
+/// How a binding reads, as the web app writes it (`formatShortcutLabel`).
+fn label_of(shortcut: &Shortcut, mac: bool) -> String {
+    let key = match shortcut.key.as_str() {
+        " " => "Space".to_owned(),
+        key => key.to_uppercase(),
+    };
+    let meta = shortcut.meta || shortcut.primary && mac;
+    let ctrl = shortcut.ctrl || shortcut.primary && !mac;
+    let parts = [
+        (ctrl, "⌃", "Ctrl"),
+        (shortcut.alt, "⌥", "Alt"),
+        (shortcut.shift, "⇧", "Shift"),
+        (meta, "⌘", "Meta"),
+    ];
+    let held = parts.iter().filter(|part| part.0);
+    if mac {
+        held.map(|part| part.1).chain([key.as_str()]).collect()
+    } else {
+        let words: Vec<&str> = held.map(|part| part.2).chain([key.as_str()]).collect();
+        words.join("+")
+    }
+}
+
+/// The keys bound to `command`, the last rule winning.
+fn keys_of(main: &Main, command: &str) -> Option<String> {
+    let all = rules(&main.server_config().value()["keybindings"]);
+    let rule = all.iter().rev().find(|rule| rule.command == command)?;
+    Some(label_of(&rule.shortcut, cfg!(target_os = "macos")))
+}
+
+fn sign_of(command: &Command) -> &'static Icon {
+    match command {
+        Command::NewThread(_) | Command::ChooseProject => &icons::SQUARE_PEN,
+        Command::AddProject => &icons::FOLDER_PLUS,
+        Command::Issues => &icons::CIRCLE_DOT,
+        Command::Usage => &icons::CHART,
+        Command::ChooseAppearance => &icons::MONITOR,
+        Command::Appearance(appearance) => match appearance.dark() {
+            None => &icons::MONITOR,
+            Some(false) => &icons::SUN,
+            Some(true) => &icons::MOON,
+        },
+        Command::Settings(_) => &icons::SETTINGS,
+        Command::ProjectSettings(_) | Command::Project(_) => &icons::FOLDER,
+        Command::Act(_, action) => match action {
+            RowAction::Pin => &icons::PIN,
+            RowAction::Unpin => &icons::PIN_OFF,
+            RowAction::Settle | RowAction::Unsettle => &icons::CIRCLE_CHECK,
+            RowAction::MarkUnread => &icons::MAIL_OPEN,
+            RowAction::Rename => &icons::PENCIL,
+            RowAction::Archive => &icons::ARCHIVE,
+            RowAction::Delete => &icons::TRASH,
+            RowAction::Snooze => &icons::ALARM,
+            RowAction::Wake => &icons::ALARM_OFF,
+            RowAction::RegenerateTitle => &icons::SYNC,
+            RowAction::CopyLink => &icons::LINK,
+            RowAction::CopyOther => &icons::COPY,
+        },
+        Command::Thread(..) => &icons::MESSAGE_SQUARE,
+    }
+}
+
+fn drawn(look: &Look, sign: &'static Icon) -> El {
+    el().size(16.0, 16.0)
+        .center()
+        .child(icon(sign, 14.0).color(look.muted))
+}
+
+/// The provider's mark, as on the sidebar's rows.
+fn mark(look: &Look, provider: &str) -> El {
+    let (sign, ink) = if provider == "claudeAgent" {
+        (&icons::CLAUDE, look.claude)
+    } else {
+        (&icons::AGENT, look.muted)
+    };
+    el().size(16.0, 16.0)
+        .center()
+        .child(icon(sign, 14.0).color(ink))
+}
+
+fn title(look: &Look, entry: &Entry) -> El {
+    let words = row().items_center().min_w(0.0).child(
+        text(entry.title.clone())
+            .font(SMALL)
+            .color(look.text)
+            .min_w(0.0)
+            .truncate(),
+    );
+    if entry.strong.is_empty() {
+        words
+    } else {
+        words.child(
+            text(entry.strong.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .truncate(),
+        )
+    }
+}
+
+fn dim(look: &Look, words: &str) -> El {
+    text(words.to_owned())
+        .font(TINY)
+        .color(look.muted)
+        .truncate()
+}
+
+fn time(look: &Look, words: &str) -> El {
+    el().min_w(52.0)
+        .items_end()
+        .child(text(words.to_owned()).font(TINY).color(look.faint))
+}
+
+fn keycap(look: &Look, words: &str) -> El {
+    el().px(5.0)
+        .h(18.0)
+        .min_w(18.0)
+        .center()
+        .radius(4.0)
+        .border(1.0, look.line)
+        .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.muted))
+}
+
+fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit: bool) -> El {
+    let name = entry.name();
+    let mut line = row()
+        .key(row_key(index))
+        .role("option")
+        .checked(lit)
+        .label(name)
+        .min_h(32.0)
+        .px(8.0)
+        .py(6.0)
+        .gap(8.0)
+        .items_center()
+        .radius(8.0);
+    let grow = || row().grow(1.0).min_w(0.0).gap(8.0).items_center();
+    let stack = || col().grow(1.0).min_w(0.0).gap(2.0);
+    line = match &entry.shape {
+        Shape::Action {
+            under,
+            current,
+            keys,
+            more,
+        } => {
+            let words = grow()
+                .child(title(look, entry))
+                .children((!under.is_empty()).then(|| dim(look, under)));
+            line.child(drawn(look, sign_of(&entry.command)))
+                .child(words)
+                .children(current.then(|| dim(look, "Current")))
+                .children(
+                    keys.and_then(|command| keys_of(main, command))
+                        .map(|keys| dim(look, &keys)),
+                )
+                .children(more.then(|| drawn(look, &icons::CHEVRON)))
+        }
+        Shape::Project { root } => line
+            .child(sidebar::badge(look, &entry.title))
+            .child(grow().child(title(look, entry)).child(dim(look, root))),
+        Shape::Recent {
+            provider,
+            branch,
+            time: when,
+        } => line
+            .child(mark(look, provider))
+            .child(
+                grow()
+                    .child(title(look, entry))
+                    .children(branch.as_deref().map(|branch| dim(look, branch))),
+            )
+            .child(time(look, when)),
+        Shape::Thread {
+            project,
+            time: when,
+        } => line
+            .items_start()
+            .child(drawn(look, sign_of(&entry.command)))
+            .child(
+                stack().child(title(look, entry)).child(
+                    row()
+                        .gap(4.0)
+                        .items_center()
+                        .child(sidebar::badge(look, project))
+                        .child(dim(look, project)),
+                ),
+            )
+            .child(time(look, when)),
+        Shape::Message {
+            project,
+            time: when,
+            hit,
+        } => line
+            .items_start()
+            .child(drawn(look, sign_of(&entry.command)))
+            .child(
+                stack()
+                    .child(
+                        row()
+                            .gap(8.0)
+                            .items_center()
+                            .child(title(look, entry).grow(1.0))
+                            .child(dim(look, project)),
+                    )
+                    .child(find_view::excerpt(look, hit, query)),
+            )
+            .child(time(look, when)),
+    };
+    let command = entry.command.clone();
+    let line = line
+        .on_press(move |app: &mut App, tx: &mut Tx| run(app, tx, command.clone()))
+        .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
+            if inside && let Some(main) = app.main_mut() {
+                main.palette_point(index);
+            }
+        });
+    if lit { line.fill(look.hover) } else { line }
+}
+
+fn hint(look: &Look, keys: &[&str], does: &str) -> El {
+    row()
+        .gap(4.0)
+        .items_center()
+        .children(keys.iter().map(|key| keycap(look, key)))
+        .child(text(does.to_owned()).font(TINY).color(look.muted))
+}
+
+pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
+    let palette = main.palette()?;
+    let look = app.look(dark);
+    let listed = main.palette_listed(app.appearance(), app.now);
+    let rows: usize = listed.groups.iter().map(|group| group.entries.len()).sum();
+    let highlighted = main.palette_highlighted(rows);
+    let deeper = palette.page != Page::Root;
+    let placeholder = if deeper {
+        "Search..."
+    } else {
+        "Search threads, projects, and commands…"
+    };
+    let field = TextInput::new(&palette.input)
+        .label(placeholder)
+        .placeholder(placeholder)
+        .width(None)
+        .height(36.0)
+        .text_style(SMALL)
+        .leading_icon(&icons::SEARCH)
+        .leading_icon_size(16.0)
+        .plain()
+        .on_change(changed)
+        .on_edit(input)
+        .build(&look.kit)
+        .key(FIELD)
+        .autofocus()
+        .on_key_preview(key);
+    let mut at = 0;
+    let mut list = Vec::new();
+    for group in &listed.groups {
+        list.push(
+            row()
+                .key(format!("palette-group-{}-{at}", group.label))
+                .px(8.0)
+                .pt(if at == 0 { 2.0 } else { 8.0 })
+                .pb(4.0)
+                .child(text(group.label).font(TINY_MEDIUM).color(look.muted)),
+        );
+        for entry in &group.entries {
+            let lit = at == highlighted;
+            list.push(line(look, main, entry, &listed.hit_query, at, lit));
+            at += 1;
+        }
+    }
+    if rows == 0 {
+        let words = match listed.searching {
+            Some(crate::app::find::Empty::Searching) => "Searching thread messages…",
+            Some(crate::app::find::Empty::Failed) => "Couldn't search thread messages.",
+            _ if palette.input.text.trim_start().starts_with('>') => "No matching actions.",
+            _ => "No matching commands, projects, or threads.",
+        };
+        list.push(
+            col()
+                .key("palette-empty")
+                .py(32.0)
+                .items_center()
+                .child(text(words).font(SMALL).color(look.muted).wrap()),
+        );
+    }
+    let searching = listed.searching == Some(crate::app::find::Empty::Searching) && rows > 0;
+    let footer = row()
+        .px(12.0)
+        .h(40.0)
+        .gap(12.0)
+        .items_center()
+        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+        .child(hint(look, &["↑", "↓"], "Navigate"))
+        .child(hint(look, &["Enter"], "Select"))
+        .children(deeper.then(|| hint(look, &["Backspace"], "Back")))
+        .child(hint(look, &["Esc"], if deeper { "Back" } else { "Close" }))
+        .child(el().grow(1.0))
+        .children(searching.then(|| {
+            text("Searching messages…")
+                .font(TINY_MEDIUM)
+                .color(look.muted)
+        }));
+    let panel = col()
+        .key("palette")
+        .role("dialog")
+        .label("Command palette")
+        .w(WIDTH)
+        .max_w_full()
+        .radius(16.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal_tx(true, |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                close(main, tx);
+            }
+        })
+        .child(
+            row()
+                .px(8.0)
+                .py(6.0)
+                .gap(8.0)
+                .items_center()
+                .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+                .child(col().grow(1.0).min_w(0.0).child(field))
+                .child(keycap(look, "esc")),
+        )
+        .child(
+            col()
+                .key("palette-list")
+                .role("listbox")
+                .label("Results")
+                .max_h(400.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .px(6.0)
+                .py(6.0)
+                .children(list),
+        )
+        .child(footer);
+    Some(
+        col()
+            .key("palette-backdrop")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .px(16.0)
+            .pt(96.0)
+            .fill(Color::BLACK.alpha(if dark { 0.45 } else { 0.2 }))
+            .hit()
+            .child(panel),
+    )
+}

@@ -1,6 +1,6 @@
 //! The open thread: its rows, and under them the message field.
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, row, text};
+use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, text};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 

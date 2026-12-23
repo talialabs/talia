@@ -92,6 +92,7 @@ impl Main {
         self.followed.clear();
         if self.is_front() {
             self.threads.menu = None;
+            self.forget_runs();
         }
     }
 

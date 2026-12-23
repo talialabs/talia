@@ -8,7 +8,7 @@ use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{issues_view, pulls_view, settings_page, tabs_view, usage_view};
+use crate::{issues_view, pulls_view, settings_page, usage_view};
 
 /// The pages that have an entry, in the web app's order.
 const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Usage];

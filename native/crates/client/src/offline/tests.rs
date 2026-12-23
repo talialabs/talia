@@ -238,10 +238,16 @@ fn the_copy_is_only_its_owners_and_leaves_nothing_beside() {
             } else {
                 let mode = std::fs::metadata(&path).unwrap().permissions().mode();
                 assert_eq!(mode & 0o777, 0o600, "{}", path.display());
-                seen.push(path.file_name().unwrap().to_string_lossy().into_owned());
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                // The store's own: held while something changes, with nothing in it.
+                if name != "lock" {
+                    seen.push(name);
+                }
             }
         }
     }
+    // The store's lock stays; it has nothing in it.
+    seen.retain(|name| name != "lock");
     seen.sort();
     assert_eq!(seen.len(), 3, "{seen:?}");
     assert!(seen.iter().all(|name| name.ends_with(".json")), "{seen:?}");
@@ -338,6 +344,22 @@ fn written(keeper: &mut Keeper) {
     let (done, waits) = std::sync::mpsc::channel();
     keeper.keep_now(done);
     waits.recv().unwrap();
+}
+
+/// Pairing starts the client, and the session is saved a moment later.
+#[test]
+fn a_client_that_started_before_its_session_was_saved_keeps_its_copy() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = Store::new(folder.path().join("app"));
+    let session = session("environment", "made-up token");
+    let mut keeper = Keeper::new(store.clone(), &session);
+    written(&mut keeper);
+    store.save(&session).unwrap();
+    for item in list_items() {
+        keeper.list_item(&raw(item));
+    }
+    written(&mut keeper);
+    assert!(Place::new(store, &session).list().is_file());
 }
 
 fn snapshot_of_text(text: &str) -> Value {
