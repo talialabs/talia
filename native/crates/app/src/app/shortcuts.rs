@@ -15,7 +15,6 @@
 mod commands;
 pub mod settings;
 
-use std::collections::HashSet;
 use std::rc::Rc;
 
 use rune::{Key, KeyEvent, Tx};
@@ -23,6 +22,7 @@ use serde_json::Value;
 use talia_native_client::preferences::Return;
 use talia_native_client::settings::Appearance;
 use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
+use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
@@ -31,6 +31,7 @@ use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
+use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
@@ -43,8 +44,6 @@ pub struct State {
     rules: Option<(Value, Rc<[Rule]>)>,
     /// When the key that runs now went down.
     now: Millis,
-    /// Threads that were sent in the background and are not known to have started.
-    background: HashSet<String>,
     /// The Keybindings page of the settings.
     settings: settings::State,
 }
@@ -82,6 +81,17 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::List,
         commands::new_without_project,
     ),
+    ("composer.sendAndNewThread", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::New)
+    }),
+    ("composer.sendAndNextThread", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::Next)
+    }),
+    // Of a new thread: it starts, and the window goes on to another new one.
+    ("composer.sendBackground", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::New)
+    }),
+    ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
     ("composer.branch", Reach::Thread, |main, _| {
         commands::branch_menu(main)
@@ -105,21 +115,6 @@ const DONE: &[(&str, Reach, Run)] = &[
         "composer.sendAlternate",
         Reach::Thread,
         commands::send_alternate,
-    ),
-    (
-        "composer.sendAndNewThread",
-        Reach::Thread,
-        commands::send_and_new,
-    ),
-    (
-        "composer.sendAndNextThread",
-        Reach::Thread,
-        commands::send_and_next,
-    ),
-    (
-        "composer.sendBackground",
-        Reach::Thread,
-        commands::send_in_background,
     ),
     ("composer.workspace", Reach::Thread, |main, _| {
         commands::workspace_menu(main)
@@ -188,6 +183,24 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("sidebar.toggle", Reach::Everywhere, |main, _| {
         main.sidebar_hidden = !main.sidebar_hidden;
         true
+    }),
+    ("layout.focusDown", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Down)
+    }),
+    ("layout.focusLeft", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Left)
+    }),
+    ("layout.focusRight", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Right)
+    }),
+    ("layout.focusUp", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Up)
+    }),
+    ("layout.splitDown", Reach::List, |main, tx| {
+        tabs_view::split(main, tx, Direction::Down)
+    }),
+    ("layout.splitRight", Reach::List, |main, tx| {
+        tabs_view::split(main, tx, Direction::Right)
     }),
     ("tab.close", Reach::List, tabs_view::close),
     ("tab.new", Reach::List, tabs_view::new),
@@ -281,19 +294,14 @@ const DONE: &[(&str, Reach, Run)] = &[
 pub const WAITING: &[&str] = &[
     // No composer for another machine.
     "composer.host",
-    // Neither dictation nor the stash of prompts is built.
+    // Dictation is not built.
     "composer.dictation",
-    "composer.stash",
-    // Splits and moving between panes: with the second pane (row 41).
+    // Moving and sizing columns, the other workspaces and the list of the keys are not built.
     "layout.centerColumn",
     "layout.cycleColumnWidth",
     "layout.fill",
-    "layout.focusDown",
     "layout.focusFirstColumn",
     "layout.focusLastColumn",
-    "layout.focusLeft",
-    "layout.focusRight",
-    "layout.focusUp",
     "layout.focusWorkspaceDown",
     "layout.focusWorkspaceUp",
     "layout.moveDown",
@@ -308,8 +316,6 @@ pub const WAITING: &[&str] = &[
     "layout.pullLeft",
     "layout.pullRight",
     "layout.shortcutSheet",
-    "layout.splitDown",
-    "layout.splitRight",
     // The model list has no rail of providers to step along.
     "modelPicker.nextProvider",
     "modelPicker.previousProvider",
@@ -334,7 +340,7 @@ pub const WAITING: &[&str] = &[
 
 fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
     main.new_thread();
-    composer::focus(tx);
+    composer::focus(main, tx);
     true
 }
 
@@ -355,9 +361,19 @@ fn cycle_appearance(app: &mut App) -> bool {
 fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     let went = main.step_thread(back);
     if went {
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
     went
+}
+
+/// Sends the message and goes where `then` says.
+fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
+    let queue = main.follow_up_queues(false);
+    let taken = main.send_then(tx, queue, Some(then));
+    if taken {
+        composer::focus(main, tx);
+    }
+    taken
 }
 
 /// The name a command has in [`DONE`] and [`WAITING`], and its number: `thread.jump.3` is
@@ -450,13 +466,15 @@ impl Main {
             mac,
             terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
             editable_focus: tx.text_focused(),
+            // The key of the element with the focus is the one inside the field.
             composer_focus: tx.focus_within(composer::FIELD),
+            // The "Send shortcut" then moves the other ways of sending to Shift and Return.
+            composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
             composer_empty: self.draft.text.is_empty()
                 && self.pictures().is_empty()
                 && self.files().is_empty(),
             turn_running: self.is_running(),
             draft_thread_route: self.new_draft().is_some(),
-            composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
             model_picker_open: self.menu() == Some(Menu::Model),
             usage_page_open: self.page() == Some(Page::Usage),
             preview_focus: tx.focus_within(PAGE) || tx.focus_within(ADDRESS),
@@ -505,7 +523,7 @@ impl Main {
             Some(number) if name == "thread.jump" => {
                 let went = self.jump_thread(number);
                 if went {
-                    composer::focus(tx);
+                    composer::focus(self, tx);
                 }
                 went
             }

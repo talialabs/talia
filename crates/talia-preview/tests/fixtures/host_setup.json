@@ -1,0 +1,107 @@
+{
+  "code": 4503,
+  "libraries": [
+    "libnss3.so",
+    "libgbm.so.1"
+  ],
+  "cases": [
+    {
+      "need": "sandbox",
+      "command": "sudo talia browser setup",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"sandbox\",\"command\":\"sudo talia browser setup\"}",
+      "reason": "{\"need\":\"sandbox\",\"command\":\"sudo talia browser setup\"}",
+      "error": "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `sudo talia browser setup` on the host once to allow it, then try again."
+    },
+    {
+      "need": "libraries",
+      "command": "sudo talia browser setup",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"libraries\",\"command\":\"sudo talia browser setup\"}",
+      "reason": "{\"need\":\"libraries\",\"command\":\"sudo talia browser setup\"}",
+      "error": "This host is missing libraries T3's browser needs (libnss3.so, libgbm.so.1). Run `sudo talia browser setup` on the host to install them, then try again."
+    },
+    {
+      "need": "sandbox",
+      "command": "sudo env \"PATH=$PATH\" talia browser setup --base-dir /srv/data",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"sandbox\",\"command\":\"sudo env \\\"PATH=$PATH\\\" talia browser setup --base-dir /srv/data\"}",
+      "reason": "{\"need\":\"sandbox\",\"command\":\"sudo env \\\"PATH=$PATH\\\" talia browser setup --base-dir /srv/data\"}",
+      "error": "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `sudo env \"PATH=$PATH\" talia browser setup --base-dir /srv/data` on the host once to allow it, then try again."
+    },
+    {
+      "need": "libraries",
+      "command": "sudo env \"PATH=$PATH\" talia browser setup --base-dir /srv/data",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"libraries\",\"command\":\"sudo env \\\"PATH=$PATH\\\" talia browser setup --base-dir /srv/data\"}",
+      "reason": "{\"need\":\"libraries\",\"command\":\"sudo env \\\"PATH=$PATH\\\" talia browser setup --base-dir /srv/data\"}",
+      "error": "This host is missing libraries T3's browser needs (libnss3.so, libgbm.so.1). Run `sudo env \"PATH=$PATH\" talia browser setup --base-dir /srv/data` on the host to install them, then try again."
+    },
+    {
+      "need": "sandbox",
+      "command": "sudo /home/someone/.local/bin/talia browser setup",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"sandbox\",\"command\":\"sudo /home/someone/.local/bin/talia browser setup\"}",
+      "reason": "{\"need\":\"sandbox\",\"command\":\"sudo /home/someone/.local/bin/talia browser setup\"}",
+      "error": "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `sudo /home/someone/.local/bin/talia browser setup` on the host once to allow it, then try again."
+    },
+    {
+      "need": "libraries",
+      "command": "sudo /home/someone/.local/bin/talia browser setup",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"libraries\",\"command\":\"sudo /home/someone/.local/bin/talia browser setup\"}",
+      "reason": "{\"need\":\"libraries\",\"command\":\"sudo /home/someone/.local/bin/talia browser setup\"}",
+      "error": "This host is missing libraries T3's browser needs (libnss3.so, libgbm.so.1). Run `sudo /home/someone/.local/bin/talia browser setup` on the host to install them, then try again."
+    },
+    {
+      "need": "sandbox",
+      "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"sandbox\",\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+      "reason": "{\"need\":\"sandbox\",\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+      "error": "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` on the host once to allow it, then try again."
+    },
+    {
+      "need": "libraries",
+      "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"libraries\",\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+      "reason": "{\"need\":\"libraries\",\"command\":\"sudo npx t3 browser setup\"}",
+      "error": "This host is missing libraries T3's browser needs (libnss3.so, libgbm.so.1). Run `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` on the host to install them, then try again."
+    },
+    {
+      "need": "sandbox",
+      "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"sandbox\",\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+      "reason": "{\"need\":\"sandbox\",\"command\":\"sudo npx t3 browser setup\"}",
+      "error": "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` on the host once to allow it, then try again."
+    },
+    {
+      "need": "libraries",
+      "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"libraries\",\"command\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+      "reason": "{\"need\":\"libraries\",\"command\":\"sudo npx t3 browser setup\"}",
+      "error": "This host is missing libraries T3's browser needs (libnss3.so, libgbm.so.1). Run `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` on the host to install them, then try again."
+    },
+    {
+      "need": "sandbox",
+      "command": "éééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"sandbox\",\"command\":\"éééééééééééééééééééééééééééééééééééééééééééééééééé\"}",
+      "reason": "{\"need\":\"sandbox\",\"command\":\"sudo npx t3 browser setup\"}",
+      "error": "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `éééééééééééééééééééééééééééééééééééééééééééééééééé` on the host once to allow it, then try again."
+    },
+    {
+      "need": "libraries",
+      "command": "éééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"libraries\",\"command\":\"éééééééééééééééééééééééééééééééééééééééééééééééééé\"}",
+      "reason": "{\"need\":\"libraries\",\"command\":\"sudo npx t3 browser setup\"}",
+      "error": "This host is missing libraries T3's browser needs (libnss3.so, libgbm.so.1). Run `éééééééééééééééééééééééééééééééééééééééééééééééééé` on the host to install them, then try again."
+    },
+    {
+      "need": "sandbox",
+      "command": "sudo /opt/talia browser setup --base-dir '/srv/a folder/whose name goes on and on/and on/and on'",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"sandbox\",\"command\":\"sudo /opt/talia browser setup --base-dir '/srv/a folder/whose name goes on and on/and on/and on'\"}",
+      "reason": "{\"need\":\"sandbox\",\"command\":\"sudo npx t3 browser setup\"}",
+      "error": "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Run `sudo /opt/talia browser setup --base-dir '/srv/a folder/whose name goes on and on/and on/and on'` on the host once to allow it, then try again."
+    },
+    {
+      "need": "libraries",
+      "command": "sudo /opt/talia browser setup --base-dir '/srv/a folder/whose name goes on and on/and on/and on'",
+      "message": "{\"type\":\"hostSetup\",\"need\":\"libraries\",\"command\":\"sudo /opt/talia browser setup --base-dir '/srv/a folder/whose name goes on and on/and on/and on'\"}",
+      "reason": "{\"need\":\"libraries\",\"command\":\"sudo npx t3 browser setup\"}",
+      "error": "This host is missing libraries T3's browser needs (libnss3.so, libgbm.so.1). Run `sudo /opt/talia browser setup --base-dir '/srv/a folder/whose name goes on and on/and on/and on'` on the host to install them, then try again."
+    }
+  ]
+}

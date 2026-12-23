@@ -1,5 +1,5 @@
-//! What the commands do that have no function of their own elsewhere: the message field's ways of
-//! sending, its controls, the copy of a reference, the usage page's keys and the right panel's tabs.
+//! What the commands do that have no function of their own elsewhere: the message field's other
+//! send, its controls, the copy of a reference, the usage page's keys and the right panel's tabs.
 //! Each answers false when there is nothing to do, so the key goes on to whoever else wants it.
 
 use rune::Tx;
@@ -25,85 +25,12 @@ fn sendable(main: &Main) -> bool {
     written && main.question().is_none() && main.editing_queued().is_none()
 }
 
-/// Sends what is written; false when it stayed in the field.
-fn sent(main: &mut Main, tx: &mut Tx, queue: bool) -> bool {
-    if !sendable(main) {
-        return false;
-    }
-    main.send_as(tx, queue);
-    main.draft_words().trim().is_empty() && main.pictures().is_empty()
-}
-
 /// `composer.sendAlternate`: the other of queue and steer, while a turn runs.
 pub(super) fn send_alternate(main: &mut Main, tx: &mut Tx) -> bool {
     if !main.is_running() || !sendable(main) {
         return false;
     }
     main.send_as(tx, main.follow_up_queues(true));
-    true
-}
-
-/// The project of the open thread, for a new thread beside it.
-fn project(main: &Main) -> Option<String> {
-    main.thread_row().map(|row| row.project_id.clone())
-}
-
-/// `composer.sendBackground`: a new thread starts and the next one is written at once.
-pub(super) fn send_in_background(main: &mut Main, tx: &mut Tx) -> bool {
-    let Some(id) = main.new_draft().map(|draft| draft.row.id.clone()) else {
-        return false;
-    };
-    let Some(project) = project(main).filter(|_| sendable(main)) else {
-        return false;
-    };
-    main.launch(tx);
-    // What it could not start stays in the field, with the reason under it.
-    let kept = main.new_draft();
-    if kept.is_some_and(|draft| draft.stage == threads::Stage::Writing) {
-        return true;
-    }
-    main.shortcuts.background.insert(id);
-    main.new_thread_in(&project);
-    composer::focus(tx);
-    true
-}
-
-/// `composer.sendAndNewThread`: in a thread, sends and begins a new one.
-pub(super) fn send_and_new(main: &mut Main, tx: &mut Tx) -> bool {
-    if main.new_draft().is_some() {
-        return false;
-    }
-    let Some(project) = project(main) else {
-        return false;
-    };
-    if !sent(main, tx, main.follow_up_queues(false)) {
-        return false;
-    }
-    main.new_thread_in(&project);
-    composer::focus(tx);
-    true
-}
-
-/// `composer.sendAndNextThread`: sends and goes to the thread under this one, or to a new one.
-pub(super) fn send_and_next(main: &mut Main, tx: &mut Tx) -> bool {
-    if main.new_draft().is_some() {
-        return false;
-    }
-    let order = main.listed_order();
-    let next = main.thread_id().and_then(|id| {
-        let at = order.iter().position(|one| one == id)?;
-        order.get(at + 1).cloned()
-    });
-    let project = project(main);
-    if !sent(main, tx, main.follow_up_queues(false)) {
-        return false;
-    }
-    match (next, project) {
-        (Some(next), _) => main.open_thread(&next),
-        (None, Some(project)) => main.new_thread_in(&project),
-        (None, None) => {}
-    }
-    composer::focus(tx);
     true
 }
 
@@ -115,7 +42,7 @@ pub(super) fn new_without_project(main: &mut Main, tx: &mut Tx) -> bool {
     }
     main.new_thread();
     main.start_without_project();
-    composer::focus(tx);
+    composer::focus(main, tx);
     true
 }
 
@@ -433,27 +360,4 @@ pub(super) fn step_terminal(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     tx.focus(terminal_view::key(&to), false);
     main.open_surface(Surface::Terminal(to));
     true
-}
-
-impl Main {
-    /// A thread sent in the background has started: it says so, and offers to go there.
-    pub(crate) fn started_in_background(&mut self, thread: &str) {
-        if !self.shortcuts.background.remove(thread) {
-            return;
-        }
-        let id = thread.to_owned();
-        let notice = Notice::success("Started in background");
-        self.notify(notice.action("Open", move |main| main.open_thread(&id)));
-    }
-
-    /// A thread sent in the background did not start. True when this said so.
-    pub(crate) fn refused_in_background(&mut self, thread: &str, reason: &str) -> bool {
-        if !self.shortcuts.background.remove(thread) {
-            return false;
-        }
-        let id = thread.to_owned();
-        let notice = Notice::error("Background task failed").text(reason);
-        self.notify(notice.action("Open draft", move |main| main.open_thread(&id)));
-        true
-    }
 }

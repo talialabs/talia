@@ -3,14 +3,15 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures_util::StreamExt as _;
 use futures_util::stream;
 use sha2::{Digest as _, Sha256};
 use talia_contracts_rpc::WorktreeLayoutCommandKind as Kind;
 use talia_git::{
-    GitDriver, NewWorktree, RemoteBranch, WorktreeProgress, flatten_temporary_worktree_branch_name,
-    is_temporary_worktree_branch,
+    GitDriver, NewWorktree, RemoteBranch, WorktreeEvent, WorktreeProgress,
+    flatten_temporary_worktree_branch_name, is_temporary_worktree_branch,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -20,6 +21,7 @@ use super::plan::Tracked;
 use super::repositories::{is_repository, occupied};
 use super::{Folder, Operation, Plan, Repository, TaskError, detail_of, joined, store};
 use crate::feature::Services;
+use crate::worktree_base;
 
 /// Checkouts of one task folder that run at once (`REPOSITORY_CONCURRENCY`).
 const CHECKOUTS_AT_ONCE: usize = 4;
@@ -390,11 +392,11 @@ impl Services {
                 path: Some(folder.project_path.clone()),
             };
             let settings = self.worktree_settings(&plan.project_root).await;
-            let made = git
-                .create_worktree(&request, &settings, creation.progress.as_ref())
-                .await;
+            let (progress, branched) = noting_branch(creation.progress.clone());
+            let made =
+                worktree_base::create_worktree(&git, &request, &settings, Some(&progress)).await;
             let ours = missing_in.contains(&plan.project_root);
-            if ours && !refused_branch(&made) {
+            if ours && may_have_branched(&made, &branched) {
                 taken.made_in.push(plan.project_root.clone());
             }
             made.map_err(|error| create_failed(detail_of(&error)))?;
@@ -591,8 +593,9 @@ impl Services {
             path: Some(worktree.to_owned()),
         };
         let settings = self.worktree_settings(repository).await;
-        let made = git.create_worktree(&request, &settings, None).await;
-        let ours = !refused_branch(&made);
+        let (progress, branched) = noting_branch(None);
+        let made = worktree_base::create_worktree(git, &request, &settings, Some(&progress)).await;
+        let ours = may_have_branched(&made, &branched);
         made.map(|_| from_origin).map_err(|error| (error, ours))
     }
 
@@ -722,13 +725,34 @@ pub(super) async fn common_dir(git: &GitDriver, checkout: &str) -> Option<PathBu
     tokio::fs::canonicalize(common).await.ok()
 }
 
-/// git refused to make the branch: another creation made it first.
-fn refused_branch<T>(made: &talia_git::Result<T>) -> bool {
-    matches!(
-        made,
-        Err(talia_git::Error::Git(error))
-            if error.operation == "GitVcsDriver.createWorktree.createBranch"
-    )
+/// Progress that notes when git has made the branch, and passes all on to
+/// `then`.
+fn noting_branch(then: Option<WorktreeProgress>) -> (WorktreeProgress, Arc<AtomicBool>) {
+    let branched = Arc::new(AtomicBool::new(false));
+    let noted = Arc::clone(&branched);
+    let progress: WorktreeProgress = Arc::new(move |event| {
+        if matches!(event, WorktreeEvent::BranchCreated) {
+            noted.store(true, Ordering::Relaxed);
+        }
+        if let Some(then) = &then {
+            then(event);
+        }
+    });
+    (progress, branched)
+}
+
+/// Whether a creation that ended as `made` may have left a branch of its own.
+/// Not when git refused to make it, since another creation made it first; and
+/// after a cancel only when git has said that it made it (`madeBranch`), since
+/// the cancel can land before git was asked.
+fn may_have_branched<T>(made: &talia_git::Result<T>, branched: &AtomicBool) -> bool {
+    match made {
+        Err(talia_git::Error::Git(error)) => {
+            error.operation != "GitVcsDriver.createWorktree.createBranch"
+        }
+        Err(error) if error.is_cancelled() => branched.load(Ordering::Relaxed),
+        _ => true,
+    }
 }
 
 /// `None` when the repository has no branch of this name.

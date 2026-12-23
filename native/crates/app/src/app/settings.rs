@@ -39,7 +39,6 @@ pub enum Page {
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
 const NOT_BUILT: &[Page] = &[
-    Page::Tools,
     Page::Projects,
     Page::SourceControl,
     Page::Worktrees,
@@ -211,6 +210,8 @@ impl Main {
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
+        self.sync_providers();
+        self.sync_tools();
         self.sync_archive();
     }
 
@@ -221,6 +222,8 @@ impl Main {
         self.settings.choosing = None;
         self.close_sign_in();
         self.sync_scheduled();
+        self.sync_providers();
+        self.sync_tools();
         self.sync_archive();
     }
 
@@ -247,6 +250,16 @@ impl Main {
         self.settings.problem = Some(why);
     }
 
+    /// Before a change is sent: what the last one could not do is no longer said.
+    pub(super) fn settings_trying(&mut self) {
+        self.settings.problem = None;
+    }
+
+    /// The shown provider is gone.
+    pub(super) fn forget_provider(&mut self) {
+        self.settings.provider = None;
+    }
+
     #[must_use]
     pub fn server_config(&self) -> &Config {
         &self.settings.config
@@ -260,6 +273,7 @@ impl Main {
     pub fn show_provider(&mut self, instance: &str) {
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
+        self.sync_providers();
     }
 
     /// The provider whose state the page shows: the chosen one, else the first.
@@ -277,6 +291,7 @@ impl Main {
         if self.settings.config.saved(settings) {
             self.settings.reread();
             self.aim_drafts();
+            self.sync_tools();
             self.follow_action_form();
         }
     }
@@ -291,9 +306,8 @@ impl Main {
         });
     }
 
-    pub fn enable_provider(&mut self, instance: &str, driver: &str, on: bool) {
-        let payload = settings::enable(&self.settings.config, instance, driver, on);
-        self.change_settings(payload);
+    pub(super) fn clear_settings_problem(&mut self) {
+        self.settings.problem = None;
     }
 
     /// Follows the server's configuration from now on: every new connection asks again.
@@ -322,8 +336,10 @@ impl Main {
             self.sync_sign_in();
             // What a provider can do decides which messages have the button to edit them.
             self.refold();
+            self.sync_providers();
             self.sync_browser();
             self.usage_settings_arrived();
+            self.sync_tools();
             if event["type"] == "snapshot" {
                 self.check_move_session();
             }

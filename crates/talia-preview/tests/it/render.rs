@@ -90,12 +90,18 @@ async fn pages_come_out_as_upstream_draws_them() -> anyhow::Result<()> {
         let width = u32::try_from(case["width"].as_u64().unwrap_or_default())?;
         let light = case["light"] == true;
         let picture = server.renderer.picture(drawn.clone(), width, light).await?;
-        let console: Vec<Value> = picture
+        let mut console: Vec<Value> = picture
             .console
             .iter()
             .map(|message| json!({ "level": message.level, "text": message.text }))
             .collect();
-        assert_eq!(json!(console), case["consoleMessages"], "{name}");
+        let mut expected: Vec<Value> = serde_json::from_value(case["consoleMessages"].clone())?;
+        // Chromium says these two from two processes, in either order.
+        if name == "what is not to be had" {
+            console.sort_by_key(Value::to_string);
+            expected.sort_by_key(Value::to_string);
+        }
+        assert_eq!(console, expected, "{name}");
         assert_eq!(picture.content_height, case["contentHeight"], "{name}");
         assert_eq!(picture.captured_height, case["capturedHeight"], "{name}");
         let (wide, high) = size(&picture.png)?;

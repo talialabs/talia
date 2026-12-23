@@ -20,3 +20,4 @@ mod task_losses;
 mod tasks;
 mod undo;
 mod upstream;
+mod worktree_base;
