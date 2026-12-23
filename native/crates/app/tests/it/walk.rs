@@ -299,6 +299,10 @@ const EXPECTED: [(&str, &str); 5] = [
         "its question stands already in the scene of it",
     ),
     (
+        "button \"3 MCP servers need attention\"",
+        "it leads to the page that is open already in the scene of it",
+    ),
+    (
         "menuitem \"Snooze\"",
         "its times stand beside it already in the scene of them, and a press leaves them open, as in \
          the web app",

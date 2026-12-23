@@ -13,7 +13,7 @@ use talia_store::WriteTx;
 use crate::engine::{Engine, RunError, Start};
 use crate::host::Answer;
 use crate::references;
-use crate::runs::tell;
+use crate::runs::{announce, tell};
 use crate::signals::{self, Address, Delivery, Sender, Signal, Touched};
 use crate::{store, view};
 
@@ -46,11 +46,13 @@ impl Engine {
     ) -> talia_store::Result<T> {
         let now = self.now();
         let changes = self.changes.clone();
+        let hub = self.hub.clone();
         self.store
             .write(move |tx| -> talia_store::Result<T> {
                 let mut touched = Touched::default();
                 let done = work(tx, now, &mut touched)?;
                 tell(tx, changes, touched.0);
+                announce(tx, hub, touched.1)?;
                 Ok(done)
             })
             .await

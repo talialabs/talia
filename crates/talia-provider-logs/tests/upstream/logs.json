@@ -1,0 +1,1721 @@
+{
+ "persisted": [
+  {
+   "stream": "native",
+   "event": null,
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": "text",
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": 3,
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": [
+    1
+   ],
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "content.delta"
+   },
+   "kept": false
+  },
+  {
+   "stream": "canonical",
+   "event": {
+    "type": "item.updated"
+   },
+   "kept": false
+  },
+  {
+   "stream": "canonical",
+   "event": {
+    "type": "item.completed"
+   },
+   "kept": true
+  },
+  {
+   "stream": "canonical",
+   "event": {
+    "method": "item/agentMessage/delta"
+   },
+   "kept": true
+  },
+  {
+   "stream": "orchestration",
+   "event": {
+    "type": "content.delta"
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "stage": "raw",
+    "payload": {
+     "method": "turn/started"
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "stage": "decoded",
+    "payload": {
+     "method": "turn/started"
+    }
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "stage": "decoded",
+    "payload": {
+     "method": "item/agentMessage/delta"
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "stage": "decoded",
+    "payload": {
+     "method": "turn/diff/updated"
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "stage": "decoded",
+    "payload": {
+     "method": "claude/stream_event/content_block_delta/text"
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "stage": "decode_failed",
+    "payload": {
+     "method": "item/agentMessage/delta"
+    }
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "event": {
+     "stage": "raw"
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "event": {
+     "stage": "decoded",
+     "payload": {
+      "method": "item/plan/delta"
+     }
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "event": "not an object",
+    "stage": "raw"
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "system",
+    "subtype": "thinking_tokens"
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "system",
+    "subtype": "init"
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "message.part.delta"
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "stream_event",
+    "event": {
+     "type": "content_block_delta"
+    }
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "stream_event",
+    "event": {
+     "type": "content_block_start"
+    }
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "interaction.update"
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "interaction.update",
+    "update": {
+     "type": "text-delta"
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "interaction.update",
+    "update": {
+     "type": "tool-call-completed"
+    }
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "interaction.update",
+    "update": {
+     "type": "tool-call-delta"
+    }
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "interaction.update",
+    "update": {
+     "type": "tool-call-delta",
+     "taskUpdate": {
+      "type": "thinking-delta"
+     }
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "method": "session/update",
+    "payload": {
+     "update": {
+      "sessionUpdate": "agent_message_chunk"
+     }
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "method": "session/update",
+    "payload": {
+     "update": {
+      "sessionUpdate": "agent_thought_chunk"
+     }
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "method": "session/update",
+    "payload": {
+     "update": {
+      "sessionUpdate": "tool_call"
+     }
+    }
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "method": "session/update"
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "message.part.updated",
+    "payload": {
+     "properties": {
+      "part": {
+       "type": "text"
+      }
+     }
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "message.part.updated",
+    "payload": {
+     "properties": {
+      "part": {
+       "type": "reasoning"
+      }
+     }
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "message.part.updated",
+    "payload": {
+     "properties": {
+      "part": {
+       "type": "tool",
+       "state": {
+        "status": "running"
+       }
+      }
+     }
+    }
+   },
+   "kept": false
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "message.part.updated",
+    "payload": {
+     "properties": {
+      "part": {
+       "type": "tool",
+       "state": {
+        "status": "completed"
+       }
+      }
+     }
+    }
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "message.part.updated",
+    "payload": {
+     "properties": {
+      "part": {
+       "type": "tool"
+      }
+     }
+    }
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "message.part.updated",
+    "payload": {
+     "properties": {
+      "part": {
+       "type": "file"
+      }
+     }
+    }
+   },
+   "kept": true
+  },
+  {
+   "stream": "native",
+   "event": {
+    "type": "message.part.updated",
+    "payload": {}
+   },
+   "kept": true
+  }
+ ],
+ "bounded": [
+  {
+   "event": {
+    "id": 1,
+    "message": "small"
+   },
+   "bounded": "{\"id\":1,\"message\":\"small\"}"
+  },
+  {
+   "event": "a bare string",
+   "bounded": "\"a bare string\""
+  },
+  {
+   "event": {
+    "a": {
+     "$text": [
+      "a",
+      65535
+     ]
+    }
+   },
+   "bounded": {
+    "length": 65543,
+    "sha256": "c2e60d9472fea3e437449e23e81d16744d9ac1b066afea01db4093c62ad8054f"
+   }
+  },
+  {
+   "event": {
+    "a": {
+     "$text": [
+      "a",
+      65536
+     ]
+    }
+   },
+   "bounded": "{\"truncated\":true}"
+  },
+  {
+   "event": {
+    "provider": "p",
+    "kind": "protocol",
+    "dropped": "this field is not in a summary",
+    "message": {
+     "$text": [
+      "a",
+      1500
+     ]
+    },
+    "event": {
+     "method": "thread/read",
+     "result": {
+      "turns": [
+       1,
+       2,
+       3
+      ],
+      "thread": {
+       "id": "t",
+       "status": null
+      }
+     }
+    },
+    "error": {
+     "code": -32000,
+     "message": "no",
+     "willRetry": false
+    },
+    "filler": {
+     "$text": [
+      "a",
+      70000
+     ]
+    }
+   },
+   "bounded": "{\"truncated\":true,\"provider\":\"p\",\"kind\":\"protocol\",\"message\":{\"omittedCharacters\":1500},\"event\":{\"truncated\":true,\"method\":\"thread/read\",\"result\":{\"truncated\":true,\"thread\":{\"truncated\":true,\"id\":\"t\",\"status\":null},\"turns\":{\"itemCount\":3}}},\"error\":{\"truncated\":true,\"code\":-32000,\"willRetry\":false,\"message\":\"no\"}}"
+  },
+  {
+   "event": {
+    "type": "t",
+    "filler": {
+     "$text": [
+      "é",
+      32768
+     ]
+    }
+   },
+   "bounded": {
+    "length": 32792,
+    "sha256": "0b0032f650dc1221fc76150f94333a94dd919732828213e5097477c4c8eb0e4c"
+   }
+  },
+  {
+   "event": {
+    "type": "t",
+    "filler": {
+     "$text": [
+      "😀",
+      32769
+     ]
+    }
+   },
+   "bounded": "{\"truncated\":true,\"type\":\"t\"}"
+  },
+  {
+   "event": {
+    "type": "t",
+    "items": {
+     "$list": [
+      1023,
+      0
+     ]
+    }
+   },
+   "bounded": "{\"truncated\":true,\"type\":\"t\",\"items\":{\"itemCount\":1023}}"
+  },
+  {
+   "event": {
+    "type": "t",
+    "items": {
+     "$list": [
+      1024,
+      0
+     ]
+    }
+   },
+   "bounded": "{\"truncated\":true,\"type\":\"t\",\"items\":{\"itemCount\":1024}}"
+  },
+  {
+   "event": {
+    "$keys": 1024
+   },
+   "bounded": {
+    "length": 11093,
+    "sha256": "e14d9040b5e6372516ff03ac36165fd3accc4837560337911798e5bcc51f1753"
+   }
+  },
+  {
+   "event": {
+    "$keys": 1025
+   },
+   "bounded": "{\"truncated\":true}"
+  },
+  {
+   "event": {
+    "$deep": 16
+   },
+   "bounded": "{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":\"bottom\"}}}}}}}}}}}}}}}}"
+  },
+  {
+   "event": {
+    "$deep": 17
+   },
+   "bounded": "{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":{\"event\":\"bottom\"}}}}}}}}}}}}}}}}}"
+  },
+  {
+   "event": {
+    "$deep": 40
+   },
+   "bounded": "{\"truncated\":true,\"event\":{\"truncated\":true,\"event\":{\"truncated\":true,\"event\":{\"truncated\":true,\"event\":{\"truncated\":true,\"event\":{\"truncated\":true,\"event\":{\"truncated\":true}}}}}}}"
+  },
+  {
+   "event": {
+    "method": "m",
+    "params": {
+     "$list": [
+      2000,
+      "x"
+     ]
+    },
+    "message": {
+     "$text": [
+      "a",
+      1024
+     ]
+    },
+    "error": {
+     "$text": [
+      "a",
+      1025
+     ]
+    },
+    "code": 4
+   },
+   "bounded": "{\"truncated\":true,\"method\":\"m\",\"code\":4,\"message\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"params\":{\"itemCount\":2000},\"error\":{\"omittedCharacters\":1025}}"
+  },
+  {
+   "event": {
+    "message": {
+     "$text": [
+      "a",
+      1000
+     ]
+    },
+    "error": {
+     "$text": [
+      "a",
+      1000
+     ]
+    },
+    "reason": "left out",
+    "content": {
+     "$text": [
+      "a",
+      1000
+     ]
+    },
+    "thread": {
+     "message": {
+      "$text": [
+       "a",
+       1000
+      ]
+     },
+     "error": {
+      "$text": [
+       "a",
+       1000
+      ]
+     },
+     "content": {
+      "$text": [
+       "a",
+       1000
+      ]
+     },
+     "id": {
+      "$text": [
+       "a",
+       1000
+      ]
+     }
+    },
+    "turn": {
+     "message": {
+      "$text": [
+       "a",
+       1000
+      ]
+     },
+     "error": {
+      "$text": [
+       "a",
+       1000
+      ]
+     },
+     "content": {
+      "$text": [
+       "a",
+       1000
+      ]
+     }
+    },
+    "filler": {
+     "$text": [
+      "a",
+      70000
+     ]
+    }
+   },
+   "bounded": {
+    "length": 8239,
+    "sha256": "69c71c72585ea90e03acfc14bfe8938f664141f2fbc91ac1b7fb65ddd49e9298"
+   }
+  },
+  {
+   "event": {
+    "event": {
+     "event": {
+      "event": {
+       "event": {
+        "event": {
+         "event": {
+          "event": {
+           "id": 7
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "filler": {
+     "$text": [
+      "a",
+      70000
+     ]
+    }
+   },
+   "bounded": "{\"truncated\":true,\"event\":{\"truncated\":true,\"event\":{\"truncated\":true,\"event\":{\"truncated\":true,\"event\":{\"truncated\":true,\"event\":{\"truncated\":true,\"event\":{\"truncated\":true}}}}}}}"
+  }
+ ],
+ "redacted": [
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "apiKey": "k",
+     "api_key": "k",
+     "X-API-Key": "k",
+     "accessToken": "t"
+    }
+   },
+   "record": "{\"provider\":\"codex\",\"protocol\":\"codex.app-server\",\"kind\":\"protocol\",\"providerSessionId\":\"session-1\",\"event\":{\"direction\":\"outgoing\",\"stage\":\"decoded\",\"payload\":{\"method\":\"a\",\"params\":{\"apiKey\":\"[REDACTED]\",\"api_key\":\"[REDACTED]\",\"X-API-Key\":\"[REDACTED]\",\"accessToken\":\"[REDACTED]\"}}}}"
+  },
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "refresh_token": "t",
+     "Authorization": "a",
+     "password": "p",
+     "clientSecret": "s"
+    }
+   },
+   "record": "{\"provider\":\"codex\",\"protocol\":\"codex.app-server\",\"kind\":\"protocol\",\"providerSessionId\":\"session-1\",\"event\":{\"direction\":\"outgoing\",\"stage\":\"decoded\",\"payload\":{\"method\":\"a\",\"params\":{\"refresh_token\":\"[REDACTED]\",\"Authorization\":\"[REDACTED]\",\"password\":\"[REDACTED]\",\"clientSecret\":\"[REDACTED]\"}}}}"
+  },
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "max_tokens": 10,
+     "tokenUsage": {
+      "input": 1
+     },
+     "secrets": "kept by upstream"
+    }
+   },
+   "record": "{\"provider\":\"codex\",\"protocol\":\"codex.app-server\",\"kind\":\"protocol\",\"providerSessionId\":\"session-1\",\"event\":{\"direction\":\"outgoing\",\"stage\":\"decoded\",\"payload\":{\"method\":\"a\",\"params\":{\"max_tokens\":10,\"tokenUsage\":{\"input\":1},\"secrets\":\"kept by upstream\"}}}}"
+  },
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "token": {
+      "nested": true
+     },
+     "password": 12,
+     "secret": null
+    }
+   },
+   "record": "{\"provider\":\"codex\",\"protocol\":\"codex.app-server\",\"kind\":\"protocol\",\"providerSessionId\":\"session-1\",\"event\":{\"direction\":\"outgoing\",\"stage\":\"decoded\",\"payload\":{\"method\":\"a\",\"params\":{\"token\":\"[REDACTED]\",\"password\":\"[REDACTED]\",\"secret\":\"[REDACTED]\"}}}}"
+  },
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "text": "Bearer abc",
+     "also": "bearer\tabc",
+     "not": "Bearerabc",
+     "nor": " Bearer abc"
+    }
+   },
+   "record": "{\"provider\":\"codex\",\"protocol\":\"codex.app-server\",\"kind\":\"protocol\",\"providerSessionId\":\"session-1\",\"event\":{\"direction\":\"outgoing\",\"stage\":\"decoded\",\"payload\":{\"method\":\"a\",\"params\":{\"text\":\"[REDACTED]\",\"also\":\"[REDACTED]\",\"not\":\"Bearerabc\",\"nor\":\" Bearer abc\"}}}}"
+  },
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "env": {
+      "PATH": "/bin",
+      "HOME": "/h"
+     },
+     "http_headers": {
+      "X-Team": "v"
+     }
+    }
+   },
+   "record": "{\"provider\":\"codex\",\"protocol\":\"codex.app-server\",\"kind\":\"protocol\",\"providerSessionId\":\"session-1\",\"event\":{\"direction\":\"outgoing\",\"stage\":\"decoded\",\"payload\":{\"method\":\"a\",\"params\":{\"env\":{\"PATH\":\"[REDACTED]\",\"HOME\":\"[REDACTED]\"},\"http_headers\":{\"X-Team\":\"[REDACTED]\"}}}}}"
+  },
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "env": "production",
+     "list": [
+      {
+       "authorization": "a"
+      },
+      "Bearer b"
+     ]
+    }
+   },
+   "record": "{\"provider\":\"codex\",\"protocol\":\"codex.app-server\",\"kind\":\"protocol\",\"providerSessionId\":\"session-1\",\"event\":{\"direction\":\"outgoing\",\"stage\":\"decoded\",\"payload\":{\"method\":\"a\",\"params\":{\"env\":\"production\",\"list\":[{\"authorization\":\"[REDACTED]\"},\"[REDACTED]\"]}}}}"
+  },
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "args": "{\"apiKey\":\"k\",\"n\":1.0,\"deep\":[\"{\\\"token\\\":\\\"t\\\"}\"]}"
+    }
+   },
+   "record": "{\"provider\":\"codex\",\"protocol\":\"codex.app-server\",\"kind\":\"protocol\",\"providerSessionId\":\"session-1\",\"event\":{\"direction\":\"outgoing\",\"stage\":\"decoded\",\"payload\":{\"method\":\"a\",\"params\":{\"args\":\"{\\\"apiKey\\\":\\\"[REDACTED]\\\",\\\"n\\\":1,\\\"deep\\\":[\\\"{\\\\\\\"token\\\\\\\":\\\\\\\"[REDACTED]\\\\\\\"}\\\"]}\"}}}}"
+  },
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "args": "  [{\"password\": \"p\"}]  ",
+     "broken": "{not json}",
+     "plain": "{}"
+    }
+   },
+   "record": "{\"provider\":\"codex\",\"protocol\":\"codex.app-server\",\"kind\":\"protocol\",\"providerSessionId\":\"session-1\",\"event\":{\"direction\":\"outgoing\",\"stage\":\"decoded\",\"payload\":{\"method\":\"a\",\"params\":{\"args\":\"[{\\\"password\\\":\\\"[REDACTED]\\\"}]\",\"broken\":\"{not json}\",\"plain\":\"{}\"}}}}"
+  },
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "big": "{\"token\":\"t\",\"filler\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+    }
+   },
+   "record": {
+    "length": 5238,
+    "sha256": "ad25965a02dc288ed8ce071ca8fe5dd8ba89669bb5d76d5e6ad0b964914ddae6"
+   }
+  },
+  {
+   "payload": {
+    "method": "a",
+    "params": {
+     "filler": {
+      "$text": [
+       "a",
+       70000
+      ]
+     },
+     "apiKey": "k"
+    }
+   },
+   "record": "{\"provider\":\"codex\",\"protocol\":\"codex.app-server\",\"kind\":\"protocol\",\"providerSessionId\":\"session-1\",\"event\":{\"truncated\":true,\"direction\":\"outgoing\",\"stage\":\"decoded\",\"payload\":{\"truncated\":true,\"method\":\"a\",\"params\":{\"truncated\":true}}}}"
+  }
+ ],
+ "threads": [
+  {
+   "thread": "thread-1",
+   "file": "events.thread-1.log"
+  },
+  {
+   "thread": "  Thread One  ",
+   "file": "events.thread-one.log"
+  },
+  {
+   "thread": "thread:delegated-task:command%3Amcp%3Aabc",
+   "file": "events.thread-delegated-task-command-3amcp-3aabc.log"
+  },
+  {
+   "thread": "a__b--c..d",
+   "file": "events.a__b-c-d.log"
+  },
+  {
+   "thread": "__a__",
+   "file": "events.a.log"
+  },
+  {
+   "thread": "-_-",
+   "file": "events._global.log"
+  },
+  {
+   "thread": "...",
+   "file": "events._global.log"
+  },
+  {
+   "thread": "",
+   "file": "events._global.log"
+  },
+  {
+   "thread": "pending",
+   "file": "events._pending.log"
+  },
+  {
+   "thread": "_pending",
+   "file": "events._pending.log"
+  },
+  {
+   "thread": "Ünïcode ÅB İ",
+   "file": "events.n-code-b-i.log"
+  },
+  {
+   "thread": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "file": "events.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.log"
+  },
+  {
+   "thread": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "file": "events.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-4d1f7bb876c6aae0.log"
+  },
+  {
+   "thread": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-y",
+   "file": "events.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-c33f5dc4889266e0.log"
+  },
+  {
+   "thread": "delegated:pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp:1",
+   "file": "events.delegated-pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp-e0d3f301e8715203.log"
+  },
+  {
+   "thread": "delegated:pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp:2",
+   "file": "events.delegated-pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp-0c8afe91d0fcc13a.log"
+  },
+  {
+   "thread": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "file": "events._global.log"
+  },
+  {
+   "thread": "a😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "file": "events.a-84c75488442a2b07.log"
+  },
+  {
+   "thread": "../../etc/passwd",
+   "file": "events.etc-passwd.log"
+  }
+ ],
+ "lines": [
+  {
+   "options": {},
+   "records": [
+    [
+     "native",
+     "thread-1",
+     {
+      "2": "first",
+      "id": 1,
+      "message": "hello",
+      "number": 1e+21,
+      "ratio": 0.5
+     }
+    ],
+    [
+     "canonical",
+     "thread-1",
+     {
+      "type": "item.completed"
+     }
+    ],
+    [
+     "orchestration",
+     null,
+     {
+      "type": "content.delta"
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "type": "content.delta"
+     }
+    ],
+    [
+     "native",
+     "Other Thread",
+     {
+      "text": "é 😀 \u0001  "
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "type": "t",
+      "filler": {
+       "$text": [
+        "\u0001",
+        30000
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "type": "t",
+      "filler": {
+       "$text": [
+        "é",
+        30000
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "type": "t",
+      "filler": {
+       "$text": [
+        "é",
+        40000
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "type": "t",
+      "filler": {
+       "$text": [
+        "a",
+        70000
+       ]
+      },
+      "message": "too large"
+     }
+    ]
+   ],
+   "files": {
+    "events._global.log": "[] ORCH: {\"type\":\"content.delta\"}\n",
+    "events.other-thread.log": "[] NTIVE: {\"text\":\"é 😀 \\u0001  \"}\n",
+    "events.thread-1.log": {
+     "length": 30289,
+     "sha256": "e003bc996964bd0b0085d7fa2e777c508868df7a41a30deba4a922cc9c19643a"
+    }
+   }
+  },
+  {
+   "options": {
+    "maxBytes": 160,
+    "maxFiles": 2
+   },
+   "records": [
+    [
+     "native",
+     "thread-1",
+     {
+      "id": 1,
+      "filler": {
+       "$text": [
+        "a",
+        20
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "id": 2,
+      "filler": {
+       "$text": [
+        "a",
+        20
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "id": 3,
+      "filler": {
+       "$text": [
+        "a",
+        20
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "id": 4,
+      "filler": {
+       "$text": [
+        "a",
+        20
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "id": 5,
+      "filler": {
+       "$text": [
+        "a",
+        300
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "id": 6,
+      "filler": {
+       "$text": [
+        "a",
+        20
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "id": 7,
+      "filler": {
+       "$text": [
+        "a",
+        20
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "id": 8,
+      "filler": {
+       "$text": [
+        "a",
+        20
+       ]
+      }
+     }
+    ],
+    [
+     "native",
+     "thread-1",
+     {
+      "id": 9,
+      "filler": {
+       "$text": [
+        "a",
+        20
+       ]
+      }
+     }
+    ]
+   ],
+   "files": {
+    "events.thread-1.log": "[] NTIVE: {\"id\":8,\"filler\":\"aaaaaaaaaaaaaaaaaaaa\"}\n[] NTIVE: {\"id\":9,\"filler\":\"aaaaaaaaaaaaaaaaaaaa\"}\n",
+    "events.thread-1.log.1": "[] NTIVE: {\"id\":6,\"filler\":\"aaaaaaaaaaaaaaaaaaaa\"}\n[] NTIVE: {\"id\":7,\"filler\":\"aaaaaaaaaaaaaaaaaaaa\"}\n",
+    "events.thread-1.log.2": "[] NTIVE: {\"id\":5,\"filler\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n"
+   }
+  }
+ ],
+ "sinks": [
+  {
+   "name": "a first write",
+   "before": {},
+   "writes": [
+    "123456789012345"
+   ],
+   "failed": false,
+   "after": {
+    "s.log": "123456789012345"
+   }
+  },
+  {
+   "name": "rotation",
+   "before": {},
+   "writes": [
+    "aaaa",
+    "bbbb",
+    "cccc",
+    "dddd",
+    "eeee",
+    "ffff",
+    "gggg",
+    "hhhh",
+    "iiii"
+   ],
+   "failed": false,
+   "after": {
+    "s.log": "iiii",
+    "s.log.1": "gggghhhh",
+    "s.log.2": "eeeeffff",
+    "s.log.3": "ccccdddd"
+   }
+  },
+  {
+   "name": "an empty write",
+   "before": {
+    "s.log": "x"
+   },
+   "writes": [
+    ""
+   ],
+   "failed": false,
+   "after": {
+    "s.log": "x"
+   }
+  },
+  {
+   "name": "stopped after the file was staged",
+   "before": {
+    "s.log.rotating": "staged",
+    "s.log.1": "one"
+   },
+   "writes": [],
+   "failed": false,
+   "after": {
+    "s.log": "staged",
+    "s.log.1": "one"
+   }
+  },
+  {
+   "name": "staged beside a new file",
+   "before": {
+    "s.log": "new",
+    "s.log.rotating": "staged",
+    "s.log.1": "one",
+    "s.log.3": "three"
+   },
+   "writes": [],
+   "failed": false,
+   "after": {
+    "s.log": "new",
+    "s.log.1": "staged",
+    "s.log.2": "one"
+   }
+  },
+  {
+   "name": "stopped while the backups moved",
+   "before": {
+    "s.log.rotating": "staged",
+    "s.log.rotating.json": "{\"oldest\":3,\"backups\":[3,2,1]}",
+    "s.log.rotating.oldest": "three",
+    "s.log.3": "two",
+    "s.log.1": "one"
+   },
+   "writes": [
+    "next"
+   ],
+   "failed": false,
+   "after": {
+    "s.log": "stagednext",
+    "s.log.1": "one",
+    "s.log.2": "two",
+    "s.log.3": "three"
+   }
+  },
+  {
+   "name": "stopped after it was published",
+   "before": {
+    "s.log.rotating.json": "{\"oldest\":3,\"backups\":[3,2,1]}",
+    "s.log.rotating.oldest": "three",
+    "s.log.1": "staged",
+    "s.log.2": "one",
+    "s.log.3": "two"
+   },
+   "writes": [
+    "next"
+   ],
+   "failed": false,
+   "after": {
+    "s.log": "next",
+    "s.log.1": "staged",
+    "s.log.2": "one",
+    "s.log.3": "two"
+   }
+  },
+  {
+   "name": "a plan half written",
+   "before": {
+    "s.log": "new",
+    "s.log.rotating": "staged",
+    "s.log.rotating.json.tmp": "{"
+   },
+   "writes": [],
+   "failed": false,
+   "after": {
+    "s.log": "new",
+    "s.log.1": "staged"
+   }
+  },
+  {
+   "name": "a plan that is not one",
+   "before": {
+    "s.log.rotating": "staged",
+    "s.log.rotating.json": "{"
+   },
+   "writes": [
+    "next"
+   ],
+   "failed": true,
+   "after": {
+    "s.log.rotating": "staged",
+    "s.log.rotating.json": "{"
+   }
+  },
+  {
+   "name": "too many backups",
+   "before": {
+    "s.log.1": "1",
+    "s.log.3": "3",
+    "s.log.4": "4",
+    "s.log.12": "12",
+    "s.log.05": "05",
+    "s.log.x": "x",
+    "s.log.4.5": "4.5",
+    "t.log.9": "9"
+   },
+   "writes": [],
+   "failed": false,
+   "after": {
+    "s.log.05": "05",
+    "s.log.1": "1",
+    "s.log.3": "3",
+    "s.log.4.5": "4.5",
+    "s.log.x": "x",
+    "t.log.9": "9"
+   }
+  }
+ ],
+ "retention": [
+  {
+   "files": [
+    [
+     "events.old.log",
+     15,
+     0
+    ],
+    [
+     "events.old.log.1",
+     15,
+     0
+    ],
+    [
+     "events.young.log",
+     13,
+     0
+    ],
+    [
+     "events.mixed.log",
+     1,
+     0
+    ],
+    [
+     "events.mixed.log.1",
+     30,
+     0
+    ],
+    [
+     "events.txt",
+     30,
+     0
+    ],
+    [
+     "notes.log",
+     30,
+     0,
+     "not ours\n"
+    ],
+    [
+     "legacy.log",
+     30,
+     0,
+     "[2026-01-01T00:00:00.000Z] NTIVE: {}\n"
+    ],
+    [
+     "legacy.log.2",
+     30,
+     0,
+     "[2026-01-01T00:00:00.000Z] NTIVE: {}\n"
+    ]
+   ],
+   "kept": [
+    "events.mixed.log",
+    "events.txt",
+    "events.young.log",
+    "notes.log"
+   ]
+  },
+  {
+   "files": [
+    [
+     "events.a.log",
+     3,
+     200
+    ],
+    [
+     "events.b.log",
+     2,
+     200
+    ],
+    [
+     "events.c.log",
+     1,
+     200
+    ],
+    [
+     "events.d.log",
+     4,
+     1
+    ],
+    [
+     "notes.log",
+     9,
+     900,
+     "not ours\n"
+    ]
+   ],
+   "kept": [
+    "events.b.log",
+    "events.c.log",
+    "notes.log"
+   ]
+  },
+  {
+   "files": [
+    [
+     "events.b.log",
+     2,
+     300
+    ],
+    [
+     "events.a.log",
+     2,
+     300
+    ]
+   ],
+   "kept": [
+    "events.b.log"
+   ]
+  },
+  {
+   "files": [
+    [
+     "events.a.log",
+     20,
+     0
+    ],
+    [
+     "events.a.log.1",
+     20,
+     0
+    ],
+    [
+     "events.a.log.rotating",
+     1,
+     0
+    ],
+    [
+     "events.a.log.rotating.json",
+     20,
+     0
+    ],
+    [
+     "events.b.log.rotating",
+     20,
+     0
+    ],
+    [
+     "events.b.log.rotating.oldest",
+     20,
+     0
+    ],
+    [
+     "events.b.log.rotating.json.tmp",
+     20,
+     0
+    ],
+    [
+     "events.c.rotating",
+     30,
+     0
+    ],
+    [
+     "other.log.rotating",
+     30,
+     0
+    ]
+   ],
+   "kept": [
+    "events.a.log",
+    "events.a.log.1",
+    "events.a.log.rotating",
+    "events.a.log.rotating.json",
+    "events.c.rotating",
+    "other.log.rotating"
+   ]
+  },
+  {
+   "files": [
+    [
+     "events.a.log",
+     5,
+     300
+    ],
+    [
+     "events.a.log.1",
+     3,
+     0
+    ],
+    [
+     "events.b.log",
+     4,
+     300
+    ]
+   ],
+   "kept": [
+    "events.a.log.1",
+    "events.b.log"
+   ]
+  }
+ ],
+ "routed": [
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": 1,
+    "method": "initialize",
+    "params": {
+     "clientInfo": {}
+    }
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 1,
+    "result": {}
+   },
+   "thread": null
+  },
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": 2,
+    "method": "thread/start",
+    "params": {
+     "config": {
+      "shell_environment_policy.set.T3CODE_THREAD_ID": "thread-a"
+     }
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "native-a"
+     }
+    }
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 2,
+    "result": {
+     "thread": {
+      "id": "native-a"
+     }
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "turn/started",
+    "params": {
+     "threadId": "native-a"
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": 3,
+    "method": "thread/start",
+    "params": {
+     "config": {
+      "shell_environment_policy.set.T3CODE_THREAD_ID": "thread-b"
+     }
+    }
+   },
+   "thread": "thread-b"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 3,
+    "result": {
+     "thread": {
+      "id": "native-b"
+     }
+    }
+   },
+   "thread": "thread-b"
+  },
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": 4,
+    "method": "turn/start",
+    "params": {
+     "threadId": "native-b"
+    }
+   },
+   "thread": "thread-b"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 4,
+    "result": {}
+   },
+   "thread": "thread-b"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 4,
+    "result": {}
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 4,
+    "method": "item/commandExecution/requestApproval",
+    "params": {
+     "threadId": "native-a"
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": 4,
+    "result": {
+     "decision": "accept"
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "native-child",
+      "source": {
+       "subAgent": {
+        "thread_spawn": {
+         "parent_thread_id": "native-a"
+        }
+       }
+      }
+     }
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "item/started",
+    "params": {
+     "threadId": "native-child"
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "item/started",
+    "params": {
+     "threadId": "native-unknown"
+    }
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "account/updated",
+    "params": {}
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "method": "account/updated"
+   },
+   "thread": null
+  },
+  {
+   "direction": "outgoing",
+   "frame": {
+    "id": "5",
+    "method": "turn/interrupt",
+    "params": {
+     "threadId": "native-a"
+    }
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": "5",
+    "result": {}
+   },
+   "thread": "thread-a"
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "id": 9,
+    "result": {}
+   },
+   "thread": null
+  },
+  {
+   "direction": "incoming",
+   "frame": {
+    "result": {}
+   },
+   "thread": null
+  }
+ ]
+}

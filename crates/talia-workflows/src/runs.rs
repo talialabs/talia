@@ -2,7 +2,10 @@
 //! `workflows/WorkflowStore.ts`. The journal that replays a run is talia's own
 //! table: upstream's is Effect's `cluster_*` tables.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
+use talia_milestones::{Hub, Milestone, WorkflowNews, WorkflowRun};
 use talia_prims::DateTimeUtc;
 use talia_store::rusqlite::params;
 use talia_store::{FromRow, Query as _, Result, Store, WriteTx};
@@ -100,27 +103,147 @@ pub(crate) struct Writer<'a, 'conn> {
     changed: bool,
     /// Places in pools were given up: they go to the next in line.
     freed: bool,
-    /// Other runs this one's writes woke.
+    /// Other runs this one's writes woke, and what the hub is owed.
     touched: Touched,
 }
 
 /// A transition of a run that upstream tells its milestone hub (`tell` of
-/// `WorkflowStore.ts`).
-#[derive(Clone, Copy)]
-pub(crate) enum News {
-    Started,
-    Paused,
-    Resumed,
-    Ended,
-    /// A question opened.
-    NeedsInput,
-    /// A signal or a withdrawal closed one.
-    InputResolved,
+/// `WorkflowStore.ts`), owed once the write that made it is in.
+pub(crate) struct Owed {
+    run_id: String,
+    /// When it happened.
+    at: String,
+    /// Which transition it is, for the milestone's id.
+    key: String,
+    news: WorkflowNews,
 }
 
-/// Where the hub is to be told, inside the write that made the transition.
-/// talia has no milestone hub yet, so this does nothing.
-pub(crate) fn milestone(_tx: &WriteTx<'_>, _run_id: &str, _news: News) {}
+impl Owed {
+    fn new(run_id: &str, at: &str, key: String, news: WorkflowNews) -> Self {
+        Self {
+            run_id: run_id.to_owned(),
+            at: at.to_owned(),
+            key,
+            news,
+        }
+    }
+
+    /// A question of the run, open since `opened`, closed as `resolution` says.
+    fn resolved(
+        run_id: &str,
+        at: &str,
+        name: &str,
+        opened: &str,
+        resolution: &'static str,
+    ) -> Self {
+        let key = format!("{run_id}:{name}:{opened}");
+        let step = name.to_owned();
+        let news = WorkflowNews::InputResolved { step, resolution };
+        Self::new(run_id, at, key, news)
+    }
+}
+
+/// Owes `input_resolved` when the wait that `woke` has just claimed is a
+/// question (`questionClaimed`).
+pub(crate) fn question_claimed(
+    tx: &WriteTx<'_>,
+    run_id: &str,
+    name: &str,
+    woke: &Value,
+    at: &str,
+    owed: &mut Vec<Owed>,
+) -> Result<()> {
+    let opened: Option<Text> = tx.first(
+        "SELECT opened_at FROM workflow_waits \
+         WHERE run_id = ?1 AND name = ?2 AND request_json IS NOT NULL",
+        params![run_id, name],
+    )?;
+    let Some(Text(opened)) = opened else {
+        return Ok(());
+    };
+    let resolution = if woke.get("withdrawn").is_some() {
+        "withdrawn"
+    } else if woke["expired"] == true {
+        "expired"
+    } else {
+        "answered"
+    };
+    owed.push(Owed::resolved(run_id, at, name, &opened, resolution));
+    Ok(())
+}
+
+/// What a question is headed: its request's title, else the wait's name.
+fn question_title(name: &str, request: &str) -> String {
+    let request = talia_json::parse(request).unwrap_or_default();
+    match request["title"].as_str() {
+        Some(title) if !talia_prims::js::trim(title).is_empty() => title.to_owned(),
+        _ => name.to_owned(),
+    }
+}
+
+struct Told {
+    workflow: String,
+    title: String,
+    parent_run_id: Option<String>,
+}
+
+impl FromRow for Told {
+    fn from_row(row: &talia_store::rusqlite::Row<'_>) -> talia_store::rusqlite::Result<Self> {
+        Ok(Self {
+            workflow: row.get(0)?,
+            title: row.get(1)?,
+            parent_run_id: row.get(2)?,
+        })
+    }
+}
+
+/// Hands the hub what is owed once the transaction is in, with each run as this
+/// transaction leaves it.
+pub(crate) fn announce(tx: &mut WriteTx<'_>, hub: Option<Arc<Hub>>, owed: Vec<Owed>) -> Result<()> {
+    let Some(hub) = hub else {
+        return Ok(());
+    };
+    let mut told = Vec::new();
+    for Owed {
+        run_id,
+        at,
+        key,
+        news,
+    } in owed
+    {
+        let run: Option<Told> = tx.first(
+            "SELECT workflow, title, parent_run_id FROM workflow_runs WHERE run_id = ?1",
+            params![run_id],
+        )?;
+        if let Some(run) = run {
+            let run = WorkflowRun {
+                run_id,
+                workflow: run.workflow,
+                title: run.title,
+                parent_run_id: run.parent_run_id,
+            };
+            told.push(Milestone::workflow(&key, at, run, news));
+        }
+    }
+    if !told.is_empty() {
+        tx.after_commit(move || told.into_iter().for_each(|it| hub.publish(it)));
+    }
+    Ok(())
+}
+
+struct Question {
+    name: String,
+    opened_at: String,
+}
+
+impl FromRow for Question {
+    fn from_row(row: &talia_store::rusqlite::Row<'_>) -> talia_store::rusqlite::Result<Self> {
+        Ok(Self {
+            name: row.get(0)?,
+            opened_at: row.get(1)?,
+        })
+    }
+}
 
 struct Touch {
     address_json: String,
@@ -303,6 +426,12 @@ impl Writer<'_, '_> {
         Ok(changed)
     }
 
+    /// Owes the hub `news` of this run under `key`.
+    fn owe(&mut self, key: String, news: WorkflowNews) {
+        let owed = Owed::new(self.run_id, self.at, key, news);
+        self.touched.1.push(owed);
+    }
+
     /// Writes the run's row; a start under a key that has its run changes
     /// nothing.
     pub(crate) fn begin(&mut self, run: &Begin) -> Result<bool> {
@@ -327,7 +456,7 @@ impl Writer<'_, '_> {
         )? > 0;
         if inserted {
             self.journal(BEGUN, &Value::Null)?;
-            milestone(self.tx, run_id, News::Started);
+            self.owe(run_id.to_owned(), WorkflowNews::Started);
         }
         Ok(inserted)
     }
@@ -345,14 +474,16 @@ impl Writer<'_, '_> {
     /// Stops the run at what `detail` says; `false` when it is paused or over.
     pub(crate) fn paused(&mut self, detail: &str, held: Option<bool>) -> Result<bool> {
         let (run_id, at) = (self.run_id, self.at);
+        let reason = cut(detail, DETAIL_KEPT);
         let paused = self.run(
             "UPDATE workflow_runs SET status = 'paused', detail = ?1, pauses = pauses + 1, \
              held = COALESCE(?2, held), updated_at = ?3 \
              WHERE run_id = ?4 AND ended_at IS NULL AND status != 'paused'",
-            params![cut(detail, DETAIL_KEPT), held.map(i64::from), at, run_id],
+            params![reason, held.map(i64::from), at, run_id],
         )? > 0;
         if paused {
-            milestone(self.tx, run_id, News::Paused);
+            let reason = reason.to_string();
+            self.owe(format!("{run_id}:{at}"), WorkflowNews::Paused { reason });
             // Nothing of a paused run goes on, so the places it holds go to the
             // next in line.
             self.freed |= self.run(
@@ -379,7 +510,7 @@ impl Writer<'_, '_> {
             ],
         )? > 0;
         if resumed {
-            milestone(self.tx, run_id, News::Resumed);
+            self.owe(format!("{run_id}:{at}"), WorkflowNews::Resumed);
         }
         Ok(resumed)
     }
@@ -404,7 +535,8 @@ impl Writer<'_, '_> {
     /// Delivers to the open wait `name` what was sent before it opened.
     pub(crate) fn deliver_early(&mut self, name: &str, passed: &[String]) -> Result<()> {
         let at = DateTimeUtc::parse(self.at).unwrap_or_default();
-        signals::deliver_early(self.tx, at, self.run_id, name, passed)
+        let owed = &mut self.touched.1;
+        signals::deliver_early(self.tx, at, self.run_id, name, passed, owed)
     }
 
     /// Keeps again the signal that woke `name`, if a kept one did: its id.
@@ -464,6 +596,13 @@ impl Writer<'_, '_> {
              WHERE run_id = ?5 AND ended_at IS NULL",
             params![status, detail, result, at, run_id],
         )? > 0;
+        // The questions nobody has answered go with the run.
+        let unanswered: Vec<Question> = self.tx.all(
+            "SELECT name, opened_at FROM workflow_waits \
+             WHERE run_id = ?1 AND request_json IS NOT NULL AND signalled_at IS NULL \
+             ORDER BY rowid",
+            params![run_id],
+        )?;
         self.run(
             "DELETE FROM workflow_waits WHERE run_id = ?1",
             params![run_id],
@@ -471,7 +610,15 @@ impl Writer<'_, '_> {
         if !ended {
             return Ok(false);
         }
-        milestone(self.tx, run_id, News::Ended);
+        for Question { name, opened_at } in unanswered {
+            let owed = Owed::resolved(run_id, at, &name, &opened_at, "cancelled");
+            self.touched.1.push(owed);
+        }
+        let news = WorkflowNews::Ended {
+            outcome: status.to_owned(),
+            detail: detail.map(str::to_owned),
+        };
+        self.owe(run_id.to_owned(), news);
         self.tell_parent(status, detail, value)?;
         if let Some(preview) = view::preview(&result) {
             self.run(
@@ -655,8 +802,12 @@ impl Writer<'_, '_> {
                 at
             ],
         )? > 0;
-        if opened && wait.request_json.is_some() {
-            milestone(self.tx, run_id, News::NeedsInput);
+        if opened && let Some(request) = &wait.request_json {
+            let news = WorkflowNews::NeedsInput {
+                step: wait.name.to_string(),
+                question: question_title(&wait.name, request),
+            };
+            self.owe(format!("{run_id}:{}:{at}", wait.name), news);
         }
         Ok(opened)
     }
@@ -664,11 +815,15 @@ impl Writer<'_, '_> {
     /// Ends the wait with `woke`; `false` when something else did already.
     pub(crate) fn wait_claimed(&mut self, name: &str, woke: &Value) -> Result<bool> {
         let (run_id, at) = (self.run_id, self.at);
-        Ok(self.run(
+        let claimed = self.run(
             "UPDATE workflow_waits SET signalled_at = ?1, woke_json = ?2 \
              WHERE run_id = ?3 AND name = ?4 AND signalled_at IS NULL",
             params![at, talia_json::stringify(woke), run_id, name],
-        )? > 0)
+        )? > 0;
+        if claimed {
+            question_claimed(self.tx, run_id, name, woke, at, &mut self.touched.1)?;
+        }
+        Ok(claimed)
     }
 
     /// What woke it could not be read: the wait is open again under `token`.
@@ -785,6 +940,7 @@ impl Writer<'_, '_> {
 pub(crate) async fn write<T: Send + 'static>(
     store: &Store,
     changes: &broadcast::Sender<String>,
+    hub: Option<Arc<Hub>>,
     run_id: &str,
     at: String,
     work: impl FnOnce(&mut Writer<'_, '_>) -> Result<T> + Send + 'static,
@@ -802,12 +958,13 @@ pub(crate) async fn write<T: Send + 'static>(
                 touched: Touched::default(),
             };
             let result = work(&mut writer)?;
-            let mut told = std::mem::take(&mut writer.touched).0;
+            let Touched(mut told, owed) = std::mem::take(&mut writer.touched);
             if writer.changed {
                 told.push(run_id.clone());
             }
             let freed = writer.freed;
             tell(writer.tx, changes, told);
+            announce(writer.tx, hub, owed)?;
             Ok((result, freed))
         })
         .await

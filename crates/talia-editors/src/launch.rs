@@ -372,6 +372,10 @@ impl Editors {
             Err(error) => return Err(failed(launch, SpawnFailure::Io(error))),
         };
         talia_prims::descriptors::give_back(child.id());
+        // It outlives the server, and one from a snap leaves its group at once.
+        if let Some(id) = child.id() {
+            talia_agent_scope::not_spared(id);
+        }
         if !launch.wait {
             // Collected when it ends, so that it leaves nothing behind.
             tokio::spawn(async move {

@@ -14,6 +14,7 @@ mod event;
 pub mod failure;
 mod input;
 mod mcp;
+mod native;
 mod session;
 mod sign_in;
 mod tool_results;
@@ -35,6 +36,7 @@ pub use mcp::{
     MCP_SERVER, McpCapability, McpProject, McpServer, McpSession, McpSessions, McpTools,
     StartupFailure,
 };
+pub use native::{NativeLog, NativeSink, SessionLog};
 pub use session::{
     AdapterCatalog, AdapterEvents, AwaitTasks, InstanceMetadata, OpenAdapterSession,
     ProviderAdapter, SessionFeatures, SessionRuntime, UnmatchedTasks,
