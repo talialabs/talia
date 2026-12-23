@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use talia_acp::js::Object;
 use talia_acp::terminals::{Options, Terminals, resolve_embedded};
-use talia_prims::{ManualClock, SystemRandom};
+use talia_prims::{Clock as _, ManualClock, SystemRandom};
 
 fn object(value: Value) -> Object {
     value.as_object().cloned().unwrap()
@@ -71,6 +71,12 @@ async fn started(terminals: &Arc<Terminals>, command: &str) -> (Object, String) 
 fn alive(pid: &str) -> bool {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat"));
     stat.is_ok_and(|stat| !stat.rsplit(") ").next().unwrap().starts_with('Z'))
+}
+
+/// Ends what a test has left running on purpose.
+fn end_process(pid: &str) {
+    let pid = rustix::process::Pid::from_raw(pid.parse().unwrap()).unwrap();
+    let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
 }
 
 async fn until_gone(pid: &str) {
@@ -158,7 +164,8 @@ async fn a_request_that_makes_no_sense_runs_nothing() {
 }
 
 /// Nothing of a command is left, not what it started in a group of its own and
-/// not what does not listen.
+/// not what does not listen. One thing stays: what left the group of a command
+/// that has ended by itself, when its terminal is released.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_whole_tree_ends_with_its_terminal() {
@@ -184,6 +191,11 @@ async fn a_whole_tree_ends_with_its_terminal() {
         for pid in &pids {
             assert!(alive(pid), "{how}{tail}: {pid} is not there");
         }
+        // The second of the three has a session of its own.
+        let over = how == "release" && tail.is_empty();
+        if over {
+            pass(&clock, terminals.wait_for_exit(&id)).await.unwrap();
+        }
         let ended = async {
             match how {
                 "kill" => drop(terminals.kill(&id).await.unwrap()),
@@ -204,7 +216,11 @@ async fn a_whole_tree_ends_with_its_terminal() {
             }
         };
         pass_at(&clock, 50, ended).await;
-        for pid in &pids {
+        for (at, pid) in pids.iter().enumerate() {
+            if over && at == 1 {
+                assert!(alive(pid), "{how}{tail}: what left the group was ended");
+                end_process(pid);
+            }
             until_gone(pid).await;
         }
     }
@@ -312,9 +328,44 @@ async fn a_server_that_detached_itself_outlives_the_release_of_its_terminal() {
     assert!(alive(pid));
     pass(&clock, terminals.release(&id)).await.unwrap();
     let outlived = alive(pid);
-    if outlived {
-        let pid = rustix::process::Pid::from_raw(pid.parse().unwrap()).unwrap();
-        let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+    // The terminal is gone, so neither Stop nor the end of the session looks for
+    // it, as upstream's `disposeAll` does not (the same oracle).
+    terminals.stop();
+    pass(&clock, terminals.dispose(true)).await;
+    terminals.end_now();
+    drop(terminals);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let stayed = alive(pid);
+    if stayed {
+        end_process(pid);
     }
     assert!(outlived, "the server was ended with the terminal");
+    assert!(stayed, "the server was ended after the release");
+}
+
+/// What a command that ended left in its own group ends with the release, also
+/// what does not listen to TERM and what has cleared its environment, and so
+/// has no mark.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn what_stayed_in_the_group_ends_with_the_release() {
+    let left = "sleep 300 & echo $!; env -i /bin/sleep 300 & echo $!; \
+        env -i /bin/sh -c 'trap \"\" TERM; echo $$; while :; do /bin/sleep 0.05; done' & \
+        sleep 0.3; echo ready";
+    let (terminals, clock) = usual();
+    let (id, said) = started(&terminals, left).await;
+    let pids: Vec<&str> = said.lines().filter(|line| *line != "ready").collect();
+    assert_eq!(pids.len(), 3, "{said}");
+    pass(&clock, terminals.wait_for_exit(&id)).await.unwrap();
+    for pid in &pids {
+        assert!(alive(pid), "{pid} is not there");
+    }
+    let before = clock.monotonic();
+    pass_at(&clock, 50, terminals.release(&id)).await.unwrap();
+    // The one that does not listen is given its five seconds.
+    let waited = clock.monotonic() - before;
+    for pid in &pids {
+        until_gone(pid).await;
+    }
+    assert!(waited >= Duration::from_secs(5), "{waited:?}");
 }

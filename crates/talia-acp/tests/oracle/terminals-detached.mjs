@@ -1,5 +1,6 @@
 // Whether a program that detached itself outlives the release of its client
-// terminal in upstream's own code. Prints what it saw; writes nothing here.
+// terminal, and the end of them all after it, in upstream's own code. Prints
+// what it saw; writes nothing here.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as nodePath from "node:path";
@@ -39,9 +40,11 @@ for (const [name, start] of [["in the terminal's group", ""], ["detached with se
       yield* terminals.release(it);
       yield* Effect.sleep("500 millis");
       const after = alive(pid);
-      console.log(JSON.stringify({ name, exit, before, afterRelease: after }));
-      if (after) process.kill(pid, "SIGKILL");
       yield* terminals.disposeAll;
+      yield* Effect.sleep("500 millis");
+      const afterDispose = alive(pid);
+      console.log(JSON.stringify({ name, exit, before, afterRelease: after, afterDispose }));
+      if (afterDispose) process.kill(pid, "SIGKILL");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 }
