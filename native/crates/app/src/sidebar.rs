@@ -25,6 +25,7 @@ use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
+use crate::tidy_view;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -307,6 +308,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         thread.section as u8,
                         thread.pinned,
                         (thread.settled, thread.retitling, snoozable, held),
+                        main.is_picked(&thread.id),
                         one_line,
                         chosen,
                         dark,
@@ -319,13 +321,13 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
+                    let marked = |row| tidy_view::marked(look, row, main.is_picked(&thread.id));
                     if one_line {
-                        col()
-                            .h(SLIM_PITCH)
-                            .py(2.0)
-                            .child(slim(look, thread, shown, &when, &marks, chosen, title))
+                        col().h(SLIM_PITCH).py(2.0).child(marked(slim(
+                            look, thread, shown, &when, &marks, chosen, title,
+                        )))
                     } else {
-                        col().h(PITCH).pt(4.0).child(card(
+                        col().h(PITCH).pt(4.0).child(marked(card(
                             look,
                             &main.environment,
                             thread,
@@ -336,7 +338,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             chosen,
                             title,
                             Buttons { snoozable, held },
-                        ))
+                        )))
                     }
                 };
                 match renaming {
@@ -479,6 +481,9 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool)
         })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
+                if main.pick_press(&id, tx.mods()) {
+                    return;
+                }
                 main.open_row(&id);
                 composer::focus(main, tx);
             }

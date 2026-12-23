@@ -172,9 +172,10 @@ impl Main {
         ) && self.thread_id() == Some(row.id.as_str());
         let next = leaves.then(|| self.after(&row.id)).flatten();
         let (id, project) = (row.id.clone(), row.project_id.clone());
+        let batch = self.sending_batch();
         self.call(Call::command(payload), move |main, answer| {
             if let Err(refusal) = answer {
-                main.notify(Notice::error(action.failed()).text(refusal.text));
+                main.row_failed(batch, &id, action, refusal.text);
                 return;
             }
             if !matches!(
@@ -220,7 +221,8 @@ impl Main {
             .filter(|row| row.section == Section::Active)
             .skip_while(|row| row.id != id);
         shown.next()?;
-        shown.next().map(|row| row.id.clone())
+        let next = shown.find(|row| !self.leaves_too(&row.id));
+        next.map(|row| row.id.clone())
     }
 
     fn start_rename(&mut self, row: &ThreadRow) {

@@ -40,6 +40,8 @@ pub enum Step {
     /// The thread is to go; its worktree, which only it uses, too? `along`: the threads that go
     /// with it.
     Worktree { along: Vec<String> },
+    /// "Delete 3 threads?"
+    Several { count: usize },
 }
 
 impl Asking {
@@ -125,6 +127,24 @@ impl Main {
         else {
             return;
         };
+        self.delete_asked(row);
+    }
+
+    pub(in crate::app) fn ask_about_several(&mut self, first: Arc<ThreadRow>, count: usize) {
+        self.threads.asking = Some(Asking::new(first, Step::Several { count }));
+    }
+
+    pub(in crate::app) fn take_question_about_several(&mut self) -> bool {
+        let step = self.threads.asking.as_ref().map(|asking| &asking.step);
+        let several = matches!(step, Some(Step::Several { .. }));
+        if several {
+            self.threads.asking = None;
+        }
+        several
+    }
+
+    /// Deletes a thread the user has said yes to, and asks about its worktree first.
+    pub(in crate::app) fn delete_asked(&mut self, row: Arc<ThreadRow>) {
         // The thread as it is now, not as it was at the first press: it may have moved to another
         // folder, or been unarchived.
         let listed = self.view.shell.thread(&row.id);
@@ -194,6 +214,9 @@ impl Main {
 
     fn not_deleted(&mut self, thread: &str, why: &str) {
         self.threads.deleting.remove(thread);
+        if self.deletion_ended(thread, Some(why)) {
+            return;
+        }
         self.notice = Some(format!("The thread was not deleted. {why}"));
     }
 
@@ -250,7 +273,9 @@ impl Main {
                     let name = delete::worktree_name(&row.cwd);
                     why = format!("{why} The worktree {name} was kept.");
                 }
-                main.notify(Notice::error(said).text(why));
+                if !main.deletion_ended(&row.id, Some(&why)) {
+                    main.notify(Notice::error(said).text(why));
+                }
                 return;
             }
             main.forget_unsent(&row.id);
@@ -263,6 +288,7 @@ impl Main {
             if let Some(along) = remove {
                 main.remove_worktree(row, along);
             }
+            main.deletion_ended(&gone, None);
             if !leaves {
                 return;
             }
@@ -314,6 +340,7 @@ impl Main {
     fn beside(&self, id: &str) -> Option<String> {
         let shown: Vec<&str> = { self.view.shell.threads.iter() }
             .filter(|row| row.section == Section::Active)
+            .filter(|row| row.id == id || !self.leaves_too(&row.id))
             .map(|row| row.id.as_str())
             .collect();
         let at = shown.iter().position(|one| *one == id)?;

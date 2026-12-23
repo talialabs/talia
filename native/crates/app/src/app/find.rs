@@ -183,6 +183,7 @@ impl Main {
     /// Filters by these projects. Returns when [`Main::search_tick`] is due, for a search that now
     /// reaches other projects.
     pub fn set_scope(&mut self, projects: Vec<String>, now: Millis) -> Option<Millis> {
+        self.clear_picks();
         self.find.scope = projects;
         if let Some((store, environment_id)) = &self.find.store
             && let Err(error) = store.keep_project_scope(environment_id, &self.find.scope)

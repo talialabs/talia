@@ -6,6 +6,7 @@
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::threads::delete;
+use talia_native_client::tidy;
 
 use crate::app::threads::delete::{Asking, Step};
 use crate::app::{App, Main};
@@ -13,7 +14,7 @@ use crate::look::{Look, SMALL, TITLE};
 
 struct Question {
     key: &'static str,
-    title: &'static str,
+    title: String,
     said: String,
     /// What says no. Of the worktree, not "Cancel": the thread is to go all the same.
     keep: &'static str,
@@ -44,7 +45,7 @@ fn question(asking: &Asking) -> Question {
             };
             Question {
                 key: "delete-thread",
-                title: "Delete thread?",
+                title: "Delete thread?".to_owned(),
                 said: format!(
                     "This deletes \"{}\" and its chat history{more}. You can't undo this.",
                     asking.row.title
@@ -63,7 +64,7 @@ fn question(asking: &Asking) -> Question {
             };
             Question {
                 key: "delete-worktree",
-                title: "Delete the worktree too?",
+                title: "Delete the worktree too?".to_owned(),
                 said: format!(
                     "{who}\n{}\nThe thread is deleted either way.",
                     delete::worktree_name(&asking.row.cwd)
@@ -72,6 +73,18 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete worktree",
                 no: |main| main.answer_worktree(false),
                 confirm: |main| main.answer_worktree(true),
+            }
+        }
+        Step::Several { count } => {
+            let (title, said, yes) = tidy::delete_question(*count);
+            Question {
+                key: "delete-threads",
+                title,
+                said: said.to_owned(),
+                keep: "Cancel",
+                yes,
+                no: Main::keep_thread,
+                confirm: Main::delete_several_confirmed,
             }
         }
     }
@@ -102,7 +115,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let card = col()
         .key(question.key)
         .role("alertdialog")
-        .label(question.title)
+        .label(question.title.as_str())
         .w(420.0)
         .padding(20.0)
         .gap(6.0)
