@@ -3505,20 +3505,42 @@ What a person must try on a real Mac, in this order:
 9. Switch off, or quit talia: the chord reaches other apps again.
 10. On the pairing screen, and with Settings open, the press says where it went or why not.
 
-## Picking an element on a page
+## Marking a page
 
-A button in the page's bar starts picking. The server runs talia's own script
-(`talia-preview/data/pick_element.js`) in an isolated world of the page: it
-outlines the element under the pointer and takes the press. The record comes
-back over the viewer's socket and goes into the message as a chip with a
-picture (`client/src/browser_draw/picked.rs`). Escape ends picking. The record
-is text of an untrusted page: it is cut to upstream's limits, file-opening
-tokens are cut out of its addresses, and the app only quotes it.
+A button in the page's bar starts it, as the web app's annotation in its desktop
+window. The server runs talia's own script (`talia-preview/data/pick_element.js`,
+after upstream's `PickPreload.ts`) in an isolated world of the page: a press
+selects an element, Shift adds, a second press takes one away, and each has an
+outline and a label. The app draws the rest over the page: the tools (Select,
+Region, Draw, Erase; V R D E), boxes and lines, and the panel with the comment.
+"Add to message" (Return) and "Send" (⌘Return) ask the page for the selection;
+the chip, the record (`client/src/browser_draw/picked.rs`) and a picture cut to
+what is marked go into the message. Escape ends it and the page is as before.
+Everything the page says is text of an untrusted page: cut to upstream's limits,
+file-opening tokens cut out of its addresses, and only quoted.
 
-Missing: component names and source lines (upstream's react-grab), styles,
-marks, several elements, keys. Selector and styles are computed more simply
-than upstream's, and the record was not compared with upstream's code under
-Node.
+The component's name and file and line come from react-grab
+(`data/react_grab.js`), which the top frame of a preview tab of this machine, its
+network or an opened file runs before its page's scripts; React 19 gives no
+location to a hook that came later. It also gives none for a component that calls
+no hook, and the location is of the file as the browser loaded it. The first frame
+with a file is taken, and the name is of that frame. Seen once with a development
+build of React; the test holds the file and line on a made-up tree
+(`talia-preview` `tests/it/stream.rs`).
+
+While picking, the page gets nothing of the pointer's presses and moves: the
+server asks its script about the point. The page has two seconds to answer, and
+picking ends with the hold of the tab.
+
+Messages (talia's own): `pick` with `on` or an `op` (submit, erase, rect, style,
+look, calm) one way; `picking`, `selection`, `boxed`, `erased`, `picked` back. A
+server that does not say `picking` with `many` is called too old.
+
+Differs from upstream: the panel stands at the bottom of the page and not beside
+the selection, and the comment does not take the keyboard by itself; a box's
+selection and the styles and selectors of an element are computed by the script
+and not by react-grab. The older "Draw on the page" button, which draws on a
+still picture, is still there. Missing: speaking the comment.
 
 ## The review guide of a pull request
 

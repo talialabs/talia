@@ -49,6 +49,8 @@ pub mod browser_extras_scenes;
 mod browser_float_scenes;
 mod browser_float_view;
 mod browser_record_paint;
+pub mod browser_mark_scenes;
+mod browser_mark_view;
 mod browser_record_scenes;
 pub mod browser_scenes;
 mod browser_settings_scenes;

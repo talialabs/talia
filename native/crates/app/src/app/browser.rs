@@ -313,6 +313,7 @@ impl Main {
                     self.place_browser_tabs(&thread);
                 }
                 self.sync_browser();
+                self.marked_page_moved();
             }
             News::Ended(_) => self.browser.following = false,
         }
@@ -787,6 +788,7 @@ impl Main {
                 live.select = None;
                 live.held = 0;
                 self.browser_extras_lost();
+                self.marking_lost();
             }
             Seen::Size(width, height) => live.size = Some((*width, *height)),
             Seen::Over { code, reason } => {
@@ -794,6 +796,7 @@ impl Main {
                 live.control = None;
                 live.over = Some((*code, reason.clone()));
                 self.browser_extras_lost();
+                self.marking_lost();
             }
             Seen::Said(value) => {
                 self.browser_extras_said(value);
@@ -836,6 +839,7 @@ impl Main {
                     self.page.waiting = None;
                     self.tell_browser(&Input::Navigate(url));
                 }
+                self.marking_needs_control();
             }
             Said::Pointer { x, y, click, .. } => live.pointer = Some((x, y, click)),
             Said::Popup(tab) => {
@@ -857,8 +861,11 @@ impl Main {
             Said::SelectClosed => live.select = None,
             // The page's file picker is `browser_extras`'s, which hears the same messages.
             Said::Files(_) => {}
-            Said::Picking => self.element_picking(),
-            Said::Picked(element) => self.element_picked(element.as_ref()),
+            Said::Picking(many) => self.element_picking(many),
+            Said::Selection(message) => self.element_selection(&message),
+            Said::Picked(message) => self.element_picked(message.as_ref()),
+            Said::Boxed(message) => self.element_boxed(&message),
+            Said::Erased(message) => self.element_erased(&message),
             Said::Unavailable(why) => live.unavailable = Some(why),
         }
     }
@@ -904,6 +911,11 @@ impl Main {
         let Some(at) = self.browser_point(x, y) else {
             return;
         };
+        // While a box or a line is being marked, the page hears nothing of the pointer.
+        if self.mark_pointer(act, at, button) {
+            return;
+        }
+        let picking = self.mark_sent(act);
         let Some(live) = &mut self.page.live else {
             return;
         };
@@ -928,6 +940,7 @@ impl Main {
             held,
             clicks,
             modifiers,
+            picking,
         }));
     }
 
@@ -942,6 +955,7 @@ impl Main {
 
     /// The page lost the keyboard: what is still held down is let go.
     pub fn leave_browser_page(&mut self) {
+        let picking = self.mark_sent(Act::Up);
         let Some(live) = &mut self.page.live else {
             return;
         };
@@ -967,6 +981,7 @@ impl Main {
                     held: 0,
                     clicks: 1,
                     modifiers: 0,
+                    picking,
                 }));
             }
         }
@@ -996,10 +1011,8 @@ impl Main {
 
     /// A key went down or up on the page.
     pub fn browser_key(&mut self, down: bool, event: &KeyEvent) -> Pressed {
-        // Escape ends picking, and the page does not hear it.
-        let picking = self.picking_element() || self.asked_to_pick();
-        if down && event.key == Key::Escape && picking {
-            self.end_element_pick();
+        // The keys of marking the page are not the page's.
+        if self.marking_key(down, event) {
             return Pressed::Done;
         }
         let (input, (key, code, key_code)) = match page_key(down, event) {
