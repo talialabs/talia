@@ -460,6 +460,101 @@ fn a_pull_requests_web_address_opens_it_here() {
     drop(server);
 }
 
+/// Presses the second button of the message that has two.
+fn press_other(runtime: &mut Runtime<App>) {
+    rest(runtime);
+    let all = runtime.elements();
+    let button = { all.iter() }
+        .find(|one| !one.exiting && one.path.ends_with("/content/words/actions/other"))
+        .map(|one| one.path.clone())
+        .expect("a second button");
+    drop(all);
+    runtime.click(&button);
+    settle(runtime);
+}
+
+#[test]
+fn a_link_to_a_pull_request_shows_the_thread_or_asks() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, mut runtime) = lantern(&tokio, &home);
+
+    // A thread that shows the request is opened, with the prompt.
+    assert!(follow(
+        &mut runtime,
+        "talia://new?pr=acme%2Flantern%237&prompt=Look"
+    ));
+    assert_eq!(open_thread(&runtime).as_deref(), Some("thread-a"));
+    assert_eq!(draft_words(&runtime), "Look");
+
+    // None shows this one: the checkout is asked, and nothing is made before the press.
+    assert!(follow(&mut runtime, "talia://new?pr=acme%2Flantern%238"));
+    until(&mut runtime, "the question", |runtime| {
+        says(runtime, "Check out acme/lantern#8?")
+    });
+    assert_eq!(open_thread(&runtime).as_deref(), Some("thread-a"));
+    let drafting = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a server");
+        main.new_draft().is_some()
+    };
+    assert!(!drafting(&runtime));
+    answer(&mut runtime);
+    // The server under test has no `gh`.
+    until(&mut runtime, "the refused checkout", |runtime| {
+        says(runtime, "Could not prepare the pull request checkout")
+    });
+    assert!(drafting(&runtime));
+
+    // A repository that no project has: cloned or done without, on a press.
+    assert!(follow(
+        &mut runtime,
+        "talia://new?repo=acme%2Ftower&prompt=Oil"
+    ));
+    assert!(says(&runtime, "You don't have acme/tower"));
+    assert!(says(&runtime, "Clone acme/tower"));
+    // The question names what would be cloned and where to.
+    assert!(says(&runtime, "From https://github.com/acme/tower"));
+    assert!(says(&runtime, "Into "));
+    let projects = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a server");
+        main.view.shell.projects.len()
+    };
+    assert_eq!(projects(&runtime), 1);
+    press_other(&mut runtime);
+    until(&mut runtime, "a thread without a project", |runtime| {
+        draft_words(runtime) == "Oil"
+    });
+    assert!(follow(&mut runtime, "talia://new?pr=acme%2Ftower%233"));
+    until(&mut runtime, "the offer", |runtime| {
+        says(runtime, "You don't have acme/tower")
+    });
+    press_other(&mut runtime);
+    until(&mut runtime, "the address in the field", |runtime| {
+        draft_words(runtime) == "https://github.com/acme/tower/pull/3"
+    });
+
+    // A project that was put away is not brought back by a link: the repository is not here.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a server");
+        main.organize_project(PROJECT, "archived", true);
+    });
+    until(&mut runtime, "the project put away", |runtime| {
+        put_away(runtime, PROJECT)
+    });
+    assert!(follow(
+        &mut runtime,
+        "talia://new?repo=acme%2Flantern&prompt=Trim"
+    ));
+    assert!(says(&runtime, "You don't have acme/lantern"));
+    drop(server);
+}
+
+fn put_away(runtime: &Runtime<App>, project: &str) -> bool {
+    let main = runtime.state.main().expect("a server");
+    let mut projects = main.view.shell.projects.iter();
+    projects.any(|one| one.id == project && one.archived)
+}
+
 /// What the command sends for a folder.
 fn command(root: &str, platform: &str, id: &str) -> String {
     let request = serde_json::json!({
@@ -558,6 +653,22 @@ fn the_command_opens_a_folder_and_is_told_the_ids() {
     assert_eq!(projects(&runtime), 2);
     let again = run(&mut runtime, command(&path, system, "three"));
     assert_eq!(ids(&again), ids(&added), "the thread not sent yet");
+
+    // The folder of a project that was put away brings it back.
+    let tower = ids(&added).0;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a server");
+        main.organize_project(&tower, "archived", true);
+    });
+    until(&mut runtime, "the project put away", |runtime| {
+        put_away(runtime, &tower)
+    });
+    let back = run(&mut runtime, command(&path, system, "back"));
+    assert_eq!(ids(&back).0, tower);
+    until(&mut runtime, "the project back", |runtime| {
+        !put_away(runtime, &tower)
+    });
+    assert_eq!(projects(&runtime), 2);
 
     let refused = |reply: &Value, code: &str| {
         assert_eq!(reply["ok"], false, "{reply}");

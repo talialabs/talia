@@ -8,6 +8,7 @@ use url::Url;
 
 use super::{HOSTED, LONGEST, ThreadLink, hosted, thread_link};
 use crate::pairing::Pairing;
+use crate::thread_pulls::url as pull_url;
 use crate::wire::Project;
 
 /// No link is longer: a prompt of [`LONGEST_PROMPT`], every character of it percent-encoded.
@@ -19,6 +20,7 @@ const SCHEME: &str = "talia";
 
 const UNKNOWN: &str = "This is not a link the app opens.";
 const UNREADABLE_REPOSITORY: &str = "This link names a repository that cannot be read.";
+const UNREADABLE_PULL: &str = "This link names a pull request that cannot be read.";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Link {
@@ -27,6 +29,8 @@ pub enum Link {
     Pairing { text: String, origin: String },
     /// A new thread with a prompt.
     New(NewThread),
+    /// A thread for a pull request (`pr=`).
+    Pull(PullLink),
     /// A thread, perhaps with a prompt for it.
     Thread {
         thread: ThreadLink,
@@ -53,11 +57,22 @@ pub struct NewThread {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+pub struct PullLink {
+    pub repository: Repository,
+    pub number: u64,
+    /// The request's page, as its forge writes it.
+    pub url: String,
+    pub prompt: Option<Prompt>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Repository {
     /// Lower case, as repository keys spell it.
     pub host: String,
     /// Below the host, as written: `owner/name`.
     pub path: String,
+    /// The address it is cloned from, over https.
+    pub address: String,
 }
 
 impl Repository {
@@ -204,8 +219,15 @@ fn with_prompt(url: &Url, thread: ThreadLink) -> Result<Link, &'static str> {
 
 fn new_thread(url: &Url) -> Result<Link, &'static str> {
     let prompt = prompt(url)?;
-    if parameter(url, "pr").is_some() {
-        return Err("A thread cannot be started from a link to a pull request yet.");
+    // A request needs no prompt, and says for itself which repository it is of.
+    if let Some(pull) = parameter(url, "pr") {
+        let (repository, number, url) = pull_request(pull.trim()).ok_or(UNREADABLE_PULL)?;
+        return Ok(Link::Pull(PullLink {
+            repository,
+            number,
+            url,
+            prompt,
+        }));
     }
     let prompt = prompt.ok_or("This link has no prompt.")?;
     let repository = parameter(url, "repo")
@@ -312,54 +334,163 @@ fn trimmed(text: &str) -> &str {
     }
 }
 
-/// The repository a `repo` parameter names: `owner/name` of GitHub, or its whole address.
+/// The repository a `repo` parameter names: `owner/name` of GitHub, or its address or that of
+/// one of its requests (`readRepository`). Only of a host whose kind the app knows, since it may
+/// be cloned from there.
 fn repository(value: &str) -> Option<Repository> {
     let short = value.split_once('/').filter(|(owner, name)| {
         let plain = |part: &str| !part.contains(['/', ':']) && !part.contains(char::is_whitespace);
         plain(owner) && plain(name)
     });
-    let address = match short {
-        Some((owner, name)) => {
-            let name = without_git(name);
-            let owner_letter = |one: u8| one.is_ascii_alphanumeric() || b"_-".contains(&one);
-            let name_letter = |one: u8| one.is_ascii_alphanumeric() || b"._-".contains(&one);
-            let well_formed = (1..=39).contains(&owner.len())
-                && owner.bytes().all(owner_letter)
-                && !owner.starts_with(['_', '-'])
-                && !owner.ends_with('_')
-                && (1..=100).contains(&name.len())
-                && name.bytes().all(name_letter)
-                && !name.bytes().all(|one| one == b'.');
-            well_formed.then(|| format!("https://github.com/{owner}/{name}"))?
+    match short {
+        Some((owner, name)) => repository_at(&github(owner, name)?),
+        None => repository_at(value),
+    }
+}
+
+/// The address of GitHub's `owner/name` (`shortFormRepositoryUrl`).
+fn github(owner: &str, name: &str) -> Option<String> {
+    let name = without_git(name);
+    let owner_letter = |one: u8| one.is_ascii_alphanumeric() || b"_-".contains(&one);
+    let name_letter = |one: u8| one.is_ascii_alphanumeric() || b"._-".contains(&one);
+    let well_formed = (1..=39).contains(&owner.len())
+        && owner.bytes().all(owner_letter)
+        && !owner.starts_with(['_', '-'])
+        && !owner.ends_with('_')
+        && (1..=100).contains(&name.len())
+        && name.bytes().all(name_letter)
+        && !name.bytes().all(|one| one == b'.');
+    well_formed.then(|| format!("https://github.com/{owner}/{name}"))
+}
+
+/// Whose the pages of a host are, where the app knows (`recognizeRemote`).
+fn forge_of_host(host: &str) -> Option<&'static str> {
+    let labelled = |label: &str| host.split('.').any(|one| one == label);
+    Some(match host {
+        "git.cafe" | "staging.git.cafe" => "gitcafe",
+        "source.tanstack.com" => "tanstack-source",
+        "origin.cursor.com" => "cursor-origin",
+        "codeberg.org" => "forgejo",
+        _ if labelled("forgejo") || labelled("gitea") => "forgejo",
+        _ if host.ends_with(".ghe.com") || labelled("github") => "github",
+        "altssh.gitlab.com" => "gitlab",
+        _ if labelled("gitlab") => "gitlab",
+        "dev.azure.com" => "azure-devops",
+        _ if host.ends_with(".dev.azure.com") || host.ends_with(".visualstudio.com") => {
+            "azure-devops"
         }
-        None => value.to_owned(),
-    };
-    let url = Url::parse(&address).ok()?;
-    if !matches!(url.scheme(), "http" | "https") {
+        _ if pull_url::is_bitbucket(host) => "bitbucket",
+        _ => return None,
+    })
+}
+
+fn repository_at(address: &str) -> Option<Repository> {
+    let url = Url::parse(address).ok()?;
+    if !matches!(url.scheme(), "http" | "https") || signs_in(&url) {
         return None;
     }
-    let host = url.host_str()?;
-    let host = if host == "www.github.com" {
-        "github.com"
-    } else {
-        host
-    };
     let written = url.path().trim_matches('/');
+    let mut host = url.host_str()?;
+    if host == "www.github.com" {
+        host = "github.com";
+    }
+    let mut parts: Vec<&str> = written.split('/').collect();
+    // A request's address stands for its repository, which is as deep as the forge reads it.
+    let request = pull_url::parse(address);
+    if let Some(request) = &request {
+        if request.forge == "cursor-origin" && matches!(host, "cursor.com" | "www.cursor.com") {
+            host = "origin.cursor.com";
+            parts.remove(0);
+        }
+        parts.truncate(request.repository.split('/').count());
+    }
+    let forge = forge_of_host(host)?;
+    let joined = parts.join("/");
     // Azure DevOps keeps the suffix in what names a repository.
-    let path = if host.ends_with("azure.com") || host.ends_with("visualstudio.com") {
-        written
+    let path = if forge == "azure-devops" {
+        joined.as_str()
     } else {
-        without_git(written)
+        without_git(&joined)
     };
     let parts: Vec<&str> = path.split('/').collect();
-    let deep = host == "github.com" && parts.len() != 2;
-    if deep || parts.len() < 2 || parts.iter().any(|part| part.bytes().all(|one| one == b'.')) {
+    let many = parts.len();
+    let numbered = |name: &str| {
+        let number = parts.last().and_then(|one| pull_url::positive(one));
+        many > 3 && parts[many - 2] == name && number.is_some()
+    };
+    // Where the repository's path ends is the forge's to say.
+    let at_root = match forge {
+        "azure-devops" => many >= 3 && parts[many - 2] == "_git",
+        "gitlab" => many >= 2 && !parts.contains(&"-"),
+        "forgejo" => many >= 2 && !numbered("issues"),
+        _ => many == 2,
+    };
+    if !at_root || parts.iter().any(|part| part.bytes().all(|one| one == b'.')) {
         return None;
     }
+    let port = url
+        .port()
+        .map_or_else(String::new, |port| format!(":{port}"));
     Some(Repository {
         host: host.to_owned(),
         path: path.to_owned(),
+        address: format!("https://{host}{port}/{path}"),
     })
+}
+
+/// Whether the address carries what signs somebody in. Upstream drops that and goes on; such an
+/// address has no business in a link, so nothing is made of it.
+fn signs_in(url: &Url) -> bool {
+    let secret = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        let held = [
+            "token",
+            "secret",
+            "password",
+            "apikey",
+            "api_key",
+            "access_key",
+        ];
+        held.iter().any(|one| name.contains(one)) || name == "key" || name == "auth"
+    };
+    !url.username().is_empty()
+        || url.password().is_some()
+        || url.query_pairs().any(|(name, _)| secret(&name))
+}
+
+/// The request a `pr` parameter names (`readPullRequest`): `owner/name#12` or `owner/name/12` of
+/// GitHub, or its address. With it, its page as the forge writes it.
+fn pull_request(value: &str) -> Option<(Repository, u64, String)> {
+    let plain = |part: &str| {
+        !part.is_empty() && !part.contains(['/', '#']) && !part.contains(char::is_whitespace)
+    };
+    let short = value.split_once('/').and_then(|(owner, rest)| {
+        let (name, number) = rest.rsplit_once(['/', '#'])?;
+        let digits = !number.is_empty() && number.bytes().all(|one| one.is_ascii_digit());
+        (plain(owner) && !owner.contains(':') && plain(name) && digits)
+            .then_some((owner, name, number))
+    });
+    let address = match short {
+        Some((owner, name, number)) => format!("{}/pull/{number}", github(owner, name)?),
+        None => value.to_owned(),
+    };
+    let request = pull_url::parse(&address)?;
+    let repository = repository_at(&address)?;
+    let number = request.number;
+    let route = match request.forge {
+        "gitlab" => "-/merge_requests",
+        "forgejo" | "gitcafe" => "pulls",
+        "azure-devops" => "pullrequest",
+        "bitbucket" => "pull-requests",
+        _ => "pull",
+    };
+    let url = if request.forge == "cursor-origin" {
+        let path = &repository.path;
+        format!("https://cursor.com/codebase/{path}/pull/{number}")
+    } else {
+        format!("{}/{route}/{number}", repository.address)
+    };
+    Some((repository, number, url))
 }
 
 fn without_git(name: &str) -> &str {
@@ -478,9 +609,16 @@ mod tests {
             Ok(Link::Pairing { text, .. }) => json!({ "pairing": text }),
             Ok(Link::New(new)) => {
                 let repository = new.repository;
-                let repository = repository.map(|one| json!({"host": one.host, "path": one.path}));
+                let repository = repository
+                    .map(|one| json!({"host": one.host, "path": one.path, "clone": one.address}));
                 json!({"new": shown(new.prompt), "repository": repository,
                        "provider": new.provider, "model": new.model})
+            }
+            Ok(Link::Pull(pull)) => {
+                let of = pull.repository;
+                json!({"pull": {"host": of.host, "path": of.path, "clone": of.address,
+                                "number": pull.number, "url": pull.url},
+                       "prompt": pull.prompt.map(shown)})
             }
             Ok(Link::Thread { thread, prompt }) => {
                 json!({"thread": [thread.environment, thread.threads[0]],
@@ -544,6 +682,7 @@ mod tests {
             let repository = Repository {
                 host: case[0]["host"].as_str().expect("a host").to_owned(),
                 path: case[0]["path"].as_str().expect("a path").to_owned(),
+                address: String::new(),
             };
             let found: Vec<&str> = { projects.iter() }
                 .filter(|project| repository.is_of(project))
@@ -572,6 +711,34 @@ mod tests {
             let read = link(text, &[]);
             assert!(read.is_err(), "{text} became {read:?}");
         }
+    }
+
+    #[test]
+    fn an_address_that_signs_in_or_is_no_web_address_is_not_taken() {
+        let named = |name: &str, value: &str| {
+            let mut url = Url::parse("talia://new?prompt=Oil").expect("a link");
+            url.query_pairs_mut().append_pair(name, value);
+            link(url.as_str(), &[])
+        };
+        for address in [
+            "https://oil@github.com/octo/lamp",
+            "https://oil:wick@github.com/octo/lamp",
+            "https://github.com/octo/lamp?access_token=wick",
+            "https://github.com/octo/lamp?key=wick",
+            "git@github.com:octo/lamp",
+            "file:///tmp/lamp",
+            "ext::sh -c id",
+            "--upload-pack=id",
+            "-octo/lamp",
+        ] {
+            let read = named("repo", address);
+            assert!(read.is_err(), "{address} became {read:?}");
+            let pull = format!("{address}/pull/1");
+            let read = named("pr", &pull);
+            assert!(read.is_err(), "{pull} became {read:?}");
+        }
+        // What the rest of a request's address says is left out, not held against it.
+        assert!(named("pr", "https://github.com/octo/lamp/pull/1/files?diff=split").is_ok());
     }
 
     #[test]

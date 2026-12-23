@@ -259,7 +259,7 @@ impl Main {
     }
 
     /// The draft takes the branch and the folder of the checkout.
-    fn checked_out(&mut self, draft: &str, prepared: Prepared, term: Term) {
+    pub(in crate::app) fn checked_out(&mut self, draft: &str, prepared: Prepared, term: Term) {
         // One that was thrown away while the server worked takes it for its way back.
         let found = match self.threads.draft_mut(draft) {
             Some(draft) => Some(draft),
