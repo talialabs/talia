@@ -210,6 +210,8 @@ impl Main {
                 for value in values {
                     main.hear_terminals(&value);
                 }
+                // Also when it names none.
+                main.terminal.known = true;
             }
             // A new connection, and this comes before anything it answers.
             News::Again => {
