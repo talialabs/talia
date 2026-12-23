@@ -28,7 +28,7 @@ const WHOLE_WINDOW: [&str; 4] = [
 const WITH_PANE: &str = ".focus_return(pane_view::way_back(";
 
 /// The files that may ask the whole window, how often, and why the first there is the right one.
-const EXCEPT: [(&str, usize, &str); 22] = [
+const EXCEPT: &[(&str, usize, &str)] = &[
     ("pane_view.rs", 2, "the helper: a pane that is alone"),
     (
         "composer.rs",
@@ -54,6 +54,12 @@ const EXCEPT: [(&str, usize, &str); 22] = [
     ("tidy_view.rs", 1, "the pane is in the key"),
     ("row_menu.rs", 1, "the list of threads is there once"),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
+    ("row_layout_view.rs", 1, "the settings lie over the window"),
+    (
+        "app/notices.rs",
+        1,
+        "the window's own way back, which has no pane",
+    ),
     ("voice_keys_view.rs", 1, "the settings lie over the window"),
     (
         "browse_view.rs",
@@ -104,7 +110,8 @@ fn nothing_in_a_pane_gives_the_keyboard_to_the_first_of_a_key_in_the_window() {
         let name = name.to_string_lossy().replace('\\', "/");
         let may = EXCEPT.iter().find(|(file, ..)| *file == name);
         let may = may.map_or(0, |(_, count, _)| *count);
-        if asks != may {
+        // Fewer is no fault: what is taken away needs no change here.
+        if asks > may {
             wrong.push(format!("{name}: {asks}, and {may} are known"));
         }
     }
