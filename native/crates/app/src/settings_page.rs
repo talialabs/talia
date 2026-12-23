@@ -364,14 +364,14 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
                     .scroll(ScrollSpec {
                         stick_bottom: false,
                     })
-                    .children(failing(look, main))
+                    .children(failing(look, main, page))
                     .children(groups),
             ],
         })
 }
 
 /// Above the pages, when agents could not start an MCP server: to where that is seen to.
-fn failing(look: &Look, main: &Main) -> Option<El> {
+fn failing(look: &Look, main: &Main, page: Page) -> Option<El> {
     let said = match main.mcp_failing() {
         0 => return None,
         1 => "1 MCP server needs attention".to_owned(),
@@ -382,6 +382,8 @@ fn failing(look: &Look, main: &Main) -> Option<El> {
         .role("button")
         .focusable(true)
         .label(said.clone())
+        // At Tools a press leads nowhere else.
+        .checked(page == Page::Tools)
         .px(10.0)
         .py(7.0)
         .gap(9.0)

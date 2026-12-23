@@ -1060,6 +1060,14 @@ fn signing_in_at_a_server_that_asks_for_it() {
 
 // ---- what Codex was told to always allow ----
 
+/// Scrolls down to it, then presses it.
+fn reach(runtime: &mut Runtime<App>, key: &str) {
+    let shown = key.to_owned();
+    runtime.update(|_, tx| tx.scroll_into_view(shown));
+    settle(runtime);
+    click(runtime, key);
+}
+
 #[test]
 fn a_remembered_approval_is_taken_back_alone_or_all_at_once() {
     const LAUNCH: &str = "approval-p1-codex-t3-code-thread_launch";
@@ -1072,12 +1080,12 @@ fn a_remembered_approval_is_taken_back_alone_or_all_at_once() {
         "{words}"
     );
     assert!(words.contains(", Work"), "{words}");
-    click(&mut runtime, "approvals-head");
+    reach(&mut runtime, "approvals-head");
     assert!(!there(&runtime, LAUNCH) && !there(&runtime, "approvals-reset"));
-    click(&mut runtime, "approvals-head");
+    reach(&mut runtime, "approvals-head");
     let held = settings_now(&runtime)["codexMcpToolApprovals"].clone();
 
-    click(&mut runtime, &format!("{PREVIEW}/approval-revoke"));
+    reach(&mut runtime, &format!("{PREVIEW}/approval-revoke"));
     let call = sent(&runtime).pop().expect("a call").1;
     assert_eq!(call.method, "server.updateSettings");
     assert_eq!(
@@ -1089,7 +1097,7 @@ fn a_remembered_approval_is_taken_back_alone_or_all_at_once() {
     answer(&mut runtime, Ok(settings.clone()));
     assert!(there(&runtime, LAUNCH) && !there(&runtime, PREVIEW));
 
-    click(&mut runtime, "approvals-reset");
+    reach(&mut runtime, "approvals-reset");
     let call = sent(&runtime).pop().expect("a call").1;
     assert_eq!(
         call.payload,
