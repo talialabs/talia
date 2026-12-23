@@ -2,12 +2,22 @@
 //! `limitRecoveryCommand` answered for the same rows
 //! (`tests/upstream/make-limit-fixtures.mjs`).
 
-use anyhow::{Context, Result};
-use serde_json::{Value, json};
-use talia_model::{ThreadId, Timestamp};
-use talia_settlement::limits::{self, Asked, Limited};
+use std::sync::{Arc, Mutex};
 
-use crate::support::Database;
+use anyhow::{Context, Result};
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_app::{Need, Want};
+use talia_kernel::testing::{CountingUuids, FakeSink};
+use talia_kernel::{
+    DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, KeyedLocks, ThreadGuard,
+};
+use talia_model::{ClientCommand, Command, ThreadId, ThreadRecords, Timestamp};
+use talia_prims::ManualClock;
+use talia_settlement::limits::{self, Asked, Limited};
+use talia_settlement::{LimitRecovery, RecoveryServices};
+
+use crate::support::{Database, Settings, WithEffects, lock};
 
 const FIXTURE: &str = include_str!("../fixtures/limits.json");
 
@@ -127,6 +137,109 @@ async fn the_threads_and_what_to_do_about_them_are_upstreams() -> Result<()> {
             .await?;
         let expected = wake["at"].as_f64().map(|millis| millis.round() as i64);
         assert_eq!(found, expected, "{hours}");
+    }
+    Ok(())
+}
+
+/// Answers a continuation as a command it has answered before, or as a new one.
+struct Answering {
+    replayed: bool,
+    sent: Mutex<Vec<ClientCommand>>,
+    locks: KeyedLocks<ThreadId>,
+}
+
+#[async_trait]
+impl Dispatcher for Answering {
+    async fn dispatch(
+        &self,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        let Command::Client(command) = command else {
+            panic!("a command of the server's own");
+        };
+        let replayed = self.replayed && matches!(*command, ClientCommand::MessageDispatch(_));
+        lock(&self.sent).push(*command);
+        Ok(Dispatched {
+            sequence: 0,
+            events: Vec::new(),
+            replayed,
+        })
+    }
+
+    async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard {
+        self.locks.thread(thread_id.clone()).await
+    }
+}
+
+/// A continuation that was refused is answered again without a message, so the
+/// thread has to ask under a new id (`Orchestrator.ts`, the replay of a
+/// `message.dispatch`).
+#[tokio::test]
+async fn a_refused_continuation_asks_again_under_a_new_id() -> Result<()> {
+    let fixture: Value = serde_json::from_str(FIXTURE)?;
+    let now = fixture["now"].as_i64().context("now")?;
+    let database = Database::new(&fixture["tables"]).await?;
+    let asked = Asked {
+        now: time(now)?,
+        auto_resume: false,
+        snooze: false,
+        include_pending_resumes: false,
+    };
+    let mut reads = WithEffects::default();
+    for found in read(&database, None, asked).await? {
+        let id = found.thread.id.clone();
+        reads
+            .reads
+            .threads
+            .insert(id, ThreadRecords::of(found.thread));
+    }
+    let reads = Arc::new(reads);
+
+    for replayed in [false, true] {
+        let dispatcher = Arc::new(Answering {
+            replayed,
+            sent: Mutex::default(),
+            locks: KeyedLocks::default(),
+        });
+        let recovery = LimitRecovery::new(RecoveryServices {
+            store: Need::ready(Arc::new(database.store.clone())),
+            env: Need::ready(Arc::new(Env {
+                clock: Arc::new(ManualClock::at(now)),
+                uuids: Arc::new(CountingUuids::default()),
+            })),
+            reads: Need::ready(reads.clone()),
+            sink: Need::ready(Arc::new(FakeSink::default())),
+            dispatcher: Need::ready(dispatcher.clone()),
+            settings: Need::ready(Arc::new(Settings::new(&json!({}))?)),
+            imported: Want::absent(),
+        });
+        recovery.sweep().await;
+
+        let sent: Vec<Value> = lock(&dispatcher.sent)
+            .iter()
+            .map(serde_json::to_value)
+            .collect::<Result<_, _>>()?;
+        let continued: Vec<&Value> = { sent.iter() }
+            .filter(|command| command["type"] == "message.dispatch")
+            .collect();
+        assert!(!continued.is_empty(), "nothing was due");
+        let again: Vec<&Value> = { sent.iter() }
+            .filter(|command| command["type"] == "thread.metadata.update")
+            .collect();
+        if !replayed {
+            assert_eq!(again, Vec::<&Value>::new());
+            continue;
+        }
+        assert_eq!(again.len(), continued.len());
+        for (message, update) in continued.iter().zip(&again) {
+            assert_eq!(update["threadId"], message["threadId"]);
+            assert_ne!(update["commandId"], message["commandId"]);
+            let recovery = &update["limitRecovery"];
+            assert_eq!(recovery["runId"], message["usageLimitContinuationOfRunId"]);
+            assert_eq!(recovery["autoResume"], true);
+            assert_eq!(recovery["snooze"], false);
+        }
     }
     Ok(())
 }

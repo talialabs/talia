@@ -32,8 +32,8 @@ def say(text):
 
 def is_light(command):
     """Does this take about one core and little memory? Anything not known here is heavy."""
-    if command[:2] == ["cargo", "fmt"]:
-        return True
+    if command[:2] == ["cargo", "fmt"] or "talia-source-rules" in command and len(command) < 8:
+        return True  # that crate has no dependencies
     script = next((a for a in command[:2] if not os.path.basename(a).startswith(("node", "bash", "sh"))), "")
     name = os.path.basename(script)
     if name in ("record.sh", "regenerate.sh"):

@@ -32,6 +32,7 @@ const SECONDS = {
   "the pull requests page": 19,
   "a pull request as a thread": 43,
   "the parts of a pull request page": 16,
+  "a review guide of a pull request": 20,
   "a thread on Antigravity": 15,
   "another login for Antigravity": 17,
   "a thread of Codex": 31,
@@ -39,6 +40,7 @@ const SECONDS = {
   "Claude Code installed by its own script": 20,
   "the issue trackers": 20,
   "the issues of GitLab": 14,
+  "the issues of Forgejo": 14,
   "every settings page": 130,
 };
 

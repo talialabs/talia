@@ -1,0 +1,122 @@
+[
+ {
+  "args": [
+   "environment",
+   "name",
+   "  Build box  "
+  ],
+  "code": 0,
+  "stdout": "Renamed this environment to Build box.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "name"
+  ],
+  "code": 0,
+  "stdout": "Build box\n\n",
+  "stderr": ""
+ },
+ {
+  "found": "base:userdata/settings.json",
+  "is": "{\n  \"automaticGitFetchInterval\": 5000,\n  \"environmentName\": \"Build box\"\n}\n"
+ },
+ {
+  "args": [
+   "environment",
+   "name",
+   "   "
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Use a name of 1 to 64 characters, or --reset for the machine name.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "name",
+   "0123456789012345678901234567890123456789012345678901234567890123"
+  ],
+  "code": 0,
+  "stdout": "Renamed this environment to 0123456789012345678901234567890123456789012345678901234567890123.\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "name",
+   "01234567890123456789012345678901234567890123456789012345678901234"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Use a name of 1 to 64 characters, or --reset for the machine name.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "name",
+   "other",
+   "--reset"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Pass a name or --reset, not both.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "name",
+   "--reset"
+  ],
+  "code": 0,
+  "stdout": "This environment uses its machine name again.\n\n",
+  "stderr": ""
+ },
+ {
+  "found": "base:userdata/settings.json",
+  "is": "{\n  \"automaticGitFetchInterval\": 5000\n}\n"
+ },
+ {
+  "args": [
+   "environment",
+   "name"
+  ],
+  "code": 0,
+  "stdout": "<machine> (the machine name)\n\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "environment",
+   "name"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "<TOP>/base/userdata/settings.json is not a JSON object. Fix or remove it, then run this again.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "name",
+   "x"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "<TOP>/base/userdata/settings.json is not a JSON object. Fix or remove it, then run this again.\n"
+ },
+ {
+  "args": [
+   "environment",
+   "name",
+   "--reset"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "<TOP>/base/userdata/settings.json is not a JSON object. Fix or remove it, then run this again.\n"
+ },
+ {
+  "found": "base:userdata/settings.json",
+  "is": "nonsense"
+ }
+]

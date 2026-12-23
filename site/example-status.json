@@ -1,0 +1,4 @@
+{"v":1,"updated":"2026-12-22T22:20:00Z","percent":75,"done":341.5,"all":451,"eta":"2026-12-24T04:30:00Z","paceHours":3,
+ "parts":[{"name":"Calls of the web app","done":275,"all":278},{"name":"Known differences from T3 Code’s server, gone","done":63,"all":137},{"name":"Parts of the native app","done":3.5,"all":36}],
+ "groups":[{"name":"Server and web version","done":337.5,"all":415,"percent":81,"eta":"2026-12-23T08:50:00Z"},{"name":"Native app","done":3.5,"all":36,"percent":9,"eta":"2026-12-24T04:30:00Z"}],
+ "downloads":[]}

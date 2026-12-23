@@ -6,8 +6,8 @@ checkout's pull requests and pages that read and change labels.
 
 ## What exists
 
-- All `pullRequests.*` methods of the web app. Two are stubs: there is no review guide and none
-  is generated. `POST /api/pull-requests/diff` is the diff.
+- All `pullRequests.*` methods of the web app. `POST /api/pull-requests/diff` is the diff.
+- Review guides (`guides/`), below.
 - The page's parts: list, filter and mention names, detail, conversation and the rest of a
   thread, diff and the lines around a hunk, checks, hover preview, line counts by kind of file,
   files ticked as viewed, stacks, artifacts, merging and the other actions, comments, reviews,
@@ -27,6 +27,9 @@ checkout's pull requests and pages that read and change labels.
   that this is not built), `publishHost`, `star` and `starred`
   (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
   users to star upstream.
+- `dyn ForgeLogins` (`discovery/claim.rs`): which forge holds a login for a host that
+  no forge's name claims, and where the pages of a Forgejo or Cursor Origin repository are.
+  Compared with upstream's server by `record.sh claim`.
 - Signing in to a GitHub App with a code (`github/app.rs`, `sign_in.rs`), on when
   `T3CODE_FEATURE_FLAGS` names `github_app_client_id`. The session is a secret kept through
   `SignInStore` (`talia-settings`), refreshed ahead of expiry, and ranks below a saved token and
@@ -67,7 +70,47 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 
 `check_logs.rs` reads the logs of failed checks and re-runs them (`checkLogs`, `rerunChecks`), and `merge_message.rs` takes coding agents' credits out of a merge commit's message (`removeAgentCredits`, compared with upstream's own on `tests/upstream/expected/merge_message.json`). Only the agents' tools and the web app's `runAction` reach them.
 
+`stack.rs` puts a pull request into a native GitHub stack (`linkStack`) and merges, arms or
+disarms one as a whole (`runAction` with `stackNumber`). Layers that have landed are left out,
+the others must have the heads the caller named, and GitHub gets one request for all of them.
+More careful than upstream: two open pull requests of the branch below stop the linking; a
+merge that was sent and fails in any way but GitHub's own refusal says that it may still be
+running; writes and `linkStack` run in a task of their own, so that a caller who gives up does
+not leave readers with what was held before.
+
+## Pictures and films (`media.rs`)
+
+`gitHubMediaFetch.ts`, behind `talia_kernel::HostMedia`. A login goes only to
+`https` addresses of `github.com` and its `www`, `raw` and `media` hosts, without
+a port; a redirect is followed by hand, at most three times, and each hop is
+decided for itself. A private attachment is asked for through GitHub's markdown
+renderer, a file kept by Git LFS from `media.githubusercontent.com/media/…`. A
+host has ten seconds to connect, five minutes to begin its answer and as long
+between two pieces of it; the whole has no limit. Proof:
+`tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
+compares talia's, the `authorization` header included. **Not tried against
+GitHub itself.**
+
+## Review guides (`guides/`)
+
+`reviewGuide` and `generateReviewGuide`; the page asks every few seconds while one is written, nothing is pushed. One run per pull request and head commit, held in memory; a finished guide is in `pull_request_review_guides`. A run reads the pull request, fetches its head into a private ref, checks it out in a scratch worktree (0700) and has Claude or Codex read it (`talia-launch` chooses which and limits it). `shape.rs` cuts the answer to upstream's limits. The worktree and the refs are removed however the run ends; a stopping server ends the git call in hand and cleans up before it goes.
+
+Proof: `tests/upstream/guide.mjs` (the prompt and the shaping) and `guide_service.mjs` (upstream's service over the same commits), and `investigations` in `talia-launch/tests/title.json` (how Claude is started and what it may not do). To review: what deletes is `guides/checkout.rs`, what gives access is `talia-launch/src/title/claude.rs`.
+
+Missing: a provider that is still being installed is not waited for (upstream's installation gate). Codex reads it in its `read-only` sandbox with upstream's time limit, which no test holds against upstream, and no real agent has written a guide.
+
+## What the redesigned web app reads
+
+On GitHub only, as upstream's redesign (`docs/upstream/redesign-delta.md`): a check's `startedAt` and
+`completedAt`, a review thread's `snippet`, a commit's `checks`, the conversation's `reviewRequests`,
+and a reviewer candidate's `suggestion` and `requestedAt`. Their questions and answers are recorded
+from the merged tree, not the pin (`record.sh`, `$TALIA_REDESIGN`). Not copied: the redesign's retry
+of a shared lookup whose first reader gave up.
+
 ## Missing, against `PullRequestService.ts`
+
+- Rebasing a stack (`update-branch` with `stackNumber`, upstream's `cascadeRebaseStack`) is
+  refused.
 
 - A held detail is not answered at once while a new one is read behind it (`allowStale`): talia
   waits for the read, and gives the last one seen only when it fails or meets a rate limit.

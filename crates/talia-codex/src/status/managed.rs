@@ -1,8 +1,11 @@
 //! What the provider list says about an account whose login the server keeps:
 //! `check` of `CodexManagedProvider.ts` and `CodexChatGptModels.ts`.
 
+use std::sync::PoisonError;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
+use talia_kernel::RunningProgram;
 
 use super::{Status, descriptors, iso};
 use crate::managed::{Account, Managed, Program};
@@ -104,11 +107,23 @@ fn not_shared(account: Option<&Account>) -> Value {
 
 impl Status {
     pub(super) async fn check_managed(&self, managed: &Managed, now: i64) -> Value {
-        let Some(program) = managed.programs.acquire().await else {
+        let program = managed.programs.acquire().await;
+        // What the list of providers offers an update of.
+        let ran = program.as_ref().map(|program| RunningProgram {
+            path: program.path.clone(),
+            downloaded: program.downloaded,
+        });
+        *self.ran.write().unwrap_or_else(PoisonError::into_inner) = ran;
+        let Some(program) = program else {
             let text = "Set up Codex to get started.";
-            return self.without(None, text, json!({ "status": "unauthenticated" }));
+            let auth = json!({ "status": "unauthenticated" });
+            return self.without(None, text, auth);
         };
-        let is_out = |text: &str, auth: Value| self.without(Some(&program), text, auth);
+        self.check_program(managed, &program, now).await
+    }
+
+    async fn check_program(&self, managed: &Managed, program: &Program, now: i64) -> Value {
+        let is_out = |text: &str, auth: Value| self.without(Some(program), text, auth);
         let Some(account) = managed.logins.account(&self.id).await else {
             let text = "Sign in with ChatGPT to use Codex.";
             return is_out(text, json!({ "status": "unauthenticated" }));

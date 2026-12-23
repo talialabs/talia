@@ -42,5 +42,6 @@ mod text;
 
 pub use adapter::{CodexFactory, capabilities};
 pub use feature::CodexFeature;
-pub use host::{Host, Spawn};
+pub use host::{Host, Spawn, StoppedCommands};
 pub use session::initialize_params;
+pub use status::plan_label;

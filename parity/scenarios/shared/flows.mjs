@@ -98,6 +98,13 @@ export async function turnEnds(thread, status = "completed", ordinal = 1) {
   return item.event.payload;
 }
 
+/** The run's end, and its checkpoint, which a busy machine takes seconds for. */
+export async function turnIsKept(thread, status = "completed", ordinal = 1) {
+  const kept = (item) => runIs(status, ordinal)(item) && item.event.payload.checkpointId;
+  const item = await thread.waitFor(kept, `run ${ordinal} to be ${status}, with its checkpoint`);
+  return item.event.payload;
+}
+
 /**
  * A subagent's thread that is done settles on its own: at once if the look that its
  * last event asks for comes after the end of its task was stored, else with the look

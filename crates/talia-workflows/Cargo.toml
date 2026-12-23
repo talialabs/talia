@@ -31,6 +31,7 @@ talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-run-output = { path = "../talia-run-output" }
+talia-schedules = { path = "../talia-schedules" }
 talia-store = { path = "../talia-store" }
 talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true
@@ -39,6 +40,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+talia-contracts = { path = "../talia-contracts" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 
 [[test]]

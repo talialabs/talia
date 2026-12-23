@@ -1,6 +1,7 @@
 //! Everybody who can write a short text: Claude, the drivers whose crates
 //! bring a generator of their own, and the model APIs set up in settings.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -8,7 +9,8 @@ use serde_json::Value;
 use talia_app::{Registry, ServerOptions, Want};
 use talia_claude::ClaudeModels;
 use talia_kernel::{
-    DriverList, Env, ModelApis, ProviderSnapshots, SettingsReader, TextGenerator, TextQuestion,
+    DriverList, Env, ModelApis, ProviderSnapshots, Sessions, SettingsReader, TextGenerator,
+    TextQuestion,
 };
 use talia_prims::clock::Clock;
 
@@ -30,6 +32,7 @@ pub(crate) struct Health {
     pub providers: Want<dyn ProviderSnapshots>,
     pub apis: Want<dyn ModelApis>,
     pub models: Want<ClaudeModels>,
+    pub sessions: Want<dyn Sessions>,
 }
 
 impl Health {
@@ -39,6 +42,7 @@ impl Health {
             providers: app.wants(),
             apis: app.wants(),
             models: app.wants(),
+            sessions: app.wants(),
         }
     }
 }
@@ -119,6 +123,14 @@ impl TextGenerator for Writers {
         self.of(driver).is_some()
     }
 
+    /// The asker has chosen who can: nobody stands in here.
+    async fn investigate(&self, question: &TextQuestion, project: &Path) -> Result<Value, String> {
+        match self.of(driver(question)) {
+            Some(generator) => generator.investigate(question, project).await,
+            None => Err(super::writer::NO_GENERATOR.to_owned()),
+        }
+    }
+
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
         // A model API wins over an instance of the same name.
         if let Some(apis) = self.health.apis.get()
@@ -128,6 +140,15 @@ impl TextGenerator for Writers {
         }
         let redirected = self.redirected(question).map_err(|error| error.0)?;
         let question = redirected.as_ref().unwrap_or(question);
+        // Not while the instance's program is replaced (`TextGeneration.ts`).
+        let _entered = match self.health.sessions.get() {
+            Some(sessions) => Some(
+                sessions
+                    .enter_instance(&question.selection.instance_id)
+                    .await,
+            ),
+            None => None,
+        };
         match self.of(driver(question)) {
             Some(generator) => generator.ask(question).await,
             None => Err(super::writer::NO_GENERATOR.to_owned()),

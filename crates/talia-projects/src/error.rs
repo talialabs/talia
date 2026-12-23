@@ -96,6 +96,14 @@ pub enum ProjectError {
 }
 
 impl ProjectError {
+    /// The message, and for a failed operation what made it fail.
+    pub(crate) fn explained(&self) -> String {
+        match self {
+            Self::Operation { cause, .. } => format!("{self} {}", cause.message()),
+            _ => self.to_string(),
+        }
+    }
+
     pub(crate) fn operation(
         operation: Operation,
         project_id: &str,
