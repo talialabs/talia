@@ -57,6 +57,12 @@ impl Seal {
         Self(finish(all))
     }
 
+    /// Of a folder with nothing in it, which is never installed: for scenes.
+    #[must_use]
+    pub fn of_nothing() -> Self {
+        Self::over(&Listing::new())
+    }
+
     /// For the program that goes on with the update.
     #[must_use]
     pub fn to_hex(&self) -> String {

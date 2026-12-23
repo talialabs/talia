@@ -157,6 +157,11 @@ impl Instance {
         self.is_one_of(&["mistral-vibe"], &names)
     }
 
+    /// Claude over ACP.
+    pub(crate) fn is_claude(&self) -> bool {
+        self.is_one_of(&["claude-acp"], &["claude-agent-acp"])
+    }
+
     pub(crate) fn is_droid(&self) -> bool {
         self.is_one_of(&["factory-droid"], &["droid", "factory-droid"])
     }

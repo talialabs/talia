@@ -26,6 +26,13 @@ impl Worker {
                             }
                         }
                         Err(_) => {
+                            // One row that cannot be read stays as it was.
+                            if !self.shell.is_copied()
+                                && let Some(sequence) = crate::wire::unread_row(value.get())
+                            {
+                                self.shell.apply(ShellItem::Cursor { sequence });
+                                continue;
+                            }
                             // What came from the copy goes, and is no longer drawn.
                             changed |= self.shell.is_copied();
                             anew |= self.shell.unread();
@@ -71,6 +78,7 @@ impl Worker {
                     };
                     let changed = local.is_repo && checkout.revision != revision;
                     checkout.revision = revision;
+                    checkout.no_repository = !local.is_repo;
                     checkout.status = vcs::changes(local);
                     let cwd = checkout.cwd.clone();
                     self.publish_threads();

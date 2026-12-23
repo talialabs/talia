@@ -34,6 +34,7 @@ mod conversation;
 mod covered;
 mod day;
 mod details_card;
+mod device_settings;
 mod devices;
 mod devices_tools;
 mod dictation;
@@ -46,6 +47,8 @@ mod file_page;
 mod file_tools;
 mod find;
 mod first_run;
+mod focus;
+mod folders;
 mod forges;
 mod forks;
 mod glance;
@@ -66,6 +69,7 @@ mod links;
 mod live_html;
 mod local_env;
 mod machines;
+mod made_up_people;
 mod many;
 mod math;
 mod mcp_frame;
@@ -92,8 +96,13 @@ mod project_setup;
 mod provider_models;
 mod providers;
 mod publish;
+mod pull_ask;
+mod pull_branch;
 mod pull_code;
+mod pull_diff;
+mod pull_guide;
 mod pull_lines;
+mod pull_real;
 mod pull_review;
 mod pull_sharing;
 mod pull_sharing_two;
@@ -103,23 +112,27 @@ mod pullwork;
 mod quotes;
 mod read_aloud;
 mod reader;
+mod real_rows;
 mod releases;
 mod requests;
 mod rewind;
 mod scheduled;
 mod secrets;
 mod secrets_page;
+mod served;
 mod server;
 mod settings;
 mod settings_chat;
 mod shortcuts;
 mod sign_in;
+mod snapshot;
 mod split;
 mod spread;
 mod ssh;
 mod starts;
 mod still;
 mod subagent;
+mod tab_strip;
 mod tabs;
 mod terminal;
 mod text;
@@ -137,6 +150,7 @@ mod updater;
 mod updates;
 mod upkeep;
 mod usage;
+mod usage_last;
 mod usage_rest;
 mod viewer;
 mod waiting;
@@ -150,6 +164,16 @@ mod workflows;
 mod writing;
 
 const FRAME: f64 = 1.0 / 60.0;
+
+/// Where the app of this home folder keeps what is its own, as `Store::in_home` has it: not the
+/// same folder on macOS.
+pub(crate) fn kept_folder(home: &std::path::Path) -> std::path::PathBuf {
+    home.join(if cfg!(target_os = "macos") {
+        "Library/Application Support/talia desktop"
+    } else {
+        ".local/share/talia-desktop"
+    })
+}
 
 fn scene(name: &str) -> Runtime<App> {
     scene_timed(name, || scenes::NOW)

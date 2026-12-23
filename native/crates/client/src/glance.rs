@@ -5,6 +5,7 @@
 pub mod card;
 pub mod drafts;
 pub mod marks;
+pub mod preview;
 
 use std::sync::Arc;
 
@@ -125,6 +126,13 @@ impl Glance {
                 && !asks
                 && !plan_ready,
         }
+    }
+}
+
+impl Glance {
+    /// A run of it ended well and the user has not looked since.
+    pub(crate) fn is_unseen(&self) -> bool {
+        self.unseen
     }
 }
 

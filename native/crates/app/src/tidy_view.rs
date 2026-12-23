@@ -17,7 +17,7 @@ use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
 use crate::find_view::choice;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{composer, icons, row_menu, sidebar};
+use crate::{composer, icons, pane_view, row_menu, sidebar};
 
 /// The list's right edge, which is dragged; twice pressed, it is as wide as it was.
 #[must_use]
@@ -157,7 +157,10 @@ pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> 
             };
             show(app, hidden, tx);
         });
-        let each = known.iter().map(|one| {
+        // The pinned ones first, each part in its own order (`presentation.ts`).
+        let mut ordered: Vec<_> = known.iter().collect();
+        ordered.sort_by_key(|one| !main.machine_pinned(&one.environment_id));
+        let each = ordered.into_iter().map(|one| {
             let id = one.environment_id.clone();
             let listed = !hidden.contains(&id);
             let here = outside::on_this_machine(&one.origin);
@@ -389,11 +392,14 @@ pub fn menu(
     layer: &mut Vec<El>,
 ) {
     let (count, entries) = tidy_state::entries(app);
+    let back = (app.main()).map_or_else(String::new, |main| {
+        pane_view::way_back(main, composer::FIELD)
+    });
     let mut menu = Menu::new(row_menu::KEY)
         .label(format!("Actions for {count} threads"))
         .at(at.x, at.y)
         .open(true)
-        .focus_return(composer::FIELD)
+        .focus_return(back)
         .on_close({
             let server = Arc::clone(server);
             move |app: &mut App| {

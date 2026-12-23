@@ -23,6 +23,7 @@ mod acp_registry_view;
 pub mod actions;
 pub mod actions_scenes;
 pub mod add_project;
+mod agent_sign;
 mod alerts_scenes;
 mod alerts_view;
 mod answer;
@@ -64,6 +65,9 @@ pub mod composer;
 mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
+mod device_settings_clouds_view;
+mod device_settings_scenes;
+mod device_settings_view;
 mod devices_fold_view;
 pub mod devices_scenes;
 pub mod devices_tools_scenes;
@@ -96,6 +100,8 @@ mod find_scenes;
 pub mod find_view;
 mod first_run_scenes;
 mod first_run_view;
+mod folders_scenes;
+mod folders_view;
 mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
@@ -167,6 +173,7 @@ mod pasted_view;
 pub mod pdf;
 pub mod pdf_scenes;
 mod pdf_view;
+mod pin_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
@@ -180,9 +187,14 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+mod pull_ask_view;
+pub mod pull_branch_scenes;
+mod pull_branch_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
+pub mod pull_guide_scenes;
+mod pull_guide_view;
 mod pull_lines_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
@@ -204,10 +216,12 @@ mod recent_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
+mod restore_view;
 pub mod rewind_scenes;
 mod rewind_view;
 mod row_layout_view;
 mod row_menu;
+mod row_samples_view;
 pub mod rows;
 mod saved_views_view;
 pub mod scenes;
@@ -239,6 +253,7 @@ mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;
 mod starts_view;
+mod strip_view;
 pub mod subagent;
 mod subagent_scenes;
 pub mod surfaces;
@@ -273,15 +288,20 @@ mod upkeep_scenes;
 mod upkeep_view;
 mod usage_chart;
 mod usage_limits_view;
+pub mod usage_many_scenes;
+mod usage_many_view;
 mod usage_model_view;
 pub mod usage_rest_scenes;
 mod usage_rest_view;
 pub mod usage_scenes;
+mod usage_sources_view;
 pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
 mod voice_device_view;
 mod voice_keys_view;
+mod voice_mic_view;
+mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
@@ -449,6 +469,11 @@ fn host_in(
         handle.update(|app, tx| {
             tx.instant();
             app.notices.system = system;
+            app.snapshots = talia_native_client::snapshot::desktop().map(Into::into);
+            if app.snapshots.is_some() {
+                let now = std::time::SystemTime::now();
+                talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
+            }
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
@@ -503,6 +528,8 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
                 let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
                         tabs_view::held(app, main, dark, held, wide)
+                    } else if let Some(page) = pages_view::view(app, main, dark, wide) {
+                        page
                     } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark)
                     } else if let Some(draft) = main.new_draft() {
@@ -618,21 +645,20 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .children(window_frame_view::quit_hint(app, dark));
     }
     let width = cx.window_size().0;
+    main.drawn_in(width);
     let new = main.new_draft();
-    let page = pages_view::view(app, main, dark, width);
     let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
     // Side by side, a thread shows what the card has at its message field.
     let alone = main.panes().len() == 1;
     let offered = alone && main.held().is_none() && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
-    let thread = page.unwrap_or_else(|| {
-        let taken = if details { panel::WIDTH } else { 0.0 };
-        let room = width - sidebar::width(main, width) - taken;
-        panes(app, main, dark, details, room)
-    });
+    let taken = if details { panel::WIDTH } else { 0.0 };
+    let room = width - sidebar::width(main, width) - taken;
+    let thread = panes(app, main, dark, details, room);
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_groups_view::menus(app, main, dark, &mut menus);
+    folders_view::menus(app, main, dark, &mut menus);
     // The menus of the pages, whose presses are of the pane each belongs to.
     for pane in main.panes() {
         let mut browser = Vec::new();
@@ -657,6 +683,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     updates_view::dialog(app, main, dark, &mut questions);

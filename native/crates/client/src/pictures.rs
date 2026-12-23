@@ -2,6 +2,8 @@
 //! with or looked at, and where the server is asked for each (`ChatMarkdown.tsx`,
 //! `classifyMarkdownImageSource`, `mediaPreview.ts`, `toolOutput.ts`).
 
+use std::borrow::Cow;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
@@ -184,6 +186,18 @@ pub fn sources(text: &str) -> Vec<String> {
     markdown::picture_sources(&markdown::masked(text))
 }
 
+/// An answer's words without the `![..](..)` of its videos and sounds: those are players under it,
+/// and in the words each would be a broken picture.
+#[must_use]
+pub fn without_players(words: &str) -> Cow<'_, str> {
+    if !words.contains("![") {
+        return Cow::Borrowed(words);
+    }
+    markdown::without_pictures(words, |source| {
+        matches!(media(source), Some(Media::Video | Media::Audio))
+    })
+}
+
 /// Asks where a file an answer names can be got.
 #[must_use]
 pub fn file_address(thread: &str, path: &str, relative: bool) -> Call {
@@ -294,6 +308,21 @@ pub fn without_images(output: &Value) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn videos_and_sounds_are_taken_out_of_the_words_and_pictures_stay() {
+        let words = "![a](a.png) and ![clip](media-clip.mp4)\n\n![horn](<horn call.mp3> \"the horn\")\n\n\
+            `![code](b.mp4)`";
+        assert_eq!(
+            super::without_players(words),
+            "![a](a.png) and \n\n\n\n`![code](b.mp4)`"
+        );
+        let plain = "![a](a.png)";
+        assert!(matches!(
+            super::without_players(plain),
+            std::borrow::Cow::Borrowed(_)
+        ));
+    }
+
     use super::*;
 
     #[test]

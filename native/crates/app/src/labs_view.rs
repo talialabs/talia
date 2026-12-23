@@ -12,7 +12,7 @@ use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view;
 
 /// This device has read what Labs is (`labsWarningAccepted`).
-const ACCEPTED: &str = "labsWarningAccepted";
+pub(crate) const ACCEPTED: &str = "labsWarningAccepted";
 
 pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     if main.device().on(ACCEPTED) {

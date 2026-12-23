@@ -56,7 +56,7 @@ fn act(
 }
 
 /// The switch of a model in the picker.
-fn shown(look: &Look, line: &Row) -> El {
+fn shown(look: &Look, line: &Row, chooses: bool) -> El {
     let hint = if line.model.custom {
         "Custom models are always shown in the picker"
     } else if line.hidden {
@@ -70,14 +70,30 @@ fn shown(look: &Look, line: &Row) -> El {
         .key(format!("model-shown-{slug}"))
         .label(format!("Show {} in the model picker", line.model.name))
         .help(hint);
-    if line.model.custom {
+    if line.model.custom || !chooses {
         switch.disabled(true).opacity(0.5)
     } else {
         switch.on_press(move |app: &mut App| press(app, |main| main.show_model(&slug, !on)))
     }
 }
 
-fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool, open: bool) -> El {
+/// What the session may do with a row.
+#[derive(Clone, Copy)]
+struct May {
+    /// Favourites, order, and what the picker shows.
+    chooses: bool,
+    /// Models of one's own.
+    manages: bool,
+}
+
+fn model_row(
+    look: &Look,
+    line: &Row,
+    may: May,
+    favourite: bool,
+    filtering: bool,
+    open: bool,
+) -> El {
     let slug = line.model.slug.clone();
     let name = line.model.name.clone();
     let star = {
@@ -97,7 +113,7 @@ fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool, open: bo
         };
         let run: Run = Box::new(move |main| main.star_model(&slug));
         let key = format!("model-star-{}", line.model.slug);
-        act(look, sign, key, said, hint, Some(run)).checked(favourite)
+        act(look, sign, key, said, hint, may.chooses.then_some(run)).checked(favourite)
     };
     // What the web app says about a model when its name is pointed at.
     let mut about = vec![name.clone()];
@@ -118,7 +134,7 @@ fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool, open: bo
             } else {
                 (&icons::SEND, "up", "Move up")
             };
-            let run = can.then(|| {
+            let run = (can && may.chooses).then(|| {
                 let slug = slug.clone();
                 let run: Run = Box::new(move |main| main.order_model(&slug, down));
                 run
@@ -133,7 +149,15 @@ fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool, open: bo
         let said = format!("Edit {slug}");
         let run: Run = Box::new(move |main| main.toggle_model_editor(&slug));
         let hint = "Edit name and options";
-        act(look, &icons::PENCIL, key, said, hint, Some(run)).expanded(open)
+        act(
+            look,
+            &icons::PENCIL,
+            key,
+            said,
+            hint,
+            may.manages.then_some(run),
+        )
+        .expanded(open)
     });
     let remove = line.model.custom.then(|| {
         let slug = slug.clone();
@@ -146,7 +170,7 @@ fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool, open: bo
             key,
             said,
             "Remove custom model",
-            Some(run),
+            may.manages.then_some(run),
         )
     });
     let line_row = row()
@@ -160,7 +184,7 @@ fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool, open: bo
         .children(moving.into_iter().flatten())
         .children(edit)
         .children(remove)
-        .child(shown(look, line));
+        .child(shown(look, line, may.chooses));
     if line.hidden {
         line_row.opacity(0.5)
     } else {
@@ -202,7 +226,8 @@ fn head(look: &Look, main: &Main, instance: &str, driver: &str) -> Option<El> {
             .child(filter)
     });
     let filtered = filter.is_some();
-    let all = rules::all_at_once(&models, &chosen).map(|(label, _)| {
+    let at_once = rules::all_at_once(&models, &chosen).filter(|_| main.may_choose_models());
+    let all = at_once.map(|(label, _)| {
         button(
             look,
             "models-bulk",
@@ -212,7 +237,8 @@ fn head(look: &Look, main: &Main, instance: &str, driver: &str) -> Option<El> {
             Main::show_all_models,
         )
     });
-    let add = (rules::takes_own(driver) && editor.models.adding.is_none()).then(|| {
+    let own = rules::takes_own(driver) && !main.providers_read_only();
+    let add = (own && editor.models.adding.is_none()).then(|| {
         button(
             look,
             "models-add",
@@ -282,9 +308,14 @@ fn list(look: &Look, main: &Main, layer: &mut Vec<El>, instance: &str, driver: &
         }
         let editing = editor.models.editing.as_ref();
         let open = editing.is_some_and(|editing| editing.slug == one.model.slug);
+        let may = May {
+            chooses: main.may_choose_models(),
+            manages: !main.providers_read_only(),
+        };
         lines.push(model_row(
             look,
             one,
+            may,
             one.group == Group::Favourite,
             filtering,
             open,
@@ -381,6 +412,8 @@ fn form(look: &Look, main: &Main, driver: &str) -> Option<El> {
 /// The "Models" section of the shown instance, for a driver the app knows.
 pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Provider) -> Option<El> {
     talia_native_client::providers::driver(&one.driver)?;
+    main.provider_editor()
+        .filter(|editor| editor.instance == one.instance)?;
     let rows: Vec<El> = [
         head(look, main, &one.instance, &one.driver),
         list(look, main, layer, &one.instance, &one.driver),

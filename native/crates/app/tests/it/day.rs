@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::kept_folder;
+use crate::threads::wait_out_a_double_click;
 use rune::{ElementInfo, Env, Key, KeyEvent, Mods, QuitReason, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
@@ -287,7 +289,7 @@ impl Day {
         let from = self.disk();
         self.kills += 1;
         let folder = self.home.path().join(format!("home-{}", self.kills));
-        copy(&from, &folder.join(".local/share/talia-desktop"));
+        copy(&from, &kept_folder(&folder));
         // What the old one does as it goes changes only its own folder.
         self.runtime = opened_in(&self.home.path().join("nobody"));
         folder
@@ -305,10 +307,7 @@ impl Day {
             0 => "home".to_owned(),
             kills => format!("home-{kills}"),
         };
-        self.home
-            .path()
-            .join(home)
-            .join(".local/share/talia-desktop")
+        kept_folder(&self.home.path().join(home))
     }
 
     /// The copies of the thread list, which are written half a second after it changes.
@@ -786,6 +785,51 @@ fn a_turns_changes_are_read_committed_and_pushed() {
     day.end();
 }
 
+/// The Diff tab that is open when the app is closed is read again after the start, beside its
+/// conversation and without it.
+#[test]
+fn an_open_diff_comes_back_after_a_start() {
+    let home = Home::new();
+    repository(&home);
+    let mut day = Day::start(home, &[("one", "First thread", "full-access")]);
+    day.pair();
+    day.say("write lamp.txt");
+    day.sees("You said: write lamp.txt");
+    day.rests();
+    day.press("button", "Changes");
+    let file = "Expand lamp.txt";
+    day.until("the file", |day| day.shows("button", file));
+
+    day.reopen();
+    day.until("the file again", |day| day.shows("button", file));
+    assert!(day.shows("textbox", "Message"));
+
+    day.press("button", "Close First thread");
+    day.until("the diff alone", |day| !day.shows("textbox", "Message"));
+    day.reopen();
+    day.until("the file without its conversation", |day| {
+        day.shows("button", file)
+    });
+    assert!(!day.shows("textbox", "Message"));
+    day.end();
+}
+
+/// That a folder is in no repository is said once the server has said it, also after a start.
+#[test]
+fn a_diff_of_a_folder_without_git_says_so() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    day.pair();
+    day.open("First thread");
+    let mut key = KeyEvent::from(Key::Text("d".to_owned()));
+    key.mods.cmd = true;
+    day.runtime.key(key);
+    day.sees("Not a git repository");
+    day.reopen();
+    day.until("the Diff tab", |day| day.shows("button", "Close Diff"));
+    day.sees("Not a git repository");
+    day.end();
+}
+
 /// A thread started in a worktree of its own is deleted, and its worktree with it.
 #[test]
 fn a_thread_in_its_own_worktree_is_deleted_with_it() {
@@ -817,10 +861,14 @@ fn a_thread_in_its_own_worktree_is_deleted_with_it() {
     day.runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     day.runtime.secondary_up(x + w / 2.0, y + h / 2.0);
     day.press("menuitem", "Delete");
-    // A question takes no answer at once, so that a double click cannot give it.
-    day.linger(Duration::from_millis(400));
+    // A question takes no answer at once, so that a double click cannot give it. That is half a
+    // second of the app's time, which a slow computer does not reach in half a second of its own.
+    wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Delete thread");
-    day.linger(Duration::from_millis(400));
+    // The second question comes when the server has answered, and its half second starts then: a
+    // press before that is over is dropped, and the question stays.
+    day.sees("Delete the worktree too?");
+    wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Delete worktree");
     day.until("the worktree gone", |day| trees(day) == 1);
     day.until("the row gone", |day| {

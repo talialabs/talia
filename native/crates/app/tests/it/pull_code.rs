@@ -2,9 +2,11 @@
 
 use rune::Runtime;
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::notices::Kind;
+use talia_native::app::pull_code::Tab;
+use talia_native::app::{App, Main};
 use talia_native::{issues_scenes, pull_code_scenes, scenes};
+use talia_native_client::pull_code::DIFF;
 use talia_native_client::{NOT_REACHED, Refusal};
 
 use crate::pulls::{asked, heard, press, says};
@@ -27,7 +29,11 @@ fn refused(runtime: &mut Runtime<App>, method: &str, tag: &str) {
 }
 
 fn paths(runtime: &Runtime<App>) -> Vec<String> {
-    let code = main_of(runtime).pull_code().expect("the code tab");
+    paths_of(main_of(runtime))
+}
+
+fn paths_of(main: &Main) -> Vec<String> {
+    let code = main.pull_code().expect("the code tab");
     code.files().iter().map(|file| file.path.clone()).collect()
 }
 
@@ -62,11 +68,11 @@ fn the_code_tab_lists_the_files_in_review_order_with_the_viewed_ones_folded() {
     assert!(!folded(&runtime, "src/lamp.test.ts"));
     assert!(says(&runtime, "Changed since viewed"));
     assert_eq!(
-        last(&runtime, "pullRequests.diff"),
+        last(&runtime, DIFF),
         json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
             "number": 44})
     );
-    assert_eq!(asked(&runtime, "pullRequests.diff").len(), 1);
+    assert_eq!(asked(&runtime, DIFF).len(), 1);
 }
 
 #[test]
@@ -114,13 +120,10 @@ fn a_refused_mark_is_taken_back_and_a_lost_answer_is_not_called_a_failure() {
 fn a_withheld_file_is_asked_for_by_itself() {
     let mut runtime = scene("pull-code");
     press(&mut runtime, "pull-load:pnpm-lock.yaml");
-    assert_eq!(
-        last(&runtime, "pullRequests.diff")["path"],
-        "pnpm-lock.yaml"
-    );
+    assert_eq!(last(&runtime, DIFF)["path"], "pnpm-lock.yaml");
     heard(
         &mut runtime,
-        "pullRequests.diff",
+        DIFF,
         json!({"patch": "diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml\n--- a/pnpm-lock.yaml\n\
                 +++ b/pnpm-lock.yaml\n@@ -1 +1 @@\n-a\n+b\n",
             "truncated": false, "nextCursor": null}),
@@ -157,17 +160,13 @@ fn the_next_page_is_read_when_it_is_asked_for_and_a_failure_can_be_tried_again()
     settle(&mut runtime);
     press(&mut runtime, "pull-tab-code");
     forgotten(&mut runtime);
-    heard(
-        &mut runtime,
-        "pullRequests.diff",
-        pull_code_scenes::page(Some("2")),
-    );
+    heard(&mut runtime, DIFF, pull_code_scenes::page(Some("2")));
     press(&mut runtime, "pull-code-load");
-    assert_eq!(last(&runtime, "pullRequests.diff")["cursor"], "2");
-    refused(&mut runtime, "pullRequests.diff", "PullRequestError");
+    assert_eq!(last(&runtime, DIFF)["cursor"], "2");
+    refused(&mut runtime, DIFF, "PullRequestError");
     assert!(says(&runtime, "Retry"));
     press(&mut runtime, "pull-code-load");
-    assert_eq!(last(&runtime, "pullRequests.diff")["cursor"], "2");
+    assert_eq!(last(&runtime, DIFF)["cursor"], "2");
 }
 
 #[test]
@@ -176,12 +175,8 @@ fn one_commit_is_read_by_itself_and_its_marks_name_no_version() {
     press(&mut runtime, "pull-code-scope");
     press(&mut runtime, "pull-scope:2222222bbbb");
     forgotten(&mut runtime);
-    assert_eq!(last(&runtime, "pullRequests.diff")["commit"], "2222222bbbb");
-    heard(
-        &mut runtime,
-        "pullRequests.diff",
-        pull_code_scenes::page(None),
-    );
+    assert_eq!(last(&runtime, DIFF)["commit"], "2222222bbbb");
+    heard(&mut runtime, DIFF, pull_code_scenes::page(None));
     press(&mut runtime, "viewed:src/lamp.ts");
     let sent = last(&runtime, "pullRequests.setFilesViewed");
     assert_eq!(
@@ -198,4 +193,79 @@ fn test_files_can_be_hidden_and_shown_again() {
     assert!(!paths(&runtime).contains(&"src/lamp.test.ts".to_owned()));
     press(&mut runtime, "pull-code-hidden");
     assert!(paths(&runtime).contains(&"src/lamp.test.ts".to_owned()));
+}
+
+/// The two texts of `src/lamp.ts`, with three lines below what the patch shows.
+fn lamp_texts() -> Value {
+    let tail = "// one\n// two\n// three\n";
+    let old = "export class Lamp {\n  private on = false;\n  light() { this.on = true; }\n}\n";
+    let new = "export class Lamp {\n  private on = this.read();\n\n  remember() { write(\"lamp\", \
+               this.on); }\n  light() { this.on = true; }\n}\n";
+    json!({"oldContents": format!("{old}{tail}"), "newContents": format!("{new}{tail}")})
+}
+
+#[test]
+fn unchanged_lines_are_opened_from_the_files_texts_where_they_fit_the_patch() {
+    let mut runtime = scene("pull-code");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let index = paths_of(main).iter().position(|path| path == "src/lamp.ts");
+    let index = index.expect("the file");
+    main.read_pull_context(index);
+    settle(&mut runtime);
+    assert_eq!(
+        last(&runtime, "pullRequests.diffFileContents"),
+        json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
+            "number": 44, "changeType": "change", "oldPath": "src/lamp.ts",
+            "newPath": "src/lamp.ts"})
+    );
+    let opens = |runtime: &Runtime<App>| {
+        let code = main_of(runtime).pull_code().expect("the code tab");
+        code.diff.can_expand(index)
+    };
+    // Changed since: not taken.
+    heard(
+        &mut runtime,
+        "pullRequests.diffFileContents",
+        json!({"oldContents": "other\n", "newContents": "other\n"}),
+    );
+    assert!(!opens(&runtime));
+    let titles = |runtime: &Runtime<App>| told(runtime).into_iter().map(|one| one.1);
+    assert!(titles(&runtime).any(|title| title == "Could not open the lines"));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.read_pull_context(index);
+    settle(&mut runtime);
+    heard(&mut runtime, "pullRequests.diffFileContents", lamp_texts());
+    assert!(opens(&runtime));
+}
+
+#[test]
+fn a_link_to_a_line_of_the_diff_opens_the_code_tab_at_it() {
+    let mut runtime = scene("pull-code");
+    let url = "https://github.com/Harbour/Lighthouse/pull/44";
+    let lamp = "8ef9b02870265d4273c30bf09c4410e886cfc5811830f427ddde9e551a94157c";
+    let follow = |runtime: &mut Runtime<App>, link: String| {
+        let mut taken = false;
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            taken = main.reveal_pull_link(&link);
+            main.answer_pull_reveal(tx);
+        });
+        settle(runtime);
+        taken
+    };
+    // Another pull request's, and a comment's, are left to the browser.
+    assert!(!follow(&mut runtime, format!("{url}4/files#diff-{lamp}R3")));
+    assert!(!follow(&mut runtime, format!("{url}#issuecomment-12")));
+    let main = runtime.state.main_mut().expect("the main screen");
+    let index = paths_of(main).iter().position(|path| path == "src/lamp.ts");
+    let index = index.expect("the file");
+    main.toggle_pull_file(index);
+    main.choose_pull_tab(Tab::Summary);
+    assert!(follow(&mut runtime, format!("{url}/files#diff-{lamp}R3")));
+    let main = main_of(&runtime);
+    assert_eq!(main.pull_tab(), Tab::Code);
+    let code = main.pull_code().expect("the code tab");
+    assert!(!code.files()[index].folded);
+    let selected = code.diff.selection().expect("the line is marked");
+    assert_eq!((selected.file, selected.start.line), (index, 3));
 }

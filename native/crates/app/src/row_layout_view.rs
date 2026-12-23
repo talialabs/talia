@@ -11,6 +11,7 @@ use crate::app::{App, Main};
 use crate::appearance_view::back;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::row_samples_view;
 use crate::settings_page::{card, heading, setting, switch};
 
 /// So far a press may go before it is a drag, as in the web app's editor.
@@ -80,20 +81,70 @@ fn of_lines(layout: &Layout, shown: &Shown) -> f32 {
     36.0 + middle + bottom + reserved
 }
 
+/// What stands at the end of the first line.
+enum End {
+    /// How the thread is doing, or the draft's mark.
+    Status,
+    Nothing,
+    Room(El),
+}
+
 /// The lines of the card, and the card's height.
 pub(crate) fn thread_card(
     look: &Look,
     layout: &Layout,
     marks: &Marks,
-    mut it: Pieces<'_>,
+    it: Pieces<'_>,
 ) -> (El, f32) {
     let shown = lines(layout, it.thread, it.environment, marks);
+    // A time that ends the top line stands in the corner; a hidden one leaves the status there.
+    let end = if layout.time_in_corner() || layout.hides(Item::Time) {
+        End::Status
+    } else {
+        End::Nothing
+    };
+    place(look, layout, shown, end, it)
+}
+
+/// What a draft's card has something for (`sidebarCardSharedItem`).
+fn drafted(thread: &ThreadRow, environment: &str, token: Token) -> bool {
+    match token.item {
+        Item::Title | Item::ProjectIcon | Item::Time => true,
+        Item::ProjectName => !thread.project.is_empty(),
+        Item::Environment => !environment.is_empty(),
+        _ => false,
+    }
+}
+
+/// The lines of a draft's card, and its height: a thread's card with what a draft has, and the
+/// Draft mark, given as its status, where the time would be (`SidebarDraftBlock`). `cornered`
+/// is done to the mark where it takes the corner, which what comes over the row also takes.
+pub(crate) fn draft_card(
+    look: &Look,
+    layout: &Layout,
+    mut it: Pieces<'_>,
+    cornered: impl FnOnce(El) -> El,
+) -> (El, f32) {
+    let has = |token| drafted(it.thread, it.environment, token);
+    let (mut shown, in_corner) = layout.draft_lines(has);
+    for tokens in shown.iter_mut().flatten() {
+        tokens.retain(|one| one.item == Item::Spacer || has(*one));
+    }
+    // The corner is where "Discard draft" comes, so it is kept free without the mark too.
+    let end = if in_corner {
+        it.status = cornered(std::mem::replace(&mut it.status, el()));
+        End::Status
+    } else {
+        End::Room(el().size(20.0, 20.0))
+    };
+    place(look, layout, shown, end, it)
+}
+
+fn place(look: &Look, layout: &Layout, shown: Shown, end: End, mut it: Pieces<'_>) -> (El, f32) {
     let height = of_lines(layout, &shown);
     let title_line = layout.title_line();
     let wraps = layout.title_wraps();
-    let [top, middle, bottom] = shown.clone();
-    // A time that ends the top line stands in the corner; a hidden one leaves the status there.
-    let corner_taken = layout.time_in_corner() || layout.hides(Item::Time);
+    let [top, middle, bottom] = shown;
     let mut slot = None;
     let mut draw = |tokens: Vec<Token>, at: Line, it: &mut Pieces<'_>| -> Vec<El> {
         let mut drawn = Vec::new();
@@ -118,7 +169,11 @@ pub(crate) fn thread_card(
     }
     let second = middle.map(|tokens| draw(tokens, Line::Middle, &mut it));
     let third = bottom.map(|tokens| draw(tokens, Line::Bottom, &mut it));
-    let slot = slot.or_else(|| corner_taken.then(|| std::mem::replace(&mut it.status, el())));
+    let slot = slot.or_else(|| match end {
+        End::Status => Some(std::mem::replace(&mut it.status, el())),
+        End::Nothing => None,
+        End::Room(room) => Some(room),
+    });
     let taller = |line: Line, one: El| {
         if wraps && title_line == line {
             one.min_h(if line == Line::Top { 40.0 } else { 20.0 })
@@ -151,6 +206,44 @@ pub(crate) fn thread_card(
     (lines, height)
 }
 
+/// A row of two lines in a project folder (`folder-multiline`): what stands beside the title, as
+/// the card's title line has it, and under it the card's other lines as one. The folder names the
+/// project, and the time has the row's corner.
+pub(crate) fn folder_lines(
+    look: &Look,
+    layout: &Layout,
+    marks: &Marks,
+    mut it: Pieces<'_>,
+) -> (Vec<El>, Vec<El>) {
+    let shown = lines(layout, it.thread, it.environment, marks);
+    let title = match layout.title_line() {
+        Line::Top => 0,
+        Line::Bottom => 2,
+        Line::Middle | Line::Hidden => 1,
+    };
+    let (mut beside, mut under) = (Vec::new(), Vec::new());
+    for (at, tokens) in shown.into_iter().enumerate() {
+        let line = if at == title { &mut beside } else { &mut under };
+        line.extend(tokens.unwrap_or_default().into_iter().filter(|token| {
+            !matches!(
+                token.item,
+                Item::ProjectIcon | Item::ProjectName | Item::Title | Item::Time
+            )
+        }));
+    }
+    // A spacer with nothing before it would take the line off the title's column.
+    let lead = under.iter().take_while(|one| one.item == Item::Spacer);
+    let lead = lead.count();
+    under.drain(..lead);
+    let mut draw = |tokens: Vec<Token>| {
+        let drawn = tokens.into_iter();
+        drawn
+            .filter_map(|token| item(look, layout, token, &mut it))
+            .collect()
+    };
+    (draw(beside), draw(under))
+}
+
 /// One item where the layout has it; None where the thread has nothing for it.
 fn item(look: &Look, layout: &Layout, token: Token, it: &mut Pieces<'_>) -> Option<El> {
     let small = |words: &str| {
@@ -168,10 +261,11 @@ fn item(look: &Look, layout: &Layout, token: Token, it: &mut Pieces<'_>) -> Opti
             } else {
                 title.min_w(0.0)
             };
+            // Rune shrinks only what is told to; a long name gives way to the marks.
             let line = row()
                 .gap(6.0)
                 .items_center()
-                .min_w(0.0)
+                .shrink_by(1.0)
                 .children(it.pen.take())
                 .child(title);
             Some(if layout.title_stretches() {
@@ -193,7 +287,7 @@ fn item(look: &Look, layout: &Layout, token: Token, it: &mut Pieces<'_>) -> Opti
                 row()
                     .gap(6.0)
                     .items_center()
-                    .min_w(0.0)
+                    .shrink_by(1.0)
                     .child(sign)
                     .child(small(it.environment))
             }
@@ -215,7 +309,7 @@ fn item(look: &Look, layout: &Layout, token: Token, it: &mut Pieces<'_>) -> Opti
                 row()
                     .gap(6.0)
                     .items_center()
-                    .min_w(0.0)
+                    .shrink_by(1.0)
                     .child(sign)
                     .child(small(branch))
             }
@@ -522,7 +616,45 @@ fn shelf(look: &Look, main: &Main, layout: &Layout) -> El {
         )
 }
 
-fn editor(look: &Look, main: &Main, layout: &Layout) -> El {
+/// "Multiple environments" of the samples, with "Randomize" beside it.
+fn machines(look: &Look, app: &App, main: &Main) -> El {
+    let several = main.row_samples_several(app.projects_span_machines(main));
+    let toggle = switch(look, several)
+        .key("row-several")
+        .focusable(true)
+        .label("Multiple environments")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_row_samples_several(!several);
+            }
+        });
+    let shuffle = row()
+        .key("row-shuffle")
+        .role("button")
+        .focusable(true)
+        .label("Randomize")
+        .help("Randomize")
+        .w(24.0)
+        .h(24.0)
+        .center()
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .child(icon(&icons::SHUFFLE, 14.0).color(look.muted))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.shuffle_row_samples();
+            }
+        });
+    row()
+        .key("row-machines")
+        .gap(8.0)
+        .items_center()
+        .child(toggle)
+        .child(text("Multiple environments").font(SMALL).color(look.title))
+        .child(shuffle)
+}
+
+fn editor(look: &Look, app: &App, main: &Main, layout: &Layout) -> El {
     let kept = layout.keep[0];
     let same = switch(look, kept)
         .key("row-same-height")
@@ -535,6 +667,7 @@ fn editor(look: &Look, main: &Main, layout: &Layout) -> El {
     let lines = col()
         .key("row-card")
         .children(Line::SHOWN.map(|line| group(look, main, layout, line)));
+    let [stage, samples] = row_samples_view::views(look, app, main, layout);
     let editor = col()
         .key("row-editor")
         .px(16.0)
@@ -545,18 +678,22 @@ fn editor(look: &Look, main: &Main, layout: &Layout) -> El {
                 .font(SMALL)
                 .color(look.muted),
         )
+        .child(stage)
         .child(lines)
         .child(shelf(look, main, layout))
+        .child(samples)
         .child(
             row()
                 .gap(8.0)
                 .items_center()
+                .flex_wrap()
                 .child(same)
                 .child(
                     text("Same height for every card")
                         .font(SMALL)
                         .color(look.title),
                 )
+                .child(machines(look, app, main))
                 .child(el().grow(1.0))
                 .child(reset),
         )
@@ -566,7 +703,7 @@ fn editor(look: &Look, main: &Main, layout: &Layout) -> El {
 }
 
 /// "Sidebar thread rows" of the Appearance settings (`SidebarRowLayoutRow`).
-pub(crate) fn settings(look: &Look, main: &Main) -> El {
+pub(crate) fn settings(look: &Look, app: &App, main: &Main) -> El {
     let layout = main.row_layout();
     let open = main.row_editor_open();
     let reset = (!layout.is_default()).then(|| {
@@ -602,7 +739,7 @@ pub(crate) fn settings(look: &Look, main: &Main) -> El {
         reset,
         vec![customize],
     );
-    let editor = open.then(|| editor(look, main, &layout));
+    let editor = open.then(|| editor(look, app, main, &layout));
     col()
         .key("appearance-rows")
         .gap(10.0)

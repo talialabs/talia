@@ -12,7 +12,7 @@ use talia_native_client::devices::{
     Configure, Device, Host, HostKind, Platform, Service, Status, Target,
 };
 
-use crate::app::devices::{DeviceTab, Live, MenuOf};
+use crate::app::devices::{DeviceTab, FLOAT_OVER, Live, MenuOf};
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
@@ -23,18 +23,33 @@ pub const SCREEN: &str = "device-screen";
 const RAIL: f32 = 48.0;
 const PAD: f32 = 12.0;
 
-pub fn view(look: &Look, main: &Main, tab: Option<&DeviceTab>) -> El {
+pub fn view(look: &Look, main: &Main, tab: Option<&DeviceTab>, can_save: bool) -> El {
     let mut layer = Vec::new();
-    let content = content(look, main, tab, &mut layer);
+    let content = content(look, main, tab, can_save, &mut layer);
+    // The setup shows them inside itself.
+    let updates = main.devices.service.as_ref();
+    let updates = updates.filter(|service| service.onboarded && service.status != Status::Disabled);
     col()
         .grow(1.0)
         .min_h(0.0)
         .w_full()
+        .children(updates.map(|service| {
+            col()
+                .w_full()
+                .gap(8.0)
+                .children(host_updates(look, main, service))
+        }))
         .child(content)
         .children(layer)
 }
 
-fn content(look: &Look, main: &Main, tab: Option<&DeviceTab>, layer: &mut Vec<El>) -> El {
+fn content(
+    look: &Look,
+    main: &Main,
+    tab: Option<&DeviceTab>,
+    can_save: bool,
+    layer: &mut Vec<El>,
+) -> El {
     let Some(service) = &main.devices.service else {
         return loading(look, "Devices", &[], "Finding devices…");
     };
@@ -47,7 +62,7 @@ fn content(look: &Look, main: &Main, tab: Option<&DeviceTab>, layer: &mut Vec<El
         service.device(&session.target())
     });
     if let Some(device) = open {
-        return workspace(look, main, service, device, layer);
+        return workspace(look, main, service, device, can_save, layer);
     }
     let pending = main.devices.pending.as_ref();
     let pending = pending.filter(|one| one.thread == thread);
@@ -180,6 +195,68 @@ fn alert(look: &Look, words: &str, key: &'static str, press: impl Fn(&mut Main) 
 
 // The setup, before anything is shown.
 
+/// The hosts whose tools are being installed or started, or failed to (`DeviceHostUpdates`).
+fn host_updates(look: &Look, main: &Main, service: &Service) -> Vec<El> {
+    let mut boxes = Vec::new();
+    if service.status == Status::Disabled {
+        return boxes;
+    }
+    for host in &service.hosts {
+        let Some(state) = service.host_states.get(&host.id) else {
+            continue;
+        };
+        let (failed, words) = match state.status {
+            Status::Failed => (true, "Device support could not start."),
+            Status::Installing => (false, "Installing device tools…"),
+            Status::Starting => (false, "Starting device tools…"),
+            _ => continue,
+        };
+        let words = state.detail.clone().unwrap_or_else(|| words.to_owned());
+        let again = (failed && service.offers.host_retry).then(|| {
+            let id = host.id.clone();
+            let mine = main.devices.retrying.as_ref() == Some(&host.id);
+            button(
+                look,
+                if mine { "Retrying…" } else { "Retry" },
+                ButtonVariant::Neutral,
+                main.devices.retrying.is_some(),
+                move |main| main.retry_device_host(&id),
+            )
+            .key(format!("device-host-retry:{}", host.id))
+        });
+        boxes.push(
+            row()
+                .key(format!("device-host-update:{}", host.id))
+                .role(if failed { "alert" } else { "status" })
+                .label(format!("{}: {words}", host.label))
+                .w_full()
+                .gap(12.0)
+                .px(12.0)
+                .py(8.0)
+                .items_center()
+                .radius(8.0)
+                .fill(look.card)
+                .border(1.0, look.edge)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(strong(look, host.label.clone()))
+                        .child(muted(look, words))
+                        .children(failed.then(|| {
+                            muted(
+                                look,
+                                "Check the host connection and network access, then retry. Your \
+                                 device settings are saved.",
+                            )
+                        })),
+                )
+                .children(again),
+        );
+    }
+    boxes
+}
+
 fn setup(look: &Look, main: &Main, service: &Service) -> El {
     let step = main.devices.step.min(2);
     let enabled = service.status != Status::Disabled;
@@ -216,7 +293,7 @@ fn setup(look: &Look, main: &Main, service: &Service) -> El {
     let local_missing = service.hosts.iter().any(|host| {
         host.kind == HostKind::Local && !host.platforms.iter().any(|one| one.available)
     });
-    let mut body = Vec::new();
+    let mut body = host_updates(look, main, service);
     if step == 0 {
         body.push(strong(look, "Enable the device hub"));
         let switch = switch(look, "Enable device hub", enabled, locked, move |main| {
@@ -465,9 +542,9 @@ fn list(look: &Look, main: &Main, service: &Service, layer: &mut Vec<El>) -> El 
     let groups = service.groups(shown.map(|host| host.id.as_str()));
     let (ready, busy) = service.readiness();
     let mut children = notices(look, main, service);
-    let on = main.devices.float_over;
+    let on = main.device().on(FLOAT_OVER);
     let float = switch(look, "Float over chat", on, false, move |main| {
-        main.devices.float_over = !on;
+        main.change_preference(FLOAT_OVER, |_| (!on).into());
     });
     children.push(
         row()
@@ -719,10 +796,10 @@ fn hosts(look: &Look, main: &Main, service: &Service, shown: &Host, layer: &mut 
         .label("Device host")
         .hover_fill(look.hover)
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
-    let mut menu = Menu::new("device-host-menu")
+    let mut menu = Menu::new(pane_view::way_back(main, "device-host-menu"))
         .label("Device host")
         .trigger(trigger)
-        .open(main.devices.menu == Some(MenuOf::Host))
+        .open(main.is_front() && main.devices.menu == Some(MenuOf::Host))
         .on_toggle(|app: &mut App| toggle(app, MenuOf::Host))
         .on_close(close_menu);
     for host in &service.hosts {
@@ -908,6 +985,7 @@ fn workspace(
     main: &Main,
     service: &Service,
     device: &Device,
+    can_save: bool,
     layer: &mut Vec<El>,
 ) -> El {
     let host = service.host(&device.host);
@@ -945,7 +1023,7 @@ fn workspace(
                 .w_full()
                 .min_h(0.0)
                 .child(stage(look, main, device, host, live))
-                .child(rail(look, main, device, kind, live, layer))
+                .child(rail(look, main, device, kind, live, can_save, layer))
                 .on_layout_tx(devices_tools_view::measured)
                 .children(devices_tools_view::panel(
                     look, main, service, device, layer,
@@ -1190,6 +1268,7 @@ fn rail(
     device: &Device,
     kind: HostKind,
     live: Option<&Live>,
+    can_save: bool,
     layer: &mut Vec<El>,
 ) -> El {
     let deaf = !live.is_some_and(|live| live.input);
@@ -1265,6 +1344,22 @@ fn rail(
             },
         ));
     }
+    let time = main.device_recording_time();
+    let seen = live.is_some_and(|live| live.size.is_some());
+    if time.is_some() || seen && can_save {
+        let (name, sign_of) = match &time {
+            Some(time) => (format!("Stop recording ({time})"), &icons::STOP),
+            None => ("Record screen".to_owned(), &icons::CIRCLE),
+        };
+        buttons.push(sign(
+            look,
+            "device:record",
+            &name,
+            sign_of,
+            false,
+            |app: &mut App, _: &mut Tx| app.toggle_device_recording(),
+        ));
+    }
     buttons.push(more(look, main, kind, layer));
     col()
         .w(RAIL)
@@ -1307,7 +1402,7 @@ fn more(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>) -> El {
     } else {
         "Power off device"
     };
-    Menu::new("device-more-menu")
+    Menu::new(pane_view::way_back(main, "device-more-menu"))
         .label("More device actions")
         .trigger(trigger(
             look,
@@ -1315,7 +1410,7 @@ fn more(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>) -> El {
             "More device actions",
             &icons::DOTS,
         ))
-        .open(main.devices.menu == Some(MenuOf::More))
+        .open(main.is_front() && main.devices.menu == Some(MenuOf::More))
         .on_toggle(|app: &mut App| toggle(app, MenuOf::More))
         .on_close(close_menu)
         .item(

@@ -137,8 +137,9 @@ struct Line {
 fn project_lines(app: &App, main: &Main) -> Vec<Line> {
     if !app.several_servers() {
         let server: Arc<str> = Arc::from(app.shown_server());
-        let projects = main.view.shell.projects.iter();
+        let projects = main.projects_in_order(&main.view.shell.projects);
         return projects
+            .into_iter()
             .map(|project| Line {
                 name: project.title.clone(),
                 stands: (Arc::clone(&server), project.id.clone()),
@@ -497,8 +498,9 @@ fn result(
         .gap(6.0)
         .items_center()
         .radius(8.0)
+        // Its own server's: two servers may have a project of one id.
         .children(
-            app.main()
+            app.server_screen(&row_of.server)
                 .map(|main| icon::of(look, main, &thread.project_id, 16.0)),
         )
         .child(words)

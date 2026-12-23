@@ -98,6 +98,9 @@ impl Main {
     }
 
     fn choose_models(&mut self, instance: &str, change: Change) {
+        if !self.may_choose_models() {
+            return;
+        }
         let choices = &mut self.providers.models;
         choices.sent += 1;
         let number = choices.sent;
@@ -117,6 +120,12 @@ impl Main {
                 }
             }
         });
+    }
+
+    /// A session that may not manage providers may still choose with `settings:write`.
+    #[must_use]
+    pub fn may_choose_models(&self) -> bool {
+        !self.providers_read_only() || self.may_write_settings()
     }
 
     /// The switch of a model: whether the model picker offers it.
@@ -162,6 +171,9 @@ impl Main {
     }
 
     pub fn start_adding_model(&mut self) {
+        if self.providers_read_only() {
+            return;
+        }
         if let Some(editor) = &mut self.providers.editor
             && rules::takes_own(&editor.driver)
         {
@@ -186,6 +198,9 @@ impl Main {
 
     /// Adds the typed model to the instance. The field stays until the server has it.
     pub fn add_model(&mut self) {
+        if self.providers_read_only() {
+            return;
+        }
         let Some(editor) = self.provider_editor() else {
             return;
         };
@@ -218,6 +233,9 @@ impl Main {
 
     /// Takes an added model away, with its place in the order and its star.
     pub fn remove_model(&mut self, slug: &str) {
+        if self.providers_read_only() {
+            return;
+        }
         let Some(editor) = self.provider_editor() else {
             return;
         };

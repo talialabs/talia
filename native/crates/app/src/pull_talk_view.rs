@@ -184,6 +184,7 @@ pub(crate) fn reactions(
     }
     let page = main.pull_key()?;
     let how = Reacting {
+        main,
         id: &page,
         open: main.pull_reacting(),
         react: Main::react_to_pull,
@@ -323,7 +324,8 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
     let page = main.pull_key().unwrap_or_default();
     let may = main.pull_may_write();
     let replying = may && main.pull_replying() == Some(id.as_str());
-    let mut actions = row().gap(6.0).items_center();
+    // Keyed, so that its buttons stay the same ones when a reply comes in above them.
+    let mut actions = row().key("pull-thread-actions").gap(6.0).items_center();
     if may && pull_talk::can_reply(detail) {
         let toggled = id.clone();
         let words = if replying { "Cancel reply" } else { "Reply" };
@@ -396,19 +398,25 @@ pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detai
         Some(talk) if talk.items.is_empty() => {
             col().child(quiet(look, "No comments yet.".to_owned()))
         }
-        Some(talk) => col().gap(10.0).children(talk.items.iter().enumerate().map(
-            |(index, item)| match item {
-                Item::Comment(one) => {
-                    let key = if one.id.is_empty() {
-                        index.to_string()
-                    } else {
-                        one.id.clone()
-                    };
-                    remark(look, main, detail, one, &key)
+        Some(talk) => col()
+            .gap(10.0)
+            .children({ talk.items.iter().enumerate() }.map(|(index, item)| {
+                let said = match item {
+                    Item::Comment(one) => {
+                        let key = if one.id.is_empty() {
+                            index.to_string()
+                        } else {
+                            one.id.clone()
+                        };
+                        remark(look, main, detail, one, &key)
+                    }
+                    Item::Thread(one) => thread(look, main, detail, one),
+                };
+                match crate::pull_ask_view::chat(look, main, detail, item) {
+                    Some(chat) => col().gap(4.0).child(said).child(chat),
+                    None => said,
                 }
-                Item::Thread(one) => thread(look, main, detail, one),
-            },
-        )),
+            })),
     };
     card(look)
         .key("pull-conversation")

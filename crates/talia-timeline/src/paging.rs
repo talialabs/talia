@@ -119,6 +119,12 @@ impl Cursor {
         })
     }
 
+    /// Whether `row` is the cursor's own.
+    pub fn names(&self, row: &VisibleItem) -> bool {
+        row.source_thread_id.as_str() == self.source_thread_id
+            && row.source_item_id.as_str() == self.source_item_id
+    }
+
     /// Where the rows before this cursor end among `rows`, the history oldest
     /// first (`findCursorEndIndex`).
     pub fn end_index(&self, rows: &[VisibleItem]) -> usize {
@@ -184,7 +190,7 @@ pub struct Prefix {
 }
 
 /// Which rows start a raw turn.
-fn turn_starts(rows: &[VisibleItem], prefix: Option<&Prefix>) -> Vec<bool> {
+pub(crate) fn turn_starts(rows: &[VisibleItem], prefix: Option<&Prefix>) -> Vec<bool> {
     let mut started: HashSet<&RunId> = prefix
         .map(|prefix| prefix.started_runs.iter().collect())
         .unwrap_or_default();

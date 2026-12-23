@@ -361,7 +361,7 @@ impl Main {
         let errors: Vec<u64> = errors.map(|entry| entry.id).collect();
         for id in errors {
             if let Some(mut notice) = old.stack.remove(id) {
-                notice.button = None;
+                (notice.button, notice.other) = (None, None);
                 notice.kept.clear();
                 self.notify(notice);
             }
@@ -453,7 +453,7 @@ impl Main {
         !self.says_on_screen(notice)
             && notice.thread.as_deref().is_none_or(|thread| {
                 self.settings_page().is_none()
-                    && self.page().is_none()
+                    && !self.covers_panes()
                     && self.pane_of(thread).is_some()
             })
     }
@@ -475,7 +475,7 @@ impl Main {
             self.notices.stack.remove(id);
         }
         let shown: Vec<_> = self.of_panes(|main| main.thread_id().map(str::to_owned));
-        let covered = self.settings_page().is_some() || self.page().is_some();
+        let covered = self.settings_page().is_some() || self.covers_panes();
         let gone = self.notices.stack.tick(now, |notice| {
             { notice.thread.as_deref() }.is_none_or(|of| {
                 !covered && shown.iter().any(|thread| thread.as_deref() == Some(of))

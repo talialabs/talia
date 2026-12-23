@@ -6,15 +6,15 @@ use std::rc::Rc;
 use serde_json::{Value, json};
 use talia_native_client::dictation::{
     Ask, Chosen, ChosenMicrophone, Engine, Failure, Heard, Model, Models, Offer, Provider,
-    VoiceDevice, Way,
+    VoiceDevice, Way, order::Entry,
 };
 use talia_native_client::{Action, Event};
 
-use crate::app::dictation::{Microphone, Pick};
+use crate::app::dictation::Microphone;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::microphone::{Opened, Recording};
-use crate::{settings_scenes, usage_scenes};
+use crate::{read_aloud_scenes, settings_scenes, usage_scenes};
 
 /// A second of a made-up voice, loud and soft by turns.
 #[must_use]
@@ -46,6 +46,7 @@ pub fn config() -> Value {
     let mut config = settings_scenes::config(46);
     config["environment"] = json!({"capabilities": {
         "voiceTranscription": false, "cloudVoiceTranscription": true, "voicePcm16": true}});
+    config["settings"]["speechProjectCustomWords"] = json!([]);
     config
 }
 
@@ -114,7 +115,7 @@ pub fn able(main: &mut Main, microphone: Microphone) {
     offered(main, false, vec![Provider::Openai, Provider::Xai]);
 }
 
-/// Settings, Voice with the list of this device's microphones open.
+/// Settings, Voice with this device's microphones in their order, one of them away.
 pub(crate) fn devices(app: &mut App, dark: bool) {
     ready(app, dark);
     let Some(main) = app.main_mut() else {
@@ -127,13 +128,38 @@ pub(crate) fn devices(app: &mut App, dark: bool) {
         });
     let chosen = VoiceDevice {
         language: "de".to_owned(),
-        microphone: Some(found[0].clone()),
+        microphone: None,
+        microphones: vec![
+            Entry::Device {
+                id: "studio".to_owned(),
+                label: "Studio microphone".to_owned(),
+            },
+            Entry::Device {
+                id: "desk".to_owned(),
+                label: "Desk microphone".to_owned(),
+            },
+            Entry::Default,
+        ],
+        ..VoiceDevice::default()
     };
     let listed = found.to_vec();
     main.dictation
         .set_microphones(Rc::new(move || listed.clone()), chosen);
     main.open_settings(Page::Voice);
-    main.pick_voice(Some(Pick::Microphone));
+    usage_scenes::session(main);
+}
+
+/// The same page with a test recording made, to be heard.
+pub(crate) fn mic_test(app: &mut App, dark: bool) {
+    devices(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let told = Rc::new(read_aloud_scenes::Told::default());
+    main.dictation
+        .set_speaker(Some(read_aloud_scenes::speaker(&told)));
+    main.record_mic_test();
+    main.stop_mic_test();
 }
 
 /// The dialog that saves a first key.
@@ -201,6 +227,15 @@ pub fn settings(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::Voice);
         offered(main, false, vec![Provider::Openai, Provider::Xai]);
+    }
+}
+
+/// The same page with cleanup on, which shows its instructions and its cue.
+pub(crate) fn cleanup(app: &mut App, dark: bool) {
+    settings(app, dark);
+    app.choose_voice_device(VoiceDevice::switch_cleanup);
+    if let Some(main) = app.main_mut() {
+        usage_scenes::session(main);
     }
 }
 

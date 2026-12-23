@@ -669,3 +669,98 @@ fn a_real_server_signs_claude_in() {
     assert_eq!(received, CODE);
     drop(server);
 }
+
+#[test]
+fn a_provider_that_cannot_be_used_is_said_with_the_way_on() {
+    let mut runtime = scene("signed-out");
+    let claude = |runtime: &mut Runtime<App>, change: Value| {
+        let mut all = config(false);
+        let providers = all["providers"].as_array_mut().expect("providers");
+        let one = { providers.iter_mut() }
+            .find(|one| one["instanceId"] == "claudeAgent")
+            .expect("Claude");
+        for (key, value) in change.as_object().expect("parts") {
+            one[key] = value.clone();
+        }
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.set_config(&all);
+        settle(runtime);
+    };
+    let title = |runtime: &Runtime<App>| {
+        let elements = runtime.elements().into_iter();
+        let mut notices = elements.filter(|one| one.key.as_deref() == Some("signed-out"));
+        notices.next().and_then(|one| one.label)
+    };
+
+    // A version that is known to be broken: its settings, or another look.
+    claude(
+        &mut runtime,
+        json!({"status": "ready", "version": "1.0.0", "auth": {"status": "authenticated"},
+            "displayName": "Claude",
+            "compatibilityAdvisory": {"status": "broken", "message": "Update it."}}),
+    );
+    assert_eq!(
+        title(&runtime).as_deref(),
+        Some("Claude 1.0.0 is known to be broken")
+    );
+    click(&mut runtime, "signed-out-refresh");
+    let (_, payload) = asked(&runtime, "server.refreshProviders");
+    assert_eq!(payload["instanceId"], "claudeAgent");
+    click(&mut runtime, "provider-setup");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .close_settings();
+    settle(&mut runtime);
+
+    // Its program is missing.
+    claude(
+        &mut runtime,
+        json!({"status": "error", "installed": false, "displayName": "Claude",
+            "setup": {"canInstall": true}}),
+    );
+    assert!(title(&runtime).is_some_and(|title| title.starts_with("Claude is not set up on")));
+    assert!(runtime.find("signed-out-refresh").is_none());
+    click(&mut runtime, "signed-out-dismiss");
+    assert_eq!(title(&runtime), None);
+}
+
+#[test]
+fn open_terminal_of_the_notice_opens_one_in_the_folder_of_a_new_thread() {
+    let mut runtime = scene("signed-out");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.new_thread();
+    let mut all = config(false);
+    let providers = all["providers"].as_array_mut().expect("providers");
+    for one in providers {
+        one["setup"] = json!({});
+    }
+    main.set_config(&all);
+    settle(&mut runtime);
+    let row = main_of(&runtime).thread_row().expect("the new thread");
+    let (id, folder) = (row.id.clone(), row.root.clone());
+    let project = { main_of(&runtime).view.shell.projects.iter() }
+        .any(|project| project.workspace_root == folder);
+    assert!(project && !folder.is_empty(), "{folder:?}");
+
+    let opened = |runtime: &Runtime<App>| {
+        let actions = actions(runtime).iter();
+        let opened = actions.filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "terminal.open" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        });
+        opened.collect::<Vec<_>>()
+    };
+    click(&mut runtime, "provider-terminal");
+    let first = opened(&runtime);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0]["threadId"], id);
+    assert_eq!(first[0]["cwd"], folder);
+    // Pressed again it is the same one.
+    click(&mut runtime, "provider-terminal");
+    assert_eq!(opened(&runtime).len(), 1);
+}

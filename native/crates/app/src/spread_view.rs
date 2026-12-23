@@ -7,8 +7,9 @@ use talia_native_client::spread::PREFERENCES;
 
 use crate::app::spread::{Choice, Facts};
 use crate::app::threads::Menu;
-use crate::app::{App, Main};
+use crate::app::{App, Main, pins};
 use crate::look::{Look, SMALL, TINY_MEDIUM};
+use crate::pin_view::pin;
 use crate::pull_sharing_view::{Head, environment_row, folded, note};
 use crate::starts_view::{dim, frame, heading, line, words};
 use crate::{composer, icons};
@@ -64,8 +65,18 @@ pub(crate) fn menu(app: &App, look: &Look, main: &Main) -> El {
     };
     let shown = main.threads.menu == Some(Menu::Machine);
     let mut list = frame(look, "Run on").child(heading(look, "run-on-head".into(), "Run on"));
-    for one in &facts.machines {
-        list = list.child(machine(look, one, !facts.auto && one.current));
+    let mut machines: Vec<&Choice> = facts.machines.iter().collect();
+    let held = main.run_on_pins();
+    machines.sort_by_key(|one| !held.contains(&one.environment));
+    let pinned: Vec<bool> = { machines.iter() }
+        .map(|one| main.machine_pinned(&one.environment))
+        .collect();
+    for (at, one) in machines.into_iter().enumerate() {
+        if pins::boundary(pinned.iter().copied(), at) {
+            list = list.child(divider(look).key("run-on-pinned"));
+        }
+        let chosen = !facts.auto && one.current;
+        list = list.child(machine(look, one, chosen, pinned[at]));
     }
     if facts.offered {
         list = list.child(automatic(look, &facts));
@@ -80,7 +91,15 @@ pub(crate) fn menu(app: &App, look: &Look, main: &Main) -> El {
     })
 }
 
-fn machine(look: &Look, one: &Choice, chosen: bool) -> El {
+fn divider(look: &Look) -> El {
+    el().h(1.0)
+        .mx(6.0)
+        .my(3.0)
+        .fill(look.line)
+        .role("separator")
+}
+
+fn machine(look: &Look, one: &Choice, chosen: bool, pinned: bool) -> El {
     let status = if one.connected { "Online" } else { "Offline" };
     let environment = one.environment.clone();
     line(
@@ -91,6 +110,13 @@ fn machine(look: &Look, one: &Choice, chosen: bool) -> El {
     )
     .child(words(look, &one.label))
     .child(dim(look, status))
+    .child(pin(
+        look,
+        format!("run-on-pin:{}", one.environment),
+        &one.environment,
+        &one.label,
+        pinned,
+    ))
     .children(chosen.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
     .on_press(move |app: &mut App, tx: &mut Tx| app.choose_machine(&environment, tx))
 }
@@ -125,9 +151,12 @@ fn automatic(look: &Look, facts: &Facts) -> El {
 /// "Load balancing": on or off, and what each machine is preferred by, folded until looked at.
 /// None with one machine.
 pub(crate) fn settings(app: &App, look: &Look, layer: &mut Vec<El>) -> Option<El> {
-    let machines = app.balanced_machines();
+    let mut machines = app.balanced_machines();
     if machines.len() < 2 {
         return None;
+    }
+    if let Some(main) = app.main() {
+        machines.sort_by_key(|one| !main.machine_pinned(&one.0));
     }
     let chosen = app.balancing();
     let on = chosen.enabled;

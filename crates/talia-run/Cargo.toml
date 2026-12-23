@@ -15,7 +15,6 @@ async-trait.workspace = true
 futures-util.workspace = true
 indexmap.workspace = true
 regex.workspace = true
-rusqlite.workspace = true
 serde_json.workspace = true
 talia-agent-scope = { path = "../talia-agent-scope" }
 talia-app = { path = "../talia-app" }
@@ -31,5 +30,6 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
+rusqlite.workspace = true
 serde.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }

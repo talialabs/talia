@@ -27,6 +27,7 @@ pub enum Page {
     Keybindings,
     Tools,
     Browser,
+    Devices,
     Projects,
     SourceControl,
     Worktrees,
@@ -63,6 +64,7 @@ impl Page {
             Self::Keybindings => "keybindings",
             Self::Tools => "tools",
             Self::Browser => "browser",
+            Self::Devices => "devices",
             Self::Projects => "projects",
             Self::SourceControl => "source-control",
             Self::Worktrees => "worktrees",
@@ -92,6 +94,7 @@ impl Page {
             Self::Keybindings => "Keybindings",
             Self::Tools => "Tools",
             Self::Browser => "Browser",
+            Self::Devices => "Devices",
             Self::Projects => "Projects",
             Self::SourceControl => "Source control & issues",
             Self::Worktrees => "Worktrees",
@@ -115,6 +118,8 @@ impl Page {
 /// A list of the settings page that can be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
+    /// The grouping rule of one of a project's checkouts, by its place in the page's list.
+    Checkout(usize),
     Notifications,
     Model,
     Effort,
@@ -130,6 +135,8 @@ pub enum Choice {
     WriterEffort,
     GuideModel,
     GuideEffort,
+    CleanupModel,
+    CleanupEffort,
     /// For which project the page is.
     Scope,
     /// A select of the settings' table, by the setting's id.
@@ -231,6 +238,7 @@ impl Main {
         self.sharing.unfolded = false;
         self.sharing.choosing = None;
         self.usage_settings_opened();
+        self.recheck_session();
         self.links_opened();
         self.close_menu();
         self.snooze_options.settle();
@@ -250,6 +258,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();
         self.sync_access();
@@ -272,6 +281,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();
         self.sync_access();
@@ -376,8 +386,10 @@ impl Main {
                 Ok(settings) => main.settings_saved(settings),
                 Err(refusal) => main.settings.problem = Some(refusal.text),
             }
-            // A field whose value was refused shows again what holds.
+            // A field whose value was refused shows again what holds. Only now: before the answer's
+            // settings are in, a field would be filled with what held before the change.
             main.sync_fields();
+            main.fill_upkeep();
         });
     }
 
@@ -446,6 +458,7 @@ impl Main {
                 self.check_move_session();
                 self.check_publish_session();
                 // A new connection: an open page of links asks again.
+                self.recheck_session();
                 self.links_opened();
                 self.glance_reconnected();
             }

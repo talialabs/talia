@@ -22,7 +22,7 @@ use crate::{FRAME, enter, scene, settle};
 const SCREEN: &str = "screen:term-1";
 
 /// The payloads of the calls of one method that the app has asked for.
-fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
+pub(crate) fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
     let main = runtime.state.main().expect("the main screen");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -121,6 +121,22 @@ fn the_view_tells_the_shell_its_size() {
     settle(&mut runtime);
     let narrower = calls(&runtime, "terminal.resize");
     assert!(narrower.last().expect("a size")["cols"].as_u64() < Some(cols));
+}
+
+/// `filesystem.getMetadata` takes paths only: a field the contract does not have is dropped unread.
+#[test]
+fn a_hovered_path_is_asked_about_by_its_path_alone() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| terminal_scenes::open(app, false, "see /etc/hosts\r\n"));
+    settle(&mut runtime);
+    answer(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.terminal_point("term-1", 6, 0);
+    });
+    settle(&mut runtime);
+    let asked = calls(&runtime, "filesystem.getMetadata");
+    assert_eq!(asked.last(), Some(&json!({"paths": ["/etc/hosts"]})));
 }
 
 #[test]
@@ -1376,6 +1392,33 @@ fn two_parts_are_two_shells_of_the_server_and_come_back_after_a_restart() {
     real.run("echo again-$WHO", "again-left");
     real.use_part(&second);
     real.run("echo again-${WHO:-right}", "again-right");
+    real.end();
+}
+
+/// Nothing moves here when the server's list comes, so nothing is measured a second time.
+#[test]
+fn split_shells_are_read_and_typed_into_right_after_a_restart() {
+    let mut real = Real::new();
+    let first = real.id.clone();
+    real.run("export WHO=left; echo who-$WHO", "who-left");
+    real.runtime.update(|app, _| {
+        app.main_mut().expect("main").split_terminal(false);
+    });
+    until(&mut real.runtime, "the second part", |runtime| {
+        parts(runtime).0.len() == 2
+    });
+    let second = parts(&real.runtime).0[1].clone();
+    real.use_part(&second);
+    real.run("export WHO=right; echo who-$WHO", "who-right");
+    real.restart();
+    for (part, who) in [(&first, "left"), (&second, "right")] {
+        real.id.clone_from(part);
+        real.until_shown(&format!("who-{who}"));
+    }
+    real.use_part(&first);
+    real.run("echo again-$WHO", "again-left");
+    real.use_part(&second);
+    real.run("echo again-$WHO", "again-right");
     real.end();
 }
 

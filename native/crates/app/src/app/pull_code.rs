@@ -2,13 +2,14 @@
 //! marked as viewed, which are folded and which commit is shown.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use rune::Tx;
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, LineKind};
 use serde_json::Value;
 use talia_native_client::changes::tree;
 use talia_native_client::commits::refusal_words;
-use talia_native_client::pull_code::{self as code, Commit, Folds, Viewed, order};
+use talia_native_client::pull_code::{self as code, Commit, Folds, Viewed, context, order};
 use talia_native_client::{Call, NOT_REACHED};
 
 use super::Main;
@@ -22,6 +23,7 @@ pub const COMMITS: usize = 10;
 pub enum Tab {
     #[default]
     Summary,
+    Guide,
     Timeline,
     Code,
 }
@@ -51,6 +53,8 @@ pub struct File {
     pub patch: FileDiff,
 }
 
+mod link;
+
 /// The Code tab of one pull request.
 #[derive(Default)]
 pub struct Code {
@@ -72,8 +76,12 @@ pub struct Code {
     pub viewed_error: Option<String>,
     folds: Folds,
     withheld: HashMap<String, Withheld>,
+    /// The new text of the files whose unchanged lines were opened, by path.
+    texts: HashMap<String, Arc<str>>,
     /// The file whose box was pressed last: a press with Shift marks up to it.
     marked: Option<String>,
+    /// The digest of the last link followed: its file is shown even while tests are hidden.
+    revealed: Option<String>,
     files: Vec<File>,
     hidden_tests: usize,
     /// Counts what changes the files that the view is given.
@@ -83,7 +91,7 @@ pub struct Code {
     /// What the view draws the files from. Two pull requests can be beside each other.
     pub diff: DiffState,
     /// Which version that holds, and whether diffs started open.
-    drawn: Option<(u64, bool)>,
+    drawn: Option<(u64, bool, bool)>,
 }
 
 impl Code {
@@ -175,6 +183,8 @@ pub struct State {
     pub menu: Option<usize>,
     pub more: bool,
     loads: u64,
+    /// The page and the link that is still to be scrolled to.
+    reveal: Option<(String, String)>,
 }
 
 /// `git diff -w`: the lines of a hunk that differ only in white space are one line, the new one.
@@ -322,6 +332,7 @@ impl Main {
         self.pull_code.more = false;
         self.pull_code.tabs.insert(shown.key, tab);
         self.follow_pull_code();
+        self.load_pull_guide();
     }
 
     /// The Code tab of the page that is shown.
@@ -370,7 +381,11 @@ impl Main {
             }
             return;
         };
-        if self.pull_code.tabs.get(&shown.key) != Some(&Tab::Code) {
+        // The guide quotes the same diff.
+        if !matches!(
+            self.pull_code.tabs.get(&shown.key),
+            Some(Tab::Code | Tab::Guide)
+        ) {
             return;
         }
         let Some(page) = self.pull_page_of(&shown.key) else {
@@ -391,6 +406,7 @@ impl Main {
             if again {
                 code.slices.clear();
                 code.withheld.clear();
+                code.texts.clear();
                 code.version += 1;
             }
             // Files read by themselves are of the old commits.
@@ -400,6 +416,7 @@ impl Main {
                 .is_some_and(|(head, _)| *head != stamp.0)
             {
                 code.withheld.clear();
+                code.texts.clear();
                 code.version += 1;
             }
             code.stamp = Some(stamp);
@@ -420,6 +437,7 @@ impl Main {
         }
         self.draw_pull_code();
         self.mark_pull_lines();
+        self.want_guide_files();
     }
 
     /// The first page, for a new load.
@@ -558,6 +576,74 @@ impl Main {
         code.stamp = None;
         code.again = true;
         self.follow_pull_code();
+    }
+
+    /// Unchanged lines were asked for in a file of which only the patch is here: reads it.
+    pub fn read_pull_context(&mut self, index: usize) {
+        let Some(shown) = self.shown_pull() else {
+            return;
+        };
+        let Some(code) = self.pull_code.code.get(&shown.key) else {
+            return;
+        };
+        let Some(file) = code.files.get(index) else {
+            return;
+        };
+        let mut payload = shown.payload.clone();
+        if let Some(commit) = &code.commit {
+            payload["commit"] = commit.as_str().into();
+        }
+        payload["changeType"] = change_of(&file.patch).into();
+        payload["oldPath"] = file.old_path.as_ref().unwrap_or(&file.path).as_str().into();
+        payload["newPath"] = file.path.as_str().into();
+        let (key, path, number) = (shown.key.clone(), file.path.clone(), code.number);
+        self.call(
+            Call::read(context::CONTENTS, payload),
+            move |main, answer| {
+                // As the host sent it: white space may be hidden in what is shown.
+                let source = main.pull_source_of(&key, &path);
+                let Some(code) = main.pull_code.code.get_mut(&key) else {
+                    return;
+                };
+                if code.number != number {
+                    return;
+                }
+                let Some(index) = code.files.iter().position(|file| file.path == path) else {
+                    return;
+                };
+                let text = answer
+                    .map_err(|refusal| refusal_words(&refusal))
+                    .and_then(|answer| {
+                        let old = answer["oldContents"].as_str();
+                        let new = answer["newContents"].as_str();
+                        let (Some(old), Some(new)) = (old, new) else {
+                            return Err("The server's answer could not be read.".to_owned());
+                        };
+                        let fits = source.is_some_and(|source| {
+                            context::reproduces(&super::pull_lines::hunks(&source), old, new)
+                        });
+                        if fits {
+                            Ok(Arc::<str>::from(new))
+                        } else {
+                            Err(
+                                "The file has changed since this diff was read. Refresh the \
+                                 page to read it again."
+                                    .to_owned(),
+                            )
+                        }
+                    });
+                match text {
+                    Ok(text) => {
+                        code.diff.attach_file_text(index, Arc::clone(&text));
+                        code.texts.insert(path, text);
+                    }
+                    Err(why) => {
+                        code.diff.fail_file_text(index);
+                        main.notify(Notice::error("Could not open the lines").text(why));
+                    }
+                }
+            },
+        );
     }
 
     pub fn load_withheld(&mut self, path: &str) {
@@ -827,7 +913,8 @@ impl Main {
         };
         let (spaces, hide, split, wrap, expanded) = (
             self.pull_code_shows_spaces(),
-            self.pull_code.hide_tests,
+            // The guide quotes tests too.
+            self.pull_code.hide_tests && self.pull_tab() != Tab::Guide,
             self.changes.split,
             self.pull_code_wraps(),
             self.changes.expanded_by_default(),
@@ -840,7 +927,7 @@ impl Main {
         } else {
             DiffMode::Unified
         };
-        let drawn = Some((code.version, expanded));
+        let drawn = Some((code.version, expanded, hide));
         if code.drawn == drawn {
             code.diff.set_mode(mode);
             code.diff.set_wrap(wrap);
@@ -866,7 +953,8 @@ impl Main {
             };
             let path = patch.path().to_owned();
             let test = code::is_test(&path);
-            if hide && test {
+            let linked = code.revealed.as_deref();
+            if hide && test && !linked.is_some_and(|d| code::link::names(d, &path)) {
                 code.hidden_tests += 1;
                 continue;
             }
@@ -904,8 +992,12 @@ impl Main {
         diff.set_files(files.iter().map(|file| file.patch.clone()).collect());
         diff.set_mode(mode);
         diff.set_wrap(wrap);
+        diff.clear_attached_texts();
         for (index, file) in files.iter().enumerate() {
             diff.set_collapsed(index, file.folded);
+            if let Some(text) = code.texts.get(&file.path) {
+                diff.attach_file_text(index, Arc::clone(text));
+            }
         }
         code.files = files;
         code.drawn = drawn;

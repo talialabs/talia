@@ -59,7 +59,6 @@ pub enum ChartOf {
 pub struct Picked {
     pub provider: Provider,
     pub name: String,
-    pub usage: Usage,
 }
 
 /// An answer and the window it is about.
@@ -68,6 +67,15 @@ pub struct Shown {
     pub window: Window,
     pub usage: Usage,
     summary: Value,
+    /// Which read this answers.
+    pub number: u64,
+}
+
+impl Shown {
+    #[must_use]
+    pub fn summary(&self) -> &Value {
+        &self.summary
+    }
 }
 
 #[derive(Debug)]
@@ -88,6 +96,13 @@ pub struct State {
     shown: Option<Shown>,
     /// Counts the reads, so that an old answer is dropped.
     asked: u64,
+    /// The end of the period that was last asked for.
+    asked_at: Millis,
+    /// New prices are read before the period is.
+    rates_pending: bool,
+    /// The read that followed new prices.
+    rates_round: u64,
+    pub(super) many: super::usage_many::State,
     loading: bool,
     problem: Option<String>,
     /// Agents whose switch is off in the access question.
@@ -110,6 +125,10 @@ pub struct State {
     /// The dialog of own prices; kept while something in it is not saved.
     pub(super) prices: Option<Box<super::usage_rest::Editor>>,
     pub(super) prices_open: bool,
+    /// Writes of prices here, by the screen that asked: its number and what came of it.
+    pub(super) price_writes: std::collections::BTreeMap<String, (u64, super::usage_rest::Outcome)>,
+    /// How many saves this screen has asked for.
+    pub(super) price_tries: u64,
     /// The server is asked about this session.
     checking: bool,
     /// The time the limits are counted from: that of the last look, not a running clock.
@@ -132,6 +151,10 @@ impl Default for State {
             filtering: false,
             shown: None,
             asked: 0,
+            asked_at: 0,
+            rates_pending: false,
+            rates_round: 0,
+            many: super::usage_many::State::default(),
             loading: false,
             problem: None,
             declined: HashSet::new(),
@@ -144,6 +167,8 @@ impl Default for State {
             may_answer: None,
             may_write: None,
             prices: None,
+            price_writes: std::collections::BTreeMap::new(),
+            price_tries: 0,
             prices_open: false,
             checking: false,
             limits_now: 0,
@@ -185,6 +210,32 @@ impl State {
     #[must_use]
     pub fn filtering(&self) -> bool {
         self.filtering
+    }
+
+    #[must_use]
+    pub fn many(&self) -> &super::usage_many::State {
+        &self.many
+    }
+
+    pub(super) fn asked(&self) -> u64 {
+        self.asked
+    }
+
+    pub(super) fn asked_at(&self) -> Millis {
+        self.asked_at
+    }
+
+    pub(super) fn rates_pending(&self) -> bool {
+        self.rates_pending
+    }
+
+    pub(super) fn rates_round(&self) -> u64 {
+        self.rates_round
+    }
+
+    /// Gives up waiting for the last read, for a newer one.
+    pub(super) fn stop_waiting(&mut self) {
+        self.loading = false;
     }
 
     /// A read is under way.
@@ -247,6 +298,7 @@ impl Main {
         self.usage.picked = None;
         self.usage.may_write = None;
         self.usage.filtering = false;
+        self.usage.many.opened();
         self.recall_usage_view();
         self.prices_opened_page();
         self.load_usage(now);
@@ -260,6 +312,25 @@ impl Main {
     #[must_use]
     pub fn may_manage_providers(&self) -> bool {
         self.usage.may_answer == Some(true)
+    }
+
+    /// What the server said this session may do with the providers. Scenes give their own.
+    pub fn may_manage(&mut self, may: Option<bool>) {
+        self.usage.may_answer = may;
+        self.session_answered();
+    }
+
+    /// For tests, as [`Main::may_manage`]: whether the session has `settings:write`.
+    #[doc(hidden)]
+    pub fn may_write(&mut self, may: Option<bool>) {
+        self.usage.may_write = may;
+    }
+
+    /// The server has said that the session does not have `providers:manage`: the providers are
+    /// then only shown.
+    #[must_use]
+    pub fn providers_read_only(&self) -> bool {
+        self.usage.may_answer == Some(false)
     }
 
     /// The session has `settings:write`, as far as the server has said.
@@ -285,7 +356,37 @@ impl Main {
             // A check that failed says nothing: the next read of the figures asks again.
             main.usage.may_answer = session.as_ref().map(usage::may_answer);
             main.usage.may_write = session.as_ref().map(usage::may_write_settings);
+            main.session_answered();
         });
+    }
+
+    /// Asks again where there is an answer already, which holds until the new one is there.
+    pub(super) fn recheck_session(&mut self) {
+        if self.usage.may_answer.is_none() || self.usage.checking {
+            return;
+        }
+        self.usage.checking = true;
+        self.with_session(|main, session| {
+            main.usage.checking = false;
+            if let Some(session) = &session {
+                main.usage.may_answer = Some(usage::may_answer(session));
+                main.usage.may_write = Some(usage::may_write_settings(session));
+                main.session_answered();
+            }
+        });
+    }
+
+    /// Lets go of what was open on the providers page before the session was told "no".
+    fn session_answered(&mut self) {
+        if !self.providers_read_only() {
+            return;
+        }
+        self.leave_usage_sources();
+        self.leave_generators();
+        self.close_add_provider();
+        self.keep_provider();
+        self.cancel_adding_model();
+        self.close_model_editor();
     }
 
     pub fn show_usage_metric(&mut self, metric: Metric, now: Millis) {
@@ -298,14 +399,10 @@ impl Main {
 
     /// Opens the details of one model of the figures that are shown.
     pub fn pick_usage_model(&mut self, provider: Provider, name: &str) {
-        let Some(shown) = &self.usage.shown else {
-            return;
-        };
         self.usage.model_hovered = None;
         self.usage.picked = Some(Picked {
             provider,
             name: name.to_owned(),
-            usage: usage::read_model(&shown.summary, provider, name),
         });
     }
 
@@ -329,7 +426,7 @@ impl Main {
         self.keep_usage_view();
     }
 
-    fn look_at_limits(&mut self, now: Millis) {
+    pub(super) fn look_at_limits(&mut self, now: Millis) {
         self.usage.limits_now = now;
         if now >= self.usage.limits_rest {
             self.refresh_limits(now, true);
@@ -365,10 +462,13 @@ impl Main {
     /// The window that ends now, read again.
     pub fn load_usage(&mut self, now: Millis) {
         self.usage.read_owed = None;
+        self.usage.asked_at = now;
+        self.usage.rates_pending = false;
         let window = Window::local(self.usage.days, now);
         let filter = self.server_config().settings().get("usageModelFilter");
         let call = Call::read(usage::SUMMARY, window.payload(filter)).within(SCAN);
         self.usage.asked += 1;
+        let number = self.usage.asked;
         self.usage.loading = true;
         self.usage.problem = None;
         let asked = self.usage.asked;
@@ -381,13 +481,11 @@ impl Main {
             match answer {
                 Ok(summary) => {
                     let usage = usage::read(&summary, &main.usage.hidden);
-                    if let Some(picked) = &mut main.usage.picked {
-                        picked.usage = usage::read_model(&summary, picked.provider, &picked.name);
-                    }
                     main.usage.shown = Some(Shown {
                         window,
                         usage,
                         summary,
+                        number,
                     });
                 }
                 Err(refusal) => {
@@ -404,9 +502,11 @@ impl Main {
             return;
         }
         self.usage.loading = true;
+        self.usage.rates_pending = true;
         let call = Call::read(usage::RATES, json!({}));
         self.call(call, move |main, _| {
             // A price list that cannot be read is no reason not to count.
+            main.usage.rates_round = main.usage.asked + 1;
             main.load_usage(now);
         });
     }

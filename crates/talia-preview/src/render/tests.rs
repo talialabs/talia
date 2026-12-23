@@ -94,9 +94,14 @@ async fn redirected(executable: PathBuf, refuses: Refuses) -> (usize, usize) {
         user_agent: None,
         scopes: Default::default(),
     };
-    let browser = launch_with(&asked, arguments(proxy.port), LONGEST_MESSAGE)
-        .await
-        .unwrap();
+    let mut with = arguments(proxy.port).to_vec();
+    // Chrome's own check of a page that asks for this machine would ask for
+    // permission here, where "outside" is a loopback address too, and a picture
+    // asked for before the browser has noted the page's arrival has it kill the
+    // tab (bad message 262), so that the load never ends. Off, the proxy alone
+    // is what refuses, which is what this test is about.
+    with.insert(1, "--disable-features=LocalNetworkAccessChecks".to_owned());
+    let browser = launch_with(&asked, with, LONGEST_MESSAGE).await.unwrap();
     let context = page::context(&browser.connection).await.unwrap();
     let body = Encoded::of(html.as_bytes());
     let mut shown = page::Page::open(&browser.connection, &context, body, 400, 1, "dark")

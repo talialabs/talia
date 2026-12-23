@@ -35,6 +35,7 @@ impl Main {
             return;
         };
         self.take_up_preferences(&store);
+        self.take_up_voice_device(&store);
         let wraps = store.word_wrap();
         if self.code_blocks.wraps_by_default() != wraps {
             self.apply_word_wrap(wraps);
@@ -57,7 +58,7 @@ impl Main {
         if filter.query != self.issues.filter().query {
             self.issues.search = TextEdit::new(&filter.query);
         }
-        let open = self.pages.open == Some(Page::Issues);
+        let open = self.shows_page(Page::Issues);
         self.narrow_issues(filter, open);
     }
 
@@ -73,7 +74,7 @@ impl Main {
         if filter == self.pulls.filter().normalized() {
             return;
         }
-        let open = self.pages.open == Some(Page::Pulls);
+        let open = self.shows_page(Page::Pulls);
         self.narrow_pulls(filter, open);
     }
 }

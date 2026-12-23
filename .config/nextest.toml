@@ -6,3 +6,10 @@ fail-fast = false
 # A race must not cost a run of seven machines. What passed only the second time is printed as FLAKY, and
 # `bin/away` writes its name into the run log, so that somebody repairs it.
 retries = 1
+
+# Thousands of ways a run can end, one after another: 42 s on Linux, 98 s alone on GitHub's Mac, and more
+# than 3 minutes there beside the other tests.
+[[profile.ci.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = "package(talia-run) & test(=ends::a_run_ends_whatever_goes_wrong)"
+slow-timeout = { period = "60s", terminate-after = 10 }

@@ -96,6 +96,21 @@ this.
 - Checked against upstream by the scenario `84-devin-commands` with `parity/fake-devin`; no
   real Devin was started.
 
+## What else is Devin's own
+
+`devin.rs`, for the same agents that are known as Devin above. Devin is asked for it with
+`_meta` in the capabilities.
+
+- **Subagents** (`cognition.ai/subagent_started`, `_completed`): each has its thread. Their
+  updates come on the thread's own session and are sorted by `parentAgentId`.
+- **Messages** are kept whole by Devin's own id for them, also when a subagent's words come
+  between.
+- **Tool calls** without a title get the name of the tool.
+- **Skills**: `$name` of a skill Devin has told of becomes `/name`, in a message that begins
+  a turn; one that steers is sent as it was written (as upstream).
+- Checked by the scenario `85-devin-subagents` and against the functions of
+  `devinAcp.ts` (`tests/oracle/devin.mjs`).
+
 ## Signing in
 
 `talia-sign-ins` (`acp.rs`) runs `provider.auth.*` and `server.logoutAcpRegistry`
@@ -123,7 +138,7 @@ of one agent.
   a session of its own: upstream's systemd scope stops those at the next start.
 - Sign-in in a terminal.
 - Reading the options of every model, not only of the current one.
-- What upstream does for single agents (Devin, Droid, OMP, OpenCode, Kimi,
+- What upstream does for single agents (Droid, OMP, OpenCode, Kimi,
   Claude's subagents). Of Copilot only its subagents (`copilot.rs`) and the way
   its tool calls are named are read; see `talia-acp`'s notes for the rest.
 - Everything `talia-acp` lacks (see its notes), above all work after the end of a
@@ -136,6 +151,9 @@ of one agent.
   (`models`, `session/set_model`), not in `configOptions`.
 - Upstream shows three snapshots before an instance is ready, and the probe waits
   5 s for commands that may never come, so "ready" takes at least that long.
+- A stack array in an `async fn` is part of the future, and so of every caller's
+  future. Two 8 KiB read buffers made the chain of an install need 1.4 MB of
+  stack in a debug build, and a server aborted on it. They are on the heap now.
 
 ## Checked by
 
@@ -151,6 +169,7 @@ the test session against a scripted agent with a manual clock. `parity/run`
 31-acp-replay-turn runs upstream's replay agent against both servers. The walk
 step "agents of the ACP Registry" searches a registry on this computer, adds an
 agent with a scripted `npm` and has it answer in a thread. `tests/it/install.rs`
-installs with scripted `npm` and `uv`; `tests/it/binaries.rs` installs and removes
+installs with scripted `npm` and `uv`, one of them on a 512 KiB thread;
+`tests/it/binaries.rs` installs and removes
 archives made by the system's `tar` and served by a stand-in fetch. No binary
 download from the real registry has been tried, and no `.zip`.

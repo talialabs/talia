@@ -791,7 +791,7 @@ fn locked_record(common: &Path, worktree: &Path) -> Option<PathBuf> {
 }
 
 /// For a shell.
-fn quoted(path: &Path) -> String {
+pub(crate) fn quoted(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', r"'\''"))
 }
 
@@ -1079,6 +1079,7 @@ impl Place {
         let count = CountToo {
             ignored: true,
             snapshots: true,
+            main_keeps: false,
         };
         let submodules = self.git.submodules(&real, count).await;
         Ok(matches!(submodules, SubmoduleWork::Clean(_)))

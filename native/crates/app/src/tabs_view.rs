@@ -1,18 +1,22 @@
 //! Tabs and split panes: several threads, terminals, diffs and pages at once, kept over a restart: what is drawn.
 
 use rune::{
-    El, Key, KeyEvent, PointerPress, ScrollSpec, SurfaceFit, TextStyle, Tx, col, el, icon, row,
-    text,
+    El, Key, KeyEvent, PointerPress, ScrollSpec, SurfaceFit, TextEdit, TextStyle, Tx, col, el,
+    icon, row, text,
 };
-use rune_kit::{Menu, MenuItem};
-use talia_native_client::tabs::{Direction, Tab};
+use rune_kit::{Menu, MenuItem, TextInput};
+use talia_native_client::tabs::{Content, Direction, Tab};
 
 use crate::app::companions::Held;
+use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::tabs::Name;
-use crate::app::{App, Main};
-use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, drag_view, file_tools_view, icons, project_setup_view, surfaces};
+use crate::app::{App, Main, Screen};
+use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::{
+    composer, drag_view, file_tools_view, icons, pages_view, pane_view, project_setup_view,
+    strip_view, surfaces,
+};
 
 /// The list of a new tab, which has the keyboard when it opens.
 pub const NEW_TAB: &str = "new-tab-list";
@@ -46,7 +50,7 @@ pub fn focus(main: &Main, tx: &mut Tx) {
 /// The row over a pane, with its tabs. That of an upper one is a part of the window's bar.
 pub fn top(app: &App, main: &Main, dark: bool) -> El {
     row()
-        .h(if main.is_at_top() { 44.0 } else { 36.0 })
+        .h(pages_view::bar(main))
         .items_end()
         .window_drag()
         .children(strip(app, main, dark))
@@ -84,30 +88,25 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         }
         _ => None,
     };
-    let tabs = row()
-        .key("tabs")
-        .role("tablist")
-        .label("Open tabs")
+    let drawn = row()
+        .key("tab-strip")
+        .grow(1.0)
         .min_w(0.0)
-        .h(36.0)
-        .scroll_x()
-        .children(tabs);
-    Some(
-        row()
-            .key("tab-strip")
-            .grow(1.0)
-            .min_w(0.0)
-            .items_end()
-            .child(drag_view::strip(main, tabs))
-            .child(drag_view::plus(main, add))
-            .children(actions),
-    )
+        .items_end()
+        .child(strip_view::row_of(look, main, tabs.collect()))
+        .child(drag_view::plus(main, add))
+        .children(actions);
+    Some(strip_view::wheels(drawn))
 }
 
 /// What a tab shows before its title.
 pub fn sign(look: &Look, main: &Main, tab: &Tab, name: &Name) -> El {
     let held = main.held_of(tab);
     match name.project_id {
+        _ if let Content::Page { kind, .. } = &tab.content => {
+            let sign = Page::of(*kind).map(pages_view::sign);
+            el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted)))
+        }
         _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
         _ if held.is_some() => {
             let sign = held.as_ref().map(|held| match &held.surface {
@@ -189,20 +188,23 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 )
                 .children(cross),
         )
-        .child(crate::thread_menu_view::tab_title(
-            look,
-            main,
-            &tab.id,
-            text(name.title.clone().into_owned())
-                .font(font)
-                .color(ink)
-                .max_w(if shown { TITLES.1 } else { TITLES.0 })
-                .truncate(),
-        ))
+        .child(match main.renaming_device(&tab.id) {
+            Some(renaming) => device_name_field(look, &renaming.text),
+            None => crate::thread_menu_view::tab_title(
+                look,
+                main,
+                &tab.id,
+                text(name.title.clone().into_owned())
+                    .font(font)
+                    .color(ink)
+                    .max_w(if shown { TITLES.1 } else { TITLES.0 })
+                    .truncate(),
+            ),
+        })
         .children({ held.as_ref() }.and_then(|held| file_tools_view::mark(look, main, held)));
     let [show, keep, close, menu] = std::array::from_fn(|_| tab.id.clone());
     row()
-        .key(format!("thread-tab:{}", tab.id))
+        .key(strip_view::tab_key(&tab.id))
         .role("tab")
         .focusable(true)
         .label(name.title.clone().into_owned())
@@ -213,7 +215,16 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 act_there(app, tx, |main| main.show_tab(&show));
             }
         })
-        .on_double_press(move |app: &mut App| act(app, |main| main.keep_tab(&keep)))
+        .on_double_press(move |app: &mut App, tx: &mut Tx| {
+            let mut renames = false;
+            act(app, |main| {
+                renames = main.rename_device_tab(&keep);
+                main.keep_tab(&keep);
+            });
+            if renames {
+                tx.focus_when_shown("device-rename", false);
+            }
+        })
         .on_middle_press(move |app: &mut App, tx: &mut Tx| {
             act_there(app, tx, |main| main.close_tab(&close));
         })
@@ -228,7 +239,51 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             (_, Some(project)) => format!("{project} / {}", name.title),
             _ => name.title.clone().into_owned(),
         })
-        .child(if shown { face.fill(look.panel) } else { face })
+        .child(if shown {
+            strip_view::shown(&tab.id, face.fill(look.panel))
+        } else {
+            face
+        })
+}
+
+/// A device tab's name as a field: Return and leaving it keep the words, Escape drops them.
+fn device_name_field(look: &Look, name: &TextEdit) -> El {
+    TextInput::new(name)
+        .label("Device tab name")
+        .width(None)
+        .height(22.0)
+        .text_style(SMALL)
+        .select_all_on_focus(true)
+        .on_edit(|app: &mut App| match &mut app.screen {
+            Screen::Main(main) => match main.device_name_text() {
+                Some(text) => text,
+                None => &mut app.nowhere,
+            },
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_submit(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.commit_device_rename();
+            }
+        })
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let escape = event.key == Key::Escape;
+            if escape && let Some(main) = app.main_mut() {
+                main.cancel_device_rename();
+            }
+            escape
+        })
+        .on_blur(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.commit_device_rename();
+            }
+        })
+        .build(&look.kit)
+        .key("device-rename")
+        .fill(look.panel)
+        .radius(6.0)
+        .w(120.0)
+        .autofocus()
 }
 
 /// What the menu of a thread begins with when it is its tab's.
@@ -243,6 +298,20 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
         menu = menu.item(MenuItem::new("Keep open").on_select_tx(
             move |app: &mut App, _: &mut Tx| {
                 act(app, |main| main.keep_tab(&keep));
+            },
+        ));
+    }
+    let device = main.held_of(tab);
+    if device.is_some_and(|held| matches!(held.surface, Surface::Device(Some(_)))) {
+        let id = tab.id.clone();
+        menu = menu.item(MenuItem::new("Rename").key("tab-rename").on_select_tx(
+            move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| {
+                    main.close_tab_menu();
+                    main.show_tab(&id);
+                    main.rename_device_tab(&id);
+                });
+                tx.focus_when_shown("device-rename", false);
             },
         ));
     }
@@ -319,7 +388,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .label(format!("Actions for {}", main.tab_name(tab).title))
         .at(at.x, at.y)
         .open(true)
-        .focus_return(composer::FIELD)
+        .focus_return(pane_view::way_back(main, composer::FIELD))
         .on_close(|app: &mut App| act(app, Main::close_tab_menu));
     entries(main, menu).build_overlay(&app.look(dark).kit, layer);
 }
@@ -381,6 +450,26 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
         )
         .child(words(look, "Add project"))
         .on_press(|app: &mut App| act(app, Main::open_add_project));
+    let pages = Page::TABS
+        .into_iter()
+        .filter(|&page| pages_view::available(main, page));
+    let pages = pages.map(|page| {
+        let name = match page {
+            Page::Pulls => "All pull requests",
+            Page::Issues => "All issues",
+            _ => page.title(),
+        };
+        line(look, format!("start-page:{}", page.title()), name)
+            .child(
+                el().size(16.0, 16.0)
+                    .center()
+                    .child(icon(pages_view::sign(page), 16.0).color(look.muted)),
+            )
+            .child(words(look, name))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.open_page_from_launcher(page));
+            })
+    });
     // It takes the keyboard, so that Escape closes the tab again.
     let list = col()
         .key(NEW_TAB)
@@ -404,6 +493,8 @@ pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
                 .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
                 .child(open)
         }))
+        .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
+        .children(pages)
         .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
         .child(add);
     col()

@@ -29,6 +29,7 @@ use super::preferences::page_of;
 use super::settings::Page as Settings;
 use super::threads::menu::Copied;
 use super::*;
+use crate::labs_view;
 use crate::surfaces::beside;
 
 /// The wake of the palette's wait before it searches messages.
@@ -102,12 +103,16 @@ pub enum Command {
     NewThread(String),
     ChooseProject,
     AddProject,
+    /// A picture of another window for the message ([`super::snapshot`]).
+    TakeSnapShot,
     ChooseAppearance,
     Appearance(Appearance),
     ChooseTheme,
     /// A theme's id; "" is the app's own look.
     Theme(String),
     ThemeEditor,
+    /// The list by project folders, on or off.
+    Folders(bool),
     WithoutProject,
     GoToFile,
     SearchFiles,
@@ -500,7 +505,7 @@ impl Main {
         let open = self.thread_row().map(|row| row.project_id.as_str());
         let project = open
             .and_then(|id| projects.iter().find(|project| project.id == id))
-            .or_else(|| self.pickable_projects().first().copied())?;
+            .or_else(|| self.first_project())?;
         Some((project.id.clone(), project.title.clone()))
     }
 
@@ -703,7 +708,7 @@ impl Main {
     }
 
     /// The commands of the first page.
-    fn action_offers(&self, over: Option<&Over>, now: Millis) -> Vec<Offer> {
+    fn action_offers(&self, over: Option<&Over>, now: Millis, snaps: bool) -> Vec<Offer> {
         let mut offers = Vec::new();
         let mut here = self.project_here();
         if let (Some(over), Some((id, title))) = (over, &mut here) {
@@ -796,6 +801,16 @@ impl Main {
             offers.push(action(Command::ChooseLayout, "Layout\u{2026}", &terms).more());
         }
         offers.push(add_project());
+        if snaps {
+            let terms = [
+                "take snapshot",
+                "snapshot",
+                "screenshot",
+                "capture",
+                "window",
+            ];
+            offers.push(action(Command::TakeSnapShot, "Take snapshot", &terms));
+        }
         offers.push(
             action(
                 Command::ChooseAppearance,
@@ -823,6 +838,22 @@ impl Main {
             action(Command::ThemeEditor, "Toggle theme editor", &editor_terms)
                 .keys("themeEditor.toggle"),
         );
+        // Only on a device that has read what Labs is (`boringSidebarEnabled !== null`).
+        if self.device().on(labs_view::ACCEPTED) {
+            let on = folders::on(self);
+            let title = if on {
+                "Turn off boring sidebar"
+            } else {
+                "Turn on boring sidebar"
+            };
+            let terms = [
+                "toggle boring sidebar",
+                "group by project",
+                "project folders",
+                "Boring sidebar (group by project)",
+            ];
+            offers.push(action(Command::Folders(!on), title, &terms));
+        }
         offers.push(action(Command::Pulls, "Open pull requests", &pulls_terms()));
         offers.push(action(
             Command::Issues,
@@ -1176,8 +1207,9 @@ impl Main {
         typed: &str,
         appearance: Appearance,
         now: Millis,
+        snaps: bool,
     ) -> Listed {
-        let actions = self.action_offers(over, palette.opened);
+        let actions = self.action_offers(over, palette.opened, snaps);
         let mut nested = Vec::new();
         for (page, name, offers) in self.page_lists(over, palette.opened, appearance) {
             let stem = name.trim_end_matches("...").trim_end_matches('\u{2026}');
@@ -1305,10 +1337,16 @@ impl Main {
     /// in use.
     #[must_use]
     pub fn palette_listed(&self, appearance: Appearance, now: Millis) -> Listed {
-        self.listed_over(None, appearance, now)
+        self.listed_over(None, appearance, now, false)
     }
 
-    fn listed_over(&self, over: Option<&Over>, appearance: Appearance, now: Millis) -> Listed {
+    fn listed_over(
+        &self,
+        over: Option<&Over>,
+        appearance: Appearance,
+        now: Millis,
+        snaps: bool,
+    ) -> Listed {
         let Some(palette) = self.palette() else {
             return Listed::default();
         };
@@ -1348,7 +1386,7 @@ impl Main {
         } else if typed.is_empty() {
             let mut listed = one(
                 "Actions",
-                self.action_offers(over, palette.opened)
+                self.action_offers(over, palette.opened, snaps)
                     .into_iter()
                     .map(|one| one.entry)
                     .collect(),
@@ -1362,7 +1400,7 @@ impl Main {
             }
             return listed;
         }
-        self.palette_search(over, palette, &typed, appearance, now)
+        self.palette_search(over, palette, &typed, appearance, now, snaps)
     }
 
     /// Opens the newest thread of a project, or starts one.
@@ -1478,7 +1516,12 @@ impl App {
             groups: self.project_groups(main),
             names: self.project_names(main),
         });
-        main.listed_over(over.as_ref(), self.appearance(), now)
+        main.listed_over(
+            over.as_ref(),
+            self.appearance(),
+            now,
+            self.snapshots.is_some(),
+        )
     }
 }
 

@@ -82,6 +82,10 @@ impl Listing {
             self.hold_about(key, About::of(&repository, number), checks.clone());
             return Ok(checks);
         }
+        // Upstream's GitCafe provider reads no checks alone.
+        if self.on_gitcafe(input).await.is_some() {
+            return Ok(Value::Null);
+        }
         if let Some((api, repository)) = self.on_tanstack(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
             let key = ref_key("checks", &repository, number);
@@ -156,6 +160,9 @@ impl Listing {
         if let Some((pages, repository)) = self.on_azure(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.azure_preview(pages, &repository, number).await;
+        }
+        if let Some((api, repository)) = self.on_gitcafe(input).await {
+            return self.gitcafe_preview(api, &repository, input).await;
         }
         if let Some((pages, repository)) = self.on_origin(input).await {
             let number = input["number"].as_u64().unwrap_or_default();

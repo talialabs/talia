@@ -11,7 +11,7 @@ use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{FRAME, enter, settle};
+use crate::{FRAME, enter, scene, settle};
 
 /// Tall enough for a provider's whole card.
 const TALL: (f32, f32) = (1360.0, 1800.0);
@@ -893,6 +893,82 @@ fn a_window_that_is_none_says_why_it_is_not_saved() {
     assert!(runtime.find("provider-window-error").is_some());
 }
 
+#[test]
+fn every_change_of_a_usage_source_and_of_a_switch_arrives_at_a_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let settings = home.path().join("base/userdata/settings.json");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(WHOLE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the configuration", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.server_config().loaded())
+    });
+    press(&mut runtime, "open-settings");
+    press(&mut runtime, "nav-providers");
+
+    // What the server answers with is what the page reads; no source is there before.
+    let sources = |runtime: &Runtime<App>| main_of(runtime).usage_sources();
+    assert!(sources(&runtime).is_empty());
+    // A closed port of this machine: nothing is asked of anyone outside it.
+    press(&mut runtime, "add-usage-hub");
+    type_in(&mut runtime, "usage-url", "http://127.0.0.1:9");
+    type_in(&mut runtime, "usage-key", TYPED);
+    press(&mut runtime, "usage-source-add");
+    until(&mut runtime, "the saved hub", |runtime| {
+        sources(runtime).len() == 1
+    });
+    press(&mut runtime, "add-usage-http");
+    type_in(&mut runtime, "usage-url", "http://127.0.0.1:9/quota");
+    type_in(&mut runtime, "usage-label", "Lantern");
+    press(&mut runtime, "usage-source-add");
+    until(&mut runtime, "the saved endpoint", |runtime| {
+        sources(runtime).len() == 2
+    });
+    let saved = main_of(&runtime).server_config().settings().clone();
+    assert!(!saved.to_string().contains(TYPED));
+    assert!(read(&settings).contains("127.0.0.1:9/quota"));
+    assert!(!read(&settings).contains(TYPED));
+
+    let hub = "cliproxy-127.0.0.1-9";
+    press(&mut runtime, &format!("usage-source-remove-{hub}"));
+    for _ in 0..8 {
+        runtime.frame(0.1);
+    }
+    press(&mut runtime, "usage-remove-confirm");
+    until(&mut runtime, "the hub gone", |runtime| {
+        sources(runtime).len() == 1
+    });
+    assert_eq!(sources(&runtime)[0].label, "Lantern");
+
+    let enabled = |runtime: &Runtime<App>| {
+        let providers = &main_of(runtime).server_config().value()["providers"];
+        let mut all = providers.as_array().into_iter().flatten();
+        all.find(|one| one["instanceId"] == "claudeAgent")
+            .and_then(|one| one["enabled"].as_bool())
+    };
+    until(&mut runtime, "claude on", |runtime| {
+        enabled(runtime) == Some(true)
+    });
+    press(&mut runtime, "enable-claudeAgent");
+    until(&mut runtime, "claude off", |runtime| {
+        enabled(runtime) == Some(false)
+    });
+
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
 /// Draws as a screen would until `done`. The server needs real time for its part.
 fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
     let start = Instant::now();
@@ -1131,4 +1207,231 @@ fn a_session_without_the_right_is_told_it_cannot_check_a_secret() {
     let before = actions(&runtime).len();
     press(&mut runtime, &check);
     assert_eq!(actions(&runtime).len(), before);
+}
+
+#[test]
+fn a_session_without_the_right_is_shown_the_providers_and_may_press_none_of_them() {
+    let mut runtime = scene("settings-providers");
+    let picked = main_of(&runtime).picked_provider().expect("a provider");
+    let enable = format!("enable-{picked}");
+    let off = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some(key));
+        one.map(|one| one.disabled)
+    };
+    assert_eq!(off(&runtime, &enable), Some(false));
+    assert_eq!(off(&runtime, "add-provider"), Some(false));
+    assert_eq!(off(&runtime, "providers-read-only"), None);
+
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_manage(Some(false));
+    });
+    settle(&mut runtime);
+    assert!(
+        off(&runtime, "providers-read-only").is_some(),
+        "it says why"
+    );
+    assert_eq!(off(&runtime, "add-provider"), None);
+    assert_eq!(off(&runtime, &enable), Some(true));
+    assert_eq!(off(&runtime, "provider-name"), Some(true));
+    assert_eq!(off(&runtime, "account-sign-in"), None);
+    let before = main_of(&runtime).server_config().settings().clone();
+    let count = actions(&runtime).len();
+    runtime.click(&enable);
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), count, "nothing was asked");
+    assert_eq!(main_of(&runtime).server_config().settings(), &before);
+}
+
+#[test]
+fn a_hub_is_added_with_a_key_that_is_masked_and_sent_once_and_removed_after_a_question() {
+    let mut runtime = tall("settings-providers");
+    assert!(runtime.find("usage-sources-empty").is_some());
+
+    press(&mut runtime, "add-usage-hub");
+    let count = actions(&runtime).len();
+    press(&mut runtime, "usage-source-add");
+    assert_eq!(actions(&runtime).len(), count, "nothing to send yet");
+    type_in(&mut runtime, "usage-url", "https://hub.example.net:8318");
+    type_in(&mut runtime, "usage-key", TYPED);
+    assert!(!all_said(&runtime).contains(TYPED));
+    press(&mut runtime, "usage-source-add");
+    let (number, payload) = asked(&runtime);
+    let id = "cliproxy-hub.example.net-8318";
+    let entry = json!({"kind": "cliproxy", "url": "https://hub.example.net:8318",
+        "managementKey": TYPED, "enabled": true});
+    assert_eq!(
+        payload,
+        json!({"patch": {"usageLimitSources": {id: entry}}})
+    );
+    assert!(runtime.find("usage-source-dialog").is_none());
+    assert!(!all_said(&runtime).contains(TYPED));
+
+    // The server answers with all settings, and keeps only a marker of the key.
+    let mut saved = main_of(&runtime).server_config().settings().clone();
+    saved["usageLimitSources"] = json!({id: {"kind": "cliproxy",
+        "url": "https://hub.example.net:8318", "managementKey": "redacted", "enabled": true}});
+    answer(&mut runtime, number, Ok(saved));
+    assert!(runtime.find("usage-sources-empty").is_none());
+
+    let remove = format!("usage-source-remove-{id}");
+    press(&mut runtime, &remove);
+    assert!(runtime.find("usage-remove").is_some());
+    let count = actions(&runtime).len();
+    press(&mut runtime, "usage-remove-cancel");
+    assert_eq!(actions(&runtime).len(), count);
+    press(&mut runtime, &remove);
+    for _ in 0..8 {
+        runtime.frame(0.1);
+    }
+    press(&mut runtime, "usage-remove-confirm");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(payload, json!({"patch": {"usageLimitSources": {id: null}}}));
+    assert!(runtime.find("usage-remove").is_none());
+
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_manage(Some(false));
+    });
+    settle(&mut runtime);
+    assert!(runtime.find(&format!("usage-source-{id}")).is_some());
+    assert!(runtime.find(&remove).is_none());
+    assert!(runtime.find("add-usage-hub").is_none());
+}
+
+/// The server's answer on this session's right arrives, over whatever is open.
+fn told(runtime: &mut Runtime<App>, may: bool) {
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_manage(Some(may));
+    });
+    settle(runtime);
+}
+
+#[test]
+fn what_is_open_when_the_right_is_denied_goes_and_sends_nothing() {
+    let mut runtime = tall("settings-providers");
+    press(&mut runtime, "add-usage-hub");
+    type_in(&mut runtime, "usage-url", "https://hub.example.net:8318");
+    type_in(&mut runtime, "usage-key", TYPED);
+    let count = actions(&runtime).len();
+    told(&mut runtime, false);
+    assert!(runtime.find("usage-source-dialog").is_none());
+    assert_eq!(actions(&runtime).len(), count);
+    told(&mut runtime, true);
+    assert!(
+        runtime.find("usage-source-dialog").is_none(),
+        "it does not come back"
+    );
+
+    press(&mut runtime, "add-usage-hub");
+    type_in(&mut runtime, "usage-url", "https://hub.example.net:8318");
+    type_in(&mut runtime, "usage-key", TYPED);
+    press(&mut runtime, "usage-source-add");
+    let (number, payload) = asked(&runtime);
+    let mut saved = main_of(&runtime).server_config().settings().clone();
+    saved["usageLimitSources"] = payload["patch"]["usageLimitSources"].clone();
+    answer(&mut runtime, number, Ok(saved));
+    press(
+        &mut runtime,
+        "usage-source-remove-cliproxy-hub.example.net-8318",
+    );
+    assert!(runtime.find("usage-remove").is_some());
+    let count = actions(&runtime).len();
+    told(&mut runtime, false);
+    assert!(runtime.find("usage-remove").is_none());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.remove_usage_source(10.0, 0.4);
+    });
+    assert_eq!(actions(&runtime).len(), count);
+
+    told(&mut runtime, true);
+    press(&mut runtime, "add-provider");
+    assert!(main_of(&runtime).adding_provider().is_some());
+    told(&mut runtime, false);
+    assert!(main_of(&runtime).adding_provider().is_none());
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").add_provider(false);
+    });
+    assert_eq!(actions(&runtime).len(), count);
+}
+
+#[test]
+fn without_the_right_the_text_generators_are_locked_and_a_yes_unlocks_them() {
+    let mut runtime = sized("generators", WHOLE);
+    press(&mut runtime, "generators-add");
+    told(&mut runtime, false);
+    assert!(runtime.find("generator-services").is_none());
+    assert!(runtime.find("generators-add").is_none());
+    let count = actions(&runtime).len();
+    let switch = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some("generator-enable-openai"));
+        one.map(|one| one.disabled)
+    };
+    assert_eq!(switch(&runtime), Some(true), "shown and off");
+    runtime.click("generator-enable-openai");
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.switch_generator("openai", false);
+        main.ask_remove_generator("openai");
+        main.remove_generator(10.0, 0.4);
+        main.open_generator_form(None);
+    });
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), count);
+    assert!(runtime.find("generator-remove-confirm").is_none());
+    assert!(runtime.find("generator-services").is_none());
+
+    told(&mut runtime, true);
+    assert!(runtime.find("generators-add").is_some());
+    assert_eq!(switch(&runtime), Some(false));
+}
+
+#[test]
+fn favourites_need_only_the_right_to_write_settings() {
+    let mut runtime = sized("settings-providers", WHOLE);
+    let stars = |runtime: &Runtime<App>| {
+        let all = runtime.elements().into_iter();
+        let stars = all.filter(|one| {
+            let key = one.key.as_deref();
+            key.is_some_and(|key| key.starts_with("model-star-"))
+        });
+        stars
+            .map(|one| (one.key.expect("a key"), one.disabled))
+            .collect::<Vec<_>>()
+    };
+    assert!(!stars(&runtime).is_empty());
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_write(Some(true));
+    });
+    told(&mut runtime, false);
+    assert!(stars(&runtime).iter().all(|(_, off)| !off), "not locked");
+    assert!(
+        runtime.find("models-add").is_none(),
+        "a model of one's own is"
+    );
+    let (star, _) = stars(&runtime).remove(0);
+    let count = actions(&runtime).len();
+    press(&mut runtime, &star);
+    assert!(actions(&runtime).len() > count);
+
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_write(Some(false));
+    });
+    settle(&mut runtime);
+    assert!(stars(&runtime).iter().all(|(_, off)| *off));
+    told(&mut runtime, true);
+    assert!(stars(&runtime).iter().all(|(_, off)| !off));
+    assert!(runtime.find("models-add").is_some());
 }

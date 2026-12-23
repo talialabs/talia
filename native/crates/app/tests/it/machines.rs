@@ -726,16 +726,7 @@ fn what_is_said_of_a_pairing_that_was_not_kept_stays() {
     let (server, links) = serve_two(&tokio, &home);
     let store = Store::in_home(&own.path().join("home"));
     // A folder stands where the new file is written first, so the session cannot be kept.
-    let kept = if cfg!(target_os = "macos") {
-        "Library/Application Support/talia desktop"
-    } else {
-        ".local/share/talia-desktop"
-    };
-    let stands = own
-        .path()
-        .join("home")
-        .join(kept)
-        .join("sessions.json.new/x");
+    let stands = crate::kept_folder(&own.path().join("home")).join("sessions.json.new/x");
     std::fs::create_dir_all(stands).expect("a folder");
 
     let host = host_with(store, standing);
@@ -858,4 +849,20 @@ fn the_rail_says_which_server_is_shown_and_that_it_is_not_reached() {
     runtime.click("rail-environment");
     settle(&mut runtime);
     assert!(runtime.find("environment-list").is_some());
+}
+
+#[test]
+fn a_pinned_server_is_listed_first_under_its_heading() {
+    let mut runtime = scene("environments");
+    let top = |runtime: &Runtime<App>, key: &str| runtime.find(key).expect("the row").1;
+    assert!(top(&runtime, "environment:workshop") < top(&runtime, "environment:laptop"));
+    assert!(runtime.find("environments-pinned").is_none());
+    runtime.click("environment-pin:laptop");
+    settle(&mut runtime);
+    assert!(top(&runtime, "environment:laptop") < top(&runtime, "environment:workshop"));
+    assert!(top(&runtime, "environments-pinned") < top(&runtime, "environment:laptop"));
+    assert!(top(&runtime, "environments-other") < top(&runtime, "environment:workshop"));
+    runtime.click("environment-pin:laptop");
+    settle(&mut runtime);
+    assert!(runtime.find("environments-other").is_none());
 }

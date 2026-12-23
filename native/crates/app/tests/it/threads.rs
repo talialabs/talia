@@ -432,6 +432,46 @@ fn a_thread_is_started_in_a_new_worktree_on_the_real_server() {
 }
 
 #[test]
+fn a_setup_is_cancelled_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    // Nobody writes into it: only the cancelling ends the script.
+    let gate = home.path().join("gate");
+    let made = Command::new("mkfifo").arg(&gate).status();
+    assert!(made.expect("mkfifo runs").success());
+    let command = format!("cat '{}'", gate.display());
+    let (mut runtime, server) = in_a_new_worktree(&tokio, &home, &command);
+    until(&mut runtime, "the running script", |runtime| {
+        card(runtime).iter().any(|line| line == "Running Install")
+    });
+    settle(&mut runtime);
+    runtime.click("setup-cancel");
+    until(&mut runtime, "the stopped script", |runtime| {
+        card(runtime)
+            .iter()
+            .any(|line| line == "Stopped running Install")
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("setup-cancel").is_none());
+    assert!(!answered(&runtime));
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.notice, None);
+    let said = format!("{:?}", runtime.elements());
+    assert!(!said.contains("Unknown request tag"), "{said}");
+    // The worktree went with it: the project's own folder is the only one.
+    let project = home.path().join("project");
+    let listed = Command::new("git")
+        .args(["worktree", "list", "--porcelain"])
+        .current_dir(&project)
+        .output()
+        .expect("git runs");
+    let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
+    assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
 fn a_setup_that_fails_is_said_with_its_reason_on_the_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();

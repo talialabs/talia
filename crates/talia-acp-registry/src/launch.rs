@@ -11,6 +11,7 @@ use talia_claude_cli::Command;
 use talia_claude_cli::executable::find_on_path;
 
 use crate::agents::Shared;
+use crate::claude;
 use crate::settings::{Instance, Source};
 use crate::snapshot::Inspection;
 use crate::spawner::RUN_TEMP;
@@ -78,17 +79,25 @@ pub async fn start(
     cwd: &Path,
     extra: Vec<(String, String)>,
 ) -> Result<Command, String> {
-    let Source::Registry(id) = &instance.source else {
-        let (instance, cwd) = (Arc::clone(instance), cwd.to_owned());
-        let looked = tokio::task::spawn_blocking(move || command(&instance, &cwd, &extra));
-        return looked
-            .await
-            .map_err(|error| error.to_string())?
-            .map_err(str::to_owned);
+    let started = async {
+        let Source::Registry(id) = &instance.source else {
+            let (instance, cwd) = (Arc::clone(instance), cwd.to_owned());
+            let looked = tokio::task::spawn_blocking(move || command(&instance, &cwd, &extra));
+            return looked
+                .await
+                .map_err(|error| error.to_string())?
+                .map_err(str::to_owned);
+        };
+        let agents = shared.agents().ok_or(NO_REGISTRY)?;
+        let command = agents.command(instance, id, cwd, &extra).await;
+        command.map_err(|refusal| refusal.message)
     };
-    let agents = shared.agents().ok_or(NO_REGISTRY)?;
-    let command = agents.command(instance, id, cwd, &extra).await;
-    command.map_err(|refusal| refusal.message)
+    let mut command = started.await?;
+    // Claude says its work and its subagents only in version 2.
+    if instance.is_claude() && !command.env.contains_key(OsStr::new(claude::VERSION_2)) {
+        set(&mut command.env, claude::VERSION_2, "1");
+    }
+    Ok(command)
 }
 
 /// What the agent is told of its client.

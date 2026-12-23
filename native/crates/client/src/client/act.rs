@@ -157,6 +157,15 @@ impl Worker {
                 self.save(number, folder, name, bytes);
                 Ok(())
             }
+            Action::SnapShot {
+                number,
+                desktop,
+                ask,
+                captured_at,
+            } => {
+                self.snap_shot(number, desktop, ask, captured_at);
+                Ok(())
+            }
             Action::Upload {
                 number,
                 path,
@@ -186,6 +195,10 @@ impl Worker {
             | Action::DeviceHub { .. }
             | Action::BrowserFile { .. }) => {
                 self.watching(action);
+                Ok(())
+            }
+            Action::Call { number, call } if call.is_posted() => {
+                self.post(number, call);
                 Ok(())
             }
             Action::Call { number, call } => {

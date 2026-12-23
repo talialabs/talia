@@ -35,6 +35,8 @@ pub struct State {
 /// What one server's screen knows for this.
 #[derive(Default)]
 pub struct Machine {
+    /// The pins as they were when the list of machines was opened.
+    held_pins: Vec<String>,
     /// The setting is on, so a send waits to be looked at.
     pub(super) on: bool,
     load: Load,
@@ -198,7 +200,7 @@ impl App {
         shown.into_iter().chain(self.machines.every_parked_by_id())
     }
 
-    pub(super) fn machine_name(&self, environment: &str, main: &Main) -> String {
+    pub(crate) fn machine_name(&self, environment: &str, main: &Main) -> String {
         let mut known = self.machines.known.iter();
         let known = known.find(|one| one.environment_id == environment);
         known.map_or_else(|| main.environment.clone(), |one| one.label.clone())
@@ -219,7 +221,8 @@ impl App {
         }
         let lists: Vec<(&str, &Main)> = self.all_screens().collect();
         let projects = (lists.iter()).map(|(id, main)| (*id, main.view.shell.projects.as_slice()));
-        let all = groups(projects, shown);
+        let rules = self.main().map(Main::grouping_rules).unwrap_or_default();
+        let all = groups(projects, shown, &rules);
         let group = all.iter().find(|group| {
             let mut members = group.members.iter();
             members.any(|one| one.server == shown && one.project.id == project)
@@ -645,6 +648,11 @@ impl App {
 }
 
 impl Main {
+    /// The pins the open list of machines is ordered by.
+    pub(crate) fn run_on_pins(&self) -> &[String] {
+        &self.spread.held_pins
+    }
+
     /// Something only this machine has goes with the new thread.
     fn holds_the_draft_here(&self) -> bool {
         let Some(draft) = self.new_draft() else {
@@ -653,6 +661,7 @@ impl Main {
         let id = &draft.row.id;
         !self.pictures().is_empty()
             || !self.files().is_empty()
+            || self.awaits_checkout(id)
             || draft.checkout.is_some()
             || draft.several.is_some()
             || self.message_context(id, &self.draft_words()).is_some()
@@ -698,6 +707,8 @@ impl Main {
     }
 
     pub fn open_machine_menu(&mut self) {
+        // Its rows are held in the order they have now: a pin does not move one while it is open.
+        self.spread.held_pins = self.pinned_machines();
         self.open_draft_menu(Menu::Machine);
     }
 }
@@ -728,6 +739,7 @@ impl Main {
             self.notify(Notice::info("Wait for the dropped thread to be read."));
             return None;
         }
+        self.leave_checkout(id);
         let words = std::mem::take(&mut self.draft);
         let pictures = self.field.take(id);
         let files = self.take_files(id);
