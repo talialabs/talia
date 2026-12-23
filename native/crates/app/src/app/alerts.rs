@@ -368,7 +368,10 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
                     server: server.to_owned(),
                     thread: alert.thread.clone(),
                 };
-                told.push((of, alert));
+                // What is on the screen says it itself.
+                if main.aside || !main.shows_thread(&of.thread) {
+                    told.push((of, alert));
+                }
             }
         }
         let over = out
@@ -387,9 +390,7 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         let off = preferences.mode == Mode::Off && !preferences.in_app;
         main.close_toasts(&current, &read, off);
         for (of, alert) in told {
-            if of.server != current || !main.shows_thread(&of.thread) {
-                main.toast(of, alert);
-            }
+            main.toast(of, alert);
         }
     }
     // Everything once the user is here; and what is of a server that was removed.

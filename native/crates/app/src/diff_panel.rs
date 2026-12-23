@@ -10,7 +10,7 @@ use talia_native_client::changes::{Changed, Turn, commits};
 use talia_native_client::time;
 
 use crate::app::changes::{File, Menu, Phase, Scope};
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
 use crate::diff_base;
 use crate::diff_comments;
 use crate::diff_stat::grouped;
@@ -23,18 +23,14 @@ use crate::pane_view;
 const NAMES_ONLY: f32 = 512.0;
 const ROW: f32 = 32.0;
 
-/// The diff of a thread, whichever pane is worked for.
-fn state<'a>(app: &'a App, thread: &str) -> &'a DiffState {
-    app.main()
+/// The diff of a thread that a pane shows.
+fn state<'a>(app: &'a App, pane: PaneId, thread: &str) -> &'a DiffState {
+    app.main_with(pane)
         .map_or(&app.no_diff, |main| &main.changes.of(Some(thread)).view)
 }
 
-fn state_mut<'a>(app: &'a mut App, thread: &str) -> &'a mut DiffState {
-    let view = match &mut app.screen {
-        crate::app::Screen::Main(main) => main.changes.view_of(thread),
-        crate::app::Screen::Pairing(_) => None,
-    };
-    view.unwrap_or(&mut app.no_diff)
+fn state_mut<'a>(app: &'a mut App, pane: PaneId, thread: &str) -> &'a mut DiffState {
+    app.diff_of(pane, |main| main.changes.view_of(thread))
 }
 
 /// The tab, in a pane `wide` points across.
@@ -321,8 +317,8 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let thread: Rc<str> = main.thread_id().unwrap_or_default().into();
     let [read, change, drawn] = std::array::from_fn(|_| Rc::clone(&thread));
     let list = DiffView::new(
-        move |app: &App| state(app, &read),
-        move |app: &mut App| state_mut(app, &change),
+        move |app: &App| state(app, pane, &read),
+        move |app: &mut App| state_mut(app, pane, &change),
     )
     // The arrows move over the lines, and ⌘C copies the selected ones.
     .focusable(true)
@@ -352,7 +348,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         let look = app.look(dark);
         let card = |main: &Main| diff_comments::card(look, main, mark);
         let card = pane_view::later(app, pane, card);
-        DiffView::<App>::sticky_annotation(state(app, &drawn), card)
+        DiffView::<App>::sticky_annotation(state(app, pane, &drawn), card)
     })
     .file_note(move |app: &App, index| {
         let look = app.look(dark);
@@ -387,17 +383,18 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
 /// The menu of a press with the other button on selected lines. Selected words have the menu that
 /// text has everywhere.
 fn selection_menu(app: &mut App, at: PointerPress, tx: &mut Tx) {
-    let thread = app
-        .main()
-        .and_then(|main| main.thread_id())
-        .map(str::to_owned);
-    let Some(thread) = thread.filter(|id| state(app, id).selection().is_some()) else {
+    let Some(main) = app.main() else {
+        return;
+    };
+    let pane = main.pane();
+    let thread = main.thread_id().map(str::to_owned);
+    let Some(thread) = thread.filter(|id| state(app, pane, id).selection().is_some()) else {
         return;
     };
     let menu = PopupMenu::new().item(PopupItem::new("copy", "Copy"));
     tx.popup_menu(menu, at, move |app: &mut App, picked, tx| {
         if picked == Some("copy")
-            && let Some(lines) = state(app, &thread).selected_text()
+            && let Some(lines) = state(app, pane, &thread).selected_text()
         {
             tx.copy(lines);
         }

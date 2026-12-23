@@ -193,7 +193,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let (pane, thread) = (main.pane(), main.thread_id().map(str::to_owned));
     tx.read_clipboard(move |app: &mut App, content, _| {
         let now = app.time();
-        let Some(main) = app.main_mut() else {
+        let Some(main) = app.main_with_mut(pane) else {
             return;
         };
         main.in_pane(pane, |main| {

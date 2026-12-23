@@ -9,7 +9,7 @@ use talia_native_client::pull_review::term;
 
 use crate::app::commits::pulls::Page;
 use crate::app::pull_code::{COMMITS, Code, File, Tab, Withheld};
-use crate::app::{App, Main};
+use crate::app::{App, Main, PaneId};
 use crate::diff_stat::grouped;
 use crate::diff_tree::{self, Of};
 use crate::icons;
@@ -34,18 +34,16 @@ const TREE: Of = Of {
     set_width: |main, wide| main.pull_code.tree_width = Some(wide),
 };
 
-/// The diff of the pull request `key`, whichever pane is worked for.
-fn state<'a>(app: &'a App, key: &str) -> &'a DiffState {
-    let code = app.main().and_then(|main| main.pull_code.code.get(key));
+/// The diff of the pull request `key` that a pane shows.
+fn state<'a>(app: &'a App, pane: PaneId, key: &str) -> &'a DiffState {
+    let code = { app.main_with(pane) }.and_then(|main| main.pull_code.code.get(key));
     code.map_or(&app.no_diff, |code| &code.diff)
 }
 
-fn state_mut<'a>(app: &'a mut App, key: &str) -> &'a mut DiffState {
-    let code = match &mut app.screen {
-        crate::app::Screen::Main(main) => main.pull_code.code.get_mut(key),
-        crate::app::Screen::Pairing(_) => None,
-    };
-    code.map_or(&mut app.no_diff, |code| &mut code.diff)
+fn state_mut<'a>(app: &'a mut App, pane: PaneId, key: &str) -> &'a mut DiffState {
+    app.diff_of(pane, |main| {
+        Some(&mut main.pull_code.code.get_mut(key)?.diff)
+    })
 }
 
 fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
@@ -769,8 +767,8 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     let of = key.clone();
     let pane = main.pane();
     let list = DiffView::new(
-        move |app: &App| state(app, &of),
-        move |app: &mut App| state_mut(app, &key),
+        move |app: &App| state(app, pane, &of),
+        move |app: &mut App| state_mut(app, pane, &key),
     )
     .key("pull-diff")
     .focusable(true)

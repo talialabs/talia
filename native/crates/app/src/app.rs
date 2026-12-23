@@ -12,6 +12,7 @@ mod asked;
 pub mod attached_file;
 pub mod background;
 pub mod banners;
+pub mod beside;
 pub mod browse;
 pub mod browser;
 pub mod browser_draw;
@@ -165,6 +166,8 @@ const MARKS: WakeKey = WakeKey::new(90);
 const REWIND: WakeKey = WakeKey::new(91);
 /// The load of the server's machine is asked again.
 const LOAD: WakeKey = WakeKey::new(94);
+/// While several servers are on the window.
+const BESIDE: WakeKey = WakeKey::new(159);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -205,6 +208,8 @@ pub struct App {
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    /// The servers side by side on the window.
+    pub(crate) window: beside::Window,
     /// What this device does about notifications.
     pub notices: alerts::Device,
     /// The keys that open the rows, while their modifiers are held.
@@ -288,6 +293,8 @@ pub struct Main {
     pub sidebar_hidden: bool,
     /// Its server is not the one shown: only its rows are on the screen.
     pub(crate) aside: bool,
+    /// Whether other servers are on the window beside it.
+    pub(crate) beside: beside::Beside,
     /// The key that asks for the other place is down (`sideThreadOpenIntentOf`).
     pub(crate) alternate_held: bool,
     /// The sidebar's shelves, as the user left them.
@@ -559,6 +566,7 @@ impl App {
             keeper: None,
             waker: None,
             machines: machines::State::default(),
+            window: beside::Window::default(),
             notices: alerts::Device::default(),
             jump_keys: shortcuts::JumpKeys::default(),
             here: first_run::Here::default(),
@@ -588,6 +596,12 @@ impl App {
 
     #[must_use]
     pub fn main(&self) -> Option<&Main> {
+        let drawn = { self.window.drawing() }.and_then(|at| self.machines.at(at));
+        drawn.map_or_else(|| self.front_main(), |(_, main)| Some(main))
+    }
+
+    /// The server with the keyboard, also while one beside it is drawn.
+    pub(crate) fn front_main(&self) -> Option<&Main> {
         match &self.screen {
             Screen::Main(main) => Some(main),
             Screen::Pairing(_) => None,
@@ -614,6 +628,7 @@ impl App {
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
         self.read_machines();
+        self.read_window();
         self.start_here();
         if self.store.asks()
             && !self.machines.known.is_empty()
@@ -748,7 +763,10 @@ impl App {
             self.drop_hints();
         }
         let now = self.time();
-        if let Some(main) = self.main_mut() {
+        self.each_on_window(|app| {
+            let Some(main) = app.main_mut() else {
+                return false;
+            };
             // The question of a merge ends where the window is left.
             if !focused {
                 main.disarm_pulls();
@@ -757,7 +775,8 @@ impl App {
             }
             main.window_is(focused, now);
             main.visit(now);
-        }
+            false
+        });
     }
 
     pub fn pair(&mut self) {
@@ -788,7 +807,14 @@ impl App {
 
     /// When something drawn changes by itself: the age of a thread, or the length of a running turn.
     fn next_change(&self) -> Option<Millis> {
-        let main = self.main()?;
+        let front = self.main()?;
+        let beside = self.machines.parked_screens().filter(|main| !main.aside);
+        { std::iter::once(front).chain(beside) }
+            .filter_map(|main| self.next_change_of(main))
+            .min()
+    }
+
+    fn next_change_of(&self, main: &Main) -> Option<Millis> {
         if matches!(main.server, Server::Scripted(_)) {
             return None;
         }
@@ -951,13 +977,16 @@ impl App {
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     app.outside.leaving();
-    if let Some(main) = app.main_mut() {
-        main.commit_typed();
-        main.flush_unsent();
-        main.keep_pull_talk();
-        // Else the page of a file runs on at the server. Sent before the copy below is written.
-        main.leave_file_pages();
-    }
+    app.each_on_window(|app| {
+        if let Some(main) = app.main_mut() {
+            main.commit_typed();
+            main.flush_unsent();
+            main.keep_pull_talk();
+            // Else the page of a file runs on at the server. Sent before the copy below is written.
+            main.leave_file_pages();
+        }
+        false
+    });
     app.flush_parked();
     app.keep_before_quit();
     app.stop_here();
@@ -990,155 +1019,58 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.math.changed();
     changed |= app.hear_here();
     let heard = app.time();
-    if let Some(main) = app.main_mut() {
-        main.note_time(heard);
-        main.note_ways_time(heard);
-        main.note_access_time(heard);
-        changed |= main.take_news(tx);
-        changed |= main.send_held(tx);
-        changed |= main.send_approved(tx);
-        main.each_pane(|main| changed |= main.follow_suggestion());
-    }
+    let mut wakes = Wakes::default();
+    changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
     changed |= app.hints_due(heard);
-    changed |= crate::sign_in_view::open_waiting(app, tx);
+    changed |= app.each_on_window(|app| crate::sign_in_view::open_waiting(app, tx));
     changed |= app.spread_tick(tx);
     let now = (app.clock)();
-    changed |= app.follow_pull_timeline(now);
+    changed |= app.each_on_window(|app| app.follow_pull_timeline(now));
     changed |= app.machines.wake_parked(now);
-    // Nothing of the server says that a snooze is over.
-    if let Some(main) = app.main_mut()
-        && main.view.shell.wakes_due(now)
-    {
-        Arc::make_mut(&mut main.view.shell).wake(now);
-        changed = true;
-    }
-    if let Some(main) = app.main_mut() {
-        main.offline_tick(now);
-    }
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
-    let mut visit: Option<Millis> = None;
-    if let Some(main) = app.main_mut() {
-        changed |= main.side_advance_due(now);
-        main.each_pane(|main| {
-            if main.advance_at.is_some_and(|due| due <= now) {
-                main.advance();
-                changed = true;
-            }
-            visit = visit.into_iter().chain(main.visit(now)).min();
-        });
-        main.every_pane(|main| {
-            main.send_due_size(now);
-            // A file's page follows what was written, read or closed since.
-            main.sync_file_page();
-        });
-    }
+    changed |= app.each_on_window(|app| {
+        { app.main_mut() }.is_some_and(|main| main.tick_first(now, &mut wakes))
+    });
     changed |= app.follow_drops();
     app.reveal_across();
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
-    if let Some(main) = app.main_mut() {
-        let mut due: Option<Millis> = None;
-        main.each_pane(|main| {
-            due = due.into_iter().chain(main.find_tick(now)).min();
-            crate::navigate_view::show(main, tx);
-        });
-        if let Some(due) = due {
-            tx.wake_at_unix_key(navigate::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.palette_tick(now)
-    {
-        tx.wake_at_unix_key(palette::WAKE, due);
-    }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.preview_tick(now)
-    {
-        tx.wake_at_unix_key(pullwork::WAKE, due);
-    }
-    if let Some(due) = visit {
-        tx.wake_at_unix_key(VISIT, due);
-    }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.rewind_clock(now)
-    {
-        tx.wake_at_unix_key(REWIND, due);
-    }
-    if let Some(main) = app.main_mut() {
-        let (turned, due) = main.issue_card_tick(now);
-        changed |= turned;
-        if let Some(due) = due {
-            tx.wake_at_unix_key(issue_links::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut() {
-        let (turned, due) = main.link_card_tick(now);
-        changed |= turned;
-        if let Some(due) = due {
-            tx.wake_at_unix_key(links::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut() {
-        let (turned, due) = main.checkout_tick(now);
-        changed |= turned;
-        if let Some(due) = due {
-            tx.wake_at_unix_key(starts::pull::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.load_tick(now)
-    {
-        tx.wake_at_unix_key(LOAD, due);
-    }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.diagnostics_tick(now)
-    {
-        tx.wake_at_unix_key(upkeep::diagnostics::WAKE, due);
-    }
-    if let Some(main) = app.main_mut() {
-        changed |= main.code_blocks.expire(now);
-        changed |= main.browse.file.expire(now);
-        changed |= main.file_pictures_arrived();
-        main.each_pane(|main| changed |= main.answer_pictures_arrived());
-        changed |= main.issues_tick(now);
-        changed |= main.registry_tick(now);
-        changed |= main.pulls_tick(now);
-        if let Some(due) = main.pull_edit_tick(now) {
-            tx.wake_at_unix_key(pull_edit::WAKE, due);
-        }
-        changed |= main.tick_git(now);
-        changed |= main.access_tick(now);
-        if let Some(due) = main.browse_tick(now) {
-            tx.wake_at_unix_key(browse::WAKE, due);
-        }
-    }
-    if let Some(main) = app.main_mut() {
-        main.close_loose_file_pages();
-    }
+    changed |= app.each_on_window(|app| {
+        { app.main_mut() }.is_some_and(|main| main.tick(now, &mut wakes, tx))
+    });
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
-    changed |= notices::poll(app, now, tx);
-    changed |= updates::tick(app, now, tx);
+    changed |= app.each_on_window(|app| notices::poll(app, now, tx));
+    changed |= app.each_on_window(|app| updates::tick(app, now, tx));
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
-    activity::tick(app, now, tx);
-    if let Some(main) = app.main_mut() {
-        changed |= main.tick_dictation(now, tx);
-        changed |= main.tick_read_aloud();
-    }
+    app.each_on_window(|app| {
+        activity::tick(app, now, tx);
+        false
+    });
+    changed |= app.each_on_window(|app| {
+        { app.main_mut() }.is_some_and(|main| main.tick_dictation(now, tx) | main.tick_read_aloud())
+    });
+    changed |= app.window_asks(tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
-    if let Some(main) = app.main_mut() {
-        changed |= main.keep_unsent();
-        changed |= main.keep_pull_talk();
+    changed |= app.each_on_window(|app| {
+        { app.main_mut() }.is_some_and(|main| main.keep_unsent() | main.keep_pull_talk())
+    });
+    for (key, due) in wakes.0 {
+        tx.wake_at_unix_key(key, due);
+    }
+    // What two servers wait for under one key is waited for by the last one only.
+    if app.side_by_side() {
+        tx.wake_at_unix_key(BESIDE, now + 1_000);
     }
     if changed {
         app.now = now;
@@ -1147,6 +1079,92 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(TIME, due);
     }
     changed
+}
+
+/// When a server on the window is to be looked at again, the soonest of them for each key.
+#[derive(Default)]
+struct Wakes(HashMap<WakeKey, Millis>);
+
+impl Wakes {
+    fn at(&mut self, key: WakeKey, due: Option<Millis>) {
+        if let Some(due) = due {
+            let soonest = self.0.entry(key).or_insert(due);
+            *soonest = due.min(*soonest);
+        }
+    }
+}
+
+impl Main {
+    /// What the server has said. True when there is something new to draw.
+    fn hear(&mut self, now: Millis, tx: &mut Tx) -> bool {
+        self.note_time(now);
+        self.note_ways_time(now);
+        self.note_access_time(now);
+        let mut changed = self.take_news(tx);
+        changed |= self.send_held(tx);
+        changed |= self.send_approved(tx);
+        self.each_pane(|main| changed |= main.follow_suggestion());
+        changed
+    }
+
+    /// What is due by now, before the list of all servers is looked at.
+    fn tick_first(&mut self, now: Millis, wakes: &mut Wakes) -> bool {
+        let mut changed = false;
+        // Nothing of the server says that a snooze is over.
+        if self.view.shell.wakes_due(now) {
+            Arc::make_mut(&mut self.view.shell).wake(now);
+            changed = true;
+        }
+        self.offline_tick(now);
+        changed |= self.side_advance_due(now);
+        self.each_pane(|main| {
+            if main.advance_at.is_some_and(|due| due <= now) {
+                main.advance();
+                changed = true;
+            }
+            wakes.at(VISIT, main.visit(now));
+        });
+        self.every_pane(|main| {
+            main.send_due_size(now);
+            // A file's page follows what was written, read or closed since.
+            main.sync_file_page();
+        });
+        changed
+    }
+
+    /// And after it.
+    fn tick(&mut self, now: Millis, wakes: &mut Wakes, tx: &mut Tx) -> bool {
+        self.each_pane(|main| {
+            wakes.at(navigate::WAKE, main.find_tick(now));
+            crate::navigate_view::show(main, tx);
+        });
+        wakes.at(palette::WAKE, self.palette_tick(now));
+        wakes.at(pullwork::WAKE, self.preview_tick(now));
+        wakes.at(REWIND, self.rewind_clock(now));
+        let (mut changed, due) = self.issue_card_tick(now);
+        wakes.at(issue_links::WAKE, due);
+        let (turned, due) = self.link_card_tick(now);
+        changed |= turned;
+        wakes.at(links::WAKE, due);
+        let (turned, due) = self.checkout_tick(now);
+        changed |= turned;
+        wakes.at(starts::pull::WAKE, due);
+        wakes.at(LOAD, self.load_tick(now));
+        wakes.at(upkeep::diagnostics::WAKE, self.diagnostics_tick(now));
+        changed |= self.code_blocks.expire(now);
+        changed |= self.browse.file.expire(now);
+        changed |= self.file_pictures_arrived();
+        self.each_pane(|main| changed |= main.answer_pictures_arrived());
+        changed |= self.issues_tick(now);
+        changed |= self.registry_tick(now);
+        changed |= self.pulls_tick(now);
+        wakes.at(pull_edit::WAKE, self.pull_edit_tick(now));
+        changed |= self.tick_git(now);
+        changed |= self.access_tick(now);
+        wakes.at(browse::WAKE, self.browse_tick(now));
+        self.close_loose_file_pages();
+        changed
+    }
 }
 
 impl Main {
@@ -1174,6 +1192,7 @@ impl Main {
             search: TextEdit::new(""),
             sidebar_hidden: false,
             aside: false,
+            beside: beside::Beside::default(),
             alternate_held: false,
             working_open: None,
             snoozed_open: None,

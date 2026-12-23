@@ -705,7 +705,9 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // With more than one server, or with groups, the list these go by is not the screen's rows as
     // they come.
     let Some(to) = to.filter(|_| by_list) else {
-        return main.run_command(&command, now, tx);
+        let ran = main.run_command(&command, now, tx);
+        app.window_asks(tx);
+        return ran;
     };
     if !main.reaches(name, Reach::List) {
         return false;

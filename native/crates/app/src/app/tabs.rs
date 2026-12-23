@@ -16,6 +16,7 @@ use talia_native_client::tabs::{
 };
 use talia_native_client::thread::agent;
 
+use super::beside::Ask;
 use super::companions::{self, Held};
 use super::notices::Notice;
 use super::right::Surface;
@@ -85,6 +86,16 @@ impl Main {
         });
         self.tabs.ids = count;
         result
+    }
+
+    /// For a scene of two scripted servers, whose panes would have the same ids: only this thread
+    /// is open, and what is counted begins here.
+    pub(crate) fn count_tabs_from(&mut self, first: u64, thread: &str) {
+        self.tabs = State {
+            ids: first,
+            ..State::default()
+        };
+        self.open_in_tab(thread);
     }
 
     /// Changes what is open and what is put away beside the threads, and keeps it. Every change
@@ -470,7 +481,9 @@ impl Main {
 
     #[must_use]
     pub fn can_close_tab(&self, tab: &str) -> bool {
-        { self.tabs.layout.as_ref() }.is_some_and(|layout| layout.can_close(tab))
+        // The last one of a server beside another takes the server off the window.
+        self.beside.shares || { self.tabs.layout.as_ref() }
+            .is_some_and(|layout| layout.can_close(tab))
     }
 
     /// A new tab is shown, which offers what can be opened in it.
@@ -816,6 +829,12 @@ impl Main {
         if let Some(held) = self.held_in(tab) {
             self.close_tab_menu();
             self.close_surface_of(&held.thread, &held.surface.id());
+            return;
+        }
+        if self.beside.shares && self.is_only_tab(tab) {
+            // It is there again when the server is.
+            self.close_tab_menu();
+            self.ask_window(Ask::Off);
             return;
         }
         self.remember_tab(tab);

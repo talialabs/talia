@@ -29,6 +29,10 @@ pub const FIELD: &str = "message";
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
+    // Another server on the window has it, and keeps it until a person goes here.
+    if main.beside.behind {
+        return;
+    }
     let field = main.with_pane(main.keyboard_pane(), |main| {
         main.surface().map(|surface| surfaces::field(main, surface))
     });

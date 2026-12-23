@@ -151,12 +151,16 @@ impl App {
     /// What is due in the files of every server. True when the window shows something else.
     pub(crate) fn files_tick_all(&mut self, now: Millis, tx: &mut Tx) -> bool {
         let parked = self.machines.every_parked();
+        let parked = parked.filter(|main| main.aside);
         if let Some(due) = parked.filter_map(|main| main.files_due(now)).min() {
             tx.wake_at_unix_key(WAKE_PARKED, due);
         }
-        if let Screen::Main(main) = &mut self.screen {
-            main.files_tick(now, tx);
-        }
+        self.each_on_window(|app| {
+            if let Screen::Main(main) = &mut app.screen {
+                main.files_tick(now, tx);
+            }
+            false
+        });
         self.weigh_quit(now, tx)
     }
 

@@ -190,14 +190,33 @@ pub(super) struct Asker {
 pub(crate) struct Entered {
     pane: PaneId,
     back: usize,
+    /// Its server is not the one with the keyboard, and has its place for as long.
+    lent: Option<Lent>,
+}
+
+/// A server has the place of the one with the keyboard ([`App::lend`]).
+pub(crate) struct Lent {
+    pub(super) to: String,
+    pub(super) home: String,
+    /// Whose place was lent before.
+    pub(super) before: Option<String>,
 }
 
 impl App {
-    /// [`Main::in_pane`] for a handler, which gets the whole app and may show another server.
+    /// [`Main::in_pane`] for a handler, which gets the whole app and may show another server. A
+    /// pane of a server beside the one with the keyboard is entered on that server.
     pub(crate) fn enter_pane(&mut self, id: PaneId) -> Option<Entered> {
+        let lent = if self.is_fronted(id) {
+            None
+        } else {
+            Some(self.lend(id)?)
+        };
         let panes = &mut self.main_mut()?.panes;
         let at = panes.find(id)?;
-        Some(panes.enter(at))
+        Some(Entered {
+            lent,
+            ..panes.enter(at)
+        })
     }
 
     /// A text of a pane, for the field that edits it: whoever types gets the text itself, so this
@@ -207,24 +226,33 @@ impl App {
         id: PaneId,
         text: impl FnOnce(&mut Pane) -> Option<&mut TextEdit>,
     ) -> &mut TextEdit {
+        crate::pane_view::routed();
         let pane = match &mut self.screen {
-            Screen::Main(main) => main.pane_mut(id),
-            Screen::Pairing(_) => None,
+            Screen::Main(main) if main.has_pane(id) => main.pane_mut(id),
+            _ => { self.machines.every_parked() }
+                .filter(|main| !main.aside)
+                .find_map(|main| main.pane_mut(id)),
         };
         pane.and_then(text).unwrap_or(&mut self.nowhere)
     }
 
     pub(crate) fn leave_pane(&mut self, entered: Entered) {
-        let shown = match &mut self.screen {
-            Screen::Main(main) => Some(&mut **main),
-            Screen::Pairing(_) => None,
-        };
-        let mut all = shown.into_iter().chain(self.machines.every_parked());
         // None when the server was removed.
-        let of = |main: &&mut Main| main.panes.all.iter().any(|pane| pane.id == entered.pane);
-        if let Some(main) = all.find(of) {
-            main.panes.leave(&entered);
+        {
+            let shown = match &mut self.screen {
+                Screen::Main(main) => Some(&mut **main),
+                Screen::Pairing(_) => None,
+            };
+            let mut all = shown.into_iter().chain(self.machines.every_parked());
+            let of = |main: &&mut Main| main.panes.all.iter().any(|pane| pane.id == entered.pane);
+            if let Some(main) = all.find(of) {
+                main.panes.leave(&entered);
+            }
         }
+        if let Some(lent) = entered.lent {
+            self.give_back(lent);
+        }
+        self.wake_for_asks();
     }
 }
 
@@ -260,6 +288,7 @@ impl Panes {
         Entered {
             pane: self.all[at].id,
             back: self.at.replace(at),
+            lent: None,
         }
     }
 
@@ -304,6 +333,27 @@ impl Main {
     #[must_use]
     pub fn pane(&self) -> PaneId {
         self.id
+    }
+
+    /// Whether a pane is one of this server's.
+    pub(super) fn has_pane(&self, id: PaneId) -> bool {
+        self.panes.find(id).is_some()
+    }
+
+    /// The upper pane at the left or the right edge.
+    pub(crate) fn edge_pane(&self, right: bool) -> Option<PaneId> {
+        let columns = self.pane_columns();
+        let column = if right {
+            columns.last()
+        } else {
+            columns.first()
+        };
+        Some(column?.panes.first()?.0)
+    }
+
+    /// What waits for a second press in the pane with the keyboard waits no longer.
+    pub(super) fn lose_the_keyboard(&mut self) {
+        self.at_pane(self.panes.front, Self::lose_keyboard);
     }
 
     /// A pane as it is, for what borrows from it.
@@ -367,11 +417,8 @@ impl Main {
         }
     }
 
-    /// A press somewhere: the pane it is in gets the keyboard, before the press does anything.
-    pub(crate) fn pressed_pane(&mut self, id: PaneId) {
-        if self.panes.hovered == Some(id) && !self.has_keyboard(id) {
-            self.focus_pane(id);
-        }
+    pub(crate) fn is_hovered(&self, id: PaneId) -> bool {
+        self.panes.hovered == Some(id)
     }
 
     /// Every pane on the screen.

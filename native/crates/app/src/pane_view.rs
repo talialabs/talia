@@ -3,18 +3,24 @@
 //! one walk over what a pane has drawn gives its id to all of them.
 //!
 //! Two things a walk does not reach, and which say their pane themselves: a field's text
-//! (`on_edit`, which hands out the text itself), and rows that are drawn later, whose function
+//! (`on_edit`, which hands out the text itself: [`App::text_in`], [`App::field_of`]), and rows that are drawn later, whose function
 //! calls [`own`] on each. What a handler puts off, such as a file dialog's answer, has to go back
 //! to the pane too.
+//!
+//! A field that does not say its pane edits what the server with the keyboard has. It takes
+//! nothing while its pane is of another server on the window.
+
+use std::cell::Cell;
+use std::rc::Rc;
 
 use rune::el::{
-    DragEndFn, DragFn, InputCopyFn, InputKeyFn, InputPasteFn, InputPressFn, LayoutTxFn, LinkFn,
-    LinkHandlerFn, LinkHoverFn, LinkHoverHandlerFn, LinkSecondaryFn, LinkSecondaryHandlerFn,
-    PillPressFn, PointerFn, PressFn, SelectionChangeFn, SetValueFn, StepFn, VisibleRowsFn,
-    WindowFocusFn,
+    DragEndFn, DragFn, EditFn, InputCopyFn, InputKeyFn, InputPasteFn, InputPressFn, LayoutTxFn,
+    LinkFn, LinkHandlerFn, LinkHoverFn, LinkHoverHandlerFn, LinkSecondaryFn,
+    LinkSecondaryHandlerFn, PillPressFn, PointerFn, PressFn, SelectionChangeFn, SetValueFn, StepFn,
+    VisibleRowsFn, WindowFocusFn,
 };
 use rune::{
-    BoolHandler, DragEndHandler, DragHandler, DropFilesHandler, El, InputCopyHandler,
+    BoolHandler, DragEndHandler, DragHandler, DropFilesHandler, EditLens, El, InputCopyHandler,
     InputPasteHandler, InputPressHandler, KeyHandler, LayoutHandler, LinkHandler, LinkHoverHandler,
     LinkSecondaryHandler, MagnifyHandler, PillPressHandler, PointerHandler, SelectionChangeHandler,
     StateAccess, StepHandler, Tx, TxHandler, ValueHandler, VisibleRowsHandler, WheelHandler,
@@ -51,13 +57,37 @@ pub fn act_in<T: Default>(app: &mut App, pane: PaneId, act: impl FnOnce(&mut App
 
 /// What a pane draws later: a row, by what is there then.
 pub fn later(app: &App, pane: PaneId, draw: impl FnOnce(&Main) -> El) -> El {
-    let drawn = app.main().and_then(|main| main.with_pane(pane, draw));
-    own(pane, drawn.unwrap_or_else(rune::el))
+    own(pane, app.drawn_pane(pane, draw).unwrap_or_else(rune::el))
 }
 
 /// Gives something in the pane that is worked for the keyboard, once it is there.
 pub fn focus(main: &Main, tx: &mut Tx, key: &str) {
-    tx.focus_when_shown_in(main.pane_key(), key, false);
+    // Another server on the window has it, and keeps it until a person goes here.
+    if !main.beside.behind {
+        tx.focus_when_shown_in(main.pane_key(), key, false);
+    }
+}
+
+thread_local! {
+    /// The text that is asked for now was looked up by its pane.
+    static ROUTED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Said by what finds a text by its pane.
+pub(crate) fn routed() {
+    ROUTED.set(true);
+}
+
+/// A field's text, which is never that of another server than the pane's.
+fn edited_in(pane: PaneId, access: EditFn) -> EditFn {
+    let edited = EditLens::from_erased_opt(move |mut state| {
+        let app = state.reborrow().cast::<App>()?;
+        let here = app.is_fronted(pane);
+        ROUTED.set(false);
+        let text = EditLens(Rc::clone(&access)).try_call(state)?;
+        (here || ROUTED.get()).then_some(text)
+    });
+    edited.0
 }
 
 /// A handler that runs in a pane.
@@ -231,6 +261,9 @@ fn own_in(pane: PaneId, el: &mut El) {
             own_all!(pane, focus, set_value, step, key_up, key, key_preview);
         }
         if let Some(input) = &mut cold.input {
+            if let Some(access) = input.access.take() {
+                input.access = Some(edited_in(pane, access));
+            }
             own_all!(
                 pane,
                 input,

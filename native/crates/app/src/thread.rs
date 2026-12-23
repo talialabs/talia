@@ -103,20 +103,18 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
             main.rows.len(),
             80.0,
             move |app: &App, index| {
-                let pane = app.main().and_then(|main| main.pane_ref(pane));
+                let pane = { app.main_with(pane) }.and_then(|main| main.pane_ref(pane));
                 let entry = pane.and_then(|pane| pane.rows.get(index));
                 entry.map_or("", |entry| entry.row.key()).into()
             },
             move |app: &App, index| {
-                let drawn = app.main().and_then(|main| {
-                    main.with_pane(pane, |main| row_at(app, main, dark, index, first_sent))
-                });
-                drawn.unwrap_or_else(el)
+                let row = |main: &Main| row_at(app, main, dark, index, first_sent);
+                app.drawn_pane(pane, row).unwrap_or_else(el)
             },
         )
         .virtual_rows_version(main.revision)
         .virtual_row_estimates(move |app: &App, index| {
-            let entry = app.main()?.pane_ref(pane)?.rows.get(index)?;
+            let entry = app.main_with(pane)?.pane_ref(pane)?.rows.get(index)?;
             Some(estimate(&entry.row))
         })
         .on_visible_rows(|app: &mut App, visible| {

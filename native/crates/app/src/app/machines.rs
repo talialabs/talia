@@ -132,6 +132,29 @@ impl State {
         woke
     }
 
+    /// The place of a server that is not shown among them.
+    pub(super) fn parked_at(&self, environment_id: &str) -> Option<usize> {
+        let mut parked = self.parked.iter();
+        parked.position(|(id, _)| id == environment_id)
+    }
+
+    /// The one at that place.
+    pub(super) fn at(&self, at: usize) -> Option<(&str, &Main)> {
+        let (id, main) = self.parked.get(at)?;
+        Some((id, main))
+    }
+
+    /// The shown server and one that is not change places. False when there is no such one.
+    pub(super) fn swap(&mut self, id: &str, main: &mut Box<Main>) -> bool {
+        let at = self.parked_at(id);
+        let Some((at, current)) = at.zip(self.current.as_mut()) else {
+            return false;
+        };
+        std::mem::swap(current, &mut self.parked[at].0);
+        std::mem::swap(main, &mut self.parked[at].1);
+        true
+    }
+
     /// Takes the screen of a server that is not shown: it was removed, or has another session now.
     pub(super) fn take(&mut self, environment_id: &str) -> Option<Box<Main>> {
         let at = self
@@ -170,7 +193,7 @@ impl App {
     }
 
     /// One after another, the last first: a store that says no to one is not asked for the rest.
-    fn connect_next(&mut self, mut rest: Vec<String>) {
+    pub(super) fn connect_next(&mut self, mut rest: Vec<String>) {
         let id = loop {
             let Some(id) = rest.pop() else {
                 return;
@@ -191,8 +214,10 @@ impl App {
                         if !app.has_screen(&id) && app.machines.times_paired(&id) == made =>
                     {
                         if let Ok(mut main) = app.connected(session, true) {
-                            main.aside = true;
+                            // Those that were beside the shown one the last time are again.
+                            main.aside = !app.on_window(&id);
                             app.machines.parked.push((id, main));
+                            app.settle_window();
                         }
                     }
                     Some(Err(unopened)) if matches!(unopened.why, Locked::Refused(_)) => return,
@@ -240,33 +265,10 @@ impl App {
         let Some(id) = self.machines.current.take() else {
             return;
         };
-        if let Some(main) = self.main_mut() {
-            // A server put aside is not polled: its microphone would stay open, unseen.
-            main.dictation_parks();
-            main.stop_reading();
-            // A setting that was typed is for this server, not for the next one.
-            main.commit_typed();
-            main.keep_unsent();
-            main.keep_pull_talk();
-            main.drop_link_forms();
-            main.write_all_files();
-            main.drop_opens();
-            main.close_row_menu();
-            main.leave_file_pages();
-        }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
-                // What is typed into a card of this server is not kept while another is shown.
-                // The forms are made anew when it is shown again.
-                main.each_pane(|main| {
-                    main.secrets.clear();
-                    main.close_agent_sign_in();
-                    main.handoff_cards.clear();
-                    main.link_cards.clear();
-                });
-                main.forget_runs();
-                main.aside = true;
-                main.drop_tracker_form();
+                main.put_aside();
+                self.window_left(&id);
                 self.machines.parked.push((id, main));
                 self.sync_forwards();
             }
@@ -278,6 +280,7 @@ impl App {
     pub(super) fn show_machine(&mut self, session: Session, tx: Option<&mut Tx>) {
         if !self.show_parked(&session.environment_id, tx) {
             self.enter(session, true);
+            self.settle_window();
             self.tell_trouble();
         }
     }
@@ -288,27 +291,11 @@ impl App {
         let Some(mut main) = self.machines.take(environment_id) else {
             return false;
         };
-        main.aside = false;
-        // The cards' forms were dropped when it was put aside.
-        main.each_pane(|main| main.refold());
-        // The window may have been left or come back to while it was put aside.
-        main.window_is(!self.away, self.time());
-        // Another running app may have changed what holds on this device.
-        main.take_up_choices();
-        // One that waits to try again does so now.
-        main.act(Action::RetryNow);
-        // One never shown has yet to open what was open the last time.
-        if main.view.shell.loaded {
-            main.resume_tabs();
-        }
-        if main.thread_id().is_none()
-            && let Some(first) = main.thread_to_open()
-        {
-            main.open_thread(&first);
-        }
+        main.take_up(!self.away, self.time());
         self.screen = Screen::Main(main);
         self.tell_menu_bar();
         self.machines.current = Some(environment_id.to_owned());
+        self.settle_window();
         self.sync_forwards();
         // What came in meanwhile is at the end.
         if let Some(tx) = tx
@@ -345,6 +332,19 @@ impl App {
             // A switch that is not answered yet would else be what is remembered.
             if self.store.asks() {
                 self.keep(Some(tx), move |store| store.choose(&id), |_, _, _| ());
+            }
+            return;
+        }
+        if self
+            .machines
+            .parked(environment_id)
+            .is_some_and(|main| !main.aside)
+            && matches!(self.screen, Screen::Main(_))
+        {
+            // It is on the window already.
+            self.front_server(environment_id, Some(&mut *tx));
+            if let Some(main) = self.main() {
+                crate::composer::focus(main, tx);
             }
             return;
         }
@@ -465,6 +465,7 @@ impl App {
         self.machines.said = None;
         *self.machines.paired.entry(id.clone()).or_default() += 1;
         self.enter(session.clone(), old.is_none());
+        self.settle_window();
         match (self.main_mut(), old) {
             (Some(main), Some(old)) => main.take_over(*old),
             (None, Some(mut old)) => {
@@ -489,8 +490,9 @@ impl App {
             self.enter(session.clone(), false);
             match std::mem::replace(&mut self.screen, screen) {
                 Screen::Main(mut main) => {
+                    main.aside = old.aside;
+                    main.beside = std::mem::take(&mut old.beside);
                     main.take_over(*old);
-                    main.aside = true;
                     self.machines.parked.push((id, main));
                 }
                 Screen::Pairing(_) => {
@@ -660,6 +662,7 @@ impl App {
         let asked_about = matches!(&self.screen, Screen::Pairing(pairing)
             if matches!(&pairing.phase, Phase::Unopened { environment_id: id, .. } if id == environment_id));
         let let_go = shown || asked_about;
+        let neighbour = self.window_forgets(environment_id);
         if let_go {
             if shown && let Screen::Main(main) = &mut self.screen {
                 lost.extend(main.tidy_let_go(why));
@@ -672,9 +675,17 @@ impl App {
         let forgotten = forgotten.and(self.store.forget_pull_drafts(environment_id));
         if let_go {
             self.tell_menu_bar();
-            if let Some(tx) = tx {
-                self.leave_pairing(tx);
+            match (neighbour.filter(|_| shown), tx) {
+                // What was beside it is what is left on the window.
+                (Some(next), Some(tx)) => self.switch_machine(&next, tx),
+                (Some(next), None) => {
+                    self.show_parked(&next, None);
+                }
+                (None, Some(tx)) => self.leave_pairing(tx),
+                (None, None) => {}
             }
+        } else {
+            self.settle_window();
         }
         if let Err(error) = forgotten {
             self.say(format!("Its drafts could not be removed: {error}"));
@@ -719,7 +730,12 @@ impl App {
     pub(super) fn hear_parked(&mut self) -> bool {
         let mut changed = false;
         let now = self.time();
+        // Those on the window are heard as the one with the keyboard is.
+        let drawn = matches!(self.screen, Screen::Main(_));
         for (_, main) in &mut self.machines.parked {
+            if drawn && !main.aside {
+                continue;
+            }
             // A merge that was confirmed there is not sent late either.
             main.note_time(now);
             changed |= main.hear_while_away();

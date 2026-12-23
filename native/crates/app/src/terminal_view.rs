@@ -12,7 +12,7 @@ use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
 
 use crate::app::terminal::Pressed;
 use crate::app::terminal::select::Find;
-use crate::app::{App, Main, Screen as Page};
+use crate::app::{App, Main, PaneId};
 use crate::look::{Look, SMALL};
 use crate::{composer, icons, links_view};
 
@@ -101,19 +101,13 @@ fn find_button(
 }
 
 /// Where the field's words are.
-fn query_field(terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
-    move |app| match &mut app.screen {
-        Page::Main(main) => match main.terminal_query(&terminal) {
-            Some(query) => query,
-            None => &mut app.nowhere,
-        },
-        Page::Pairing(_) => &mut app.nowhere,
-    }
+fn query_field(pane: PaneId, terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
+    move |app| app.field_of(pane, |main| main.terminal_query(&terminal))
 }
 
 /// `FindBar.tsx`: over the grid, above and to the right.
-fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
-    let query = query_field(terminal.to_owned());
+fn find_bar(look: &Look, pane: PaneId, find: &Find, terminal: &str) -> El {
+    let query = query_field(pane, terminal.to_owned());
     let (edited, pressed) = (terminal.to_owned(), terminal.to_owned());
     let field = TextInput::new(&find.query)
         .label("Find in terminal")
@@ -616,7 +610,7 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
     });
     let find = main
         .terminal_find(terminal)
-        .map(|find| find_bar(look, find, terminal));
+        .map(|find| find_bar(look, main.pane(), find, terminal));
     col()
         .grow(1.0)
         .min_h(0.0)
