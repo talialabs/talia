@@ -3,10 +3,11 @@
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::settings::Page;
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::threads::{asked, choose, right_click};
-use crate::window::{actions, toast, toasted};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{enter, scene, scene_in, settle};
 use talia_native::scenes;
 
@@ -224,4 +225,40 @@ fn a_group_is_taken_apart_from_its_heading() {
     let threads: Vec<&Value> = commands.iter().map(|one| &one["threadId"]).collect();
     assert_eq!(threads, ["t2", "t3"]);
     assert!(commands.iter().all(|one| one["group"] == Value::Null));
+}
+
+#[test]
+fn labs_warns_once_and_then_has_the_switches_that_work() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    let open = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_settings(Page::Labs);
+        });
+        settle(runtime);
+    };
+    open(&mut runtime);
+    assert!(runtime.find("labs-warning").is_some());
+    assert!(runtime.find("set-thread-groups").is_none());
+    runtime.click("labs-back");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::General));
+
+    open(&mut runtime);
+    runtime.click("labs-accept");
+    settle(&mut runtime);
+    for switch in [
+        "set-thread-groups",
+        "set-workflows-beta",
+        "set-mcp-gateway-beta",
+    ] {
+        assert!(runtime.find(switch).is_some(), "{switch}");
+    }
+    open(&mut runtime);
+    assert!(runtime.find("labs-warning").is_none());
+
+    runtime.click("set-thread-groups");
+    settle(&mut runtime);
+    let (_, change) = asked(&runtime, "server.updateSettings").expect("a change");
+    assert_eq!(change.payload["patch"]["threadGroupsEnabled"], false);
 }

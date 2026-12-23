@@ -88,6 +88,7 @@ pub fn page_of(web: &str) -> Option<Page> {
         "secrets" => Page::Secrets,
         "maintenance" => Page::Maintenance,
         "diagnostics" => Page::Diagnostics,
+        "labs" => Page::Labs,
         "about" => Page::About,
         "archived" => Page::Archived,
         _ => return None,

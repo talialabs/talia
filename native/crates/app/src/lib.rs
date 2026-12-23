@@ -105,6 +105,7 @@ pub mod issues_view;
 pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
+mod labs_view;
 pub mod limits;
 mod link_card;
 mod link_menu_view;

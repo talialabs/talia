@@ -32,6 +32,7 @@ pub enum Page {
     Secrets,
     Maintenance,
     Diagnostics,
+    Labs,
     About,
     Archived,
     /// The machines the server is linked with.
@@ -63,6 +64,7 @@ impl Page {
             Self::Secrets => "secrets",
             Self::Maintenance => "maintenance",
             Self::Diagnostics => "diagnostics",
+            Self::Labs => "labs",
             Self::About => "about",
             Self::Archived => "archived",
             Self::Links => "links",
@@ -89,6 +91,7 @@ impl Page {
             Self::Secrets => "Secrets",
             Self::Maintenance => "Maintenance",
             Self::Diagnostics => "Diagnostics",
+            Self::Labs => "Labs",
             Self::About => "About",
             Self::Archived => "Archive",
             Self::Links => "Linked machines",
