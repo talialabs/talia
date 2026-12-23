@@ -390,11 +390,16 @@ client cannot read stay in the list that is written. Characters that are not
 drawn, or that turn the order of others round, are shown as their numbers. The
 command field takes lines; Cmd or Ctrl with Return saves.
 
-Missing against the web app: the icon picker, the preview address and opening
-it, an action's keyboard shortcut (deleting an action leaves a shortcut the web
-app gave it), stopping the server an action started, and the action run last is
-forgotten when the app ends. The form keeps the icon and the preview fields of an
-action it changes.
+An action has an icon and, if wanted, a preview address that is opened once a run
+has typed its command, without waiting for the server to answer, as in the web
+app: as a tab of the Browser where the server draws one, else in this machine's
+browser (a loopback address becomes the server's host when that is on a private
+network). The web app opens nothing in that second case. The card shows a dot and
+Stop while a server of this thread listens on the address's port. The action run
+last is a device preference.
+
+Missing against the web app: an action's keyboard shortcut (deleting an action
+leaves a shortcut the web app gave it) and the Servers section of the card.
 
 ## What is not sent
 
@@ -563,6 +568,15 @@ The issues page (`issues_view.rs`, `app/issues.rs`, `client/issues.rs`) and one 
 Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
 
 Only tried with scripted answers, not against a server with a fake GitHub: reactions, rewriting title or text, assignees.
+
+## Settings: defaults, theme, accounts
+
+- The web app's switch "Start from remote" (Worktrees, "Creation") is under "New threads" on the Threads page until
+  this app has that page: `settings_page::start_from_remote_row`.
+- A Codex the server runs itself is told from the user's own by the way `chatgpt-change-account` in its sign-in
+  state: both have a way `chatgpt`. Its card lists the saved ChatGPT accounts. It cannot be installed from here.
+- The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
+  `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
 
 ## What is missing
 

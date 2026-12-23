@@ -3,12 +3,15 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextArea, TextInput};
-use serde_json::Value;
-use talia_native_client::places::actions::{self, Draft, Offered, visible};
+use serde_json::{Value, json};
+use talia_native_client::browser::{self, LocalServer};
+use talia_native_client::places::actions::{self, Draft, ICONS, Offered, address, visible};
 use talia_native_client::shell::ProjectAction;
-use talia_native_client::{Action, Call, NOT_CONNECTED, NOT_REACHED, RunView, Script, file_link};
+use talia_native_client::{
+    Action, Call, NOT_CONNECTED, NOT_REACHED, Refusal, RunView, Script, file_link,
+};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main, Screen};
@@ -17,6 +20,10 @@ use crate::{icons, printed};
 
 const NAME: &str = "action-name";
 const COMMAND: &str = "action-command";
+const PREVIEW: &str = "action-preview-url";
+/// Where this device keeps the action each project ran last.
+const LAST_RUN: &str = "lastInvokedScriptByProject";
+const NOT_OPENED: &str = "Could not open preview";
 /// No button of a question answers sooner, so that a double click cannot answer it.
 const DOUBLE_CLICK: f64 = 0.5;
 
@@ -28,6 +35,8 @@ const GONE: &str =
     "This action was changed or removed since the form opened. Open it again to change it.";
 /// What was pressed is not there as it was drawn.
 const PRESSED_GONE: &str = "That action was changed or removed just now.";
+/// The server of the row that was pressed is not the one that listens now.
+const SERVER_CHANGED: &str = "That server changed or ended just now.";
 
 /// The form for a new action, or for one there is.
 #[derive(Default)]
@@ -43,6 +52,12 @@ pub struct Form {
     pub wait: bool,
     pub on_settle: bool,
     pub stop_on_settle: bool,
+    /// One of [`ICONS`]; empty for a new action's own.
+    pub icon: String,
+    /// The icons are shown to choose from.
+    pub picking: bool,
+    pub preview: rune::TextEdit,
+    pub open_preview: bool,
     /// The action that is being changed, as it was saved when the form opened.
     pub editing: Option<Saved>,
     /// That action was changed or removed since: nothing is saved over what took its place.
@@ -106,23 +121,121 @@ impl Main {
     /// The one of them that stands for the list.
     fn primary_action(&self, listed: &[ProjectAction]) -> Option<usize> {
         let project = &self.thread_row()?.project_id;
-        let last = self.places.last_run.get(project).map(String::as_str);
-        actions::primary(listed, last)
+        let last = self.device().value(LAST_RUN);
+        actions::primary(listed, last[project.as_str()].as_str())
     }
 
-    /// Runs the action that has this id and command in the open thread's folder: the one that was
-    /// on the row that was pressed, or nothing.
-    pub fn run_action(&mut self, id: &str, command: &str) {
+    /// Keeps which action of the project was run last, so that it stands for the list also after
+    /// a restart.
+    fn remember_run(&mut self, project: &str, id: &str) {
+        let mut last = self.device().value(LAST_RUN);
+        if last[project] == id {
+            return;
+        }
+        if !last.is_object() {
+            last = json!({});
+        }
+        last[project] = id.into();
+        self.keep_preference(LAST_RUN, last);
+    }
+
+    /// The port of the server that the action on the card starts.
+    pub(crate) fn action_port(&self) -> Option<u16> {
+        let listed = self.project_actions();
+        let action = &listed[self.primary_action(&listed)?];
+        address::server_port(action.preview_url()?)
+    }
+
+    /// The server of this thread that listens where the action serves.
+    fn action_server(&self, action: &ProjectAction) -> Option<&LocalServer> {
+        let port = address::server_port(action.preview_url()?)?;
+        let thread = self.thread_id()?;
+        let mut servers = self.local_servers().iter();
+        servers.find(|server| server.port == port && server.of(thread))
+    }
+
+    /// The server can end a server that it found.
+    fn can_stop_servers(&self) -> bool {
+        self.server_config().value()["environment"]["capabilities"]["localServerStop"] == true
+    }
+
+    /// Stops the server that the row of this action showed: the process `pid` on `port`.
+    pub fn stop_action_server(&mut self, id: &str, command: &str, pid: u32, port: u16) {
+        if self.places.stopping {
+            return;
+        }
+        let listed = self.project_actions();
+        let server = find(&listed, id, command).and_then(|action| self.action_server(action));
+        if server.is_none_or(|server| server.pid != Some(pid) || server.port != port) {
+            self.notify(Notice::error("Nothing was stopped").text(SERVER_CHANGED));
+            return;
+        }
+        self.places.stopping = true;
+        self.call(browser::stop_local_server(pid, port), |main, answer| {
+            main.places.stopping = false;
+            if let Err(refusal) = answer {
+                let why = not_stopped(&refusal);
+                main.notify(Notice::error("Could not stop server").text(why));
+            }
+        });
+    }
+
+    /// Opens the address of the action that was run, once its command is in the terminal
+    /// (`runProjectScript`): in the Browser tab, or in this machine's browser where the server
+    /// has none to draw it with.
+    pub fn open_run_preview(&mut self, tx: &mut Tx) {
+        let typed = self.view.run.as_ref().and_then(|run| run.typed);
+        let waiting = &mut self.places.preview_after;
+        let Some((_, thread, written)) = waiting.take_if(|(tag, ..)| typed == Some(*tag)) else {
+            return;
+        };
+        let url = match address::normalize(&written) {
+            Ok(url) => url,
+            Err(why) => {
+                self.notify(Notice::error(NOT_OPENED).text(why.to_string()));
+                return;
+            }
+        };
+        if self.browser_supported() {
+            let failed = |refusal: &Refusal| Notice::error(NOT_OPENED).text(refusal.text.clone());
+            self.new_browser_tab_in(thread, Some(url), failed);
+            return;
+        }
+        match address::outside(&url, &self.origin) {
+            Some(url) => {
+                if tx.open_url(&url).is_err() {
+                    let why = format!("This link cannot be opened here: {}", visible(&url));
+                    self.notify(Notice::error(NOT_OPENED).text(why));
+                }
+            }
+            None => {
+                let why = format!(
+                    "{} runs on another machine, and port forwarding isn't available for it right \
+                     now.",
+                    browser::host(&url).unwrap_or_else(|| visible(&url))
+                );
+                self.notify(Notice::error("Unable to open in browser").text(why));
+            }
+        }
+    }
+
+    /// Runs the action that has this id and command in the open thread's folder, and opens `opens`
+    /// after it: the action and the address that were on the row that was pressed, or nothing.
+    pub fn run_action(&mut self, id: &str, command: &str, opens: Option<&str>) {
         let listed = self.project_actions();
         let Some(thread) = self.thread_row() else {
             return;
         };
-        let Some(action) = find(&listed, id, command) else {
+        let found = find(&listed, id, command).filter(|action| action.opens() == opens);
+        let Some(action) = found else {
             self.notify(Notice::error("Nothing was run").text(PRESSED_GONE));
             return;
         };
         let project = thread.project_id.clone();
+        let tag = self.places.runs + 1;
+        let preview = opens.map(|url| (tag, thread.id.clone(), url.to_owned()));
         let script = Script {
+            tag,
             thread: thread.id.clone(),
             stop_on_settle: action.raw["stopOnSettle"] == true,
             name: action.name.clone(),
@@ -131,7 +244,9 @@ impl Main {
             root: thread.root.clone(),
             worktree: thread.worktree,
         };
-        self.places.last_run.insert(project, id.to_owned());
+        self.places.runs = tag;
+        self.places.preview_after = preview;
+        self.remember_run(&project, id);
         self.actions_open = false;
         self.act(Action::Run(script));
     }
@@ -177,6 +292,9 @@ impl Main {
             wait: draft.wait,
             on_settle: draft.on_settle,
             stop_on_settle: draft.stop_on_settle,
+            icon: draft.icon,
+            preview: rune::TextEdit::new(&draft.preview_url),
+            open_preview: draft.open_preview,
             editing: Some(Saved {
                 id: id.to_owned(),
                 name: draft.name,
@@ -243,6 +361,9 @@ impl Main {
             wait: form.wait,
             on_settle: form.on_settle,
             stop_on_settle: form.stop_on_settle,
+            icon: form.icon.clone(),
+            preview_url: form.preview.text.trim().to_owned(),
+            open_preview: form.open_preview,
         };
         form.problem = if draft.name.is_empty() {
             Some("Name is required.".to_owned())
@@ -386,23 +507,20 @@ impl Main {
         new.into_iter().cloned().collect()
     }
 
-    /// Takes the offer that has this name and command into the project's actions. The file can
-    /// have changed since the list was drawn, so a place in it would not do.
-    pub fn import_action(&mut self, name: &str, command: &str) {
+    /// Takes this offer into the project's actions. The file can have changed since the list was
+    /// drawn, so a place in it would not do.
+    pub fn import_action(&mut self, shown: &Offered) {
         if self.places.saving_actions {
             return;
         }
         let offered = self.offered_actions();
-        let found = offered
-            .iter()
-            .find(|offer| offer.name == name && offer.command == command);
-        let Some(offer) = found else {
+        let Some(offer) = offered.iter().find(|offer| *offer == shown) else {
             let words = "t3.json or the project's actions changed just now.";
             self.notify(Notice::error("Nothing was imported").text(words));
             return;
         };
         if !self.server_config().loaded() {
-            let title = format!("Failed to import {}", visible(name));
+            let title = format!("Failed to import {}", visible(&shown.name));
             self.notify(Notice::error(title).text(UNLOADED));
             return;
         }
@@ -440,15 +558,21 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
         rows.extend(all.map(|(index, action)| other(look, index, action)));
         rows.extend(offers(look, &main.offered_actions()));
         rows.push(
-            entry(look, &icons::PLUS, "Add project action…", None, None)
-                .key("add-action")
-                .on_press(|app: &mut App, tx: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        main.action_form = None;
-                        main.toggle_new_action();
-                        tx.focus(NAME, true);
-                    }
-                }),
+            entry(
+                look,
+                sign(look, &icons::PLUS),
+                "Add project action…",
+                None,
+                None,
+            )
+            .key("add-action")
+            .on_press(|app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.action_form = None;
+                    main.toggle_new_action();
+                    tx.focus(NAME, true);
+                }
+            }),
         );
     }
     if let Some(typed) = main.shown_form() {
@@ -472,26 +596,33 @@ fn offers(look: &Look, offered: &[Offered]) -> Vec<El> {
             .child(text("From t3.json").font(TINY).color(look.muted))
     });
     let entries = offered.iter().enumerate().map(|(index, offer)| {
-        let (name, command) = (offer.name.clone(), offer.command.clone());
+        let shown = offer.clone();
         let mark = offer.mark();
         let spoken = spoken(&offer.name, mark);
-        let import = entry(look, &icons::PLAY, &offer.name, mark, Some(&offer.command))
+        let opens = offer.opens();
+        let mut label = format!("Import {spoken}: {}", visible(&offer.command));
+        if let Some(url) = opens {
+            label = format!("{label}, opens {}", visible(url));
+        }
+        let about = Some((offer.command.as_str(), opens));
+        let drawn = sign(look, icon_of(&offer.icon));
+        let import = entry(look, drawn, &offer.name, mark, about)
             .key(format!("import-action-{index}"))
-            .label(format!("Import {spoken}: {}", visible(&offer.command)))
+            .label(label)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.import_action(&name, &command);
+                    main.import_action(&shown);
                 }
             })
             .child(text("Import").font(TINY).color(look.muted));
-        pinned(&[&offer.name, &offer.command], import)
+        pinned(offer, import)
     });
     heading.into_iter().chain(entries).collect()
 }
 
 /// A row that stands for this and nothing else: what it would start or change is part of its key,
 /// so that a press begun on it cannot end on a row that came into its place.
-fn pinned(parts: &[&str], row: El) -> El {
+fn pinned(parts: &(impl Hash + ?Sized), row: El) -> El {
     let mut hasher = DefaultHasher::new();
     parts.hash(&mut hasher);
     col()
@@ -505,14 +636,33 @@ fn spoken(name: &str, mark: Option<&str>) -> String {
     mark.map_or_else(|| name.clone(), |mark| format!("{name} {mark}"))
 }
 
-/// A row of the card that is pressed, with the command it is about under its words. The mark says
-/// when an action runs by itself, and is not cut off with the words.
+/// The icon an action is shown with (`ScriptIcon`).
+fn icon_of(name: &str) -> &'static Icon {
+    match name {
+        "test" => &icons::FLASK,
+        "lint" => &icons::LIST_CHECKS,
+        "configure" => &icons::WRENCH,
+        "build" => &icons::HAMMER,
+        "debug" => &icons::BUG,
+        _ => &icons::PLAY,
+    }
+}
+
+/// The sign at the start of a row.
+fn sign(look: &Look, drawn: &'static Icon) -> El {
+    el().size(16.0, 16.0)
+        .child(icon(drawn, 16.0).color(look.muted))
+}
+
+/// A row of the card that is pressed, with the command it is about under its words, and the
+/// address that the press opens. The mark says when an action runs by itself, and is not cut off
+/// with the words.
 fn entry(
     look: &Look,
-    sign: &'static rune::Icon,
+    sign: El,
     words: &str,
     mark: Option<&str>,
-    command: Option<&str>,
+    about: Option<(&str, Option<&str>)>,
 ) -> El {
     let title = row()
         .gap(4.0)
@@ -526,13 +676,21 @@ fn entry(
                 .shrink(),
         )
         .children(mark.map(|mark| text(mark.to_owned()).font(SMALL).color(look.muted)));
-    let words_and_command = col().grow(1.0).min_w(0.0).child(title).children(
-        // All of it: what a press would start is not to be cut off.
-        command.map(|command| text(visible(command)).font(TINY).color(look.muted).wrap()),
-    );
+    // All of it: what a press would start or open is not to be cut off.
+    let line = |words: String| text(words).font(TINY).color(look.muted).wrap();
+    let words_and_command = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(title)
+        .children(about.map(|(command, _)| line(visible(command))))
+        .children(
+            about
+                .and_then(|(_, opens)| opens)
+                .map(|url| line(format!("Opens {}", visible(url)))),
+        );
     row()
         .min_h(28.0)
-        .py(if command.is_some() { 4.0 } else { 0.0 })
+        .py(if about.is_some() { 4.0 } else { 0.0 })
         .pl(10.0)
         .pr(8.0)
         .gap(10.0)
@@ -542,41 +700,47 @@ fn entry(
         .focusable(true)
         .label(spoken(words, mark))
         .hover_fill(look.hover)
-        .child(icon(sign, 16.0).color(look.muted))
+        .child(sign)
         .child(words_and_command)
 }
 
-/// The action that stands for the list, or the way to a new one, and what opens the list.
+/// The action that stands for the list, or the way to a new one, what stops its server, and what
+/// opens the list.
 fn head(look: &Look, main: &Main, first: Option<&ProjectAction>) -> El {
+    let server = first.and_then(|action| main.action_server(action));
     let run = match first {
         Some(action) => {
-            let (id, command) = (action.id().to_owned(), action.command.clone());
-            let run = entry(
-                look,
-                &icons::PLAY,
-                &action.name,
-                None,
-                Some(&action.command),
-            )
-            .key("run-action")
-            .label(format!("Run {}", spoken(&action.name, action.mark())))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.run_action(&id, &command);
-                }
-            });
-            pinned(&[action.id(), &action.command], run)
+            // A dot says that its server runs.
+            let drawn = sign(look, &icons::TERMINAL).children(server.map(|_| {
+                el().absolute(10.0, -2.0)
+                    .size(7.0, 7.0)
+                    .radius(3.5)
+                    .fill(look.done)
+            }));
+            let about = Some((action.command.as_str(), action.opens()));
+            let run = entry(look, drawn, &action.name, None, about)
+                .key("run-action")
+                .label(format!("Run {}", spoken(&action.name, action.mark())))
+                .on_press(run_press(action));
+            pinned(&(action.id(), &action.command, action.opens()), run)
         }
-        None => entry(look, &icons::TERMINAL, "Add project action…", None, None)
-            .key("add-first-action")
-            .expanded(main.action_form.is_some())
-            .on_press(|app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.toggle_new_action();
-                    tx.focus(NAME, true);
-                }
-            }),
+        None => {
+            let drawn = sign(look, &icons::TERMINAL);
+            entry(look, drawn, "Add project action…", None, None)
+                .key("add-first-action")
+                .expanded(main.action_form.is_some())
+                .on_press(|app: &mut App, tx: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.toggle_new_action();
+                        tx.focus(NAME, true);
+                    }
+                })
+        }
     };
+    let stop = first
+        .zip(server)
+        .filter(|_| main.can_stop_servers())
+        .and_then(|(action, server)| stop_button(look, main, action, server));
     let more = small("actions", "Project actions", &icons::CHEVRON_DOWN, look)
         .expanded(main.actions_open)
         .on_press(|app: &mut App| {
@@ -590,11 +754,51 @@ fn head(look: &Look, main: &Main, first: Option<&ProjectAction>) -> El {
         .key("actions-head")
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(run))
+        .children(stop)
         .child(more)
 }
 
+/// What a press on an action's row does: it runs what the row showed.
+fn run_press(action: &ProjectAction) -> impl Fn(&mut App) + use<> {
+    let (id, command) = (action.id().to_owned(), action.command.clone());
+    let opens = action.opens().map(str::to_owned);
+    move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.run_action(&id, &command, opens.as_deref());
+        }
+    }
+}
+
+/// Stops the server of the action on the card; none where its process is not known.
+fn stop_button(
+    look: &Look,
+    main: &Main,
+    action: &ProjectAction,
+    server: &LocalServer,
+) -> Option<El> {
+    let (pid, port) = (server.pid?, server.port);
+    let (id, command) = (action.id().to_owned(), action.command.clone());
+    let name = format!("Stop {}", visible(&action.name));
+    let stop = small("stop-action", &name, &icons::STOP, look)
+        .disabled(main.places.stopping)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.stop_action_server(&id, &command, pid, port);
+            }
+        });
+    Some(pinned(&(action.id(), &action.command, pid, port), stop))
+}
+
+/// Why a server was not stopped.
+fn not_stopped(refusal: &Refusal) -> String {
+    if refusal.tag == NOT_REACHED && refusal.text != NOT_CONNECTED {
+        return "No answer from the server; it may have been stopped.".to_owned();
+    }
+    browser::not_stopped(&refusal.text).map_or_else(|| refusal.text.clone(), str::to_owned)
+}
+
 /// A button that is only a sign.
-fn small(key: &str, name: &str, sign: &'static rune::Icon, look: &Look) -> El {
+fn small(key: &str, name: &str, sign: &'static Icon, look: &Look) -> El {
     el().key(key.to_owned())
         .role("button")
         .focusable(true)
@@ -607,23 +811,14 @@ fn small(key: &str, name: &str, sign: &'static rune::Icon, look: &Look) -> El {
 }
 
 fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
-    let (id, command) = (action.id().to_owned(), action.command.clone());
-    let run = entry(
-        look,
-        &icons::PLAY,
-        &action.name,
-        action.mark(),
-        Some(&action.command),
-    )
-    .key(format!("run-action-{index}"))
-    .label(format!("Run {}", spoken(&action.name, action.mark())))
-    .grow(1.0)
-    .min_w(0.0)
-    .on_press(move |app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.run_action(&id, &command);
-        }
-    });
+    let drawn = sign(look, icon_of(action.icon()));
+    let about = Some((action.command.as_str(), action.opens()));
+    let run = entry(look, drawn, &action.name, action.mark(), about)
+        .key(format!("run-action-{index}"))
+        .label(format!("Run {}", spoken(&action.name, action.mark())))
+        .grow(1.0)
+        .min_w(0.0)
+        .on_press(run_press(action));
     let (id, command) = (action.id().to_owned(), action.command.clone());
     let edit = small(
         &format!("edit-action-{index}"),
@@ -642,7 +837,7 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
         .items_center()
         .child(run)
         .child(edit);
-    pinned(&[action.id(), &action.command], both)
+    pinned(&(action.id(), &action.command, action.opens()), both)
 }
 
 fn form(look: &Look, typed: &Form, saving: bool) -> El {
@@ -673,7 +868,11 @@ fn form(look: &Look, typed: &Form, saving: bool) -> El {
                     turn(form);
                 }
             })
-            .disabled(key == "action-wait" && !typed.setup)
+            .disabled(match key {
+                "action-wait" => !typed.setup,
+                "action-open-preview" => typed.preview.text.trim().is_empty(),
+                _ => false,
+            })
             .build(&look.kit)
             .key(key.to_owned())
     };
@@ -711,11 +910,31 @@ fn form(look: &Look, typed: &Form, saving: bool) -> El {
         .gap(6.0)
         .child(text(title).font(SMALL_MEDIUM).color(look.title))
         .child(text("Name").font(TINY).color(look.muted))
-        .child(input(&typed.name, NAME, "Name", "Test", |form| {
-            &mut form.name
-        }))
+        .child(
+            row()
+                .key("action-name-row")
+                .gap(6.0)
+                .items_center()
+                .child(icon_button(look, typed))
+                .child(col().grow(1.0).min_w(0.0).child(input(
+                    &typed.name,
+                    NAME,
+                    "Name",
+                    "Test",
+                    |form| &mut form.name,
+                ))),
+        )
+        .children(typed.picking.then(|| icon_choices(look, typed)))
         .child(text("Command").font(TINY).color(look.muted))
         .child(command_field(look, &typed.command))
+        .child(text("Preview URL (optional)").font(TINY).color(look.muted))
+        .child(input(
+            &typed.preview,
+            PREVIEW,
+            "Preview URL (optional)",
+            "http://localhost:5173",
+            |form| &mut form.preview,
+        ))
         .child(check(
             "action-setup",
             "Run automatically on worktree creation",
@@ -727,6 +946,12 @@ fn form(look: &Look, typed: &Form, saving: bool) -> El {
             "Wait for it to finish before the agent starts",
             typed.wait,
             |form| form.wait = !form.wait,
+        ))
+        .child(check(
+            "action-open-preview",
+            "Open preview automatically when this action runs",
+            typed.open_preview,
+            |form| form.open_preview = !form.open_preview,
         ))
         .child(check(
             "action-on-settle",
@@ -774,6 +999,66 @@ fn form(look: &Look, typed: &Form, saving: bool) -> El {
                         .key("save-action"),
                 ),
         )
+}
+
+/// The form's icon, which opens the choice of another one.
+fn icon_button(look: &Look, typed: &Form) -> El {
+    small("action-icon", "Choose icon", icon_of(&typed.icon), look)
+        .border(1.0, look.line)
+        .expanded(typed.picking)
+        .on_press(|app: &mut App| {
+            if let Some(form) = app.main_mut().and_then(Main::form) {
+                form.picking = !form.picking;
+            }
+        })
+}
+
+/// The icons there are, in rows of three.
+fn icon_choices(look: &Look, typed: &Form) -> El {
+    let chosen = if typed.icon.is_empty() {
+        ICONS[0].0
+    } else {
+        &typed.icon
+    };
+    let choice = |(name, label): &(&'static str, &'static str)| {
+        let (name, on) = (*name, *name == chosen);
+        let cell = col()
+            .key(format!("action-icon-{name}"))
+            .role("button")
+            .focusable(true)
+            .label(*label)
+            .checked(on)
+            // Alike wide, whatever their words.
+            .w(0.0)
+            .grow(1.0)
+            .py(6.0)
+            .gap(4.0)
+            .items_center()
+            .radius(7.0)
+            .border(1.0, if on { look.title } else { look.line })
+            .hover_fill(look.hover)
+            .child(icon(icon_of(name), 16.0).color(look.title))
+            .child(text(*label).font(TINY).color(look.muted));
+        cell.on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(form) = app.main_mut().and_then(Main::form) {
+                name.clone_into(&mut form.icon);
+                form.picking = false;
+                tx.focus("action-icon", true);
+            }
+        })
+    };
+    let rows = ICONS.chunks(3).enumerate().map(|(index, three)| {
+        row()
+            .key(format!("action-icons-{index}"))
+            .gap(6.0)
+            .children(three.iter().map(choice))
+    });
+    col()
+        .key("action-icons")
+        .role("group")
+        .label("Icons")
+        .gap(6.0)
+        .children(rows)
 }
 
 /// The command, over as many lines as it has: Return starts a new one, and Cmd or Ctrl with it

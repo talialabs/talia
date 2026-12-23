@@ -154,6 +154,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("limits", |app| settings_scenes::limits(app, false, 46)),
     ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
     ("account", |app| sign_in_scenes::account(app, false, true)),
+    ("account-chatgpt", |app| {
+        sign_in_scenes::chatgpt(app, false, true)
+    }),
+    ("account-chatgpt-out", |app| {
+        sign_in_scenes::chatgpt(app, true, false)
+    }),
+    ("accounts", |app| sign_in_scenes::accounts(app, false)),
+    ("accounts-dark", |app| sign_in_scenes::accounts(app, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
     ("scheduled", |app| {
@@ -461,6 +469,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("actions-delete-dark", |app| {
         actions_scenes::delete(app, true)
     }),
+    ("actions-running", |app| actions_scenes::running(app, false)),
+    ("actions-running-dark", |app| {
+        actions_scenes::running(app, true)
+    }),
+    ("actions-icons", |app| actions_scenes::icons(app, false)),
+    ("actions-icons-dark", |app| actions_scenes::icons(app, true)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
@@ -1134,6 +1148,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
             },
             ..Detail::default()
         }),
+        typed: None,
     }));
 }
 

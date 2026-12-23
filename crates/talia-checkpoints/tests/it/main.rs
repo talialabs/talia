@@ -7,5 +7,6 @@ mod races;
 mod refresh;
 mod restore;
 mod rollback;
+mod staging;
 mod support;
 mod upstream;
