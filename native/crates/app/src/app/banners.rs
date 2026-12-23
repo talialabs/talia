@@ -116,13 +116,7 @@ impl Main {
         } else {
             "Failed to resume goal."
         };
-        if planning {
-            let id = self.new_id("command");
-            self.call(
-                Call::command(plan::leave_plan_mode(&id, &thread)),
-                |_, _| {},
-            );
-        }
+        let leave = planning.then(|| plan::leave_plan_mode(&self.new_id("command"), &thread));
         let delivery = if self.is_running() {
             Delivery::Steer
         } else {
@@ -131,10 +125,21 @@ impl Main {
         let id = self.new_id("command");
         let message = commands::message(&id, &thread, command, delivery);
         self.notice = None;
-        self.call(Call::command(message), move |main, answer| {
-            if answer.is_err() {
-                main.say(Some(&thread), failed);
-            }
+        let asked = thread.clone();
+        let send = move |main: &mut Main| {
+            main.call(Call::command(message), move |main, answer| {
+                if answer.is_err() {
+                    main.say(Some(&thread), failed);
+                }
+            });
+        };
+        let Some(leave) = leave else {
+            return send(self);
+        };
+        // As in the web app: where plan mode cannot be left, that is said and nothing is sent.
+        self.call(Call::command(leave), move |main, answer| match answer {
+            Ok(_) => send(main),
+            Err(refusal) => main.say(Some(&asked), refusal.text),
         });
     }
 
@@ -216,7 +221,11 @@ impl Main {
         };
         let id = self.new_id("command");
         let command = commands::branch(&id, &thread, &now);
-        self.call(Call::command(command), |_, _| {});
+        self.call(Call::command(command), move |main, answer| {
+            if let Err(refusal) = answer {
+                main.say(Some(&thread), refusal.text);
+            }
+        });
     }
 
     /// The usage limit that ended the latest run, and what can be done about it.
