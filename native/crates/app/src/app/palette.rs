@@ -1,0 +1,734 @@
+//! The command palette (⌘K): what it lists, and what picking a row means. After
+//! `CommandPalette.tsx`; only what works in this app is in it. The order is upstream's own ranking
+//! ([`talia_native_client::palette`]).
+
+use std::sync::Arc;
+
+use rune::{TextEdit, WakeKey};
+use talia_native_client::Call;
+use talia_native_client::find::{self, Match};
+use talia_native_client::palette::{self as rank, By, Choice, Groups, Hit, Kind};
+use talia_native_client::settings::Appearance;
+use talia_native_client::shell::ThreadRow;
+use talia_native_client::threads::actions::RowAction;
+use talia_native_client::time::{Millis, age, millis};
+
+use super::find::{Empty, Searcher};
+use super::settings::Page as Settings;
+use super::*;
+
+/// The wake of the palette's wait before it searches messages.
+pub(crate) const WAKE: WakeKey = WakeKey::new(35);
+
+#[derive(Default)]
+pub struct State {
+    open: Option<Palette>,
+}
+
+pub struct Palette {
+    pub input: TextEdit,
+    search: Searcher,
+    /// The row Return runs, counted through the groups.
+    highlighted: usize,
+    pub page: Page,
+    /// Ranking is relative to this, so that rows do not move as time passes.
+    opened: Millis,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    Root,
+    NewThreadIn,
+    Appearance,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    NewThread(String),
+    ChooseProject,
+    AddProject,
+    ChooseAppearance,
+    Appearance(Appearance),
+    Issues,
+    Usage,
+    Settings(Settings),
+    ProjectSettings(String),
+    /// Of the open thread.
+    Act(String, RowAction),
+    /// A thread, and the message of it to go to.
+    Thread(String, Option<String>),
+    /// The newest thread of a project, or a new one.
+    Project(String),
+}
+
+/// What a row is, and what stands in it beside its title.
+#[derive(Clone, Debug)]
+pub enum Shape {
+    Action {
+        /// Under the title.
+        under: String,
+        /// The one in use of a list of choices.
+        current: bool,
+        /// The command whose keys are shown.
+        keys: Option<&'static str>,
+        /// It opens a list of its own.
+        more: bool,
+    },
+    Project {
+        root: String,
+    },
+    /// A thread listed before anything is typed: one line.
+    Recent {
+        provider: String,
+        branch: Option<String>,
+        time: String,
+    },
+    Thread {
+        project: String,
+        time: String,
+    },
+    /// A thread listed for the words of a message.
+    Message {
+        project: String,
+        time: String,
+        hit: Match,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub command: Command,
+    pub title: String,
+    /// The end of the title, drawn heavier: the project of a new thread.
+    pub strong: String,
+    pub shape: Shape,
+}
+
+impl Entry {
+    /// The title as one text.
+    #[must_use]
+    pub fn name(&self) -> String {
+        format!("{}{}", self.title, self.strong)
+    }
+}
+
+pub struct Group {
+    pub label: &'static str,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Default)]
+pub struct Listed {
+    pub groups: Vec<Group>,
+    /// The query the hits were found for.
+    pub hit_query: String,
+    /// How far the search in messages is, for what stands where there is no row.
+    pub searching: Option<Empty>,
+}
+
+/// A row with the texts a query is compared with beside its title.
+struct Offer {
+    entry: Entry,
+    terms: Vec<String>,
+}
+
+impl Offer {
+    fn words(&self) -> Vec<String> {
+        let name = self.entry.name();
+        let mut words = self.terms.clone();
+        if words.first() != Some(&name) {
+            words.insert(0, name);
+        }
+        words
+    }
+}
+
+fn choices<'a>(offers: &[Offer]) -> Vec<Choice<'a>> {
+    let choice = |offer: &Offer| Choice {
+        by: By::Words(offer.words()),
+        secondary: false,
+    };
+    offers.iter().map(choice).collect()
+}
+
+fn action(command: Command, title: &str, terms: &[&str]) -> Offer {
+    Offer {
+        entry: Entry {
+            command,
+            title: title.to_owned(),
+            strong: String::new(),
+            shape: Shape::Action {
+                under: String::new(),
+                current: false,
+                keys: None,
+                more: false,
+            },
+        },
+        terms: terms.iter().map(|&term| term.to_owned()).collect(),
+    }
+}
+
+impl Offer {
+    fn more(mut self) -> Self {
+        if let Shape::Action { more, .. } = &mut self.entry.shape {
+            *more = true;
+        }
+        self
+    }
+
+    fn keys(mut self, command: &'static str) -> Self {
+        if let Shape::Action { keys, .. } = &mut self.entry.shape {
+            *keys = Some(command);
+        }
+        self
+    }
+
+    fn under(mut self, text: &str) -> Self {
+        if let Shape::Action { under, .. } = &mut self.entry.shape {
+            text.clone_into(under);
+        }
+        self
+    }
+}
+
+/// `formatRelativeTimeLabel`.
+fn ago(then: Millis, now: Millis) -> String {
+    match age(then, now) {
+        age if age == "now" => "just now".to_owned(),
+        age => format!("{age} ago"),
+    }
+}
+
+fn last_used(thread: &ThreadRow) -> Millis {
+    thread.used.activity_at.unwrap_or(thread.at)
+}
+
+fn appearance_offers(appearance: Appearance) -> Vec<Offer> {
+    let choices = [
+        (Appearance::System, "System"),
+        (Appearance::Light, "Light"),
+        (Appearance::Dark, "Dark"),
+    ];
+    let offer = |(choice, name): (Appearance, &str)| {
+        let mut offer = action(
+            Command::Appearance(choice),
+            name,
+            &[name, "appearance", "mode"],
+        );
+        if let Shape::Action { current, .. } = &mut offer.entry.shape {
+            *current = choice == appearance;
+        }
+        offer
+    };
+    choices.into_iter().map(offer).collect()
+}
+
+impl Main {
+    #[must_use]
+    pub fn palette(&self) -> Option<&Palette> {
+        self.palette.open.as_ref()
+    }
+
+    /// The text of the palette's field, for the field to edit.
+    pub fn palette_input(&mut self) -> Option<&mut TextEdit> {
+        self.palette.open.as_mut().map(|palette| &mut palette.input)
+    }
+
+    pub fn open_palette(&mut self, now: Millis) {
+        self.close_row_menu();
+        self.places.menu = false;
+        self.places.editing = None;
+        self.palette.open = Some(Palette {
+            input: TextEdit::default(),
+            search: Searcher::default(),
+            highlighted: 0,
+            page: Page::Root,
+            opened: now,
+        });
+    }
+
+    pub fn close_palette(&mut self) {
+        self.palette.open = None;
+    }
+
+    /// The field was edited. Returns when [`Main::palette_tick`] is due.
+    pub fn palette_changed(&mut self, now: Millis) -> Option<Millis> {
+        let palette = self.palette.open.as_mut()?;
+        palette.highlighted = 0;
+        let query = find::normalize(&palette.input.text);
+        let actions_only = query.starts_with('>');
+        let query = if actions_only { String::new() } else { query };
+        palette.search.changed(query, now)
+    }
+
+    /// Asks the server once the field has rested. Returns when to come again.
+    pub fn palette_tick(&mut self, now: Millis) -> Option<Millis> {
+        let search = &mut self.palette.open.as_mut()?.search;
+        let Some(query) = search.take_due(now) else {
+            return search.due;
+        };
+        let call: Call = find::call(&query, &[]);
+        self.call(call, move |main, answer| {
+            // An answer to what the field no longer holds is of no use.
+            if let Some(palette) = &mut main.palette.open
+                && palette.search.query == query
+            {
+                palette.search.answered(query, answer);
+            }
+        });
+        None
+    }
+
+    /// Goes into a list of choices, or back to the first page.
+    pub fn palette_enter(&mut self, page: Page) {
+        if let Some(palette) = &mut self.palette.open {
+            palette.page = page;
+            palette.highlighted = 0;
+            palette.input.replace_text(String::new());
+            palette.search.changed(String::new(), 0);
+        }
+    }
+
+    /// Back from a list of choices; false on the first page.
+    pub fn palette_back(&mut self) -> bool {
+        let deeper = self.palette().is_some_and(|one| one.page != Page::Root);
+        if deeper {
+            self.palette_enter(Page::Root);
+        }
+        deeper
+    }
+
+    /// The row the pointer is on, or the keys went to.
+    pub fn palette_point(&mut self, row: usize) {
+        if let Some(palette) = &mut self.palette.open {
+            palette.highlighted = row;
+        }
+    }
+
+    /// The row Return runs, of `count`.
+    #[must_use]
+    pub fn palette_highlighted(&self, count: usize) -> usize {
+        let at = self.palette().map_or(0, |one| one.highlighted);
+        at.min(count.saturating_sub(1))
+    }
+
+    /// Down or up in the rows, around the end. Returns the row now highlighted.
+    pub fn palette_move(&mut self, down: bool, count: usize) -> usize {
+        let from = self.palette_highlighted(count);
+        let step = if down { 1 } else { count.saturating_sub(1) };
+        let next = (from + step) % count.max(1);
+        self.palette_point(next);
+        next
+    }
+
+    /// The project a new thread is started in from here: the open thread's, else the first.
+    fn project_here(&self) -> Option<(String, String)> {
+        let projects = &self.view.shell.projects;
+        let open = self.thread_row().map(|row| row.project_id.as_str());
+        let project = open
+            .and_then(|id| projects.iter().find(|project| project.id == id))
+            .or_else(|| projects.first())?;
+        Some((project.id.clone(), project.title.clone()))
+    }
+
+    /// The thread the user sees; none while the settings or a page are in front.
+    fn thread_in_front(&self) -> Option<&str> {
+        let covered = self.settings_page().is_some() || self.page().is_some();
+        self.thread_id().filter(|_| !covered)
+    }
+
+    /// What can be done with the thread in front.
+    fn thread_offers(&self) -> Vec<Offer> {
+        let Some(row) = self.thread_in_front().and_then(|id| self.listed(id)) else {
+            return Vec::new();
+        };
+        let act =
+            |kind: RowAction, title: &str| action(Command::Act(row.id.clone(), kind), title, &[]);
+        let mut offers = vec![
+            if row.pinned {
+                act(RowAction::Unpin, "Unpin thread")
+            } else {
+                act(RowAction::Pin, "Pin thread")
+            }
+            .keys("thread.pin"),
+            if row.settled {
+                act(RowAction::Unsettle, "Un-settle thread")
+            } else {
+                act(RowAction::Settle, "Settle thread")
+            }
+            .keys("thread.settle"),
+        ];
+        if row.can_mark_unread {
+            offers.push(act(RowAction::MarkUnread, "Mark unread"));
+        }
+        if row.can_archive {
+            offers.push(act(RowAction::Archive, "Archive thread"));
+        }
+        // The app asks before anything is deleted.
+        offers.push(act(RowAction::Delete, "Delete"));
+        offers
+    }
+
+    /// The commands of the first page.
+    fn action_offers(&self) -> Vec<Offer> {
+        let mut offers = Vec::new();
+        let here = self.project_here();
+        if let Some((id, title)) = &here {
+            let mut new = action(
+                Command::NewThread(id.clone()),
+                "New thread in ",
+                &["new thread", "chat", "create", "draft"],
+            );
+            title.clone_into(&mut new.entry.strong);
+            offers.push(new);
+            offers.push(
+                action(
+                    Command::ChooseProject,
+                    "New thread in...",
+                    &["new thread", "project", "pick", "choose", "select"],
+                )
+                .more(),
+            );
+        }
+        offers.extend(self.thread_offers());
+        offers.push(add_project());
+        offers.push(
+            action(
+                Command::ChooseAppearance,
+                "Change appearance",
+                &[
+                    "change appearance",
+                    "light",
+                    "dark",
+                    "system",
+                    "black chrome",
+                    "mode",
+                    "toggle",
+                ],
+            )
+            .more(),
+        );
+        offers.push(action(
+            Command::Issues,
+            "Open issues",
+            &["issues", "issue", "bugs", "tracker", "github", "triage"],
+        ));
+        offers.push(action(
+            Command::Usage,
+            "Open usage",
+            &[
+                "usage",
+                "use",
+                "tokens",
+                "cost",
+                "spend",
+                "limits",
+                "stats",
+                "analytics",
+            ],
+        ));
+        offers.push(action(
+            Command::Settings(Settings::Appearance),
+            "Open settings",
+            &["settings", "preferences", "configuration", "keybindings"],
+        ));
+        if let Some((id, title)) = here {
+            let terms = [
+                "project",
+                "settings",
+                "name",
+                "icon",
+                "scripts",
+                "model",
+                "workspace",
+                "grouping",
+                "checkout",
+                "remove",
+                "t3.json",
+            ];
+            offers.push(
+                action(Command::ProjectSettings(id), "Project settings", &terms).under(&title),
+            );
+        }
+        offers
+    }
+
+    fn project_offers(&self, command: fn(String) -> Command) -> Vec<Offer> {
+        let projects = self.view.shell.projects.iter();
+        projects
+            .map(|project| {
+                let mut terms = vec![project.title.clone(), project.title.clone()];
+                terms.push(rank::path_term(&project.workspace_root));
+                terms.retain(|term| !term.is_empty());
+                Offer {
+                    entry: Entry {
+                        command: command(project.id.clone()),
+                        title: project.title.clone(),
+                        strong: String::new(),
+                        shape: Shape::Project {
+                            root: project.workspace_root.clone(),
+                        },
+                    },
+                    terms,
+                }
+            })
+            .collect()
+    }
+
+    fn thread_entry(&self, thread: &ThreadRow, now: Millis) -> Entry {
+        Entry {
+            command: Command::Thread(thread.id.clone(), None),
+            title: thread.title.clone(),
+            strong: String::new(),
+            shape: Shape::Thread {
+                project: thread.project.clone(),
+                time: ago(last_used(thread), now),
+            },
+        }
+    }
+
+    /// The last used threads but the one in front.
+    fn recent_entries(&self, now: Millis) -> Vec<Entry> {
+        let open = self.thread_in_front();
+        let mut threads: Vec<&Arc<ThreadRow>> = { self.view.shell.threads.iter() }
+            .filter(|thread| thread.listed && Some(thread.id.as_str()) != open)
+            .collect();
+        threads.sort_by(|a, b| rank::recent_use(b).total_cmp(&rank::recent_use(a)));
+        threads.truncate(rank::RECENT);
+        let entry = |thread: &&Arc<ThreadRow>| {
+            let mut entry = self.thread_entry(thread, now);
+            entry.shape = Shape::Recent {
+                provider: thread.provider.clone(),
+                branch: thread.branch.clone(),
+                time: ago(last_used(thread), now),
+            };
+            entry
+        };
+        threads.iter().map(entry).collect()
+    }
+
+    /// What the first page lists for `typed`.
+    fn palette_search(
+        &self,
+        palette: &Palette,
+        typed: &str,
+        appearance: Appearance,
+        now: Millis,
+    ) -> Listed {
+        let actions = self.action_offers();
+        let mut nested = Vec::new();
+        if self.project_here().is_some() {
+            nested.extend(nested_offers(
+                "New thread in",
+                "New thread in ",
+                typed,
+                self.project_offers(Command::NewThread),
+            ));
+        }
+        nested.extend(nested_offers(
+            "Change appearance",
+            "Change appearance: ",
+            typed,
+            appearance_offers(appearance),
+        ));
+        // Not twice what already has a row of its own.
+        nested.retain(|one| {
+            !actions
+                .iter()
+                .any(|top| top.entry.name() == one.entry.name())
+        });
+        let projects = self.project_offers(Command::Project);
+        let settings: Vec<Offer> = [
+            Settings::Appearance,
+            Settings::Providers,
+            Settings::Threads,
+            Settings::Scheduled,
+        ]
+        .into_iter()
+        .map(|page| {
+            action(
+                Command::Settings(page),
+                page.name(),
+                &[page.name(), "settings"],
+            )
+        })
+        .collect();
+        let threads: Vec<&Arc<ThreadRow>> = { self.view.shell.threads.iter() }
+            .filter(|thread| thread.listed)
+            .collect();
+        let open = self.thread_in_front();
+        let (hit_query, hits) = palette.search.hits(typed);
+        let hits: Vec<(&Arc<ThreadRow>, &Match)> = hits
+            .iter()
+            .filter_map(|hit| {
+                let thread = threads.iter().find(|thread| thread.id == hit.thread_id)?;
+                Some((*thread, hit))
+            })
+            .collect();
+        let groups = Groups {
+            actions: choices(&actions),
+            nested: choices(&nested),
+            threads: threads
+                .iter()
+                .map(|thread| Choice {
+                    by: By::Thread(thread),
+                    secondary: Some(thread.id.as_str()) == open,
+                })
+                .collect(),
+            projects: choices(&projects),
+            settings: choices(&settings),
+            messages: hits
+                .iter()
+                .map(|(thread, hit)| Hit {
+                    thread,
+                    from_user: hit.from_user(),
+                    quality: hit.quality(),
+                    hits: hit.count(),
+                    created_at: hit.created_at(),
+                })
+                .collect(),
+        };
+        let row = |kind: Kind, at: usize| -> Entry {
+            match kind {
+                Kind::Actions => actions[at].entry.clone(),
+                Kind::Suggestions => nested[at].entry.clone(),
+                Kind::Projects => projects[at].entry.clone(),
+                Kind::Settings => settings[at].entry.clone(),
+                Kind::Threads => self.thread_entry(threads[at], now),
+                Kind::Phrases | Kind::Messages => {
+                    let (thread, hit) = hits[at];
+                    let written = hit.created_at().and_then(millis);
+                    let mut entry = self.thread_entry(thread, now);
+                    entry.command = Command::Thread(thread.id.clone(), hit.message_id.clone());
+                    entry.shape = Shape::Message {
+                        project: thread.project.clone(),
+                        time: ago(written.unwrap_or_else(|| last_used(thread)), now),
+                        hit: hit.clone(),
+                    };
+                    entry
+                }
+            }
+        };
+        let sections = rank::search(typed, palette.opened, &groups);
+        Listed {
+            groups: sections
+                .iter()
+                .map(|section| Group {
+                    label: section.kind.label(),
+                    entries: section
+                        .rows
+                        .iter()
+                        .map(|&at| row(section.kind, at))
+                        .collect(),
+                })
+                .collect(),
+            hit_query: hit_query.to_owned(),
+            searching: Some(palette.search.status(typed)).filter(|one| *one != Empty::Nothing),
+        }
+    }
+
+    /// The rows of the palette as they are now. `appearance` is the one in use.
+    #[must_use]
+    pub fn palette_listed(&self, appearance: Appearance, now: Millis) -> Listed {
+        let Some(palette) = self.palette() else {
+            return Listed::default();
+        };
+        let typed = find::normalize(&palette.input.text);
+        let one = |label, entries: Vec<Entry>| Listed {
+            groups: if entries.is_empty() {
+                Vec::new()
+            } else {
+                vec![Group { label, entries }]
+            },
+            ..Listed::default()
+        };
+        if palette.page != Page::Root {
+            let (label, mut offers) = match palette.page {
+                Page::Appearance => ("Change appearance", appearance_offers(appearance)),
+                _ => ("Projects", self.project_offers(Command::NewThread)),
+            };
+            if offers.is_empty() {
+                offers.push(add_project());
+            }
+            let found = rank::search_within(&typed, palette.opened, &choices(&offers));
+            if !found.is_empty() {
+                let entries = found.into_iter().map(|at| offers[at].entry.clone());
+                return one(label, entries.collect());
+            }
+            // Nothing of this list: what the first page has for it.
+        } else if typed.is_empty() {
+            let mut listed = one(
+                "Actions",
+                self.action_offers()
+                    .into_iter()
+                    .map(|one| one.entry)
+                    .collect(),
+            );
+            let recent = self.recent_entries(now);
+            if !recent.is_empty() {
+                listed.groups.push(Group {
+                    label: "Recent Threads",
+                    entries: recent,
+                });
+            }
+            return listed;
+        }
+        self.palette_search(palette, &typed, appearance, now)
+    }
+
+    /// Opens the newest thread of a project, or starts one.
+    pub fn open_project(&mut self, project: &str) {
+        let threads = self.view.shell.threads.iter();
+        let newest = threads
+            .filter(|thread| thread.listed && thread.project_id == project)
+            .max_by_key(|thread| thread.at)
+            .map(|thread| thread.id.clone());
+        match newest {
+            Some(id) => self.open_thread(&id),
+            None => self.new_thread_in(project),
+        }
+    }
+}
+
+fn add_project() -> Offer {
+    action(
+        Command::AddProject,
+        "Add project",
+        &[
+            "add project",
+            "folder",
+            "directory",
+            "browse",
+            "clone",
+            "remote",
+            "repository",
+            "repo",
+            "git",
+            "url",
+            "environment",
+        ],
+    )
+}
+
+/// The choices of a list, offered on the first page under the list's name (`buildNestedSearchItems`).
+/// A query that only names the list wants the list's own row.
+fn nested_offers(stem: &str, prefix: &str, typed: &str, mut offers: Vec<Offer>) -> Vec<Offer> {
+    if stem.to_lowercase().starts_with(&typed.to_lowercase()) {
+        return Vec::new();
+    }
+    for offer in &mut offers {
+        offer.entry.title = format!("{prefix}{}", offer.entry.name());
+        offer.entry.strong.clear();
+        offer.terms.clear();
+        if let Shape::Project { .. } = offer.entry.shape {
+            offer.entry.shape = Shape::Action {
+                under: String::new(),
+                current: false,
+                keys: None,
+                more: false,
+            };
+        }
+    }
+    offers
+}

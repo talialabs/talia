@@ -2,7 +2,7 @@
 //! certificates, following redirects as `fetch` does.
 
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full};
@@ -11,10 +11,7 @@ use hyper::header::{
     AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderMap, HeaderValue, LOCATION,
 };
 use hyper::{Method, Request, Response, StatusCode, Uri};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::TokioIo;
 use url::Position;
 
 const MAX_REDIRECTS: usize = 10;
@@ -29,31 +26,19 @@ pub struct Answer {
     pub truncated: bool,
 }
 
-type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
+type Pool = talia_net::Client<Full<Bytes>>;
 
 /// Made at the first request: reading the system's certificates takes a
 /// moment, and a server without pull requests never needs them.
 #[derive(Default)]
 pub struct Transport(OnceLock<Result<Pool, String>>);
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn connect() -> Result<Pool, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut http = HttpConnector::new();
-    // `https` is the wrapper's to take.
-    http.enforce_http(false);
-    http.set_connect_timeout(Some(CONNECT_TIMEOUT));
-    let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| error.to_string())?
-        // Tests point the client at a plain local server.
-        .https_or_http()
-        .enable_http1()
-        .wrap_connector(http);
-    Ok(Client::builder(TokioExecutor::new()).build(connector))
+    let connector = talia_net::connector_within(
+        talia_tls::client_config().map_err(|error| error.to_string())?,
+        CONNECT_TIMEOUT,
+    );
+    Ok(talia_net::client(connector))
 }
 
 impl Transport {

@@ -1,0 +1,266 @@
+//! A thread's linked pull requests: the list of the panel and of the card, linking one and
+//! unlinking it.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use rune::TextEdit;
+use talia_native_client::Call;
+use talia_native_client::commits::refusal_words;
+use talia_native_client::thread_pulls::identity::Identity;
+use talia_native_client::thread_pulls::input::{self, Resolved};
+use talia_native_client::thread_pulls::{self, Link, Sort, url};
+
+use super::Main;
+use super::right::Surface;
+
+#[derive(Default)]
+pub struct State {
+    pub sort: Sort,
+    /// The threads whose card shows all their pull requests.
+    expanded: HashSet<String>,
+    /// The row whose menu is open.
+    menu: Option<String>,
+    /// The sort menu is open.
+    pub sorting: bool,
+    pub dialog: Option<Dialog>,
+    /// How many requests to link were sent.
+    sent: u64,
+}
+
+/// "Link pull request".
+pub struct Dialog {
+    thread: String,
+    pub reference: TextEdit,
+    /// It was submitted or the field was left, so that what is wrong is said.
+    pub dirty: bool,
+    /// The number of the request under way.
+    pending: Option<u64>,
+    pub error: Option<String>,
+}
+
+impl Dialog {
+    #[must_use]
+    pub fn pending(&self) -> bool {
+        self.pending.is_some()
+    }
+}
+
+/// Which of the thread's links a row or a menu means.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Which {
+    pub host: String,
+    pub repository: String,
+    pub number: u64,
+}
+
+impl Which {
+    #[must_use]
+    pub fn of(link: &Link) -> Self {
+        Self {
+            host: link.host.clone(),
+            repository: link.repository.clone(),
+            number: link.number,
+        }
+    }
+
+    fn means(&self, link: &Link) -> bool {
+        link.number == self.number && link.repository == self.repository && link.host == self.host
+    }
+
+    /// For element keys.
+    #[must_use]
+    pub fn key(&self) -> String {
+        format!("{}/{}#{}", self.host, self.repository, self.number)
+    }
+}
+
+impl Main {
+    /// The open thread's links, the dismissed ones among them.
+    #[must_use]
+    pub fn linked_pulls(&self) -> Arc<Vec<Link>> {
+        let row = self.thread_row();
+        row.map_or_else(Arc::default, |row| Arc::clone(&row.pulls))
+    }
+
+    /// The server has the open thread, so that there is something to link to.
+    #[must_use]
+    pub fn links_pulls(&self) -> bool {
+        let open = self.thread_id();
+        open.is_some_and(|id| self.view.shell.thread(id).is_some())
+    }
+
+    /// The pull requests the card lists below the one it names.
+    #[must_use]
+    pub fn other_pulls<'a>(&self, links: &'a [Link]) -> Vec<&'a Link> {
+        let named = self.thread_pull();
+        let named = named.as_ref();
+        let lines = thread_pulls::lines(links).into_iter();
+        lines
+            .map(|line| line.link)
+            .filter(|link| {
+                named.is_none_or(|named| {
+                    named.number != link.number
+                        || !named.repository.eq_ignore_ascii_case(&link.repository)
+                })
+            })
+            .collect()
+    }
+
+    #[must_use]
+    pub fn pulls_expanded(&self) -> bool {
+        let open = self.thread_id();
+        open.is_some_and(|id| self.thread_pulls.expanded.contains(id))
+    }
+
+    pub fn toggle_pulls_expanded(&mut self) {
+        let Some(id) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if !self.thread_pulls.expanded.remove(&id) {
+            self.thread_pulls.expanded.insert(id);
+        }
+    }
+
+    pub fn open_pulls(&mut self) {
+        self.open_surface(Surface::PullRequests);
+    }
+
+    #[must_use]
+    pub fn linked_menu(&self) -> Option<&str> {
+        self.thread_pulls.menu.as_deref()
+    }
+
+    pub fn toggle_linked_menu(&mut self, key: &str) {
+        let open = self.linked_menu() == Some(key);
+        self.thread_pulls.menu = (!open).then(|| key.to_owned());
+    }
+
+    pub fn close_linked_menu(&mut self) {
+        self.thread_pulls.menu = None;
+    }
+
+    pub fn sort_pulls(&mut self, sort: Sort) {
+        self.thread_pulls.sort = sort;
+        self.thread_pulls.sorting = false;
+    }
+
+    /// The repository of the open thread's project.
+    fn pull_project(&self) -> Option<&Identity> {
+        let project = &self.thread_row()?.project_id;
+        let mut projects = self.view.shell.projects.iter();
+        let project = projects.find(|one| &one.id == project)?;
+        project.repository_identity.as_ref()
+    }
+
+    /// Where the page of this pull request can be read: in the panel when it is on the host of the
+    /// thread's project, else only in the browser.
+    #[must_use]
+    pub fn reads_pull_of(&self, host: &str) -> bool {
+        self.pull_project()
+            .is_some_and(|project| project.host() == host)
+    }
+
+    pub fn open_linked_pull(&mut self, which: &Which) {
+        self.open_surface(Surface::PullRequest {
+            host: Some(which.host.clone()).filter(|host| !host.is_empty()),
+            repository: which.repository.clone(),
+            number: which.number,
+        });
+    }
+
+    pub fn open_link_dialog(&mut self) {
+        if !self.links_pulls() {
+            return;
+        }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.thread_pulls.dialog = Some(Dialog {
+            thread,
+            reference: TextEdit::default(),
+            dirty: false,
+            pending: None,
+            error: None,
+        });
+    }
+
+    pub fn close_link_dialog(&mut self) {
+        self.thread_pulls.dialog = None;
+    }
+
+    /// What the field names so far.
+    #[must_use]
+    pub fn link_resolved(&self) -> Option<Resolved> {
+        let dialog = self.thread_pulls.dialog.as_ref()?;
+        input::resolve(&dialog.reference.text, self.pull_project())
+    }
+
+    pub fn link_reference_typed(&mut self) {
+        if let Some(dialog) = &mut self.thread_pulls.dialog {
+            dialog.error = None;
+        }
+    }
+
+    /// Links what the field names.
+    pub fn submit_link(&mut self) {
+        let resolved = self.link_resolved();
+        let number = self.thread_pulls.sent + 1;
+        let Some(dialog) = &mut self.thread_pulls.dialog else {
+            return;
+        };
+        if dialog.pending.is_some() {
+            return;
+        }
+        dialog.dirty = true;
+        let Some(Resolved::Link { url, .. }) = resolved else {
+            return;
+        };
+        let Some(command) = thread_pulls::link_command(&dialog.thread, &url) else {
+            return;
+        };
+        dialog.pending = Some(number);
+        dialog.error = None;
+        self.thread_pulls.sent = number;
+        let named = url::parse(&url).map_or(0, |found| found.number);
+        self.call(Call::command(command), move |main, answer| {
+            let dialog = main.thread_pulls.dialog.as_mut();
+            match dialog.filter(|dialog| dialog.pending == Some(number)) {
+                Some(dialog) => match answer {
+                    Ok(_) => main.thread_pulls.dialog = None,
+                    Err(refusal) => {
+                        dialog.pending = None;
+                        dialog.error = Some(refusal_words(&refusal));
+                    }
+                },
+                // The dialog was left while the server was asked.
+                None => {
+                    if let Err(refusal) = answer {
+                        let why = refusal_words(&refusal);
+                        main.notice = Some(format!("Could not link #{named}: {why}"));
+                    }
+                }
+            }
+        });
+    }
+
+    /// "Unlink from thread", and for one found in a stack "Dismiss from thread".
+    pub fn unlink_pull(&mut self, which: &Which) {
+        self.close_linked_menu();
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let links = self.linked_pulls();
+        let Some(link) = links.iter().find(|link| which.means(link)) else {
+            return;
+        };
+        let command = thread_pulls::unlink_command(&thread, link);
+        let number = link.number;
+        self.call(Call::command(command), move |main, answer| {
+            if let Err(refusal) = answer {
+                let why = refusal_words(&refusal);
+                main.notice = Some(format!("Could not unlink #{number}: {why}"));
+            }
+        });
+    }
+}
