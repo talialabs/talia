@@ -428,7 +428,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("sent-comment", |app| rest_scenes::sent(app, false)),
     ("sent-comment-dark", |app| rest_scenes::sent(app, true)),
     ("comment-peek", |app| diff(app, false, rest_scenes::peek)),
-    ("comment-peek-dark", |app| diff(app, true, rest_scenes::peek)),
+    ("comment-peek-dark", |app| {
+        diff(app, true, rest_scenes::peek)
+    }),
     ("cite", |app| quotes_scenes::cite(app, false)),
     ("cite-dark", |app| quotes_scenes::cite(app, true)),
     ("quoted", |app| quotes_scenes::quoted(app, false)),

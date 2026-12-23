@@ -157,9 +157,9 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
+mod sounds;
 mod starts_scenes;
 mod starts_view;
-mod sounds;
 pub mod subagent;
 mod subagent_scenes;
 mod tables;
@@ -272,8 +272,10 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
-    .on_modifiers(|app: &mut App, mods, _| {
+    .on_modifiers(|app: &mut App, mods, tx| {
+        let now = app.time();
         if let Some(main) = app.main_mut() {
+            main.hold_modifiers(mods, now, tx);
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
         }
     })

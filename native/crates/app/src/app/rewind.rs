@@ -252,8 +252,9 @@ impl Main {
                 return;
             };
             // Unanswered, the button stays off.
-            confirm.project_is_worktree =
-                answer.ok().and_then(|answer| answer["taskFolder"]["projectIsWorktree"].as_bool());
+            confirm.project_is_worktree = answer
+                .ok()
+                .and_then(|answer| answer["taskFolder"]["projectIsWorktree"].as_bool());
         });
     }
 
@@ -630,8 +631,8 @@ impl Main {
 
     /// The records of a rewound message go where those of a message being written are kept.
     fn take_back_context(&mut self, thread: &str, records: &[Value]) {
-        let (comments, lines): (Vec<Value>, Vec<Value>) = { records.iter().cloned() }
-            .partition(|record| record["kind"] == "review-comment");
+        let (comments, lines): (Vec<Value>, Vec<Value>) =
+            { records.iter().cloned() }.partition(|record| record["kind"] == "review-comment");
         let comments = { comments.into_iter() }
             .filter_map(|record| serde_json::from_value(record).ok())
             .collect();

@@ -26,6 +26,7 @@ use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
+use crate::palette_view::keycap;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -292,6 +293,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 // While the times are open from the row's clock, its buttons stay.
                 let held = { main.row_menu() }
                     .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
+                let hint = main.jump_hint(&thread.id);
                 let version = (
                     (
                         &thread.title,
@@ -300,7 +302,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &when,
                         &counted,
                         &main.environment,
-                        (&marks, thread.glance.subagents),
+                        (&marks, thread.glance.subagents, hint),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
@@ -326,6 +328,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             server,
                             shown,
                             chosen,
+                            hint,
                         };
                         col()
                             .h(SLIM_PITCH)
@@ -337,6 +340,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             server,
                             shown,
                             chosen,
+                            hint,
                         };
                         col().h(PITCH).pt(4.0).child(card(
                             look,
@@ -458,6 +462,8 @@ struct Row<'a> {
     server: &'a Arc<str>,
     shown: Shown,
     chosen: bool,
+    /// The keys that open it, while they are shown.
+    hint: Option<&'a str>,
 }
 
 fn surface(look: &Look, row: El, it: Row) -> El {
@@ -579,6 +585,7 @@ fn card(
         server,
         shown,
         chosen,
+        hint,
     } = it;
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
@@ -617,10 +624,10 @@ fn card(
                 when,
                 now,
             );
-            if held {
-                corner.opacity(0.0)
-            } else {
-                corner.group_opacity(1.0, 0.0)
+            match hint {
+                Some(keys) => jump_hint(look, corner, keys),
+                None if held => corner.opacity(0.0),
+                None => corner.group_opacity(1.0, 0.0),
             }
         });
     // Over the corner, and as much of the line as they need, under the pointer and while the
@@ -635,7 +642,9 @@ fn card(
                 .h(20.0)
                 .justify_end()
                 .child(actions(look, server, thread, snoozable));
-            if held {
+            if hint.is_some() {
+                buttons.opacity(0.0)
+            } else if held {
                 buttons
             } else {
                 buttons.group_opacity(0.0, 1.0)
@@ -776,6 +785,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
         server,
         shown,
         chosen,
+        hint,
     } = it;
     // One that asks for an answer keeps its title bright, also where a subagent asks.
     let asks = matches!(
@@ -805,7 +815,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
         })
         .children(glance_view::marks(look, &thread.id, marks, 0))
         .child(
-            match slim_action(look, server, thread).filter(|_| when != DELETING) {
+            match slim_action(look, server, thread).filter(|_| when != DELETING && hint.is_none()) {
                 Some(button) => el()
                     .min_w(20.0)
                     .child(
@@ -824,10 +834,30 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
                             .group_opacity(0.0, 1.0)
                             .child(button),
                     ),
-                None => text(when).font(TINY).color(look.faint),
+                None => {
+                    let words = text(when).font(TINY).color(look.faint);
+                    match hint {
+                        Some(keys) => jump_hint(look, words, keys),
+                        None => words,
+                    }
+                }
             },
         );
     surface(look, line, it)
+}
+
+/// The keys that open the row, over what the slot holds, which keeps its width
+/// (`JumpHintBadge`).
+fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
+    el().min_w(20.0).child(slot.opacity(0.0)).child(
+        row()
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_end()
+            .child(keycap(look, keys).key("jump-hint")),
+    )
 }
 
 /// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).
