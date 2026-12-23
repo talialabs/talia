@@ -213,8 +213,15 @@ impl Aside {
         let new = record.join("talia-lock");
         write_synced(&new, self.its_lock().as_bytes())?;
         match rename_new(&new, &record.join("locked")) {
-            // Of a person or another undo: it stays.
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => fs::remove_file(new),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+                if lock_on(&record)?.starts_with(LOCK.as_bytes()) {
+                    // For a checkout that never moved, since it is still here.
+                    fs::rename(new, record.join("locked"))
+                } else {
+                    // Of a person: it stays.
+                    fs::remove_file(new)
+                }
+            }
             done => done,
         }
     }
@@ -250,11 +257,20 @@ impl Aside {
         }))
     }
 
-    /// What [`RECORD`] leads to can be on a disk that is away: the link stays then.
+    /// Whether another one says in the [`LOCK`] that it made it.
+    fn has_other_locked(&self, record: &Path) -> io::Result<bool> {
+        let lock = lock_on(record)?;
+        Ok(lock.starts_with(LOCK.as_bytes())
+            && lock != LOCK.as_bytes()
+            && lock != self.its_lock().as_bytes())
+    }
+
+    /// What [`RECORD`] leads to can be on a disk that is away, and a clone can be in its
+    /// place: the link stays then.
     fn unlock(&self) -> io::Result<()> {
         let link = self.0.join(RECORD);
         if let Ok(record) = fs::read_link(&link) {
-            if !may_be_there(&record) {
+            if !may_be_there(&record) || self.has_other_locked(&record)? {
                 return Ok(());
             }
             if self.has_locked(&record)? {
@@ -323,6 +339,7 @@ impl Aside {
             let is_its = is_record_of(&named, &was_at)
                 || is_record_of(&named, &as_git_writes(&changed))
                 || self.has_locked(&named)?;
+            let is_its = is_its && !self.has_other_locked(&named)?;
             record = (is_its && !is_used_at(&named, worktree, &was_at)).then_some(named);
         }
         Ok(Attached {
@@ -497,7 +514,8 @@ impl Aside {
         for file in [MERGED, SUPERSEDED, UNSURE, REQUEST, FAILED] {
             unless_gone(fs::remove_file(self.0.join(file)))?;
         }
-        if self.has(KEPT) || self.has(CHANGED) {
+        // The last can be all there is, if a person took the checkout away.
+        if [KEPT, CHANGED, MODULES].iter().any(|name| self.has(name)) {
             self.warn(None);
             return Ok(());
         }
@@ -1080,11 +1098,11 @@ async fn detach(git: &GitDriver, aside: &Aside, worktree: &Path) -> Result<(), C
     let (its, was_at) = (aside.clone(), worktree.to_owned());
     let look = tokio::task::spawn_blocking(move || its.attached(&was_at));
     let attached = look.await.map_err(cause)?.map_err(cause)?;
-    if let Some(record) = &attached.record {
-        if let Head::Commit(commit) = head_of(git, record).await? {
-            let keep = ["update-ref", &aside.commit_ref(), &commit];
-            said(run_in(git, record, &keep).await?)?;
-        }
+    if let Some(record) = &attached.record
+        && let Head::Commit(commit) = head_of(git, record).await?
+    {
+        let keep = ["update-ref", &aside.commit_ref(), &commit];
+        said(run_in(git, record, &keep).await?)?;
     }
     let its = aside.clone();
     let detach = tokio::task::spawn_blocking(move || its.detach(attached));
@@ -1254,7 +1272,12 @@ impl Services {
         let mut giving_back = self.giving_back.subscribe();
         let is_done = |all: &Vec<PathBuf>| !all.iter().any(|it| it == worktree);
         drop(giving_back.wait_for(is_done).await);
-        let kept = asides(worktree, Some(&thread.id), &[FOLDER, KEPT, CHANGED]).await;
+        let kept = asides(
+            worktree,
+            Some(&thread.id),
+            &[FOLDER, KEPT, CHANGED, MODULES],
+        )
+        .await;
         let request_id = request_id.clone();
         let tell = move || {
             let (known, mut kept): (Vec<_>, Vec<_>) =
@@ -1269,7 +1292,7 @@ impl Services {
                     continue;
                 }
                 match aside.tell(&request_id) {
-                    // The next undo may delete it. Nothing deletes the other two.
+                    // The next undo may delete it. Nothing deletes the others.
                     Err(error) if aside.has(FOLDER) => aside.warn(Some(&error)),
                     _ => found.named.push(aside.0.to_string_lossy().into_owned()),
                 }

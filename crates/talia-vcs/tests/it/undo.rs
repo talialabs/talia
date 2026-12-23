@@ -1300,6 +1300,7 @@ async fn commits_are_saved_without_the_checkout_that_they_were_made_in() -> Resu
         "[ -f repo/.git/worktrees/one/locked ]; chmod 700 {folder}/changed; mv {folder}/changed away"
     ))?;
     assert_eq!(turn_in(&server, "project").await?, "");
+    assert_eq!(named(&server, "command:next", false).await?.len(), 1);
     server.sh(&format!(
         "mv away {folder}/changed; mv {folder}/changed/.git {folder}/changed/.git-was"
     ))?;
@@ -1311,32 +1312,40 @@ async fn commits_are_saved_without_the_checkout_that_they_were_made_in() -> Resu
     Ok(())
 }
 
-/// A clone can have a record of the same name for the same worktree.
+/// A clone can have a record of the same name for the same worktree, also in the place
+/// of a repository that is away.
 #[tokio::test]
 async fn the_record_of_another_repository_is_left_alone() -> Result<()> {
-    let server = server().await?;
-    let folder = not_saved(&server).await?;
-    let folder = folder.display();
-    let record = "clone/.git/worktrees/one";
-    server.sh(&format!(
-        "mv repo away; git clone -q away clone; git -C clone branch one origin/one
-         git -C clone worktree add -q ../{TREE} one 2> /dev/null
-         git -C {TREE} submodule --quiet update --init; rm -r {TREE}
-         printf 'an undo of talia moves this checkout other' > {record}/locked"
-    ))?;
-    server.project("clone", "clone", &json!([])).await?;
-    let said = turn_in(&server, "clone").await?;
-    assert!(said.contains("was not found beside it"), "{said}");
-    server.sh(&format!(
-        "[ -d {record}/modules/sub ]; [ -L {folder}/record ]; [ ! -e {folder}/modules ]
-         grep -q other {record}/locked; rm {record}/locked"
-    ))?;
-    assert_eq!(turn_in(&server, "clone").await?, "");
-    server.sh(&format!(
-        "[ ! -e {folder}/modules ]; rm -r {TREE}; mv away repo"
-    ))?;
-    assert_eq!(turn_in(&server, "project").await?, "");
-    is_saved(&server)
+    for (clone, project) in [("clone", "clone"), ("repo", "project")] {
+        let server = server().await?;
+        let folder = not_saved(&server).await?;
+        let folder = folder.display();
+        let record = format!("{clone}/.git/worktrees/one");
+        server.sh(&format!(
+            "mv repo away; git clone -q away {clone}; git -C {clone} branch one origin/one
+             git -C {clone} worktree add -q ../{TREE} one 2> /dev/null
+             git -C {TREE} submodule --quiet update --init; rm -r {TREE}
+             printf 'an undo of talia moves this checkout other' > {record}/locked"
+        ))?;
+        if project == "clone" {
+            server.project("clone", "clone", &json!([])).await?;
+        }
+        let said = turn_in(&server, project).await?;
+        assert!(said.contains("was not found beside it"), "{said}");
+        server.sh(&format!(
+            "[ -d {record}/modules/sub ]; [ -L {folder}/record ]; [ ! -e {folder}/modules ]
+             grep -q other {record}/locked"
+        ))?;
+        if project == "clone" {
+            server.sh(&format!("rm {record}/locked"))?;
+            assert_eq!(turn_in(&server, "clone").await?, "");
+            server.sh(&format!("[ ! -e {folder}/modules ]; rm -r {TREE}"))?;
+        }
+        server.sh(&format!("mv {clone} clone.away; mv away repo"))?;
+        assert_eq!(turn_in(&server, "project").await?, "");
+        is_saved(&server)?;
+    }
+    Ok(())
 }
 
 /// What git knows of the checkout is not where the links lead any more.

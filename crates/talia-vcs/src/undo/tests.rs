@@ -56,7 +56,9 @@ fn a_lock_goes_only_with_the_one_that_made_it() {
         }
         it.aside.unlock().unwrap();
         assert_eq!(!lock.exists(), goes, "{says} {has_other}");
-        assert!(!it.aside.has(RECORD));
+        // It can be in a clone, in the place of a repository that is away.
+        assert_eq!(it.aside.has(RECORD), says.ends_with("efgh"));
+        unless_gone(fs::remove_file(it.aside.0.join(RECORD))).unwrap();
         unless_gone(fs::remove_file(other.join(RECORD))).unwrap();
     }
 }

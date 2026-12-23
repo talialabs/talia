@@ -147,7 +147,9 @@ A removal that a person asked for writes no note. If the server is killed during
   refuses the worktree then, and the message of the turn or undo says what happened, what
   to keep first and how to unlock it (`WorktreeLocked`).
 - The record counts as the aside's if it names the worktree (also through a folder that is a
-  link since), names `changed` (`git worktree repair`), or has the aside's lock. If `changed`
+  link since), names `changed` (`git worktree repair`), or has the aside's lock, but not if
+  another aside's lock is on it. Not told apart: a clone put exactly where the repository
+  was, with a record of the same name for the same worktree and no lock. If `changed`
   was moved out, commits and `modules` are saved all the same. If it cannot be read, that is
   an error.
 - If the repository was moved, `record` leads nowhere. The record of the same name in the
