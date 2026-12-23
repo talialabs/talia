@@ -140,11 +140,12 @@ pub fn unfit(chord: &Shortcut, rules: &[Rule]) -> Option<String> {
         };
         key.strip_prefix("arrow").unwrap_or(key).to_owned()
     };
-    // ⌘ is the Mac's `mod`, and this page is the Mac's alone.
+    // `mod` is ⌘ on the Mac and Ctrl elsewhere.
+    let mac = cfg!(target_os = "macos");
     let taken = rules.iter().find(|rule| {
         let binding = &rule.shortcut;
-        (binding.meta || binding.primary) == meta
-            && binding.ctrl == held.ctrl
+        (binding.meta || mac && binding.primary) == meta
+            && (binding.ctrl || !mac && binding.primary) == held.ctrl
             && binding.alt == held.alt
             && binding.shift == held.shift
             && plain(&binding.key) == plain(key)
@@ -196,6 +197,8 @@ pub struct State {
     players: [Option<AudioClipPlayer>; 2],
     /// The sound last played, or that would have been with no device to play it.
     pub played: Option<Sound>,
+    /// What only Linux has.
+    pub linux: super::snapshot_linux::State,
 }
 
 impl State {
