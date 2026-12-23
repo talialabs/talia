@@ -198,7 +198,8 @@ impl Renderer {
         let browser = match browser {
             Ok(browser) => browser,
             Err(LaunchError::Died { output }) => {
-                return Err(match chrome::diagnose(executable, &output).await {
+                let setup = services.browser.setup_command();
+                return Err(match chrome::diagnose(executable, &output, setup).await {
                     BrowserError::Failed(_) => because("the browser exited unexpectedly"),
                     host => Failure::Host(host),
                 });

@@ -30,13 +30,10 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - `lastEventLoopStall` (`stalls.rs`, `EventLoopMonitor.ts`): a timer on the
   async runtime that comes five seconds late is in the config for five minutes,
   so the app says why the server was away. No stall log file.
-- `guestShare.create` answers as upstream without T3 Connect: `disabled` while
-  the Labs setting is off, else `connect_unavailable`.
 - What talia cannot do, in upstream's form (`unbuilt.rs`,
   `parity/scenarios/39-server-cannot.mjs`): `server.updateServer`, its stream and
   `commitDesktopUpdate` refuse as a server started by hand (talia never replaces
-  a binary); the relay client is `missing` and is not installed, for only T3
-  Connect would run it.
+  a binary).
   Decided, do not start it again: a real `updateServer` needs releases with
   checksums, a restart, a rollback and a version of talia's own, where the app
   sends a T3 one; `scripts/install` updates talia. No desktop app, so no commit.
@@ -72,8 +69,6 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 
 ## Missing
 
-- Guest links, on purpose: they live on the host T3 Connect serves, which talia
-  does not have, so nothing of `apps/server/src/guest` is built.
 - Upstream also traces what happens inside a call; `talia-server` writes one
   span for a call, with what was logged while answering it, and a record of its
   own for a warning from elsewhere (`tracefile.rs`).

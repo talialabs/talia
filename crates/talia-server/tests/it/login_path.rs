@@ -5,7 +5,7 @@
 
 use std::os::unix::fs::PermissionsExt as _;
 
-use crate::server::{Home, Server, command};
+use crate::server::{Home, Server, command, is_name};
 
 #[tokio::test]
 async fn the_server_runs_with_what_the_login_shell_adds() {
@@ -32,7 +32,9 @@ async fn the_server_runs_with_what_the_login_shell_adds() {
         environ.split('\0').find_map(own).unwrap_or_default()
     };
     let path = value("PATH");
-    assert!(path.starts_with(&format!("{}:", tools.display())), "{path}");
+    // Ahead of it are the names a folder found later is linked at.
+    let first = path.split(':').find(|folder| !is_name(folder));
+    assert_eq!(first, tools.to_str(), "{path}");
     assert_eq!(value("JAVA_HOME"), "/opt/jdk");
     server.signal(rustix::process::Signal::TERM);
     assert_eq!(server.exit_code().await, Some(0));
