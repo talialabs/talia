@@ -36,9 +36,23 @@ if settings:
     sys.exit(0)
 
 
+def login_shell():
+    """The other machine's login shell: a server there reads its `PATH`, and gets the one it was
+    given, not the one of this computer's own start files (a Mac's adds folders to it)."""
+    shell = os.path.join(here, "shell")
+    if not os.path.exists(shell):
+        # Whole under its name at once: another `ssh` may be looking.
+        made = f"{shell}.{os.getpid()}"
+        with open(made, "w") as file:
+            file.write('#!/bin/sh\n[ "$1" = -ilc ] && exec /bin/sh -c "$2"\nexec /bin/sh "$@"\n')
+        os.chmod(made, 0o755)
+        os.replace(made, shell)
+    return shell
+
+
 def there(command):
     home = scenario.get("homes", {}).get(destination, scenario["home"])
-    env = {"HOME": home, "SHELL": "/bin/sh", "PATH": "/usr/bin:/bin"}
+    env = {"HOME": home, "SHELL": login_shell(), "PATH": "/usr/bin:/bin"}
     os.chdir(home)
     os.execve("/bin/sh", ["sh", "-c", " ".join(command)], env)
 
